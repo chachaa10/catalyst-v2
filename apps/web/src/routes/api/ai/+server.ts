@@ -1,15 +1,23 @@
 import { devToolsMiddleware } from "@ai-sdk/devtools";
-import { google } from "@ai-sdk/google";
 import type { RequestHandler } from "@sveltejs/kit";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   streamText,
   toUIMessageStream,
-  type UIMessage,
   wrapLanguageModel,
 } from "ai";
+import type { UIMessage } from "ai";
 import { createAILogger, createEvlogIntegration } from "evlog/ai";
+
+import { getChatModel } from "../../../lib/opencode.server";
+
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
+
+const sessionIdFrom = (request: Request): string => {
+  const value = request.headers.get("x-chat-session") ?? "";
+  return SESSION_ID.test(value) ? value : crypto.randomUUID();
+};
 
 export const POST: RequestHandler = async ({ request, locals }) => {
   const { messages }: { messages: UIMessage[] } = await request.json();
@@ -17,15 +25,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const ai = createAILogger(locals.log);
 
   const model = wrapLanguageModel({
-    model: google("gemini-2.5-flash"),
     middleware: devToolsMiddleware(),
+    model: getChatModel(sessionIdFrom(request)),
   });
   const result = streamText({
-    model: ai.wrap(model),
     messages: await convertToModelMessages(messages),
+    model: ai.wrap(model),
     telemetry: {
-      isEnabled: true,
       integrations: [createEvlogIntegration(ai)],
+      isEnabled: true,
     },
   });
 

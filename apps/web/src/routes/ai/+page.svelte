@@ -6,6 +6,7 @@
 	const chat = new Chat({
 		transport: new DefaultChatTransport({
 			api: "/api/ai",
+			headers: { "x-chat-session": crypto.randomUUID() },
 		}),
 	});
 
@@ -22,7 +23,7 @@
 	function handleSubmit(e: Event) {
 		e.preventDefault();
 		const text = input.trim();
-		if (!text) return;
+		if (!text) {return;}
 		chat.sendMessage({ text });
 		input = "";
 	}
