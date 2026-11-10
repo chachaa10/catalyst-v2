@@ -24,12 +24,12 @@
 				await authClient.signIn.email(
 					{ email: value.email, password: value.password },
 					{
+						onError: (error) => {
+							console.log(error.error.message || 'Sign in failed. Please try again.');
+						},
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');
-						},
-						onError: (error) => {
-							console.log(error.error.message || 'Sign in failed. Please try again.');
 						},
 					}
 				);

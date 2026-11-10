@@ -1,11 +1,12 @@
 import { getRequestEvent } from "$app/server";
-import { appRouter, type AppRouterClient } from "@catalyst-v2/api/routers/index";
+import { appRouter } from "@catalyst-v2/api/routers/index";
+import type { AppRouterClient } from "@catalyst-v2/api/routers/index";
 import { createRouterClient } from "@orpc/server";
 
 import { createContext } from "../context";
 
 if (typeof window !== "undefined") {
-  throw new Error("This file should only be imported on the server.");
+  throw new TypeError("This file should only be imported on the server.");
 }
 
 const serverClient: AppRouterClient = createRouterClient(appRouter, {

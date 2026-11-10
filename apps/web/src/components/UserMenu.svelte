@@ -7,11 +7,11 @@
 	async function handleSignOut() {
 		await authClient.signOut({
 		fetchOptions: {
-			onSuccess: () => {
-				goto('/');
-			},
 			onError: (error) => {
 				console.error('Sign out failed:', error);
+			},
+			onSuccess: () => {
+				goto('/');
 			}
 		}
 		});

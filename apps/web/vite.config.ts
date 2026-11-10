@@ -11,8 +11,8 @@ export default defineConfig({
     varlockVitePlugin({ ssrInjectMode: "resolved-env" }),
     tailwindcss(),
     sveltekit({
-      preprocess: vitePreprocess(),
       adapter: adapter({ runtime: "nodejs24.x" }),
+      preprocess: vitePreprocess(),
     }),
     evlog({ service: "catalyst-v2-web" }),
   ],

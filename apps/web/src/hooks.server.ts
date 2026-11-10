@@ -14,10 +14,17 @@ const { handle: evlogHandle, handleError } = createEvlogHooks({
   drain: dev ? createFsDrain() : undefined,
 });
 
-const identifyUser = createAuthMiddleware(auth, { exclude: ["/api/auth/**"], maskEmail: true });
+const identifyUser = createAuthMiddleware(auth, {
+  exclude: ["/api/auth/**"],
+  maskEmail: true,
+});
 
 const evlogAuthHandle: Handle = async ({ event, resolve }) => {
-  await identifyUser(event.locals.log, event.request.headers, event.url.pathname);
+  await identifyUser(
+    event.locals.log,
+    event.request.headers,
+    event.url.pathname
+  );
   return resolve(event);
 };
 
@@ -25,10 +32,10 @@ const authHandle: Handle = async ({ event, resolve }) => {
   const authInstance = auth;
 
   return svelteKitHandler({
-    event,
-    resolve,
     auth: authInstance,
     building,
+    event,
+    resolve,
   });
 };
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { orpc } from "#lib/orpc.ts";
 import { createQuery } from "@tanstack/svelte-query";
+
 const healthCheck = createQuery(() => orpc.healthCheck.queryOptions());
 
 const TITLE_TEXT = `

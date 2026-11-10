@@ -14,28 +14,28 @@
 	let { switchToSignIn }: { switchToSignIn: () => void } = $props();
 
 	const validationSchema = z.object({
-		name: z.string().min(2, 'Name must be at least 2 characters'),
 		email: z.email('Invalid email address'),
+		name: z.string().min(2, 'Name must be at least 2 characters'),
 		password: z.string().min(8, 'Password must be at least 8 characters'),
 	});
 
 
 	const form = createForm(() => ({
-		defaultValues: { name: '', email: '', password: '' },
+		defaultValues: { email: '', name: '', password: '' },
 		onSubmit: async ({ value }) => {
 				await authClient.signUp.email(
 					{
 						email: value.email,
-						password: value.password,
 						name: value.name,
+						password: value.password,
 					},
 					{
+						onError: (error) => {
+							console.log(error.error.message || 'Sign up failed. Please try again.');
+						},
 						onSuccess: async () => {
 							await $session.refetch();
 							await goto('/dashboard');
-						},
-						onError: (error) => {
-							console.log(error.error.message || 'Sign up failed. Please try again.');
 						},
 					}
 				);
