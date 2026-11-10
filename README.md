@@ -1,115 +1,153 @@
 # catalyst-v2
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines SvelteKit, Self, ORPC, and more.
+An internship portal for third-year and fourth-year college students. The app connects students, employers, company auditors, OJT advisers, and admins.
 
-## Features
+## Product scope
 
-- **TypeScript** - For type safety and improved developer experience
-- **SvelteKit** - Web framework for building Svelte apps
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **oRPC** - End-to-end type-safe APIs with OpenAPI integration
-- **Prisma** - TypeScript-first ORM
-- **PostgreSQL** - Database engine
-- **Authentication** - Better-Auth
-- **Oxlint** - Oxlint + Oxfmt (linting & formatting)
-- **Turborepo** - Optimized monorepo build system
+The portal supports five roles:
 
-## Getting Started
+| Role | Scope | Main work |
+| --- | --- | --- |
+| Student | Program | Profile, internship search, applications, journals |
+| Employer | Company | Company profile, postings, applicants |
+| Company auditor | Institution or program | Company and MOA verification |
+| OJT adviser | Cohort | Student oversight, hours, evaluations |
+| Admin | Global | Role grants, policy, operations |
 
-First, install the dependencies:
+A user can hold more than one scoped role. The identity module resolves the active role.
+
+## Stack
+
+- **SvelteKit** - Web framework and server routes.
+- **Svelte 5** - UI components and runes.
+- **Tailwind CSS 4** - Styling.
+- **oRPC** - Type-safe API transport with OpenAPI support.
+- **Prisma 7** - Database access and schema.
+- **PostgreSQL** - Database engine.
+- **Better Auth** - Credentials, sessions, and email verification.
+- **Effect 4** - Typed server errors, dependency layers, and one runtime per process.
+- **Turborepo and Bun** - Monorepo tasks and package management.
+- **Oxlint and Oxfmt** - Lint and format.
+
+## Architecture
+
+The app uses a modular monolith with vertical slices. Each module keeps its business and persistence code together. Presentation stays thin.
+
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| Presentation | `apps/web/src/routes` | Loads, form actions, route guards |
+| Server bridge | `apps/web/src/lib/server` | Effect runtime, actor resolver, action mapper |
+| Business | `packages/core/src/modules/*/domain` and `application` | Rules, use cases, ports |
+| Persistence | `packages/core/src/modules/*/persistence` | Prisma adapters |
+| Database | `packages/db/prisma` | Schema, migrations, generated client |
+| Transport | `packages/core/src/transport/orpc` | oRPC adapter |
+
+A form action validates input, calls one use case, and maps the result. A form action does not import Prisma. A module exposes only its `*.public.ts` facade to other modules. A state change and its audit row share one transaction.
+
+## Project structure
+
+```text
+catalyst-v2/
+├── apps/
+│   └── web/                  # SvelteKit app, routes, form actions
+├── packages/
+│   ├── core/                 # Business modules and oRPC transport
+│   │   └── src/modules/
+│   │       └── identity/     # Reference vertical slice
+│   ├── auth/                 # Better Auth configuration
+│   ├── db/                   # Prisma schema, migrations, client
+│   └── config/               # Shared TypeScript configuration
+├── docs/                     # Architecture, roles, decisions, handoff
+└── refs/                     # Agent reference material
+```
+
+## Modules
+
+The target module map is `identity`, `academics`, `students`, `organizations`, `verification`, `internships`, `applications`, `placements`, `documents`, `notifications`, `audit`, and `reporting`.
+
+The identity slice is the reference. It defines the module shape for the other slices.
+
+## Getting started
+
+Install the dependencies:
 
 ```bash
 bun install
 ```
 
-## Database Setup
-
-Generate the Prisma client before development, typechecking, or building, including in CI and deployment builds. Run this again after changing the Prisma schema:
+Generate the Prisma client:
 
 ```bash
 bun run db:generate
 ```
 
-This project uses PostgreSQL with Prisma.
-
-1. Make sure you have a PostgreSQL database set up.
-2. Update your `apps/web/.env` file with your PostgreSQL connection details.
-
-3. Apply the schema to your database:
+Set the database connection in `apps/web/.env`. Apply the schema:
 
 ```bash
 bun run db:push
 ```
 
-Then, run the development server:
+Start the development server:
 
 ```bash
 bun run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser to see the fullstack application.
+Open [http://localhost:5173](http://localhost:5173).
 
-## Environment Configuration
+## Commands
 
-Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation; run `bun run env:generate` after changing a schema. Commit schemas, and keep secrets in ignored env files or your deployment platform.
+| Command                 | Purpose                                    |
+| ----------------------- | ------------------------------------------ |
+| `bun run dev`           | Start all applications in development mode |
+| `bun run build`         | Build all applications                     |
+| `bun run dev:web`       | Start only the web application             |
+| `bun run check`         | Run Oxlint and Oxfmt                       |
+| `bun run check-types`   | Check TypeScript and Svelte types          |
+| `bun run db:generate`   | Generate the Prisma client                 |
+| `bun run db:push`       | Push the schema to the database            |
+| `bun run db:migrate`    | Create and apply a migration               |
+| `bun run db:studio`     | Open Prisma Studio                         |
+| `bun run auth:generate` | Regenerate the Better Auth schema          |
+
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Architecture](docs/architecture.md)
+- [Role matrix](docs/role-matrix.md)
+- [Domain glossary](docs/domain-glossary.md)
+- [Decisions](docs/decisions.md)
+- [Progress](docs/progress.md)
+- [Handoff](docs/handoff.md)
+- [Identity module](packages/core/src/modules/identity/README.md)
+
+## Current state
+
+The foundation and the identity slice are complete. `bun run check` and `bun run check-types` pass. The first admin needs a bootstrap path. Route guards, tests, and the remaining modules are next.
+
+## Environment configuration
+
+Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation. Run `bun run env:generate` after a schema change. Commit schemas, and keep secrets in ignored env files or the deployment platform.
 
 Import the generated `ENV` accessor in application code. Shared database and auth packages receive configuration or initialized clients from the application. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
 
-Bun's automatic env loading is disabled in `bunfig.toml`; the framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
+Bun's automatic env loading is disabled in `bunfig.toml`. The framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies with the app schema.
 
-Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
+Run standalone Node or Bun tools that use Varlock from the owning app directory. They load that app's schema and env files. `env:generate` only generates TypeScript files. It does not initialize environment values in a later command.
+
+## Auth schema
+
+After a change to auth plugins or schema options, run `bun run auth:generate` from the project root. The script runs the Better Auth CLI through `varlock run` from the owning app directory. It loads the auth instance from `src/services.ts`. Review the schema changes, then apply them with the database workflow.
 
 ## Deployment
 
-### Vercel Services
+The app targets Vercel. `vercel.json` defines the services.
 
-- Target: web + server
-- Config: `vercel.json`
-- Link the project first: bun run deploy:setup
-- Local Vercel dev: bun run dev:vercel
-- Sync preview env: bun run env:preview
-- Sync production env: bun run env:production
-- Dry-run check (no upload): bun run deploy:check
-- Preview deploy: bun run deploy
-- Production deploy: bun run deploy:prod Vercel Services share project environment variables, but deploys do not upload local `.env` files automatically. Link the project with `vercel link`, then run the env sync command before your first deploy (otherwise the deployment starts with no env vars), or pass one-off envs with `vercel deploy -e KEY=value`. Pass Vercel CLI flags to the env sync command directly, for example: `bun run env:production --scope your-team`.
+- `bun run deploy:setup` links the project.
+- `bun run env:preview` syncs local env files to the preview environment.
+- `bun run env:production` syncs local env files to production.
+- `bun run deploy` creates a preview deployment.
+- `bun run deploy:prod` deploys to production.
+- `bun run deploy:check` runs a dry-run check.
 
-For more details, see the guide on [Deploying to Vercel](https://www.better-t-stack.dev/docs/guides/vercel).
-
-## Git Hooks and Formatting
-
-- Run checks: `bun run check`
-
-## Project Structure
-
-```
-catalyst-v2/
-├── apps/
-│   └── web/         # Fullstack application (SvelteKit)
-├── packages/
-│   ├── api/         # API layer / business logic
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
-```
-
-## Available Scripts
-
-- `bun run dev`: Start all applications in development mode
-- `bun run build`: Build all applications
-- `bun run dev:web`: Start only the web application
-- `bun run check-types`: Check TypeScript types across all apps
-- `bun run db:push`: Push schema changes to database
-- `bun run db:generate`: Generate database client/types
-- `bun run db:migrate`: Run database migrations
-- `bun run db:studio`: Open database studio UI
-- `bun run check`: Run Oxlint and Oxfmt
-- `bun run deploy:setup`: Link this repo to a Vercel project (first-time setup)
-- `bun run dev:vercel`: Run the Vercel Services dev environment locally
-- `bun run env:preview`: Sync local env files to the Vercel preview environment
-- `bun run env:production`: Sync local env files to the Vercel production environment
-- `bun run deploy`: Create a Vercel preview deployment
-- `bun run deploy:prod`: Deploy to Vercel production
-- `bun run deploy:check`: Dry-run a deploy to preview framework detection and included files without uploading
-
-## Better Auth Schema Generation
-
-After changing auth plugins or schema options, run `bun run auth:generate` from the project root. The script runs the Better Auth CLI through `varlock run` from the owning app directory, loading the auth instance from `src/services.ts`. Review the schema changes, then use your ORM's migration workflow to apply them.
+Vercel Services share project environment variables. A deploy does not upload local `.env` files. Run the env sync command before the first deploy. Pass Vercel CLI flags to the sync command when needed.

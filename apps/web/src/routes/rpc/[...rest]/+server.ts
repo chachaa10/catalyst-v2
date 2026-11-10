@@ -1,4 +1,4 @@
-import { appRouter } from "@catalyst-v2/api/routers/index";
+import { appRouter } from "@catalyst-v2/core/transport/orpc";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { OpenAPIReferencePlugin } from "@orpc/openapi/plugins";
 import { onError } from "@orpc/server";
@@ -8,20 +8,16 @@ import type { RequestHandler } from "@sveltejs/kit";
 
 import { createContext } from "../../../context";
 
+const logError = (error: unknown) => {
+  console.error(error);
+};
+
 const rpcHandler = new RPCHandler(appRouter, {
-  interceptors: [
-    onError((error) => {
-      console.error(error);
-    }),
-  ],
+  interceptors: [onError(logError)],
 });
 
 const apiHandler = new OpenAPIHandler(appRouter, {
-  interceptors: [
-    onError((error) => {
-      console.error(error);
-    }),
-  ],
+  interceptors: [onError(logError)],
   plugins: [
     new OpenAPIReferencePlugin({
       schemaConverters: [new ZodToJsonSchemaConverter()],

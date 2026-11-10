@@ -14,7 +14,7 @@ export interface AuthConfig {
   sendEmail?: SendEmail;
 }
 
-export function createAuth(env: AuthConfig, database: Database) {
+export const createAuth = (env: AuthConfig, database: Database) => {
   const { sendEmail } = env;
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
@@ -49,6 +49,6 @@ export function createAuth(env: AuthConfig, database: Database) {
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.BETTER_AUTH_URL],
   });
-}
+};
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];

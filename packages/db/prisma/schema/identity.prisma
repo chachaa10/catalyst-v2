@@ -1,0 +1,31 @@
+enum UserRole {
+  STUDENT
+  EMPLOYER
+  AUDITOR
+  ADVISER
+  ADMIN
+}
+
+enum RoleScope {
+  PROGRAM
+  COMPANY
+  COHORT
+  INSTITUTION
+  GLOBAL
+}
+
+model UserRoleAssignment {
+  id               String    @id @default(cuid())
+  userId           String
+  role             UserRole
+  scopeType        RoleScope
+  scopeId          String?
+  grantedBy        String
+  grantedAt        DateTime  @default(now())
+  revokedAt        DateTime?
+  revocationReason String?
+
+  @@index([userId, revokedAt])
+  @@index([role, scopeType, scopeId])
+  @@map("user_role_assignment")
+}

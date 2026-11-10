@@ -1,9 +1,12 @@
 {
-  "name": "@catalyst-v2/api",
+  "name": "@catalyst-v2/core",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./*": "./src/*.ts"
+    "./identity": "./src/modules/identity/identity.public.ts",
+    "./layers": "./src/layers.ts",
+    "./shared/errors": "./src/shared/errors.ts",
+    "./transport/orpc": "./src/transport/orpc/index.ts"
   },
   "scripts": {
     "build": "tsc -b",
@@ -16,6 +19,7 @@
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
+    "effect": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

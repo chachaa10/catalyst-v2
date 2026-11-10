@@ -1,5 +1,5 @@
 {
-  "references": [{ "path": "../../packages/api" }],
+  "references": [{ "path": "../../packages/core" }],
   "extends": "$app/tsconfig",
   "include": ["src", "test", "*"],
   "exclude": ["src/service-worker"],

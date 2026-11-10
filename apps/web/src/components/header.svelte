@@ -1,6 +1,6 @@
 <script lang="ts">
 
-	import UserMenu from './UserMenu.svelte';
+	import UserMenu from './user-menu.svelte';
 
 </script>
 

@@ -10,11 +10,11 @@ If you need to learn more about Effect APIs and concepts that the guide does not
 
 The installed version is Effect 4.1.3. Effect v4 differs from v3. Do not copy v3 examples from the internet. Use the version-matched examples in `node_modules/effect/ai-docs/src`.
 
-`effect` is a root dev dependency. It is not a dependency of each workspace package. Bun hoists the package, so `import { Effect } from "effect"` resolves in every package. When a package starts to import Effect at runtime, add `"effect": "catalog:"` to its dependencies and add the version to the workspace catalog.
+Add `"effect": "catalog:"` to each package that imports it at runtime. Bun hoists the package, so `import { Effect } from "effect"` resolves in every package. Add the version to the workspace catalog.
 
 ## Where Effect belongs
 
-- Use Effect in server modules only: `packages/api`, `packages/auth`, `packages/db`, and `apps/web` server files (`*.server.ts`, `+server.ts`, `+page.server.ts`, `hooks.server.ts`, `context.ts`).
+- Use Effect in server modules only: `packages/core`, `packages/auth`, `packages/db`, and `apps/web` server files (`*.server.ts`, `+server.ts`, `+page.server.ts`, `hooks.server.ts`, `context.ts`).
 - Use Effect for new server domain logic that needs typed errors, resource management, retries, or concurrency. Do not rewrite working async code only to use Effect.
 - Effect does not replace oRPC, Prisma, or SvelteKit. It sits behind those boundaries.
 - Do not import Effect in Svelte components, browser modules, or client bundles.
@@ -37,7 +37,7 @@ The installed version is Effect 4.1.3. Effect v4 differs from v3. Do not copy v3
 
 Define a service with `Context.Service`. Use the package name and the file path as the service identifier. Attach a static `layer` with `Layer.succeed` when the service has no dependencies. Use `Layer.effect` and `Effect.gen` when the service needs dependencies.
 
-File: `packages/api/src/users/user-repo.ts`
+File: `packages/core/src/users/user-repo.ts`
 
 ```ts
 import { Context, Effect, Layer } from "effect";
@@ -54,7 +54,7 @@ export class UserRepo extends Context.Service<
   {
     readonly findById: (id: string) => Effect.Effect<User, UserNotFound>;
   }
->()("@catalyst-v2/api/users/UserRepo") {
+>()("@catalyst-v2/core/users/UserRepo") {
   static readonly layer = Layer.succeed(
     UserRepo,
     UserRepo.of({
@@ -72,7 +72,7 @@ export class UserRepo extends Context.Service<
 }
 ```
 
-File: `packages/api/src/users/user-not-found.ts`
+File: `packages/core/src/users/user-not-found.ts`
 
 ```ts
 // oxlint-disable throw-new-error
@@ -101,12 +101,12 @@ Ultracite reports `unicorn(throw-new-error)` on the curried `Schema.TaggedError`
 
 SvelteKit and oRPC do not run Effect. Create one `ManagedRuntime` for the process. Run programs with `runPromise` at the handler edge.
 
-Compose the application layer in `packages/api/src/layers.ts` and export it as `AppLayer`.
+Compose the application layer in `packages/core/src/layers.ts` and export it as `AppLayer`.
 
 File: `apps/web/src/lib/runtime.server.ts`
 
 ```ts
-import { AppLayer } from "@catalyst-v2/api/layers";
+import { AppLayer } from "@catalyst-v2/core/layers";
 import { ManagedRuntime } from "effect";
 
 export const runtime = ManagedRuntime.make(AppLayer);
@@ -115,7 +115,7 @@ export const runtime = ManagedRuntime.make(AppLayer);
 File: `apps/web/src/routes/api/example/+server.ts`
 
 ```ts
-import { UserRepo } from "@catalyst-v2/api/users/user-repo";
+import { UserRepo } from "@catalyst-v2/core/users/user-repo";
 
 import { runtime } from "#lib/runtime.server";
 

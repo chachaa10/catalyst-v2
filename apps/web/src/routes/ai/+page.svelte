@@ -20,7 +20,7 @@
 		}
 	});
 
-	function handleSubmit(e: Event) {
+	const handleSubmit = (e: Event) => {
 		e.preventDefault();
 		const text = input.trim();
 		if (!text) {return;}

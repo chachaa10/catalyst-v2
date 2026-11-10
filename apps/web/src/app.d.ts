@@ -1,4 +1,4 @@
-import type { AppRouterClient } from "@catalyst-v2/api/routers/index";
+import type { AppRouterClient } from "@catalyst-v2/core/transport/orpc";
 import type { RequestLogger } from "evlog";
 
 // See https://svelte.dev/docs/kit/types#app.d.ts

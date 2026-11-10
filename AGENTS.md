@@ -1,11 +1,48 @@
 # catalyst-v2
 
-Agent instructions for this repository. Read the reference for the area you change.
+Agent instructions for this repository. Read this file and `docs/README.md` before you change code.
+
+## Repository map
+
+- `apps/web` - SvelteKit presentation, routes, form actions, and the server bridge.
+- `packages/core` - business modules, persistence adapters, and oRPC transport.
+- `packages/db` - Prisma schema, migrations, and the generated client.
+- `packages/auth` - Better Auth configuration.
+- `packages/config` - shared TypeScript configuration.
+
+## Architecture
+
+The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/architecture.md` before you change a module boundary.
+
+The identity module is the reference slice. Read `packages/core/src/modules/identity/README.md`.
+
+## Commands
+
+- `bun run dev` - start the app.
+- `bun run check` - run Oxlint and Oxfmt.
+- `bun run check-types` - run TypeScript and Svelte checks.
+- `bun run db:generate` - generate the Prisma client.
+- `bun run db:push` - apply the schema to the database.
+- `bun run db:migrate` - create and apply a migration.
+- `bun run auth:generate` - regenerate the Better Auth schema.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Role matrix](docs/role-matrix.md)
+- [Domain glossary](docs/domain-glossary.md)
+- [Decisions](docs/decisions.md)
+- [Progress](docs/progress.md)
+- [Handoff](docs/handoff.md)
 
 ## Contents
 
-- [Code Standards](refs/code-standards.md) — formatting, lint, TypeScript, React, and tests.
+- [Code Standards](refs/code-standards.md) — formatting, lint, TypeScript, Svelte, and tests.
 - [Effect](refs/effect.md) — Effect v4 services, errors, layers, and runtime bridge.
+
+## Writing
+
+Use simplified technical English. Keep sentences short. Use active voice. Do not use contractions or semicolons. Use `need` instead of `require`.
 
 ## Agent skills
 

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import path from "node:path";
 import { parseEnv } from "node:util";
 
 const DEFAULT_ENVIRONMENT = "preview";
@@ -8,7 +8,7 @@ const VALID_ENVIRONMENTS = new Set(["development", "preview", "production"]);
 const VERCEL_COMMAND = ["bunx", "vercel"] as const;
 const DEFAULT_FILES = ["apps/web/.env"];
 const SKIP_KEYS = new Set(["BETTER_AUTH_URL", "CORS_ORIGIN", "NODE_ENV"]);
-const OVERRIDE_KEYS = new Map([]);
+const OVERRIDE_KEYS = new Map<string, string>();
 
 const args = process.argv.slice(2);
 const separatorIndex = args.indexOf("--");
@@ -50,7 +50,7 @@ for (const file of envFiles) {
 
   // Only the keys an app declares in its .env.schema are config; tools such as
   // database CLIs also write local-only values (claim links, direct URLs) to .env
-  const schemaFile = join(dirname(file), ".env.schema");
+  const schemaFile = path.join(path.dirname(file), ".env.schema");
   const declaredKeys = existsSync(schemaFile)
     ? new Set(Object.keys(parseEnv(readFileSync(schemaFile, "utf-8"))))
     : undefined;
@@ -90,7 +90,7 @@ if (env.size === 0) {
   process.exit(0);
 }
 
-const LOCAL_VALUE_PATTERN = /localhost|127\.0\.0\.1|0\.0\.0\.0|^file:/i;
+const LOCAL_VALUE_PATTERN = /localhost|127\.0\.0\.1|0\.0\.0\.0|^file:/iu;
 const localKeys = [...env.entries()]
   .filter(([, value]) => LOCAL_VALUE_PATTERN.test(value))
   .map(([key]) => key);
@@ -116,11 +116,11 @@ for (const [key, value] of env.entries()) {
       ...vercelArgs,
     ],
     {
-      input: `${value}\n`,
-      stdio: ["pipe", "inherit", "inherit"],
       encoding: "utf-8",
+      input: `${value}\n`,
       // Windows resolves bunx/npx/pnpm via .cmd shims, which need a shell
       shell: process.platform === "win32",
+      stdio: ["pipe", "inherit", "inherit"],
     }
   );
 

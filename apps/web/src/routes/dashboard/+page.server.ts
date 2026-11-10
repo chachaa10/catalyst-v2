@@ -1,21 +1,17 @@
+import { getActor } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
-import type { BetterFetchOption } from "better-auth/client";
 
-import { authClient } from "#lib/auth-client.ts";
-
+import { runtime } from "../../lib/server/runtime.server";
+import { auth } from "../../services";
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ fetch, request, url }) => {
-  const fetchOptions = {
-    baseURL: new URL("/api/auth", url).toString(),
-    customFetchImpl: fetch,
-    headers: { cookie: request.headers.get("cookie") ?? "" },
-    signal: request.signal,
-    throw: true,
-  } satisfies BetterFetchOption;
-  const session = await authClient.getSession({ fetchOptions });
+export const load = (async ({ request }) => {
+  const session = await auth.api.getSession({ headers: request.headers });
   if (!session) {
     redirect(307, "/login");
   }
-  return { user: session.user };
+
+  const actor = await runtime.runPromise(getActor({ userId: session.user.id }));
+
+  return { actor, user: session.user };
 }) satisfies PageServerLoad;

@@ -1,6 +1,6 @@
 import { getRequestEvent } from "$app/server";
-import { appRouter } from "@catalyst-v2/api/routers/index";
-import type { AppRouterClient } from "@catalyst-v2/api/routers/index";
+import { appRouter } from "@catalyst-v2/core/transport/orpc";
+import type { AppRouterClient } from "@catalyst-v2/core/transport/orpc";
 import { createRouterClient } from "@orpc/server";
 
 import { createContext } from "../context";
@@ -10,7 +10,7 @@ if (typeof window !== "undefined") {
 }
 
 const serverClient: AppRouterClient = createRouterClient(appRouter, {
-  context: async () => {
+  context: () => {
     const event = getRequestEvent();
     return createContext({
       headers: event.request.headers,

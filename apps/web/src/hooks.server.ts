@@ -28,7 +28,7 @@ const evlogAuthHandle: Handle = async ({ event, resolve }) => {
   return resolve(event);
 };
 
-const authHandle: Handle = async ({ event, resolve }) => {
+const authHandle: Handle = ({ event, resolve }) => {
   const authInstance = auth;
 
   return svelteKitHandler({
