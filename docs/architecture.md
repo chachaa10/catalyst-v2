@@ -1,0 +1,352 @@
+# Architecture
+
+catalyst-v2 is a modular monolith for an internship placement service. It serves five roles: student, employer, company auditor, admin, and OJT adviser. The product covers company verification, internship postings, applications, placements, hours, journals, and evaluations.
+
+The system is one deployable. It uses Vertical Slice Architecture inside the business package. The presentation layer stays in the SvelteKit app. The database layer stays in the database package.
+
+## Goals
+
+- Keep one deployable and one database.
+- Give each capability one owner.
+- Make a slice easy to find, test, and change.
+- Keep role checks and invariants in the business layer.
+- Keep SvelteKit actions thin.
+- Keep database details out of the domain and the UI.
+
+## Decision
+
+Use a modular monolith with vertical slices.
+
+Do not create global `domain`, `application`, or `infrastructure` folders. Put the layers inside each module. A slice contains its domain model, use cases, ports, persistence adapters, contract, and public facade.
+
+The alternative is a layered monolith with global folders. That shape hides module boundaries. A change to one feature touches many folders. It also lets any module import any repository.
+
+## Target tree
+
+The identity slice exists. The other module folders show the planned layout.
+
+```text
+catalyst-v2/
+├── apps/
+│   └── web/
+│       └── src/
+│           ├── routes/
+│           │   ├── (public)/
+│           │   ├── (auth)/
+│           │   ├── (student)/student/
+│           │   ├── (employer)/employer/
+│           │   ├── (auditor)/auditor/
+│           │   ├── (adviser)/adviser/
+│           │   ├── (admin)/admin/
+│           │   └── rpc/[...rest]/+server.ts
+│           └── lib/
+│               ├── server/
+│               │   ├── action.ts
+│               │   ├── actor.ts
+│               │   └── runtime.server.ts
+│               └── components/
+├── packages/
+│   ├── core/
+│   │   └── src/
+│   │       ├── shared/
+│   │       │   ├── actor.ts
+│   │       │   ├── database.ts
+│   │       │   └── errors.ts
+│   │       ├── modules/
+│   │       │   ├── identity/
+│   │       │   ├── academics/
+│   │       │   ├── students/
+│   │       │   ├── organizations/
+│   │       │   ├── verification/
+│   │       │   ├── internships/
+│   │       │   ├── applications/
+│   │       │   ├── placements/
+│   │       │   ├── documents/
+│   │       │   ├── notifications/
+│   │       │   ├── audit/
+│   │       │   └── reporting/
+│   │       ├── transport/orpc/
+│   │       ├── layers.ts
+│   │       └── index.ts
+│   ├── db/
+│   │   ├── prisma/
+│   │   │   ├── schema/
+│   │   │   │   ├── auth.prisma
+│   │   │   │   ├── identity.prisma
+│   │   │   │   ├── audit.prisma
+│   │   │   │   └── ...
+│   │   │   └── migrations/
+│   │   └── src/
+│   ├── auth/
+│   └── config/
+└── docs/
+```
+
+## Module map
+
+| Module | Owns | Main roles |
+| --- | --- | --- |
+| `identity` | Accounts, roles, invitations, sessions | All |
+| `academics` | Institutions, programs, terms, enrollment, adviser and auditor profiles | Admin, adviser |
+| `students` | Student profile, skills, eligibility | Student, adviser |
+| `organizations` | Company profile, employer members, supervisors, MOA | Employer, admin |
+| `verification` | Accreditation cases, documents, decisions, validity | Auditor, admin |
+| `internships` | Postings, requirements, slots, deadlines | Employer, student |
+| `applications` | Applications, interviews, offers | Student, employer |
+| `placements` | Placement, hours, journals, evaluations | Student, adviser, employer |
+| `documents` | Upload, scan, signed access, retention | All |
+| `notifications` | Templates, email, in-app messages, preferences | All |
+| `audit` | Append-only trail and denied actions | Admin, auditor |
+| `reporting` | Read models and dashboards | Admin, adviser, auditor |
+
+The employer is a user. The company is the organization and the tenant boundary. The auditor works for the institution, not for the company.
+
+## Slice anatomy
+
+Each business slice uses this shape.
+
+```text
+packages/core/src/modules/<module>/
+├── domain/
+│   ├── <entity>.ts
+│   ├── <entity>-policy.ts
+│   └── errors.ts
+├── application/
+│   ├── <use-case>.ts
+│   └── ports/
+│       └── <module>-repository.ts
+├── persistence/
+│   ├── prisma-<module>-repository.ts
+│   └── <module>-queries.ts
+├── <module>.contract.ts
+├── <module>.layer.ts
+├── <module>.public.ts
+└── README.md
+```
+
+The identity slice is the reference. Read `packages/core/src/modules/identity/README.md` before you add a module.
+
+The module has one aggregate root per slice. Interviews and offers are parts of the application aggregate. The placement is a separate aggregate in the placements module.
+
+## Layer rules
+
+1. `domain/` imports Effect and shared domain types only.
+2. `domain/` never imports Prisma, SvelteKit, or another module.
+3. `application/` imports `domain/` and its ports.
+4. `application/` owns the transaction boundary and no SQL.
+5. `persistence/` imports ports, the database client, and generated Prisma types.
+6. `persistence/` is the only layer that knows tables.
+7. Presentation imports `*.public.ts`, contract schemas, and DTOs.
+8. A module imports another module only through `*.public.ts` or a bridge.
+9. A cross-module write calls the owning module command.
+10. A state change writes its audit row in the same transaction.
+
+Enforce rules 1 to 8 with `dependency-cruiser`. Use package exports to hide internals.
+
+```json
+{
+  "exports": {
+    ".": "./src/index.ts",
+    "./identity": "./src/modules/identity/identity.public.ts",
+    "./layers": "./src/layers.ts",
+    "./transport/orpc": "./src/transport/orpc/router.ts"
+  }
+}
+```
+
+`<module>.public.ts` is a reviewed facade. It is not a barrel that re-exports every file.
+
+## Presentation layer
+
+SvelteKit owns the presentation layer.
+
+- A `+page.server.ts` `load` function returns a serializable DTO.
+- A form action parses the form, checks the role, calls one use case, and maps the result.
+- An action holds no business rule.
+- A `load` function does not call Prisma.
+- A route group enforces the role for its pages.
+- The server checks the role again in each action.
+- The UI hides controls, but the UI is not a security boundary.
+- oRPC is a second adapter. It calls the same use cases.
+
+Use `apps/web/src/lib/server/action.ts` for the Effect bridge. Use `apps/web/src/lib/server/actor.ts` for session and role checks.
+
+## Business layer
+
+The business layer splits into `domain/` and `application/`.
+
+- `domain/` holds entities, value objects, policies, and state transitions.
+- `application/` holds one use case per file.
+- A use case takes a command object and returns a result.
+- A use case reads and writes through ports.
+- A port is an interface with an Effect service.
+- A use case returns a tagged `AppError` for an expected failure.
+- A use case does not throw.
+- A use case does not import SvelteKit.
+
+Keep a use case under 80 lines. Keep a repository method under 40 lines.
+
+## Persistence layer
+
+The persistence layer holds adapters and read models.
+
+- A repository adapter implements one port.
+- A query module returns screen-ready DTOs.
+- A mapper converts between database rows and domain types.
+- Persistence maps database failures to `AppError`.
+- One top-level command runs in one transaction.
+- A nested module command joins that transaction.
+- Secondary effects go through the outbox.
+
+Do not return Prisma types from a repository. Do not put business rules in a query.
+
+## Database layer
+
+`packages/db` owns the Prisma client and the schema.
+
+- Better Auth generates `auth.prisma`. Do not edit it by hand.
+- Each business module owns one schema file.
+- `prisma.config.ts` points to the schema folder.
+- Use `prisma migrate` for production changes.
+- Use `db push` only for local experiments.
+- Store time in UTC. Show time in the institution time zone.
+- Store hours as integer minutes.
+- Store money in minor units.
+- Use time-ordered IDs.
+
+The current schema files are `auth.prisma`, `identity.prisma`, and `audit.prisma`.
+
+### Invariants
+
+- One active application per `(posting_id, student_id)`.
+- Application status changes follow the transition table.
+- One open offer per application.
+- A posting is publishable only when the company holds a valid verification.
+- A posting is publishable only when the program MOA is valid.
+- `filled_slots` never exceeds `slots`.
+- A time entry has a positive duration and a date inside the placement.
+- A company supervisor approves a time entry before an adviser.
+- Completion needs approved minutes at least equal to the minimum minutes.
+- Completion needs one adviser evaluation.
+- A document is downloadable only after its scan is clean.
+- `audit_event` accepts inserts only.
+
+Prisma does not declare partial unique indexes and check constraints. Add them in SQL migrations.
+
+### Indexes
+
+- `application(posting_id, status)`
+- `application(student_id, status)`
+- `internship_posting(status, application_deadline)`
+- `time_entry(placement_id, status, entry_date)`
+- `verification_case(status, assigned_auditor_id)`
+- `notification(user_id, read_at)`
+- A GIN index on the posting search vector
+
+## Roles
+
+Read [Role matrix](role-matrix.md) for the full table.
+
+- Resolve `studentId` from `userId`. Never read it from a form.
+- Check active company membership for each employer query.
+- Check case assignment for each auditor query.
+- Check placement assignment for each adviser query.
+- Give admin global scope.
+- Record a reason for each admin override.
+- Check the role in the use case and in the repository query.
+
+## Core flows
+
+### Apply to a posting
+
+1. The action parses the form and checks the student role.
+2. The eligibility port checks year level, enrollment, and active placement.
+3. The posting port checks status, deadline, slots, and company verification.
+4. The repository creates the application.
+5. The outbox emits `ApplicationSubmitted`.
+6. Notifications sends the employer email. Audit writes the row.
+
+### Accept an offer
+
+1. The student accepts an open offer.
+2. Applications checks offer ownership and expiry.
+3. Placements creates the placement in the same transaction.
+4. Applications withdraws the other active applications.
+5. Internships increments `filled_slots`.
+6. The outbox notifies the adviser and the employer.
+
+### Complete OJT
+
+1. The student submits a time entry.
+2. The company supervisor approves it.
+3. The adviser approves it.
+4. Placements compares approved minutes with the minimum minutes.
+5. The adviser submits the evaluation and confirms completion.
+6. Reporting refreshes the cohort view.
+
+## Enterprise controls
+
+- Write one evlog wide event per action.
+- Include `requestId`, `module`, `useCase`, `actorId`, `role`, `outcome`, and `durationMs`.
+- Never log names, emails, or document contents.
+- Use short-lived signed URLs for documents.
+- Allowlist file types and scan each upload.
+- Rate-limit login, apply, and upload.
+- Audit each role change and each override.
+- Record consent before you share student data with an employer.
+- Follow the Data Privacy Act when the school operates in the Philippines.
+- Use keyset pagination for large lists.
+- Use read models for dashboards.
+- Use Postgres full-text search for postings.
+
+## Testing and CI
+
+- Test domain transitions with table-driven tests.
+- Test use cases with in-memory ports.
+- Test repositories against Postgres.
+- Run one end-to-end journey per role.
+- Run typecheck, lint, architecture rules, migrations, and tests on each pull request.
+- Block a merge when a check fails.
+
+## Delivery order
+
+1. Foundation: actor, runtime, `AppLayer`, error mapping, audit, outbox, route guards.
+2. Identity, academics, students.
+3. Organizations, documents, verification.
+4. Internships, applications.
+5. Placements.
+6. Notifications, reporting, worker.
+7. Hardening: rate limits, retention, privacy review, load tests.
+
+Ship one role journey per phase. Run the role end-to-end tests at each phase.
+
+## Traps
+
+- Global `services/`, `repositories/`, and `models/` folders.
+- Prisma types in domain code or Svelte components.
+- Business rules in actions or `load`.
+- Role checks only in the UI.
+- Cross-module repository imports.
+- A generic `BaseRepository`.
+- One module per role. Roles are authorization. Modules follow capabilities.
+- Event-driven everything. Use events for side effects and commands for invariants.
+- Files in Postgres.
+- Personal data in logs.
+- Offset pagination for large lists.
+- A second business path in oRPC.
+- Auditors who review every posting. Verify the company once unless the institution needs more.
+
+## Current scaffold
+
+- `packages/core` holds the shared actor, error type, database service, identity slice, and oRPC transport.
+- `packages/db` holds the identity and audit schema.
+- `apps/web` holds the runtime bridge, actor helpers, action result mapping, and the dashboard query.
+
+Run these commands after a schema change.
+
+```bash
+bun run db:generate
+bun run db:push
+```
+
+Use `bun run db:migrate` when you need a migration.

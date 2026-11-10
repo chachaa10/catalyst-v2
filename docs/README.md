@@ -1,0 +1,27 @@
+# Documentation
+
+Read this index before you change the architecture or a module boundary.
+
+| Document | Purpose |
+| --- | --- |
+| [Architecture](architecture.md) | System shape, module map, layer rules, and core flows |
+| [Identity module](../packages/core/src/modules/identity/README.md) | Reference vertical slice and public API |
+| [Role matrix](role-matrix.md) | Permissions and data scope for the five roles |
+| [Domain glossary](domain-glossary.md) | Shared terms for the internship domain |
+| [Decisions](decisions.md) | Architecture decision records |
+| [Progress](progress.md) | Current implementation status |
+| [Handoff](handoff.md) | Session handoff and next steps |
+| [Agent domain notes](agents/domain.md) | Domain document rules for engineering skills |
+| [Agent issue tracker](agents/issue-tracker.md) | GitHub issue and pull request workflow |
+| [Agent triage labels](agents/triage-labels.md) | Triage label mapping |
+
+## Rules
+
+- Read this index and the relevant document before you code.
+- Keep the root README short.
+- Link with file paths. Do not use line numbers.
+- Do not paste large code blocks. Link to the source file.
+- Do not put secrets or real personal data in a document.
+- Update [progress.md](progress.md) when a milestone changes.
+- Update [handoff.md](handoff.md) at the end of a session.
+- Add a decision to [decisions.md](decisions.md) when a design choice affects more than one module.
