@@ -2,21 +2,52 @@ import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 
-export type AuthConfig = {
+export type SendEmail = (message: {
+  to: string;
+  subject: string;
+  text: string;
+}) => Promise<void>;
+
+export interface AuthConfig {
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
-};
+  sendEmail?: SendEmail;
+}
 
 export function createAuth(env: AuthConfig, database: Database) {
+  const { sendEmail } = env;
   return betterAuth({
+    baseURL: env.BETTER_AUTH_URL,
     database: prismaAdapter(database, {
       provider: "postgresql",
     }),
-    trustedOrigins: [env.BETTER_AUTH_URL],
-    emailAndPassword: { enabled: true },
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
+    emailAndPassword: {
+      enabled: true,
+      ...(sendEmail && {
+        sendResetPassword: async ({ user, url }) => {
+          await sendEmail({
+            subject: "Reset your password",
+            text: `Open this link to reset your password: ${url}`,
+            to: user.email,
+          });
+        },
+      }),
+    },
+    ...(sendEmail && {
+      emailVerification: {
+        sendOnSignUp: true,
+        sendVerificationEmail: async ({ user, url }) => {
+          await sendEmail({
+            subject: "Verify your email",
+            text: `Open this link to verify your email: ${url}`,
+            to: user.email,
+          });
+        },
+      },
+    }),
     plugins: [],
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.BETTER_AUTH_URL],
   });
 }
 
