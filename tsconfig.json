@@ -1,0 +1,3 @@
+{
+  "extends": "@catalyst-v2/config/tsconfig.base.json"
+}

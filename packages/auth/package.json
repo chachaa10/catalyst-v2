@@ -1,0 +1,21 @@
+{
+  "name": "@catalyst-v2/auth",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "check-types": "tsc -b"
+  },
+  "dependencies": {
+    "@catalyst-v2/db": "workspace:*",
+    "better-auth": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@catalyst-v2/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
