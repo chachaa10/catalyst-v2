@@ -10,7 +10,12 @@
       "lineage": "campus mail room and pigeonhole sorting",
       "thesis": "One working record, routed through a room that shows what waits and who holds it.",
       "palette": ["#F4EFE4", "#2F4A3A", "#B07A3A", "#C6402E", "#1E211D"],
-      "materials": ["oak rail", "kraft stock", "rubber date stamp", "routing slip"],
+      "materials": [
+        "oak rail",
+        "kraft stock",
+        "rubber date stamp",
+        "routing slip"
+      ],
       "viewport": "A standard admin sidebar and top bar, a sorting board of queue slots with counts and oldest items, a ruled work table, and the routing strip across the selected record.",
       "risk": "The mail-room metaphor becomes nostalgic costume when wood and twine turn literal.",
       "raised": [
@@ -45,7 +50,11 @@
       "lineage": "registrar's columnar ledger and official transcript",
       "thesis": "Every record is one ruled line in a single book, and exceptions show in red.",
       "palette": ["#F7F2E7", "#1F2A44", "#8E2F2A", "#3E6B57", "#C9B99A"],
-      "materials": ["columnar ledger stock", "red and blue ink", "running totals"],
+      "materials": [
+        "columnar ledger stock",
+        "red and blue ink",
+        "running totals"
+      ],
       "viewport": "A standard sidebar and top bar, a day book of queues with running totals, a wide ruled table, and a red exception column; the ledger strip follows the selected record.",
       "risk": "It reads as paper costume when ruled lines replace standard table chrome.",
       "html": ".impeccable/mocks/decision/registrars-ledger.html"
@@ -59,7 +68,11 @@
       "lineage": "international airport wayfinding",
       "thesis": "Each screen shows only the next decision, in a yellow band that never leaves the work area.",
       "palette": ["#F2C300", "#111111", "#FFFFFF", "#6B6B6B"],
-      "materials": ["saturated enamel panel", "black humanist sans", "edge-locked arrows"],
+      "materials": [
+        "saturated enamel panel",
+        "black humanist sans",
+        "edge-locked arrows"
+      ],
       "viewport": "A standard sidebar and top bar, a yellow decision band with the next queue and oldest item, and a white record table below.",
       "risk": "The yellow can overpower dense records and turn every screen into a sign.",
       "case": "Fuses cleanly: queues map to gates and the next decision is always clear; loses narrowly because the palette fights dense record reading.",
@@ -162,11 +175,11 @@
       "cols": 12,
       "rows": 10,
       "regions": [
-        {"label": "sidebar", "x": 0, "y": 0, "w": 2, "h": 10, "accent": true},
-        {"label": "top bar", "x": 2, "y": 0, "w": 10, "h": 1},
-        {"label": "KPI row", "x": 2, "y": 1, "w": 10, "h": 2},
-        {"label": "table", "x": 2, "y": 3, "w": 7, "h": 7},
-        {"label": "detail", "x": 9, "y": 3, "w": 3, "h": 7}
+        { "label": "sidebar", "x": 0, "y": 0, "w": 2, "h": 10, "accent": true },
+        { "label": "top bar", "x": 2, "y": 0, "w": 10, "h": 1 },
+        { "label": "KPI row", "x": 2, "y": 1, "w": 10, "h": 2 },
+        { "label": "table", "x": 2, "y": 3, "w": 7, "h": 7 },
+        { "label": "detail", "x": 9, "y": 3, "w": 3, "h": 7 }
       ]
     }
   },

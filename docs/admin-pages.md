@@ -157,14 +157,14 @@ The initial password is the student ID plus `lcc`. The import result shows the r
 
 #### 7.2.2 Advisers
 
-| Item        | Detail                                                     |
-| ----------- | ---------------------------------------------------------- |
-| Columns     | Name, Email, Section courses, Students, Active placements, Status |
-| Filters     | Search, term, section course, status                       |
-| Actions     | View, Edit, Deactivate                                     |
-| Primary     | Create adviser                                             |
-| Detail tabs | Overview, Section courses, Workload, Audit                 |
-| Phase       | A                                                          |
+| Item | Detail |
+| --- | --- |
+| Columns | Name, Email, Section courses, Students, Active placements, Status |
+| Filters | Search, term, section course, status |
+| Actions | View, Edit, Deactivate |
+| Primary | Create adviser |
+| Detail tabs | Overview, Section courses, Workload, Audit |
+| Phase | A |
 
 The create form includes the first name, the middle name, the surname, the email, and a temporary password. The edit form includes the name and the status. The email stays read-only.
 
@@ -200,14 +200,14 @@ The create and edit forms include the code, the name, the start date, the end da
 
 #### 7.3.2 Sections
 
-| Item        | Detail                                                     |
-| ----------- | ---------------------------------------------------------- |
-| Columns     | Code, Program, Term, Courses, Students, Placements        |
-| Filters     | Search, term, program, course, adviser                     |
-| Actions     | View, Edit, Add course                                     |
-| Primary     | Create section                                             |
-| Detail tabs | Overview, Courses, Students, Placements, Audit             |
-| Phase       | A                                                          |
+| Item        | Detail                                             |
+| ----------- | -------------------------------------------------- |
+| Columns     | Code, Program, Term, Courses, Students, Placements |
+| Filters     | Search, term, program, course, adviser             |
+| Actions     | View, Edit, Add course                             |
+| Primary     | Create section                                     |
+| Detail tabs | Overview, Courses, Students, Placements, Audit     |
+| Phase       | A                                                  |
 
 The create form includes the code, the program, and the term. The edit form includes the code. The program and the term stay read-only after creation.
 
