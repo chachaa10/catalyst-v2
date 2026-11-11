@@ -1,0 +1,146 @@
+export type AccountStatus = "active" | "deactivated";
+export type StudentPlacementStatus = "active" | "completed" | "ended" | "none";
+
+export interface AdviserRow {
+  activePlacements: number;
+  email: string;
+  fullName: string;
+  id: string;
+  sectionCourses: string[];
+  status: AccountStatus;
+  studentCount: number;
+}
+
+export interface AuditorRow {
+  decidedCases: number;
+  email: string;
+  fullName: string;
+  id: string;
+  openCases: number;
+  status: AccountStatus;
+}
+
+export interface StudentRow {
+  accountStatus: AccountStatus;
+  email: string;
+  extensionName: string;
+  firstName: string;
+  fullName: string;
+  id: string;
+  middleName: string;
+  placementStatus: StudentPlacementStatus;
+  program: string;
+  section: string;
+  sectionCourse: string;
+  studentId: string;
+  surname: string;
+  term: string;
+  yearLevel: string;
+}
+
+// Wiring note: replace placeholder rows with identity module facade reads.
+// Wiring note: replace create and import actions with identity use cases plus audit rows.
+export const placeholderAdvisers: AdviserRow[] = [
+  {
+    activePlacements: 18,
+    email: "elena.ramos@example.edu",
+    fullName: "Dr. Elena Ramos",
+    id: "adv-001",
+    sectionCourses: ["BSIS 3-A OJT1", "BSIS 3-B OJT1"],
+    status: "active",
+    studentCount: 42,
+  },
+  {
+    activePlacements: 12,
+    email: "mark.villanueva@example.edu",
+    fullName: "Mark Villanueva",
+    id: "adv-002",
+    sectionCourses: ["BSBA 4-A OJT2"],
+    status: "active",
+    studentCount: 35,
+  },
+];
+
+// Wiring note: load auditor case counts from verification cases.
+export const placeholderAuditors: AuditorRow[] = [
+  {
+    decidedCases: 11,
+    email: "carmen.aquino@example.edu",
+    fullName: "Carmen Aquino",
+    id: "aud-001",
+    openCases: 4,
+    status: "active",
+  },
+  {
+    decidedCases: 7,
+    email: "paolo.mendoza@example.edu",
+    fullName: "Paolo Mendoza",
+    id: "aud-002",
+    openCases: 2,
+    status: "active",
+  },
+];
+
+// Wiring note: load adviser workload counts from placements and section courses.
+export const placeholderStudents: StudentRow[] = [
+  {
+    accountStatus: "active",
+    email: "maria.santos@example.edu",
+    extensionName: "",
+    firstName: "Maria",
+    fullName: "Maria Clara Santos",
+    id: "stu-001",
+    middleName: "Clara",
+    placementStatus: "active",
+    program: "BS Information Systems",
+    section: "BSIS 3-A",
+    sectionCourse: "OJT1",
+    studentId: "2024-0001",
+    surname: "Santos",
+    term: "AY 2026-2027 First Semester",
+    yearLevel: "3rd Year",
+  },
+  {
+    accountStatus: "active",
+    email: "",
+    extensionName: "Jr",
+    firstName: "Jose",
+    fullName: "Jose Miguel Reyes",
+    id: "stu-002",
+    middleName: "Miguel",
+    placementStatus: "none",
+    program: "BS Business Administration",
+    section: "BSBA 4-A",
+    sectionCourse: "OJT2",
+    studentId: "2024-0002",
+    surname: "Reyes",
+    term: "AY 2026-2027 First Semester",
+    yearLevel: "4th Year",
+  },
+  {
+    accountStatus: "active",
+    email: "ana.delacruz@example.edu",
+    extensionName: "",
+    firstName: "Ana",
+    fullName: "Ana Sofia Dela Cruz",
+    id: "stu-003",
+    middleName: "Sofia",
+    placementStatus: "completed",
+    program: "BS Psychology",
+    section: "BSPsych 4-A",
+    sectionCourse: "OJT2",
+    studentId: "2023-0148",
+    surname: "Dela Cruz",
+    term: "AY 2026-2027 First Semester",
+    yearLevel: "4th Year",
+  },
+];
+
+export const findAdviser = (id: string): AdviserRow | undefined =>
+  placeholderAdvisers.find((row) => row.id === id);
+
+export const findAuditor = (id: string): AuditorRow | undefined =>
+  placeholderAuditors.find((row) => row.id === id);
+
+export const findStudent = (id: string): StudentRow | undefined =>
+  placeholderStudents.find((row) => row.id === id);

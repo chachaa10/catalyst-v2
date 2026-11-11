@@ -1,8 +1,16 @@
 import type { Database } from "@catalyst-v2/db";
 import { Layer } from "effect";
 
+import { AcademicsLayer } from "./modules/academics/academics.layer";
+import type { AcademicsRepository } from "./modules/academics/application/ports/academics-repository";
 import type { IdentityRepository } from "./modules/identity/application/ports/identity-repository";
 import { IdentityLayer } from "./modules/identity/identity.layer";
+import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
+import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
+import type { PlacementsRepository } from "./modules/placements/application/ports/placements-repository";
+import { PlacementsLayer } from "./modules/placements/placements.layer";
+import type { VerificationRepository } from "./modules/verification/application/ports/verification-repository";
+import { VerificationLayer } from "./modules/verification/verification.layer";
 import { DatabaseService } from "./shared/database";
 
 export const createAppLayer = (database: Database) => {
@@ -11,8 +19,20 @@ export const createAppLayer = (database: Database) => {
     DatabaseService.of({ db: database })
   );
 
-  return IdentityLayer.pipe(Layer.provide(databaseLayer));
+  const appLayer = Layer.mergeAll(
+    IdentityLayer,
+    AcademicsLayer,
+    OrganizationsLayer,
+    PlacementsLayer,
+    VerificationLayer
+  );
+
+  return appLayer.pipe(Layer.provide(databaseLayer));
 };
 
 export type AppLayer = ReturnType<typeof createAppLayer>;
-export type AppServices = IdentityRepository;
+export type AppServices = IdentityRepository &
+  AcademicsRepository &
+  OrganizationsRepository &
+  PlacementsRepository &
+  VerificationRepository;

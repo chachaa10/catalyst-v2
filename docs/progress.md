@@ -56,3 +56,13 @@ The foundation, the identity slice, and the schema follow-ups are complete. The 
 - The five role journeys have no end-to-end tests.
 - The planning, requirements, and admin page docs need school review.
 - The partial indexes and the role assignment FK are migration-only. `db push` can drop them.
+
+## 2026-11-12 — Admin pages built
+
+- Five parallel lanes built the admin workspace. Shell, people, academics, companies, and reports slices merged into main.
+- All 30 admin routes exist under `/admin`. The sidebar links each route. The layout guards the admin role.
+- New core modules: academics, organizations, placements, verification. Each module exposes a public facade. The app layer merges all five layers.
+- New web helpers: `loadAdminActor`, `requireAdmin`, report definitions with CSV export.
+- Reports lane produced no files, so integration built the reports slice. Academics lane output was unusable, so integration reviewed and merged its files by hand.
+- Archive and data requests are stubs. The retention pass and the privacy pass will fill them.
+- `bun run check` and `bun run check-types` pass with zero errors.

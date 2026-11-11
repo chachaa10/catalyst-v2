@@ -1,0 +1,64 @@
+import {
+  getTerm,
+  listAudit,
+  setTermState,
+  setTermStateSchema,
+} from "@catalyst-v2/core/academics";
+import { error, fail, redirect } from "@sveltejs/kit";
+
+import {
+  appErrorMessage,
+  appErrorStatus,
+  requireAdmin,
+} from "../../../../lib/server/admin.server";
+import { runtime } from "../../../../lib/server/runtime.server";
+import type { Actions, PageServerLoad } from "./$types";
+
+export const load = (async ({ params, request }) => {
+  const { actor, user } = await requireAdmin(request.headers);
+
+  try {
+    const [term, audit] = await Promise.all([
+      runtime.runPromise(getTerm({ actor, id: params.id })),
+      runtime.runPromise(
+        listAudit({ actor, targetId: params.id, targetType: "term" })
+      ),
+    ]);
+    if (!term) {
+      error(404, "Term not found.");
+    }
+    return { actor, audit, term, user };
+  } catch (error_) {
+    error(appErrorStatus(error_), appErrorMessage(error_));
+  }
+}) satisfies PageServerLoad;
+
+export const actions = {
+  state: async ({ params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const form = await request.formData();
+    const values = {
+      note: String(form.get("note") ?? ""),
+      state: String(form.get("state") ?? ""),
+    };
+    const parsed = setTermStateSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        message: parsed.error.issues[0]?.message ?? "Select a valid state.",
+        values,
+      });
+    }
+
+    try {
+      await runtime.runPromise(
+        setTermState({ ...parsed.data, actor, id: params.id })
+      );
+      redirect(303, `/admin/terms/${params.id}`);
+    } catch (error_) {
+      return fail(appErrorStatus(error_), {
+        message: appErrorMessage(error_),
+        values,
+      });
+    }
+  },
+} satisfies Actions;

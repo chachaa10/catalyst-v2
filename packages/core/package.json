@@ -3,7 +3,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./academics": "./src/modules/academics/academics.public.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
+    "./organizations": "./src/modules/organizations/organizations.public.ts",
+    "./placements": "./src/modules/placements/placements.public.ts",
+    "./verification": "./src/modules/verification/verification.public.ts",
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
     "./transport/orpc": "./src/transport/orpc/index.ts"
