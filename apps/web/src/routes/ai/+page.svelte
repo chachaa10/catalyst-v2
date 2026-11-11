@@ -3,7 +3,11 @@
 	import { DefaultChatTransport } from "ai";
 
 	let input = $state("");
+	let chatError = $state<string | null>(null);
 	const chat = new Chat({
+		onError: (error) => {
+			chatError = error.message;
+		},
 		transport: new DefaultChatTransport({
 			api: "/api/ai",
 			headers: { "x-chat-session": crypto.randomUUID() },
@@ -24,9 +28,19 @@
 		e.preventDefault();
 		const text = input.trim();
 		if (!text) {return;}
+		chatError = null;
 		chat.sendMessage({ text });
 		input = "";
 	}
+
+	const retry = async () => {
+		chatError = null;
+		try {
+			await chat.regenerate();
+		} catch (error) {
+			chatError = error instanceof Error ? error.message : String(error);
+		}
+	};
 </script>
 
 <div
@@ -62,6 +76,21 @@
 				</div>
 			</div>
 		{/each}
+		{#if chatError}
+			<div
+				class="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300"
+			>
+				<p class="mb-1 font-semibold">The assistant failed to answer.</p>
+				<p class="break-words font-mono text-xs">{chatError}</p>
+				<button
+					type="button"
+					class="mt-2 rounded bg-red-500/20 px-3 py-1 text-red-100 hover:bg-red-500/30"
+					onclick={retry}
+				>
+					Try again
+				</button>
+			</div>
+		{/if}
 		<div bind:this={messagesEndElement}></div>
 	</div>
 
