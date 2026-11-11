@@ -40,6 +40,7 @@ Enum company_status {
   pending
   approved
   rejected
+  suspended
 }
 
 Enum membership_status {
@@ -90,7 +91,6 @@ Enum verification_status {
   submitted
   approved
   rejected
-  reopened
 }
 
 Enum accreditation_status {
@@ -153,6 +153,7 @@ Enum weekly_report_status {
   submitted
   approved
   rejected
+  superseded
 }
 
 Enum evaluation_role {
@@ -399,9 +400,7 @@ Table term {
 Table section {
   id text [pk]
   programId text [not null]
-  practicumCourseId text [not null]
   termId text [not null]
-  adviserId text [not null]
   code text [not null]
 
   createdAt timestamp [not null, default: `now()`]
@@ -409,29 +408,42 @@ Table section {
 
   indexes {
     (termId, code) [unique]
-    (adviserId, termId)
-    practicumCourseId
     (programId, termId)
   }
 
-  Note: 'A section holds many students. An adviser holds many sections.'
+  Note: 'A section holds one program and one term. A section holds many section courses.'
+}
+
+Table section_course {
+  id text [pk]
+  sectionId text [not null]
+  practicumCourseId text [not null]
+  adviserId text [not null]
+
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp [not null]
+
+  indexes {
+    (sectionId, practicumCourseId) [unique]
+    (adviserId, sectionId)
+    practicumCourseId
+  }
+
+  Note: 'A section course holds one practicum course and one adviser. A student enrolls in one section course.'
 }
 
 Table course_enrollment {
   id text [pk]
   profileId text [not null]
-  practicumCourseId text [not null]
-  termId text [not null]
-  sectionId text [not null]
+  sectionCourseId text [not null]
 
   status enrollment_status [not null, default: 'active']
   createdAt timestamp [not null, default: `now()`]
   updatedAt timestamp [not null]
 
   indexes {
-    (profileId, practicumCourseId, termId) [unique]
-    (sectionId, status)
-    (termId, status)
+    (profileId, sectionCourseId) [unique]
+    (sectionCourseId, status)
   }
 }
 
@@ -482,6 +494,9 @@ Table company {
   approvedById text
   approvedAt timestamp
   rejectionReason text
+  suspendedAt timestamp
+  suspendedById text
+  suspensionReason text
 
   createdAt timestamp [not null, default: `now()`]
   updatedAt timestamp [not null]
@@ -758,9 +773,8 @@ Table placement {
   companyId text [not null]
 
   programId text [not null]
-  practicumCourseId text [not null]
+  sectionCourseId text [not null]
   termId text [not null]
-  sectionId text [not null]
   adviserId text [not null]
 
   supervisorName text [not null]
@@ -778,7 +792,8 @@ Table placement {
 
   indexes {
     (profileId, status)
-    (sectionId, status)
+    (sectionCourseId, status)
+    (adviserId, status)
     (companyId, status)
     (termId, status)
   }
@@ -817,6 +832,7 @@ Table weekly_report {
   placementId text [not null]
   weekStart date [not null]
   weekEnd date [not null]
+  revision int [not null, default: 1]
   documentId text [not null, unique]
 
   approvedMinutes int [not null, default: 0]
@@ -835,7 +851,7 @@ Table weekly_report {
   updatedAt timestamp [not null]
 
   indexes {
-    (placementId, weekStart) [unique]
+    (placementId, weekStart, revision) [unique]
     (placementId, status)
     (status, weekEnd)
   }
@@ -1011,6 +1027,7 @@ Table archive_record {
   entityType text [not null]
   entityId text [not null]
   payload json [not null]
+  reason text [not null]
   archivedAt timestamp [not null, default: `now()`]
 
   indexes {
@@ -1049,17 +1066,15 @@ Ref: term.institutionId > institution.id
 
 Ref: section.programId > program.id
 
-Ref: section.practicumCourseId > practicum_course.id
-
 Ref: section.termId > term.id
+
+Ref: section_course.sectionId > section.id
+
+Ref: section_course.practicumCourseId > practicum_course.id
 
 Ref: course_enrollment.profileId > student_profile.id
 
-Ref: course_enrollment.practicumCourseId > practicum_course.id
-
-Ref: course_enrollment.termId > term.id
-
-Ref: course_enrollment.sectionId > section.id
+Ref: course_enrollment.sectionCourseId > section_course.id
 
 Ref: student_profile.programId > program.id
 
@@ -1129,11 +1144,9 @@ Ref: placement.companyId > company.id
 
 Ref: placement.programId > program.id
 
-Ref: placement.practicumCourseId > practicum_course.id
+Ref: placement.sectionCourseId > section_course.id
 
 Ref: placement.termId > term.id
-
-Ref: placement.sectionId > section.id
 
 Ref: time_entry.placementId > placement.id
 
@@ -1180,6 +1193,7 @@ TableGroup academics {
   practicum_course
   term
   section
+  section_course
   course_enrollment
 }
 

@@ -53,10 +53,8 @@ model PracticumCourse {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  program     Program            @relation(fields: [programId], references: [id])
-  sections    Section[]
-  enrollments CourseEnrollment[]
-  placements  Placement[]
+  program        Program         @relation(fields: [programId], references: [id])
+  sectionCourses SectionCourse[]
 
   @@unique([programId, code])
   @@index([programId])
@@ -76,7 +74,6 @@ model Term {
 
   institution       Institution        @relation(fields: [institutionId], references: [id])
   sections          Section[]
-  enrollments       CourseEnrollment[]
   postings          Posting[]
   verificationCases VerificationCase[]
   placements        Placement[]
@@ -87,53 +84,60 @@ model Term {
   @@map("term")
 }
 
-/// The adviser holds many sections. A section holds many students.
+/// A class group for one program and one term. A section holds many section courses.
 model Section {
-  id                String   @id @default(cuid())
-  programId         String
-  practicumCourseId String
-  termId            String
-  adviserId         String
-  code              String
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id        String   @id @default(cuid())
+  programId String
+  termId    String
+  code      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  program     Program            @relation(fields: [programId], references: [id])
-  course      PracticumCourse    @relation(fields: [practicumCourseId], references: [id])
-  term        Term               @relation(fields: [termId], references: [id])
-  enrollments CourseEnrollment[]
-  placements  Placement[]
+  program        Program         @relation(fields: [programId], references: [id])
+  term           Term            @relation(fields: [termId], references: [id])
+  sectionCourses SectionCourse[]
 
   @@unique([termId, code])
-  @@index([adviserId, termId])
-  @@index([practicumCourseId])
   @@index([programId, termId])
   @@map("section")
 }
 
-/// A student enrollment in one practicum course for one term.
-model CourseEnrollment {
-  id                String           @id @default(cuid())
-  profileId         String
-  practicumCourseId String
-  termId            String
+/// A course inside a section. It holds one practicum course and one adviser.
+model SectionCourse {
+  id                String   @id @default(cuid())
   sectionId         String
-  status            EnrollmentStatus @default(active)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  practicumCourseId String
+  adviserId         String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  section         Section            @relation(fields: [sectionId], references: [id])
+  practicumCourse PracticumCourse    @relation(fields: [practicumCourseId], references: [id])
+  enrollments     CourseEnrollment[]
+  placements      Placement[]
+
+  @@unique([sectionId, practicumCourseId])
+  @@index([adviserId, sectionId])
+  @@index([practicumCourseId])
+  @@map("section_course")
+}
+
+/// A student enrollment in one section course.
+model CourseEnrollment {
+  id              String           @id @default(cuid())
+  profileId       String
+  sectionCourseId String
+  status          EnrollmentStatus @default(active)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   /// The student profile.
-  profile StudentProfile  @relation(fields: [profileId], references: [id])
-  /// The practicum course.
-  course  PracticumCourse @relation(fields: [practicumCourseId], references: [id])
-  /// The academic term.
-  term    Term            @relation(fields: [termId], references: [id])
-  /// The class section.
-  section Section         @relation(fields: [sectionId], references: [id])
+  profile       StudentProfile @relation(fields: [profileId], references: [id])
+  /// The section course.
+  sectionCourse SectionCourse  @relation(fields: [sectionCourseId], references: [id])
 
-  /// One enrollment per student, course, and term.
-  @@unique([profileId, practicumCourseId, termId])
-  @@index([sectionId, status])
-  @@index([termId, status])
+  /// One enrollment per student and section course.
+  @@unique([profileId, sectionCourseId])
+  @@index([sectionCourseId, status])
   @@map("course_enrollment")
 }

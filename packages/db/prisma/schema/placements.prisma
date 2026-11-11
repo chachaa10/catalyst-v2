@@ -15,6 +15,7 @@ enum WeeklyReportStatus {
   submitted
   approved
   rejected
+  superseded
 }
 
 enum EvaluationRole {
@@ -49,11 +50,10 @@ model Placement {
   profileId     String
   companyId     String
 
-  programId         String
-  practicumCourseId String
-  termId            String
-  sectionId         String
-  adviserId         String
+  programId       String
+  sectionCourseId String
+  termId          String
+  adviserId       String
 
   supervisorName String
   startsAt       DateTime
@@ -76,13 +76,11 @@ model Placement {
   company     Company        @relation(fields: [companyId], references: [id])
 
   /// The program.
-  program Program         @relation(fields: [programId], references: [id])
-  /// The practicum course.
-  course  PracticumCourse @relation(fields: [practicumCourseId], references: [id])
-  /// The academic term.
-  term    Term            @relation(fields: [termId], references: [id])
-  /// The class section.
-  section Section         @relation(fields: [sectionId], references: [id])
+  program       Program       @relation(fields: [programId], references: [id])
+  /// The section course.
+  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id])
+  /// The academic term at placement creation.
+  term          Term          @relation(fields: [termId], references: [id])
 
   timeEntries   TimeEntry[]
   weeklyReports WeeklyReport[]
@@ -90,7 +88,8 @@ model Placement {
   completion    Completion?
 
   @@index([profileId, status])
-  @@index([sectionId, status])
+  @@index([sectionCourseId, status])
+  @@index([adviserId, status])
   @@index([companyId, status])
   @@index([termId, status])
   @@map("placement")
@@ -131,6 +130,7 @@ model WeeklyReport {
   placementId String
   weekStart   DateTime @db.Date
   weekEnd     DateTime @db.Date
+  revision    Int      @default(1)
   documentId  String   @unique
 
   approvedMinutes Int                @default(0)
@@ -153,7 +153,7 @@ model WeeklyReport {
   /// The report file.
   document  Document  @relation(fields: [documentId], references: [id])
 
-  @@unique([placementId, weekStart])
+  @@unique([placementId, weekStart, revision])
   @@index([placementId, status])
   @@index([status, weekEnd])
   @@map("weekly_report")

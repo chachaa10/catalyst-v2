@@ -2,6 +2,7 @@ enum CompanyStatus {
   pending
   approved
   rejected
+  suspended
 }
 
 enum MembershipStatus {
@@ -43,11 +44,14 @@ model Company {
   website     String?
   description String?
 
-  status          CompanyStatus @default(pending)
-  createdById     String
-  approvedById    String?
-  approvedAt      DateTime?
-  rejectionReason String?
+  status           CompanyStatus @default(pending)
+  createdById      String
+  approvedById     String?
+  approvedAt       DateTime?
+  rejectionReason  String?
+  suspendedAt      DateTime?
+  suspendedById    String?
+  suspensionReason String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

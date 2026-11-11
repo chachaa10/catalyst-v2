@@ -35,7 +35,7 @@ CREATE TYPE "NotificationChannel" AS ENUM ('email');
 CREATE TYPE "NotificationStatus" AS ENUM ('pending', 'sent', 'failed');
 
 -- CreateEnum
-CREATE TYPE "CompanyStatus" AS ENUM ('pending', 'approved', 'rejected');
+CREATE TYPE "CompanyStatus" AS ENUM ('pending', 'approved', 'rejected', 'suspended');
 
 -- CreateEnum
 CREATE TYPE "MembershipStatus" AS ENUM ('pending', 'active', 'revoked');
@@ -59,7 +59,7 @@ CREATE TYPE "PlacementStatus" AS ENUM ('active', 'completed', 'ended');
 CREATE TYPE "TimeEntryStatus" AS ENUM ('draft', 'pending', 'approved', 'rejected');
 
 -- CreateEnum
-CREATE TYPE "WeeklyReportStatus" AS ENUM ('submitted', 'approved', 'rejected');
+CREATE TYPE "WeeklyReportStatus" AS ENUM ('submitted', 'approved', 'rejected', 'superseded');
 
 -- CreateEnum
 CREATE TYPE "EvaluationRole" AS ENUM ('employer', 'adviser');
@@ -80,13 +80,16 @@ CREATE TYPE "DataSubjectRequestType" AS ENUM ('access', 'correction', 'deletion'
 CREATE TYPE "DataSubjectRequestStatus" AS ENUM ('submitted', 'under_review', 'approved', 'rejected');
 
 -- CreateEnum
-CREATE TYPE "VerificationStatus" AS ENUM ('draft', 'submitted', 'approved', 'rejected', 'reopened');
+CREATE TYPE "VerificationStatus" AS ENUM ('draft', 'submitted', 'approved', 'rejected');
 
 -- CreateEnum
 CREATE TYPE "AccreditationStatus" AS ENUM ('pending', 'active', 'expired');
 
 -- AlterEnum
 ALTER TYPE "RoleScope" ADD VALUE 'SECTION';
+
+-- AlterTable
+ALTER TABLE "user" ADD COLUMN     "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
 
 -- AlterTable
 ALTER TABLE "user_role_assignment" ADD COLUMN     "status" "RoleAssignmentStatus" NOT NULL DEFAULT 'ACTIVE';
@@ -146,9 +149,7 @@ CREATE TABLE "term" (
 CREATE TABLE "section" (
     "id" TEXT NOT NULL,
     "programId" TEXT NOT NULL,
-    "practicumCourseId" TEXT NOT NULL,
     "termId" TEXT NOT NULL,
-    "adviserId" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -157,12 +158,22 @@ CREATE TABLE "section" (
 );
 
 -- CreateTable
+CREATE TABLE "section_course" (
+    "id" TEXT NOT NULL,
+    "sectionId" TEXT NOT NULL,
+    "practicumCourseId" TEXT NOT NULL,
+    "adviserId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "section_course_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "course_enrollment" (
     "id" TEXT NOT NULL,
     "profileId" TEXT NOT NULL,
-    "practicumCourseId" TEXT NOT NULL,
-    "termId" TEXT NOT NULL,
-    "sectionId" TEXT NOT NULL,
+    "sectionCourseId" TEXT NOT NULL,
     "status" "EnrollmentStatus" NOT NULL DEFAULT 'active',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -226,6 +237,7 @@ CREATE TABLE "archive_record" (
     "entityType" TEXT NOT NULL,
     "entityId" TEXT NOT NULL,
     "payload" JSONB NOT NULL,
+    "reason" TEXT NOT NULL,
     "archivedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "archive_record_pkey" PRIMARY KEY ("id")
@@ -336,6 +348,9 @@ CREATE TABLE "company" (
     "approvedById" TEXT,
     "approvedAt" TIMESTAMP(3),
     "rejectionReason" TEXT,
+    "suspendedAt" TIMESTAMP(3),
+    "suspendedById" TEXT,
+    "suspensionReason" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -414,9 +429,8 @@ CREATE TABLE "placement" (
     "profileId" TEXT NOT NULL,
     "companyId" TEXT NOT NULL,
     "programId" TEXT NOT NULL,
-    "practicumCourseId" TEXT NOT NULL,
+    "sectionCourseId" TEXT NOT NULL,
     "termId" TEXT NOT NULL,
-    "sectionId" TEXT NOT NULL,
     "adviserId" TEXT NOT NULL,
     "supervisorName" TEXT NOT NULL,
     "startsAt" TIMESTAMP(3) NOT NULL,
@@ -459,6 +473,7 @@ CREATE TABLE "weekly_report" (
     "placementId" TEXT NOT NULL,
     "weekStart" DATE NOT NULL,
     "weekEnd" DATE NOT NULL,
+    "revision" INTEGER NOT NULL DEFAULT 1,
     "documentId" TEXT NOT NULL,
     "approvedMinutes" INTEGER NOT NULL DEFAULT 0,
     "status" "WeeklyReportStatus" NOT NULL DEFAULT 'submitted',
@@ -633,25 +648,25 @@ CREATE INDEX "term_startsAt_endsAt_idx" ON "term"("startsAt", "endsAt");
 CREATE UNIQUE INDEX "term_institutionId_code_key" ON "term"("institutionId", "code");
 
 -- CreateIndex
-CREATE INDEX "section_adviserId_termId_idx" ON "section"("adviserId", "termId");
-
--- CreateIndex
-CREATE INDEX "section_practicumCourseId_idx" ON "section"("practicumCourseId");
-
--- CreateIndex
 CREATE INDEX "section_programId_termId_idx" ON "section"("programId", "termId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "section_termId_code_key" ON "section"("termId", "code");
 
 -- CreateIndex
-CREATE INDEX "course_enrollment_sectionId_status_idx" ON "course_enrollment"("sectionId", "status");
+CREATE INDEX "section_course_adviserId_sectionId_idx" ON "section_course"("adviserId", "sectionId");
 
 -- CreateIndex
-CREATE INDEX "course_enrollment_termId_status_idx" ON "course_enrollment"("termId", "status");
+CREATE INDEX "section_course_practicumCourseId_idx" ON "section_course"("practicumCourseId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "course_enrollment_profileId_practicumCourseId_termId_key" ON "course_enrollment"("profileId", "practicumCourseId", "termId");
+CREATE UNIQUE INDEX "section_course_sectionId_practicumCourseId_key" ON "section_course"("sectionId", "practicumCourseId");
+
+-- CreateIndex
+CREATE INDEX "course_enrollment_sectionCourseId_status_idx" ON "course_enrollment"("sectionCourseId", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "course_enrollment_profileId_sectionCourseId_key" ON "course_enrollment"("profileId", "sectionCourseId");
 
 -- CreateIndex
 CREATE INDEX "application_postingId_status_idx" ON "application"("postingId", "status");
@@ -753,7 +768,10 @@ CREATE UNIQUE INDEX "placement_applicationId_key" ON "placement"("applicationId"
 CREATE INDEX "placement_profileId_status_idx" ON "placement"("profileId", "status");
 
 -- CreateIndex
-CREATE INDEX "placement_sectionId_status_idx" ON "placement"("sectionId", "status");
+CREATE INDEX "placement_sectionCourseId_status_idx" ON "placement"("sectionCourseId", "status");
+
+-- CreateIndex
+CREATE INDEX "placement_adviserId_status_idx" ON "placement"("adviserId", "status");
 
 -- CreateIndex
 CREATE INDEX "placement_companyId_status_idx" ON "placement"("companyId", "status");
@@ -777,7 +795,7 @@ CREATE INDEX "weekly_report_placementId_status_idx" ON "weekly_report"("placemen
 CREATE INDEX "weekly_report_status_weekEnd_idx" ON "weekly_report"("status", "weekEnd");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "weekly_report_placementId_weekStart_key" ON "weekly_report"("placementId", "weekStart");
+CREATE UNIQUE INDEX "weekly_report_placementId_weekStart_revision_key" ON "weekly_report"("placementId", "weekStart", "revision");
 
 -- CreateIndex
 CREATE INDEX "evaluation_placementId_status_idx" ON "evaluation"("placementId", "status");
@@ -852,22 +870,19 @@ ALTER TABLE "term" ADD CONSTRAINT "term_institutionId_fkey" FOREIGN KEY ("instit
 ALTER TABLE "section" ADD CONSTRAINT "section_programId_fkey" FOREIGN KEY ("programId") REFERENCES "program"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "section" ADD CONSTRAINT "section_practicumCourseId_fkey" FOREIGN KEY ("practicumCourseId") REFERENCES "practicum_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "section" ADD CONSTRAINT "section_termId_fkey" FOREIGN KEY ("termId") REFERENCES "term"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "section" ADD CONSTRAINT "section_termId_fkey" FOREIGN KEY ("termId") REFERENCES "term"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "section_course" ADD CONSTRAINT "section_course_sectionId_fkey" FOREIGN KEY ("sectionId") REFERENCES "section"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "section_course" ADD CONSTRAINT "section_course_practicumCourseId_fkey" FOREIGN KEY ("practicumCourseId") REFERENCES "practicum_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "course_enrollment" ADD CONSTRAINT "course_enrollment_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "student_profile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "course_enrollment" ADD CONSTRAINT "course_enrollment_practicumCourseId_fkey" FOREIGN KEY ("practicumCourseId") REFERENCES "practicum_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "course_enrollment" ADD CONSTRAINT "course_enrollment_termId_fkey" FOREIGN KEY ("termId") REFERENCES "term"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "course_enrollment" ADD CONSTRAINT "course_enrollment_sectionId_fkey" FOREIGN KEY ("sectionId") REFERENCES "section"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "course_enrollment" ADD CONSTRAINT "course_enrollment_sectionCourseId_fkey" FOREIGN KEY ("sectionCourseId") REFERENCES "section_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "application" ADD CONSTRAINT "application_postingId_fkey" FOREIGN KEY ("postingId") REFERENCES "posting"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -927,13 +942,10 @@ ALTER TABLE "placement" ADD CONSTRAINT "placement_companyId_fkey" FOREIGN KEY ("
 ALTER TABLE "placement" ADD CONSTRAINT "placement_programId_fkey" FOREIGN KEY ("programId") REFERENCES "program"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "placement" ADD CONSTRAINT "placement_practicumCourseId_fkey" FOREIGN KEY ("practicumCourseId") REFERENCES "practicum_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "placement" ADD CONSTRAINT "placement_sectionCourseId_fkey" FOREIGN KEY ("sectionCourseId") REFERENCES "section_course"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "placement" ADD CONSTRAINT "placement_termId_fkey" FOREIGN KEY ("termId") REFERENCES "term"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "placement" ADD CONSTRAINT "placement_sectionId_fkey" FOREIGN KEY ("sectionId") REFERENCES "section"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "time_entry" ADD CONSTRAINT "time_entry_placementId_fkey" FOREIGN KEY ("placementId") REFERENCES "placement"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -982,3 +994,8 @@ ALTER TABLE "verification_case_document" ADD CONSTRAINT "verification_case_docum
 
 -- AddForeignKey
 ALTER TABLE "accreditation" ADD CONSTRAINT "accreditation_caseId_fkey" FOREIGN KEY ("caseId") REFERENCES "verification_case"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Enforce one active role assignment per user. Prisma does not model partial indexes.
+CREATE UNIQUE INDEX "user_role_assignment_one_active_key"
+  ON "user_role_assignment"("userId")
+  WHERE "revokedAt" IS NULL;
