@@ -13,7 +13,7 @@ This page records the current implementation state. Update it when a milestone c
 | Core package rename | Done | `packages/core` replaces `packages/api` |
 | Shared foundation | Done | Actor, errors, database service, and `AppLayer` |
 | Identity slice | Done | Reference slice for every module |
-| Database schema | Needs update | All domain schema files generated. The schema does not hold SectionCourse, company suspension, weekly report revisions, or the archive reason. No migration applied |
+| Database schema | Applied to dev | SectionCourse, company suspension, weekly report revisions, archive reason, and the invariants. Migrations applied to the Neon dev database |
 | Web runtime bridge | Done | Runtime, actor resolver, and action mapper |
 | Academics | Not started | Programs, terms, sections, section courses, adviser assignments, and one active term |
 | Organizations | Not started | Company, membership, supervisor, MOA |
@@ -29,7 +29,7 @@ This page records the current implementation state. Update it when a milestone c
 
 ## Current milestone
 
-The foundation and the identity slice are complete. The Prisma schema exists but needs the new fields. The planning documents and the admin page plan await school review. The DBML diagram lives in `docs/database.dbml`. The next milestone covers the database migration, the admin bootstrap, and the academics slice.
+The foundation, the identity slice, and the schema follow-ups are complete. The schema has the section course model, company suspension, weekly report revisions, the archive reason, and the invariants. The planning documents and the admin page plan await school review. The next milestone covers the admin bootstrap, route guards, and the academics slice.
 
 ## Done when
 
@@ -43,17 +43,8 @@ The foundation and the identity slice are complete. The Prisma schema exists but
 ## Known gaps
 
 - No bootstrap path for the first admin. `assignRole` needs an existing admin. The CLI bootstrap has no code yet.
-- No must-change password flag for the first admin.
-- No foreign key from `user_role_assignment` to `user`.
-- No partial unique index on active role grants. The use case checks duplicates, but concurrent requests can race.
-- No partial unique index on the active term. A second active term can pass the use case under a race.
+- The must-change password flag exists in the schema. No code reads it.
 - The actor resolves the one active role assignment. A person with two roles needs two accounts.
-- No SectionCourse model. A section currently holds one practicum course and one adviser.
-- No `suspended` company state.
-- No weekly report revision or `superseded` state.
-- No archive reason.
-- The verification `reopened` state remains. The planned flow returns the case to `submitted`.
-- The placement links a section. The plan links a section course and keeps the adviser of record.
 - No MFA. The first release uses password sign-in only.
 - No permission matrix editor.
 - No term, section, section course, or adviser assignment management.
@@ -64,4 +55,4 @@ The foundation and the identity slice are complete. The Prisma schema exists but
 - No dependency rule check for the layer boundaries.
 - The five role journeys have no end-to-end tests.
 - The planning, requirements, and admin page docs need school review.
-- No migration ran against a database. The schema is valid, and the database holds no schema changes.
+- The partial indexes and the role assignment FK are migration-only. `db push` can drop them.
