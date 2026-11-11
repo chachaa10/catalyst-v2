@@ -151,3 +151,5 @@ The app targets Vercel. `vercel.json` defines the services.
 - `bun run deploy:check` runs a dry-run check.
 
 Vercel Services share project environment variables. A deploy does not upload local `.env` files. Run the env sync command before the first deploy. Pass Vercel CLI flags to the sync command when needed.
+
+Production builds encrypt the injected env with `_VARLOCK_ENV_KEY`. Set the key in Vercel for preview and production. A local production build needs the same key in the shell environment.
