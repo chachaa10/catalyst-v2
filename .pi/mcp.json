@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "stitch": {
+      "enabled": true
+    }
+  }
+}
