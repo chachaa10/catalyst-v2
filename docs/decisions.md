@@ -138,10 +138,48 @@ The student changes the password. The admin resets it. The login route uses a ra
 
 ## ADR-014: Section-based advising
 
-**Status:** Accepted **Date:** 2026-11-11
+**Status:** Superseded by ADR-017 **Date:** 2026-11-11
 
 **Context.** The school groups students into sections. One adviser handles many sections. A section holds many students. The admin assigns the adviser. The earlier docs used the term cohort.
 
 **Decision.** Use `Section` as the advising group. A section holds one program, one practicum course, one term, one adviser, and many course enrollments. An adviser can hold many sections. The admin creates a section and assigns or reassigns the adviser. The student import uses a section code.
 
 **Consequences.** The section sets the adviser scope. Reports and audit rows use the section scope. The data model uses `Section`. The docs replace cohort with section.
+
+## ADR-015: Named admin accounts and a one-time bootstrap
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The first release needs two admin accounts. A shared role account hides the actor. No seed exists. An admin cannot create another admin. The school supplies two staff emails.
+
+**Decision.** Add a one-time CLI bootstrap. The command reads `ADMIN_EMAILS` and `ADMIN_PASSWORD` from the environment. It creates one admin account per email. It sets a must-change flag. It refuses to run when an admin account exists.
+
+The first release has two admins. The admin UI does not create an admin account. The admin and the auditor use password sign-in. MFA comes in a later release.
+
+**Consequences.** Each admin action has a named actor. The bootstrap is a deployment step. The initial password is a deployment secret. The system needs a must-change flag.
+
+A third admin needs a code or data change in the first release. ADR-009 still applies. The first release has no MFA.
+
+## ADR-016: Adviser of record on the placement
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** A placement needs an adviser. The section course adviser can change. A change must not move an existing placement to a new adviser without a decision.
+
+**Decision.** Store the adviser of record on the placement at creation. Copy the adviser from the section course. A later section course adviser change applies to new placements only. The admin does not move an existing placement to a new adviser. The placement keeps the adviser of record.
+
+**Consequences.** The adviser scope for an existing placement stays stable. A reassignment starts with the next placement. Reports show the adviser of record. The placement stores the adviser ID. The duplicate ID is intentional.
+
+## ADR-017: Program, section, section course, and student
+
+**Status:** Accepted **Date:** 2026-11-11. Supersedes ADR-014.
+
+**Context.** ADR-014 made a section hold one program, one practicum course, one term, and one adviser. The school plans work by program, then section, then course, then students. A section can hold more than one practicum course. The term belongs to the section. The adviser belongs to the section course.
+
+**Decision.** The chain is Program → Section → Section Course → Students. A section holds one program and one term. A section holds many section courses. A section course holds one practicum course and one adviser. A student enrolls in one section course.
+
+The placement stores the adviser of record from the section course. A section code is unique per term. A section course is unique per section and practicum course.
+
+**Consequences.** The section no longer holds a practicum course or an adviser. The schema needs a section course table. The course enrollment links to the section course.
+
+The admin creates a section, adds courses, then enrolls students. Reports and audit rows use the section course scope. ADR-017 replaces ADR-014.

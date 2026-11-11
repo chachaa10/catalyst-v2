@@ -1,6 +1,6 @@
 # Admin pages
 
-Status: Draft for review Last updated: 2026-11-11
+Status: Draft for school review. Last updated: 2026-11-11.
 
 ## 1. Purpose
 
@@ -19,23 +19,24 @@ The plan does not cover the visual design system, the code implementation, or th
 - The server action checks the same permission.
 - The admin sees all records.
 - The UI is not a security boundary.
-- The system creates exactly one admin.
-- The seed reads the admin email and password from the environment.
-- The admin email is `catalyst.jobportal@gmail.com`.
+- The first release has two named admin accounts.
+- A one-time CLI bootstrap reads the two admin emails and one initial password from the environment.
+- The bootstrap refuses to run when an admin account exists.
+- Each admin changes the password at first sign-in.
 - The password stays out of this document.
-- The admin changes the password at first login.
-- The admin uses MFA.
-- The role service rejects a second admin.
+- The system does not use a shared role account.
+- The role service allows at most two admin accounts.
+- The admin and the auditor use password sign-in. MFA comes in a later release.
 
 ## 4. Navigation shell
 
-The admin workspace uses a persistent left sidebar. The top bar shows the admin identity, the MFA state, and the sign-out action. The breadcrumbs show the group, the list, and the item. A form page shows `Group > List > New`.
+The admin workspace uses a persistent left sidebar. The top bar shows the admin identity and the sign-out action. The breadcrumbs show the group, the list, and the item. A form page shows `Group > List > New`.
 
 | Group      | Pages                                            |
 | ---------- | ------------------------------------------------ |
 | Overview   | Dashboard                                        |
 | People     | Students, Advisers, Auditors                     |
-| Academics  | Terms, Sections, Catalog                         |
+| Academics  | Terms, Sections, Section courses, Catalog        |
 | Placements | Placements                                       |
 | Companies  | Companies, Memberships, MOAs, Verification cases |
 | Decisions  | Approvals                                        |
@@ -88,6 +89,8 @@ The import page includes three steps. Step 1 uploads the file and offers the tem
 | `/admin/sections` | Section list | Academics | A |
 | `/admin/sections/new` | Section create | Academics | A |
 | `/admin/sections/[id]` | Section detail | Academics | A |
+| `/admin/sections/[id]/courses/new` | Section course create | Academics | A |
+| `/admin/section-courses/[id]` | Section course detail | Academics | A |
 | `/admin/catalog` | Catalog | Academics | A |
 | `/admin/placements` | Placement list | Placements | B |
 | `/admin/placements/[id]` | Placement detail | Placements | B |
@@ -122,15 +125,16 @@ The dashboard shows the counts, the alerts, the quick actions, and the recent au
 | Card | Source | Phase |
 | --- | --- | --- |
 | Pending company accounts | Companies with status `PENDING` | B |
+| Suspended companies | Companies with status `SUSPENDED` | B |
 | Pending memberships | Memberships with status `PENDING` | B |
 | MOAs expiring in 30 days | MOAs with an end date in 30 days | B |
 | Rejected cases | Cases with status `REJECTED` | B |
 | Pending data requests | Data requests with status `SUBMITTED` or `UNDER_REVIEW` | C |
 | Placements ending in 14 days | Active placements with an end date in 14 days | B |
-| Active terms | Terms with state `ACTIVE` | A |
+| Active term | The term with state `ACTIVE` | A |
 | Recent audit events | The last 10 audit events | C |
 
-The quick actions include Create student, Import students, Create term, Create section, and Review approvals. The dashboard ships in Phase A with the account and academic cards. A later phase adds its card.
+The quick actions include Create student, Import students, Create term, Create section, Add section course, and Review approvals. The dashboard ships in Phase A with the account and academic cards. A later phase adds its card.
 
 ### 7.2 People
 
@@ -138,16 +142,16 @@ The quick actions include Create student, Import students, Create term, Create s
 
 | Item | Detail |
 | --- | --- |
-| Columns | Student ID, Name, Program, Year, Section, Term, Placement status, Account status |
-| Filters | Search, term, program, section, year, status |
+| Columns | Student ID, Name, Program, Year, Section, Section course, Term, Placement status, Account status |
+| Filters | Search, term, program, section course, year, status |
 | Actions | View, Edit, Reset password, Deactivate |
 | Primary | Create student, Import students |
 | Detail tabs | Overview, Enrollment, Placement, Documents, Audit |
 | Phase | A |
 
-The create form includes the student ID, the first name, the middle name, the surname, and the extension name. It also includes the year level, the program, the practicum course, the term, the section, and an optional email.
+The create form includes the student ID, the first name, the middle name, the surname, and the extension name. It also includes the year level, the program, the term, the section, the section course, and an optional email.
 
-The edit form includes the name, the year level, the program, the practicum course, the term, the section, and the email. The student ID stays read-only.
+The edit form includes the name, the year level, the program, the term, the section, the section course, and the email. The student ID stays read-only.
 
 The initial password is the student ID plus `lcc`. The import result shows the rule, not a credentials file.
 
@@ -155,11 +159,11 @@ The initial password is the student ID plus `lcc`. The import result shows the r
 
 | Item        | Detail                                                     |
 | ----------- | ---------------------------------------------------------- |
-| Columns     | Name, Email, Sections, Students, Active placements, Status |
-| Filters     | Search, term, section, status                              |
+| Columns     | Name, Email, Section courses, Students, Active placements, Status |
+| Filters     | Search, term, section course, status                       |
 | Actions     | View, Edit, Deactivate                                     |
 | Primary     | Create adviser                                             |
-| Detail tabs | Overview, Sections, Workload, Audit                        |
+| Detail tabs | Overview, Section courses, Workload, Audit                 |
 | Phase       | A                                                          |
 
 The create form includes the first name, the middle name, the surname, the email, and a temporary password. The edit form includes the name and the status. The email stays read-only.
@@ -198,18 +202,31 @@ The create and edit forms include the code, the name, the start date, the end da
 
 | Item        | Detail                                                     |
 | ----------- | ---------------------------------------------------------- |
-| Columns     | Code, Program, Course, Term, Adviser, Students, Placements |
+| Columns     | Code, Program, Term, Courses, Students, Placements        |
 | Filters     | Search, term, program, course, adviser                     |
-| Actions     | View, Edit, Reassign adviser                               |
+| Actions     | View, Edit, Add course                                     |
 | Primary     | Create section                                             |
-| Detail tabs | Overview, Students, Placements, Audit                      |
+| Detail tabs | Overview, Courses, Students, Placements, Audit             |
 | Phase       | A                                                          |
 
-The create form includes the code, the program, the practicum course, the term, and the adviser. The edit form includes the code and the adviser. The program, the course, and the term stay read-only after creation.
+The create form includes the code, the program, and the term. The edit form includes the code. The program and the term stay read-only after creation.
 
-The section detail shows the student roster from the import. The admin assigns or reassigns the adviser. The page does not edit the roster.
+The section detail shows the section courses and the student roster from the import. The admin adds a section course and assigns its adviser. The page does not edit the roster.
 
-#### 7.3.3 Catalog
+#### 7.3.3 Section courses
+
+| Item        | Detail                                          |
+| ----------- | ----------------------------------------------- |
+| Columns     | Practicum course, Adviser, Students, Placements |
+| Filters     | Search, section, term, program, course, adviser |
+| Actions     | View, Edit, Reassign adviser                    |
+| Primary     | Add course                                      |
+| Detail tabs | Overview, Students, Placements, Audit           |
+| Phase       | A                                               |
+
+The create form includes the section and the practicum course. The section supplies the program and the term. The edit form reassigns the adviser for new placements. A later adviser change does not move existing placements.
+
+#### 7.3.4 Catalog
 
 | Item | Detail |
 | --- | --- |
@@ -223,8 +240,8 @@ The Catalog stays read-only. The program and course lists live in code. The page
 
 | Item | Detail |
 | --- | --- |
-| Columns | Student, Company, Program, Section, Adviser, Start, End, Approved hours, Status |
-| Filters | Search, term, program, section, company, adviser, status |
+| Columns | Student, Company, Program, Section course, Adviser of record, Start, End, Approved hours, Status |
+| Filters | Search, term, program, section course, company, adviser, status |
 | Actions | View |
 | Detail tabs | Overview, Time entries, Weekly reports, Evaluations, Completion, Documents, Audit |
 | Detail actions | End placement, Reopen evaluation, Override completion, Download completion form |
@@ -240,12 +257,12 @@ The placement detail is the admin override hub. The admin does not edit a time e
 | --- | --- |
 | Columns | Name, Status, Accreditation, MOA, Members, Postings, Placements |
 | Filters | Search, status, program, term, accreditation |
-| Actions | View, Approve, Reject, Suspend |
+| Actions | View, Approve, Reject, Suspend, Reinstate |
 | Primary | None |
 | Detail tabs | Overview, Documents, Memberships, MOAs, Cases, Postings, Placements, Audit |
 | Phase | B |
 
-The company detail is the company hub. The admin approves the account, rejects the account with a reason, or suspends the account with a reason. The auditor decides the accreditation. The admin reopens a rejected case from the case detail.
+The company detail is the company hub. The admin approves the account, rejects the account with a reason, or suspends the account with a reason. The admin reinstates a suspended company when the issue clears. The auditor decides the accreditation. The admin reopens a rejected case from the case detail.
 
 #### 7.5.2 Memberships
 
@@ -253,10 +270,10 @@ The company detail is the company hub. The admin approves the account, rejects t
 | ------- | ---------------------------------------------- |
 | Columns | Employer, Company, Requested, Status, Decision |
 | Filters | Search, status, company                        |
-| Actions | View, Approve, Reject                          |
+| Actions | View, Approve, Revoke                          |
 | Phase   | B                                              |
 
-The membership list shows the employer join requests. The View action opens the company detail. The admin approves with an optional note or rejects with a reason.
+The membership list shows the employer join requests. The View action opens the company detail. The admin approves with an optional note or revokes with a reason.
 
 #### 7.5.3 MOAs
 
@@ -280,7 +297,7 @@ The MOA detail shows the file, the dates, the company, and the decision history.
 | Detail tabs | Overview, Evidence, Decision, Audit                    |
 | Phase       | B                                                      |
 
-The auditor owns the case decision. The admin reads the case and reopens a rejected case with a reason. The admin does not approve a case.
+The auditor owns the case decision. The admin reads the case and reopens a rejected case with a reason. The case returns to submitted. The admin does not approve a case.
 
 ### 7.6 Decisions
 
@@ -308,7 +325,7 @@ The Reports group includes a hub and five report pages. The hub lists the five r
 | Accreditation and compliance | `/admin/reports/accreditation-compliance` | C |
 | Admin global | `/admin/reports/global` | C |
 
-The shared filters include term, program, section, company, and date range. The columns follow FR-095 to FR-098. The page shows the last updated time and the row count. The export offers CSV and XLSX.
+The shared filters include term, program, section course, company, and date range. The columns follow FR-095 to FR-098. The page shows the last updated time and the row count. The export offers CSV and XLSX.
 
 ### 7.8 Governance
 
@@ -358,21 +375,22 @@ The decision form includes approve or reject, a reason, and the action taken. Th
 
 #### 7.9.1 Profile
 
-The profile page shows the name, the email, and the role. The email is `catalyst.jobportal@gmail.com`. The email stays read-only. The name is editable.
+The profile page shows the name, the email, and the role. The email is the signed-in admin email. The email stays read-only. The name is editable.
 
 #### 7.9.2 Security
 
-The security page includes the password change, the MFA setup, and the active sessions. The seeded admin changes the password at first login. The admin can reset the MFA factor and revoke a session.
+The security page includes the password change and the active sessions. Each admin changes the first password at first sign-in. The admin can revoke a session. MFA comes in a later release.
 
 ## 8. Detail tabs
 
 | Entity | Tabs |
 | --- | --- |
 | Student | Overview, Enrollment, Placement, Documents, Audit |
-| Adviser | Overview, Sections, Workload, Audit |
+| Adviser | Overview, Section courses, Workload, Audit |
 | Auditor | Overview, Cases, Audit |
 | Term | Overview, Sections, Placements, Audit |
-| Section | Overview, Students, Placements, Audit |
+| Section | Overview, Courses, Students, Placements, Audit |
+| Section course | Overview, Students, Placements, Audit |
 | Company | Overview, Documents, Memberships, MOAs, Cases, Postings, Placements, Audit |
 | Verification case | Overview, Evidence, Decision, Audit |
 | MOA | Overview, Document, Decision, Audit |
@@ -383,8 +401,8 @@ The security page includes the password change, the MFA setup, and the active se
 
 | Form | Fields | Validation | Audit |
 | --- | --- | --- | --- |
-| Student create | Student ID, name, year level, program, course, term, section, optional email | Needed fields, unique student ID, active term, section match | Account created |
-| Student edit | Name, year level, program, course, term, section, email | Active term, section match | Account updated |
+| Student create | Student ID, name, year level, program, term, section, section course, optional email | Needed fields, unique student ID, active term, section course match | Account created |
+| Student edit | Name, year level, program, term, section, section course, email | Active term, section course match | Account updated |
 | Student import | XLSX or CSV | Template, row rules, duplicate student ID | Import result |
 | Adviser create | Name, email, temporary password | Unique email, password policy | Account created |
 | Adviser edit | Name, status | Status transition | Account updated |
@@ -392,13 +410,16 @@ The security page includes the password change, the MFA setup, and the active se
 | Auditor edit | Name, status | Status transition | Account updated |
 | Term create | Code, name, start, end, state | Unique code, date order | Term created |
 | Term edit | Code, name, start, end, state | Date order, state transition | Term updated |
-| Section create | Code, program, course, term, adviser | Unique code per term, active term | Section created |
-| Section edit | Code, adviser | Unique code per term, adviser active | Section updated |
+| Section create | Code, program, term | Unique code per term, active term | Section created |
+| Section edit | Code | Unique code per term | Section updated |
+| Section course create | Section, practicum course, adviser | Unique course per section, adviser active | Section course created |
+| Section course edit | Adviser | Adviser active | Section course adviser changed |
 | Company approve | Optional note | Company status `PENDING` | Company approved |
 | Company reject | Reason | Reason needed | Company rejected |
 | Company suspend | Reason | Reason needed | Company suspended |
+| Company reinstate | Optional note | Company status `SUSPENDED` | Company reinstated |
 | Membership approve | Optional note | Membership status `PENDING` | Membership approved |
-| Membership reject | Reason | Reason needed | Membership rejected |
+| Membership revoke | Reason | Reason needed | Membership revoked |
 | MOA approve | Optional note | MOA status `PENDING` | MOA approved |
 | MOA reject | Reason | Reason needed | MOA rejected |
 | Case reopen | Reason | Case status `REJECTED` | Case reopened |
@@ -435,49 +456,53 @@ A successful action shows a toast. A field error appears below the field. A dest
 | Employer | No admin page   |
 | Student  | No admin page   |
 
-The group layout checks the admin role. The page hides an action when the admin lacks the permission. The server action checks the same permission. The system creates exactly one admin. The role service rejects a second admin. The permission matrix cannot remove the last admin access permission.
+The group layout checks the admin role. The page hides an action when the admin lacks the permission. The server action checks the same permission. The first release has two named admins. The role service allows at most two admin accounts. The permission matrix cannot remove the last admin access permission.
 
 ## 12. Phase map
 
 | Phase | Pages |
 | --- | --- |
-| A | Dashboard, Students, Advisers, Auditors, Terms, Sections, Catalog, Permissions, Profile, Security |
+| A | Dashboard, Students, Advisers, Auditors, Terms, Sections, Section courses, Catalog, Permissions, Profile, Security |
 | B | Companies, Memberships, MOAs, Verification cases, Approvals, Placements, Dashboard company cards |
 | C | Reports, Audit, Archive, Data requests, Dashboard data request and audit cards |
 
 ## 13. Build order
 
 1. Admin group, sidebar, top bar, breadcrumbs, and the role guard.
-2. Profile and Security.
-3. Dashboard with the account and academic cards.
-4. Student list, create, detail, and import.
-5. Adviser list, create, and detail.
-6. Auditor list, create, and detail.
-7. Term list, create, detail, and state change.
-8. Section list, create, detail, and adviser reassignment.
-9. Catalog.
-10. Permission matrix.
-11. Company list and detail.
-12. Membership list.
-13. MOA list and detail.
-14. Verification case list and detail.
-15. Approval inbox.
-16. Placement list and detail.
-17. Placement tabs and override actions.
-18. Report hub and five reports.
-19. Audit console.
-20. Archive.
-21. Data request list and detail.
-22. Dashboard later cards.
+2. Admin bootstrap CLI and the must-change flag.
+3. Profile and Security.
+4. Dashboard with the account and academic cards.
+5. Student list, create, detail, and import.
+6. Adviser list, create, and detail.
+7. Auditor list, create, and detail.
+8. Term list, create, detail, and state change.
+9. Section list, create, detail, and course list.
+10. Section course create, detail, and adviser reassignment.
+11. Catalog.
+12. Permission matrix.
+13. Company list and detail.
+14. Membership list.
+15. MOA list and detail.
+16. Verification case list and detail.
+17. Approval inbox.
+18. Placement list and detail.
+19. Placement tabs and override actions.
+20. Report hub and five reports.
+21. Audit console.
+22. Archive.
+23. Data request list and detail.
+24. Dashboard later cards.
 
 ## 14. Open questions
 
 - The exact report columns follow FR-095 to FR-098. The report owner confirms the final columns.
 - The exact permission catalogue comes from the seed. The matrix lists the catalogue.
-- The OJT manual may change the section rules.
+- The OJT manual may change the section and course rules.
+- The school confirms the section and course model.
+- MFA comes in a later release. The school sets the date.
 - The data request action depends on the school privacy process.
 - The visual design system is outside this document.
-- The admin email is a role account. The school may change it.
+- The school supplies the two admin emails for the bootstrap.
 
 ## 15. Traceability
 
@@ -486,12 +511,12 @@ The group layout checks the admin role. The page hides an action when the admin 
 | FR-001           | Students, Advisers, Auditors                         |
 | FR-004, FR-005   | Create forms, Import, Password reset, Security       |
 | FR-007           | Permissions                                          |
-| FR-008           | Security                                             |
+| FR-008           | Security in a later release                          |
 | FR-010           | Student, Adviser, Auditor detail                     |
 | FR-011           | Audit                                                |
 | FR-012, FR-013   | Catalog                                              |
 | FR-014           | Terms                                                |
-| FR-015           | Sections                                             |
+| FR-015           | Sections, Section courses                            |
 | FR-016, FR-017   | Student import                                       |
 | FR-018, FR-019   | Student detail                                       |
 | FR-020 to FR-026 | Companies, Memberships, MOAs                         |

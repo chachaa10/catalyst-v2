@@ -8,13 +8,15 @@ The portal supports five roles:
 
 | Role | Scope | Main work |
 | --- | --- | --- |
-| Student | Program | Profile, internship search, applications, journals |
+| Student | Program | Profile, internship search, applications, weekly reports |
 | Employer | Company | Company profile, postings, applicants |
 | Company auditor | Institution or program | Company and MOA verification |
-| OJT adviser | Cohort | Student oversight, hours, evaluations |
-| Admin | Global | Role grants, policy, operations |
+| OJT adviser | Section course | Weekly reports, hours, evaluations, completion |
+| Admin | Global | Accounts, terms, sections, section courses, policy, operations |
 
-A user can hold more than one scoped role. The identity module resolves the active role.
+The academic model is Program → Section → Section Course → Student. A section holds the program and the term. A section course holds the practicum course and the adviser. A student enrolls in one section course.
+
+A user holds one role. A person with two roles needs two accounts. The identity module resolves the active role.
 
 ## Stack
 
@@ -113,6 +115,10 @@ Open [http://localhost:5173](http://localhost:5173).
 ## Documentation
 
 - [Documentation index](docs/README.md)
+- [Product brief](PRODUCT.md)
+- [Planning](docs/planning.md)
+- [Requirements](docs/requirements.md)
+- [Admin pages](docs/admin-pages.md)
 - [Architecture](docs/architecture.md)
 - [Role matrix](docs/role-matrix.md)
 - [Domain glossary](docs/domain-glossary.md)
@@ -123,7 +129,7 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Current state
 
-The foundation and the identity slice are complete. `bun run check` and `bun run check-types` pass. The first admin needs a bootstrap path. Route guards, tests, and the remaining modules are next.
+The foundation and the identity slice are complete. The planning docs await school review. The first admin needs a one-time CLI bootstrap. The schema needs the SectionCourse model, company suspension, weekly report revisions, and the archive reason. Route guards, tests, and the remaining modules are next.
 
 ## Environment configuration
 

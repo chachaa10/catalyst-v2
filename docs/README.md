@@ -4,6 +4,7 @@ Read this index before you change the architecture or a module boundary.
 
 | Document | Purpose |
 | --- | --- |
+| [Product brief](../PRODUCT.md) | Product users, purpose, scope, and constraints |
 | [Planning](planning.md) | Problem, goals, scope, risks, and delivery phases |
 | [Requirements](requirements.md) | Functional and non-functional requirements |
 | [Architecture](architecture.md) | System shape, module map, layer rules, and core flows |
@@ -22,6 +23,7 @@ Read this index before you change the architecture or a module boundary.
 ## Rules
 
 - Read this index and the relevant document before you code.
+- Read [../PRODUCT.md](../PRODUCT.md) before you change the product scope.
 - Read [planning.md](planning.md) and [requirements.md](requirements.md) before you change a module boundary.
 - Keep the root README short.
 - Link with file paths. Do not use line numbers.

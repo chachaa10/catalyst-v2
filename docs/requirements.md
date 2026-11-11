@@ -1,6 +1,6 @@
 # Requirements
 
-Status: Draft for review. Last updated: 2026-11-11.
+Status: Draft for school review. Last updated: 2026-11-11.
 
 This document states the functional and non-functional requirements for the La Concepcion College OJT portal. Read [Planning](planning.md) for the problem, goals, scope, and risks. Read [Architecture](architecture.md) for the system shape. Read [Role matrix](role-matrix.md) for the access table.
 
@@ -10,9 +10,9 @@ The portal gives five roles one place to complete the OJT lifecycle.
 
 - The student finds a posting, applies, logs hours, and completes the placement.
 - The employer posts openings, reviews applicants, approves hours, and evaluates the student.
-- The adviser monitors many sections, approves weekly reports, and confirms completion.
+- The adviser monitors many section courses, approves weekly reports, and confirms completion.
 - The auditor verifies a company and its MOA for a program and a term.
-- The admin manages student, auditor, and adviser accounts, terms, sections, permissions, overrides, reports, and the audit trail.
+- The admin manages student, auditor, and adviser accounts, terms, sections, section courses, permissions, overrides, reports, and the audit trail.
 
 The system serves one institution. The system keeps the official record in the school system. The portal is the working record.
 
@@ -25,8 +25,8 @@ The system serves one institution. The system keeps the official record in the s
 | Student | Own records | Apply, log hours, read evaluations |
 | Employer | Active company membership | Post, review, approve hours, evaluate |
 | Auditor | Assigned cases | Verify a company and a MOA |
-| Adviser | Assigned sections | Approve reports, evaluate, confirm completion |
-| Admin | All records | Manage accounts, sections, policy, overrides, reports |
+| Adviser | Assigned section courses | Approve reports, evaluate, confirm completion |
+| Admin | All records | Manage accounts, terms, sections, section courses, policy, overrides, reports |
 
 ### 2.2 Access rules
 
@@ -37,8 +37,11 @@ The system serves one institution. The system keeps the official record in the s
 - The UI hides a control when the role lacks the permission. The UI is not a security boundary.
 - The admin edits the permission matrix per role, resource, and action.
 - The system records each permission change in the audit log.
-- The admin and the auditor use MFA at each session.
+- The first release has two named admin accounts. A one-time CLI bootstrap creates them. The system does not use a shared role account.
+- The admin does not change the role of an existing account. The admin deactivates the account and creates a new account.
+- The admin and the auditor use password sign-in. MFA comes in a later release.
 - A session ends after 30 minutes of inactivity.
+- Only one term is active at a time.
 - The admin deactivates an account. Deactivation blocks new access. It withdraws open applications. It stops an active placement with a reason. It keeps the records.
 - The admin records a reason for each override.
 
@@ -67,10 +70,10 @@ The first release covers all Must requirements. A Should requirement moves to a 
 | FR-005 | The student changes the password. | Must | The new password needs 8 letters, one number, and one symbol. The admin can reset the password. |
 | FR-006 | The system gives each account one role. | Must | A second role needs a second account. The UI shows no role switcher. |
 | FR-007 | The admin edits the permission matrix. | Must | The admin selects a role, a resource, and an action. The system saves the change. The audit log records the change. |
-| FR-008 | The admin and the auditor use MFA. | Must | The system asks for a second factor at each session. The system blocks access without the factor. |
+| FR-008 | The admin and the auditor use MFA. | Could | A later release asks for a second factor at each session. The first release uses password sign-in only. |
 | FR-009 | The system ends an idle session. | Must | The session ends after 30 minutes of inactivity. The user sees a sign-in page. |
 | FR-010 | The admin deactivates an account. | Must | The system blocks new access. Open applications move to withdrawn. An active placement ends with a reason. The records stay readable. |
-| FR-011 | The system audits a role change. | Must | The audit row holds the actor, target, old role, new role, reason, and time. |
+| FR-011 | The system audits an account creation, update, deactivation, and password reset. | Must | The audit row holds the actor, target, role, action, reason, and time. |
 
 ### 4.2 Academics and student import
 
@@ -78,12 +81,12 @@ The first release covers all Must requirements. A Should requirement moves to a 
 | --- | --- | --- | --- |
 | FR-012 | The code holds the program list. | Must | The list holds the 14 program codes and names. The admin cannot edit the list in the first release. |
 | FR-013 | The code holds the practicum course list. | Must | The list holds `OJT1` and `OJT2` for each program. Each course holds a program code and a default minute value. |
-| FR-014 | The admin creates a term. | Must | The term holds a code, a name, a start date, an end date, and a state. The state is planned, active, or closed. |
-| FR-015 | The admin creates a section and assigns one adviser. | Must | The section holds one program, one practicum course, one term, one adviser, and many enrolled students. One adviser can hold many sections. The admin can reassign a section. |
+| FR-014 | The admin creates a term. | Must | The term holds a code, a name, a start date, an end date, and a state. The state is planned, active, or closed. Only one term is active at a time. The system blocks a second active term. |
+| FR-015 | The admin creates a section and adds its section courses. | Must | The section holds one program and one term. The section holds many section courses. Each section course holds one practicum course and one adviser. One adviser can hold many section courses. A student enrolls in one section course. The admin can reassign a section course adviser for new placements. |
 | FR-016 | The admin imports students by XLSX or CSV. | Must | The file holds student ID, first name, middle name, surname, extension name, year level, program code, practicum course code, term code, section code, and optional email. |
-| FR-017 | The import validates each row. | Must | A missing program, course, term, or section fails the row. The system shows a row-level error report. |
-| FR-018 | The system checks student eligibility. | Must | The student holds an active term enrollment, the correct year level, one section, and no active placement. |
-| FR-019 | The student profile shows the school data. | Must | The profile shows the name fields, student ID, program, year level, section, and email. The profile does not show sex or birthday. |
+| FR-017 | The import validates each row. | Must | A missing program, course, term, or section fails the row. A practicum course without a section course fails the row. The system shows a row-level error report. |
+| FR-018 | The system checks student eligibility. | Must | The student holds an active term enrollment, the correct year level, one section course, and no active placement. |
+| FR-019 | The student profile shows the school data. | Must | The profile shows the name fields, student ID, program, year level, section, section course, and email. The profile does not show sex or birthday. |
 
 The program list is:
 
@@ -110,7 +113,7 @@ The program list is:
 | --- | --- | --- | --- |
 | FR-020 | The employer creates a company. | Must | The form holds the company name, address, contact, industry, website, and description. |
 | FR-021 | The employer uploads the company documents. | Must | The set holds a business license, a DTI or SEC registration, and a signed MOA. |
-| FR-022 | The admin approves the company account. | Must | The admin approves or rejects with a reason. The audit log records the decision. |
+| FR-022 | The admin approves, rejects, or suspends the company account. | Must | The admin approves or rejects a pending company with a reason. The admin suspends an approved company with a reason. A suspended company cannot publish a posting or receive an application. The admin can reinstate a suspended company. The audit log records the decision. |
 | FR-023 | The employer joins an existing company. | Must | The employer searches the company list. The employer sends a join request. |
 | FR-024 | The admin approves a join request. | Must | The admin approves or rejects with a reason. The audit log records the decision. |
 | FR-025 | The employer uploads the signed MOA before the first posting. | Must | The system blocks the first posting without a valid MOA. |
@@ -126,7 +129,7 @@ The program list is:
 | FR-030 | The case holds the evidence. | Must | The case holds the company documents, the MOA, and the program details. |
 | FR-031 | The auditor decides the case. | Must | The auditor approves or rejects with a reason. The audit log records the decision. |
 | FR-032 | The accreditation lasts one academic term. | Must | The accreditation holds a start date and an end date. The end date is the term end date. |
-| FR-033 | The admin reopens a rejected case. | Must | The admin gives a reason. The case returns to the submitted state. The audit log records the reason. |
+| FR-033 | The admin reopens a rejected case. | Must | The admin gives a reason. The case returns to the submitted state. The system keeps the reopen actor and time. The audit log records the reason. |
 | FR-034 | The posting needs a valid accreditation and MOA. | Must | The system blocks publication without both records. The system shows the missing record. |
 | FR-035 | The auditor sees only assigned cases. | Must | The case list filters by the auditor ID. The auditor cannot read student grades. |
 
@@ -162,8 +165,8 @@ The program list is:
 
 | ID | Requirement | Priority | Acceptance |
 | --- | --- | --- | --- |
-| FR-054 | The system creates a placement from an accepted offer. | Must | The placement links the application, student, company, program, course, term, and section. |
-| FR-055 | The placement holds the working data. | Must | The placement holds the section, the adviser, the supervisor name, the start date, the end date, the course hours, and the status. The adviser comes from the section. |
+| FR-054 | The system creates a placement from an accepted offer. | Must | The placement links the application, student, company, program, section course, term, adviser of record, and supervisor. |
+| FR-055 | The placement holds the working data. | Must | The placement holds the section course, the adviser of record, the supervisor name, the start date, the end date, the course hours, and the status. The system copies the adviser from the section course at creation. A later adviser change does not move existing placements. |
 | FR-056 | The placement uses a fixed state set. | Must | The states are active, completed, and ended. |
 | FR-057 | The system allows one active placement per student. | Must | A second active placement returns an error. |
 | FR-058 | The adviser or the admin ends a placement. | Must | The actor gives a reason. The system records the reason and the time. |
@@ -184,7 +187,7 @@ The program list is:
 | FR-068 | The student uploads a weekly report. | Must | The report is one PDF. The file is at most 10 MB. The student uploads it at the end of the week. |
 | FR-069 | The system computes the weekly total. | Must | The total sums the approved minutes for the week. The system shows the total to the student and the adviser. |
 | FR-070 | The adviser approves the weekly report. | Must | The adviser approves or rejects with a reason. The audit log records the decision. |
-| FR-071 | The system handles a late entry. | Must | An entry after weekly approval needs a new employer approval and a new adviser approval. |
+| FR-071 | The system handles a late entry. | Must | A late entry after weekly approval creates a new weekly report revision. The old revision becomes superseded. The employer comment and the adviser approval repeat. The approved minutes recompute. |
 | FR-072 | The employer reads and comments on the weekly report. | Must | The employer sees the report for the placement. The employer comments. The adviser keeps the approval. |
 | FR-073 | The system counts approved minutes. | Must | Only approved entries count toward completion. The system stores minutes as integers. |
 
@@ -207,8 +210,8 @@ The program list is:
 | FR-081 | The employer confirms completion first. | Must | The system records the employer confirmation and the time. |
 | FR-082 | The adviser confirms completion second. | Must | The system records the adviser confirmation and the time. |
 | FR-083 | Completion needs the approved minutes and both evaluations. | Must | The system checks the minutes and the evaluations. A missing item blocks completion. |
-| FR-084 | The system creates the completion form. | Must | The form shows the student, company, course, approved hours, evaluation scores, and the two confirmation dates. |
-| FR-085 | The employer and the adviser sign the form. | Must | Each actor signs electronically. The system records the signer and the time. |
+| FR-084 | The system creates the completion form. | Must | The form shows the student, company, course, approved hours, evaluation scores, and the two confirmation dates. The system creates the form after both confirmations. |
+| FR-085 | The two confirmations are the electronic signatures. | Must | The system records the confirmer and the time for each confirmation. The form shows both. The system has no separate sign action. |
 | FR-086 | The admin downloads the form. | Must | The admin sees a PDF download. The system records the download. |
 | FR-087 | The school keeps the official grade. | Must | The portal does not compute the official grade. The portal shows the summary score only. |
 
@@ -221,7 +224,7 @@ The program list is:
 | FR-090 | The system scopes document access. | Must | The owner and the scoped roles read the file. The admin reads all files. |
 | FR-091 | The system scans each upload. | Must | The system blocks download until the scan is clean. |
 | FR-092 | The system serves a signed URL. | Must | The URL expires after a short time. The system records the download. |
-| FR-093 | The system keeps the records for one academic year after completion. | Must | The system moves the records to a read-only archive after the period. |
+| FR-093 | The system keeps the records for one academic year after completion. | Must | The system moves the records to a read-only archive after the period. The archive record holds the reason. |
 | FR-094 | The admin reads the archive. | Must | The admin sees the archived records. The other roles see no archive record. |
 
 ### 4.12 Reports
@@ -230,14 +233,14 @@ The program list is:
 | --- | --- | --- | --- |
 | FR-095 | The system gives five reports. | Must | The reports are student progress, company engagement, adviser workload, accreditation and compliance, and admin global. |
 | FR-096 | The system exports CSV and XLSX. | Must | Each report offers both formats. The export uses the current filter. |
-| FR-097 | The system scopes report rows. | Must | The student sees own rows. The employer sees company rows. The adviser sees section rows. The auditor sees assigned case rows. The admin sees all rows. |
-| FR-098 | The system shows the report filters. | Must | The filters cover term, program, company, section, and placement status. |
+| FR-097 | The system scopes report rows. | Must | The student sees own rows. The employer sees company rows. The adviser sees section course rows. The auditor sees assigned case rows. The admin sees all rows. |
+| FR-098 | The system shows the report filters. | Must | The filters cover term, program, company, section course, and placement status. |
 
 The five reports are:
 
 1. **Student progress**: student, program, company, placement dates, approved hours, remaining hours, evaluation summary, and completion status.
 2. **Company engagement**: company, accreditation status, active postings, applications, offers, placements, and completed students.
-3. **Adviser workload**: adviser, section, students, pending weekly reports, pending evaluations, and completions.
+3. **Adviser workload**: adviser, section course, students, pending weekly reports, pending evaluations, and completions.
 4. **Accreditation and compliance**: company, program, term, case status, MOA expiry, accreditation expiry, and posting count.
 5. **Admin global**: counts by program, term, company, placement status, completion rate, and audit exceptions.
 
@@ -247,33 +250,64 @@ The five reports are:
 | --- | --- | --- | --- |
 | FR-099 | The audit log is append-only. | Must | The system rejects an update and a delete on the audit table. |
 | FR-100 | The audit event holds the decision data. | Must | The event holds the actor, action, target, outcome, reason, metadata, and time. |
-| FR-101 | The system records the fixed event set. | Must | The event set covers applications, offers, placements, time, reports, evaluations, completion, accreditation, company approval, documents, roles, overrides, failed logins, and data requests. |
+| FR-101 | The system records the fixed event set. | Must | The event set covers accounts, terms, sections, section courses, companies, memberships, MOA, verification, postings, applications, offers, placements, time, weekly reports, evaluations, completion, documents, archive, permissions, overrides, failed logins, and data requests. |
 | FR-102 | The audit console is read-only. | Must | The console shows a search, a filter, and a detail view. The console has no edit action. |
-| FR-103 | The audit console scopes the rows. | Must | The admin sees all rows. The auditor sees assigned case rows. The adviser sees section rows. The employer and the student see no row. |
+| FR-103 | The audit console scopes the rows. | Must | The admin sees all rows. The auditor sees assigned case rows. The adviser sees section course rows. The employer and the student see no row. |
 | FR-104 | The system keeps the audit log for one academic year after completion. | Must | The system moves the log to the read-only archive after the period. |
 
 The audit event set is:
 
+- `account.created`
+- `account.updated`
+- `account.deactivated`
+- `account.password_reset`
+- `permission.changed`
+- `student_import.completed`
+- `term.created`
+- `term.updated`
+- `term.state_changed`
+- `section.created`
+- `section.updated`
+- `section_course.created`
+- `section_course.adviser_changed`
+- `company_account.approved`
+- `company_account.rejected`
+- `company_account.suspended`
+- `company_account.reinstated`
+- `company_membership.approved`
+- `company_membership.revoked`
+- `moa.approved`
+- `moa.rejected`
+- `verification_case.reopened`
+- `accreditation.decided`
+- `posting.created`
+- `posting.published`
+- `posting.closed`
+- `posting.reopened`
 - `application.submitted`
 - `application.status_changed`
 - `offer.sent`
 - `offer.accepted`
 - `offer.declined`
+- `offer.expired`
 - `offer.withdrawn`
 - `placement.created`
 - `placement.ended`
 - `time_entry.submitted`
 - `time_entry.approved`
 - `time_entry.rejected`
+- `weekly_report.submitted`
 - `weekly_report.approved`
+- `weekly_report.rejected`
+- `weekly_report.superseded`
 - `evaluation.submitted`
+- `evaluation.reopened`
 - `completion.confirmed`
-- `accreditation.decided`
-- `company_account.approved`
-- `company_account.rejected`
+- `completion.overridden`
+- `completion_form.downloaded`
 - `document.uploaded`
 - `document.downloaded`
-- `role.changed`
+- `archive.recorded`
 - `admin.override`
 - `login.failed`
 - `data_subject_request.submitted`
@@ -327,7 +361,7 @@ The email events are:
 | NFR-004 | The UI meets WCAG 2.1 AA. | Must | An accessibility audit finds no level A or AA failure. |
 | NFR-005 | The UI supports modern browsers. | Must | The UI works on the last two versions of Chrome, Edge, Firefox, and Safari. |
 | NFR-006 | The UI uses English only. | Must | The UI text uses English. The docs use English. |
-| NFR-007 | The system enforces the security rules. | Must | The system uses MFA for admin and auditor, a 30-minute session, the password rule, and the rate limits in ADR-008. |
+| NFR-007 | The system enforces the security rules. | Must | The system uses a 30-minute session, the password rule, and the rate limits in ADR-008. The first release uses password sign-in only. MFA is a later release. |
 | NFR-008 | The system backs up the database each day. | Must | The backup runs each day. The system keeps 7 days. A restore test passes each quarter. |
 | NFR-009 | The system keeps the records for one academic year after completion. | Must | The system moves the records to the read-only archive after the period. |
 | NFR-010 | The audit write shares the business transaction. | Must | A state change and the audit row commit together. A rollback removes both rows. |
@@ -342,13 +376,14 @@ The email events are:
 | --- | --- | --- |
 | Institution | Name, time zone | Programs, terms |
 | Program | Code, name | Practicum courses, students |
-| PracticumCourse | Code, name, default minutes | Program, sections |
-| Term | Code, name, start date, end date, state | Sections, postings, placements |
-| Section | Code, program, course, term, adviser | Students, enrollments |
-| CourseEnrollment | Student, course, term, section, status | Student, section |
+| PracticumCourse | Code, name, default minutes | Program, section courses |
+| Term | Code, name, start date, end date, state, one active | Sections, postings, placements |
+| Section | Code, program, term | Courses, students |
+| SectionCourse | Section, practicum course, adviser | Enrollments, placements |
+| CourseEnrollment | Student, section course, status | Student, section course |
 | StudentProfile | Student ID, name fields, year level, program, email | User, program, enrollments |
 | User | Better Auth record | Role assignment, profile |
-| RoleAssignment | Role, status | User |
+| RoleAssignment | Role, status, scope | User |
 | Permission | Resource, action | Role permissions |
 | RolePermission | Role, permission | Role, permission |
 | Company | Name, address, contact, industry, status | Memberships, documents, MOA, cases |
@@ -361,16 +396,17 @@ The email events are:
 | Application | Posting, student, status, files, time | Posting, student |
 | Interview | Application, date, time, mode, location, notes | Application |
 | Offer | Application, status, deadline, reason | Application |
-| Placement | Application, student, company, program, course, term, section, adviser, supervisor, dates, hours, status | Application, student, company |
+| Placement | Application, student, company, program, section course, term, adviser of record, supervisor, dates, hours, status | Application, student, company |
 | TimeEntry | Placement, date, start, end, break, task, status | Placement |
-| WeeklyReport | Placement, week, file, status | Placement |
+| WeeklyReport | Placement, week, revision, file, status | Placement |
 | Evaluation | Placement, evaluator, role, status, time | Placement, evaluator |
 | EvaluationScore | Evaluation, criterion, score | Evaluation |
 | Completion | Placement, employer time, adviser time, form, status | Placement |
 | Document | Owner, type, file name, MIME type, size, scan status, key | Owner |
-| Notification | User, channel, template, payload, read time, sent time | User |
+| Notification | User, channel, template, payload, sent time | User |
 | OutboxEvent | Type, payload, status, attempts, available time | None |
 | AuditEvent | Actor, action, target, outcome, reason, metadata, time | Actor |
+| ArchiveRecord | Entity type, entity ID, payload, reason, archived at | None |
 | ConsentRecord | User, policy version, time | User |
 | DataSubjectRequest | Student, type, details, status, decision, time | Student, admin |
 
@@ -380,13 +416,13 @@ The email events are:
 
 `planned` -> `active` -> `closed`.
 
-Only an active term accepts a new course enrollment, posting, or application. A closed term blocks a new time entry. The records stay read-only.
+Only one term is active at a time. The admin closes the active term before another term becomes active. Only an active term accepts a new course enrollment, posting, or application. A closed term blocks a new time entry. The records stay read-only.
 
 ### 7.2 Company account
 
-`pending` -> `approved` or `rejected`.
+`pending` -> `approved` or `rejected`. `approved` -> `suspended` -> `approved`.
 
-The admin decides. A rejected company can send a new request.
+The admin decides. A rejected company can send a new request. A suspended company cannot publish a posting or receive an application. Existing placements continue.
 
 ### 7.3 Company membership
 
@@ -396,9 +432,9 @@ The admin approves. The admin can revoke with a reason.
 
 ### 7.4 Verification case
 
-`draft` -> `submitted` -> `approved` or `rejected` -> `reopened` -> `submitted`.
+`draft` -> `submitted` -> `approved` or `rejected`.
 
-The employer opens the case. The auditor decides. The admin reopens a rejected case with a reason.
+The employer opens the case. The auditor decides. The admin reopens a rejected case with a reason. The case returns to `submitted`. The system keeps the reopen actor and time.
 
 ### 7.5 Accreditation
 
@@ -438,9 +474,9 @@ The student edits or deletes a draft. The employer approves or rejects. A reject
 
 ### 7.11 Weekly report
 
-`submitted` -> `approved` or `rejected`.
+`submitted` -> `approved` or `rejected`. `approved` -> `superseded`.
 
-The adviser decides. A rejected report returns to the student.
+The adviser decides. A rejected report returns to the student. A late entry creates a new revision. The old report becomes `superseded`. The employer comment and the adviser approval repeat.
 
 ### 7.12 Evaluation
 
@@ -452,7 +488,7 @@ The evaluator submits. The evaluation locks. The admin reopens with a reason.
 
 `pending` -> `employer_confirmed` -> `completed`.
 
-The employer confirms first. The adviser confirms second. The system creates the form after both confirmations.
+The employer confirms first. The adviser confirms second. The two confirmations are the signatures. The system creates the form after the adviser confirmation.
 
 ### 7.14 Data subject request
 
@@ -487,6 +523,8 @@ The admin reviews and decides. The audit log records the request and the decisio
 - Advanced analytics beyond the five reports.
 - Multi-institution tenancy.
 - A custom role builder. The admin edits the five fixed roles.
+- MFA for the admin and the auditor in the first release. A later release adds it.
+- A shared role account.
 
 ## 10. Open questions and review points
 
@@ -494,10 +532,12 @@ Open questions:
 
 - The OJT manual is missing. It may change the hour rules and the document list.
 - The school reviews this draft. The review may change the scope or the acceptance criteria.
+- The school confirms the section and course model. The number of courses in a section can change.
+- The school defers MFA to a later release. The school can set the date.
 
 Accepted risk:
 
-- The initial password is public by design. A later release should force a change.
+- The bootstrap sets one initial password for the two admin accounts. Each admin changes it at first sign-in. A later release can replace the bootstrap with a one-time link.
 
 Reviewed decisions:
 
@@ -507,6 +547,11 @@ Reviewed decisions:
 - The first release uses email only. The school can add in-app messages later.
 - The first release uses no journal. The school can add it later.
 - The first release uses no official grade. The school keeps the grade in the school system.
+- The first release uses two named admins and password sign-in only. MFA comes later.
+- One term is active at a time.
+- The admin can suspend a company with a reason.
+- The section holds many courses. The course holds the adviser.
+- The placement keeps its adviser of record.
 
 ## 11. Traceability
 

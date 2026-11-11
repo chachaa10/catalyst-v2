@@ -87,8 +87,8 @@ catalyst-v2/
 | Module | Owns | Main roles |
 | --- | --- | --- |
 | `identity` | Accounts, roles, permissions, invitations, sessions | All |
-| `academics` | Institutions, programs, practicum courses, terms, sections, enrollment, adviser assignments, adviser and auditor profiles | Admin, adviser |
-| `students` | Student profile, section, skills, eligibility | Student, adviser |
+| `academics` | Institutions, programs, practicum courses, terms, sections, section courses, enrollment, adviser assignments, adviser and auditor profiles | Admin, adviser |
+| `students` | Student profile, section course, skills, eligibility | Student, adviser |
 | `organizations` | Company profile, employer members, supervisors, MOA | Employer, admin |
 | `verification` | Accreditation cases, documents, decisions, validity | Auditor, admin |
 | `internships` | Postings, requirements, slots, deadlines | Employer, student |
@@ -214,10 +214,17 @@ Do not return Prisma types from a repository. Do not put business rules in a que
 - Store money in minor units.
 - Use time-ordered IDs.
 
-The current schema files are `auth.prisma`, `identity.prisma`, `audit.prisma`, and `rate-limit.prisma`.
+The schema files are `auth.prisma`, `identity.prisma`, `academics.prisma`, `students.prisma`, `organizations.prisma`, `verification.prisma`, `internships.prisma`, `applications.prisma`, `placements.prisma`, `documents.prisma`, `notifications.prisma`, `privacy.prisma`, `audit.prisma`, `outbox.prisma`, and `rate-limit.prisma`.
 
 ### Invariants
 
+- One user holds one active role.
+- One term is active at a time.
+- A section course holds one adviser.
+- A placement keeps the adviser of record. A later section course adviser change does not move it.
+- A suspended company cannot publish a posting or receive an application.
+- A new weekly report revision supersedes the old report. Both approvals repeat.
+- A reopened verification case returns to `submitted`.
 - One active application per `(posting_id, student_id)`.
 - Application status changes follow the transition table.
 - One open offer per application.
@@ -240,7 +247,10 @@ Prisma does not declare partial unique indexes and check constraints. Add them i
 - `internship_posting(status, application_deadline)`
 - `time_entry(placement_id, status, entry_date)`
 - `verification_case(status, assigned_auditor_id)`
-- `notification(user_id, read_at)`
+- `notification(user_id, created_at)`
+- `user_role_assignment(user_id) WHERE revoked_at IS NULL`
+- `term((1)) WHERE state = 'active'`
+- `weekly_report(placement_id, week_start, revision)`
 - A GIN index on the posting search vector
 
 ## Roles
@@ -250,10 +260,11 @@ Read [Role matrix](role-matrix.md) for the full table.
 - Use one role per account. A second role needs a second account.
 - Resolve `studentId` from `userId`. Never read it from a form.
 - Check the permission matrix in the use case and the query. The admin edits the matrix.
-- Use MFA for each admin and auditor session.
+- Use password sign-in for each admin and auditor session in the first release. MFA comes later.
+- Use two named admin accounts. Do not use a shared role account. Use the one-time CLI bootstrap to create them.
 - Check active company membership for each employer query.
 - Check case assignment for each auditor query.
-- Check placement assignment for each adviser query.
+- Check section course assignment for each adviser query.
 - Give admin global scope.
 - Record a reason for each admin override.
 - Check the role in the use case and in the repository query.
@@ -285,9 +296,9 @@ Read [Role matrix](role-matrix.md) for the full table.
 3. The adviser approves the weekly report.
 4. Placements compares approved minutes with the course hours.
 5. The employer submits the first evaluation and confirms completion.
-6. The adviser submits the second evaluation and confirms completion.
+6. The adviser submits the second evaluation and confirms completion. The two confirmations are the signatures.
 7. The system creates the completion form.
-8. Reporting refreshes the section view.
+8. Reporting refreshes the section course view.
 
 ## Enterprise controls
 
@@ -297,7 +308,8 @@ Read [Role matrix](role-matrix.md) for the full table.
 - Use short-lived signed URLs for documents.
 - Allowlist file types and scan each upload.
 - Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
-- Audit each role change, each permission change, and each override.
+- Audit each account change, each permission change, and each override.
+- Audit each term state change, section course adviser change, company suspension, weekly report supersession, and verification reopen.
 - Record consent before you share student data with an employer.
 - Follow the Data Privacy Act when the school operates in the Philippines.
 - Use keyset pagination for large lists.
@@ -315,7 +327,7 @@ Read [Role matrix](role-matrix.md) for the full table.
 
 ## Delivery order
 
-1. Foundation: actor, runtime, `AppLayer`, error mapping, audit, outbox, route guards.
+1. Foundation: actor, runtime, `AppLayer`, error mapping, audit, outbox, route guards, and the admin bootstrap.
 2. Identity, academics, students.
 3. Organizations, documents, verification.
 4. Internships, applications.
@@ -340,12 +352,16 @@ Ship one role journey per phase. Run the role end-to-end tests at each phase.
 - Offset pagination for large lists.
 - A second business path in oRPC.
 - Auditors who review every posting. Verify the company once unless the institution needs more.
+- A role change on an existing account. Deactivate the account and create a new one.
+- An adviser on the section. The section course holds the adviser.
+- MFA in the first release. Use password sign-in and add MFA later.
 
 ## Current scaffold
 
 - `packages/core` holds the shared actor, error type, database service, identity slice, and oRPC transport.
-- `packages/db` holds the identity and audit schema.
+- `packages/db` holds the domain schema files.
 - `apps/web` holds the runtime bridge, actor helpers, action result mapping, and the dashboard query.
+- The schema does not match the section course, company suspension, weekly report revision, and archive decisions yet.
 
 Run these commands after a schema change.
 
