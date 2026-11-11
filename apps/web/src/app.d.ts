@@ -1,3 +1,4 @@
+import type { Session } from "@catalyst-v2/auth";
 import type { AppRouterClient } from "@catalyst-v2/core/transport/orpc";
 import type { RequestLogger } from "evlog";
 
@@ -10,6 +11,7 @@ declare global {
     // interface Error {}
     interface Locals {
       log: RequestLogger;
+      session: Session | null;
     }
     // interface PageData {}
     // interface PageState {}

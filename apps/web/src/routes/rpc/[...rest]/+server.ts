@@ -25,9 +25,10 @@ const apiHandler = new OpenAPIHandler(appRouter, {
   ],
 });
 
-const handle: RequestHandler = async ({ request }) => {
+const handle: RequestHandler = async ({ locals, request }) => {
   const context = await createContext({
     headers: request.headers,
+    session: locals.session,
   });
 
   const rpcResult = await rpcHandler.handle(request, {

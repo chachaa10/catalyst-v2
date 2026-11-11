@@ -214,7 +214,7 @@ Do not return Prisma types from a repository. Do not put business rules in a que
 - Store money in minor units.
 - Use time-ordered IDs.
 
-The current schema files are `auth.prisma`, `identity.prisma`, and `audit.prisma`.
+The current schema files are `auth.prisma`, `identity.prisma`, `audit.prisma`, and `rate-limit.prisma`.
 
 ### Invariants
 
@@ -291,7 +291,7 @@ Read [Role matrix](role-matrix.md) for the full table.
 - Never log names, emails, or document contents.
 - Use short-lived signed URLs for documents.
 - Allowlist file types and scan each upload.
-- Rate-limit login, apply, and upload.
+- Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
 - Audit each role change and each override.
 - Record consent before you share student data with an employer.
 - Follow the Data Privacy Act when the school operates in the Philippines.

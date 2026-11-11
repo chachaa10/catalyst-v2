@@ -71,3 +71,15 @@ This file records architecture decisions. Append a new record when a choice affe
 **Decision.** Write an outbox row in the business transaction. A worker claims rows, delivers each event, and retries with backoff. Handlers are idempotent.
 
 **Consequences.** Delivery is eventual. The worker needs a queue claim query and a dead-letter state. Local development needs a worker process or a manual drain command.
+
+## ADR-008: Rate limits at the HTTP boundary
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The app has public API and RPC routes. An abusive client can exhaust the AI budget or the database. The app runs on several serverless instances, so an in-memory counter does not work.
+
+**Decision.** Run one limiter in `apps/web/src/hooks.server.ts` after auth. It covers `/api/*` and `/rpc/*`. It uses fixed windows in the `rate_limit` Postgres table through `consumeRateLimit`. Key signed-in requests by user ID and anonymous requests by client IP.
+
+Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Return 429 with `Retry-After` and `X-RateLimit-*` headers. Fail open when the counter store fails, and log the failure. Better Auth uses the same table through `customStorage` for its auth routes.
+
+**Consequences.** Counters live in the database. All instances see one count, and a restart keeps it. Each limited request costs one database statement. A database outage disables the limiter, so the app stays available. The `rate_limit` table needs a migration in every environment.

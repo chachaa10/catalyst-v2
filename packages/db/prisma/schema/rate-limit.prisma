@@ -1,0 +1,9 @@
+/// Fixed-window counters shared by the API limiter and Better Auth.
+model RateLimit {
+  key         String @id
+  count       Int    @default(0)
+  lastRequest BigInt @default(0) @map("last_request")
+
+  @@index([lastRequest])
+  @@map("rate_limit")
+}
