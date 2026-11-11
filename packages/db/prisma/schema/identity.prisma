@@ -9,23 +9,60 @@ enum UserRole {
 enum RoleScope {
   PROGRAM
   COMPANY
-  COHORT
+  COHORT // Deprecated. Use SECTION.
+  SECTION
   INSTITUTION
   GLOBAL
 }
 
+enum RoleAssignmentStatus {
+  ACTIVE
+  REVOKED
+}
+
 model UserRoleAssignment {
-  id               String    @id @default(cuid())
+  id               String               @id @default(cuid())
   userId           String
   role             UserRole
   scopeType        RoleScope
   scopeId          String?
+  status           RoleAssignmentStatus @default(ACTIVE)
   grantedBy        String
-  grantedAt        DateTime  @default(now())
+  grantedAt        DateTime             @default(now())
   revokedAt        DateTime?
   revocationReason String?
 
   @@index([userId, revokedAt])
+  @@index([userId, status])
   @@index([role, scopeType, scopeId])
   @@map("user_role_assignment")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  resource    String
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+  @@map("permission")
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  role         UserRole
+  permissionId String
+  allowed      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([role, permissionId])
+  @@index([role, allowed])
+  @@map("role_permission")
 }

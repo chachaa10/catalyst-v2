@@ -1,0 +1,79 @@
+enum VerificationStatus {
+  draft
+  submitted
+  approved
+  rejected
+  reopened
+}
+
+enum AccreditationStatus {
+  pending
+  active
+  expired
+}
+
+/// A review of one company for one program and one term.
+model VerificationCase {
+  id        String  @id @default(cuid())
+  companyId String
+  programId String
+  termId    String
+  moaId     String?
+  auditorId String?
+
+  status         VerificationStatus @default(draft)
+  submittedAt    DateTime?
+  decidedAt      DateTime?
+  decisionReason String?
+
+  reopenedAt   DateTime?
+  reopenedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  program Program @relation(fields: [programId], references: [id])
+  term    Term    @relation(fields: [termId], references: [id])
+  moa     MOA?    @relation(fields: [moaId], references: [id], onDelete: SetNull)
+
+  documents     VerificationCaseDocument[]
+  accreditation Accreditation?
+
+  @@unique([companyId, programId, termId])
+  @@index([status, auditorId])
+  @@index([companyId, status])
+  @@index([programId, termId])
+  @@map("verification_case")
+}
+
+/// An evidence file attached to a verification case.
+model VerificationCaseDocument {
+  caseId     String
+  documentId String
+  createdAt  DateTime @default(now())
+
+  verificationCase VerificationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  document         Document         @relation(fields: [documentId], references: [id])
+
+  @@id([caseId, documentId])
+  @@map("verification_case_document")
+}
+
+/// The accepted result of a verification case.
+model Accreditation {
+  id     String @id @default(cuid())
+  caseId String @unique
+
+  startsAt DateTime
+  endsAt   DateTime
+  status   AccreditationStatus @default(pending)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  verificationCase VerificationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([status, endsAt])
+  @@map("accreditation")
+}

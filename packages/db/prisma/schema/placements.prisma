@@ -1,0 +1,230 @@
+enum PlacementStatus {
+  active
+  completed
+  ended
+}
+
+enum TimeEntryStatus {
+  draft
+  pending
+  approved
+  rejected
+}
+
+enum WeeklyReportStatus {
+  submitted
+  approved
+  rejected
+}
+
+enum EvaluationRole {
+  employer
+  adviser
+}
+
+enum EvaluationStatus {
+  draft
+  submitted
+  reopened
+}
+
+enum EvaluationCriterion {
+  punctuality
+  quality
+  communication
+  teamwork
+  professionalism
+}
+
+enum CompletionStatus {
+  pending
+  employer_confirmed
+  completed
+}
+
+/// An active internship relationship.
+model Placement {
+  id            String @id @default(cuid())
+  applicationId String @unique
+  profileId     String
+  companyId     String
+
+  programId         String
+  practicumCourseId String
+  termId            String
+  sectionId         String
+  adviserId         String
+
+  supervisorName String
+  startsAt       DateTime
+  endsAt         DateTime
+  courseMinutes  Int
+
+  status      PlacementStatus @default(active)
+  endedAt     DateTime?
+  endedById   String?
+  endedReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The accepted application.
+  application Application    @relation(fields: [applicationId], references: [id])
+  /// The student profile.
+  profile     StudentProfile @relation(fields: [profileId], references: [id])
+  /// The company.
+  company     Company        @relation(fields: [companyId], references: [id])
+
+  /// The program.
+  program Program         @relation(fields: [programId], references: [id])
+  /// The practicum course.
+  course  PracticumCourse @relation(fields: [practicumCourseId], references: [id])
+  /// The academic term.
+  term    Term            @relation(fields: [termId], references: [id])
+  /// The class section.
+  section Section         @relation(fields: [sectionId], references: [id])
+
+  timeEntries   TimeEntry[]
+  weeklyReports WeeklyReport[]
+  evaluations   Evaluation[]
+  completion    Completion?
+
+  @@index([profileId, status])
+  @@index([sectionId, status])
+  @@index([companyId, status])
+  @@index([termId, status])
+  @@map("placement")
+}
+
+/// A logged work session.
+model TimeEntry {
+  id          String   @id @default(cuid())
+  placementId String
+  entryDate   DateTime @db.Date
+
+  startsAt     DateTime
+  endsAt       DateTime
+  breakMinutes Int      @default(0)
+  minutes      Int
+  task         String
+
+  status          TimeEntryStatus @default(draft)
+  submittedAt     DateTime?
+  decidedAt       DateTime?
+  decidedById     String?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The placement that holds this entry.
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+
+  @@index([placementId, status, entryDate])
+  @@index([decidedById])
+  @@map("time_entry")
+}
+
+/// A weekly accomplishment report.
+model WeeklyReport {
+  id          String   @id @default(cuid())
+  placementId String
+  weekStart   DateTime @db.Date
+  weekEnd     DateTime @db.Date
+  documentId  String   @unique
+
+  approvedMinutes Int                @default(0)
+  status          WeeklyReportStatus @default(submitted)
+
+  submittedAt     DateTime  @default(now())
+  decidedAt       DateTime?
+  decidedById     String?
+  rejectionReason String?
+
+  employerComment       String?
+  employerCommentedAt   DateTime?
+  employerCommentedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The placement that holds this report.
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  /// The report file.
+  document  Document  @relation(fields: [documentId], references: [id])
+
+  @@unique([placementId, weekStart])
+  @@index([placementId, status])
+  @@index([status, weekEnd])
+  @@map("weekly_report")
+}
+
+/// One evaluator's assessment of a placement.
+model Evaluation {
+  id          String @id @default(cuid())
+  placementId String
+  evaluatorId String
+
+  evaluatorRole EvaluationRole
+  status        EvaluationStatus @default(draft)
+
+  summaryScore Decimal? @db.Decimal(3, 2)
+  comments     String?
+
+  submittedAt  DateTime?
+  reopenedAt   DateTime?
+  reopenedById String?
+  reopenReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The placement that holds this evaluation.
+  placement Placement         @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  scores    EvaluationScore[]
+
+  @@unique([placementId, evaluatorRole])
+  @@index([placementId, status])
+  @@map("evaluation")
+}
+
+/// One criterion score inside an evaluation.
+model EvaluationScore {
+  id           String @id @default(cuid())
+  evaluationId String
+
+  criterion EvaluationCriterion
+  score     Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The parent evaluation.
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@unique([evaluationId, criterion])
+  @@map("evaluation_score")
+}
+
+/// The final confirmation record for a placement.
+model Completion {
+  id          String           @id @default(cuid())
+  placementId String           @unique
+  status      CompletionStatus @default(pending)
+
+  employerConfirmedAt   DateTime?
+  employerConfirmedById String?
+  adviserConfirmedAt    DateTime?
+  adviserConfirmedById  String?
+  formDocumentId        String?   @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The completed placement.
+  placement    Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  /// The signed completion form.
+  formDocument Document? @relation("CompletionForm", fields: [formDocumentId], references: [id], onDelete: SetNull)
+
+  @@map("completion")
+}

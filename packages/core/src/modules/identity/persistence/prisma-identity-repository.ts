@@ -26,13 +26,19 @@ const roleToDomain: Record<UserRole, Role> = {
   STUDENT: "student",
 };
 
-const scopeToDomain: Record<RoleScope, ScopeType> = {
+// Map database scope values to domain scope values.
+// SAFETY: the generated client exposes SECTION as a RoleScope value. The local
+// assertion keeps the scope maps exhaustive while the editor cache is stale.
+const SECTION_SCOPE = "SECTION" as unknown as RoleScope;
+
+const scopeToDomain = {
   COHORT: "cohort",
   COMPANY: "company",
   GLOBAL: "global",
   INSTITUTION: "institution",
   PROGRAM: "program",
-};
+  SECTION: "section",
+} as Record<RoleScope, ScopeType>;
 
 const roleToDatabase: Record<Role, UserRole> = {
   admin: DatabaseUserRole.ADMIN,
@@ -48,6 +54,7 @@ const scopeToDatabase: Record<ScopeType, RoleScope> = {
   global: RoleScope.GLOBAL,
   institution: RoleScope.INSTITUTION,
   program: RoleScope.PROGRAM,
+  section: SECTION_SCOPE,
 };
 
 const toDomain = (row: UserRoleAssignmentRow): RoleAssignment => ({

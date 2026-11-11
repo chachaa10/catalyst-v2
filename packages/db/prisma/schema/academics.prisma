@@ -1,0 +1,139 @@
+enum TermState {
+  planned
+  active
+  closed
+}
+
+enum EnrollmentStatus {
+  active
+  completed
+  withdrawn
+}
+
+model Institution {
+  id        String   @id @default(cuid())
+  name      String
+  timeZone  String   @default("Asia/Manila")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  programs Program[]
+  terms    Term[]
+
+  @@map("institution")
+}
+
+model Program {
+  id            String   @id @default(cuid())
+  institutionId String
+  code          String
+  name          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution       Institution        @relation(fields: [institutionId], references: [id])
+  courses           PracticumCourse[]
+  sections          Section[]
+  students          StudentProfile[]
+  postings          Posting[]
+  verificationCases VerificationCase[]
+  placements        Placement[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("program")
+}
+
+model PracticumCourse {
+  id             String   @id @default(cuid())
+  programId      String
+  code           String
+  name           String
+  defaultMinutes Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  program     Program            @relation(fields: [programId], references: [id])
+  sections    Section[]
+  enrollments CourseEnrollment[]
+  placements  Placement[]
+
+  @@unique([programId, code])
+  @@index([programId])
+  @@map("practicum_course")
+}
+
+model Term {
+  id            String    @id @default(cuid())
+  institutionId String
+  code          String
+  name          String
+  startsAt      DateTime
+  endsAt        DateTime
+  state         TermState @default(planned)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  institution       Institution        @relation(fields: [institutionId], references: [id])
+  sections          Section[]
+  enrollments       CourseEnrollment[]
+  postings          Posting[]
+  verificationCases VerificationCase[]
+  placements        Placement[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId, state])
+  @@index([startsAt, endsAt])
+  @@map("term")
+}
+
+/// The adviser holds many sections. A section holds many students.
+model Section {
+  id                String   @id @default(cuid())
+  programId         String
+  practicumCourseId String
+  termId            String
+  adviserId         String
+  code              String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  program     Program            @relation(fields: [programId], references: [id])
+  course      PracticumCourse    @relation(fields: [practicumCourseId], references: [id])
+  term        Term               @relation(fields: [termId], references: [id])
+  enrollments CourseEnrollment[]
+  placements  Placement[]
+
+  @@unique([termId, code])
+  @@index([adviserId, termId])
+  @@index([practicumCourseId])
+  @@index([programId, termId])
+  @@map("section")
+}
+
+/// A student enrollment in one practicum course for one term.
+model CourseEnrollment {
+  id                String           @id @default(cuid())
+  profileId         String
+  practicumCourseId String
+  termId            String
+  sectionId         String
+  status            EnrollmentStatus @default(active)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  /// The student profile.
+  profile StudentProfile  @relation(fields: [profileId], references: [id])
+  /// The practicum course.
+  course  PracticumCourse @relation(fields: [practicumCourseId], references: [id])
+  /// The academic term.
+  term    Term            @relation(fields: [termId], references: [id])
+  /// The class section.
+  section Section         @relation(fields: [sectionId], references: [id])
+
+  /// One enrollment per student, course, and term.
+  @@unique([profileId, practicumCourseId, termId])
+  @@index([sectionId, status])
+  @@index([termId, status])
+  @@map("course_enrollment")
+}

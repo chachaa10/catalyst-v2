@@ -24,9 +24,9 @@ This file records architecture decisions. Append a new record when a choice affe
 
 ## ADR-003: Role assignment rows carry scope
 
-**Status:** Accepted **Date:** 2026-11-10
+**Status:** Superseded by ADR-009 **Date:** 2026-11-10
 
-**Context.** A user can be a student and an employer. An employer acts for one company. An auditor reviews assigned cases. An adviser supervises a cohort.
+**Context.** A user can be a student and an employer. An employer acts for one company. An auditor reviews assigned cases. An adviser supervises a section.
 
 **Decision.** Store each grant in `user_role_assignment` with `role`, `scope_type`, `scope_id`, `status`, `granted_by`, `granted_at`, and `revoked_at`. Add a partial unique index on the active tuple. The session carries the active assignment.
 
@@ -83,3 +83,65 @@ This file records architecture decisions. Append a new record when a choice affe
 Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Return 429 with `Retry-After` and `X-RateLimit-*` headers. Fail open when the counter store fails, and log the failure. Better Auth uses the same table through `customStorage` for its auth routes.
 
 **Consequences.** Counters live in the database. All instances see one count, and a restart keeps it. Each limited request costs one database statement. A database outage disables the limiter, so the app stays available. The `rate_limit` table needs a migration in every environment.
+
+## ADR-009: One role per account
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** ADR-003 allowed many role assignments for one user. The product needs a simple sign-in flow and a clear audit trail. The school confirmed one role per account.
+
+**Decision.** Store one active role assignment per user. A second role needs a second account. Remove the role switcher. Keep the `user_role_assignment` table for history and scope. Add a partial unique index on `user_id` for an active row.
+
+**Consequences.** The session resolves one role. The UI shows no role switcher. A person with two roles uses two accounts. The model stays ready for a later change. ADR-009 supersedes ADR-003 on the multiple-role point.
+
+## ADR-010: Admin edits the permission matrix
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The first release holds five fixed roles. The school needs to adjust access without a code release.
+
+**Decision.** Seed a default permission matrix for the five roles. Store `role_permission` rows for each resource and action. The admin edits the matrix. Each change writes an audit row. The server checks the permission in the use case and the query.
+
+**Consequences.** A permission change is a data change. The role set stays fixed. The UI hides a control without the permission. The server enforces the permission. A cache expires after a change.
+
+## ADR-011: Initial password uses the student ID
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The admin imports many students. The school wants a simple first login. The student ID is not secret. The school accepted the risk.
+
+**Decision.** Set the initial password to `<studentid>lcc`. Do not force a change at first login. Show a warning after the first login.
+
+The student changes the password. The admin resets it. The login route uses a rate limit.
+
+**Consequences.** Every new account starts with a public password. The system needs login rate limits, audit rows, and a clear warning. A later release should force a change. The planning document records the risk.
+
+## ADR-012: Program and course lists live in code
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The school lists 14 programs. The first release needs a stable list. The admin cannot edit the list.
+
+**Decision.** Seed the 14 programs and the `OJT1` and `OJT2` courses in code. The admin cannot add or edit a program or a course in the first release. A change needs a code release.
+
+**Consequences.** The school cannot add a program without a release. The code version holds the seed data. A later release can move the lists to the database. The admin still creates terms and sections.
+
+## ADR-013: Employer opens the accreditation case
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The employer knows the program and the term. The auditor needs the evidence in one place.
+
+**Decision.** The employer opens a verification case for a company, a program, and a term. The case holds the company documents, the MOA, and the program details. The auditor approves or rejects with a reason. The admin can reopen a rejected case.
+
+**Consequences.** The employer controls the timing. The auditor sees one case per program and term. The admin has a recovery path. The case is the only path to an accreditation.
+
+## ADR-014: Section-based advising
+
+**Status:** Accepted **Date:** 2026-11-11
+
+**Context.** The school groups students into sections. One adviser handles many sections. A section holds many students. The admin assigns the adviser. The earlier docs used the term cohort.
+
+**Decision.** Use `Section` as the advising group. A section holds one program, one practicum course, one term, one adviser, and many course enrollments. An adviser can hold many sections. The admin creates a section and assigns or reassigns the adviser. The student import uses a section code.
+
+**Consequences.** The section sets the adviser scope. Reports and audit rows use the section scope. The data model uses `Section`. The docs replace cohort with section.

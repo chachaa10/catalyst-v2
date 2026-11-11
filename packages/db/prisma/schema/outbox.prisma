@@ -1,0 +1,25 @@
+enum OutboxStatus {
+  pending
+  processing
+  sent
+  failed
+}
+
+/// An event written in the same transaction as a state change.
+model OutboxEvent {
+  id      String       @id @default(cuid())
+  type    String
+  payload Json
+  status  OutboxStatus @default(pending)
+
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now())
+  lastError   String?
+  processedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([status, availableAt])
+  @@index([type, createdAt])
+  @@map("outbox_event")
+}

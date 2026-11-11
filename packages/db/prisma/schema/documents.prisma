@@ -1,0 +1,56 @@
+enum DocumentType {
+  resume
+  cover_letter
+  business_license
+  registration
+  moa
+  weekly_report
+  completion_form
+  other
+}
+
+enum ScanStatus {
+  pending
+  clean
+  infected
+  failed
+}
+
+/// A stored file with an owner and a scan state.
+model Document {
+  id           String       @id @default(cuid())
+  ownerId      String
+  uploadedById String
+  type         DocumentType
+
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String @unique
+
+  scanStatus ScanStatus @default(pending)
+  scanResult String?
+  archivedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyDocument CompanyDocument?
+  moa             MOA?
+  weeklyReport    WeeklyReport?
+
+  /// The signed completion form.
+  completionForm Completion? @relation("CompletionForm")
+
+  /// Resume files used by applications.
+  applicationResumes        Application[]              @relation("ApplicationResume")
+  /// Cover letter files used by applications.
+  applicationCoverLetters   Application[]              @relation("ApplicationCoverLetter")
+  /// Evidence files attached to verification cases.
+  verificationCaseDocuments VerificationCaseDocument[]
+
+  @@index([ownerId, type])
+  @@index([uploadedById])
+  @@index([scanStatus])
+  @@map("document")
+}

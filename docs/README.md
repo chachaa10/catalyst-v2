@@ -4,7 +4,10 @@ Read this index before you change the architecture or a module boundary.
 
 | Document | Purpose |
 | --- | --- |
+| [Planning](planning.md) | Problem, goals, scope, risks, and delivery phases |
+| [Requirements](requirements.md) | Functional and non-functional requirements |
 | [Architecture](architecture.md) | System shape, module map, layer rules, and core flows |
+| [Database diagram](database.dbml) | Entity relationship diagram and table reference |
 | [Identity module](../packages/core/src/modules/identity/README.md) | Reference vertical slice and public API |
 | [Role matrix](role-matrix.md) | Permissions and data scope for the five roles |
 | [Domain glossary](domain-glossary.md) | Shared terms for the internship domain |
@@ -18,6 +21,7 @@ Read this index before you change the architecture or a module boundary.
 ## Rules
 
 - Read this index and the relevant document before you code.
+- Read [planning.md](planning.md) and [requirements.md](requirements.md) before you change a module boundary.
 - Keep the root README short.
 - Link with file paths. Do not use line numbers.
 - Do not paste large code blocks. Link to the source file.

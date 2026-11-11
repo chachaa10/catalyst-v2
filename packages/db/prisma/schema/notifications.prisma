@@ -1,0 +1,32 @@
+enum NotificationChannel {
+  email
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  failed
+}
+
+/// A message for one user. The first release uses email only.
+model Notification {
+  id             String              @id @default(cuid())
+  userId         String
+  recipientEmail String
+  channel        NotificationChannel @default(email)
+
+  template String
+  payload  Json
+  status   NotificationStatus @default(pending)
+
+  sentAt DateTime?
+  readAt DateTime?
+  error  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, readAt])
+  @@index([status, createdAt])
+  @@map("notification")
+}

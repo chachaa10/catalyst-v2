@@ -1,6 +1,6 @@
 # Architecture
 
-catalyst-v2 is a modular monolith for an internship placement service. It serves five roles: student, employer, company auditor, admin, and OJT adviser. The product covers company verification, internship postings, applications, placements, hours, journals, and evaluations.
+catalyst-v2 is a modular monolith for an internship placement service. It serves five roles: student, employer, company auditor, admin, and OJT adviser. The product covers company verification, internship postings, applications, placements, hours, evaluations, and completion. Journals and in-app messages are out of scope for the first release.
 
 The system is one deployable. It uses Vertical Slice Architecture inside the business package. The presentation layer stays in the SvelteKit app. The database layer stays in the database package.
 
@@ -86,16 +86,16 @@ catalyst-v2/
 
 | Module | Owns | Main roles |
 | --- | --- | --- |
-| `identity` | Accounts, roles, invitations, sessions | All |
-| `academics` | Institutions, programs, terms, enrollment, adviser and auditor profiles | Admin, adviser |
-| `students` | Student profile, skills, eligibility | Student, adviser |
+| `identity` | Accounts, roles, permissions, invitations, sessions | All |
+| `academics` | Institutions, programs, practicum courses, terms, sections, enrollment, adviser assignments, adviser and auditor profiles | Admin, adviser |
+| `students` | Student profile, section, skills, eligibility | Student, adviser |
 | `organizations` | Company profile, employer members, supervisors, MOA | Employer, admin |
 | `verification` | Accreditation cases, documents, decisions, validity | Auditor, admin |
 | `internships` | Postings, requirements, slots, deadlines | Employer, student |
 | `applications` | Applications, interviews, offers | Student, employer |
-| `placements` | Placement, hours, journals, evaluations | Student, adviser, employer |
+| `placements` | Placement, hours, weekly reports, evaluations, completion | Student, adviser, employer |
 | `documents` | Upload, scan, signed access, retention | All |
-| `notifications` | Templates, email, in-app messages, preferences | All |
+| `notifications` | Templates, email, preferences | All |
 | `audit` | Append-only trail and denied actions | Admin, auditor |
 | `reporting` | Read models and dashboards | Admin, adviser, auditor |
 
@@ -225,9 +225,9 @@ The current schema files are `auth.prisma`, `identity.prisma`, `audit.prisma`, a
 - A posting is publishable only when the program MOA is valid.
 - `filled_slots` never exceeds `slots`.
 - A time entry has a positive duration and a date inside the placement.
-- A company supervisor approves a time entry before an adviser.
-- Completion needs approved minutes at least equal to the minimum minutes.
-- Completion needs one adviser evaluation.
+- The employer approves each time entry. The adviser approves the weekly report.
+- Completion needs approved minutes at least equal to the course hours.
+- Completion needs two evaluations and two confirmations.
 - A document is downloadable only after its scan is clean.
 - `audit_event` accepts inserts only.
 
@@ -247,7 +247,10 @@ Prisma does not declare partial unique indexes and check constraints. Add them i
 
 Read [Role matrix](role-matrix.md) for the full table.
 
+- Use one role per account. A second role needs a second account.
 - Resolve `studentId` from `userId`. Never read it from a form.
+- Check the permission matrix in the use case and the query. The admin edits the matrix.
+- Use MFA for each admin and auditor session.
 - Check active company membership for each employer query.
 - Check case assignment for each auditor query.
 - Check placement assignment for each adviser query.
@@ -261,7 +264,7 @@ Read [Role matrix](role-matrix.md) for the full table.
 
 1. The action parses the form and checks the student role.
 2. The eligibility port checks year level, enrollment, and active placement.
-3. The posting port checks status, deadline, slots, and company verification.
+3. The posting port checks status, deadline, slots, company verification, and MOA.
 4. The repository creates the application.
 5. The outbox emits `ApplicationSubmitted`.
 6. Notifications sends the employer email. Audit writes the row.
@@ -273,16 +276,18 @@ Read [Role matrix](role-matrix.md) for the full table.
 3. Placements creates the placement in the same transaction.
 4. Applications withdraws the other active applications.
 5. Internships increments `filled_slots`.
-6. The outbox notifies the adviser and the employer.
+6. The outbox notifies the student, the adviser, and the employer.
 
 ### Complete OJT
 
 1. The student submits a time entry.
-2. The company supervisor approves it.
-3. The adviser approves it.
-4. Placements compares approved minutes with the minimum minutes.
-5. The adviser submits the evaluation and confirms completion.
-6. Reporting refreshes the cohort view.
+2. The employer approves each entry.
+3. The adviser approves the weekly report.
+4. Placements compares approved minutes with the course hours.
+5. The employer submits the first evaluation and confirms completion.
+6. The adviser submits the second evaluation and confirms completion.
+7. The system creates the completion form.
+8. Reporting refreshes the section view.
 
 ## Enterprise controls
 
@@ -292,7 +297,7 @@ Read [Role matrix](role-matrix.md) for the full table.
 - Use short-lived signed URLs for documents.
 - Allowlist file types and scan each upload.
 - Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
-- Audit each role change and each override.
+- Audit each role change, each permission change, and each override.
 - Record consent before you share student data with an employer.
 - Follow the Data Privacy Act when the school operates in the Philippines.
 - Use keyset pagination for large lists.

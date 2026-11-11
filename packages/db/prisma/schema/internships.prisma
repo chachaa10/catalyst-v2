@@ -1,0 +1,53 @@
+enum WorkMode {
+  onsite
+  remote
+  hybrid
+}
+
+enum PostingStatus {
+  draft
+  published
+  closed
+}
+
+/// An internship opening for one program and one term.
+model Posting {
+  id        String @id @default(cuid())
+  companyId String
+  programId String
+  termId    String
+
+  createdById String
+  title       String
+  description String
+  slots       Int
+  filledSlots Int     @default(0)
+  conditions  String?
+
+  location            String
+  workMode            WorkMode
+  startsAt            DateTime
+  endsAt              DateTime
+  applicationDeadline DateTime
+
+  status      PostingStatus @default(draft)
+  publishedAt DateTime?
+  closedAt    DateTime?
+  closeReason String?
+
+  searchVector Unsupported("tsvector")?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  program      Program       @relation(fields: [programId], references: [id])
+  term         Term          @relation(fields: [termId], references: [id])
+  applications Application[]
+
+  @@index([status, applicationDeadline])
+  @@index([programId, termId, status])
+  @@index([companyId, status])
+  @@index([searchVector], type: Gin)
+  @@map("posting")
+}

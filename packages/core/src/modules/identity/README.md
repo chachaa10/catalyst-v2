@@ -1,6 +1,6 @@
 # Identity module
 
-The identity module owns role grants. Better Auth owns credentials and sessions. This module maps a user to one or more scoped roles.
+The identity module owns role grants. Better Auth owns credentials and sessions. This module maps a user to one active scoped role.
 
 ## Role scope
 
@@ -9,7 +9,7 @@ The identity module owns role grants. Better Auth owns credentials and sessions.
 | Student  | Program                |
 | Employer | Company                |
 | Auditor  | Institution or program |
-| Adviser  | Cohort                 |
+| Adviser  | Section                |
 | Admin    | Global                 |
 
 The global scope has no scope id. Every other role needs a scope id.

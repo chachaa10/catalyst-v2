@@ -1,0 +1,103 @@
+enum ApplicationStatus {
+  submitted
+  under_review
+  shortlisted
+  interview
+  offered
+  accepted
+  rejected
+  withdrawn
+}
+
+enum InterviewMode {
+  onsite
+  phone
+  video
+}
+
+enum OfferStatus {
+  open
+  accepted
+  declined
+  expired
+  withdrawn
+}
+
+/// A student request for one posting.
+model Application {
+  id        String @id @default(cuid())
+  postingId String
+  profileId String
+
+  status                ApplicationStatus @default(submitted)
+  resumeDocumentId      String
+  coverLetterDocumentId String?
+
+  submittedAt     DateTime  @default(now())
+  decidedAt       DateTime?
+  withdrawnAt     DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The posting.
+  posting             Posting        @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  /// The student profile.
+  profile             StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// The resume file.
+  resumeDocument      Document       @relation("ApplicationResume", fields: [resumeDocumentId], references: [id])
+  /// The cover letter file.
+  coverLetterDocument Document?      @relation("ApplicationCoverLetter", fields: [coverLetterDocumentId], references: [id])
+
+  interviews Interview[]
+  offers     Offer[]
+  placement  Placement?
+
+  @@index([postingId, status])
+  @@index([profileId, status])
+  @@map("application")
+}
+
+/// An interview for one application.
+model Interview {
+  id            String @id @default(cuid())
+  applicationId String
+
+  scheduledAt DateTime
+  mode        InterviewMode
+  location    String?
+  notes       String?
+
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, scheduledAt])
+  @@map("interview")
+}
+
+/// A proposed placement for one application.
+model Offer {
+  id            String @id @default(cuid())
+  applicationId String
+
+  status           OfferStatus @default(open)
+  responseDeadline DateTime
+  extensionCount   Int         @default(0)
+  extendedAt       DateTime?
+  respondedAt      DateTime?
+  withdrawReason   String?
+
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, status])
+  @@index([status, responseDeadline])
+  @@map("offer")
+}

@@ -15,3 +15,16 @@ model AuditEvent {
   @@index([createdAt])
   @@map("audit_event")
 }
+
+/// Read-only copy of a record after the retention period.
+model ArchiveRecord {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  payload    Json
+  archivedAt DateTime @default(now())
+
+  @@unique([entityType, entityId])
+  @@index([archivedAt])
+  @@map("archive_record")
+}

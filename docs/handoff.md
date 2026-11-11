@@ -1,43 +1,49 @@
 # Handoff
 
-Last updated: 2026-11-10
+Last updated: 2026-11-11
 
 ## Session goal
 
-Create the architecture documents and scaffold the first vertical slice.
+Complete the planning documents, the Prisma schema, and the DBML diagram for the OJT portal.
 
 ## Completed
 
-- Wrote `docs/architecture.md`.
-- Wrote `docs/role-matrix.md`.
-- Wrote `docs/domain-glossary.md`.
-- Wrote `docs/decisions.md`.
-- Added the document index entries.
-- Renamed `packages/api` to `packages/core`.
-- Added the shared actor, error type, database service, and `AppLayer`.
-- Added the identity slice with domain rules, two use cases, a port, a Prisma adapter, a Zod contract, and a public facade.
-- Added `identity.prisma` and `audit.prisma`. Ran `bun run db:generate`.
-- Added the server runtime, actor resolver, and action result mapper.
-- Updated the dashboard load to resolve the actor.
-- Added the identity module README.
-- Fixed the repository lint errors.
+- Wrote `docs/planning.md`.
+- Wrote `docs/requirements.md`.
+- Updated `docs/domain-glossary.md`.
+- Updated `docs/decisions.md` with ADR-009 to ADR-014.
+- Wrote the Prisma schema for 39 models across the domain files.
+- Updated the identity scope map for `SECTION`.
+- Added `docs/database.dbml` with 39 tables, 57 references, and 13 groups.
+- Added the Database diagram row to `docs/README.md`.
+- Documented the section model and the admin account interfaces.
+- Updated `docs/role-matrix.md`.
+- Updated `docs/README.md`.
+- Updated `docs/progress.md`.
+- Updated `docs/agents/domain.md`.
+- Fixed the stale links in `docs/agents/domain.md`.
 
 ## Verification
 
-- `bun run db:generate` passed.
-- `bun run check` passed on 156 files.
-- `bun run check-types` passed. `svelte-check` reported 0 errors and 0 warnings.
-- The team did not run `bun run db:push`. It needs a reachable database.
+- The docs use the agreed terms and decisions.
+- The requirements cover the five roles, the section model, and the full OJT lifecycle.
+- The docs state the accepted password risk.
+- The only code change is the identity scope map for `SECTION`. No business logic changed.
+- `bunx prisma validate` passes. `bun run db:generate` succeeds. The generated client includes `SECTION`.
+- `bun run check` and `bun run check-types` pass.
+- `bunx @dbml/cli docs/database.dbml --postgres` exports SQL without error.
 
 ## Next steps
 
-1. Add a seed script or a one-time bootstrap path for the first admin.
-2. Add route groups and guards for the five roles.
-3. Add a test runner and tests for `validateRoleScope`, `assignRole`, and the repository transaction.
-4. Add a partial unique index and a foreign key for `user_role_assignment`.
-5. Add the outbox worker.
-6. Build the academics and organizations slices.
-7. Add a dependency rule check for the layer boundaries.
+1. Review the planning and requirements docs with the school.
+2. Add a seed script or a one-time bootstrap path for the first admin.
+3. Add route groups and guards for the five roles.
+4. Add a test runner and tests for the identity slice.
+5. Add a partial unique index and a foreign key for `user_role_assignment`.
+6. Add the outbox worker.
+7. Build the academics slice with sections and adviser assignments. Then build the organizations slice.
+8. Add a dependency rule check for the layer boundaries.
+9. Apply the schema to a development database with `bun run db:migrate` or `bun run db:push`.
 
 ## Traps
 
@@ -48,11 +54,17 @@ Create the architecture documents and scaffold the first vertical slice.
 - Do not add a second business path in oRPC.
 - Do not create a Prisma client in a module.
 - The writing checker rejects semicolons in Markdown and Svelte files. Use short sentences.
+- The DBML file is a visualization. Regenerate it after a schema change.
+- `prisma validate` checks the schema. It does not apply a migration.
+- The initial password is public by design. The school accepted the risk.
 
-## Open questions
+## Review points
 
-- Does the institution need one tenant or many tenants?
-- Does a student apply with one active program or more than one?
-- Does the auditor verify each posting or only each company?
-- Which document types need a retention policy?
-- Does the school need a co-branded portal for each company?
+- The OJT manual is missing. It may change the hour rules and the document list.
+- The initial password is public by design. A later release should force a change.
+- The schema is complete, but no migration ran against a database.
+- The code holds the program and course lists. The school can review this choice each term.
+- The employer opens the accreditation case. The school can review this choice after the pilot.
+- The first release uses email only. The school can add in-app messages later.
+- The first release includes no journal. The school can add it later.
+- The first release includes no official grade. The school keeps the grade in the school system.

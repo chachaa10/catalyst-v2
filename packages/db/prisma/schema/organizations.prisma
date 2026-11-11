@@ -1,0 +1,142 @@
+enum CompanyStatus {
+  pending
+  approved
+  rejected
+}
+
+enum MembershipStatus {
+  pending
+  active
+  revoked
+}
+
+enum CompanyDocumentType {
+  business_license
+  registration
+  other
+}
+
+enum CompanyDocumentStatus {
+  pending
+  approved
+  rejected
+}
+
+enum MOAStatus {
+  pending
+  active
+  expired
+  rejected
+}
+
+/// The employer organization.
+model Company {
+  id      String @id @default(cuid())
+  name    String
+  address String
+
+  contactName  String
+  contactEmail String
+  contactPhone String?
+
+  industry    String
+  website     String?
+  description String?
+
+  status          CompanyStatus @default(pending)
+  createdById     String
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships       CompanyMembership[]
+  documents         CompanyDocument[]
+  moas              MOA[]
+  verificationCases VerificationCase[]
+  postings          Posting[]
+  placements        Placement[]
+
+  @@index([status])
+  @@index([name])
+  @@map("company")
+}
+
+/// A link between an employer user and a company.
+model CompanyMembership {
+  id        String           @id @default(cuid())
+  companyId String
+  userId    String
+  status    MembershipStatus @default(pending)
+
+  requestedAt DateTime  @default(now())
+  decidedAt   DateTime?
+  decidedById String?
+  reason      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The company that owns this membership.
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([userId, status])
+  @@index([companyId, status])
+  @@map("company_membership")
+}
+
+/// A business license or registration file for a company.
+model CompanyDocument {
+  id         String              @id @default(cuid())
+  companyId  String
+  documentId String              @unique
+  type       CompanyDocumentType
+
+  status          CompanyDocumentStatus @default(pending)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  expiresAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The company that owns this document.
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// The stored file.
+  document Document @relation(fields: [documentId], references: [id])
+
+  @@index([companyId, type, status])
+  @@map("company_document")
+}
+
+/// A memorandum of agreement between the school and a company.
+model MOA {
+  id         String @id @default(cuid())
+  companyId  String
+  documentId String @unique
+
+  startsAt DateTime
+  endsAt   DateTime
+  status   MOAStatus @default(pending)
+
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// The company that signed this agreement.
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// The signed agreement file.
+  document Document @relation(fields: [documentId], references: [id])
+
+  verificationCases VerificationCase[]
+
+  @@index([companyId, status, endsAt])
+  @@map("moa")
+}

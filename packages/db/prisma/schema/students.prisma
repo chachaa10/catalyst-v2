@@ -1,0 +1,25 @@
+/// Year level is 3 or 4. Add a check constraint in the SQL migration.
+model StudentProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  studentId     String   @unique
+  firstName     String
+  middleName    String?
+  lastName      String
+  extensionName String?
+  yearLevel     Int
+  programId     String
+  email         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  program             Program              @relation(fields: [programId], references: [id], onDelete: Restrict)
+  enrollments         CourseEnrollment[]
+  applications        Application[]
+  placements          Placement[]
+  dataSubjectRequests DataSubjectRequest[]
+
+  @@index([programId, yearLevel])
+  @@index([lastName, firstName])
+  @@map("student_profile")
+}

@@ -12,6 +12,7 @@ export const scopeTypes = [
   "program",
   "company",
   "cohort",
+  "section",
   "institution",
   "global",
 ] as const;
