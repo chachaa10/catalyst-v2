@@ -1,5 +1,55 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Libre Franklin";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/libre-franklin-latin.woff2") format("woff2");
+}
+
+@theme {
+  --font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
+  --color-lcc-cobalt: #2d8fe0;
+  --color-lcc-cobalt-deep: #145a96;
+  --color-lcc-cobalt-soft: #dcebf8;
+  --color-lcc-terracotta: #c96f45;
+  --color-lcc-terracotta-soft: #f3d8c8;
+  --color-lcc-chalk: #f6f2e9;
+  --color-lcc-paper: #fffcf5;
+  --color-lcc-ink: #1b2428;
+  --color-lcc-stone: #6b7673;
+  --color-lcc-line: #d8d2c4;
+  --color-lcc-error: #a33a2b;
+  --color-lcc-success: #2f6b4f;
+}
+
 body {
   @apply bg-neutral-950 text-neutral-100;
+}
+
+.auth-shell {
+  @apply bg-lcc-chalk text-lcc-ink min-h-svh;
+}
+
+.app-shell {
+  @apply grid h-svh grid-rows-[auto_1fr];
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-panel {
+    animation: auth-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

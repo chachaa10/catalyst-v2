@@ -1,0 +1,72 @@
+import type { RequestHandler } from "@sveltejs/kit";
+import { z } from "zod";
+
+import { auth, db } from "../../../services";
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(1).max(254),
+  password: z.string().min(1).max(128),
+});
+
+const GENERIC_ERROR = "The account or password is incorrect.";
+
+const jsonError = (message: string, status: number): Response =>
+  Response.json({ message }, { status });
+
+export const POST: RequestHandler = async ({ request }) => {
+  const body = await request.json().catch(() => null);
+  const parsed = loginSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return jsonError("Enter your account and password.", 400);
+  }
+
+  const { identifier, password } = parsed.data;
+  let email = identifier;
+
+  if (!identifier.includes("@")) {
+    const profile = await db.studentProfile.findUnique({
+      select: { userId: true },
+      where: { studentId: identifier },
+    });
+
+    if (!profile) {
+      return jsonError(GENERIC_ERROR, 401);
+    }
+
+    const user = await db.user.findUnique({
+      select: { email: true },
+      where: { id: profile.userId },
+    });
+
+    if (!user) {
+      return jsonError(
+        "This student account is not ready. Contact the OJT office.",
+        401
+      );
+    }
+
+    const { email: accountEmail } = user;
+    email = accountEmail;
+  }
+
+  try {
+    const response = await auth.api.signInEmail({
+      asResponse: true,
+      body: { email, password },
+      headers: request.headers,
+    });
+
+    if (response.status === 429) {
+      return response;
+    }
+
+    if (!response.ok) {
+      return jsonError(GENERIC_ERROR, 401);
+    }
+
+    return response;
+  } catch {
+    return jsonError("The sign-in service is unavailable. Try again.", 500);
+  }
+};
