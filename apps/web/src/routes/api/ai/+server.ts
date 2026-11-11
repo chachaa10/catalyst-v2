@@ -1,3 +1,4 @@
+import { dev } from "$app/env";
 import { devToolsMiddleware } from "@ai-sdk/devtools";
 import type { RequestHandler } from "@sveltejs/kit";
 import {
@@ -69,10 +70,13 @@ const streamModel = (
   log: RequestLogger
 ) => {
   const ai = createAILogger(log);
-  const model = wrapLanguageModel({
-    middleware: devToolsMiddleware(),
-    model: getChatModel(sessionId, modelId),
-  });
+  const baseModel = getChatModel(sessionId, modelId);
+  const model = dev
+    ? wrapLanguageModel({
+        middleware: devToolsMiddleware(),
+        model: baseModel,
+      })
+    : baseModel;
   const result = streamText({
     maxRetries: 0,
     messages,
