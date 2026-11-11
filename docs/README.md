@@ -10,6 +10,7 @@ Read this index before you change the architecture or a module boundary.
 | [Database diagram](database.dbml) | Entity relationship diagram and table reference |
 | [Identity module](../packages/core/src/modules/identity/README.md) | Reference vertical slice and public API |
 | [Role matrix](role-matrix.md) | Permissions and data scope for the five roles |
+| [Admin pages](admin-pages.md) | Admin route map, page anatomy, states, and phases |
 | [Domain glossary](domain-glossary.md) | Shared terms for the internship domain |
 | [Decisions](decisions.md) | Architecture decision records |
 | [Progress](progress.md) | Current implementation status |

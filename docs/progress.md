@@ -9,6 +9,7 @@ This page records the current implementation state. Update it when a milestone c
 | Area | Status | Notes |
 | --- | --- | --- |
 | Architecture and planning docs | Done | Architecture, planning, requirements, role matrix, glossary, and decisions |
+| Admin page plan | Done | `docs/admin-pages.md` covers the admin route map and page anatomy |
 | Core package rename | Done | `packages/core` replaces `packages/api` |
 | Shared foundation | Done | Actor, errors, database service, and `AppLayer` |
 | Identity slice | Done | Reference slice for every module |
@@ -28,7 +29,7 @@ This page records the current implementation state. Update it when a milestone c
 
 ## Current milestone
 
-The foundation, the identity slice, the planning documents, and the Prisma schema are complete. The DBML diagram lives in `docs/database.dbml`. The next milestone covers the database migration and the academics slice.
+The foundation, the identity slice, the planning documents, the admin page plan, and the Prisma schema are complete. The DBML diagram lives in `docs/database.dbml`. The next milestone covers the database migration and the academics slice.
 
 ## Done when
 
@@ -46,6 +47,7 @@ The foundation, the identity slice, the planning documents, and the Prisma schem
 - The actor resolves the one active role assignment. A person with two roles needs two accounts.
 - No permission matrix editor.
 - No term, section, or adviser assignment management.
+- No admin route exists. The plan lives in `docs/admin-pages.md`.
 - No route group guards. The dashboard only displays the role.
 - No test runner and no automated tests.
 - No worker for the outbox.

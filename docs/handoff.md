@@ -4,7 +4,7 @@ Last updated: 2026-11-11
 
 ## Session goal
 
-Complete the planning documents, the Prisma schema, and the DBML diagram for the OJT portal.
+Complete the planning documents, the Prisma schema, the DBML diagram, and the admin page plan for the OJT portal.
 
 ## Completed
 
@@ -18,6 +18,7 @@ Complete the planning documents, the Prisma schema, and the DBML diagram for the
 - Added the Database diagram row to `docs/README.md`.
 - Documented the section model and the admin account interfaces.
 - Updated `docs/role-matrix.md`.
+- Wrote `docs/admin-pages.md` with the admin route map, page anatomy, states, and phases.
 - Updated `docs/README.md`.
 - Updated `docs/progress.md`.
 - Updated `docs/agents/domain.md`.
@@ -44,6 +45,7 @@ Complete the planning documents, the Prisma schema, and the DBML diagram for the
 7. Build the academics slice with sections and adviser assignments. Then build the organizations slice.
 8. Add a dependency rule check for the layer boundaries.
 9. Apply the schema to a development database with `bun run db:migrate` or `bun run db:push`.
+10. Build the admin shell and the Phase A pages from `docs/admin-pages.md`.
 
 ## Traps
 
@@ -61,6 +63,7 @@ Complete the planning documents, the Prisma schema, and the DBML diagram for the
 ## Review points
 
 - The OJT manual is missing. It may change the hour rules and the document list.
+- The admin page plan is a draft. The school review may change the page set.
 - The initial password is public by design. A later release should force a change.
 - The schema is complete, but no migration ran against a database.
 - The code holds the program and course lists. The school can review this choice each term.
