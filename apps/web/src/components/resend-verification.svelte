@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Button from "#lib/components/ui/button.svelte"
+  import Button from "#lib/ui/button.svelte"
   import { resendVerificationEmail } from "#lib/auth/forms.ts"
 
   let { identifier }: { identifier: string } = $props()

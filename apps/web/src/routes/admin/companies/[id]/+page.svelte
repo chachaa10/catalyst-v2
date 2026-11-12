@@ -4,7 +4,7 @@
   import * as Form from "#lib/components/ui/form/index.js"
 
   import { formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/components/ui/button.svelte"
+  import Button from "#lib/ui/button.svelte"
   import { selectClass, textareaClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
