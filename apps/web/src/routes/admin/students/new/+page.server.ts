@@ -1,5 +1,4 @@
 import { fail, redirect } from "@sveltejs/kit";
-import type { Actions, PageServerLoad } from "./$types.js";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -8,6 +7,8 @@ import {
   createPerson,
   getPeopleOptions,
 } from "#lib/server/people.server.ts";
+
+import type { Actions, PageServerLoad } from "./$types.js";
 import { createStudentSchema } from "./schema.js";
 
 export const load: PageServerLoad = async () => ({

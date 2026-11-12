@@ -114,7 +114,7 @@ Client-only auth forms use Superforms SPA mode with `defaults(zod4(schema))` and
 import { z } from "zod";
 
 export const formSchema = z.object({
-  email: z.email("Enter a valid email.")
+  email: z.email("Enter a valid email."),
 });
 
 export type FormSchema = typeof formSchema;
@@ -126,10 +126,11 @@ export type FormSchema = typeof formSchema;
 import { fail } from "@sveltejs/kit";
 import { superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
+
 import { formSchema } from "./schema";
 
 export const load = async () => ({
-  form: await superValidate(zod4(formSchema))
+  form: await superValidate(zod4(formSchema)),
 });
 
 export const actions = {
@@ -137,7 +138,7 @@ export const actions = {
     const form = await superValidate(event, zod4(formSchema));
     if (!form.valid) return fail(400, { form });
     return { form };
-  }
+  },
 };
 ```
 

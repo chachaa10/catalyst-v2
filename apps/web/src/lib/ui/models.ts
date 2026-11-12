@@ -1,9 +1,6 @@
 import type { Snippet } from "svelte";
-import {
-  accentCycle,
-  accentText,
-  statusAccent,
-} from "./accent.ts";
+
+import { accentCycle, accentText, statusAccent } from "./accent.ts";
 import type { Accent } from "./accent.ts";
 import type { IconName } from "./icons.ts";
 import type { Tone } from "./tone.ts";
@@ -33,7 +30,10 @@ export interface ButtonProps {
 type ShadcnButtonVariant = "default" | "secondary" | "ghost" | "destructive";
 type ShadcnButtonSize = "default" | "sm";
 
-export const buttonVariantMap: Record<LegacyButtonVariant, ShadcnButtonVariant> = {
+export const buttonVariantMap: Record<
+  LegacyButtonVariant,
+  ShadcnButtonVariant
+> = {
   danger: "destructive",
   ghost: "ghost",
   primary: "default",
@@ -220,10 +220,7 @@ export const summaryLabelIcons: Record<string, IconName> = {
 
 export const summaryFallbackIcon: IconName = "circle-dot";
 
-export const summaryAccentFor = (
-  item: SummaryItem,
-  index: number,
-): Accent =>
+export const summaryAccentFor = (item: SummaryItem, index: number): Accent =>
   item.accent ??
   (item.tone
     ? statusAccent[item.tone]

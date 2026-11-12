@@ -1,44 +1,76 @@
 import { decideCompany, getCompany } from "@catalyst-v2/core/organizations";
+import { fail, message, superValidate } from "sveltekit-superforms";
+import type { ErrorStatus } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
+import { decideCompanySchema } from "./schema.js";
+import type { DecideCompanyInput } from "./schema.js";
+
+const optionsForStatus = (
+  status: string
+): { label: string; value: DecideCompanyInput["decision"] }[] => {
+  if (status === "pending") {
+    return [
+      { label: "Approve company", value: "approve" },
+      { label: "Reject company", value: "reject" },
+    ];
+  }
+  if (status === "approved") {
+    return [{ label: "Suspend company", value: "suspend" }];
+  }
+  if (status === "suspended") {
+    return [{ label: "Reinstate company", value: "reinstate" }];
+  }
+  return [];
+};
 
 export const load = (async ({ params, request }) => {
   const { actor } = await loadAdminActor(request.headers);
   const company = await runtime.runPromise(
     getCompany({ actor, companyId: params.id })
   );
-  return { company };
+  const decisionOptions = optionsForStatus(company.status);
+  return {
+    company,
+    decideForm: await superValidate(
+      { decision: decisionOptions[0]?.value ?? "", reason: "" },
+      zod4(decideCompanySchema)
+    ),
+    decisionOptions,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   decide: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const decision = String(form.get("decision") ?? "");
-    const reason = String(form.get("reason") ?? "");
-    if (
-      decision !== "approve" &&
-      decision !== "reject" &&
-      decision !== "suspend" &&
-      decision !== "reinstate"
-    ) {
-      return toActionFailure(new Error("Bad decision."));
+    const decideForm = await superValidate(request, zod4(decideCompanySchema));
+    if (!decideForm.valid) {
+      return fail(400, { decideForm });
+    }
+    if (decideForm.data.decision !== "approve" && !decideForm.data.reason) {
+      return message(decideForm, "Enter a reason for this decision.", {
+        status: 400,
+      });
     }
     try {
       await runtime.runPromise(
         decideCompany({
           actor,
           companyId: params.id,
-          decision,
-          reason,
+          decision: decideForm.data.decision,
+          reason: decideForm.data.reason,
         })
       );
-      return { success: true };
+      return { decideForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(decideForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
 } satisfies Actions;

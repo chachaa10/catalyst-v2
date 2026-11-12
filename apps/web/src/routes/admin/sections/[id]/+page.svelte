@@ -1,22 +1,28 @@
 <script lang="ts">
+  import { superForm } from "sveltekit-superforms"
+  import { zod4Client } from "sveltekit-superforms/adapters"
+  import * as Form from "$lib/components/ui/form/index.js"
+
   import { formatCount } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
-  import { inputClass, textareaClass } from "#lib/ui/controls.ts"
+  import { Input } from "$lib/components/ui/input/index.js"
+  import { textareaClass } from "#lib/ui/controls.ts"
+
   import EmptyState from "#lib/ui/empty-state.svelte"
-  import Field from "#lib/ui/field.svelte"
   import Notice from "#lib/ui/notice.svelte"
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
   import SummaryBand from "#lib/ui/summary-band.svelte"
+  import Field from "#lib/ui/field.svelte"
+
+  import { updateSectionSchema } from "@catalyst-v2/core/academics/contract"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
-
+  const updateSuper = superForm(data.updateForm, { validators: zod4Client(updateSectionSchema) })
   const section = $derived(data.section)
-  const values = $derived(
-    (form as { values?: Record<string, string> } | null | undefined)?.values
-  )
+
+  const { form: updateData, enhance: updateEnhance, message } = updateSuper
   const courseCount = $derived(formatCount(section.courses.length, "course"))
   const studentCount = $derived(formatCount(section.students.length, "student"))
 </script>
@@ -28,12 +34,14 @@
     title={section.code}
     description={`${section.programName} / ${section.termCode}`}
   >
-    {#if section.archivedAt}
-      <StatusDot label="Archived" tone="closed" />
-    {/if}
-    <Button href="/admin/sections" variant="secondary">Back to sections</Button>
+    <Button href="/admin/sections" variant="secondary">
+      Back to sections
+    </Button>
+
     {#if !section.archivedAt}
-      <Button href={`/admin/section-courses/new?section=${section.id}`}>Add course</Button>
+      <Button href={`/admin/section-courses/new?section=${section.id}`}>
+        Add course
+      </Button>
     {/if}
   </PageHeader>
 
@@ -41,17 +49,24 @@
     <Notice tone="error">{form.message}</Notice>
   {/if}
 
+  {#if $message}
+    <Notice tone="error">{$message}</Notice>
+  {/if}
+
   {#if section.archivedAt}
     <Notice tone="warning">
-      This section is archived. Restore it before you add courses or change the code.
+      This section sits in the archive.
     </Notice>
   {/if}
 
   <SummaryBand
     items={[
       { label: "Program", value: section.programCode.toUpperCase() },
+
       { label: "Term", value: section.termCode },
+
       { label: "Courses", value: String(section.courses.length) },
+
       { label: "Students", value: String(section.students.length) },
     ]}
   />
@@ -60,31 +75,55 @@
     <div class="space-y-6">
       {#if !section.archivedAt}
         <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Edit section</h2>
-          <p class="mt-1 text-sm leading-6 text-lcc-stone">
+          <h2 class="text-xl font-semibold tracking-[-0.01em]">
+            Edit section
+          </h2>
+
+          <p class="mt-1 text-sm leading-6 text-muted-foreground">
             Change the section code. The program and term stay the same.
           </p>
-          <form method="post" action="?/update" class="mt-4 flex flex-wrap items-end gap-3">
-            <Field for="section-code" label="Section code" class="min-w-48 flex-1">
-              <input
-                id="section-code"
-                name="code"
-                class={inputClass}
-                value={values?.code ?? section.code}
-                maxlength="32"
-                required
-              />
-            </Field>
-            <Button type="submit" variant="secondary">Save changes</Button>
+
+          <form method="post" action="?/update" use:updateEnhance class="mt-4">
+            <Form.Field form={updateSuper} name="code">
+              {#snippet children({ constraints })}
+                <div class="flex flex-wrap items-end gap-3">
+                  <div class="min-w-48 flex-1">
+                    <Form.Label>Section code</Form.Label>
+
+                    <Form.Control>
+                      {#snippet children({ props })}
+                        <Input
+                          {...props}
+                          {...constraints}
+                          bind:value={$updateData.code}
+                          autocomplete="off"
+                          maxlength={32}
+                        />
+                      {/snippet}
+                    </Form.Control>
+
+                    <Form.FieldErrors />
+                  </div>
+
+                  <Button type="submit" variant="secondary">
+                    Save changes
+                  </Button>
+                </div>
+              {/snippet}
+            </Form.Field>
           </form>
         </Panel>
       {/if}
 
       <Panel padding="none">
-        <div class="flex items-center justify-between border-b border-lcc-line px-5 py-4">
+        <div class="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 class="text-xl font-semibold tracking-[-0.01em]">Courses</h2>
-          <p class="text-sm text-lcc-stone">{courseCount}</p>
+
+          <p class="text-sm text-muted-foreground">
+            {formatCount(section.courses.length, "course")}
+          </p>
         </div>
+
         {#if section.courses.length === 0}
           <div class="p-5">
             <EmptyState
@@ -99,26 +138,40 @@
         {:else}
           <div class="overflow-x-auto">
             <table class="w-full border-collapse text-left">
-              <thead class="bg-lcc-blue-soft/30">
-                <tr class="border-b border-lcc-line text-[11px] uppercase tracking-[0.08em] text-lcc-stone">
+              <thead class="bg-muted/30">
+                <tr class="border-b border-border text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   <th class="px-5 py-3 font-semibold">Course</th>
+
                   <th class="px-5 py-3 font-semibold">Adviser</th>
+
                   <th class="px-5 py-3 font-semibold">Students</th>
+
                   <th class="px-5 py-3 text-right font-semibold">Action</th>
                 </tr>
               </thead>
+
               <tbody>
                 {#each section.courses as course (course.id)}
-                  <tr class="border-b border-lcc-line/70 last:border-0">
+                  <tr class="border-b border-border/70 last:border-0">
                     <td class="px-5 py-4">
                       <p class="text-sm font-semibold">{course.courseCode}</p>
-                      <p class="mt-0.5 text-xs text-lcc-stone">{course.courseName}</p>
+
+                      <p class="mt-0.5 text-xs text-muted-foreground">
+                        {course.courseName}
+                      </p>
                     </td>
-                    <td class="px-5 py-4 text-sm text-lcc-stone">{course.adviserName}</td>
-                    <td class="px-5 py-4 text-sm text-lcc-stone">{course.studentCount}</td>
+
+                    <td class="px-5 py-4 text-sm text-muted-foreground">
+                      {course.adviserName}
+                    </td>
+
+                    <td class="px-5 py-4 text-sm text-muted-foreground">
+                      {course.studentCount}
+                    </td>
+
                     <td class="px-5 py-4 text-right">
                       <a
-                        class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
+                        class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
                         href={`/admin/section-courses/${course.id}`}
                       >
                         View
@@ -133,31 +186,42 @@
       </Panel>
 
       <Panel padding="none">
-        <div class="flex items-center justify-between border-b border-lcc-line px-5 py-4">
+        <div class="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 class="text-xl font-semibold tracking-[-0.01em]">Students</h2>
-          <p class="text-sm text-lcc-stone">{studentCount}</p>
+
+          <p class="text-sm text-muted-foreground">
+            {formatCount(section.students.length, "student")}
+          </p>
         </div>
+
         {#if section.students.length === 0}
           <div class="p-5">
             <EmptyState
               title="No students in this section"
-              description="Student records appear here after placement in this section."
+              description="Student records appear here after placement."
             />
           </div>
         {:else}
           <div class="overflow-x-auto">
             <table class="w-full border-collapse text-left">
-              <thead class="bg-lcc-blue-soft/30">
-                <tr class="border-b border-lcc-line text-[11px] uppercase tracking-[0.08em] text-lcc-stone">
+              <thead class="bg-muted/30">
+                <tr class="border-b border-border text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   <th class="px-5 py-3 font-semibold">Student ID</th>
+
                   <th class="px-5 py-3 font-semibold">Name</th>
                 </tr>
               </thead>
+
               <tbody>
                 {#each section.students as student (student.studentId)}
-                  <tr class="border-b border-lcc-line/70 last:border-0">
-                    <td class="px-5 py-4 text-sm text-lcc-stone">{student.studentId}</td>
-                    <td class="px-5 py-4 text-sm font-medium">{student.name}</td>
+                  <tr class="border-b border-border/70 last:border-0">
+                    <td class="px-5 py-4 text-sm text-muted-foreground">
+                      {student.studentId}
+                    </td>
+
+                    <td class="px-5 py-4 text-sm font-medium">
+                      {student.name}
+                    </td>
                   </tr>
                 {/each}
               </tbody>
@@ -170,21 +234,31 @@
     <aside class="space-y-6">
       <Panel>
         <h2 class="text-base font-semibold">Section record</h2>
-        <dl class="mt-4 divide-y divide-lcc-line">
+
+        <dl class="mt-4 divide-y divide-border">
           <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-lcc-stone">Code</dt>
+            <dt class="text-muted-foreground">Code</dt>
+
             <dd class="font-medium">{section.code}</dd>
           </div>
+
           <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-lcc-stone">Program</dt>
-            <dd class="text-right font-medium">{section.programCode.toUpperCase()}</dd>
+            <dt class="text-muted-foreground">Program</dt>
+
+            <dd class="text-right font-medium">
+              {section.programCode.toUpperCase()}
+            </dd>
           </div>
+
           <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-lcc-stone">Term</dt>
+            <dt class="text-muted-foreground">Term</dt>
+
             <dd class="font-medium">{section.termCode}</dd>
           </div>
+
           <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-lcc-stone">Term ID</dt>
+            <dt class="text-muted-foreground">Term ID</dt>
+
             <dd class="font-mono text-xs">{section.termId}</dd>
           </div>
         </dl>
@@ -193,26 +267,32 @@
       <Panel>
         {#if section.archivedAt}
           <h2 class="text-base font-semibold">Restore section</h2>
-          <p class="mt-2 text-sm leading-6 text-lcc-stone">
+
+          <p class="mt-2 text-sm leading-6 text-muted-foreground">
             Restored sections return to the active list.
           </p>
+
           <form method="post" action="?/restore" class="mt-4 space-y-3">
             <Field for="restore-section-reason" label="Reason" optional>
-              <input
+              <Input
                 id="restore-section-reason"
                 name="reason"
-                class={inputClass}
-                maxlength="500"
-                placeholder="Why is this section restored?"
+                maxlength={500}
+                placeholder="Why does this section return?"
               />
             </Field>
-            <Button type="submit" variant="secondary" size="sm">Restore section</Button>
+
+            <Button type="submit" variant="secondary" size="sm">
+              Restore section
+            </Button>
           </form>
         {:else}
           <h2 class="text-base font-semibold">Archive section</h2>
-          <p class="mt-2 text-sm leading-6 text-lcc-stone">
-            Archiving hides the section. Remove or archive its courses first.
+
+          <p class="mt-2 text-sm leading-6 text-muted-foreground">
+            Archive the section to hide it from lists.
           </p>
+
           <form method="post" action="?/archive" class="mt-4 space-y-3">
             <Field for="archive-section-reason" label="Reason">
               <textarea
@@ -221,25 +301,30 @@
                 class={textareaClass}
                 maxlength="500"
                 required
-                placeholder="Why is this section archived?"
+                placeholder="Why does this section close?"
               ></textarea>
             </Field>
-            <Button type="submit" variant="danger" size="sm">Archive section</Button>
+
+            <Button type="submit" variant="danger" size="sm">
+              Archive section
+            </Button>
           </form>
         {/if}
       </Panel>
 
       <Panel>
         <h2 class="text-base font-semibold">Related records</h2>
+
         <div class="mt-4 space-y-3">
           <a
-            class="block text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
+            class="block text-sm font-semibold text-primary underline-offset-4 hover:underline"
             href="/admin/section-courses"
           >
             Open section courses
           </a>
+
           <a
-            class="block text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
+            class="block text-sm font-semibold text-primary underline-offset-4 hover:underline"
             href="/admin/catalog"
           >
             Open course catalog

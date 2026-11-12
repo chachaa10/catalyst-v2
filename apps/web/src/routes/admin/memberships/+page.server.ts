@@ -3,10 +3,14 @@ import {
   listMemberships,
 } from "@catalyst-v2/core/organizations";
 import type { RequestEvent } from "@sveltejs/kit";
+import { fail, message, superValidate } from "sveltekit-superforms";
+import type { ErrorStatus } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../lib/server/action";
 import { loadAdminActor } from "../../../lib/server/admin-actor";
 import { runtime } from "../../../lib/server/runtime.server";
+import { decideMembershipSchema } from "./schema.js";
 
 export const load = async ({ request, url }: RequestEvent) => {
   const { actor } = await loadAdminActor(request.headers);
@@ -21,26 +25,52 @@ export const load = async ({ request, url }: RequestEvent) => {
   const memberships = await runtime.runPromise(
     listMemberships({ actor, search, status })
   );
-  return { memberships, search, status: statusParam };
+  const decideEntries = await Promise.all(
+    memberships.map(async (membership: { id: string; status: string }) => [
+      membership.id,
+      await superValidate(
+        {
+          decision: membership.status === "pending" ? "approve" : "revoke",
+          membershipId: membership.id,
+          reason: "",
+        },
+        zod4(decideMembershipSchema)
+      ),
+    ])
+  );
+  return {
+    decideForms: Object.fromEntries(decideEntries),
+    memberships,
+    search,
+    status: statusParam,
+  };
 };
 
 export const actions = {
   decide: async ({ request }: RequestEvent) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const membershipId = String(form.get("membershipId") ?? "");
-    const decision = String(form.get("decision") ?? "");
-    const reason = String(form.get("reason") ?? "");
-    if (decision !== "approve" && decision !== "revoke") {
-      return toActionFailure(new Error("Bad decision."));
+    const decideForm = await superValidate(
+      request,
+      zod4(decideMembershipSchema)
+    );
+    if (!decideForm.valid) {
+      return fail(400, { decideForm });
     }
     try {
       await runtime.runPromise(
-        decideMembership({ actor, decision, membershipId, reason })
+        decideMembership({
+          actor,
+          decision: decideForm.data.decision,
+          membershipId: decideForm.data.membershipId,
+          reason: decideForm.data.reason,
+        })
       );
-      return { success: true };
+      return { decideForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(decideForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
 };

@@ -7,8 +7,15 @@ export const createStudentSchema = z.object({
   lastName: z.string().trim().min(1, "Enter the last name."),
   middleName: z.string().trim().max(64, "Keep the middle name short."),
   program: z.string().trim().min(1, "Select a program."),
-  studentId: z.string().trim().regex(/^[0-9]{8}$/u, "Use exactly 8 digits."),
-  yearLevel: z.coerce.number().int().min(1, "Select a year.").max(4, "Select a year."),
+  studentId: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{8}$/u, "Use exactly 8 digits."),
+  yearLevel: z.coerce
+    .number()
+    .int()
+    .min(1, "Select a year.")
+    .max(4, "Select a year."),
 });
 
 export type CreateStudentSchema = typeof createStudentSchema;

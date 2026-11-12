@@ -4,63 +4,128 @@ import {
   overrideCompletion,
   reopenEvaluation,
 } from "@catalyst-v2/core/placements";
+import { fail, message, superValidate } from "sveltekit-superforms";
+import type { ErrorStatus } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
+import {
+  endPlacementSchema,
+  overrideCompletionSchema,
+  reopenEvaluationSchema,
+} from "./schema.js";
 
 export const load = (async ({ params, request }) => {
   const { actor } = await loadAdminActor(request.headers);
   const placement = await runtime.runPromise(
     getPlacement({ actor, placementId: params.id })
   );
-  return { placement };
+  const employerSubmitted = placement.evaluations.some(
+    (evaluation: { evaluatorRole: string; status: string }) =>
+      evaluation.evaluatorRole === "employer" &&
+      evaluation.status === "submitted"
+  );
+  const remainingMinutes = Math.max(
+    0,
+    placement.totals.courseMinutes - placement.totals.approvedMinutes
+  );
+  const [endForm, overrideForm] = await Promise.all([
+    superValidate({ reason: "" }, zod4(endPlacementSchema)),
+    superValidate({ reason: "" }, zod4(overrideCompletionSchema)),
+  ]);
+  const reopenEntries = await Promise.all(
+    placement.evaluations.map(async (evaluation: { id: string }) => [
+      evaluation.id,
+      await superValidate(
+        { evaluationId: evaluation.id, reason: "" },
+        zod4(reopenEvaluationSchema)
+      ),
+    ])
+  );
+  return {
+    employerSubmitted,
+    endForm,
+    overrideForm,
+    placement,
+    remainingMinutes,
+    reopenForms: Object.fromEntries(reopenEntries),
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   end: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const reason = String(form.get("reason") ?? "");
+    const endForm = await superValidate(request, zod4(endPlacementSchema));
+    if (!endForm.valid) {
+      return fail(400, { endForm });
+    }
     try {
       await runtime.runPromise(
-        endPlacement({ actor, placementId: params.id, reason })
+        endPlacement({
+          actor,
+          placementId: params.id,
+          reason: endForm.data.reason,
+        })
       );
-      return { success: true };
+      return { endForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(endForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
   override: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const reason = String(form.get("reason") ?? "");
+    const overrideForm = await superValidate(
+      request,
+      zod4(overrideCompletionSchema)
+    );
+    if (!overrideForm.valid) {
+      return fail(400, { overrideForm });
+    }
     try {
       await runtime.runPromise(
         overrideCompletion({
           actor,
           placementId: params.id,
-          reason,
+          reason: overrideForm.data.reason,
         })
       );
-      return { success: true };
+      return { overrideForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(overrideForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
   reopenEval: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const evaluationId = String(form.get("evaluationId") ?? "");
-    const reason = String(form.get("reason") ?? "");
+    const reopenForm = await superValidate(
+      request,
+      zod4(reopenEvaluationSchema)
+    );
+    if (!reopenForm.valid) {
+      return fail(400, { reopenForm });
+    }
     try {
       await runtime.runPromise(
-        reopenEvaluation({ actor, evaluationId, reason })
+        reopenEvaluation({
+          actor,
+          evaluationId: reopenForm.data.evaluationId,
+          reason: reopenForm.data.reason,
+        })
       );
-      return { success: true };
+      return { reopenForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(reopenForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
 } satisfies Actions;
