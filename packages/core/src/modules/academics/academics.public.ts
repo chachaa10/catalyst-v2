@@ -5,6 +5,10 @@ export {
   permissionCatalog,
   savePermissionsSchema,
   setTermStateSchema,
+  updateTermSchema,
+  updateSectionSchema,
+  archiveRecordSchema,
+  restoreRecordSchema,
   reassignAdviserSchema,
   termStateSchema,
 } from "./academics.contract";
@@ -15,6 +19,8 @@ export type {
   SetTermStatePayload,
   SavePermissionsPayload,
   ReassignAdviserPayload,
+  UpdateTermPayload,
+  UpdateSectionPayload,
   PermissionResource,
   PermissionAction,
 } from "./academics.contract";
@@ -22,26 +28,36 @@ export { PROGRAMS, PRACTICUM_COURSES, findProgram } from "./catalog";
 export { AcademicsRepository } from "./application/ports/academics-repository";
 export type { AcademicsRepositoryShape } from "./application/ports/academics-repository";
 export {
+  archiveTerm,
   createTerm,
   getActiveTerm,
   getTerm,
   listTerms,
+  restoreTerm,
   setTermState,
+  updateTerm,
 } from "./application/terms";
 export {
+  archiveSection,
   createSection,
   getSection,
   listSections,
+  restoreSection,
+  updateSection,
 } from "./application/sections";
 export {
+  archiveSectionCourse,
   createSectionCourse,
   getSectionCourse,
+  listAdvisers,
   reassignAdviser,
+  restoreSectionCourse,
 } from "./application/section-courses";
 export { getCatalog } from "./application/catalog";
 export { listAudit } from "./application/audit";
 export { listPermissions, savePermissions } from "./application/permissions";
 export type {
+  AdviserOption,
   AuditRow,
   PermissionRow,
   RosterEntry,

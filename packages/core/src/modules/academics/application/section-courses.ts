@@ -9,6 +9,17 @@ const requireAdmin = (actor: Actor) =>
     ? null
     : forbiddenError("Only an admin can manage section courses.");
 
+export const listAdvisers = Effect.fn("academics.listAdvisers")(
+  function* listAdvisers(input: { actor: Actor }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.listAdvisers();
+  }
+);
+
 export const getSectionCourse = Effect.fn("academics.getSectionCourse")(
   function* getSectionCourse(input: { actor: Actor; id: string }) {
     const denied = requireAdmin(input.actor);
@@ -58,6 +69,46 @@ export const reassignAdviser = Effect.fn("academics.reassignAdviser")(
       adviserId: input.adviserId,
       id: input.id,
       reason: input.reason,
+    });
+  }
+);
+
+export const archiveSectionCourse = Effect.fn("academics.archiveSectionCourse")(
+  function* archiveSectionCourse(input: {
+    actor: Actor;
+    id: string;
+    reason: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.archiveSectionCourse({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
+    });
+  }
+);
+
+export const restoreSectionCourse = Effect.fn("academics.restoreSectionCourse")(
+  function* restoreSectionCourse(input: {
+    actor: Actor;
+    id: string;
+    reason: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.restoreSectionCourse({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
     });
   }
 );

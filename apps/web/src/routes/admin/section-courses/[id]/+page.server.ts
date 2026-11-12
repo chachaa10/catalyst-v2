@@ -1,7 +1,12 @@
 import {
+  archiveRecordSchema,
+  archiveSectionCourse,
   getSectionCourse,
+  listAdvisers,
   reassignAdviser,
   reassignAdviserSchema,
+  restoreRecordSchema,
+  restoreSectionCourse,
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
 
@@ -17,19 +22,40 @@ export const load = (async ({ params, request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
   try {
-    const course = await runtime.runPromise(
-      getSectionCourse({ actor, id: params.id })
-    );
+    const [advisers, course] = await Promise.all([
+      runtime.runPromise(listAdvisers({ actor })),
+      runtime.runPromise(getSectionCourse({ actor, id: params.id })),
+    ]);
     if (!course) {
       error(404, "Section course not found.");
     }
-    return { actor, course, user };
+    return { actor, advisers, course, user };
   } catch (error_) {
     error(500, appErrorMessage(error_));
   }
 }) satisfies PageServerLoad;
 
 export const actions = {
+  archive: async ({ params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const form = await request.formData();
+    const parsed = archiveRecordSchema.safeParse({
+      reason: String(form.get("reason") ?? ""),
+    });
+    if (!parsed.success) {
+      return fail(400, {
+        message: parsed.error.issues[0]?.message ?? "Enter a reason.",
+      });
+    }
+    try {
+      await runtime.runPromise(
+        archiveSectionCourse({ ...parsed.data, actor, id: params.id })
+      );
+      redirect(303, `/admin/section-courses/${params.id}`);
+    } catch (error_) {
+      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
+    }
+  },
   reassign: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
@@ -54,6 +80,26 @@ export const actions = {
       return fail(appErrorStatus(error_), {
         message: appErrorMessage(error_),
       });
+    }
+  },
+  restore: async ({ params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const form = await request.formData();
+    const parsed = restoreRecordSchema.safeParse({
+      reason: String(form.get("reason") ?? "Restored by an admin."),
+    });
+    if (!parsed.success) {
+      return fail(400, {
+        message: parsed.error.issues[0]?.message ?? "Check the reason.",
+      });
+    }
+    try {
+      await runtime.runPromise(
+        restoreSectionCourse({ ...parsed.data, actor, id: params.id })
+      );
+      redirect(303, `/admin/section-courses/${params.id}`);
+    } catch (error_) {
+      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
     }
   },
 } satisfies Actions;

@@ -1,8 +1,8 @@
-/// Year level is 3 or 4. Add a check constraint in the SQL migration.
+/// Year level is 3 or 4. Student ID is exactly 8 digits. Add check constraints in the SQL migration.
 model StudentProfile {
   id            String   @id @default(cuid())
   userId        String   @unique
-  studentId     String   @unique
+  studentId     String   @unique @db.VarChar(8)
   firstName     String
   middleName    String?
   lastName      String

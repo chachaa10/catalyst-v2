@@ -12,6 +12,7 @@ const requireAdmin = (actor: Actor) =>
 export const listSections = Effect.fn("academics.listSections")(
   function* listSections(input: {
     actor: Actor;
+    archive?: string;
     programCode: string;
     search: string;
     termCode: string;
@@ -22,6 +23,7 @@ export const listSections = Effect.fn("academics.listSections")(
     }
     const repository = yield* AcademicsRepository;
     return yield* repository.listSections({
+      archive: input.archive,
       programCode: input.programCode.trim(),
       search: input.search.trim(),
       termCode: input.termCode.trim(),
@@ -57,6 +59,62 @@ export const createSection = Effect.fn("academics.createSection")(
       code: input.code,
       programCode: input.programCode,
       termCode: input.termCode,
+    });
+  }
+);
+
+export const updateSection = Effect.fn("academics.updateSection")(
+  function* updateSection(input: { actor: Actor; code: string; id: string }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.updateSection({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      code: input.code,
+      id: input.id,
+    });
+  }
+);
+
+export const archiveSection = Effect.fn("academics.archiveSection")(
+  function* archiveSection(input: {
+    actor: Actor;
+    id: string;
+    reason: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.archiveSection({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
+    });
+  }
+);
+
+export const restoreSection = Effect.fn("academics.restoreSection")(
+  function* restoreSection(input: {
+    actor: Actor;
+    id: string;
+    reason: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.restoreSection({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
     });
   }
 );

@@ -3,6 +3,8 @@ import type { Effect } from "effect";
 
 import type { AppError } from "../../../../shared/errors";
 import type {
+  AdviserOption,
+  ArchiveInput,
   AuditRow,
   CreateSectionCourseInput,
   CreateSectionInput,
@@ -13,10 +15,12 @@ import type {
   SectionRow,
   TermDetail,
   TermRow,
+  UpdateTermInput,
 } from "../../domain/academics";
 
 export interface AcademicsRepositoryShape {
   readonly listTerms: (filter: {
+    archive?: string;
     search: string;
     state: string;
   }) => Effect.Effect<TermRow[], AppError>;
@@ -32,7 +36,21 @@ export interface AcademicsRepositoryShape {
     note: string;
     state: string;
   }) => Effect.Effect<TermDetail, AppError>;
+  readonly updateTerm: (
+    input: UpdateTermInput & {
+      actorId: string;
+      actorRole: string;
+      id: string;
+    }
+  ) => Effect.Effect<TermDetail, AppError>;
+  readonly archiveTerm: (
+    input: ArchiveInput
+  ) => Effect.Effect<TermDetail, AppError>;
+  readonly restoreTerm: (
+    input: ArchiveInput
+  ) => Effect.Effect<TermDetail, AppError>;
   readonly listSections: (filter: {
+    archive?: string;
     programCode: string;
     search: string;
     termCode: string;
@@ -42,6 +60,18 @@ export interface AcademicsRepositoryShape {
   ) => Effect.Effect<SectionDetail | null, AppError>;
   readonly createSection: (
     input: CreateSectionInput & { actorId: string }
+  ) => Effect.Effect<SectionDetail, AppError>;
+  readonly updateSection: (input: {
+    actorId: string;
+    actorRole: string;
+    code: string;
+    id: string;
+  }) => Effect.Effect<SectionDetail, AppError>;
+  readonly archiveSection: (
+    input: ArchiveInput
+  ) => Effect.Effect<SectionDetail, AppError>;
+  readonly restoreSection: (
+    input: ArchiveInput
   ) => Effect.Effect<SectionDetail, AppError>;
   readonly getSectionCourse: (
     id: string
@@ -55,10 +85,17 @@ export interface AcademicsRepositoryShape {
     id: string;
     reason: string;
   }) => Effect.Effect<SectionCourseDetail, AppError>;
+  readonly archiveSectionCourse: (
+    input: ArchiveInput
+  ) => Effect.Effect<SectionCourseDetail, AppError>;
+  readonly restoreSectionCourse: (
+    input: ArchiveInput
+  ) => Effect.Effect<SectionCourseDetail, AppError>;
   readonly auditFor: (
     targetType: string,
     targetId: string
   ) => Effect.Effect<AuditRow[], AppError>;
+  readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
   readonly listPermissions: () => Effect.Effect<PermissionRow[], AppError>;
   readonly savePermissions: (input: {
     actorId: string;

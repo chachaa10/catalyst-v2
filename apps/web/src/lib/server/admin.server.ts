@@ -1,3 +1,5 @@
+import { isHttpError, isRedirect } from "@sveltejs/kit";
+
 import { loadAdminActor } from "./admin-actor";
 
 export const requireAdmin = async (headers: Headers) => {
@@ -6,6 +8,9 @@ export const requireAdmin = async (headers: Headers) => {
 };
 
 export const appErrorStatus = (cause: unknown): number => {
+  if (isHttpError(cause) || isRedirect(cause)) {
+    throw cause;
+  }
   const { code } = cause as { code?: string };
   switch (code) {
     case "VALIDATION": {
@@ -29,5 +34,9 @@ export const appErrorStatus = (cause: unknown): number => {
   }
 };
 
-export const appErrorMessage = (cause: unknown): string =>
-  (cause as { message?: string }).message ?? "The request failed.";
+export const appErrorMessage = (cause: unknown): string => {
+  if (isHttpError(cause) || isRedirect(cause)) {
+    throw cause;
+  }
+  return (cause as { message?: string }).message ?? "The request failed.";
+};

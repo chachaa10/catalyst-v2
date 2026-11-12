@@ -112,7 +112,7 @@ export const createPrismaIdentityRepository = (
       try: () =>
         db.userRoleAssignment.findFirst({
           orderBy: { grantedAt: "desc" },
-          where: { revokedAt: null, userId },
+          where: { revokedAt: null, user: { deactivatedAt: null }, userId },
         }),
     }).pipe(Effect.map((row) => (row ? toDomain(row) : null))),
 

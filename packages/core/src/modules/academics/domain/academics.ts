@@ -1,4 +1,11 @@
+export interface AdviserOption {
+  email: string;
+  id: string;
+  name: string;
+}
+
 export interface TermRow {
+  archivedAt: Date | null;
   code: string;
   courseCount: number;
   endsAt: Date;
@@ -16,6 +23,7 @@ export interface TermDetail extends TermRow {
 }
 
 export interface SectionRow {
+  archivedAt: Date | null;
   code: string;
   courseCount: number;
   id: string;
@@ -28,6 +36,8 @@ export interface SectionRow {
 
 export interface SectionCourseRow {
   adviserId: string;
+  archivedAt: Date | null;
+  adviserName: string;
   courseCode: string;
   courseName: string;
   id: string;
@@ -47,7 +57,6 @@ export interface SectionDetail extends SectionRow {
 }
 
 export interface SectionCourseDetail extends SectionCourseRow {
-  adviserName: string;
   programCode: string;
   students: RosterEntry[];
   termCode: string;
@@ -90,4 +99,18 @@ export interface CreateSectionCourseInput {
   adviserId: string;
   courseCode: string;
   sectionId: string;
+}
+
+export interface UpdateTermInput {
+  code: string;
+  endsAt: Date;
+  name: string;
+  startsAt: Date;
+}
+
+export interface ArchiveInput {
+  actorId: string;
+  actorRole: string;
+  id: string;
+  reason: string;
 }

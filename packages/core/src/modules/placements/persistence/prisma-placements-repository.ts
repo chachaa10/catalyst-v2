@@ -32,8 +32,9 @@ interface PlacementJoin {
   termId: string;
 }
 
-const toRow = (row: PlacementJoin): PlacementRow => ({
+const toRow = (row: PlacementJoin, adviserName: string): PlacementRow => ({
   adviserId: row.adviserId,
+  adviserName,
   companyName: row.company.name,
   endsAt: row.endsAt.toISOString(),
   id: row.id,
@@ -44,9 +45,10 @@ const toRow = (row: PlacementJoin): PlacementRow => ({
 
 const toDetail = (
   row: PlacementJoin,
-  totals: { approvedMinutes: number }
+  totals: { approvedMinutes: number },
+  adviserName: string
 ): PlacementDetail => ({
-  ...toRow(row),
+  ...toRow(row, adviserName),
   companyId: row.companyId,
   completionStatus: row.completion?.status ?? "pending",
   employerConfirmed:
@@ -74,6 +76,28 @@ const include = {
     select: { evaluatorRole: true, id: true, status: true },
   },
   profile: { select: { studentId: true } },
+};
+
+const adviserNameFor = async (
+  tx: Pick<Database, "user">,
+  adviserId: string
+): Promise<string> => {
+  const adviser = await tx.user.findUnique({
+    select: { name: true },
+    where: { id: adviserId },
+  });
+  return adviser?.name ?? "Unknown adviser";
+};
+
+const adviserNamesFor = async (
+  db: Pick<Database, "user">,
+  adviserIds: string[]
+): Promise<Map<string, string>> => {
+  const advisers = await db.user.findMany({
+    select: { id: true, name: true },
+    where: { id: { in: [...new Set(adviserIds)] } },
+  });
+  return new Map(advisers.map((adviser) => [adviser.id, adviser.name]));
 };
 
 const approvedMinutesFor = async (
@@ -135,9 +159,13 @@ export const createPrismaPlacementsRepository = (
               targetType: "placement",
             },
           });
-          return toDetail(updated, {
-            approvedMinutes: await approvedMinutesFor(tx, input.placementId),
-          });
+          return toDetail(
+            updated,
+            {
+              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
+            },
+            await adviserNameFor(tx, updated.adviserId)
+          );
         }),
     }),
 
@@ -153,17 +181,21 @@ export const createPrismaPlacementsRepository = (
           if (!row) {
             return null;
           }
-          return toDetail(row, {
-            approvedMinutes: await approvedMinutesFor(tx, id),
-          });
+          return toDetail(
+            row,
+            {
+              approvedMinutes: await approvedMinutesFor(tx, id),
+            },
+            await adviserNameFor(tx, row.adviserId)
+          );
         }),
     }),
 
   listPlacements: (query: { search: string; status?: PlacementStatus }) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read placements."),
-      try: () =>
-        db.placement.findMany({
+      try: async () => {
+        const rows = await db.placement.findMany({
           include,
           orderBy: { createdAt: "desc" },
           take: 100,
@@ -192,8 +224,16 @@ export const createPrismaPlacementsRepository = (
                 }
               : {}),
           },
-        }),
-    }).pipe(Effect.map((rows) => rows.map(toRow))),
+        });
+        const adviserNames = await adviserNamesFor(
+          db,
+          rows.map((row) => row.adviserId)
+        );
+        return rows.map((row) =>
+          toRow(row, adviserNames.get(row.adviserId) ?? "Unknown adviser")
+        );
+      },
+    }),
 
   overrideCompletion: (input: {
     actorId: string;
@@ -273,9 +313,13 @@ export const createPrismaPlacementsRepository = (
           if (!updated) {
             throw notFoundError("Placement not found.");
           }
-          return toDetail(updated, {
-            approvedMinutes: await approvedMinutesFor(tx, input.placementId),
-          });
+          return toDetail(
+            updated,
+            {
+              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
+            },
+            await adviserNameFor(tx, updated.adviserId)
+          );
         }),
     }),
 

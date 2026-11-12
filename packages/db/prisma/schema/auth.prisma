@@ -4,6 +4,7 @@ model User {
   email              String
   emailVerified      Boolean   @default(false)
   mustChangePassword Boolean   @default(false)
+  deactivatedAt      DateTime?
   image              String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

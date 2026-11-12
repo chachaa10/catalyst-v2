@@ -34,6 +34,7 @@ export interface StudentRow {
   sectionCourse: string;
   studentId: string;
   surname: string;
+  userId: string;
   term: string;
   yearLevel: string;
 }
@@ -95,9 +96,10 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Information Systems",
     section: "BSIS 3-A",
     sectionCourse: "OJT1",
-    studentId: "2024-0001",
+    studentId: "20240001",
     surname: "Santos",
     term: "AY 2026-2027 First Semester",
+    userId: "user-stu-001",
     yearLevel: "3rd Year",
   },
   {
@@ -112,9 +114,10 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Business Administration",
     section: "BSBA 4-A",
     sectionCourse: "OJT2",
-    studentId: "2024-0002",
+    studentId: "20240002",
     surname: "Reyes",
     term: "AY 2026-2027 First Semester",
+    userId: "user-stu-002",
     yearLevel: "4th Year",
   },
   {
@@ -129,9 +132,10 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Psychology",
     section: "BSPsych 4-A",
     sectionCourse: "OJT2",
-    studentId: "2023-0148",
+    studentId: "20230148",
     surname: "Dela Cruz",
     term: "AY 2026-2027 First Semester",
+    userId: "user-stu-003",
     yearLevel: "4th Year",
   },
 ];

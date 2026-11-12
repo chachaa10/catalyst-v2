@@ -1,9 +1,31 @@
-<div class="space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-lcc-ink">Data requests</h1>
-		<p class="mt-1 text-sm text-lcc-stone">Access and export requests queue here. The queue lands with the privacy pass.</p>
-	</div>
-	<p class="rounded-2xl border border-lcc-line bg-lcc-paper p-6 text-sm text-lcc-stone">
-		No requests yet. The request form is not live.
-	</p>
+<script lang="ts">
+  import EmptyState from "#lib/ui/empty-state.svelte";
+  import Notice from "#lib/ui/notice.svelte";
+  import PageHeader from "#lib/ui/page-header.svelte";
+  import Panel from "#lib/ui/panel.svelte";
+</script>
+
+<svelte:head>
+  <title>Data requests · Admin · Catalyst</title>
+  <meta name="description" content="Student data access and deletion requests." />
+</svelte:head>
+
+<div class="space-y-8">
+  <PageHeader
+    icon="inbox"
+    accent="amber"
+    title="Data requests"
+    description="Review student requests for data access and deletion."
+  />
+
+  <Notice tone="warning">
+    Data request tools are not connected yet. This page is a preview.
+  </Notice>
+
+  <Panel>
+    <EmptyState
+      title="No open requests."
+      description="Student requests appear here after the data request feature is connected."
+    />
+  </Panel>
 </div>

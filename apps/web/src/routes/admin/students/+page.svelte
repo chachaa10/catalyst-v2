@@ -1,182 +1,298 @@
 <script lang="ts">
-  import type { StudentRow } from "#lib/admin/people.ts"
+  import { formatCount, formatStatus, statusTone } from "#lib/admin/format.ts"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import EmptyState from "#lib/ui/empty-state.svelte"
+  import Icon from "#lib/ui/icon.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import StatusDot from "#lib/ui/status-dot.svelte"
+  import type { PageProps } from "./$types"
 
-  // Placeholder list.
-  let { data }: { data: { rows: StudentRow[] } } = $props()
+  let { data }: PageProps = $props()
+
+  let query = $state("")
+  let program = $state("all")
+  let placement = $state("all")
+  let account = $state("all")
+
+  const programs = $derived([...new Set(data.rows.map((row) => row.program))])
+  const placements = ["active", "completed", "ended", "none"] as const
+  const accounts = ["active", "deactivated"] as const
+  const head =
+    "bg-lcc-blue-soft/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+  const cell = "px-5 py-4 align-middle"
+
+  const initials = (name: string) =>
+    name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("")
+
+  const rows = $derived.by(() => {
+    const term = query.trim().toLowerCase()
+    return data.rows.filter((row) => {
+      const matchesQuery =
+        term === "" ||
+        [row.fullName, row.studentId, row.email].some((value) =>
+          value.toLowerCase().includes(term)
+        )
+      return (
+        matchesQuery &&
+        (program === "all" || row.program === program) &&
+        (placement === "all" || row.placementStatus === placement) &&
+        (account === "all" || row.accountStatus === account)
+      )
+    })
+  })
+
+  const reset = () => {
+    query = ""
+    program = "all"
+    placement = "all"
+    account = "all"
+  }
 </script>
 
-<!-- Student list page. -->
-<div class="bg-lcc-chalk text-lcc-ink">
-  <div class="flex flex-wrap items-end justify-between gap-4">
-    <div>
-      <h1 class="text-[28px] font-semibold text-lcc-cobalt-deep">
-        Students
-      </h1>
+<div class="space-y-6">
+  <PageHeader
+    icon="graduation-cap"
+    accent="plum"
+    title="Students"
+    description="Manage student records and imports."
+  >
+    <Button href="/admin/students/import" variant="secondary">
+      <Icon name="upload" class="size-4" />
+      Import students
+    </Button>
+    <Button href="/admin/students/new">
+      <Icon name="plus" class="size-4" />
+      Create student
+    </Button>
+  </PageHeader>
 
-      <p class="mt-1 text-[16px] text-lcc-stone">
-        Manage student accounts and imports.
-      </p>
-    </div>
-
-    <!-- Primary actions. -->
-    <div class="flex flex-wrap gap-3">
-      <a
-        href="/admin/students/new"
-        class="inline-flex h-12 items-center rounded-lg bg-lcc-cobalt px-5 font-semibold text-white"
-      >
-        Create student
-      </a>
-
-      <a
-        href="/admin/students/import"
-        class="inline-flex h-12 items-center rounded-lg border border-lcc-line bg-lcc-paper px-5 font-semibold"
-      >
-        Import students
-      </a>
-    </div>
-  </div>
-
-  <!-- Filter bar. -->
-  <form class="bg-lcc-paper mt-6 rounded-xl border border-lcc-line p-4">
-    <div class="grid gap-4 md:grid-cols-4">
+  <Panel padding="sm">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div>
-        <label for="q" class="mb-1 block text-[14px] font-semibold">
+        <label for="student-search" class="text-sm font-semibold text-lcc-ink">
           Search
         </label>
-
         <input
-          id="q"
-          name="q"
-          type="search"
+          id="student-search"
+          bind:value={query}
+          class="{inputClass} mt-2"
           placeholder="Name or student ID"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
+          type="search"
         />
       </div>
 
       <div>
-        <label for="term" class="mb-1 block text-[14px] font-semibold">
-          Term
-        </label>
-
-        <input
-          id="term"
-          name="term"
-          type="text"
-          placeholder="Active term"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-        />
-      </div>
-
-      <div>
-        <label for="program" class="mb-1 block text-[14px] font-semibold">
+        <label for="student-program" class="text-sm font-semibold text-lcc-ink">
           Program
         </label>
-
-        <input
-          id="program"
-          name="program"
-          type="text"
-          placeholder="Program code"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-        />
+        <select id="student-program" bind:value={program} class="{selectClass} mt-2">
+          <option value="all">All programs</option>
+          {#each programs as item (item)}
+            <option value={item}>{item}</option>
+          {/each}
+        </select>
       </div>
 
       <div>
-        <label for="status" class="mb-1 block text-[14px] font-semibold">
-          Status
+        <label for="student-placement" class="text-sm font-semibold text-lcc-ink">
+          Placement
         </label>
+        <select id="student-placement" bind:value={placement} class="{selectClass} mt-2">
+          <option value="all">All placements</option>
+          {#each placements as item (item)}
+            <option value={item}>{formatStatus(item)}</option>
+          {/each}
+        </select>
+      </div>
 
-        <input
-          id="status"
-          name="status"
-          type="text"
-          placeholder="Placement status"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-        />
+      <div>
+        <label for="student-account" class="text-sm font-semibold text-lcc-ink">
+          Account
+        </label>
+        <select id="student-account" bind:value={account} class="{selectClass} mt-2">
+          <option value="all">All accounts</option>
+          {#each accounts as item (item)}
+            <option value={item}>{formatStatus(item)}</option>
+          {/each}
+        </select>
       </div>
     </div>
 
-    <p class="mt-3 text-[14px] text-lcc-stone">
-      Placeholder filters. Server filtering follows core wiring.
-    </p>
-  </form>
+    <div
+      class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-3"
+    >
+      <p class="text-sm text-lcc-stone" aria-live="polite">
+        {formatCount(rows.length, "student")} shown
+      </p>
+      <button
+        type="button"
+        onclick={reset}
+        class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
+      >
+        Reset filters
+      </button>
+    </div>
+  </Panel>
 
-  <!-- Desktop table. -->
-  <div class="bg-lcc-paper mt-6 hidden overflow-x-auto rounded-xl border border-lcc-line md:block">
-    <!-- Table head. -->
-    <table class="w-full text-left text-[16px]">
-      <thead>
-        <tr class="border-b border-lcc-line text-[12px] text-lcc-stone">
-          <th class="px-4 py-3">Student ID</th>
-          <th class="px-4 py-3">Name</th>
-          <th class="px-4 py-3">Program</th>
-          <!-- Head middle. -->
-          <th class="px-4 py-3">Section</th>
-          <th class="px-4 py-3">Placement</th>
-          <th class="px-4 py-3">Account</th>
-          <!-- Head end. -->
-          <th class="px-4 py-3">Action</th>
-        </tr>
-      </thead>
+  {#if rows.length === 0}
+    <Panel>
+      <EmptyState
+        title="No students match these filters."
+        description="Change the search or filters to see other records."
+      >
+        <Button variant="secondary" onclick={reset}>Reset filters</Button>
+      </EmptyState>
+    </Panel>
+  {:else}
+    <div
+      class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block"
+    >
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[900px] border-collapse text-left text-sm">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line">
+              <th scope="col" class={head}>Student ID</th>
+              <th scope="col" class={head}>Name</th>
+              <th scope="col" class={head}>Program</th>
+              <th scope="col" class={head}>Section</th>
+              <th scope="col" class={head}>Placement</th>
+              <th scope="col" class={head}>Account</th>
+              <th scope="col" class={head}>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row (row.id)}
+              <tr class="border-b border-lcc-line/70 last:border-0 hover:bg-lcc-chalk/40">
+                <td class={cell}>
+                  <span class="font-medium tabular-nums text-lcc-ink">
+                    {row.studentId}
+                  </span>
+                </td>
+                <td class={cell}>
+                  <div class="flex items-center gap-3">
+                    <span
+                      class="grid size-9 shrink-0 place-items-center rounded-full bg-lcc-blue-soft text-[11px] font-bold text-lcc-cobalt-deep"
+                      aria-hidden="true"
+                    >
+                      {initials(row.fullName)}
+                    </span>
+                    <div class="min-w-0">
+                      <a
+                        href={`/admin/students/${row.id}`}
+                        class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
+                      >
+                        {row.fullName}
+                      </a>
+                      <p class="mt-0.5 text-[13px] text-lcc-stone">
+                        {row.email || "No email"}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                <td class={cell}>{row.program}</td>
+                <td class={cell}>
+                  {row.section}
+                  <p class="mt-0.5 text-[13px] text-lcc-stone">
+                    {row.sectionCourse}
+                  </p>
+                </td>
+                <td class={cell}>
+                  <StatusDot
+                    label={formatStatus(row.placementStatus)}
+                    tone={statusTone(row.placementStatus)}
+                  />
+                </td>
+                <td class={cell}>
+                  <StatusDot
+                    label={formatStatus(row.accountStatus)}
+                    tone={statusTone(row.accountStatus)}
+                  />
+                </td>
+                <td class={cell}>
+                  <a
+                    href={`/admin/students/${row.id}`}
+                    class="font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
+                  >
+                    View
+                  </a>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
 
-      <!-- Table body. -->
-      <tbody>
-        {#each data.rows as row (row.id)}
-          <!-- Student row. -->
-          <tr class="border-b border-lcc-line last:border-b-0">
-            <td class="px-4 py-3">{row.studentId}</td>
-            <td class="px-4 py-3">{row.fullName}</td>
-            <td class="px-4 py-3">{row.program}</td>
-            <!-- Row middle. -->
-            <td class="px-4 py-3">{row.section}</td>
-            <td class="px-4 py-3">{row.placementStatus}</td>
-            <td class="px-4 py-3">{row.accountStatus}</td>
-            <!-- Row end. -->
-            <td class="px-4 py-3">
+    <ul class="grid gap-3 md:hidden">
+      {#each rows as row (row.id)}
+        <li class="rounded-panel border border-lcc-line bg-lcc-paper p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
               <a
-                href="/admin/students/{row.id}"
-                class="text-lcc-cobalt-deep underline underline-offset-[3px]"
+                href={`/admin/students/${row.id}`}
+                class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
               >
-                View
+                {row.fullName}
               </a>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+              <p class="mt-0.5 text-[13px] text-lcc-stone">{row.studentId}</p>
+            </div>
+            <StatusDot
+              label={formatStatus(row.accountStatus)}
+              tone={statusTone(row.accountStatus)}
+            />
+          </div>
 
-  <!-- Mobile cards. -->
-  <div class="mt-6 grid gap-4 md:hidden">
-    {#each data.rows as row (row.id)}
-      <!-- Student card. -->
-      <article class="bg-lcc-paper rounded-xl border border-lcc-line p-4">
-        <p class="font-semibold">{row.fullName}</p>
-
-        <p class="mt-1 text-[14px] text-lcc-stone">
-          {row.studentId} / {row.program}
-        </p>
-
-        <p class="mt-1 text-[14px] text-lcc-stone">
-          {row.section} / {row.sectionCourse}
-        </p>
-
-        <div class="mt-3 flex items-center justify-between">
-          <span class="text-[14px]">{row.placementStatus}</span>
+          <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-lcc-line pt-4 text-sm">
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Program
+              </dt>
+              <dd class="mt-1">{row.program}</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Section
+              </dt>
+              <dd class="mt-1">{row.section}</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Placement
+              </dt>
+              <dd class="mt-1">
+                <StatusDot
+                  label={formatStatus(row.placementStatus)}
+                  tone={statusTone(row.placementStatus)}
+                />
+              </dd>
+            </div>
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Term
+              </dt>
+              <dd class="mt-1">{row.term}</dd>
+            </div>
+          </dl>
 
           <a
-            href="/admin/students/{row.id}"
-            class="text-lcc-cobalt-deep underline underline-offset-[3px]"
+            href={`/admin/students/${row.id}`}
+            class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
           >
-            View
+            View record
           </a>
-        </div>
-      </article>
-    {/each}
-  </div>
+        </li>
+      {/each}
+    </ul>
 
-  <!-- Result count. -->
-  <p class="mt-4 text-[14px] text-lcc-stone">
-    Placeholder rows. Detail and edit actions follow core wiring.
-  </p>
+    <p class="text-sm text-lcc-stone">
+      Showing {rows.length} of {formatCount(data.rows.length, "student")}.
+    </p>
+  {/if}
 </div>

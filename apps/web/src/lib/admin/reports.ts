@@ -54,7 +54,7 @@ export const reports: ReportDefinition[] = [
       { key: "status", label: "Status" },
     ],
     slug: "verification",
-    statuses: ["open", "verified", "returned", "reopened"],
+    statuses: ["draft", "submitted", "approved", "rejected"],
     title: "Verification cases",
   },
   {
@@ -76,7 +76,7 @@ export const findReport = (slug: string): ReportDefinition | undefined =>
 
 const escapeCsv = (value: unknown): string => {
   const text = value === null || value === undefined ? "" : String(value);
-  return /[“,\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[",\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
 export const toCsv = (

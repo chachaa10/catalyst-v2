@@ -2,6 +2,7 @@ import {
   createSectionCourse,
   createSectionCourseSchema,
   getCatalog,
+  listAdvisers,
   listSections,
   listTerms,
 } from "@catalyst-v2/core/academics";
@@ -18,10 +19,11 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
   const preselectedSection = url.searchParams.get("section") ?? "";
-  const catalog = await runtime.runPromise(getCatalog({ actor }));
-  const terms = await runtime.runPromise(
-    listTerms({ actor, search: "", state: "all" })
-  );
+  const [advisers, catalog, terms] = await Promise.all([
+    runtime.runPromise(listAdvisers({ actor })),
+    runtime.runPromise(getCatalog({ actor })),
+    runtime.runPromise(listTerms({ actor, search: "", state: "all" })),
+  ]);
   const activeTerm = terms.find((term) => term.state === "active");
   const sections = await runtime.runPromise(
     listSections({
@@ -31,7 +33,7 @@ export const load = (async ({ request, url }) => {
       termCode: activeTerm?.code ?? "",
     })
   );
-  return { catalog, preselectedSection, sections, user };
+  return { advisers, catalog, preselectedSection, sections, user };
 }) satisfies PageServerLoad;
 
 export const actions = {

@@ -1,325 +1,239 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
-	import { authClient } from '#lib/auth-client.ts';
-	import type { LayoutProps } from './$types';
+  import { goto } from "$app/navigation"
+  import { page } from "$app/state"
+  import AdminBrand from "#lib/admin/components/brand.svelte"
+  import AdminNav from "#lib/admin/components/nav.svelte"
+  import { buildBreadcrumbs } from "#lib/admin/navigation.ts"
+  import { authClient } from "#lib/auth-client.ts"
+  import Button from "#lib/ui/button.svelte"
+  import Icon from "#lib/ui/icon.svelte"
+  import type { LayoutProps } from "./$types"
 
-	let { data, children }: LayoutProps = $props();
+  let { data, children }: LayoutProps = $props()
 
-	let drawerOpen = $state(false);
+  let drawerOpen = $state(false)
+  let dialog = $state<HTMLDivElement>()
+  let menuButton = $state<HTMLButtonElement>()
+  let closeButton = $state<HTMLButtonElement>()
 
-	interface NavItem {
-		href?: string;
-		label: string;
-	}
+  const crumbs = $derived(buildBreadcrumbs(page.url.pathname))
+  const displayName = $derived(
+    data.user.name || data.user.email.split("@")[0] || "Admin"
+  )
+  const initial = $derived(displayName.slice(0, 1).toUpperCase())
 
-	interface NavGroup {
-		items: NavItem[];
-		label: string;
-	}
+  const openDrawer = () => {
+    drawerOpen = true
+  }
 
-	const groups: NavGroup[] = [
-		{ items: [{ href: '/admin', label: 'Dashboard' }], label: 'Overview' },
-		{
-			items: [{ href: '/admin/students', label: 'Students' }, { href: '/admin/advisers', label: 'Advisers' }, { href: '/admin/auditors', label: 'Auditors' }],
-			label: 'People'
-		},
-		{
-			items: [
-				{ href: '/admin/terms', label: 'Terms' },
-				{ href: '/admin/sections', label: 'Sections' },
-				{ href: '/admin/section-courses', label: 'Section courses' },
-				{ href: '/admin/catalog', label: 'Catalog' }
-			],
-			label: 'Academics'
-		},
-		{ items: [{ href: '/admin/placements', label: 'Placements' }], label: 'Placements' },
-		{
-			items: [
-				{ href: '/admin/companies', label: 'Companies' },
-				{ href: '/admin/memberships', label: 'Memberships' },
-				{ href: '/admin/moas', label: 'MOAs' },
-				{ href: '/admin/verification', label: 'Verification cases' }
-			],
-			label: 'Companies'
-		},
-		{ items: [{ href: '/admin/approvals', label: 'Approvals' }], label: 'Decisions' },
-		{ items: [{ href: '/admin/reports', label: 'Reports' }], label: 'Reports' },
-		{
-			items: [
-				{ href: '/admin/permissions', label: 'Permissions' },
-				{ href: '/admin/audit', label: 'Audit' },
-				{ href: '/admin/archive', label: 'Archive' },
-				{ href: '/admin/data-requests', label: 'Data requests' }
-			],
-			label: 'Governance'
-		},
-		{
-			items: [
-				{ href: '/admin/settings/profile', label: 'Profile' },
-				{ href: '/admin/settings/security', label: 'Security' }
-			],
-			label: 'Settings'
-		}
-	];
+  const closeDrawer = () => {
+    if (!drawerOpen) {
+      return
+    }
 
-	interface Crumb {
-		href: string;
-		label: string;
-	}
+    drawerOpen = false
+    menuButton?.focus()
+  }
 
-	const crumbs = $derived.by(() => {
-		const segments = page.url.pathname.split('/').filter(Boolean);
-		if (segments[0] !== 'admin') {
-			return [];
-		}
-		const trail: Crumb[] = [{ href: '/admin', label: 'Admin' }];
-		const last = segments.at(-1) ?? 'admin';
-		if (last === 'admin') {
-			trail.push({ href: '/admin', label: 'Dashboard' });
-			return trail;
-		}
-		if (segments[1] === 'settings') {
-			trail.push({ href: '#', label: 'Settings' });
-		} else {
-			const group = groups.find((entry) =>
-				entry.items.some((item) => item.href === page.url.pathname)
-			);
-			if (group) {
-				trail.push({ href: '#', label: group.label });
-			}
-		}
-		const label = last.replaceAll('-', ' ').replaceAll(/\b\w/gu, (c) => c.toUpperCase());
-		trail.push({ href: page.url.pathname, label });
-		return trail;
-	});
+  const trapFocus = (event: KeyboardEvent) => {
+    if (event.key !== "Tab" || !dialog) {
+      return
+    }
 
-	const isActive = (href?: string) => href !== undefined && page.url.pathname === href;
+    const focusable = dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]):not([tabindex="-1"])'
+    )
+    const first = focusable.item(0)
+    const last = focusable.item(focusable.length - 1)
 
-	const closeDrawer = () => {
-		drawerOpen = false;
-	};
+    if (!(first && last)) {
+      return
+    }
 
-	const signOut = async () => {
-		await authClient.signOut({
-			fetchOptions: {
-				onSuccess: () => goto('/login')
-			}
-		});
-	};
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+      return
+    }
 
-	const displayName = $derived(data.user.name || data.user.email.split('@')[0] || 'Admin');
+    if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
+  $effect(() => {
+    if (drawerOpen) {
+      closeButton?.focus()
+    }
+  })
+
+  const signOut = async () => {
+    await authClient.signOut({
+      fetchOptions: {
+        onSuccess: () => goto("/login"),
+      },
+    })
+  }
 </script>
 
 <svelte:head>
-	<title>Admin · Catalyst</title>
+  <title>Admin · Catalyst</title>
 </svelte:head>
 
-<div class="min-h-svh bg-lcc-chalk text-lcc-ink">
-	<div class="mx-auto flex min-h-svh max-w-[1440px]">
-		<aside
-			class="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r border-lcc-line bg-lcc-paper md:flex"
-			aria-label="Admin navigation"
-		>
-			<div class="flex items-center gap-2.5 border-b border-lcc-line px-5 py-4">
-				<div
-					class="flex size-9 items-center justify-center rounded-full bg-lcc-cobalt text-[9px] font-bold text-white"
-				>
-					LCC
-				</div>
-				<div>
-					<p class="text-sm font-bold tracking-[0.04em]">CATALYST</p>
-					<p class="text-[11px] text-lcc-stone">Admin workspace</p>
-				</div>
-			</div>
-			<nav class="flex-1 overflow-y-auto px-3 py-4">
-				{#each groups as group}
-					<p
-						class="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone first:pt-0"
-					>
-						{group.label}
-					</p>
-					<ul class="space-y-0.5">
-						{#each group.items as item}
-							<li>
-								{#if item.href}
-									<a
-										href={item.href}
-										aria-current={isActive(item.href) ? 'page' : undefined}
-										class="block rounded-lg px-3 py-2 text-sm transition {isActive(item.href)
-											? 'bg-lcc-cobalt-soft font-semibold text-lcc-cobalt-deep'
-											: 'text-lcc-ink hover:bg-lcc-chalk'}"
-									>
-										{item.label}
-									</a>
-								{:else}
-									<span
-										class="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-lcc-stone/70"
-										aria-disabled="true"
-										title="Planned for a later lane"
-									>
-										{item.label}
-										<span class="text-[10px] font-medium uppercase tracking-[0.06em]">Planned</span>
-									</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{/each}
-			</nav>
-		</aside>
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape") {
+      closeDrawer()
+    }
+  }}
+/>
 
-		{#if drawerOpen}
-			<div
-				class="fixed inset-0 z-40 md:hidden"
-				role="dialog"
-				aria-modal="true"
-				aria-label="Admin navigation"
-			>
-				<button
-					class="absolute inset-0 bg-lcc-ink/40"
-					aria-label="Close navigation"
-					onclick={closeDrawer}
-				></button>
-				<aside
-					class="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-lcc-paper shadow-[0_24px_60px_-32px_rgba(27,36,40,0.35)]"
-				>
-					<div class="flex items-center justify-between border-b border-lcc-line px-5 py-4">
-						<div class="flex items-center gap-2.5">
-							<div
-								class="flex size-9 items-center justify-center rounded-full bg-lcc-cobalt text-[9px] font-bold text-white"
-							>
-								LCC
-							</div>
-							<p class="text-sm font-bold tracking-[0.04em]">CATALYST</p>
-						</div>
-						<button
-							type="button"
-							onclick={closeDrawer}
-							class="flex size-11 items-center justify-center rounded-lg text-lcc-stone hover:bg-lcc-chalk"
-							aria-label="Close navigation"
-						>
-							<svg
-								class="size-5"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								aria-hidden="true"
-							>
-								<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
-							</svg>
-						</button>
-					</div>
-					<nav class="flex-1 overflow-y-auto px-3 py-4">
-						{#each groups as group}
-							<p
-								class="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone first:pt-0"
-							>
-								{group.label}
-							</p>
-							<ul class="space-y-0.5">
-								{#each group.items as item}
-									<li>
-										{#if item.href}
-											<a
-												href={item.href}
-												onclick={closeDrawer}
-												aria-current={isActive(item.href) ? 'page' : undefined}
-												class="block rounded-lg px-3 py-2.5 text-sm transition {isActive(item.href)
-													? 'bg-lcc-cobalt-soft font-semibold text-lcc-cobalt-deep'
-													: 'text-lcc-ink hover:bg-lcc-chalk'}"
-											>
-												{item.label}
-											</a>
-										{:else}
-											<span
-												class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-lcc-stone/70"
-												aria-disabled="true"
-											>
-												{item.label}
-												<span class="text-[10px] font-medium uppercase tracking-[0.06em]">Planned</span>
-											</span>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						{/each}
-					</nav>
-				</aside>
-			</div>
-		{/if}
+<a
+  href="#admin-content"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border focus:border-lcc-line focus:bg-lcc-paper focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-lcc-cobalt-deep focus:shadow-lcc-panel"
+>
+  Skip to content
+</a>
 
-		<div class="flex min-w-0 flex-1 flex-col">
-			<header class="sticky top-0 z-30 border-b border-lcc-line bg-lcc-paper">
-				<div class="flex h-16 items-center gap-3 px-4 sm:px-6">
-					<button
-						type="button"
-						onclick={() => (drawerOpen = true)}
-						class="flex size-11 items-center justify-center rounded-lg text-lcc-ink hover:bg-lcc-chalk md:hidden"
-						aria-label="Open navigation"
-					>
-						<svg
-							class="size-5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							aria-hidden="true"
-						>
-							<path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
-						</svg>
-					</button>
-					<nav aria-label="Breadcrumb" class="min-w-0 flex-1">
-						<ol class="flex min-w-0 items-center gap-1.5 text-sm">
-							{#each crumbs as crumb, index}
-								{#if index > 0}
-									<li aria-hidden="true" class="shrink-0 text-lcc-stone">/</li>
-								{/if}
-								<li class="truncate">
-									{#if index === crumbs.length - 1}
-										<span aria-current="page" class="font-semibold text-lcc-ink">{crumb.label}</span>
-									{:else if crumb.href === '#'}
-										<span class="text-lcc-stone">{crumb.label}</span>
-									{:else}
-										<a
-											href={crumb.href}
-											class="text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4 hover:decoration-lcc-cobalt"
-										>
-											{crumb.label}
-										</a>
-									{/if}
-								</li>
-							{/each}
-						</ol>
-					</nav>
-					<div class="flex shrink-0 items-center gap-3">
-						<div class="hidden text-right sm:block">
-							<p class="max-w-[180px] truncate text-sm font-semibold">{displayName}</p>
-							<p class="text-[11px] capitalize text-lcc-stone">{data.actor.role}</p>
-						</div>
-						<div
-							class="flex size-9 items-center justify-center rounded-full bg-lcc-cobalt-soft text-xs font-bold text-lcc-cobalt-deep"
-							aria-hidden="true"
-						>
-							{displayName.slice(0, 1).toUpperCase()}
-						</div>
-						<button
-							type="button"
-							onclick={signOut}
-							class="inline-flex h-11 items-center rounded-lg border border-lcc-line bg-lcc-paper px-4 text-sm font-semibold text-lcc-ink transition hover:bg-lcc-chalk focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
-						>
-							Sign out
-						</button>
-					</div>
-				</div>
-			</header>
+<div class="flex h-svh overflow-hidden bg-lcc-chalk text-lcc-ink">
+  <div class="flex h-full w-full">
+    <aside
+      class="hidden h-full w-64 shrink-0 flex-col border-r border-lcc-line bg-lcc-paper md:flex"
+      aria-label="Admin sidebar"
+    >
+      <div class="flex h-16 shrink-0 items-center border-b border-lcc-line px-5">
+        <AdminBrand />
+      </div>
+      <AdminNav pathname={page.url.pathname} />
+    </aside>
 
-			<main class="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-				<div class="mx-auto w-full max-w-[1180px]">
-					{@render children()}
-				</div>
-			</main>
-		</div>
-	</div>
+    {#if drawerOpen}
+      <div
+        class="fixed inset-0 z-40 md:hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Admin navigation"
+        tabindex="-1"
+        bind:this={dialog}
+        onkeydown={trapFocus}
+      >
+        <button
+          type="button"
+          class="absolute inset-0 bg-lcc-ink/50"
+          aria-label="Close navigation"
+          tabindex="-1"
+          onclick={closeDrawer}
+        ></button>
+        <aside
+          class="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-lcc-line bg-lcc-paper shadow-lcc-panel"
+        >
+          <div
+            class="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-lcc-line px-4"
+          >
+            <AdminBrand onNavigate={closeDrawer} />
+            <button
+              type="button"
+              bind:this={closeButton}
+              onclick={closeDrawer}
+              class="flex size-11 shrink-0 items-center justify-center rounded-lg text-lcc-stone transition-colors duration-[160ms] hover:bg-lcc-chalk hover:text-lcc-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
+              aria-label="Close navigation"
+            >
+              <Icon name="x" class="size-5" />
+            </button>
+          </div>
+          <AdminNav pathname={page.url.pathname} onNavigate={closeDrawer} />
+        </aside>
+      </div>
+    {/if}
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-30 border-b border-lcc-line bg-lcc-paper">
+        <div class="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            bind:this={menuButton}
+            onclick={openDrawer}
+            class="flex size-11 shrink-0 items-center justify-center rounded-lg text-lcc-ink transition-colors duration-[160ms] hover:bg-lcc-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt md:hidden"
+            aria-label="Open navigation"
+          >
+            <Icon name="menu" class="size-5" />
+          </button>
+
+          <nav aria-label="Breadcrumb" class="min-w-0 flex-1 sm:hidden">
+            <p class="truncate text-[13px] font-semibold text-lcc-ink">
+              {crumbs[crumbs.length - 1]?.label}
+            </p>
+          </nav>
+          <nav aria-label="Breadcrumb" class="hidden min-w-0 flex-1 sm:block">
+            <ol class="flex min-w-0 items-center gap-2">
+              {#each crumbs as crumb, index}
+                {#if index > 0}
+                  <li aria-hidden="true" class="shrink-0">
+                    <Icon name="chevron-right" class="size-3.5 text-lcc-line" />
+                  </li>
+                {/if}
+                <li class="min-w-0 truncate text-[13px] sm:text-sm">
+                  {#if index === crumbs.length - 1}
+                    <span aria-current="page" class="font-semibold text-lcc-ink">
+                      {crumb.label}
+                    </span>
+                  {:else if crumb.href}
+                    <a
+                      href={crumb.href}
+                      class="text-lcc-stone transition-colors duration-[160ms] hover:text-lcc-cobalt-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
+                    >
+                      {crumb.label}
+                    </a>
+                  {:else}
+                    <span class="text-lcc-stone">{crumb.label}</span>
+                  {/if}
+                </li>
+              {/each}
+            </ol>
+          </nav>
+
+          <div class="flex shrink-0 items-center gap-3">
+            <div
+              class="grid size-9 place-items-center rounded-full bg-lcc-cobalt text-xs font-bold text-white ring-2 ring-lcc-blue-soft"
+              aria-hidden="true"
+            >
+              {initial}
+            </div>
+            <div class="hidden text-left sm:block">
+              <p
+                class="max-w-[180px] truncate text-[13px] font-semibold text-lcc-ink"
+              >
+                {displayName}
+              </p>
+              <p class="text-[11px] capitalize text-lcc-stone">
+                {data.actor.role}
+              </p>
+            </div>
+            <span class="sr-only sm:hidden">
+              {displayName}, {data.actor.role}
+            </span>
+            <span
+              class="hidden h-6 w-px bg-lcc-line sm:block"
+              aria-hidden="true"
+            ></span>
+            <Button variant="secondary" size="sm" onclick={signOut}>
+              <Icon name="logout" class="size-4" />
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main
+        id="admin-content"
+        tabindex="-1"
+        class="min-h-0 flex-1 overflow-y-auto px-4 py-8 [scrollbar-color:var(--color-lcc-line)_transparent] [scrollbar-width:thin] sm:px-6 lg:px-10"
+      >
+        <div class="w-full">
+          {@render children()}
+        </div>
+      </main>
+    </div>
+  </div>
 </div>

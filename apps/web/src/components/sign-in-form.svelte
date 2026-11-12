@@ -49,6 +49,11 @@
 							serverError = payload.message ?? 'Verify your email before you sign in.';
 							return;
 						}
+
+						if (payload?.code === 'ACCOUNT_DEACTIVATED') {
+							serverError = payload.message ?? 'This account is deactivated.';
+							return;
+						}
 					}
 
 					serverError =
@@ -155,7 +160,7 @@
 						autocomplete="username"
 						autocapitalize="none"
 						spellcheck="false"
-						placeholder="you@school.edu.ph or 2024-00123"
+						placeholder="you@school.edu.ph or 12341234"
 						value={field.state.value}
 						onblur={field.handleBlur}
 						oninput={(event) => field.handleChange(event.currentTarget.value)}

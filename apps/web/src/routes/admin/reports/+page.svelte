@@ -1,56 +1,56 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import PageHeader from "#lib/ui/page-header.svelte";
+  import Panel from "#lib/ui/panel.svelte";
 
-	let { data }: PageProps = $props();
+  const { data } = $props();
 
-	const cards = [
-		{ count: data.counts.placements, label: 'Placements', slug: 'placements' },
-		{ count: data.counts.companies, label: 'Companies', slug: 'companies' },
-		{ count: data.counts.moas, label: 'MOAs', slug: 'moas' },
-		{ count: data.counts.verification, label: 'Verification cases', slug: 'verification' },
-		{ count: data.counts.sections, label: 'Sections', slug: 'sections' }
-	];
+  const descriptions: Record<string, string> = {
+    companies: "Company accounts with industry and placement counts.",
+    moas: "Agreements with their active period and decision status.",
+    placements: "Placement records with company, period, and status.",
+    sections: "Sections with their course and student counts.",
+    verification: "Cases with program, term, and decision status.",
+  };
+
+  const counts = $derived<Record<string, number>>({
+    companies: data.counts.companies,
+    moas: data.counts.moas,
+    placements: data.counts.placements,
+    sections: data.counts.sections,
+    verification: data.counts.verification,
+  });
+
 </script>
 
-<div class="space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-lcc-ink">Reports</h1>
-		<p class="mt-1 text-sm text-lcc-stone">Filter each report and export rows as CSV.</p>
-	</div>
+<div class="space-y-8">
+  <PageHeader
+    icon="bar-chart"
+    accent="plum"
+    title="Reports"
+    description="Review record sets and export the current view."
+  />
 
-	<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-		{#each cards as card (card.slug)}
-			<li class="rounded-2xl border border-lcc-line bg-lcc-paper p-5">
-				<p class="text-xs font-semibold uppercase tracking-[0.08em] text-lcc-stone">{card.label}</p>
-				<p class="mt-2 text-3xl font-bold text-lcc-ink">{card.count}</p>
-				<a
-					href={`/admin/reports/${card.slug}`}
-					class="mt-3 inline-block font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4 hover:decoration-lcc-cobalt"
-				>
-					Open report
-				</a>
-			</li>
-		{/each}
-	</ul>
-
-	<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-		<a
-			href="/admin/audit"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line bg-lcc-paper px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Audit console
-		</a>
-		<a
-			href="/admin/archive"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line bg-lcc-paper px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Archive
-		</a>
-		<a
-			href="/admin/data-requests"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line bg-lcc-paper px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Data requests
-		</a>
-	</div>
+  <div class="grid gap-6 md:grid-cols-2">
+    {#each data.reports as report (report.slug)}
+      <Panel padding="lg">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-semibold">{report.title}</h2>
+            <p class="mt-2 max-w-[46ch] text-sm leading-6 text-lcc-stone">
+              {descriptions[report.slug] ?? "Records for this report."}
+            </p>
+          </div>
+          <span class="font-display text-3xl leading-none text-lcc-cobalt">
+            {counts[report.slug] ?? 0}
+          </span>
+        </div>
+        <a
+          class="mt-5 inline-flex text-sm font-semibold text-lcc-cobalt-deep underline underline-offset-4 hover:text-lcc-cobalt"
+          href="/admin/reports/{report.slug}"
+        >
+          Open report
+        </a>
+      </Panel>
+    {/each}
+  </div>
 </div>

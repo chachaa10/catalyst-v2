@@ -1,77 +1,100 @@
 <script lang="ts">
-	import type { ActionData, PageProps } from './$types';
+  import Button from "#lib/ui/button.svelte";
+  import { checkboxClass } from "#lib/ui/controls.ts";
+  import Notice from "#lib/ui/notice.svelte";
+  import PageHeader from "#lib/ui/page-header.svelte";
+  import Panel from "#lib/ui/panel.svelte";
+  import { formatStatus } from "#lib/admin/format.ts";
 
-	let { data, form }: PageProps = $props();
+  const { data, form } = $props();
 
-	const result: ActionData = form;
+  const resourceLabels: Record<string, string> = {
+    catalog: "Catalog",
+    permissions: "Permissions",
+    "section-courses": "Section courses",
+    sections: "Sections",
+    terms: "Terms",
+  };
 
-	const allowed = (role: string, resource: string, action: string): boolean =>
-		data.grants.some(
-			(grant) =>
-				grant.role === role &&
-				grant.resource === resource &&
-				grant.action === action &&
-				grant.allowed
-		);
+  const actionLabels: Record<string, string> = {
+    read: "Read",
+    write: "Write",
+  };
+
+  const granted = $derived(
+    new Set(
+      data.grants
+        .filter((grant) => grant.allowed)
+        .map((grant) => `${grant.role}:${grant.resource}:${grant.action}`),
+    ),
+  );
 </script>
 
-<div class="space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-lcc-ink">Permissions</h1>
-		<p class="mt-1 text-sm text-lcc-stone">Read and write access per role and resource.</p>
-	</div>
+<div class="space-y-8">
+  <PageHeader
+    icon="lock"
+    accent="amber"
+    title="Permissions"
+    description="Set what each role can read and change. Changes apply to every account with the role."
+  />
 
-	{#if result?.message}
-		<p class="rounded-2xl border border-lcc-terracotta/40 bg-lcc-terracotta/10 p-4 text-sm font-semibold text-lcc-ink" role="alert">
-			{result.message}
-		</p>
-	{/if}
-	{#if result?.saved}
-		<p class="rounded-2xl border border-lcc-cobalt/30 bg-lcc-cobalt-soft p-4 text-sm font-semibold text-lcc-ink" role="status">
-			Permissions saved.
-		</p>
-	{/if}
+  {#if form?.saved === true}
+    <Notice tone="success">The permissions are saved.</Notice>
+  {/if}
+  {#if form?.message}
+    <Notice tone="error">{form.message}</Notice>
+  {/if}
 
-	<form method="post" class="space-y-4">
-		<div class="overflow-x-auto rounded-2xl border border-lcc-line bg-lcc-paper">
-			<table class="w-full min-w-[720px] text-left text-sm">
-				<thead>
-					<tr class="border-b border-lcc-line text-xs uppercase text-lcc-stone">
-						<th class="px-4 py-3" scope="col">Role</th>
-						{#each data.resources as resource (resource)}
-							{#each data.actions as action (action)}
-								<th class="px-4 py-3" scope="col">{resource} · {action}</th>
-							{/each}
-						{/each}
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.roles as role (role)}
-						<tr class="border-b border-lcc-line last:border-0">
-							<th class="px-4 py-3 font-semibold text-lcc-ink" scope="row">{role}</th>
-							{#each data.resources as resource (resource)}
-								{#each data.actions as action (action)}
-									<td class="px-4 py-3">
-										<input
-											type="checkbox"
-											name={`grant:${role}:${resource}:${action}`}
-											checked={allowed(role, resource, action)}
-											aria-label={`${role} ${action} ${resource}`}
-											class="size-6 rounded border-lcc-line accent-lcc-cobalt"
-										/>
-									</td>
-								{/each}
-							{/each}
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-		<button
-			type="submit"
-			class="inline-flex h-12 items-center justify-center rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white hover:bg-lcc-cobalt-deep"
-		>
-			Save permissions
-		</button>
-	</form>
+  <form method="post" class="space-y-6">
+    <Panel padding="none">
+      <p class="border-b border-lcc-line px-5 py-2 text-xs text-lcc-stone md:hidden">
+        Scroll sideways to see every role.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[720px] text-left">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
+              <th class="sticky left-0 z-10 border-r border-lcc-line bg-lcc-chalk px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">
+                Permission
+              </th>
+              {#each data.roles as role (role)}
+                <th class="px-4 py-3 text-center text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">
+                  {formatStatus(role)}
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each data.resources as resource (resource)}
+              {#each data.actions as action (action)}
+                <tr class="border-b border-lcc-line/70 last:border-0">
+                  <td class="sticky left-0 border-r border-lcc-line/70 bg-lcc-paper px-5 py-3">
+                    <span class="block text-sm font-semibold">{resourceLabels[resource] ?? formatStatus(resource)}</span>
+                    <span class="text-xs text-lcc-stone">{actionLabels[action] ?? formatStatus(action)}</span>
+                  </td>
+                  {#each data.roles as role (role)}
+                    <td class="px-4 py-3 text-center">
+                      <input
+                        class={checkboxClass}
+                        type="checkbox"
+                        name="grant:{role}:{resource}:{action}"
+                        checked={granted.has(`${role}:${resource}:${action}`)}
+                        aria-label="{formatStatus(role)} can {actionLabels[action] ?? action} {resourceLabels[resource] ?? resource}"
+                      />
+                    </td>
+                  {/each}
+                </tr>
+              {/each}
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-4 border-t border-lcc-line px-5 py-4">
+        <p class="max-w-[60ch] text-xs leading-5 text-lcc-stone">
+          Each save replaces the full matrix. Review every role before you save.
+        </p>
+        <Button type="submit">Save permissions</Button>
+      </div>
+    </Panel>
+  </form>
 </div>

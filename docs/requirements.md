@@ -381,7 +381,7 @@ The email events are:
 | Section | Code, program, term | Courses, students |
 | SectionCourse | Section, practicum course, adviser | Enrollments, placements |
 | CourseEnrollment | Student, section course, status | Student, section course |
-| StudentProfile | Student ID, name fields, year level, program, email | User, program, enrollments |
+| StudentProfile | 8-digit Student ID, name fields, year level, program, email | User, program, enrollments |
 | User | Better Auth record | Role assignment, profile |
 | RoleAssignment | Role, status, scope | User |
 | Permission | Resource, action | Role permissions |

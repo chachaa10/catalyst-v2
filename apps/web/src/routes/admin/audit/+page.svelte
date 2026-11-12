@@ -1,85 +1,124 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import Button from "#lib/ui/button.svelte";
+  import { inputClass, selectClass } from "#lib/ui/controls.ts";
+  import EmptyState from "#lib/ui/empty-state.svelte";
+  import PageHeader from "#lib/ui/page-header.svelte";
+  import Panel from "#lib/ui/panel.svelte";
+  import StatusDot from "#lib/ui/status-dot.svelte";
+  import { formatCount, formatDateTime, formatStatus, statusTone } from "#lib/admin/format.ts";
 
-	let { data }: PageProps = $props();
+  const { data } = $props();
 
-	const formatDate = (value: Date | string): string =>
-		new Date(value).toLocaleDateString('en-PH', {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
+  const targetLabels: Record<string, string> = {
+    section: "Section",
+    "section-course": "Section course",
+    term: "Term",
+  };
+
+  const loaded = $derived(data.targetId !== "" && data.targetType !== "");
 </script>
 
-<div class="space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-lcc-ink">Audit console</h1>
-		<p class="mt-1 text-sm text-lcc-stone">Read-only trail per record. Nothing here edits data.</p>
-	</div>
+<div class="space-y-8">
+  <PageHeader
+    icon="history"
+    accent="amber"
+    title="Audit log"
+    description="Review recorded changes for an academic record."
+  />
 
-	<form
-		method="get"
-		class="flex flex-col gap-3 rounded-2xl border border-lcc-line bg-lcc-paper p-4 sm:flex-row sm:items-end"
-	>
-		<div>
-			<label for="target" class="mb-2 block text-sm font-semibold text-lcc-ink">Record type</label>
-			<select
-				id="target"
-				name="target"
-				class="h-12 rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none focus:border-lcc-cobalt"
-			>
-				{#each data.targets as target (target)}
-					<option value={target} selected={data.targetType === target}>{target}</option>
-				{/each}
-			</select>
-		</div>
-		<div class="flex-1">
-			<label for="id" class="mb-2 block text-sm font-semibold text-lcc-ink">Record ID</label>
-			<input
-				id="id"
-				name="id"
-				type="text"
-				value={data.targetId}
-				placeholder="Paste the record ID"
-				class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none placeholder:text-lcc-stone/55 focus:border-lcc-cobalt"
-			/>
-		</div>
-		<button
-			type="submit"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Load trail
-		</button>
-	</form>
+  <Panel padding="sm">
+    <form method="get" class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto]">
+      <label class="block">
+        <span class="mb-1.5 block text-sm font-semibold">Target type</span>
+        <select class={selectClass} name="target" value={data.targetType}>
+          <option value="">Choose a target</option>
+          {#each data.targets as target (target)}
+            <option value={target}>{targetLabels[target] ?? formatStatus(target)}</option>
+          {/each}
+        </select>
+        <span class="mt-1.5 block text-xs text-lcc-stone">Term, section, or section course.</span>
+      </label>
+      <label class="block">
+        <span class="mb-1.5 block text-sm font-semibold">Target ID</span>
+        <input
+          class={inputClass}
+          type="text"
+          name="id"
+          value={data.targetId}
+          placeholder="Paste the record ID"
+        />
+        <span class="mt-1.5 block text-xs text-lcc-stone">The ID is on the record page.</span>
+      </label>
+      <div class="flex gap-3 md:pt-[26px]">
+        <Button type="submit">Load audit</Button>
+        <Button href="/admin/audit" variant="secondary">Reset</Button>
+      </div>
+    </form>
+  </Panel>
 
-	{#if data.rows.length === 0}
-		<p class="rounded-2xl border border-lcc-line bg-lcc-paper p-6 text-sm text-lcc-stone">
-			No audit rows for this record yet. Pick a type and paste an ID.
-		</p>
-	{:else}
-		<div class="overflow-x-auto rounded-2xl border border-lcc-line bg-lcc-paper">
-			<table class="w-full text-left text-sm">
-				<thead>
-					<tr class="border-b border-lcc-line text-xs uppercase text-lcc-stone">
-						<th class="px-4 py-3" scope="col">When</th>
-						<th class="px-4 py-3" scope="col">Action</th>
-						<th class="px-4 py-3" scope="col">Actor</th>
-						<th class="px-4 py-3" scope="col">Outcome</th>
-						<th class="px-4 py-3" scope="col">Reason</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.rows as row (row.id)}
-						<tr class="border-b border-lcc-line last:border-0">
-							<td class="px-4 py-3 text-lcc-stone">{formatDate(row.createdAt)}</td>
-							<td class="px-4 py-3 font-semibold text-lcc-ink">{row.action}</td>
-							<td class="px-4 py-3 text-lcc-ink">{row.actorRole ?? '—'}</td>
-							<td class="px-4 py-3 text-lcc-ink">{row.outcome}</td>
-							<td class="px-4 py-3 text-lcc-stone">{row.reason ?? '—'}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
+  {#if !loaded}
+    <Panel>
+      <EmptyState
+        title="Choose a record to inspect."
+        description="Select a target type and enter its record ID. The log loads events for that record only."
+      />
+    </Panel>
+  {:else if data.rows.length === 0}
+    <Panel>
+      <EmptyState
+        title="No audit events for this record."
+        description="Changes appear here after an admin changes the record."
+      />
+    </Panel>
+  {:else}
+    <Panel padding="none">
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full min-w-[780px] text-left">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
+              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">When</th>
+              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Action</th>
+              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Outcome</th>
+              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Actor</th>
+              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each data.rows as row (row.id)}
+              <tr class="border-b border-lcc-line/70 last:border-0">
+                <td class="px-5 py-4 text-sm text-lcc-stone">{formatDateTime(row.createdAt)}</td>
+                <td class="px-5 py-4 text-sm font-semibold">{formatStatus(row.action)}</td>
+                <td class="px-5 py-4">
+                  <StatusDot label={formatStatus(row.outcome)} tone={statusTone(row.outcome)} />
+                </td>
+                <td class="px-5 py-4 text-xs">
+                  <span class="font-semibold">{row.actorRole ?? "Unknown role"}</span>
+                  <span class="mt-1 block font-mono text-lcc-stone">{row.actorId ?? "No actor"}</span>
+                </td>
+                <td class="px-5 py-4 text-sm text-lcc-stone">{row.reason ?? "None"}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="divide-y divide-lcc-line md:hidden">
+        {#each data.rows as row (row.id)}
+          <li class="space-y-2 p-4">
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-sm font-semibold">{formatStatus(row.action)}</p>
+              <StatusDot label={formatStatus(row.outcome)} tone={statusTone(row.outcome)} />
+            </div>
+            <p class="text-xs text-lcc-stone">{formatDateTime(row.createdAt)}</p>
+            <p class="font-mono text-xs text-lcc-stone">{row.actorRole ?? "Unknown role"} / {row.actorId ?? "No actor"}</p>
+            <p class="text-sm text-lcc-stone">Reason: {row.reason ?? "None"}</p>
+          </li>
+        {/each}
+      </ul>
+    </Panel>
+
+    <p class="text-sm text-lcc-stone">
+      {formatCount(data.rows.length, "event")} for {targetLabels[data.targetType] ?? data.targetType} {data.targetId}.
+    </p>
+  {/if}
 </div>

@@ -1,116 +1,91 @@
 <script lang="ts">
-  // Placeholder create form.
-  const heading = "Create auditor"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass } from "#lib/ui/controls.ts"
+  import Field from "#lib/ui/field.svelte"
+  import Notice from "#lib/ui/notice.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import type { PageProps } from "./$types"
+
+  let { form }: PageProps = $props()
 </script>
 
-<!-- Auditor create page. -->
-<div class="bg-lcc-chalk text-lcc-ink">
-  <div>
-    <h1 class="text-[28px] font-semibold text-lcc-cobalt-deep">
-      {heading}
-    </h1>
+<div class="space-y-6">
+  <PageHeader
+    icon="shield"
+    accent="plum"
+    title="Create auditor"
+    description="Add one auditor and sign-in account."
+  />
 
-    <p class="mt-1 text-[16px] text-lcc-stone">
-      Add one auditor. Share the password once.
-    </p>
+  {#if form?.message}
+    <Notice tone="error" class="max-w-[1040px]">{form.message}</Notice>
+  {/if}
+
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
+    <Panel padding="lg">
+      <form method="post">
+        <fieldset class="space-y-4">
+          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+            Identity
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-3">
+            <Field for="firstName" label="First name">
+              <input id="firstName" name="firstName" class={inputClass} autocomplete="given-name" required />
+            </Field>
+            <Field for="middleName" label="Middle name" optional>
+              <input id="middleName" name="middleName" class={inputClass} autocomplete="additional-name" />
+            </Field>
+            <Field for="lastName" label="Last name">
+              <input id="lastName" name="lastName" class={inputClass} autocomplete="family-name" required />
+            </Field>
+          </div>
+        </fieldset>
+
+        <fieldset class="mt-8 space-y-4 border-t border-lcc-line pt-6">
+          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+            Account
+          </legend>
+          <Field for="email" label="Email address">
+            <input id="email" name="email" type="email" class={inputClass} autocomplete="email" required />
+          </Field>
+          <Field
+            for="password"
+            label="Temporary password"
+            helper="At least 12 characters."
+          >
+            <input id="password" name="password" type="password" class={inputClass} autocomplete="new-password" minlength="12"
+              maxlength="128" required />
+          </Field>
+        </fieldset>
+
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-6">
+          <p class="text-sm text-lcc-stone">
+            The account starts active and is scoped to the institution.
+          </p>
+          <div class="flex flex-wrap items-center gap-3">
+            <Button href="/admin/auditors" variant="secondary">Cancel</Button>
+            <Button type="submit">Create auditor</Button>
+          </div>
+        </div>
+      </form>
+    </Panel>
+
+    <aside>
+      <Panel>
+        <h2 class="text-base font-semibold">Before you start</h2>
+        <ul class="mt-4 space-y-4 text-sm leading-6 text-lcc-stone">
+          <li class="border-t border-lcc-line pt-4 first:border-0 first:pt-0">
+            The auditor role is scoped to the institution.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            Auditors review verification cases for their scope.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            The temporary password is not stored in plain text.
+          </li>
+        </ul>
+      </Panel>
+    </aside>
   </div>
-
-  <!-- Create form. -->
-  <form class="bg-lcc-paper mt-6 max-w-[420px] rounded-xl border border-lcc-line p-4">
-    <!-- Field: first name. -->
-    <div class="mt-4 first:mt-0">
-      <label for="firstName" class="mb-1 block text-[14px] font-semibold">
-        First name
-      </label>
-
-      <input
-        id="firstName"
-        name="firstName"
-        type="text"
-        placeholder="Carmen"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: middle name. -->
-    <div class="mt-4">
-      <label for="middleName" class="mb-1 block text-[14px] font-semibold">
-        Middle name
-      </label>
-
-      <input
-        id="middleName"
-        name="middleName"
-        type="text"
-        placeholder="Diaz"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: surname. -->
-    <div class="mt-4">
-      <label for="surname" class="mb-1 block text-[14px] font-semibold">
-        Surname
-      </label>
-
-      <input
-        id="surname"
-        name="surname"
-        type="text"
-        placeholder="Aquino"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: email. -->
-    <div class="mt-4">
-      <label for="email" class="mb-1 block text-[14px] font-semibold">
-        Email
-      </label>
-
-      <input
-        id="email"
-        name="email"
-        type="email"
-        placeholder="name@example.edu"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: password. -->
-    <div class="mt-4">
-      <label for="password" class="mb-1 block text-[14px] font-semibold">
-        Temporary password
-      </label>
-
-      <input
-        id="password"
-        name="password"
-        type="password"
-        placeholder="One-time password"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Form actions. -->
-    <div class="mt-6 flex flex-wrap gap-3">
-      <a
-        href="/admin/auditors"
-        class="inline-flex h-12 items-center rounded-lg border border-lcc-line px-5 font-semibold"
-      >
-        Cancel
-      </a>
-
-      <button
-        type="submit"
-        class="inline-flex h-12 items-center rounded-lg bg-lcc-cobalt px-5 font-semibold text-white"
-      >
-        Save auditor
-      </button>
-    </div>
-
-    <p class="mt-3 text-[14px] text-lcc-stone">
-      Placeholder form. Submit wiring follows the identity facade.
-    </p>
-  </form>
 </div>

@@ -1,129 +1,193 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import { formatCount, formatDate, formatStatus, statusTone } from "#lib/admin/format.ts"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import EmptyState from "#lib/ui/empty-state.svelte"
+  import Icon from "#lib/ui/icon.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import StatusDot from "#lib/ui/status-dot.svelte"
+  import type { PageProps } from "./$types"
 
-	let { data }: PageProps = $props();
+  let { data }: PageProps = $props()
 
-	const formatDate = (value: Date | string): string =>
-		new Date(value).toLocaleDateString('en-PH', {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
+  const head =
+    "bg-lcc-blue-soft/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+  const cell = "px-5 py-4 align-middle"
 </script>
 
 <div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-bold text-lcc-ink">Terms</h1>
-			<p class="mt-1 text-sm text-lcc-stone">One term stays active at a time.</p>
-		</div>
-		<a
-			href="/admin/terms/new"
-			class="inline-flex h-12 items-center justify-center rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white hover:bg-lcc-cobalt-deep"
-		>
-			Create term
-		</a>
-	</div>
+  <PageHeader
+    icon="calendar"
+    accent="green"
+    title="Terms"
+    description="Plan and open academic terms. One term can be active at a time."
+  >
+    <Button href="/admin/terms/new">
+      <Icon name="plus" class="size-4" />
+      Create term
+    </Button>
+  </PageHeader>
 
-	<form
-		method="get"
-		class="flex flex-col gap-3 rounded-2xl border border-lcc-line bg-lcc-paper p-4 sm:flex-row sm:items-end"
-	>
-		<div class="flex-1">
-			<label for="search" class="mb-2 block text-sm font-semibold text-lcc-ink">Search</label>
-			<input
-				id="search"
-				name="search"
-				type="search"
-				value={data.search}
-				placeholder="Code or name"
-				class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none placeholder:text-lcc-stone/55 focus:border-lcc-cobalt"
-			/>
-		</div>
-		<div>
-			<label for="state" class="mb-2 block text-sm font-semibold text-lcc-ink">State</label>
-			<select
-				id="state"
-				name="state"
-				class="h-12 rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none focus:border-lcc-cobalt"
-			>
-				<option value="all" selected={data.state === 'all'}>All</option>
-				<option value="planned" selected={data.state === 'planned'}>Planned</option>
-				<option value="active" selected={data.state === 'active'}>Active</option>
-				<option value="closed" selected={data.state === 'closed'}>Closed</option>
-			</select>
-		</div>
-		<button
-			type="submit"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Filter
-		</button>
-	</form>
+  <Panel padding="sm">
+    <form method="get" class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
+      <div>
+        <label for="term-search" class="text-sm font-semibold text-lcc-ink">
+          Search
+        </label>
+        <input
+          id="term-search"
+          name="search"
+          value={data.search}
+          class="{inputClass} mt-2"
+          placeholder="Code or name"
+          type="search"
+        />
+      </div>
+      <div>
+        <label for="term-state" class="text-sm font-semibold text-lcc-ink">
+          State
+        </label>
+        <select id="term-state" name="state" value={data.state} class="{selectClass} mt-2">
+          <option value="all">All states</option>
+          <option value="planned">Planned</option>
+          <option value="active">Active</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+      <div>
+        <label for="term-archive" class="text-sm font-semibold text-lcc-ink">
+          Archive
+        </label>
+        <select id="term-archive" name="archive" value={data.archive} class="{selectClass} mt-2">
+          <option value="active">Active records</option>
+          <option value="archived">Archived</option>
+          <option value="all">All records</option>
+        </select>
+      </div>
+      <div class="flex items-end gap-2">
+        <Button type="submit" variant="secondary" size="sm">Apply</Button>
+        <Button href="/admin/terms" variant="ghost" size="sm">Reset</Button>
+      </div>
+    </form>
+  </Panel>
 
-	{#if data.terms.length === 0}
-		<p class="rounded-2xl border border-lcc-line bg-lcc-paper p-6 text-sm text-lcc-stone">
-			No terms found. Create the first term.
-		</p>
-	{:else}
-		<div class="overflow-x-auto rounded-2xl border border-lcc-line bg-lcc-paper max-md:hidden">
-			<table class="w-full text-left text-sm">
-				<thead>
-					<tr class="border-b border-lcc-line text-xs uppercase text-lcc-stone">
-						<th class="px-4 py-3" scope="col">Code</th>
-						<th class="px-4 py-3" scope="col">Name</th>
-						<th class="px-4 py-3" scope="col">Start</th>
-						<th class="px-4 py-3" scope="col">End</th>
-						<th class="px-4 py-3" scope="col">State</th>
-						<th class="px-4 py-3" scope="col">Sections</th>
-						<th class="px-4 py-3" scope="col">Students</th>
-						<th class="px-4 py-3" scope="col"><span class="sr-only">Actions</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.terms as term (term.id)}
-						<tr class="border-b border-lcc-line last:border-0">
-							<td class="px-4 py-3 font-semibold text-lcc-ink">{term.code}</td>
-							<td class="px-4 py-3 text-lcc-ink">{term.name}</td>
-							<td class="px-4 py-3 text-lcc-stone">{formatDate(term.startsAt)}</td>
-							<td class="px-4 py-3 text-lcc-stone">{formatDate(term.endsAt)}</td>
-							<td class="px-4 py-3 text-lcc-ink">{term.state}</td>
-							<td class="px-4 py-3 text-lcc-ink">{term.sectionCount}</td>
-							<td class="px-4 py-3 text-lcc-ink">{term.studentCount}</td>
-							<td class="px-4 py-3">
-								<a
-									href={`/admin/terms/${term.id}`}
-									class="font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4 hover:decoration-lcc-cobalt"
-								>
-									View
-								</a>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-		<ul class="space-y-3 md:hidden">
-			{#each data.terms as term (term.id)}
-				<li class="rounded-2xl border border-lcc-line bg-lcc-paper p-4">
-					<div class="flex items-center justify-between gap-3">
-						<p class="font-bold text-lcc-ink">{term.code}</p>
-						<a
-							href={`/admin/terms/${term.id}`}
-							class="font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4"
-						>
-							View
-						</a>
-					</div>
-					<p class="mt-1 text-sm text-lcc-ink">{term.name}</p>
-					<p class="mt-1 text-sm text-lcc-stone">
-						{formatDate(term.startsAt)} to {formatDate(term.endsAt)}
-					</p>
-					<p class="mt-1 text-sm text-lcc-stone">
-						{term.state} — {term.sectionCount} sections, {term.studentCount} students
-					</p>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+  {#if data.terms.length === 0}
+    <Panel>
+      <EmptyState
+        title="No terms found."
+        description="Create a term or change the filters. Archived terms are hidden by default."
+      >
+        <Button href="/admin/terms/new">
+      <Icon name="plus" class="size-4" />
+      Create term
+    </Button>
+      </EmptyState>
+    </Panel>
+  {:else}
+    <div class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[900px] border-collapse text-left text-sm">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line">
+              <th scope="col" class={head}>Code</th>
+              <th scope="col" class={head}>Name</th>
+              <th scope="col" class={head}>Period</th>
+              <th scope="col" class={head}>State</th>
+              <th scope="col" class={head}>Sections</th>
+              <th scope="col" class={head}>Students</th>
+              <th scope="col" class={head}>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each data.terms as term (term.id)}
+              <tr class="border-b border-lcc-line/70 last:border-0 hover:bg-lcc-chalk/40">
+                <td class={cell}>
+                  <span class="font-medium tabular-nums">{term.code}</span>
+                </td>
+                <td class={cell}>
+                  <a
+                    href={`/admin/terms/${term.id}`}
+                    class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
+                  >
+                    {term.name}
+                  </a>
+                </td>
+                <td class={cell}>
+                  {formatDate(term.startsAt)} to {formatDate(term.endsAt)}
+                </td>
+                <td class={cell}>
+                  {#if term.archivedAt}
+                    <StatusDot label="Archived" tone="closed" />
+                  {:else}
+                    <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
+                  {/if}
+                </td>
+                <td class="{cell} tabular-nums">{term.sectionCount}</td>
+                <td class="{cell} tabular-nums">{term.studentCount}</td>
+                <td class={cell}>
+                  <a
+                    href={`/admin/terms/${term.id}`}
+                    class="font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
+                  >
+                    View
+                  </a>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <ul class="grid gap-3 md:hidden">
+      {#each data.terms as term (term.id)}
+        <li class="rounded-panel border border-lcc-line bg-lcc-paper p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <a
+                href={`/admin/terms/${term.id}`}
+                class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
+              >
+                {term.name}
+              </a>
+              <p class="mt-0.5 text-[13px] tabular-nums text-lcc-stone">{term.code}</p>
+            </div>
+            {#if term.archivedAt}
+              <StatusDot label="Archived" tone="closed" />
+            {:else}
+              <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
+            {/if}
+          </div>
+          <p class="mt-3 border-t border-lcc-line pt-3 text-sm text-lcc-stone">
+            {formatDate(term.startsAt)} to {formatDate(term.endsAt)}
+          </p>
+          <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Sections
+              </dt>
+              <dd class="mt-1 tabular-nums">{term.sectionCount}</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Students
+              </dt>
+              <dd class="mt-1 tabular-nums">{term.studentCount}</dd>
+            </div>
+          </dl>
+          <a
+            href={`/admin/terms/${term.id}`}
+            class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
+          >
+            View term
+          </a>
+        </li>
+      {/each}
+    </ul>
+
+    <p class="text-sm text-lcc-stone">
+      {formatCount(data.terms.length, "term")} shown.
+    </p>
+  {/if}
 </div>

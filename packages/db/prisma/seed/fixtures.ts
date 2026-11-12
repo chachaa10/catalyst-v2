@@ -68,7 +68,7 @@ export const STUDENTS = [
     name: "Maria Clara Santos",
     programCode: "bsis",
     sectionCode: "BSIS-3A",
-    studentId: "2026-0001",
+    studentId: "20260001",
     yearLevel: 3,
   },
   {
@@ -80,7 +80,7 @@ export const STUDENTS = [
     name: "Jose Miguel Reyes",
     programCode: "bsba",
     sectionCode: "BSBA-4A",
-    studentId: "2026-0002",
+    studentId: "20260002",
     yearLevel: 4,
   },
   {
@@ -92,7 +92,7 @@ export const STUDENTS = [
     name: "Ana Liza Dela Cruz",
     programCode: "bsis",
     sectionCode: "BSIS-3A",
-    studentId: "2026-0003",
+    studentId: "20260003",
     yearLevel: 3,
   },
   {
@@ -104,7 +104,7 @@ export const STUDENTS = [
     name: "Paolo Vincent Garcia",
     programCode: "bsba",
     sectionCode: "BSBA-4A",
-    studentId: "2026-0004",
+    studentId: "20260004",
     yearLevel: 4,
   },
   {
@@ -116,7 +116,7 @@ export const STUDENTS = [
     name: "Sofia Marie Mendoza",
     programCode: "bspsych",
     sectionCode: "BSPSYCH-4A",
-    studentId: "2026-0005",
+    studentId: "20260005",
     yearLevel: 4,
   },
   {
@@ -128,7 +128,7 @@ export const STUDENTS = [
     name: "Miguel Antonio Torres",
     programCode: "bspsych",
     sectionCode: "BSPSYCH-4A",
-    studentId: "2026-0006",
+    studentId: "20260006",
     yearLevel: 4,
   },
   {
@@ -140,7 +140,7 @@ export const STUDENTS = [
     name: "Isabela Rose Navarro",
     programCode: "bshm",
     sectionCode: "BSHM-4A",
-    studentId: "2026-0007",
+    studentId: "20260007",
     yearLevel: 4,
   },
   {
@@ -152,7 +152,7 @@ export const STUDENTS = [
     name: "Gabriel Luis Aquino",
     programCode: "bshm",
     sectionCode: "BSHM-4A",
-    studentId: "2026-0008",
+    studentId: "20260008",
     yearLevel: 4,
   },
   {
@@ -164,7 +164,7 @@ export const STUDENTS = [
     name: "Camille Joy Villanueva",
     programCode: "bsis",
     sectionCode: "BSIS-4A",
-    studentId: "2026-0009",
+    studentId: "20260009",
     yearLevel: 4,
   },
   {
@@ -176,7 +176,7 @@ export const STUDENTS = [
     name: "Rafael Domingo Lim",
     programCode: "bsis",
     sectionCode: "BSIS-4A",
-    studentId: "2026-0010",
+    studentId: "20260010",
     yearLevel: 4,
   },
 ] as const satisfies readonly StudentFixture[];

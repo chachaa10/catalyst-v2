@@ -1,206 +1,186 @@
 <script lang="ts">
-  // Placeholder create form.
-  const heading = "Create student"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import Field from "#lib/ui/field.svelte"
+  import Notice from "#lib/ui/notice.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import type { PageProps } from "./$types"
+
+  let { data, form }: PageProps = $props()
+
+  const programs = $derived(data.options.programs)
 </script>
 
-<!-- Student create page. -->
-<div class="bg-lcc-chalk text-lcc-ink">
-  <div>
-    <h1 class="text-[28px] font-semibold text-lcc-cobalt-deep">
-      {heading}
-    </h1>
+<div class="space-y-6">
+  <PageHeader
+    icon="graduation-cap"
+    accent="plum"
+    title="Create student"
+    description="Add one student record and sign-in account."
+  />
 
-    <p class="mt-1 text-[16px] text-lcc-stone">
-      Add one student record. The ID sets the initial password.
-    </p>
+  {#if form?.message}
+    <Notice tone="error" class="max-w-[1040px]">{form.message}</Notice>
+  {/if}
+
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
+    <Panel padding="lg">
+      <form method="post">
+        <fieldset class="space-y-4">
+          <legend
+            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+          >
+            Identity
+          </legend>
+
+          <div class="grid gap-4 sm:grid-cols-3">
+            <Field for="firstName" label="First name">
+              <input
+                id="firstName"
+                name="firstName"
+                class={inputClass}
+                autocomplete="given-name"
+                required
+              />
+            </Field>
+            <Field for="middleName" label="Middle name" optional>
+              <input
+                id="middleName"
+                name="middleName"
+                class={inputClass}
+                autocomplete="additional-name"
+              />
+            </Field>
+            <Field for="lastName" label="Last name">
+              <input
+                id="lastName"
+                name="lastName"
+                class={inputClass}
+                autocomplete="family-name"
+                required
+              />
+            </Field>
+          </div>
+
+          <Field for="extensionName" label="Name extension" optional>
+            <input
+              id="extensionName"
+              name="extensionName"
+              class={inputClass}
+              placeholder="Jr, Sr, III"
+            />
+          </Field>
+        </fieldset>
+
+        <fieldset class="mt-8 space-y-4 border-t border-lcc-line pt-6">
+          <legend
+            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+          >
+            Academic record
+          </legend>
+
+          <Field
+            for="studentId"
+            label="Student ID"
+            helper="Use exactly 8 digits. For example, 12341234."
+          >
+            <input
+              id="studentId"
+              name="studentId"
+              class={inputClass}
+              placeholder="12341234"
+              inputmode="numeric"
+              maxlength="8"
+              pattern="[0-9]{8}"
+              required
+            />
+          </Field>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field for="program" label="Program">
+              <select id="program" name="program" class={selectClass} required>
+                <option value="">Select a program</option>
+                {#each programs as program (program.code)}
+                  <option value={program.code}>{program.code.toUpperCase()} · {program.name}</option>
+                {/each}
+              </select>
+            </Field>
+            <Field for="yearLevel" label="Year level">
+              <select id="yearLevel" name="yearLevel" class={selectClass} required>
+                <option value="">Select a year</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </select>
+            </Field>
+          </div>
+        </fieldset>
+
+        <fieldset class="mt-8 space-y-4 border-t border-lcc-line pt-6">
+          <legend
+            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+          >
+            Account
+          </legend>
+          <Field for="email" label="Email address">
+            <input
+              id="email"
+              name="email"
+              type="email"
+              class={inputClass}
+              autocomplete="email"
+              required
+            />
+          </Field>
+          <Field
+            for="password"
+            label="Temporary password"
+            helper="At least 12 characters."
+          >
+            <input
+              id="password"
+              name="password"
+              type="password"
+              class={inputClass}
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              required
+            />
+          </Field>
+        </fieldset>
+
+        <div
+          class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-6"
+        >
+          <p class="text-sm text-lcc-stone">
+            The account starts active and must change the password.
+          </p>
+          <div class="flex flex-wrap items-center gap-3">
+            <Button href="/admin/students" variant="secondary">Cancel</Button>
+            <Button type="submit">Create student</Button>
+          </div>
+        </div>
+      </form>
+    </Panel>
+
+    <aside class="space-y-4">
+      <Panel>
+        <h2 class="text-base font-semibold">Before you start</h2>
+        <ul class="mt-4 space-y-4 text-sm leading-6 text-lcc-stone">
+          <li class="border-t border-lcc-line pt-4 first:border-0 first:pt-0">
+            Student IDs use 8 digits from the registrar list.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            The program controls the student role scope.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            Section enrollment is assigned after the account exists.
+          </li>
+        </ul>
+      </Panel>
+    </aside>
   </div>
-
-  <!-- Create form. -->
-  <form class="bg-lcc-paper mt-6 max-w-[420px] rounded-xl border border-lcc-line p-4">
-    <!-- Field: student ID. -->
-    <div class="mt-4 first:mt-0">
-      <label for="studentId" class="mb-1 block text-[14px] font-semibold">
-        Student ID
-      </label>
-
-      <input
-        id="studentId"
-        name="studentId"
-        type="text"
-        placeholder="2024-0001"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: first name. -->
-    <div class="mt-4">
-      <label for="firstName" class="mb-1 block text-[14px] font-semibold">
-        First name
-      </label>
-
-      <input
-        id="firstName"
-        name="firstName"
-        type="text"
-        placeholder="Maria"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: middle name. -->
-    <div class="mt-4">
-      <label for="middleName" class="mb-1 block text-[14px] font-semibold">
-        Middle name
-      </label>
-
-      <input
-        id="middleName"
-        name="middleName"
-        type="text"
-        placeholder="Clara"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: surname. -->
-    <div class="mt-4">
-      <label for="surname" class="mb-1 block text-[14px] font-semibold">
-        Surname
-      </label>
-
-      <input
-        id="surname"
-        name="surname"
-        type="text"
-        placeholder="Santos"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: extension. -->
-    <div class="mt-4">
-      <label for="extensionName" class="mb-1 block text-[14px] font-semibold">
-        Extension name
-      </label>
-
-      <input
-        id="extensionName"
-        name="extensionName"
-        type="text"
-        placeholder="Jr or III"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: year level. -->
-    <div class="mt-4">
-      <label for="yearLevel" class="mb-1 block text-[14px] font-semibold">
-        Year level
-      </label>
-
-      <input
-        id="yearLevel"
-        name="yearLevel"
-        type="text"
-        placeholder="3rd Year"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: program. -->
-    <div class="mt-4">
-      <label for="program" class="mb-1 block text-[14px] font-semibold">
-        Program
-      </label>
-
-      <input
-        id="program"
-        name="program"
-        type="text"
-        placeholder="BS Information Systems"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: term. -->
-    <div class="mt-4">
-      <label for="term" class="mb-1 block text-[14px] font-semibold">
-        Term
-      </label>
-
-      <input
-        id="term"
-        name="term"
-        type="text"
-        placeholder="Active term code"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: section. -->
-    <div class="mt-4">
-      <label for="section" class="mb-1 block text-[14px] font-semibold">
-        Section
-      </label>
-
-      <input
-        id="section"
-        name="section"
-        type="text"
-        placeholder="BSIS 3-A"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: course. -->
-    <div class="mt-4">
-      <label for="sectionCourse" class="mb-1 block text-[14px] font-semibold">
-        Section course
-      </label>
-
-      <input
-        id="sectionCourse"
-        name="sectionCourse"
-        type="text"
-        placeholder="OJT1"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Field: email. -->
-    <div class="mt-4">
-      <label for="email" class="mb-1 block text-[14px] font-semibold">
-        Email
-      </label>
-
-      <input
-        id="email"
-        name="email"
-        type="email"
-        placeholder="Optional email"
-        class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-      />
-    </div>
-
-    <!-- Form actions. -->
-    <div class="mt-6 flex flex-wrap gap-3">
-      <a
-        href="/admin/students"
-        class="inline-flex h-12 items-center rounded-lg border border-lcc-line px-5 font-semibold"
-      >
-        Cancel
-      </a>
-
-      <button
-        type="submit"
-        class="inline-flex h-12 items-center rounded-lg bg-lcc-cobalt px-5 font-semibold text-white"
-      >
-        Save student
-      </button>
-    </div>
-
-    <p class="mt-3 text-[14px] text-lcc-stone">
-      Placeholder form. Submit wiring follows the identity facade.
-    </p>
-  </form>
 </div>

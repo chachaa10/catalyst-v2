@@ -69,6 +69,7 @@ model Term {
   startsAt      DateTime
   endsAt        DateTime
   state         TermState @default(planned)
+  archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -89,9 +90,10 @@ model Section {
   id        String   @id @default(cuid())
   programId String
   termId    String
-  code      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  code       String
+  archivedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   program        Program         @relation(fields: [programId], references: [id])
   term           Term            @relation(fields: [termId], references: [id])
@@ -108,6 +110,7 @@ model SectionCourse {
   sectionId         String
   practicumCourseId String
   adviserId         String
+  archivedAt        DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

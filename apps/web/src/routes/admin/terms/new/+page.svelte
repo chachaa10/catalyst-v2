@@ -1,62 +1,123 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import Field from "#lib/ui/field.svelte"
+  import Notice from "#lib/ui/notice.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import type { PageProps } from "./$types"
 
-	let { form }: PageProps = $props();
-
-	interface Failure {
-		message?: string;
-		values?: { code?: string; endsAt?: string; name?: string; startsAt?: string };
-	}
-
-	const failure = form as Failure | null;
-
-	const labelClass = 'mb-2 block text-sm font-semibold text-lcc-ink';
-	const inputClass =
-		'h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none focus:border-lcc-cobalt';
-	const errorClass = 'mt-2 text-sm leading-5 text-lcc-error';
+  let { form }: PageProps = $props()
 </script>
 
-<div class="mx-auto max-w-xl space-y-6">
-	<div>
-		<h1 class="text-2xl font-bold text-lcc-ink">Create term</h1>
-		<p class="mt-1 text-sm text-lcc-stone">Only one term stays active at a time.</p>
-	</div>
+<div class="space-y-6">
+  <PageHeader
+    icon="calendar"
+    accent="green"
+    title="Create term"
+    description="Add one academic term. The term starts as planned unless you choose another state."
+  />
 
-	<form method="post" class="space-y-5 rounded-2xl border border-lcc-line bg-lcc-paper p-6">
-		{#if failure?.message}
-			<p class={errorClass} role="alert">{failure.message}</p>
-		{/if}
-		<div>
-			<label for="code" class={labelClass}>Code</label>
-			<input id="code" name="code" type="text" required maxlength="32" value={failure?.values?.code ?? ''} placeholder="AY-2026-2" class={inputClass} />
-		</div>
-		<div>
-			<label for="name" class={labelClass}>Name</label>
-			<input id="name" name="name" type="text" required maxlength="120" value={failure?.values?.name ?? ''} placeholder="Second semester 2026" class={inputClass} />
-		</div>
-		<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-			<div>
-				<label for="startsAt" class={labelClass}>Start date</label>
-				<input id="startsAt" name="startsAt" type="date" required value={failure?.values?.startsAt ?? ''} class={inputClass} />
-			</div>
-			<div>
-				<label for="endsAt" class={labelClass}>End date</label>
-				<input id="endsAt" name="endsAt" type="date" required value={failure?.values?.endsAt ?? ''} class={inputClass} />
-			</div>
-		</div>
-		<div>
-			<label for="state" class={labelClass}>State</label>
-			<select id="state" name="state" class={inputClass}>
-				<option value="planned">Planned</option>
-				<option value="active">Active</option>
-			</select>
-			<p class="mt-2 text-xs leading-5 text-lcc-stone">Activate only when the term starts.</p>
-		</div>
-		<button
-			type="submit"
-			class="inline-flex h-12 w-full items-center justify-center rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white hover:bg-lcc-cobalt-deep"
-		>
-			Create term
-		</button>
-	</form>
+  {#if form?.message}
+    <Notice tone="error">{form.message}</Notice>
+  {/if}
+
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
+    <Panel padding="lg">
+      <form method="post">
+        <fieldset class="space-y-4">
+          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+            Term details
+          </legend>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field for="code" label="Code" helper="For example, 2026-2027-1.">
+              <input
+                id="code"
+                name="code"
+                class={inputClass}
+                value={form?.values?.code ?? ""}
+                maxlength="32"
+                required
+              />
+            </Field>
+            <Field for="state" label="State">
+              <select
+                id="state"
+                name="state"
+                class={selectClass}
+                value={form?.values?.state ?? "planned"}
+              >
+                <option value="planned">Planned</option>
+                <option value="active">Active</option>
+                <option value="closed">Closed</option>
+              </select>
+            </Field>
+          </div>
+
+          <Field for="name" label="Name">
+            <input
+              id="name"
+              name="name"
+              class={inputClass}
+              value={form?.values?.name ?? ""}
+              maxlength="120"
+              placeholder="AY 2026-2027 First Semester"
+              required
+            />
+          </Field>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field for="startsAt" label="Start date">
+              <input
+                id="startsAt"
+                name="startsAt"
+                type="date"
+                class={inputClass}
+                value={form?.values?.startsAt ?? ""}
+                required
+              />
+            </Field>
+            <Field for="endsAt" label="End date">
+              <input
+                id="endsAt"
+                name="endsAt"
+                type="date"
+                class={inputClass}
+                value={form?.values?.endsAt ?? ""}
+                required
+              />
+            </Field>
+          </div>
+        </fieldset>
+
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-6">
+          <p class="text-sm text-lcc-stone">
+            The code must be unique.
+          </p>
+          <div class="flex flex-wrap items-center gap-3">
+            <Button href="/admin/terms" variant="secondary">Cancel</Button>
+            <Button type="submit">Create term</Button>
+          </div>
+        </div>
+      </form>
+    </Panel>
+
+    <aside>
+      <Panel>
+        <h2 class="text-base font-semibold">Before you start</h2>
+        <ul class="mt-4 space-y-4 text-sm leading-6 text-lcc-stone">
+          <li class="border-t border-lcc-line pt-4 first:border-0 first:pt-0">
+            One term can be active at a time.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            The start date must come before the end date.
+          </li>
+          <li class="border-t border-lcc-line pt-4">
+            Sections and placements use the term code.
+          </li>
+        </ul>
+      </Panel>
+    </aside>
+  </div>
 </div>

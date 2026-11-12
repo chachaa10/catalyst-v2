@@ -1,103 +1,156 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import Button from "#lib/ui/button.svelte";
+  import { inputClass, selectClass } from "#lib/ui/controls.ts";
+  import EmptyState from "#lib/ui/empty-state.svelte";
+  import PageHeader from "#lib/ui/page-header.svelte";
+  import Panel from "#lib/ui/panel.svelte";
+  import StatusDot from "#lib/ui/status-dot.svelte";
+  import {
+    formatCount,
+    formatDate,
+    formatStatus,
+    statusTone,
+  } from "#lib/admin/format.ts";
 
-	let { data }: PageProps = $props();
+  const { data } = $props();
 
-	const cell = (row: object, key: string): string => {
-		const record = row as Record<string, unknown>;
-		const value = record[key];
-		if (value === null || value === undefined) {
-			return '—';
-		}
-		if (value instanceof Date) {
-			return value.toLocaleDateString('en-PH', {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric'
-			});
-		}
-		return String(value);
-	};
+  const report = $derived(data.report);
+  const rows = $derived(data.rows as Record<string, unknown>[]);
+  const hasStatuses = $derived(report.statuses.length > 0);
+  const dateKeys = new Set(["startsAt", "endsAt"]);
 
-	const exportHref = $derived(`/admin/reports/${data.report.slug}/export?search=${encodeURIComponent(data.search)}&status=${data.status}`);
+  const exportHref = $derived.by(() => {
+    const params = new URLSearchParams();
+    if (data.search) {
+      params.set("search", data.search);
+    }
+    if (data.status !== "all") {
+      params.set("status", data.status);
+    }
+    const query = params.toString();
+    return `/admin/reports/${report.slug}/export${query ? `?${query}` : ""}`;
+  });
+
+  const valueFor = (row: Record<string, unknown>, key: string) => {
+    const value = row[key];
+    if (dateKeys.has(key)) {
+      return formatDate(value as string | Date | null);
+    }
+    if (value === null || value === undefined || value === "") {
+      return "Not set";
+    }
+    if (key === "programCode") {
+      return String(value).toUpperCase();
+    }
+    return String(value);
+  };
 </script>
 
-<div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-bold text-lcc-ink">{data.report.title}</h1>
-			<p class="mt-1 text-sm text-lcc-stone">{data.rows.length} rows.</p>
-		</div>
-		<a
-			href={exportHref}
-			class="inline-flex h-12 items-center justify-center rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white hover:bg-lcc-cobalt-deep"
-		>
-			Export CSV
-		</a>
-	</div>
+<div class="space-y-8">
+  <PageHeader
+    icon="bar-chart"
+    accent="plum"
+    title={report.title}
+    description="Filter this record set and export the same view as CSV."
+  >
+    <Button href="/admin/reports" variant="secondary">Back to reports</Button>
+    <Button href={exportHref} variant="primary">Export CSV</Button>
+  </PageHeader>
 
-	<form
-		method="get"
-		class="flex flex-col gap-3 rounded-2xl border border-lcc-line bg-lcc-paper p-4 sm:flex-row sm:items-end"
-	>
-		<div class="flex-1">
-			<label for="search" class="mb-2 block text-sm font-semibold text-lcc-ink">Search</label>
-			<input
-				id="search"
-				name="search"
-				type="search"
-				value={data.search}
-				placeholder="Search rows"
-				class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none placeholder:text-lcc-stone/55 focus:border-lcc-cobalt"
-			/>
-		</div>
-		{#if data.report.statuses.length > 0}
-			<div>
-				<label for="status" class="mb-2 block text-sm font-semibold text-lcc-ink">Status</label>
-				<select
-					id="status"
-					name="status"
-					class="h-12 rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none focus:border-lcc-cobalt"
-				>
-					<option value="all" selected={data.status === 'all'}>All</option>
-					{#each data.report.statuses as status (status)}
-						<option value={status} selected={data.status === status}>{status}</option>
-					{/each}
-				</select>
-			</div>
-		{/if}
-		<button
-			type="submit"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Filter
-		</button>
-	</form>
+  <Panel padding="sm">
+    <form method="get" class="grid gap-4 {hasStatuses ? "md:grid-cols-[minmax(0,1fr)_220px_auto]" : "md:grid-cols-[minmax(0,1fr)_auto]"} md:items-end">
+      <label class="block">
+        <span class="mb-1.5 block text-sm font-semibold">Search</span>
+        <input
+          class={inputClass}
+          type="search"
+          name="search"
+          value={data.search}
+          placeholder="Search this report"
+        />
+      </label>
+      {#if hasStatuses}
+        <label class="block">
+          <span class="mb-1.5 block text-sm font-semibold">Status</span>
+          <select class={selectClass} name="status" value={data.status}>
+            <option value="all">All statuses</option>
+            {#each report.statuses as status (status)}
+              <option value={status}>{formatStatus(status)}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+      <div class="flex items-end gap-3">
+        <Button type="submit" variant="secondary" size="sm">Apply</Button>
+        <Button href="/admin/reports/{report.slug}" variant="ghost" size="sm">Reset</Button>
+      </div>
+    </form>
+  </Panel>
 
-	{#if data.rows.length === 0}
-		<p class="rounded-2xl border border-lcc-line bg-lcc-paper p-6 text-sm text-lcc-stone">
-			No rows match the current filters.
-		</p>
-	{:else}
-		<div class="overflow-x-auto rounded-2xl border border-lcc-line bg-lcc-paper">
-			<table class="w-full text-left text-sm">
-				<thead>
-					<tr class="border-b border-lcc-line text-xs uppercase text-lcc-stone">
-						{#each data.report.columns as column (column.key)}
-							<th class="px-4 py-3" scope="col">{column.label}</th>
-						{/each}
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.rows as row, index (`${index}`)}
-						<tr class="border-b border-lcc-line last:border-0">
-							{#each data.report.columns as column (column.key)}
-								<td class="px-4 py-3 text-lcc-ink">{cell(row, column.key)}</td>
-							{/each}
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
+  {#if rows.length === 0}
+    <Panel>
+      <EmptyState
+        title="No records match this view."
+        description="Clear the filters or export the full record set."
+      />
+    </Panel>
+  {:else}
+    <Panel padding="none">
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full text-left">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
+              {#each report.columns as column (column.key)}
+                <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">
+                  {column.label}
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row, index (`${index}`)}
+              <tr class="border-b border-lcc-line/70 last:border-0">
+                {#each report.columns as column (column.key)}
+                  <td class="px-5 py-4 text-sm">
+                    {#if column.key === "status"}
+                      <StatusDot
+                        label={formatStatus(String(row[column.key] ?? "closed"))}
+                        tone={statusTone(String(row[column.key] ?? "closed"))}
+                      />
+                    {:else}
+                      {valueFor(row, column.key)}
+                    {/if}
+                  </td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="divide-y divide-lcc-line md:hidden">
+        {#each rows as row, index (`${index}`)}
+          <li class="space-y-2 p-4">
+            {#each report.columns as column (column.key)}
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-xs text-lcc-stone">{column.label}</span>
+                {#if column.key === "status"}
+                  <StatusDot
+                    label={formatStatus(String(row[column.key] ?? "closed"))}
+                    tone={statusTone(String(row[column.key] ?? "closed"))}
+                  />
+                {:else}
+                  <span class="text-right text-sm">{valueFor(row, column.key)}</span>
+                {/if}
+              </div>
+            {/each}
+          </li>
+        {/each}
+      </ul>
+    </Panel>
+
+    <p class="text-sm text-lcc-stone">
+      {formatCount(rows.length, "record")}
+    </p>
+  {/if}
 </div>

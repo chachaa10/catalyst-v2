@@ -22,6 +22,38 @@ export const setTermStateSchema = z.object({
 
 export type SetTermStatePayload = z.infer<typeof setTermStateSchema>;
 
+export const updateTermSchema = z
+  .object({
+    code: z.string().trim().min(1, "Enter a term code.").max(32),
+    endsAt: z.string().min(1, "Enter an end date."),
+    name: z.string().trim().min(1, "Enter a term name.").max(120),
+    startsAt: z.string().min(1, "Enter a start date."),
+  })
+  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
+    message: "The end date must be after the start date.",
+    path: ["endsAt"],
+  });
+
+export type UpdateTermPayload = z.infer<typeof updateTermSchema>;
+
+export const updateSectionSchema = z.object({
+  code: z.string().trim().min(1, "Enter a section code.").max(32),
+});
+
+export type UpdateSectionPayload = z.infer<typeof updateSectionSchema>;
+
+export const archiveRecordSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Enter a reason for the change.")
+    .max(500, "Keep the reason under 500 characters."),
+});
+
+export const restoreRecordSchema = z.object({
+  reason: z.string().trim().max(500).default("Restored by an admin."),
+});
+
 export const createSectionSchema = z.object({
   code: z.string().trim().min(1, "Enter a section code.").max(32),
   programCode: z.string().trim().min(1, "Select a program."),

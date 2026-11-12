@@ -401,7 +401,7 @@ The security page includes the password change and the active sessions. Each adm
 
 | Form | Fields | Validation | Audit |
 | --- | --- | --- | --- |
-| Student create | Student ID, name, year level, program, term, section, section course, optional email | Needed fields, unique student ID, active term, section course match | Account created |
+| Student create | Student ID, name, year level, program, term, section, section course, optional email | Needed fields, unique 8-digit student ID, active term, section course match | Account created |
 | Student edit | Name, year level, program, term, section, section course, email | Active term, section course match | Account updated |
 | Student import | XLSX or CSV | Template, row rules, duplicate student ID | Import result |
 | Adviser create | Name, email, temporary password | Unique email, password policy | Account created |

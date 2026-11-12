@@ -50,6 +50,20 @@ export const POST: RequestHandler = async ({ request }) => {
     email = accountEmail;
   }
 
+  const account = await db.user.findUnique({
+    select: { deactivatedAt: true },
+    where: { email },
+  });
+  if (account?.deactivatedAt) {
+    return Response.json(
+      {
+        code: "ACCOUNT_DEACTIVATED",
+        message: "This account is deactivated. Contact the OJT office.",
+      },
+      { status: 403 }
+    );
+  }
+
   try {
     const response = await auth.api.signInEmail({
       asResponse: true,

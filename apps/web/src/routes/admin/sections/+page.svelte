@@ -1,115 +1,156 @@
 <script lang="ts">
-	import type { PageProps } from './$types';
+  import { formatCount } from "#lib/admin/format.ts"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import EmptyState from "#lib/ui/empty-state.svelte"
+  import Icon from "#lib/ui/icon.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import StatusDot from "#lib/ui/status-dot.svelte"
+  import type { PageProps } from "./$types"
 
-	let { data }: PageProps = $props();
+  let { data }: PageProps = $props()
+
+  const count = $derived(formatCount(data.sections.length, "section"))
 </script>
 
-<div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-bold text-lcc-ink">Sections</h1>
-			<p class="mt-1 text-sm text-lcc-stone">A section holds one program in one term.</p>
-		</div>
-		<a
-			href="/admin/sections/new"
-			class="inline-flex h-12 items-center justify-center rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white hover:bg-lcc-cobalt-deep"
-		>
-			Create section
-		</a>
-	</div>
+<div class="space-y-8">
+  <PageHeader
+    icon="layers"
+    accent="green"
+    title="Sections"
+    description="Open a section for a program and a term."
+  >
+    <Button href="/admin/sections/new">
+      <Icon name="plus" class="size-4" />
+      Create section
+    </Button>
+  </PageHeader>
 
-	<form
-		method="get"
-		class="flex flex-col gap-3 rounded-2xl border border-lcc-line bg-lcc-paper p-4 sm:flex-row sm:items-end"
-	>
-		<div class="flex-1">
-			<label for="search" class="mb-2 block text-sm font-semibold text-lcc-ink">Search</label>
-			<input
-				id="search"
-				name="search"
-				type="search"
-				value={data.search}
-				placeholder="Section code"
-				class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none placeholder:text-lcc-stone/55 focus:border-lcc-cobalt"
-			/>
-		</div>
-		<div>
-			<label for="term" class="mb-2 block text-sm font-semibold text-lcc-ink">Term</label>
-			<select
-				id="term"
-				name="term"
-				class="h-12 rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none focus:border-lcc-cobalt"
-			>
-				<option value="" selected={data.termCode === ''}>All terms</option>
-				{#each data.terms as term (term.id)}
-					<option value={term.code} selected={data.termCode === term.code}>{term.code}</option>
-				{/each}
-			</select>
-		</div>
-		<button
-			type="submit"
-			class="inline-flex h-12 items-center justify-center rounded-lg border border-lcc-line px-5 text-sm font-semibold text-lcc-ink hover:border-lcc-cobalt"
-		>
-			Filter
-		</button>
-	</form>
+  <Panel padding="sm">
+    <form method="get" class="flex flex-wrap items-end gap-3">
+      <label class="min-w-48 flex-1">
+        <span class="text-sm font-semibold">Search</span>
+        <input
+          class={`${inputClass} mt-2`}
+          name="search"
+          value={data.search}
+          placeholder="Section code"
+        />
+      </label>
+      <label class="w-full sm:w-56">
+        <span class="text-sm font-semibold">Program code</span>
+        <input
+          class={`${inputClass} mt-2`}
+          name="program"
+          value={data.programCode}
+          placeholder="bsit"
+        />
+      </label>
+      <label class="w-full sm:w-56">
+        <span class="text-sm font-semibold">Term</span>
+        <select class={`${selectClass} mt-2`} name="term" value={data.termCode}>
+          <option value="">All terms</option>
+          {#each data.terms as term (term.id)}
+            <option value={term.code}>{term.code} · {term.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="w-full sm:w-44">
+        <span class="text-sm font-semibold">Archive</span>
+        <select class={`${selectClass} mt-2`} name="archive" value={data.archive}>
+          <option value="active">Active records</option>
+          <option value="archived">Archived</option>
+          <option value="all">All records</option>
+        </select>
+      </label>
+      <Button type="submit" variant="secondary" size="sm">Apply</Button>
+      <Button href="/admin/sections" variant="ghost" size="sm">Reset</Button>
+    </form>
+  </Panel>
 
-	{#if data.sections.length === 0}
-		<p class="rounded-2xl border border-lcc-line bg-lcc-paper p-6 text-sm text-lcc-stone">
-			No sections found. Create the first section.
-		</p>
-	{:else}
-		<div class="overflow-x-auto rounded-2xl border border-lcc-line bg-lcc-paper max-md:hidden">
-			<table class="w-full text-left text-sm">
-				<thead>
-					<tr class="border-b border-lcc-line text-xs uppercase text-lcc-stone">
-						<th class="px-4 py-3" scope="col">Code</th>
-						<th class="px-4 py-3" scope="col">Program</th>
-						<th class="px-4 py-3" scope="col">Term</th>
-						<th class="px-4 py-3" scope="col">Courses</th>
-						<th class="px-4 py-3" scope="col">Students</th>
-						<th class="px-4 py-3" scope="col"><span class="sr-only">Actions</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.sections as section (section.id)}
-						<tr class="border-b border-lcc-line last:border-0">
-							<td class="px-4 py-3 font-semibold text-lcc-ink">{section.code}</td>
-							<td class="px-4 py-3 text-lcc-ink">{section.programName}</td>
-							<td class="px-4 py-3 text-lcc-stone">{section.termCode}</td>
-							<td class="px-4 py-3 text-lcc-ink">{section.courseCount}</td>
-							<td class="px-4 py-3 text-lcc-ink">{section.studentCount}</td>
-							<td class="px-4 py-3">
-								<a
-									href={`/admin/sections/${section.id}`}
-									class="font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4 hover:decoration-lcc-cobalt"
-								>
-									View
-								</a>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-		<ul class="space-y-3 md:hidden">
-			{#each data.sections as section (section.id)}
-				<li class="rounded-2xl border border-lcc-line bg-lcc-paper p-4">
-					<div class="flex items-center justify-between gap-3">
-						<p class="font-bold text-lcc-ink">{section.code}</p>
-						<a
-							href={`/admin/sections/${section.id}`}
-							class="font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4"
-						>
-							View
-						</a>
-					</div>
-					<p class="mt-1 text-sm text-lcc-ink">{section.programName}</p>
-					<p class="mt-1 text-sm text-lcc-stone">
-						{section.termCode} — {section.courseCount} courses, {section.studentCount} students
-					</p>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+  {#if data.sections.length === 0}
+    <EmptyState
+      title="No sections found"
+      description={data.search || data.programCode || data.termCode
+        ? "No section matches these filters. Reset the filters or include archived records."
+        : "Create the first section for a program and a term."}
+    >
+      <Button href="/admin/sections/new">
+      <Icon name="plus" class="size-4" />
+      Create section
+    </Button>
+    </EmptyState>
+  {:else}
+    <Panel padding="none">
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full border-collapse text-left">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line text-[11px] uppercase tracking-[0.08em] text-lcc-stone">
+              <th class="px-5 py-3 font-semibold">Code</th>
+              <th class="px-5 py-3 font-semibold">Program</th>
+              <th class="px-5 py-3 font-semibold">Term</th>
+              <th class="px-5 py-3 font-semibold">Courses</th>
+              <th class="px-5 py-3 font-semibold">Students</th>
+              <th class="px-5 py-3 text-right font-semibold">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each data.sections as section (section.id)}
+              <tr class="border-b border-lcc-line/70 last:border-0">
+                <td class="px-5 py-4">
+                  <p class="text-sm font-semibold">{section.code}</p>
+                  {#if section.archivedAt}
+                    <div class="mt-2"><StatusDot label="Archived" tone="closed" /></div>
+                  {/if}
+                </td>
+                <td class="px-5 py-4">
+                  <p class="text-sm">{section.programCode.toUpperCase()}</p>
+                  <p class="mt-0.5 text-xs text-lcc-stone">{section.programName}</p>
+                </td>
+                <td class="px-5 py-4 text-sm text-lcc-stone">{section.termCode}</td>
+                <td class="px-5 py-4 text-sm text-lcc-stone">{section.courseCount}</td>
+                <td class="px-5 py-4 text-sm text-lcc-stone">{section.studentCount}</td>
+                <td class="px-5 py-4 text-right">
+                  <a
+                    class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
+                    href={`/admin/sections/${section.id}`}
+                  >
+                    View
+                  </a>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="divide-y divide-lcc-line md:hidden">
+        {#each data.sections as section (section.id)}
+          <li class="p-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="font-semibold">{section.code}</p>
+                <p class="mt-1 text-sm text-lcc-stone">{section.programCode.toUpperCase()} · {section.termCode}</p>
+                {#if section.archivedAt}
+                  <div class="mt-2"><StatusDot label="Archived" tone="closed" /></div>
+                {/if}
+              </div>
+              <a
+                class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
+                href={`/admin/sections/${section.id}`}
+              >
+                View
+              </a>
+            </div>
+            <p class="mt-3 text-xs text-lcc-stone">
+              {formatCount(section.courseCount, "course")} · {formatCount(section.studentCount, "student")}
+            </p>
+          </li>
+        {/each}
+      </ul>
+
+      <p class="border-t border-lcc-line px-5 py-4 text-sm text-lcc-stone">{count}</p>
+    </Panel>
+  {/if}
 </div>

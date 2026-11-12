@@ -1,7 +1,7 @@
 import type { ServerLoad } from "@sveltejs/kit";
 
-import { placeholderAuditors } from "#lib/admin/people.ts";
+import { listAuditors } from "#lib/server/people.server.ts";
 
-export const load: ServerLoad = () => ({
-  rows: placeholderAuditors,
+export const load: ServerLoad = async () => ({
+  rows: await listAuditors(),
 });

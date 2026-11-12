@@ -6,6 +6,7 @@ import type { PlacementStatus } from "../../domain/placement-policy";
 
 export interface PlacementRow {
   adviserId: string;
+  adviserName: string;
   companyName: string;
   endsAt: string;
   id: string;

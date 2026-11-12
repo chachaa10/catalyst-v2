@@ -10,13 +10,19 @@ const requireAdmin = (actor: Actor) =>
     : forbiddenError("Only an admin can manage terms.");
 
 export const listTerms = Effect.fn("academics.listTerms")(
-  function* listTerms(input: { actor: Actor; search: string; state: string }) {
+  function* listTerms(input: {
+    actor: Actor;
+    archive?: string;
+    search: string;
+    state: string;
+  }) {
     const denied = requireAdmin(input.actor);
     if (denied) {
       return yield* denied;
     }
     const repository = yield* AcademicsRepository;
     return yield* repository.listTerms({
+      archive: input.archive,
       search: input.search.trim(),
       state: input.state,
     });
@@ -65,7 +71,9 @@ export const createTerm = Effect.fn("academics.createTerm")(
       return yield* validationError("Enter valid start and end dates.");
     }
     if (startsAt >= endsAt) {
-      return yield* validationError("The end date is after the start date.");
+      return yield* validationError(
+        "The end date must be after the start date."
+      );
     }
     const repository = yield* AcademicsRepository;
     return yield* repository.createTerm({
@@ -97,6 +105,74 @@ export const setTermState = Effect.fn("academics.setTermState")(
       id: input.id,
       note: input.note,
       state: input.state,
+    });
+  }
+);
+
+export const updateTerm = Effect.fn("academics.updateTerm")(
+  function* updateTerm(input: {
+    actor: Actor;
+    code: string;
+    endsAt: string;
+    id: string;
+    name: string;
+    startsAt: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const startsAt = new Date(input.startsAt);
+    const endsAt = new Date(input.endsAt);
+    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+      return yield* validationError("Enter valid start and end dates.");
+    }
+    if (startsAt >= endsAt) {
+      return yield* validationError(
+        "The end date must be after the start date."
+      );
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.updateTerm({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      code: input.code,
+      endsAt,
+      id: input.id,
+      name: input.name,
+      startsAt,
+    });
+  }
+);
+
+export const archiveTerm = Effect.fn("academics.archiveTerm")(
+  function* archiveTerm(input: { actor: Actor; id: string; reason: string }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.archiveTerm({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
+    });
+  }
+);
+
+export const restoreTerm = Effect.fn("academics.restoreTerm")(
+  function* restoreTerm(input: { actor: Actor; id: string; reason: string }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.restoreTerm({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      reason: input.reason.trim(),
     });
   }
 );

@@ -1,7 +1,7 @@
 import type { ServerLoad } from "@sveltejs/kit";
 
-import { placeholderStudents } from "#lib/admin/people.ts";
+import { listStudents } from "#lib/server/people.server.ts";
 
-export const load: ServerLoad = () => ({
-  rows: placeholderStudents,
+export const load: ServerLoad = async () => ({
+  rows: await listStudents(),
 });

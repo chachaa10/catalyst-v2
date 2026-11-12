@@ -1,145 +1,190 @@
 <script lang="ts">
-  import type { AuditorRow } from "#lib/admin/people.ts"
+  import { formatCount, formatStatus, statusTone } from "#lib/admin/format.ts"
+  import Button from "#lib/ui/button.svelte"
+  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import EmptyState from "#lib/ui/empty-state.svelte"
+  import Icon from "#lib/ui/icon.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import StatusDot from "#lib/ui/status-dot.svelte"
+  import type { PageProps } from "./$types"
 
-  // Placeholder list.
-  let { data }: { data: { rows: AuditorRow[] } } = $props()
+  let { data }: PageProps = $props()
+
+  let query = $state("")
+  let status = $state("all")
+
+  const head =
+    "bg-lcc-blue-soft/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+  const cell = "px-5 py-4 align-middle"
+
+  const rows = $derived.by(() => {
+    const term = query.trim().toLowerCase()
+    return data.rows.filter((row) => {
+      const matchesQuery =
+        term === "" ||
+        [row.fullName, row.email].some((value) =>
+          value.toLowerCase().includes(term)
+        )
+      return matchesQuery && (status === "all" || row.status === status)
+    })
+  })
+
+  const reset = () => {
+    query = ""
+    status = "all"
+  }
 </script>
 
-<!-- Auditor list page. -->
-<div class="bg-lcc-chalk text-lcc-ink">
-  <div class="flex flex-wrap items-end justify-between gap-4">
-    <div>
-      <h1 class="text-[28px] font-semibold text-lcc-cobalt-deep">
-        Auditors
-      </h1>
+<div class="space-y-6">
+  <PageHeader
+    icon="shield"
+    accent="plum"
+    title="Auditors"
+    description="Manage auditor accounts and case loads."
+  >
+    <Button href="/admin/auditors/new">
+      <Icon name="plus" class="size-4" />
+      Create auditor
+    </Button>
+  </PageHeader>
 
-      <p class="mt-1 text-[16px] text-lcc-stone">
-        Manage auditor accounts and case loads.
-      </p>
-    </div>
-
-    <!-- Primary action. -->
-    <div class="flex flex-wrap gap-3">
-      <a
-        href="/admin/auditors/new"
-        class="inline-flex h-12 items-center rounded-lg bg-lcc-cobalt px-5 font-semibold text-white"
-      >
-        Create auditor
-      </a>
-    </div>
-  </div>
-
-  <!-- Filter bar. -->
-  <form class="bg-lcc-paper mt-6 rounded-xl border border-lcc-line p-4">
-    <div class="grid gap-4 md:grid-cols-2">
+  <Panel padding="sm">
+    <div class="grid gap-4 sm:grid-cols-2">
       <div>
-        <label for="q" class="mb-1 block text-[14px] font-semibold">
+        <label for="auditor-search" class="text-sm font-semibold text-lcc-ink">
           Search
         </label>
-
         <input
-          id="q"
-          name="q"
-          type="search"
+          id="auditor-search"
+          bind:value={query}
+          class="{inputClass} mt-2"
           placeholder="Name or email"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
+          type="search"
         />
       </div>
-
       <div>
-        <label for="status" class="mb-1 block text-[14px] font-semibold">
+        <label for="auditor-status" class="text-sm font-semibold text-lcc-ink">
           Status
         </label>
+        <select id="auditor-status" bind:value={status} class="{selectClass} mt-2">
+          <option value="all">All statuses</option>
+          <option value="active">Active</option>
+          <option value="deactivated">Deactivated</option>
+        </select>
+      </div>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-3">
+      <p class="text-sm text-lcc-stone" aria-live="polite">
+        {formatCount(rows.length, "auditor")} shown
+      </p>
+      <button
+        type="button"
+        onclick={reset}
+        class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
+      >
+        Reset filters
+      </button>
+    </div>
+  </Panel>
 
-        <input
-          id="status"
-          name="status"
-          type="text"
-          placeholder="Account status"
-          class="h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[16px]"
-        />
+  {#if rows.length === 0}
+    <Panel>
+      <EmptyState
+        title="No auditors match these filters."
+        description="Change the search or status to see other records."
+      >
+        <Button variant="secondary" onclick={reset}>Reset filters</Button>
+      </EmptyState>
+    </Panel>
+  {:else}
+    <div class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+          <thead class="bg-lcc-blue-soft/30">
+            <tr class="border-b border-lcc-line">
+              <th scope="col" class={head}>Name</th>
+              <th scope="col" class={head}>Open cases</th>
+              <th scope="col" class={head}>Decided cases</th>
+              <th scope="col" class={head}>Status</th>
+              <th scope="col" class={head}>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row (row.id)}
+              <tr class="border-b border-lcc-line/70 last:border-0 hover:bg-lcc-chalk/40">
+                <td class={cell}>
+                  <a
+                    href={`/admin/auditors/${row.id}`}
+                    class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
+                  >
+                    {row.fullName}
+                  </a>
+                  <p class="mt-0.5 text-[13px] text-lcc-stone">{row.email}</p>
+                </td>
+                <td class="{cell} tabular-nums">{row.openCases}</td>
+                <td class="{cell} tabular-nums">{row.decidedCases}</td>
+                <td class={cell}>
+                  <StatusDot
+                    label={formatStatus(row.status)}
+                    tone={statusTone(row.status)}
+                  />
+                </td>
+                <td class={cell}>
+                  <a
+                    href={`/admin/auditors/${row.id}`}
+                    class="font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
+                  >
+                    View
+                  </a>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </div>
     </div>
 
-    <p class="mt-3 text-[14px] text-lcc-stone">
-      Placeholder filters. Server filtering follows core wiring.
-    </p>
-  </form>
-
-  <!-- Desktop table. -->
-  <div class="bg-lcc-paper mt-6 hidden overflow-x-auto rounded-xl border border-lcc-line md:block">
-    <!-- Table head. -->
-    <table class="w-full text-left text-[16px]">
-      <thead>
-        <tr class="border-b border-lcc-line text-[12px] text-lcc-stone">
-          <th class="px-4 py-3">Name</th>
-          <th class="px-4 py-3">Email</th>
-          <!-- Head middle. -->
-          <th class="px-4 py-3">Open cases</th>
-          <th class="px-4 py-3">Decided cases</th>
-          <!-- Head end. -->
-          <th class="px-4 py-3">Status</th>
-          <th class="px-4 py-3">Action</th>
-        </tr>
-      </thead>
-
-      <!-- Table body. -->
-      <tbody>
-        {#each data.rows as row (row.id)}
-          <!-- Auditor row. -->
-          <tr class="border-b border-lcc-line last:border-b-0">
-            <td class="px-4 py-3">{row.fullName}</td>
-            <td class="px-4 py-3">{row.email}</td>
-            <!-- Row middle. -->
-            <td class="px-4 py-3">{row.openCases}</td>
-            <td class="px-4 py-3">{row.decidedCases}</td>
-            <!-- Row end. -->
-            <td class="px-4 py-3">{row.status}</td>
-            <td class="px-4 py-3">
+    <ul class="grid gap-3 md:hidden">
+      {#each rows as row (row.id)}
+        <li class="rounded-panel border border-lcc-line bg-lcc-paper p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
               <a
-                href="/admin/auditors/{row.id}"
-                class="text-lcc-cobalt-deep underline underline-offset-[3px]"
+                href={`/admin/auditors/${row.id}`}
+                class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
               >
-                View
+                {row.fullName}
               </a>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-
-  <!-- Mobile cards. -->
-  <div class="mt-6 grid gap-4 md:hidden">
-    {#each data.rows as row (row.id)}
-      <!-- Auditor card. -->
-      <article class="bg-lcc-paper rounded-xl border border-lcc-line p-4">
-        <p class="font-semibold">{row.fullName}</p>
-
-        <p class="mt-1 text-[14px] text-lcc-stone">
-          {row.email}
-        </p>
-
-        <p class="mt-1 text-[14px] text-lcc-stone">
-          {row.openCases} open / {row.decidedCases} decided.
-        </p>
-
-        <div class="mt-3 flex items-center justify-between">
-          <span class="text-[14px]">{row.status}</span>
-
+              <p class="mt-0.5 truncate text-[13px] text-lcc-stone">{row.email}</p>
+            </div>
+            <StatusDot
+              label={formatStatus(row.status)}
+              tone={statusTone(row.status)}
+            />
+          </div>
+          <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-lcc-line pt-4 text-sm">
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Open cases
+              </dt>
+              <dd class="mt-1 tabular-nums">{row.openCases}</dd>
+            </div>
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+                Decided cases
+              </dt>
+              <dd class="mt-1 tabular-nums">{row.decidedCases}</dd>
+            </div>
+          </dl>
           <a
-            href="/admin/auditors/{row.id}"
-            class="text-lcc-cobalt-deep underline underline-offset-[3px]"
+            href={`/admin/auditors/${row.id}`}
+            class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
           >
-            View
+            View record
           </a>
-        </div>
-      </article>
-    {/each}
-  </div>
-
-  <!-- Result count. -->
-  <p class="mt-4 text-[14px] text-lcc-stone">
-    Placeholder rows. Case counts follow core wiring.
-  </p>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 </div>

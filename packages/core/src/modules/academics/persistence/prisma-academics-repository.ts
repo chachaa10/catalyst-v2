@@ -8,6 +8,11 @@ import {
 } from "../../../shared/errors";
 import type { AcademicsRepositoryShape } from "../application/ports/academics-repository";
 import { PRACTICUM_COURSES, PROGRAMS } from "../catalog";
+import type {
+  SectionCourseDetail,
+  SectionDetail,
+  TermDetail,
+} from "../domain/academics";
 
 const INSTITUTION_NAME = "La Concepcion College";
 
@@ -86,9 +91,396 @@ const allowedTransitions: Record<string, readonly string[]> = {
   planned: ["active", "closed"],
 };
 
+const archivedWhere = (
+  archive: string | undefined
+): { not: null } | null | undefined => {
+  if (archive === "all") {
+    return undefined;
+  }
+  if (archive === "archived") {
+    return { not: null };
+  }
+  return null;
+};
+
+const readTermDetail = async (
+  db: Database,
+  id: string
+): Promise<TermDetail | null> => {
+  const row = await db.term.findUnique({
+    include: {
+      sections: {
+        include: {
+          sectionCourses: {
+            include: { _count: { select: { enrollments: true } } },
+          },
+        },
+      },
+    },
+    where: { id },
+  });
+  if (!row) {
+    return null;
+  }
+  return {
+    archivedAt: row.archivedAt,
+    code: row.code,
+    courseCount: row.sections.reduce(
+      (total, section) => total + section.sectionCourses.length,
+      0
+    ),
+    createdAt: row.createdAt,
+    endsAt: row.endsAt,
+    id: row.id,
+    name: row.name,
+    sectionCount: row.sections.length,
+    startsAt: row.startsAt,
+    state: row.state,
+    studentCount: row.sections.reduce(
+      (total, section) =>
+        total +
+        section.sectionCourses.reduce(
+          (inner, course) => inner + course._count.enrollments,
+          0
+        ),
+      0
+    ),
+    updatedAt: row.updatedAt,
+  };
+};
+
+const readSectionDetail = async (
+  db: Database,
+  id: string
+): Promise<SectionDetail | null> => {
+  const row = await db.section.findUnique({
+    include: {
+      program: true,
+      sectionCourses: {
+        include: {
+          _count: { select: { enrollments: true } },
+          enrollments: {
+            include: {
+              profile: {
+                select: { firstName: true, lastName: true, studentId: true },
+              },
+            },
+          },
+          practicumCourse: true,
+        },
+        where: { archivedAt: null },
+      },
+      term: true,
+    },
+    where: { id },
+  });
+  if (!row) {
+    return null;
+  }
+  const adviserIds = [
+    ...new Set(row.sectionCourses.map((item) => item.adviserId)),
+  ];
+  const advisers =
+    adviserIds.length > 0
+      ? await db.user.findMany({
+          select: { id: true, name: true },
+          where: { id: { in: adviserIds } },
+        })
+      : [];
+  const adviserNames = new Map(advisers.map((item) => [item.id, item.name]));
+  return {
+    archivedAt: row.archivedAt,
+    code: row.code,
+    courseCount: row.sectionCourses.length,
+    courses: row.sectionCourses.map((course) => ({
+      adviserId: course.adviserId,
+      adviserName: adviserNames.get(course.adviserId) ?? course.adviserId,
+      archivedAt: course.archivedAt,
+      courseCode: course.practicumCourse.code,
+      courseName: course.practicumCourse.name,
+      id: course.id,
+      sectionCode: row.code,
+      sectionId: row.id,
+      studentCount: course._count.enrollments,
+    })),
+    id: row.id,
+    programCode: row.program.code,
+    programName: row.program.name,
+    studentCount: row.sectionCourses.reduce(
+      (total, course) => total + course._count.enrollments,
+      0
+    ),
+    students: row.sectionCourses.flatMap((course) =>
+      course.enrollments.map((enrollment) => ({
+        name: `${enrollment.profile.firstName} ${enrollment.profile.lastName}`,
+        studentId: enrollment.profile.studentId,
+      }))
+    ),
+    termCode: row.term.code,
+    termId: row.termId,
+  };
+};
+
+const readSectionCourseDetail = async (
+  db: Database,
+  id: string
+): Promise<SectionCourseDetail | null> => {
+  const row = await db.sectionCourse.findUnique({
+    include: {
+      _count: { select: { enrollments: true } },
+      enrollments: {
+        include: {
+          profile: {
+            select: { firstName: true, lastName: true, studentId: true },
+          },
+        },
+      },
+      practicumCourse: { include: { program: true } },
+      section: { include: { term: true } },
+    },
+    where: { id },
+  });
+  if (!row) {
+    return null;
+  }
+  const adviser = await db.user.findUnique({
+    select: { name: true },
+    where: { id: row.adviserId },
+  });
+  return {
+    adviserId: row.adviserId,
+    adviserName: adviser?.name ?? row.adviserId,
+    archivedAt: row.archivedAt,
+    courseCode: row.practicumCourse.code,
+    courseName: row.practicumCourse.name,
+    id: row.id,
+    programCode: row.practicumCourse.program.code,
+    sectionCode: row.section.code,
+    sectionId: row.sectionId,
+    studentCount: row._count.enrollments,
+    students: row.enrollments.map((enrollment) => ({
+      name: `${enrollment.profile.firstName} ${enrollment.profile.lastName}`,
+      studentId: enrollment.profile.studentId,
+    })),
+    termCode: row.section.term.code,
+  };
+};
+
+const loadTermDetail = (db: Database, id: string) =>
+  Effect.tryPromise({
+    catch: () => notFoundError("Term not found."),
+    try: async () => {
+      const row = await readTermDetail(db, id);
+      if (!row) {
+        throw new Error("Unknown term.");
+      }
+      return row;
+    },
+  });
+
+const loadSectionDetail = (db: Database, id: string) =>
+  Effect.tryPromise({
+    catch: () => notFoundError("Section not found."),
+    try: async () => {
+      const row = await readSectionDetail(db, id);
+      if (!row) {
+        throw new Error("Unknown section.");
+      }
+      return row;
+    },
+  });
+
+const loadSectionCourseDetail = (db: Database, id: string) =>
+  Effect.tryPromise({
+    catch: () => notFoundError("Section course not found."),
+    try: async () => {
+      const row = await readSectionCourseDetail(db, id);
+      if (!row) {
+        throw new Error("Unknown section course.");
+      }
+      return row;
+    },
+  });
+
 export const createPrismaAcademicsRepository = (
   db: Database
 ): AcademicsRepositoryShape => ({
+  archiveSection: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("already archived")
+        ) {
+          return conflictError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("Cannot archive")
+        ) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not archive the section.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const section = await tx.section.findUnique({
+            where: { id: input.id },
+          });
+          if (!section) {
+            throw new Error("Unknown section.");
+          }
+          if (section.archivedAt) {
+            throw new Error("This section is already archived.");
+          }
+          const courses = await tx.sectionCourse.count({
+            where: { archivedAt: null, sectionId: input.id },
+          });
+          if (courses > 0) {
+            throw new Error(
+              "Cannot archive a section that still has section courses."
+            );
+          }
+          await tx.section.update({
+            data: { archivedAt: new Date() },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "section.archived",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "section",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadSectionDetail(db, id))),
+
+  archiveSectionCourse: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("already archived")
+        ) {
+          return conflictError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("Cannot archive")
+        ) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not archive the section course.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const course = await tx.sectionCourse.findUnique({
+            where: { id: input.id },
+          });
+          if (!course) {
+            throw new Error("Unknown section course.");
+          }
+          if (course.archivedAt) {
+            throw new Error("This section course is already archived.");
+          }
+          const enrollments = await tx.courseEnrollment.count({
+            where: { sectionCourseId: input.id, status: "active" },
+          });
+          const placements = await tx.placement.count({
+            where: { sectionCourseId: input.id, status: "active" },
+          });
+          if (enrollments > 0 || placements > 0) {
+            throw new Error(
+              "Cannot archive a section course with active enrollments or placements."
+            );
+          }
+          await tx.sectionCourse.update({
+            data: { archivedAt: new Date() },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "section_course.archived",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "section_course",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadSectionCourseDetail(db, id))),
+
+  archiveTerm: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("already archived")
+        ) {
+          return conflictError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("Cannot archive")
+        ) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not archive the term.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const term = await tx.term.findUnique({ where: { id: input.id } });
+          if (!term) {
+            throw new Error("Unknown term.");
+          }
+          if (term.archivedAt) {
+            throw new Error("This term is already archived.");
+          }
+          if (term.state === "active") {
+            throw new Error("Cannot archive the active term. Close it first.");
+          }
+          const sections = await tx.section.count({
+            where: { archivedAt: null, termId: input.id },
+          });
+          if (sections > 0) {
+            throw new Error("Cannot archive a term that still has sections.");
+          }
+          await tx.term.update({
+            data: { archivedAt: new Date() },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "term.archived",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "term",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
+
   auditFor: (targetType, targetId) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the audit trail."),
@@ -140,6 +532,7 @@ export const createPrismaAcademicsRepository = (
           }
           const term = await tx.term.findFirst({
             where: {
+              archivedAt: null,
               code: input.termCode.trim(),
               institutionId: institution.id,
             },
@@ -184,10 +577,13 @@ export const createPrismaAcademicsRepository = (
         })
       ),
       Effect.map((row) => ({
+        archivedAt: row.archivedAt,
         code: row.code,
         courseCount: row.sectionCourses.length,
         courses: row.sectionCourses.map((course) => ({
           adviserId: course.adviserId,
+          adviserName: course.adviserId,
+          archivedAt: course.archivedAt,
           courseCode: course.practicumCourse.code,
           courseName: course.practicumCourse.name,
           id: course.id,
@@ -217,6 +613,9 @@ export const createPrismaAcademicsRepository = (
         ) {
           return conflictError("This course is already in the section.");
         }
+        if (cause instanceof Error && cause.message.includes("archived")) {
+          return conflictError(cause.message);
+        }
         return databaseError("Could not add the section course.");
       },
       try: () =>
@@ -228,6 +627,9 @@ export const createPrismaAcademicsRepository = (
           if (!section) {
             throw new Error("Unknown section.");
           }
+          if (section.archivedAt) {
+            throw new Error("This section is archived. Restore it first.");
+          }
           const course = await tx.practicumCourse.findFirst({
             where: {
               code: input.courseCode.trim().toUpperCase(),
@@ -237,8 +639,14 @@ export const createPrismaAcademicsRepository = (
           if (!course) {
             throw new Error("Unknown practicum course.");
           }
-          const adviser = await tx.user.findUnique({
-            where: { id: input.adviserId.trim() },
+          const adviser = await tx.user.findFirst({
+            select: { id: true },
+            where: {
+              id: input.adviserId.trim(),
+              roleAssignments: {
+                some: { revokedAt: null, role: "ADVISER" },
+              },
+            },
           });
           if (!adviser) {
             throw new Error("Unknown adviser.");
@@ -288,6 +696,7 @@ export const createPrismaAcademicsRepository = (
       Effect.map((data) => ({
         adviserId: data.row.adviserId,
         adviserName: data.adviserName,
+        archivedAt: data.row.archivedAt,
         courseCode: data.row.practicumCourse.code,
         courseName: data.row.practicumCourse.name,
         id: data.row.id,
@@ -362,6 +771,7 @@ export const createPrismaAcademicsRepository = (
         })
       ),
       Effect.map((row) => ({
+        archivedAt: row.archivedAt,
         code: row.code,
         courseCount: 0,
         createdAt: row.createdAt,
@@ -382,12 +792,13 @@ export const createPrismaAcademicsRepository = (
       try: () =>
         db.term.findFirst({
           include: { sections: true },
-          where: { state: "active" },
+          where: { archivedAt: null, state: "active" },
         }),
     }).pipe(
       Effect.map((row) =>
         row
           ? {
+              archivedAt: row.archivedAt,
               code: row.code,
               courseCount: 0,
               createdAt: row.createdAt,
@@ -407,8 +818,8 @@ export const createPrismaAcademicsRepository = (
   getSection: (id) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the section."),
-      try: () =>
-        db.section.findUnique({
+      try: async () => {
+        const row = await db.section.findUnique({
           include: {
             program: true,
             sectionCourses: {
@@ -427,41 +838,66 @@ export const createPrismaAcademicsRepository = (
                 },
                 practicumCourse: true,
               },
+              where: { archivedAt: null },
             },
             term: true,
           },
           where: { id },
-        }),
+        });
+        if (!row) {
+          return null;
+        }
+        const adviserIds = [
+          ...new Set(row.sectionCourses.map((course) => course.adviserId)),
+        ];
+        const advisers =
+          adviserIds.length === 0
+            ? []
+            : await db.user.findMany({
+                select: { id: true, name: true },
+                where: { id: { in: adviserIds } },
+              });
+        return {
+          advisers: new Map(
+            advisers.map((adviser) => [adviser.id, adviser.name])
+          ),
+          row,
+        };
+      },
     }).pipe(
-      Effect.map((row) =>
-        row
+      Effect.map((data) =>
+        data
           ? {
-              code: row.code,
-              courseCount: row.sectionCourses.length,
-              courses: row.sectionCourses.map((course) => ({
+              archivedAt: data.row.archivedAt,
+              code: data.row.code,
+              courseCount: data.row.sectionCourses.length,
+              courses: data.row.sectionCourses.map((course) => ({
                 adviserId: course.adviserId,
+                adviserName:
+                  data.advisers.get(course.adviserId) ?? course.adviserId,
+                archivedAt: course.archivedAt,
                 courseCode: course.practicumCourse.code,
                 courseName: course.practicumCourse.name,
                 id: course.id,
-                sectionCode: row.code,
-                sectionId: row.id,
+                sectionCode: data.row.code,
+                sectionId: data.row.id,
                 studentCount: course._count.enrollments,
               })),
-              id: row.id,
-              programCode: row.program.code,
-              programName: row.program.name,
-              studentCount: row.sectionCourses.reduce(
+              id: data.row.id,
+              programCode: data.row.program.code,
+              programName: data.row.program.name,
+              studentCount: data.row.sectionCourses.reduce(
                 (total, course) => total + course._count.enrollments,
                 0
               ),
-              students: row.sectionCourses.flatMap((course) =>
+              students: data.row.sectionCourses.flatMap((course) =>
                 course.enrollments.map((enrollment) => ({
                   name: `${enrollment.profile.firstName} ${enrollment.profile.lastName}`,
                   studentId: enrollment.profile.studentId,
                 }))
               ),
-              termCode: row.term.code,
-              termId: row.termId,
+              termCode: data.row.term.code,
+              termId: data.row.termId,
             }
           : null
       )
@@ -508,6 +944,7 @@ export const createPrismaAcademicsRepository = (
           ? {
               adviserId: data.row.adviserId,
               adviserName: data.adviserName,
+              archivedAt: data.row.archivedAt,
               courseCode: data.row.practicumCourse.code,
               courseName: data.row.practicumCourse.name,
               id: data.row.id,
@@ -545,6 +982,7 @@ export const createPrismaAcademicsRepository = (
       Effect.map((row) =>
         row
           ? {
+              archivedAt: row.archivedAt,
               code: row.code,
               courseCount: row.sections.reduce(
                 (total, section) => total + section.sectionCourses.length,
@@ -571,6 +1009,30 @@ export const createPrismaAcademicsRepository = (
           : null
       )
     ),
+
+  listAdvisers: () =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read advisers."),
+      try: async () => {
+        const rows = await db.userRoleAssignment.findMany({
+          select: {
+            user: { select: { email: true, id: true, name: true } },
+          },
+          where: { revokedAt: null, role: "ADVISER" as DatabaseRole },
+        });
+        const seen = new Set<string>();
+        const advisers = rows.flatMap(({ user }) => {
+          if (seen.has(user.id)) {
+            return [];
+          }
+          seen.add(user.id);
+          return [user];
+        });
+        return advisers.toSorted((left, right) =>
+          left.name.localeCompare(right.name)
+        );
+      },
+    }),
 
   listPermissions: () =>
     Effect.tryPromise({
@@ -650,12 +1112,14 @@ export const createPrismaAcademicsRepository = (
             program: true,
             sectionCourses: {
               include: { _count: { select: { enrollments: true } } },
+              where: { archivedAt: null },
             },
             term: true,
           },
           orderBy: { code: "asc" },
           take: 100,
           where: {
+            archivedAt: archivedWhere(filter.archive),
             code: filter.search
               ? { contains: filter.search, mode: "insensitive" }
               : undefined,
@@ -670,6 +1134,7 @@ export const createPrismaAcademicsRepository = (
     }).pipe(
       Effect.map((rows) =>
         rows.map((row) => ({
+          archivedAt: row.archivedAt,
           code: row.code,
           courseCount: row.sectionCourses.length,
           id: row.id,
@@ -702,6 +1167,7 @@ export const createPrismaAcademicsRepository = (
           orderBy: { startsAt: "desc" },
           take: 100,
           where: {
+            archivedAt: archivedWhere(filter.archive),
             code: filter.search
               ? { contains: filter.search, mode: "insensitive" }
               : undefined,
@@ -714,6 +1180,7 @@ export const createPrismaAcademicsRepository = (
     }).pipe(
       Effect.map((rows) =>
         rows.map((row) => ({
+          archivedAt: row.archivedAt,
           code: row.code,
           courseCount: row.sections.reduce(
             (total, section) => total + section.sectionCourses.length,
@@ -744,6 +1211,9 @@ export const createPrismaAcademicsRepository = (
         if (cause instanceof Error && cause.message.includes("Unknown")) {
           return notFoundError(cause.message);
         }
+        if (cause instanceof Error && cause.message.includes("archived")) {
+          return conflictError(cause.message);
+        }
         return databaseError("Could not reassign the adviser.");
       },
       try: () =>
@@ -754,8 +1224,19 @@ export const createPrismaAcademicsRepository = (
           if (!existing) {
             throw new Error("Unknown section course.");
           }
-          const adviser = await tx.user.findUnique({
-            where: { id: input.adviserId.trim() },
+          if (existing.archivedAt) {
+            throw new Error(
+              "This section course is archived. Restore it first."
+            );
+          }
+          const adviser = await tx.user.findFirst({
+            select: { id: true },
+            where: {
+              id: input.adviserId.trim(),
+              roleAssignments: {
+                some: { revokedAt: null, role: "ADVISER" },
+              },
+            },
           });
           if (!adviser) {
             throw new Error("Unknown adviser.");
@@ -803,6 +1284,7 @@ export const createPrismaAcademicsRepository = (
       Effect.map((data) => ({
         adviserId: data.row.adviserId,
         adviserName: data.adviserName,
+        archivedAt: data.row.archivedAt,
         courseCode: data.row.practicumCourse.code,
         courseName: data.row.practicumCourse.name,
         id: data.row.id,
@@ -814,6 +1296,141 @@ export const createPrismaAcademicsRepository = (
         termCode: data.row.section.term.code,
       }))
     ),
+
+  restoreSection: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("not archived")) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not restore the section.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const section = await tx.section.findUnique({
+            where: { id: input.id },
+          });
+          if (!section) {
+            throw new Error("Unknown section.");
+          }
+          if (!section.archivedAt) {
+            throw new Error("This section is not archived.");
+          }
+          const term = await tx.term.findUnique({
+            select: { archivedAt: true },
+            where: { id: section.termId },
+          });
+          if (term?.archivedAt) {
+            throw new Error("Restore the term before the section.");
+          }
+          await tx.section.update({
+            data: { archivedAt: null },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "section.restored",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "section",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadSectionDetail(db, id))),
+
+  restoreSectionCourse: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("not archived")) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not restore the section course.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const course = await tx.sectionCourse.findUnique({
+            where: { id: input.id },
+          });
+          if (!course) {
+            throw new Error("Unknown section course.");
+          }
+          if (!course.archivedAt) {
+            throw new Error("This section course is not archived.");
+          }
+          const section = await tx.section.findUnique({
+            select: { archivedAt: true },
+            where: { id: course.sectionId },
+          });
+          if (section?.archivedAt) {
+            throw new Error("Restore the section before the course.");
+          }
+          await tx.sectionCourse.update({
+            data: { archivedAt: null },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "section_course.restored",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "section_course",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadSectionCourseDetail(db, id))),
+
+  restoreTerm: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("not archived")) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not restore the term.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const term = await tx.term.findUnique({ where: { id: input.id } });
+          if (!term) {
+            throw new Error("Unknown term.");
+          }
+          if (!term.archivedAt) {
+            throw new Error("This term is not archived.");
+          }
+          await tx.term.update({
+            data: { archivedAt: null },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "term.restored",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              reason: input.reason,
+              targetId: input.id,
+              targetType: "term",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
 
   savePermissions: (input) =>
     Effect.tryPromise({
@@ -911,6 +1528,9 @@ export const createPrismaAcademicsRepository = (
           if (!term) {
             throw new Error("Unknown term.");
           }
+          if (term.archivedAt) {
+            throw new Error("This term is archived. Restore it first.");
+          }
           const allowed = allowedTransitions[term.state] ?? [];
           if (!allowed.includes(input.state)) {
             throw new Error(
@@ -956,6 +1576,7 @@ export const createPrismaAcademicsRepository = (
         })
       ),
       Effect.map((row) => ({
+        archivedAt: row.archivedAt,
         code: row.code,
         courseCount: 0,
         createdAt: row.createdAt,
@@ -969,4 +1590,122 @@ export const createPrismaAcademicsRepository = (
         updatedAt: row.updatedAt,
       }))
     ),
+
+  updateSection: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("already exists")
+        ) {
+          return conflictError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("archived")) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not update the section.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const section = await tx.section.findUnique({
+            where: { id: input.id },
+          });
+          if (!section) {
+            throw new Error("Unknown section.");
+          }
+          if (section.archivedAt) {
+            throw new Error("This section is archived. Restore it first.");
+          }
+          const duplicate = await tx.section.findFirst({
+            where: {
+              NOT: { id: input.id },
+              code: input.code.trim(),
+              termId: section.termId,
+            },
+          });
+          if (duplicate) {
+            throw new Error("A section with this code already exists.");
+          }
+          await tx.section.update({
+            data: { code: input.code.trim() },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "section.updated",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              targetId: input.id,
+              targetType: "section",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadSectionDetail(db, id))),
+
+  updateTerm: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("already exists")
+        ) {
+          return conflictError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("archived")) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not update the term.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const term = await tx.term.findUnique({ where: { id: input.id } });
+          if (!term) {
+            throw new Error("Unknown term.");
+          }
+          if (term.archivedAt) {
+            throw new Error("This term is archived. Restore it first.");
+          }
+          if (input.endsAt <= input.startsAt) {
+            throw new Error("The end date must be after the start date.");
+          }
+          const duplicate = await tx.term.findFirst({
+            where: {
+              NOT: { id: input.id },
+              code: input.code.trim(),
+              institutionId: term.institutionId,
+            },
+          });
+          if (duplicate) {
+            throw new Error("A term with this code already exists.");
+          }
+          await tx.term.update({
+            data: {
+              code: input.code.trim(),
+              endsAt: input.endsAt,
+              name: input.name.trim(),
+              startsAt: input.startsAt,
+            },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "term.updated",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              targetId: input.id,
+              targetType: "term",
+            },
+          });
+          return input.id;
+        }),
+    }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
 });
