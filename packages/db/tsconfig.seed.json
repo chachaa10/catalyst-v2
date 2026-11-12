@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true
+  },
+  "include": [
+    "prisma/seed.ts",
+    "prisma/seed/**/*.ts",
+    "prisma/generated/**/*.ts",
+    "src/**/*.ts"
+  ]
+}

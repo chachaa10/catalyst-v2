@@ -1,0 +1,128 @@
+import { createPrismaClient } from "../src/index";
+import { seedAcademics } from "./seed/academics";
+import {
+  seedAccounts,
+  seedRoleAssignments,
+  seedStudentProfiles,
+} from "./seed/accounts";
+import { seedCompanies } from "./seed/companies";
+import { seedEngagement } from "./seed/engagement";
+import { seedOrganizations } from "./seed/organizations";
+import { seedPlacements } from "./seed/placements";
+import { seedPlatform } from "./seed/platform";
+
+const TRUNCATE_SQL = `
+  TRUNCATE TABLE
+    "accreditation",
+    "account",
+    "application",
+    "archive_record",
+    "audit_event",
+    "company",
+    "company_document",
+    "company_membership",
+    "completion",
+    "consent_record",
+    "course_enrollment",
+    "data_subject_request",
+    "document",
+    "evaluation",
+    "evaluation_score",
+    "institution",
+    "interview",
+    "moa",
+    "notification",
+    "offer",
+    "outbox_event",
+    "permission",
+    "placement",
+    "posting",
+    "practicum_course",
+    "program",
+    "rate_limit",
+    "realtime_ping",
+    "role_permission",
+    "section",
+    "section_course",
+    "session",
+    "student_profile",
+    "term",
+    "time_entry",
+    "user",
+    "user_role_assignment",
+    "verification",
+    "verification_case",
+    "verification_case_document",
+    "weekly_report"
+  RESTART IDENTITY CASCADE
+`;
+
+const args = new Set(process.argv.slice(2));
+const isProduction = args.has("--prod");
+const isDevelopment = args.has("--dev");
+
+if (isProduction && isDevelopment) {
+  throw new Error("Choose one seed target: --dev or --prod");
+}
+
+const target = isProduction ? "production" : "development";
+const branch = process.env.NEON_BRANCH;
+
+if (branch !== target) {
+  process.stderr.write(
+    `Refuse to seed ${target}: NEON_BRANCH is ${branch ?? "missing"}.\n`
+  );
+  process.exit(1);
+}
+
+if (args.has("--check-target")) {
+  process.stdout.write(`Seed target ${target} is valid.\n`);
+  process.exit(0);
+}
+
+const connectionString = process.env.DATABASE_URL;
+
+if (!connectionString) {
+  throw new Error("DATABASE_URL is not set");
+}
+
+const db = createPrismaClient({ DATABASE_URL: connectionString });
+const now = new Date();
+
+const emptyDatabase = async (): Promise<void> => {
+  await db.$executeRawUnsafe(TRUNCATE_SQL);
+};
+
+const main = async (): Promise<void> => {
+  await emptyDatabase();
+
+  const people = await seedAccounts(db);
+  const academics = await seedAcademics(db, people, now);
+  const students = await seedStudentProfiles(db, people, academics);
+  const { companies, employers } = await seedCompanies(db, people, now);
+
+  await seedRoleAssignments(db, people, students, employers, academics, now);
+  await seedOrganizations(db, people, academics, companies, now);
+
+  const engagement = await seedEngagement(
+    db,
+    academics,
+    companies,
+    students,
+    now
+  );
+
+  await seedPlacements(db, engagement.applications, companies, now);
+  await seedPlatform(db, people, students, engagement.applications, now);
+};
+
+try {
+  await main();
+  process.stdout.write("Seed data is ready.\n");
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`Seed failed: ${message}\n`);
+  process.exitCode = 1;
+} finally {
+  await db.$disconnect();
+}

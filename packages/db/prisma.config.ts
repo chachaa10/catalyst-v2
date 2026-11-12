@@ -13,6 +13,7 @@ export default defineConfig({
   },
   migrations: {
     path: path.join("prisma", "migrations"),
+    seed: "bun run db:seed",
   },
   schema: path.join("prisma", "schema"),
 });
