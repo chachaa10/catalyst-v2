@@ -16,6 +16,9 @@ export const seedCompanies = async (
   const employersByCompany = new Map(
     people.employers.map((employer) => [employer.fixture.companyKey, employer])
   );
+  const employersByKey = new Map(
+    people.employers.map((employer) => [employer.fixture.key, employer])
+  );
   const companies = new Map<string, CompanyView>();
   const membershipIdByUser = new Map<string, string>();
   const companyRows: Prisma.CompanyCreateManyInput[] = [];
@@ -67,7 +70,7 @@ export const seedCompanies = async (
     companies,
     employers: EMPLOYERS.map((fixture) => {
       const company = getOrThrow(companies, fixture.companyKey);
-      const employer = getOrThrow(employersByCompany, fixture.key);
+      const employer = getOrThrow(employersByKey, fixture.key);
       const membershipId = getOrThrow(membershipIdByUser, employer.user.id);
 
       return {

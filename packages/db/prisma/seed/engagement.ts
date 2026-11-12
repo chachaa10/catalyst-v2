@@ -21,6 +21,55 @@ export interface Engagement {
   postings: Map<string, PostingView>;
 }
 
+interface DocumentInput {
+  fileName: string;
+  id: string;
+  sizeBytes: number;
+  storageKey: string;
+  type: DocumentType;
+}
+
+const toDocumentRow = (
+  student: StudentView,
+  input: DocumentInput
+): Prisma.DocumentCreateManyInput => ({
+  fileName: input.fileName,
+  id: input.id,
+  mimeType: "application/pdf",
+  ownerId: student.user.id,
+  scanResult: "No threats found.",
+  scanStatus: ScanStatus.clean,
+  sizeBytes: input.sizeBytes,
+  storageKey: input.storageKey,
+  type: input.type,
+  uploadedById: student.user.id,
+});
+
+const ensureResumeDocument = (
+  student: StudentView,
+  rows: Prisma.DocumentCreateManyInput[],
+  cache: Map<string, string>
+): string => {
+  const existing = cache.get(student.user.id);
+
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const id = newId();
+  cache.set(student.user.id, id);
+  rows.push(
+    toDocumentRow(student, {
+      fileName: `resume-${student.fixture.key}.pdf`,
+      id,
+      sizeBytes: 96_000,
+      storageKey: `seed/students/${student.fixture.key}/resume.pdf`,
+      type: DocumentType.resume,
+    })
+  );
+  return id;
+};
+
 export const seedEngagement = async (
   db: Database,
   academics: Academics,
@@ -82,41 +131,30 @@ export const seedEngagement = async (
   const applications = new Map<string, ApplicationView>();
   const applicationRows: Prisma.ApplicationCreateManyInput[] = [];
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
+  const resumeDocumentIdByStudent = new Map<string, string>();
 
   for (const fixture of APPLICATIONS) {
     const posting = getOrThrow(postings, fixture.postingKey);
     const student = getOrThrow(studentByKey, fixture.studentKey);
-    const resumeDocumentId = newId();
+    const resumeDocumentId = ensureResumeDocument(
+      student,
+      documentRows,
+      resumeDocumentIdByStudent
+    );
     const id = newId();
-
-    documentRows.push({
-      fileName: `resume-${student.fixture.key}.pdf`,
-      id: resumeDocumentId,
-      mimeType: "application/pdf",
-      ownerId: student.user.id,
-      scanResult: "No threats found.",
-      scanStatus: ScanStatus.clean,
-      sizeBytes: 96_000,
-      storageKey: `seed/students/${student.fixture.key}/resume.pdf`,
-      type: DocumentType.resume,
-      uploadedById: student.user.id,
-    });
 
     const coverLetterDocumentId = fixture.coverLetter ? newId() : undefined;
 
     if (coverLetterDocumentId) {
-      documentRows.push({
-        fileName: `cover-${student.fixture.key}-${fixture.key}.pdf`,
-        id: coverLetterDocumentId,
-        mimeType: "application/pdf",
-        ownerId: student.user.id,
-        scanResult: "No threats found.",
-        scanStatus: ScanStatus.clean,
-        sizeBytes: 72_000,
-        storageKey: `seed/students/${student.fixture.key}/cover-${fixture.key}.pdf`,
-        type: DocumentType.cover_letter,
-        uploadedById: student.user.id,
-      });
+      documentRows.push(
+        toDocumentRow(student, {
+          fileName: `cover-${student.fixture.key}-${fixture.key}.pdf`,
+          id: coverLetterDocumentId,
+          sizeBytes: 72_000,
+          storageKey: `seed/students/${student.fixture.key}/cover-${fixture.key}.pdf`,
+          type: DocumentType.cover_letter,
+        })
+      );
     }
 
     applications.set(fixture.key, {

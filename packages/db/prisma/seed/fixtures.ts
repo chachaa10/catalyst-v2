@@ -275,7 +275,7 @@ export const AUDITORS = [
   },
   {
     email: "paolo.mendoza@lcc.edu.ph",
-    key: "paolo",
+    key: "paolomendoza",
     name: "Paolo Mendoza",
   },
 ] as const satisfies readonly AuditorFixture[];
