@@ -53,7 +53,7 @@ Review the planning documents, resolve the open decisions, and update the docs f
 
 ## Traps
 
-- Better Auth generates `auth.prisma`. Do not edit it by hand.
+- Better Auth generates `auth.prisma`. The `auth:generate` script runs `scripts/patch-auth-schema.ts` to restore `mustChangePassword` and the `roleAssignments` relation. Keep those fields in the patch script.
 - Keep Prisma imports inside `persistence/`.
 - Resolve `studentId` from `userId`. Do not read it from a form.
 - Use one transaction for a state change and its audit row.
@@ -61,7 +61,7 @@ Review the planning documents, resolve the open decisions, and update the docs f
 - Do not create a Prisma client in a module.
 - The writing checker rejects semicolons in Markdown and Svelte files. Use short sentences.
 - The DBML file is a visualization. Regenerate it after a schema change.
-- Do not run `db push`. It can drop the migration-only partial indexes and the role assignment FK.
+- Do not run `db push`. It can drop the migration-only partial index `term_one_active_key`.
 - `prisma validate` checks the schema. It does not apply a migration.
 - The student initial password is public by design. The school accepted the risk. The admin bootstrap forces a change.
 - A section holds many section courses. The section course holds the adviser. Do not add an adviser to the section.
@@ -74,7 +74,7 @@ Review the planning documents, resolve the open decisions, and update the docs f
 - The OJT manual is missing. It may change the hour rules and the document list.
 - The admin page plan is a draft. The school review may change the page set.
 - The student initial password is public by design. A later release should force a change.
-- The schema matches the decisions. The partial indexes and the role assignment FK are migration-only.
+- The schema matches the decisions. The partial index `term_one_active_key` is migration-only. The role assignment FK comes from the `UserRoleAssignment.user` relation.
 - The school confirms the section and course model.
 - The first release has two named admins. MFA comes later.
 - Only one term is active at a time.

@@ -99,18 +99,21 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Commands
 
-| Command                 | Purpose                                    |
-| ----------------------- | ------------------------------------------ |
-| `bun run dev`           | Start all applications in development mode |
-| `bun run build`         | Build all applications                     |
-| `bun run dev:web`       | Start only the web application             |
-| `bun run check`         | Run Oxlint and Oxfmt                       |
-| `bun run check-types`   | Check TypeScript and Svelte types          |
-| `bun run db:generate`   | Generate the Prisma client                 |
-| `bun run db:push`       | Push the schema to the database            |
-| `bun run db:migrate`    | Create and apply a migration               |
-| `bun run db:studio`     | Open Prisma Studio                         |
-| `bun run auth:generate` | Regenerate the Better Auth schema          |
+| Command                   | Purpose                                    |
+| ------------------------- | ------------------------------------------ |
+| `bun run dev`             | Start all applications in development mode |
+| `bun run build`           | Build all applications                     |
+| `bun run dev:web`         | Start only the web application             |
+| `bun run check`           | Run Oxlint and Oxfmt                       |
+| `bun run check-types`     | Check TypeScript and Svelte types          |
+| `bun run db:generate`     | Generate the Prisma client                 |
+| `bun run db:push`         | Push the schema to the database            |
+| `bun run db:migrate`      | Create and apply a migration               |
+| `bun run db:migrate:prod` | Apply pending migrations to production     |
+| `bun run db:studio`       | Open Prisma Studio                         |
+| `bun run auth:generate`   | Regenerate the Better Auth schema          |
+
+`bun run db:migrate:prod` reads `DATABASE_URL` or `DATABASE_URL_UNPOOLED` from the environment. It uses the unpooled URL when both variables exist. It refuses the development host.
 
 ## Documentation
 

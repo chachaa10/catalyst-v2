@@ -55,7 +55,7 @@ The foundation, the identity slice, and the schema follow-ups are complete. The 
 - No dependency rule check for the layer boundaries.
 - The five role journeys have no end-to-end tests.
 - The planning, requirements, and admin page docs need school review.
-- The partial indexes and the role assignment FK are migration-only. `db push` can drop them.
+- The partial index `term_one_active_key` is migration-only. `db push` can drop it. The role assignment FK comes from the `UserRoleAssignment.user` relation.
 
 ## 2026-11-12 — Admin pages built
 
@@ -66,3 +66,10 @@ The foundation, the identity slice, and the schema follow-ups are complete. The 
 - Reports lane produced no files, so integration built the reports slice. Academics lane output was unusable, so integration reviewed and merged its files by hand.
 - Archive and data requests are stubs. The retention pass and the privacy pass will fill them.
 - `bun run check` and `bun run check-types` pass with zero errors.
+
+## 2026-11-12 — Database command repair
+
+- `bun db:migrate` runs `prisma migrate dev` without the Turbo terminal UI.
+- `bun db:migrate:prod` runs `prisma migrate deploy` with a production URL from the environment. It prefers `DATABASE_URL_UNPOOLED` and refuses the development host.
+- I reset the dev database and restored its rows. The schema now declares the role assignment relation, so `migrate dev` keeps the FK.
+- `scripts/patch-auth-schema.ts` restores the custom fields after `auth:generate`.

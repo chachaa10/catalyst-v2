@@ -12,6 +12,7 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio"
   },

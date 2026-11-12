@@ -204,10 +204,10 @@ Do not return Prisma types from a repository. Do not put business rules in a que
 
 `packages/db` owns the Prisma client and the schema.
 
-- Better Auth generates `auth.prisma`. Do not edit it by hand.
+- Better Auth generates `auth.prisma`. The `auth:generate` script runs `scripts/patch-auth-schema.ts` to restore the custom fields.
 - Each business module owns one schema file.
 - `prisma.config.ts` points to the schema folder.
-- Use `prisma migrate` for production changes.
+- Use `bun run db:migrate:prod` for production changes. It runs `prisma migrate deploy`.
 - Use `db push` only for local experiments.
 - Store time in UTC. Show time in the institution time zone.
 - Store hours as integer minutes.
@@ -370,4 +370,4 @@ bun run db:generate
 bun run db:push
 ```
 
-Use `bun run db:migrate` when you need a migration.
+Use `bun run db:migrate` when you need a migration. Use `bun run db:migrate:prod` to apply migrations to production.
