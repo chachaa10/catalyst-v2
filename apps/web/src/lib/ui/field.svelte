@@ -1,15 +1,9 @@
 <script lang="ts">
-  import type { Snippet } from "svelte"
+  import { Label } from "$lib/components/ui/label/index.js"
 
-  interface FieldProps {
-    children: Snippet
-    for: string
-    label: string
-    error?: string
-    helper?: string
-    optional?: boolean
-    class?: string
-  }
+  import Icon from "./icon.svelte"
+
+  import type { FieldProps } from "./models.js"
 
   let {
     children,
@@ -24,30 +18,22 @@
 
 <div class={className}>
   <div class="flex items-baseline gap-2">
-    <label for={htmlFor} class="text-sm font-semibold text-lcc-ink">
-      {label}
-    </label>
+    <Label for={htmlFor}>{label}</Label>
+
     {#if optional}
-      <span class="text-xs text-lcc-stone">Optional</span>
+      <span class="text-xs text-muted-foreground">Optional</span>
     {/if}
   </div>
+
   <div class="mt-2">{@render children()}</div>
+
   {#if error}
-    <p class="mt-2 flex items-start gap-1.5 text-sm leading-5 text-lcc-error">
-      <svg
-        class="mt-0.5 size-4 shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 8v4m0 4h.01" stroke-linecap="round" />
-      </svg>
+    <p class="mt-2 flex items-start gap-1.5 text-sm leading-5 text-destructive">
+      <Icon name="alert-circle" class="mt-0.5 size-4 shrink-0" />
+
       <span>{error}</span>
     </p>
   {:else if helper}
-    <p class="mt-2 text-sm leading-5 text-lcc-stone">{helper}</p>
+    <p class="mt-2 text-sm leading-5 text-muted-foreground">{helper}</p>
   {/if}
 </div>

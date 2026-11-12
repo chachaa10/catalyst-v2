@@ -13,6 +13,7 @@ Read this index before you change the architecture or a module boundary.
 | [Role matrix](role-matrix.md) | Permissions and data scope for the five roles |
 | [Admin pages](admin-pages.md) | Admin route map, page anatomy, states, and phases |
 | [Domain glossary](domain-glossary.md) | Shared terms for the internship domain |
+| [UI system](ui-system.md) | shadcn-svelte components, Superforms patterns, and theme tokens |
 | [Decisions](decisions.md) | Architecture decision records |
 | [Progress](progress.md) | Current implementation status |
 | [Handoff](handoff.md) | Session handoff and next steps |

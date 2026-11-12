@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
 
 @font-face {
   font-family: "Libre Franklin";
@@ -6,6 +9,51 @@
   font-weight: 400 700;
   font-display: swap;
   src: url("/fonts/libre-franklin-latin.woff2") format("woff2");
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: var(--color-lcc-paper);
+  --foreground: var(--color-lcc-ink);
+  --card: var(--color-lcc-paper);
+  --card-foreground: var(--color-lcc-ink);
+  --popover: var(--color-lcc-paper);
+  --popover-foreground: var(--color-lcc-ink);
+  --primary: var(--color-lcc-cobalt);
+  --primary-foreground: #ffffff;
+  --secondary: var(--color-lcc-chalk);
+  --secondary-foreground: var(--color-lcc-ink);
+  --muted: var(--color-lcc-stone-soft);
+  --muted-foreground: var(--color-lcc-stone);
+  --accent: var(--color-lcc-cobalt-soft);
+  --accent-foreground: var(--color-lcc-cobalt-deep);
+  --destructive: var(--color-lcc-error);
+  --destructive-foreground: #ffffff;
+  --border: var(--color-lcc-line);
+  --input: var(--color-lcc-line);
+  --ring: var(--color-lcc-cobalt);
+}
+
+.dark {
+  --background: #10191d;
+  --foreground: var(--color-lcc-paper);
+  --card: #162226;
+  --card-foreground: var(--color-lcc-paper);
+  --popover: #162226;
+  --popover-foreground: var(--color-lcc-paper);
+  --primary: var(--color-lcc-cobalt);
+  --primary-foreground: #ffffff;
+  --secondary: #1e2b30;
+  --secondary-foreground: var(--color-lcc-paper);
+  --muted: #1e2b30;
+  --muted-foreground: #9aa8a3;
+  --accent: #1a3a52;
+  --accent-foreground: var(--color-lcc-cobalt-soft);
+  --destructive: #c05a45;
+  --destructive-foreground: #ffffff;
+  --border: #2a3a40;
+  --input: #2a3a40;
+  --ring: var(--color-lcc-cobalt);
 }
 
 @theme {
@@ -37,7 +85,37 @@
   --ease-lcc: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
   h1,
   h2,
   h3 {
@@ -50,7 +128,7 @@
 }
 
 body {
-  @apply bg-neutral-950 text-neutral-100;
+  @apply bg-background text-foreground;
 }
 
 .auth-shell {

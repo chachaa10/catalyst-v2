@@ -1,15 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from "svelte"
+  import { Card } from "$lib/components/ui/card/index.js"
 
-  type Padding = "none" | "sm" | "md" | "lg"
-
-  interface PanelProps {
-    children: Snippet
-    padding?: Padding
-    dashed?: boolean
-    raised?: boolean
-    class?: string
-  }
+  import { panelPaddingClass } from "./models.js"
+  import type { PanelProps } from "./models.js"
 
   let {
     children,
@@ -18,21 +11,10 @@
     raised = false,
     class: className = "",
   }: PanelProps = $props()
-
-  const paddingClass: Record<Padding, string> = {
-    lg: "p-6 sm:p-8",
-    md: "p-5 sm:p-6",
-    none: "",
-    sm: "p-4",
-  }
 </script>
 
-<div
-  class="rounded-panel border bg-lcc-paper {dashed
-    ? 'border-dashed'
-    : ''} border-lcc-line {paddingClass[padding]} {raised
-    ? 'shadow-lcc-panel'
-    : ''} {className}"
+<Card
+  class="rounded-panel border bg-lcc-paper {dashed ? 'border-dashed' : ''} border-lcc-line {panelPaddingClass[padding]} {raised ? 'shadow-lcc-panel' : ''} {className}"
 >
   {@render children()}
-</div>
+</Card>

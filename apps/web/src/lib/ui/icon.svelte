@@ -2,17 +2,14 @@
   import { iconPaths } from "./icons.ts"
   import type { IconName } from "./icons.ts"
 
+  import type { IconProps } from "./models.js"
+
   let {
     name,
     class: className = "",
     strokeWidth = 1.8,
     label,
-  }: {
-    name: IconName
-    class?: string
-    strokeWidth?: number
-    label?: string
-  } = $props()
+  }: IconProps = $props()
 
   const paths = $derived(iconPaths[name])
 </script>
@@ -32,6 +29,7 @@
   {#if label}
     <title>{label}</title>
   {/if}
+
   {#each paths as path}
     <path d={path} />
   {/each}

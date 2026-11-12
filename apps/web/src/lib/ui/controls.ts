@@ -1,11 +1,11 @@
 export const inputClass =
-  "h-12 w-full rounded-control border border-lcc-line bg-lcc-paper px-3 text-base text-lcc-ink transition-colors duration-[160ms] ease-lcc placeholder:text-lcc-stone/70 focus:border-lcc-cobalt focus:outline-none focus:ring-[3px] focus:ring-lcc-cobalt-soft";
+  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
 
 export const selectClass =
-  "h-12 w-full rounded-control border border-lcc-line bg-lcc-paper px-3 pr-9 text-base text-lcc-ink transition-colors duration-[160ms] ease-lcc focus:border-lcc-cobalt focus:outline-none focus:ring-[3px] focus:ring-lcc-cobalt-soft";
+  "h-8 w-full min-w-0 appearance-none rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
 
 export const textareaClass =
-  "min-h-28 w-full resize-y rounded-control border border-lcc-line bg-lcc-paper px-3 py-3 text-base leading-6 text-lcc-ink transition-colors duration-[160ms] ease-lcc placeholder:text-lcc-stone/70 focus:border-lcc-cobalt focus:outline-none focus:ring-[3px] focus:ring-lcc-cobalt-soft";
+  "field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
 
 export const checkboxClass =
-  "size-4 rounded border-lcc-line accent-lcc-cobalt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt";
+  "size-4 shrink-0 rounded-[4px] border border-input accent-primary outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";

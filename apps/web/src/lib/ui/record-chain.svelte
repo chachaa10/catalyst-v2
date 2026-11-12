@@ -1,23 +1,8 @@
 <script lang="ts">
-  type StepState = "done" | "current" | "pending"
-
-  interface ChainStep {
-    description: string
-    label: string
-    state: StepState
-  }
-
-  interface RecordChainProps {
-    steps: ChainStep[]
-  }
+  import { recordCircles } from "./models.js"
+  import type { RecordChainProps } from "./models.js"
 
   let { steps }: RecordChainProps = $props()
-
-  const circles: Record<StepState, string> = {
-    current: "bg-lcc-amber text-white",
-    done: "border border-lcc-moss/30 bg-lcc-moss-soft text-lcc-moss",
-    pending: "border border-lcc-line bg-lcc-chalk text-lcc-stone",
-  }
 </script>
 
 <ol class="space-y-0">
@@ -28,21 +13,24 @@
     >
       {#if index < steps.length - 1}
         <span
-          class="absolute left-[13px] top-8 h-[calc(100%-1.75rem)] w-px bg-lcc-line"
+          class="absolute left-[13px] top-8 h-[calc(100%-1.75rem)] w-px bg-border"
           aria-hidden="true"
         ></span>
       {/if}
+
       <span
-        class="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold {circles[
+        class="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold {recordCircles[
           step.state
         ]}"
         aria-hidden="true"
       >
         {index + 1}
       </span>
+
       <div class="min-w-0 pt-0.5">
-        <p class="text-[15px] font-semibold text-lcc-ink">{step.label}</p>
-        <p class="mt-0.5 text-[13px] leading-5 text-lcc-stone">
+        <p class="text-[15px] font-semibold text-foreground">{step.label}</p>
+
+        <p class="mt-0.5 text-[13px] leading-5 text-muted-foreground">
           {step.description}
         </p>
       </div>
