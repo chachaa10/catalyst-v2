@@ -25,10 +25,6 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
-    "db:push": {
-      "cache": false,
-      "interactive": true
-    },
     "db:generate": {
       "cache": false,
       "interactive": false

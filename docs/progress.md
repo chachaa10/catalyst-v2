@@ -55,7 +55,7 @@ The foundation, the identity slice, and the schema follow-ups are complete. The 
 - No dependency rule check for the layer boundaries.
 - The five role journeys have no end-to-end tests.
 - The planning, requirements, and admin page docs need school review.
-- The partial index `term_one_active_key` is migration-only. `db push` can drop it. The role assignment FK comes from the `UserRoleAssignment.user` relation.
+- The partial index `term_one_active_key` is migration-only. A direct `prisma db push` can drop it. The role assignment FK comes from the `UserRoleAssignment.user` relation.
 
 ## 2026-11-12 — Admin pages built
 
@@ -73,3 +73,4 @@ The foundation, the identity slice, and the schema follow-ups are complete. The 
 - `bun db:migrate:prod` runs `prisma migrate deploy` with a production URL from the environment. It prefers `DATABASE_URL_UNPOOLED` and refuses the development host.
 - I reset the dev database and restored its rows. The schema now declares the role assignment relation, so `migrate dev` keeps the FK.
 - `scripts/patch-auth-schema.ts` restores the custom fields after `auth:generate`.
+- Removed the `db:push` scripts. Use `bun db:migrate` for schema changes.

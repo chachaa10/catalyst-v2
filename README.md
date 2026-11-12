@@ -83,10 +83,10 @@ Generate the Prisma client:
 bun run db:generate
 ```
 
-Set the database connection in `apps/web/.env`. Apply the schema:
+Set the database connection in `apps/web/.env`. Apply the migrations:
 
 ```bash
-bun run db:push
+bun run db:migrate
 ```
 
 Start the development server:
@@ -107,7 +107,6 @@ Open [http://localhost:5173](http://localhost:5173).
 | `bun run check`           | Run Oxlint and Oxfmt                       |
 | `bun run check-types`     | Check TypeScript and Svelte types          |
 | `bun run db:generate`     | Generate the Prisma client                 |
-| `bun run db:push`         | Push the schema to the database            |
 | `bun run db:migrate`      | Create and apply a migration               |
 | `bun run db:migrate:prod` | Apply pending migrations to production     |
 | `bun run db:studio`       | Open Prisma Studio                         |

@@ -61,7 +61,7 @@ Review the planning documents, resolve the open decisions, and update the docs f
 - Do not create a Prisma client in a module.
 - The writing checker rejects semicolons in Markdown and Svelte files. Use short sentences.
 - The DBML file is a visualization. Regenerate it after a schema change.
-- Do not run `db push`. It can drop the migration-only partial index `term_one_active_key`.
+- The repository has no `db:push` script. A direct `prisma db push` can drop the migration-only partial index `term_one_active_key`.
 - `prisma validate` checks the schema. It does not apply a migration.
 - The student initial password is public by design. The school accepted the risk. The admin bootstrap forces a change.
 - A section holds many section courses. The section course holds the adviser. Do not add an adviser to the section.

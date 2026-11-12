@@ -208,7 +208,6 @@ Do not return Prisma types from a repository. Do not put business rules in a que
 - Each business module owns one schema file.
 - `prisma.config.ts` points to the schema folder.
 - Use `bun run db:migrate:prod` for production changes. It runs `prisma migrate deploy`.
-- Use `db push` only for local experiments.
 - Store time in UTC. Show time in the institution time zone.
 - Store hours as integer minutes.
 - Store money in minor units.
@@ -367,7 +366,7 @@ Run these commands after a schema change.
 
 ```bash
 bun run db:generate
-bun run db:push
+bun run db:migrate
 ```
 
-Use `bun run db:migrate` when you need a migration. Use `bun run db:migrate:prod` to apply migrations to production.
+Use `bun run db:migrate` to create and apply a migration. Use `bun run db:migrate:prod` to apply migrations to production.
