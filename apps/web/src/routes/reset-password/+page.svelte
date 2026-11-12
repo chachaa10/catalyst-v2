@@ -3,7 +3,9 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { onMount } from 'svelte';
 	import { z } from 'zod';
+	import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE } from '@catalyst-v2/auth/password-policy';
 	import AuthShell from '../../components/auth-shell.svelte';
+	import PasswordPolicy from '#lib/ui/password-policy.svelte';
 	import { authClient } from '../../lib/auth-client';
 
 	const token = $derived(page.url.searchParams.get('token'));
@@ -18,8 +20,13 @@
 
 	const validationSchema = z
 		.object({
-			confirmPassword: z.string().min(8, 'Use at least 8 characters.'),
-			password: z.string().min(8, 'Use at least 8 characters.')
+			confirmPassword: z.string().min(1, 'Enter the password again.'),
+			password: z
+				.string()
+				.min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
+				.max(PASSWORD_MAX_LENGTH, 'Use 128 characters or fewer.')
+				.regex(/[0-9]/u, PASSWORD_POLICY_MESSAGE)
+				.regex(/[^A-Za-z0-9\s]/u, PASSWORD_POLICY_MESSAGE)
 		})
 		.refine((value) => value.password === value.confirmPassword, {
 			message: 'The passwords do not match.',
@@ -61,7 +68,6 @@
 	const labelClass = 'mb-2 block text-sm font-semibold text-lcc-ink';
 	const inputClass =
 		'h-12 w-full rounded-xl border border-lcc-line bg-lcc-paper px-4 text-[15px] text-lcc-ink outline-none transition placeholder:text-lcc-stone/55 focus:border-lcc-cobalt focus:ring-4 focus:ring-lcc-cobalt-soft/70';
-	const helperClass = 'mt-2 text-xs leading-5 text-lcc-stone';
 	const errorClass = 'mt-2 text-sm leading-5 text-lcc-error';
 	const buttonClass =
 		'inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-lcc-cobalt px-5 text-sm font-semibold text-white transition hover:bg-lcc-cobalt-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt disabled:cursor-not-allowed disabled:opacity-50';
@@ -130,11 +136,12 @@
 								class={inputClass}
 								autocomplete="new-password"
 								placeholder="Create a password"
+								maxlength={PASSWORD_MAX_LENGTH}
 								value={field.state.value}
 								onblur={field.handleBlur}
 								oninput={(event) => field.handleChange(event.currentTarget.value)}
 							/>
-							<p class={helperClass}>Use at least 8 characters.</p>
+							<PasswordPolicy value={field.state.value} class="mt-3" />
 							{#if field.state.meta.isTouched && field.state.meta.errors.length > 0}
 								<p class={errorClass} role="alert">{field.state.meta.errors[0]?.message}</p>
 							{/if}

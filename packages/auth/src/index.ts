@@ -2,6 +2,9 @@ import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy";
 
 export type SendEmail = (message: {
   to: string;
@@ -27,6 +30,8 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     }),
     emailAndPassword: {
       enabled: true,
+      maxPasswordLength: 128,
+      minPasswordLength: 8,
       requireEmailVerification: Boolean(sendEmail),
       ...(sendEmail && {
         sendResetPassword: async ({ user, url }) => {
@@ -36,6 +41,33 @@ export const createAuth = (env: AuthConfig, database: Database) => {
             to: user.email,
           });
         },
+      }),
+    },
+    hooks: {
+      before: createAuthMiddleware((ctx) => {
+        if (
+          ctx.path !== "/sign-up/email" &&
+          ctx.path !== "/reset-password" &&
+          ctx.path !== "/change-password"
+        ) {
+          return Promise.resolve();
+        }
+
+        const body = ctx.body as
+          | { newPassword?: unknown; password?: unknown }
+          | undefined;
+        const password =
+          typeof body?.newPassword === "string"
+            ? body.newPassword
+            : body?.password;
+
+        if (typeof password === "string" && !isPasswordValid(password)) {
+          throw new APIError("BAD_REQUEST", {
+            message: PASSWORD_POLICY_MESSAGE,
+          });
+        }
+
+        return Promise.resolve();
       }),
     },
     ...(sendEmail && {

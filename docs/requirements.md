@@ -67,7 +67,7 @@ The first release covers all Must requirements. A Should requirement moves to a 
 | FR-002 | The employer self-registers. | Must | The employer sees a registration form. The employer creates a company or joins one. The admin approves the account. |
 | FR-003 | The student logs in with the student ID. | Must | The login form accepts a student ID. Email is optional at account creation. |
 | FR-004 | The system sets the initial student password to `<studentid>lcc`. | Must | The first login uses the initial password. The system shows a warning. The system does not force a change. |
-| FR-005 | The student changes the password. | Must | The new password needs 8 letters, one number, and one symbol. The admin can reset the password. |
+| FR-005 | The student changes the password. | Must | The new password needs at least 8 characters, one number, and one symbol. The admin can reset the password. |
 | FR-006 | The system gives each account one role. | Must | A second role needs a second account. The UI shows no role switcher. |
 | FR-007 | The admin edits the permission matrix. | Must | The admin selects a role, a resource, and an action. The system saves the change. The audit log records the change. |
 | FR-008 | The admin and the auditor use MFA. | Could | A later release asks for a second factor at each session. The first release uses password sign-in only. |

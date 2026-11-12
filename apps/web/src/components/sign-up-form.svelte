@@ -3,6 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { z } from 'zod';
+	import {
+		PASSWORD_MAX_LENGTH,
+		PASSWORD_MIN_LENGTH,
+		PASSWORD_POLICY_MESSAGE,
+	} from '@catalyst-v2/auth/password-policy';
+
+	import PasswordPolicy from '#lib/ui/password-policy.svelte';
 
 	let { switchToSignIn }: { switchToSignIn: () => void } = $props();
 
@@ -21,7 +28,12 @@
 		contactName: z.string().trim().min(2, 'Enter the contact person.'),
 		email: z.email('Enter a valid work email.'),
 		industry: z.string().trim().min(2, 'Enter the industry.'),
-		password: z.string().min(8, 'Use at least 8 characters.')
+		password: z
+			.string()
+			.min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
+			.max(PASSWORD_MAX_LENGTH, 'Use 128 characters or fewer.')
+			.regex(/[0-9]/u, PASSWORD_POLICY_MESSAGE)
+			.regex(/[^A-Za-z0-9\s]/u, PASSWORD_POLICY_MESSAGE)
 	});
 
 	const form = createForm(() => ({
@@ -228,6 +240,7 @@
 							class={`${inputClass} pr-12`}
 							autocomplete="new-password"
 							placeholder="Create a password"
+							maxlength={PASSWORD_MAX_LENGTH}
 							value={field.state.value}
 							onblur={field.handleBlur}
 							oninput={(event) => field.handleChange(event.currentTarget.value)}
@@ -252,7 +265,7 @@
 							{/if}
 						</button>
 					</div>
-					<p class={helperClass}>At least 8 characters.</p>
+					<PasswordPolicy value={field.state.value} class="mt-3" />
 					{#if field.state.meta.isTouched && field.state.meta.errors.length > 0}
 						<p class={errorClass} role="alert">{field.state.meta.errors[0]?.message}</p>
 					{/if}

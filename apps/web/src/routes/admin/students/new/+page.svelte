@@ -23,6 +23,10 @@
   {#if form?.message}
     <Notice tone="error" class="max-w-[1040px]">{form.message}</Notice>
   {/if}
+  <Notice tone="info" class="max-w-[1040px]">
+    The system generates a temporary password. The details are emailed to the
+    new user.
+  </Notice>
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
     <Panel padding="lg">
@@ -92,7 +96,7 @@
               placeholder="12341234"
               inputmode="numeric"
               maxlength="8"
-              pattern="[0-9]{8}"
+              pattern={"[0-9]{8}"}
               required
             />
           </Field>
@@ -134,29 +138,13 @@
               required
             />
           </Field>
-          <Field
-            for="password"
-            label="Temporary password"
-            helper="At least 12 characters."
-          >
-            <input
-              id="password"
-              name="password"
-              type="password"
-              class={inputClass}
-              autocomplete="new-password"
-              minlength="12"
-              maxlength="128"
-              required
-            />
-          </Field>
         </fieldset>
 
         <div
           class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-6"
         >
           <p class="text-sm text-lcc-stone">
-            The account starts active and must change the password.
+            The new user signs in with the emailed password and must change it.
           </p>
           <div class="flex flex-wrap items-center gap-3">
             <Button href="/admin/students" variant="secondary">Cancel</Button>

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, scrypt } from "node:crypto";
 import type { ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
 
+import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
 
 import type {
@@ -12,7 +13,9 @@ import type {
   StudentRow,
 } from "#lib/admin/people.ts";
 
+import { ENV } from "../../env.server.ts";
 import { db } from "../../services";
+import { sendMail } from "../mail.server.ts";
 
 type PersonRole = "adviser" | "auditor" | "student";
 
@@ -408,6 +411,47 @@ export const getPeopleOptions = async () => {
   };
 };
 
+const escapeHtml = (value: string): string =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+const sendAccountEmail = async (input: {
+  email: string;
+  name: string;
+  password: string;
+}): Promise<void> => {
+  const loginUrl = `${ENV.BETTER_AUTH_URL.replace(/\/$/u, "")}/login`;
+  const subject = "Your Catalyst OJT account is ready";
+  const text =
+    `Hello ${input.name},\n\nYour Catalyst OJT account is ready.\n\n` +
+    `Sign in with:\nEmail: ${input.email}\nTemporary password: ${input.password}\n\n` +
+    `Open ${loginUrl} and sign in. You must change the password on first sign-in.\n\n` +
+    `If you did not expect this account, contact the OJT office.`;
+  const html =
+    `<p>Hello ${escapeHtml(input.name)},</p>` +
+    `<p>Your Catalyst OJT account is ready.</p>` +
+    `<p>Sign in with:<br />Email: ${escapeHtml(input.email)}<br />` +
+    `Temporary password: ${escapeHtml(input.password)}</p>` +
+    `<p><a href="${escapeHtml(loginUrl)}">Open Catalyst and sign in</a>. ` +
+    `You must change the password on first sign-in.</p>` +
+    `<p>If you did not expect this account, contact the OJT office.</p>`;
+  try {
+    await sendMail({ html, subject, text, to: input.email });
+  } catch (error) {
+    console.error(
+      "Account email failed",
+      error instanceof Error ? error.message : error
+    );
+    throw new Error(
+      "The account was created but the account email did not send. Contact the OJT office.",
+      { cause: error }
+    );
+  }
+};
+
 export interface CreatePersonInput {
   actorId: string;
   email: string;
@@ -415,7 +459,6 @@ export interface CreatePersonInput {
   firstName: string;
   lastName: string;
   middleName: string;
-  password: string;
   programCode: string;
   role: PersonRole;
   sectionId: string;
@@ -450,12 +493,6 @@ const validateCreatePerson = (
   }
   if (input.role === "adviser" && !section) {
     throw new Error("Select a valid section.");
-  }
-  if (input.password.length < 12) {
-    throw new Error("The password must have at least 12 characters.");
-  }
-  if (input.password.length > 128) {
-    throw new Error("The password must have 128 characters or fewer.");
   }
   if (!institution) {
     throw new Error("The institution is not configured.");
@@ -509,7 +546,8 @@ export const createPerson = async (input: CreatePersonInput) => {
     throw new Error("The institution is not configured.");
   }
 
-  const password = await hashPassword(input.password);
+  const temporaryPassword = generateTemporaryPassword();
+  const passwordHash = await hashPassword(temporaryPassword);
   let role: UserRole = UserRole.AUDITOR;
   let scopeType: RoleScope = RoleScope.INSTITUTION;
   let scopeId: string | undefined = institution.id;
@@ -523,24 +561,24 @@ export const createPerson = async (input: CreatePersonInput) => {
     scopeId = section?.id;
   }
 
-  return db.$transaction(async (tx) => {
-    const userId = randomUUID();
+  const userId = await db.$transaction(async (tx) => {
+    const createdId = randomUUID();
     await tx.user.create({
       data: {
         email,
         emailVerified: true,
-        id: userId,
+        id: createdId,
         mustChangePassword: true,
         name,
       },
     });
     await tx.account.create({
       data: {
-        accountId: userId,
+        accountId: createdId,
         id: randomUUID(),
-        password,
+        password: passwordHash,
         providerId: "credential",
-        userId,
+        userId: createdId,
       },
     });
     if (input.role === "student" && program) {
@@ -553,7 +591,7 @@ export const createPerson = async (input: CreatePersonInput) => {
           middleName: input.middleName.trim() || null,
           programId: program.id,
           studentId: input.studentId,
-          userId,
+          userId: createdId,
           yearLevel: input.yearLevel,
         },
       });
@@ -565,7 +603,7 @@ export const createPerson = async (input: CreatePersonInput) => {
           role,
           scopeId,
           scopeType,
-          userId,
+          userId: createdId,
         },
       });
     }
@@ -576,12 +614,16 @@ export const createPerson = async (input: CreatePersonInput) => {
         actorRole: "admin",
         metadata: { role: input.role },
         outcome: "success",
-        targetId: userId,
+        targetId: createdId,
         targetType: "user",
       },
     });
-    return userId;
+    return createdId;
   });
+
+  await sendAccountEmail({ email, name, password: temporaryPassword });
+
+  return userId;
 };
 
 export interface UpdatePersonInput {

@@ -26,7 +26,6 @@ export const actions: Actions = {
         firstName: text(data, "firstName"),
         lastName: text(data, "lastName"),
         middleName: text(data, "middleName"),
-        password: String(data.get("password") ?? ""),
         programCode: "",
         role: "adviser",
         sectionId: text(data, "section"),

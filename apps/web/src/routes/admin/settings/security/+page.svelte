@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy"
+
   import { authClient } from "#lib/auth-client.ts";
   import Button from "#lib/ui/button.svelte";
   import { inputClass } from "#lib/ui/controls.ts";
   import Notice from "#lib/ui/notice.svelte";
   import PageHeader from "#lib/ui/page-header.svelte";
   import Panel from "#lib/ui/panel.svelte";
+  import PasswordPolicy from "#lib/ui/password-policy.svelte";
 
   let currentPassword = $state("");
   let newPassword = $state("");
@@ -25,8 +28,8 @@
     event.preventDefault();
     errorMessage = null;
     successMessage = null;
-    if (newPassword.length < 8) {
-      errorMessage = "The new password needs at least 8 characters.";
+    if (!isPasswordValid(newPassword)) {
+      errorMessage = PASSWORD_POLICY_MESSAGE;
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -95,7 +98,7 @@
   <Panel padding="lg">
     <h2 class="text-xl font-semibold">Change password</h2>
     <p class="mt-1 max-w-[60ch] text-sm leading-6 text-lcc-stone">
-      Use at least 8 characters. The change signs out other sessions.
+      Use at least 8 characters with one number and one symbol. The change signs out other sessions.
     </p>
     <form class="mt-5 space-y-5" onsubmit={changePassword}>
       <label class="block">
@@ -119,6 +122,7 @@
           autocomplete="new-password"
           bind:value={newPassword}
         />
+        <PasswordPolicy value={newPassword} class="mt-3" />
       </label>
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Confirm new password</span>

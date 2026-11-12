@@ -115,7 +115,7 @@ The password metric is a warning. The system does not force a change. The school
 - The employer opens the accreditation case. The auditor decides.
 - The MOA lasts one academic year. Accreditation lasts one academic term.
 - The student initial password is `<studentid>lcc`. The system does not force a student change.
-- A new password needs 8 letters, one number, and one symbol.
+- A new password needs at least 8 characters, one number, and one symbol.
 - The school keeps the official records. The platform exports a completion form.
 - The OJT manual is the source for the hour rules. The manual is not available yet.
 

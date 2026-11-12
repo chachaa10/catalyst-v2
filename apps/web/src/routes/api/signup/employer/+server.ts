@@ -1,4 +1,9 @@
 import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_POLICY_MESSAGE,
+} from "@catalyst-v2/auth/password-policy";
+import {
   MembershipStatus,
   RoleScope,
   UserRole,
@@ -14,7 +19,12 @@ const signupSchema = z.object({
   contactName: z.string().trim().min(2).max(120),
   email: z.email().max(254),
   industry: z.string().trim().min(2).max(120),
-  password: z.string().min(8).max(128),
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
+    .max(PASSWORD_MAX_LENGTH, "Use 128 characters or fewer.")
+    .regex(/[0-9]/u, PASSWORD_POLICY_MESSAGE)
+    .regex(/[^A-Za-z0-9\s]/u, PASSWORD_POLICY_MESSAGE),
 });
 
 const jsonError = (message: string, status: number): Response =>
