@@ -53,6 +53,7 @@ export const seedAcademics = async (
       id,
       institutionId,
       name: program.name,
+      ojtStartYear: program.ojtStartYear,
     };
   });
 

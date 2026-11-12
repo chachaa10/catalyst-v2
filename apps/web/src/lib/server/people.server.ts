@@ -485,10 +485,9 @@ const validateCreatePerson = (
     }
     if (
       !Number.isInteger(input.yearLevel) ||
-      input.yearLevel < 1 ||
-      input.yearLevel > 4
+      (input.yearLevel !== 3 && input.yearLevel !== 4)
     ) {
-      throw new Error("Select a valid year level.");
+      throw new Error("Select 3rd year or 4th year.");
     }
   }
   if (input.role === "adviser" && !section) {
@@ -677,10 +676,9 @@ export const updatePerson = async (input: UpdatePersonInput) => {
     }
     if (
       !Number.isInteger(input.yearLevel) ||
-      input.yearLevel < 1 ||
-      input.yearLevel > 4
+      (input.yearLevel !== 3 && input.yearLevel !== 4)
     ) {
-      throw new Error("Select a valid year level.");
+      throw new Error("Select 3rd year or 4th year.");
     }
     await db.$transaction([
       db.user.update({ data: { email, name }, where: { id: profile.userId } }),

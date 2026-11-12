@@ -1,6 +1,7 @@
 export interface CatalogProgram {
   code: string;
   name: string;
+  ojtStartYear: 3 | 4;
 }
 
 export interface CatalogCourse {
@@ -13,20 +14,24 @@ export interface CatalogCourse {
 export const DEFAULT_OJT_MINUTES = 18_000;
 
 export const PROGRAMS: readonly CatalogProgram[] = [
-  { code: "bsa", name: "BS Accountancy" },
-  { code: "bsais", name: "BS Accounting Information System" },
-  { code: "bsat", name: "BS Accounting Technology" },
-  { code: "bsba", name: "BS Business Administration" },
-  { code: "bsce", name: "BS Civil Engineering" },
-  { code: "bscrim", name: "BS Criminology" },
-  { code: "bael", name: "BA English Language" },
-  { code: "bshrm", name: "BS Hotel and Restaurant Management" },
-  { code: "bshm", name: "BS Hospitality Management" },
-  { code: "bsis", name: "BS Information Systems" },
-  { code: "bspsych", name: "BS Psychology" },
-  { code: "beed", name: "Bachelor of Elementary Education" },
-  { code: "bsed", name: "BS Education" },
-  { code: "bped", name: "BS Physical Education" },
+  { code: "bsa", name: "BS Accountancy", ojtStartYear: 4 },
+  { code: "bsais", name: "BS Accounting Information System", ojtStartYear: 4 },
+  { code: "bsat", name: "BS Accounting Technology", ojtStartYear: 4 },
+  { code: "bsba", name: "BS Business Administration", ojtStartYear: 4 },
+  { code: "bsce", name: "BS Civil Engineering", ojtStartYear: 3 },
+  { code: "bscrim", name: "BS Criminology", ojtStartYear: 4 },
+  { code: "bael", name: "BA English Language", ojtStartYear: 4 },
+  {
+    code: "bshrm",
+    name: "BS Hotel and Restaurant Management",
+    ojtStartYear: 4,
+  },
+  { code: "bshm", name: "BS Hospitality Management", ojtStartYear: 4 },
+  { code: "bsis", name: "BS Information Systems", ojtStartYear: 4 },
+  { code: "bspsych", name: "BS Psychology", ojtStartYear: 4 },
+  { code: "beed", name: "Bachelor of Elementary Education", ojtStartYear: 4 },
+  { code: "bsed", name: "BS Education", ojtStartYear: 4 },
+  { code: "bped", name: "BS Physical Education", ojtStartYear: 4 },
 ] as const;
 
 const COURSE_NAMES: Record<string, string> = {

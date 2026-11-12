@@ -5,6 +5,7 @@ import {
   conflictError,
   databaseError,
   notFoundError,
+  validationError,
 } from "../../../shared/errors";
 import type { AcademicsRepositoryShape } from "../application/ports/academics-repository";
 import { PRACTICUM_COURSES, PROGRAMS } from "../catalog";
@@ -53,6 +54,7 @@ const ensurePrograms = async (
           code: program.code,
           institutionId,
           name: program.name,
+          ojtStartYear: program.ojtStartYear,
         },
         update: { name: program.name },
         where: {
@@ -1103,6 +1105,29 @@ export const createPrismaAcademicsRepository = (
       )
     ),
 
+  listPrograms: () =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not list the programs."),
+      try: () =>
+        db.program.findMany({
+          include: {
+            _count: { select: { sections: true, students: true } },
+          },
+          orderBy: { code: "asc" },
+        }),
+    }).pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          code: row.code,
+          id: row.id,
+          name: row.name,
+          ojtStartYear: row.ojtStartYear,
+          sectionCount: row._count.sections,
+          studentCount: row._count.students,
+        }))
+      )
+    ),
+
   listSections: (filter) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not list the sections."),
@@ -1506,6 +1531,70 @@ export const createPrismaAcademicsRepository = (
           }));
         }),
     }).pipe(Effect.map((rows) => rows)),
+
+  setProgramOjtStart: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("Select 3rd year or 4th year")
+        ) {
+          return validationError(cause.message);
+        }
+        return databaseError("Could not change the OJT start year.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const program = await tx.program.findUnique({
+            where: { id: input.id },
+          });
+          if (!program) {
+            throw new Error("Unknown program.");
+          }
+          if (input.ojtStartYear !== 3 && input.ojtStartYear !== 4) {
+            throw new Error("Select 3rd year or 4th year.");
+          }
+          const updated = await tx.program.update({
+            data: { ojtStartYear: input.ojtStartYear },
+            where: { id: input.id },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "program.ojt_start_changed",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "success",
+              targetId: input.id,
+              targetType: "program",
+            },
+          });
+          return updated.id;
+        }),
+    }).pipe(
+      Effect.flatMap((id) =>
+        Effect.tryPromise({
+          catch: () => databaseError("Could not read the program."),
+          try: () =>
+            db.program.findUniqueOrThrow({
+              include: {
+                _count: { select: { sections: true, students: true } },
+              },
+              where: { id },
+            }),
+        })
+      ),
+      Effect.map((row) => ({
+        code: row.code,
+        id: row.id,
+        name: row.name,
+        ojtStartYear: row.ojtStartYear,
+        sectionCount: row._count.sections,
+        studentCount: row._count.students,
+      }))
+    ),
 
   setTermState: (input) =>
     Effect.tryPromise({

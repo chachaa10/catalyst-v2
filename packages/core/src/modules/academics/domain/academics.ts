@@ -81,6 +81,15 @@ export interface PermissionRow {
   role: string;
 }
 
+export interface ProgramRow {
+  code: string;
+  id: string;
+  name: string;
+  ojtStartYear: number;
+  sectionCount: number;
+  studentCount: number;
+}
+
 export interface CreateTermInput {
   code: string;
   endsAt: Date;

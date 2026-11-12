@@ -169,9 +169,9 @@
                   {/each}
                 </select>
               </Field>
-              <Field for="edit-year" label="Year level">
+              <Field for="edit-year" label="Year level" helper="Only 3rd and 4th year can start OJT.">
                 <select id="edit-year" name="yearLevel" class={selectClass} required>
-                  {#each [1, 2, 3, 4] as year (year)}
+                  {#each [3, 4] as year (year)}
                     <option value={year} selected={student.yearLevel.startsWith(String(year))}>{year}</option>
                   {/each}
                 </select>

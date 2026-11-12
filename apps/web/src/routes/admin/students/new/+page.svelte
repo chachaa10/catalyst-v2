@@ -110,11 +110,9 @@
                 {/each}
               </select>
             </Field>
-            <Field for="yearLevel" label="Year level">
+            <Field for="yearLevel" label="Year level" helper="Only 3rd and 4th year can start OJT.">
               <select id="yearLevel" name="yearLevel" class={selectClass} required>
                 <option value="">Select a year</option>
-                <option value="1">1st Year</option>
-                <option value="2">2nd Year</option>
                 <option value="3">3rd Year</option>
                 <option value="4">4th Year</option>
               </select>

@@ -61,6 +61,12 @@ export const adminGroups: AdminNavGroup[] = [
         icon: "list",
         label: "Catalog",
       },
+      {
+        accent: "green",
+        href: "/admin/programs",
+        icon: "graduation-cap",
+        label: "Programs",
+      },
     ],
     label: "Academics",
   },
