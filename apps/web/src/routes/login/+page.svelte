@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import AuthShell from '../../components/auth-shell.svelte';
 	import SignInForm from '../../components/sign-in-form.svelte';
 	import SignUpForm from '../../components/sign-up-form.svelte';
 
 	let showSignIn = $state(true);
+	const verify = $derived(page.url.searchParams.get('verify'));
 
 	const copy = $derived(
 		showSignIn
@@ -27,6 +29,14 @@
 </svelte:head>
 
 <AuthShell title={copy.title} lead={copy.lead}>
+	{#if verify === '1'}
+		<div
+			class="mb-6 rounded-xl border border-lcc-cobalt/20 bg-lcc-cobalt-soft/50 px-4 py-3 text-sm leading-5 text-lcc-ink"
+			role="status"
+		>
+			Check your email to verify your account. Then sign in.
+		</div>
+	{/if}
 	{#if showSignIn}
 		<SignInForm switchToSignUp={() => (showSignIn = false)} />
 	{:else}

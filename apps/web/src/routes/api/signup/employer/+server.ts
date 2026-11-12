@@ -117,5 +117,5 @@ export const POST: RequestHandler = async ({ request }) => {
     return jsonError("We could not create the company record. Try again.", 500);
   }
 
-  return response;
+  return Response.json({ user: payload.user }, { status: response.status });
 };

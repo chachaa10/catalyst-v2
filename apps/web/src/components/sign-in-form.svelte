@@ -9,6 +9,10 @@
 	let mounted = $state(false);
 	let serverError = $state<string | null>(null);
 	let showPassword = $state(false);
+	let emailNotVerified = $state(false);
+	let resendMessage = $state<string | null>(null);
+
+	let resendStatus = $state<'idle' | 'sending'>('idle');
 
 	onMount(() => {
 		mounted = true;
@@ -23,6 +27,9 @@
 		defaultValues: { identifier: '', password: '' },
 		onSubmit: async ({ value }) => {
 			serverError = null;
+			emailNotVerified = false;
+			resendMessage = null;
+			resendStatus = 'idle';
 			try {
 				const response = await fetch('/api/login', {
 					body: JSON.stringify(value),
@@ -31,6 +38,19 @@
 				});
 
 				if (!response.ok) {
+					if (response.status === 403) {
+						const payload = (await response.json().catch(() => null)) as {
+							code?: string;
+							message?: string;
+						} | null;
+
+						if (payload?.code === 'EMAIL_NOT_VERIFIED') {
+							emailNotVerified = true;
+							serverError = payload.message ?? 'Verify your email before you sign in.';
+							return;
+						}
+					}
+
 					serverError =
 						response.status === 429
 							? 'Too many attempts. Wait a moment and try again.'
@@ -47,6 +67,31 @@
 			onSubmit: validationSchema
 		}
 	}));
+
+	const resendVerification = async () => {
+		resendStatus = 'sending';
+		resendMessage = null;
+
+		try {
+			const response = await fetch('/api/resend-verification', {
+				body: JSON.stringify({ identifier: form.state.values.identifier }),
+				headers: { 'content-type': 'application/json' },
+				method: 'POST'
+			});
+
+			if (response.status === 429) {
+				resendMessage = 'Too many requests. Wait a moment and try again.';
+				resendStatus = 'idle';
+				return;
+			}
+
+			resendMessage = 'If the account needs verification, an email is on the way.';
+			resendStatus = 'idle';
+		} catch {
+			resendMessage = 'The verification service is unavailable. Try again.';
+			resendStatus = 'idle';
+		}
+	};
 
 	type SubmitState = Pick<typeof form.state, 'canSubmit' | 'isSubmitting'>;
 
@@ -71,15 +116,30 @@
 	<fieldset class="space-y-5" disabled={!mounted}>
 		{#if serverError}
 			<div
-				class="flex gap-3 rounded-xl border border-lcc-error/25 bg-lcc-error/5 px-4 py-3 text-sm leading-5 text-lcc-error"
+				class="rounded-xl border border-lcc-error/25 bg-lcc-error/5 px-4 py-3 text-sm leading-5 text-lcc-error"
 				role="alert"
 				aria-live="polite"
 			>
-				<svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-					<circle cx="12" cy="12" r="9" />
-					<path d="M12 8v4.5M12 16h.01" stroke-linecap="round" />
-				</svg>
-				<p>{serverError}</p>
+				<div class="flex gap-3">
+					<svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+						<circle cx="12" cy="12" r="9" />
+						<path d="M12 8v4.5M12 16h.01" stroke-linecap="round" />
+					</svg>
+					<p>{serverError}</p>
+				</div>
+				{#if emailNotVerified}
+					<button
+						type="button"
+						class="mt-3 inline-flex h-10 items-center justify-center rounded-lg border border-lcc-cobalt/30 px-4 text-sm font-semibold text-lcc-cobalt-deep transition hover:border-lcc-cobalt disabled:cursor-not-allowed disabled:opacity-50"
+						disabled={resendStatus === 'sending'}
+						onclick={resendVerification}
+					>
+						{resendStatus === 'sending' ? 'Sending...' : 'Resend verification email'}
+					</button>
+					{#if resendMessage}
+						<p class="mt-2 text-xs leading-5 text-lcc-stone" role="status">{resendMessage}</p>
+					{/if}
+				{/if}
 			</div>
 		{/if}
 
@@ -150,6 +210,15 @@
 				</div>
 			{/snippet}
 		</form.Field>
+
+		<div class="flex justify-end">
+			<a
+				href="/forgot-password"
+				class="text-sm font-semibold text-lcc-cobalt-deep underline decoration-lcc-cobalt/30 underline-offset-4 transition hover:decoration-lcc-cobalt"
+			>
+				Forgot password?
+			</a>
+		</div>
 
 		<form.Subscribe selector={(state: typeof form.state): SubmitState => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}>
 			{#snippet children(state: SubmitState)}

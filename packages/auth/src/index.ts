@@ -27,6 +27,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     }),
     emailAndPassword: {
       enabled: true,
+      requireEmailVerification: Boolean(sendEmail),
       ...(sendEmail && {
         sendResetPassword: async ({ user, url }) => {
           await sendEmail({

@@ -44,16 +44,22 @@ Review the planning documents, resolve the open decisions, and update the docs f
 
 1. Review the planning and requirements docs with the school.
 2. Build the one-time CLI admin bootstrap with two named admins and a must-change flag.
-3. Add route groups and guards for the five roles.
+3. Build the data for the placeholder student, auditor, and adviser dashboards.
 4. Add a test runner and tests for the identity slice.
 5. Add the outbox worker.
 6. Build the academics slice with sections and section courses. Then build the organizations slice.
 7. Add a dependency rule check for the layer boundaries.
-8. Build the admin shell and the Phase A pages from `docs/admin-pages.md`.
+8. Fill the Phase A admin pages with live data.
 
 ## Traps
 
 - Better Auth generates `auth.prisma`. The `auth:generate` script runs `scripts/patch-auth-schema.ts` to restore `mustChangePassword` and the `roleAssignments` relation. Keep those fields in the patch script.
+- The root `+layout.server.ts` resolves the session and actor. Each role group `+layout.server.ts` calls `guardRole`. Do not query the session again in a role page.
+- The five role dashboards are placeholders. The cards show zero or a dash. Do not treat them as live data.
+- The app needs email verification when SMTP is configured. The login route returns 403 with `EMAIL_NOT_VERIFIED`. The signup route returns only the user, not the session cookie. The user must verify before sign-in.
+- Existing unverified accounts need to verify by email before sign-in. The login page has a resend button.
+- The dev SMTP can take 5 to 9 seconds to send a verification or reset email. Do not set a short client timeout.
+- `/dashboard` redirects each verified actor to the role home. Do not add a second dashboard.
 - Keep Prisma imports inside `persistence/`.
 - Resolve `studentId` from `userId`. Do not read it from a form.
 - Use one transaction for a state change and its audit row.

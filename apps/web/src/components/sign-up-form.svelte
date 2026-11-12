@@ -59,7 +59,8 @@
 					return;
 				}
 
-				await goto('/dashboard');
+				switchToSignIn();
+				await goto('/login?verify=1');
 			} catch {
 				serverError = 'The sign-up service is unavailable. Try again.';
 			}

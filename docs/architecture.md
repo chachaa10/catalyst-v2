@@ -164,7 +164,9 @@ SvelteKit owns the presentation layer.
 - A form action parses the form, checks the role, calls one use case, and maps the result.
 - An action holds no business rule.
 - A `load` function does not call Prisma.
-- A route group enforces the role for its pages.
+- A route group enforces the role for its pages. The groups are `(student)/student`, `(employer)/employer`, `(auditor)/auditor`, `(adviser)/adviser`, and `(admin)/admin`.
+- The root `+layout.server.ts` resolves the session and actor. Each role group calls `guardRole`.
+- `/dashboard` redirects each verified actor to the role home.
 - The server checks the role again in each action.
 - The UI hides controls, but the UI is not a security boundary.
 - oRPC is a second adapter. It calls the same use cases.
@@ -359,8 +361,9 @@ Ship one role journey per phase. Run the role end-to-end tests at each phase.
 
 - `packages/core` holds the shared actor, error type, database service, identity slice, and oRPC transport.
 - `packages/db` holds the domain schema files.
-- `apps/web` holds the runtime bridge, actor helpers, action result mapping, and the dashboard query.
-- The schema does not match the section course, company suspension, weekly report revision, and archive decisions yet.
+- `apps/web` holds the runtime bridge, actor helpers, action result mapping, the root actor load, the role guard, the shared role shell, and the role dashboards.
+- The schema matches the section course, company suspension, weekly report revision, and archive decisions.
+- The five role dashboards are placeholders. They show cards and actions from the role matrix.
 
 Run these commands after a schema change.
 

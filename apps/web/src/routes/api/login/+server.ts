@@ -61,6 +61,22 @@ export const POST: RequestHandler = async ({ request }) => {
       return response;
     }
 
+    if (response.status === 403) {
+      const payload = (await response.json().catch(() => null)) as {
+        code?: string;
+      } | null;
+
+      if (payload?.code === "EMAIL_NOT_VERIFIED") {
+        return Response.json(
+          {
+            code: "EMAIL_NOT_VERIFIED",
+            message: "Verify your email before you sign in.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     if (!response.ok) {
       return jsonError(GENERIC_ERROR, 401);
     }
