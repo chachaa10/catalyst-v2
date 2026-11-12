@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Button from "$lib/components/ui/button/button.svelte"
+  import Button from "#lib/components/ui/button/button.svelte"
   import { buttonSizeMap, buttonVariantMap } from "./models.js"
   import type { ButtonProps } from "./models.js"
 

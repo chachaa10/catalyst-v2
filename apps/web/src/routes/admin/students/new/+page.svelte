@@ -2,8 +2,8 @@
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import * as Form from "$lib/components/ui/form/index.js"
-  import { Input } from "$lib/components/ui/input/index.js"
+  import * as Form from "#lib/components/ui/form/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
 
   import Button from "#lib/ui/button.svelte"
   import { selectClass } from "#lib/ui/controls.ts"

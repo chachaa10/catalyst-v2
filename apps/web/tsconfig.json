@@ -1,8 +1,18 @@
 {
-  "references": [{ "path": "../../packages/core" }],
+  "references": [
+    {
+      "path": "../../packages/core"
+    }
+  ],
   "extends": "$app/tsconfig",
-  "include": ["src", "test", "*"],
-  "exclude": ["src/service-worker"],
+  "include": [
+    "src",
+    "test",
+    "*"
+  ],
+  "exclude": [
+    "src/service-worker"
+  ],
   "compilerOptions": {
     "disableSourceOfProjectReferenceRedirect": true,
     "allowJs": true,
@@ -14,9 +24,6 @@
     "sourceMap": true,
     "strict": true,
     "moduleResolution": "bundler",
-    "paths": {
-      "$lib": ["./src/lib"],
-      "$lib/*": ["./src/lib/*"]
-    }
+    "paths": {}
   }
 }

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "$lib/components/ui/form/index.js"
+  import * as Form from "#lib/components/ui/form/index.js"
 
   import { formatCount } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
-  import { Input } from "$lib/components/ui/input/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
   import { textareaClass } from "#lib/ui/controls.ts"
 
   import EmptyState from "#lib/ui/empty-state.svelte"

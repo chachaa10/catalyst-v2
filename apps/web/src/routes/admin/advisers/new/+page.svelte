@@ -1,7 +1,7 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "$lib/components/ui/form/index.js"
+  import * as Form from "#lib/components/ui/form/index.js"
 
   import { inputClass, selectClass } from "#lib/ui/controls.ts"
   import { createAdviserSchema } from "./schema.js"

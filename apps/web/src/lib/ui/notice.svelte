@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Alert, AlertDescription, AlertTitle } from "$lib/components/ui/alert/index.js"
+  import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js"
 
   import Icon from "./icon.svelte"
 

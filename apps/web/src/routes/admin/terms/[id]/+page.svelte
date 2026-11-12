@@ -1,7 +1,7 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "$lib/components/ui/form/index.js"
+  import * as Form from "#lib/components/ui/form/index.js"
   import Field from "#lib/ui/field.svelte"
 
   import {
@@ -15,7 +15,7 @@
   import { updateTermSchema } from "@catalyst-v2/core/academics/contract"
 
   import { inputClass, selectClass, textareaClass } from "#lib/ui/controls.ts"
-  import { Input } from "$lib/components/ui/input/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
   import EmptyState from "#lib/ui/empty-state.svelte"
   import Notice from "#lib/ui/notice.svelte"
 

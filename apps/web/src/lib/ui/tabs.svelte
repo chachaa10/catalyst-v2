@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Content, List, Root, Trigger } from "$lib/components/ui/tabs/index.js"
+  import { Content, List, Root, Trigger } from "#lib/components/ui/tabs/index.js"
 
-  import { Badge } from "$lib/components/ui/badge/index.js"
+  import { Badge } from "#lib/components/ui/badge/index.js"
 
   import Icon from "./icon.svelte"
 
