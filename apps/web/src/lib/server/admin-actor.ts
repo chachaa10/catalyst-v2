@@ -10,6 +10,9 @@ export const loadAdminActor = async (headers: Headers) => {
   if (!session) {
     redirect(307, "/login");
   }
+  if (!session.user.emailVerified) {
+    redirect(307, "/login?verify=1");
+  }
   const loaded = await runtime.runPromise(
     getActor({ userId: session.user.id })
   );

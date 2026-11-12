@@ -8,12 +8,34 @@
 
     const { children } = $props();
     const queryClient = createQueryClient();
-    const isAuth = $derived(page.url.pathname === '/login');
+    const isAuth = $derived(
+        page.url.pathname === '/login' ||
+            page.url.pathname === '/forgot-password' ||
+            page.url.pathname === '/reset-password'
+    );
+    const isWorkspace = $derived(
+        ['/admin', '/student', '/employer', '/auditor', '/adviser'].some(
+            (prefix) =>
+                page.url.pathname === prefix ||
+                page.url.pathname.startsWith(`${prefix}/`)
+        )
+    );
+    const shellClass = $derived.by(() => {
+        if (isAuth) {
+            return 'auth-shell';
+        }
+        if (isWorkspace) {
+            return 'workspace-shell';
+        }
+        return 'app-shell';
+    });
 </script>
 
 <QueryClientProvider client={queryClient}>
-    <div class={isAuth ? 'auth-shell' : 'app-shell'}>
+    <div class={shellClass}>
         {#if isAuth}
+            {@render children()}
+        {:else if isWorkspace}
             {@render children()}
         {:else}
             <Header />

@@ -1,17 +1,18 @@
-import { getActor } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
 
-import { runtime } from "../../lib/server/runtime.server";
-import { auth } from "../../services";
+import { roleHomeFor } from "../../lib/server/role-guard";
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ request }) => {
-  const session = await auth.api.getSession({ headers: request.headers });
-  if (!session) {
+export const load = (async ({ parent }) => {
+  const { actor, user } = await parent();
+
+  if (!user) {
     redirect(307, "/login");
   }
 
-  const actor = await runtime.runPromise(getActor({ userId: session.user.id }));
+  if (actor) {
+    redirect(307, roleHomeFor(actor.role));
+  }
 
-  return { actor, user: session.user };
+  return { actor: null, user };
 }) satisfies PageServerLoad;
