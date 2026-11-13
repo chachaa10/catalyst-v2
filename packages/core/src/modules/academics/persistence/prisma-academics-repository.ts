@@ -618,6 +618,9 @@ export const createPrismaAcademicsRepository = (
         if (cause instanceof Error && cause.message.includes("archived")) {
           return conflictError(cause.message);
         }
+        if (cause instanceof Error && cause.message.includes("deactivated")) {
+          return conflictError(cause.message);
+        }
         return databaseError("Could not add the section course.");
       },
       try: () =>
@@ -642,7 +645,7 @@ export const createPrismaAcademicsRepository = (
             throw new Error("Unknown practicum course.");
           }
           const adviser = await tx.user.findFirst({
-            select: { id: true },
+            select: { deactivatedAt: true, id: true },
             where: {
               id: input.adviserId.trim(),
               roleAssignments: {
@@ -650,8 +653,10 @@ export const createPrismaAcademicsRepository = (
               },
             },
           });
-          if (!adviser) {
-            throw new Error("Unknown adviser.");
+          if (!adviser || adviser.deactivatedAt) {
+            throw new Error(
+              "Choose an active adviser. The account is deactivated or has no adviser role."
+            );
           }
           const created = await tx.sectionCourse.create({
             data: {
@@ -1020,7 +1025,11 @@ export const createPrismaAcademicsRepository = (
           select: {
             user: { select: { email: true, id: true, name: true } },
           },
-          where: { revokedAt: null, role: "ADVISER" as DatabaseRole },
+          where: {
+            revokedAt: null,
+            role: "ADVISER" as DatabaseRole,
+            user: { deactivatedAt: null },
+          },
         });
         const seen = new Set<string>();
         const advisers = rows.flatMap(({ user }) => {
@@ -1397,6 +1406,9 @@ export const createPrismaAcademicsRepository = (
         if (cause instanceof Error && cause.message.includes("archived")) {
           return conflictError(cause.message);
         }
+        if (cause instanceof Error && cause.message.includes("deactivated")) {
+          return conflictError(cause.message);
+        }
         return databaseError("Could not reassign the adviser.");
       },
       try: () =>
@@ -1413,7 +1425,7 @@ export const createPrismaAcademicsRepository = (
             );
           }
           const adviser = await tx.user.findFirst({
-            select: { id: true },
+            select: { deactivatedAt: true, id: true },
             where: {
               id: input.adviserId.trim(),
               roleAssignments: {
@@ -1423,6 +1435,11 @@ export const createPrismaAcademicsRepository = (
           });
           if (!adviser) {
             throw new Error("Unknown adviser.");
+          }
+          if (adviser.deactivatedAt) {
+            throw new Error(
+              "This adviser is deactivated. Restore the account first."
+            );
           }
           const updated = await tx.sectionCourse.update({
             data: { adviserId: input.adviserId.trim() },
