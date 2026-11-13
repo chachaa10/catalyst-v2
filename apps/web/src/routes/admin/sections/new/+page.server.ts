@@ -4,7 +4,7 @@ import {
   listTerms,
   PROGRAMS,
 } from "@catalyst-v2/core/academics";
-import { fail, redirect } from "@sveltejs/kit";
+import { error, fail, redirect } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -12,15 +12,23 @@ import {
   appErrorMessage,
   requireAdmin,
 } from "../../../../lib/server/admin.server";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
-  const terms = await runtime.runPromise(
+
+  const result = await runServerEffect(
     listTerms({ actor, search: "", state: "all" })
   );
+
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
+  }
+
+  const terms = result.value;
   const activeTerm = terms.find((term) => term.state === "active");
+
   return {
     form: await superValidate(
       { termCode: activeTerm?.code ?? "" },
@@ -39,13 +47,15 @@ export const actions = {
     if (!form.valid) {
       return fail(400, { form });
     }
-    try {
-      const section = await runtime.runPromise(
-        createSection({ ...form.data, actor })
-      );
-      redirect(303, `/admin/sections/${section.id}`);
-    } catch (error_) {
-      return message(form, appErrorMessage(error_), { status: 400 });
+
+    const result = await runServerEffect(
+      createSection({ ...form.data, actor })
+    );
+
+    if (!result.ok) {
+      return message(form, appErrorMessage(result.error), { status: 400 });
     }
+
+    redirect(303, `/admin/sections/${result.value.id}`);
   },
 } satisfies Actions;

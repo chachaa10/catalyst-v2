@@ -12,6 +12,7 @@ import {
 } from "@catalyst-v2/core/academics";
 import { updateTermSchema as updateTermSchemaContract } from "@catalyst-v2/core/academics/contract";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -20,7 +21,7 @@ import {
   appErrorStatus,
   requireAdmin,
 } from "../../../../lib/server/admin.server";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 const toISODate = (value: Date | string) =>
@@ -29,37 +30,46 @@ const toISODate = (value: Date | string) =>
 export const load = (async ({ params, request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const [term, audit] = await Promise.all([
-      runtime.runPromise(getTerm({ actor, id: params.id })),
-      runtime.runPromise(
-        listAudit({ actor, targetId: params.id, targetType: "term" })
-      ),
-    ]);
-    if (!term) {
-      error(404, "Term not found.");
-    }
-    let transitions: string[] = [];
-    if (term.state === "planned") {
-      transitions = ["active", "closed"];
-    } else if (term.state === "active") {
-      transitions = ["closed"];
-    } else if (term.state === "closed") {
-      transitions = ["active"];
-    }
-    const updateForm = await superValidate(
+  const result = await runServerEffect(
+    Effect.all(
       {
-        code: term.code,
-        endsAt: toISODate(term.endsAt),
-        name: term.name,
-        startsAt: toISODate(term.startsAt),
+        audit: listAudit({ actor, targetId: params.id, targetType: "term" }),
+        term: getTerm({ actor, id: params.id }),
       },
-      zod4(updateTermSchemaContract)
-    );
-    return { actor, audit, term, transitions, updateForm, user };
-  } catch (error_) {
-    error(appErrorStatus(error_), appErrorMessage(error_));
+      { concurrency: "unbounded" }
+    )
+  );
+
+  if (!result.ok) {
+    error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
+
+  const { audit, term } = result.value;
+
+  if (!term) {
+    error(404, "Term not found.");
+  }
+
+  let transitions: string[] = [];
+  if (term.state === "planned") {
+    transitions = ["active", "closed"];
+  } else if (term.state === "active") {
+    transitions = ["closed"];
+  } else if (term.state === "closed") {
+    transitions = ["active"];
+  }
+
+  const updateForm = await superValidate(
+    {
+      code: term.code,
+      endsAt: toISODate(term.endsAt),
+      name: term.name,
+      startsAt: toISODate(term.startsAt),
+    },
+    zod4(updateTermSchemaContract)
+  );
+
+  return { actor, audit, term, transitions, updateForm, user };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -74,14 +84,18 @@ export const actions = {
         message: parsed.error.issues[0]?.message ?? "Enter a reason.",
       });
     }
-    try {
-      await runtime.runPromise(
-        archiveTerm({ ...parsed.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/terms/${params.id}`);
-    } catch (error_) {
-      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
+
+    const result = await runServerEffect(
+      archiveTerm({ ...parsed.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
+      });
     }
+
+    redirect(303, `/admin/terms/${params.id}`);
   },
   restore: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -94,14 +108,18 @@ export const actions = {
         message: parsed.error.issues[0]?.message ?? "Check the reason.",
       });
     }
-    try {
-      await runtime.runPromise(
-        restoreTerm({ ...parsed.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/terms/${params.id}`);
-    } catch (error_) {
-      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
+
+    const result = await runServerEffect(
+      restoreTerm({ ...parsed.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
+      });
     }
+
+    redirect(303, `/admin/terms/${params.id}`);
   },
   state: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -118,17 +136,18 @@ export const actions = {
       });
     }
 
-    try {
-      await runtime.runPromise(
-        setTermState({ ...parsed.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/terms/${params.id}`);
-    } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
+    const result = await runServerEffect(
+      setTermState({ ...parsed.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
         values,
       });
     }
+
+    redirect(303, `/admin/terms/${params.id}`);
   },
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -136,13 +155,17 @@ export const actions = {
     if (!updateForm.valid) {
       return fail(400, { updateForm });
     }
-    try {
-      await runtime.runPromise(
-        updateTerm({ ...updateForm.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/terms/${params.id}`);
-    } catch (error_) {
-      return message(updateForm, appErrorMessage(error_), { status: 400 });
+
+    const result = await runServerEffect(
+      updateTerm({ ...updateForm.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return message(updateForm, appErrorMessage(result.error), {
+        status: 400,
+      });
     }
+
+    redirect(303, `/admin/terms/${params.id}`);
   },
 } satisfies Actions;

@@ -5,7 +5,7 @@ import {
   appErrorMessage,
   requireAdmin,
 } from "../../../lib/server/admin.server";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { PageServerLoad } from "./$types";
 
 const states = new Set(["all", "planned", "active", "closed"]);
@@ -19,12 +19,13 @@ export const load = (async ({ request, url }) => {
   const rawArchive = url.searchParams.get("archive") ?? "active";
   const archive = archives.has(rawArchive) ? rawArchive : "active";
 
-  try {
-    const terms = await runtime.runPromise(
-      listTerms({ actor, archive, search, state })
-    );
-    return { actor, archive, search, state, terms, user };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+  const result = await runServerEffect(
+    listTerms({ actor, archive, search, state })
+  );
+
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+
+  return { actor, archive, search, state, terms: result.value, user };
 }) satisfies PageServerLoad;

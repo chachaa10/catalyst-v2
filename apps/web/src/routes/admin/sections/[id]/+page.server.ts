@@ -16,31 +16,33 @@ import {
   appErrorStatus,
   requireAdmin,
 } from "../../../../lib/server/admin.server";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ params, request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const section = await runtime.runPromise(
-      getSection({ actor, id: params.id })
-    );
-    if (!section) {
-      error(404, "Section not found.");
-    }
-    return {
-      actor,
-      section,
-      updateForm: await superValidate(
-        { code: section.code },
-        zod4(updateSectionSchema)
-      ),
-      user,
-    };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+  const result = await runServerEffect(getSection({ actor, id: params.id }));
+
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+
+  const section = result.value;
+
+  if (!section) {
+    error(404, "Section not found.");
+  }
+
+  return {
+    actor,
+    section,
+    updateForm: await superValidate(
+      { code: section.code },
+      zod4(updateSectionSchema)
+    ),
+    user,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -55,14 +57,18 @@ export const actions = {
         message: parsed.error.issues[0]?.message ?? "Enter a reason.",
       });
     }
-    try {
-      await runtime.runPromise(
-        archiveSection({ ...parsed.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/sections/${params.id}`);
-    } catch (error_) {
-      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
+
+    const result = await runServerEffect(
+      archiveSection({ ...parsed.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
+      });
     }
+
+    redirect(303, `/admin/sections/${params.id}`);
   },
   restore: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -75,14 +81,18 @@ export const actions = {
         message: parsed.error.issues[0]?.message ?? "Check the reason.",
       });
     }
-    try {
-      await runtime.runPromise(
-        restoreSection({ ...parsed.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/sections/${params.id}`);
-    } catch (error_) {
-      return fail(appErrorStatus(error_), { message: appErrorMessage(error_) });
+
+    const result = await runServerEffect(
+      restoreSection({ ...parsed.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
+      });
     }
+
+    redirect(303, `/admin/sections/${params.id}`);
   },
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -90,13 +100,15 @@ export const actions = {
     if (!form.valid) {
       return fail(400, { form });
     }
-    try {
-      await runtime.runPromise(
-        updateSection({ ...form.data, actor, id: params.id })
-      );
-      redirect(303, `/admin/sections/${params.id}`);
-    } catch (error_) {
-      return message(form, appErrorMessage(error_), { status: 400 });
+
+    const result = await runServerEffect(
+      updateSection({ ...form.data, actor, id: params.id })
+    );
+
+    if (!result.ok) {
+      return message(form, appErrorMessage(result.error), { status: 400 });
     }
+
+    redirect(303, `/admin/sections/${params.id}`);
   },
 } satisfies Actions;

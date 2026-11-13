@@ -7,7 +7,7 @@ import {
   appErrorMessage,
   requireAdmin,
 } from "../../../../lib/server/admin.server";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async () => ({
@@ -21,13 +21,13 @@ export const actions = {
     if (!form.valid) {
       return fail(400, { form });
     }
-    try {
-      const term = await runtime.runPromise(
-        createTerm({ ...form.data, actor })
-      );
-      redirect(303, `/admin/terms/${term.id}`);
-    } catch (error_) {
-      return message(form, appErrorMessage(error_), { status: 400 });
+
+    const result = await runServerEffect(createTerm({ ...form.data, actor }));
+
+    if (!result.ok) {
+      return message(form, appErrorMessage(result.error), { status: 400 });
     }
+
+    redirect(303, `/admin/terms/${result.value.id}`);
   },
 } satisfies Actions;
