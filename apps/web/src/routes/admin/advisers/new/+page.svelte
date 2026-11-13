@@ -1,3 +1,4 @@
+<!-- ste-disable-next-line paragraph-length -->
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
@@ -16,9 +17,26 @@
   import Panel from "#lib/ui/panel.svelte"
 
   let { data }: PageProps = $props()
+  // svelte-ignore state_referenced_locally
   const superform = superForm(data.form, { validators: zod4Client(createAdviserSchema) })
 
   const { form: formData, enhance, message, errors, submitting } = superform
+
+  const selectedSection = $derived(
+    data.options.sections.find((section) => section.id === $formData.section)
+  )
+
+  const sectionCourses = $derived(selectedSection?.courses ?? [])
+
+  const sectionChanged = (event: Event) => {
+    const next = data.options.sections.find(
+      (section) => section.id === (event.currentTarget as HTMLSelectElement).value
+    )
+    const allowed = new Set(next?.courses.map((course) => course.id))
+    $formData.sectionCourseIds = $formData.sectionCourseIds.filter((id) =>
+      allowed.has(id)
+    )
+  }
 </script>
 
 <div class="space-y-6">
@@ -98,13 +116,14 @@
               name="section"
               aria-invalid={$errors.section ? true : undefined}
               bind:value={$formData.section}
+              onchange={sectionChanged}
               class={selectClass}
             >
               <option value="">Select a section</option>
 
               {#each data.options.sections as section (section.id)}
                 <option value={section.id}>
-                  {section.code.toUpperCase()} · {section.program.toUpperCase()}
+                  {section.code.toUpperCase()} · {section.program.toUpperCase()} · {section.term}
                 </option>
               {/each}
             </select>
@@ -113,10 +132,56 @@
               <Field.Error errors={fieldErrors($errors.section)} />
             {:else}
               <Field.Description>
-                This section sets the scope of the adviser role.
+                The adviser role is scoped to this section.
               </Field.Description>
             {/if}
           </Field.Field>
+
+          {#if selectedSection}
+            <div class="mt-6">
+              <h3 class="text-sm font-semibold tracking-[0.01em] text-lcc-ink">
+                Section courses
+              </h3>
+
+              <p class="mt-1 text-sm leading-6 text-muted-foreground">
+                Checked courses move to the new adviser. Unchecked courses keep the current adviser.
+              </p>
+
+              {#if sectionCourses.length === 0}
+                <p class="mt-3 text-sm leading-6 text-muted-foreground">
+                  This section has no courses. Add them on the section page. The adviser account still saves.
+                </p>
+              {:else}
+                <ul class="mt-3 divide-y divide-border border-y border-border">
+                  {#each sectionCourses as course (course.id)}
+                    <li class="flex items-center gap-3 py-3">
+                      <input
+                        id={`section-course-${course.id}`}
+                        type="checkbox"
+                        name="sectionCourseIds"
+                        value={course.id}
+                        bind:group={$formData.sectionCourseIds}
+                        class="size-4 rounded border-input"
+                      />
+
+                      <label
+                        for={`section-course-${course.id}`}
+                        class="flex flex-1 flex-wrap items-baseline justify-between gap-2 text-sm"
+                      >
+                        <span class="font-medium text-lcc-ink">
+                          {course.code} · {course.name}
+                        </span>
+
+                        <span class="text-muted-foreground">
+                          Current adviser: {course.adviserName}
+                        </span>
+                      </label>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+          {/if}
         </section>
 
         <section class="mt-8 border-t border-lcc-line pt-6">

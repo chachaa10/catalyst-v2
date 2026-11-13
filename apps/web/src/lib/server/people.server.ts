@@ -399,17 +399,55 @@ export const getPeopleOptions = async () => {
     }),
     db.section.findMany({
       orderBy: { code: "asc" },
-      select: { code: true, id: true, program: { select: { code: true } } },
+      select: {
+        code: true,
+        id: true,
+        program: { select: { code: true } },
+        sectionCourses: {
+          orderBy: { practicumCourse: { code: "asc" } },
+          select: {
+            adviserId: true,
+            id: true,
+            practicumCourse: { select: { code: true, name: true } },
+          },
+          where: { archivedAt: null },
+        },
+        term: { select: { code: true } },
+      },
       where: { archivedAt: null, term: { archivedAt: null } },
     }),
   ]);
+  const adviserIds = [
+    ...new Set(
+      sections.flatMap((section) =>
+        section.sectionCourses.map((course) => course.adviserId)
+      )
+    ),
+  ];
+  const advisers =
+    adviserIds.length === 0
+      ? []
+      : await db.user.findMany({
+          select: { id: true, name: true },
+          where: { id: { in: adviserIds } },
+        });
+  const adviserNames = new Map(
+    advisers.map((adviser) => [adviser.id, adviser.name])
+  );
   return {
     institutionId: institution?.id ?? "",
     programs,
     sections: sections.map((section) => ({
       code: section.code,
+      courses: section.sectionCourses.map((course) => ({
+        adviserName: adviserNames.get(course.adviserId) ?? "Unknown adviser",
+        code: course.practicumCourse.code.toUpperCase(),
+        id: course.id,
+        name: course.practicumCourse.name,
+      })),
       id: section.id,
       program: section.program.code.toUpperCase(),
+      term: section.term.code.toUpperCase(),
     })),
   };
 };
@@ -454,6 +492,7 @@ export interface CreatePersonInput {
   middleName: string;
   programCode: string;
   role: PersonRole;
+  sectionCourseIds: readonly string[];
   sectionId: string;
   studentId: string;
   yearLevel: number;
@@ -538,6 +577,28 @@ export const createPerson = async (input: CreatePersonInput) => {
     throw new Error("The institution is not configured.");
   }
 
+  const sectionCourseIds = [
+    ...new Set(
+      input.sectionCourseIds
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0)
+    ),
+  ];
+  const sectionCourses =
+    input.role === "adviser" && sectionCourseIds.length > 0
+      ? await db.sectionCourse.findMany({
+          select: { adviserId: true, id: true },
+          where: {
+            archivedAt: null,
+            id: { in: sectionCourseIds },
+            sectionId: input.sectionId,
+          },
+        })
+      : [];
+  if (sectionCourseIds.length !== sectionCourses.length) {
+    throw new Error("Select courses that belong to the section.");
+  }
+
   const temporaryPassword = generateTemporaryPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   let role: UserRole = UserRole.AUDITOR;
@@ -597,6 +658,31 @@ export const createPerson = async (input: CreatePersonInput) => {
           scopeType,
           userId: createdId,
         },
+      });
+    }
+    if (input.role === "adviser" && sectionCourses.length > 0) {
+      await Promise.all(
+        sectionCourses.map((course) =>
+          tx.sectionCourse.update({
+            data: { adviserId: createdId },
+            where: { id: course.id },
+          })
+        )
+      );
+      await tx.auditEvent.createMany({
+        data: sectionCourses.map((course) => ({
+          action: "section_course.adviser_changed",
+          actorId: input.actorId,
+          actorRole: "admin",
+          metadata: {
+            adviserId: createdId,
+            previousAdviserId: course.adviserId,
+          },
+          outcome: "success",
+          reason: "Assigned when the admin created the adviser.",
+          targetId: course.id,
+          targetType: "section_course",
+        })),
       });
     }
     await tx.auditEvent.create({

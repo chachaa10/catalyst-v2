@@ -9,6 +9,7 @@ export const createAdviserSchema = z.object({
   lastName: nameField("last name"),
   middleName: z.string().trim().max(80).default(""),
   section: z.string().trim().min(1, "Select a section."),
+  sectionCourseIds: z.array(z.string().trim().min(1)).default([]),
 });
 
 export type CreateAdviserInput = z.infer<typeof createAdviserSchema>;

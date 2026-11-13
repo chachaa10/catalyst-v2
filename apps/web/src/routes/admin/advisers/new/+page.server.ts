@@ -39,6 +39,7 @@ export const actions: Actions = {
             middleName: form.data.middleName,
             programCode: "",
             role: "adviser",
+            sectionCourseIds: form.data.sectionCourseIds,
             sectionId: form.data.section,
             studentId: "",
             yearLevel: 0,
