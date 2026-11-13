@@ -59,7 +59,7 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 
 - Remove `console.log`, `debugger`, and `alert` statements from production code
 - Throw `Error` objects with descriptive messages, not strings or other values
-- Use `runServerEffect` in server code and `settle` in browser code. Do not use try and catch in server code.
+- Use `runServerEffect` when a server handler must branch on failure. Use `settle` in browser code. Do not use try and catch in server code.
 - Prefer early returns over nested conditionals for error cases
 
 ### Code Organization

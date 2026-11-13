@@ -18,7 +18,7 @@ The identity module is the reference slice. Read `packages/core/src/modules/iden
 
 ## Error handling
 
-Do not use `try` and `catch` in server code. Use Effect and run Effect programs with `runServerEffect`. Browser code uses `settle`. Oxlint enforces this rule as `catalyst/no-try`.
+Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `runServerEffect` when the handler must branch on failure. Browser code uses `settle`. Oxlint enforces this rule as `catalyst/no-try`.
 
 ## Commands
 

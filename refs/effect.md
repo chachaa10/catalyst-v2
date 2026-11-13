@@ -96,7 +96,8 @@ Ultracite reports `unicorn(throw-new-error)` on the curried `Schema.TaggedError`
 - Handle errors with `Effect.catchTag` or `Effect.catchTags`. Do not use `try` and `catch` inside Effect code.
 - Return an error with `return yield* new MyError({ ... })`. The `return` keeps TypeScript narrowing correct.
 - Do not throw. Effect tracks failures in the error channel.
-- Do not use `try` and `catch` in any server code. Use `runServerEffect` from `apps/web/src/lib/server/effect-result.server.ts` at the SvelteKit edge. It returns `{ ok: true, value }` or `{ ok: false, error }`.
+- Do not use `try` and `catch` in any server code.
+- Use `runServerEffect` from `apps/web/src/lib/server/effect-result.server.ts` when the handler must branch on failure. It returns `{ ok: true, value }` or `{ ok: false, error }`. Use a bare `runtime.runPromise` when a rejection should reach the SvelteKit error page.
 - Browser modules cannot import Effect. Use `settle` from `apps/web/src/lib/settle.ts`.
 - Oxlint reports `catalyst/no-try` on a `try` statement in a server path.
 
