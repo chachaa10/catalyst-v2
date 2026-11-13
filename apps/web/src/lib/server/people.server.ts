@@ -3,6 +3,7 @@ import type { ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
 
 import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
+import { normalizeSectionCode } from "@catalyst-v2/core/academics";
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
 import { Effect } from "effect";
 
@@ -158,7 +159,9 @@ const toStudent = (
     middleName: student.middleName ?? "",
     placementStatus: placementTone(placement?.status),
     program: student.program.code.toUpperCase(),
-    section: sectionCourse?.section.code ?? "Not assigned",
+    section: sectionCourse
+      ? normalizeSectionCode(sectionCourse.section.code)
+      : "Not assigned",
     sectionCourse: sectionCourse?.practicumCourse.code.toUpperCase() ?? "",
     sectionCourseId: activeEnrollment?.sectionCourseId ?? "",
     studentId: student.studentId,
@@ -166,6 +169,7 @@ const toStudent = (
     term: sectionCourse?.section.term.name ?? "",
     userId: student.userId,
     yearLevel: yearLevelLabel(student.yearLevel),
+    yearLevelNumber: student.yearLevel,
   };
 };
 
@@ -250,7 +254,7 @@ const adviserSectionCourses = async (ids: string[]) => {
       studentCount: 0,
     };
     current.courses.push(
-      `${course.section.code} ${course.practicumCourse.code.toUpperCase()}`
+      `${normalizeSectionCode(course.section.code)} ${course.practicumCourse.code.toUpperCase()}`
     );
     current.studentCount += course._count.enrollments;
     map.set(course.adviserId, current);
@@ -444,7 +448,7 @@ export const getPeopleOptions = async () => {
     institutionId: institution?.id ?? "",
     programs,
     sections: sections.map((section) => ({
-      code: section.code,
+      code: normalizeSectionCode(section.code),
       courses: section.sectionCourses.map((course) => ({
         adviserName: adviserNames.get(course.adviserId) ?? "Unknown adviser",
         code: course.practicumCourse.code.toUpperCase(),

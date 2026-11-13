@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
+
 export const termStates = ["planned", "active", "closed"] as const;
 export type TermState = (typeof termStates)[number];
 
@@ -36,8 +38,19 @@ export const updateTermSchema = z
 
 export type UpdateTermPayload = z.infer<typeof updateTermSchema>;
 
+const sectionCodeSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a section code.")
+  .max(32)
+  .transform(normalizeSectionCode)
+  .refine((code) => sectionYearLevel(code) !== null, {
+    message:
+      "Use the program code, year level, and section letter. Example: BSIS4A.",
+  });
+
 export const updateSectionSchema = z.object({
-  code: z.string().trim().min(1, "Enter a section code.").max(32),
+  code: sectionCodeSchema,
 });
 
 export type UpdateSectionPayload = z.infer<typeof updateSectionSchema>;
@@ -55,7 +68,7 @@ export const restoreRecordSchema = z.object({
 });
 
 export const createSectionSchema = z.object({
-  code: z.string().trim().min(1, "Enter a section code.").max(32),
+  code: sectionCodeSchema,
   programCode: z.string().trim().min(1, "Select a program."),
   termCode: z.string().trim().min(1, "Select a term."),
 });

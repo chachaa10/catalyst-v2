@@ -9,6 +9,7 @@ import {
 } from "../../../shared/errors";
 import type { AcademicsRepositoryShape } from "../application/ports/academics-repository";
 import { PRACTICUM_COURSES, PROGRAMS } from "../catalog";
+import { normalizeSectionCode, sectionYearLevel } from "../domain/academics";
 import type {
   SectionCourseDetail,
   SectionDetail,
@@ -192,7 +193,7 @@ const readSectionDetail = async (
   const adviserNames = new Map(advisers.map((item) => [item.id, item.name]));
   return {
     archivedAt: row.archivedAt,
-    code: row.code,
+    code: normalizeSectionCode(row.code),
     courseCount: row.sectionCourses.length,
     courses: row.sectionCourses.map((course) => ({
       adviserId: course.adviserId,
@@ -201,7 +202,7 @@ const readSectionDetail = async (
       courseCode: course.practicumCourse.code,
       courseName: course.practicumCourse.name,
       id: course.id,
-      sectionCode: row.code,
+      sectionCode: normalizeSectionCode(row.code),
       sectionId: row.id,
       studentCount: course._count.enrollments,
     })),
@@ -257,7 +258,7 @@ const readSectionCourseDetail = async (
     courseName: row.practicumCourse.name,
     id: row.id,
     programCode: row.practicumCourse.program.code,
-    sectionCode: row.section.code,
+    sectionCode: normalizeSectionCode(row.section.code),
     sectionId: row.sectionId,
     studentCount: row._count.enrollments,
     students: row.enrollments.map((enrollment) => ({
@@ -494,6 +495,7 @@ export const createPrismaAcademicsRepository = (
           (cause.message.includes("archived") ||
             cause.message.includes("active term") ||
             cause.message.includes("student program") ||
+            cause.message.includes("student year level") ||
             cause.message.includes("active placement"))
         ) {
           return conflictError(cause.message);
@@ -503,7 +505,7 @@ export const createPrismaAcademicsRepository = (
       try: () =>
         db.$transaction(async (tx) => {
           const profile = await tx.studentProfile.findUnique({
-            select: { id: true, programId: true },
+            select: { id: true, programId: true, yearLevel: true },
             where: { id: input.profileId },
           });
           if (!profile) {
@@ -518,6 +520,7 @@ export const createPrismaAcademicsRepository = (
               section: {
                 select: {
                   archivedAt: true,
+                  code: true,
                   programId: true,
                   term: { select: { archivedAt: true, state: true } },
                 },
@@ -545,6 +548,11 @@ export const createPrismaAcademicsRepository = (
             course.practicumCourse.programId !== profile.programId
           ) {
             throw new Error("Choose a section course in the student program.");
+          }
+          if (sectionYearLevel(course.section.code) !== profile.yearLevel) {
+            throw new Error(
+              "Choose a section course for the student year level."
+            );
           }
 
           const otherActive = await tx.courseEnrollment.findMany({
@@ -685,7 +693,7 @@ export const createPrismaAcademicsRepository = (
           }
           const section = await tx.section.create({
             data: {
-              code: input.code.trim().toUpperCase(),
+              code: normalizeSectionCode(input.code),
               programId: program.id,
               termId: term.id,
             },
@@ -721,7 +729,7 @@ export const createPrismaAcademicsRepository = (
       ),
       Effect.map((row) => ({
         archivedAt: row.archivedAt,
-        code: row.code,
+        code: normalizeSectionCode(row.code),
         courseCount: row.sectionCourses.length,
         courses: row.sectionCourses.map((course) => ({
           adviserId: course.adviserId,
@@ -730,7 +738,7 @@ export const createPrismaAcademicsRepository = (
           courseCode: course.practicumCourse.code,
           courseName: course.practicumCourse.name,
           id: course.id,
-          sectionCode: row.code,
+          sectionCode: normalizeSectionCode(row.code),
           sectionId: row.id,
           studentCount: 0,
         })),
@@ -1371,7 +1379,7 @@ export const createPrismaAcademicsRepository = (
           courseName: row.practicumCourse.name,
           id: row.id,
           programCode: row.section.program.code,
-          sectionCode: row.section.code,
+          sectionCode: normalizeSectionCode(row.section.code),
           sectionId: row.section.id,
           studentCount: row._count.enrollments,
           termCode: row.section.term.code,
@@ -1455,7 +1463,7 @@ export const createPrismaAcademicsRepository = (
       Effect.map((rows) =>
         rows.map((row) => ({
           archivedAt: row.archivedAt,
-          code: row.code,
+          code: normalizeSectionCode(row.code),
           courseCount: row.sectionCourses.length,
           id: row.id,
           programCode: row.program.code,
@@ -2024,10 +2032,11 @@ export const createPrismaAcademicsRepository = (
           if (section.archivedAt) {
             throw new Error("This section is archived. Restore it first.");
           }
+          const code = normalizeSectionCode(input.code);
           const duplicate = await tx.section.findFirst({
             where: {
               NOT: { id: input.id },
-              code: input.code.trim().toUpperCase(),
+              code,
               termId: section.termId,
             },
           });
@@ -2035,7 +2044,7 @@ export const createPrismaAcademicsRepository = (
             throw new Error("A section with this code already exists.");
           }
           await tx.section.update({
-            data: { code: input.code.trim().toUpperCase() },
+            data: { code },
             where: { id: input.id },
           });
           await tx.auditEvent.create({

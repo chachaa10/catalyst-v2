@@ -1,3 +1,18 @@
+export const normalizeSectionCode = (code: string): string =>
+  code
+    .trim()
+    .toUpperCase()
+    .replaceAll(/[\s-]+/gu, "");
+
+export const sectionYearLevel = (code: string): number | null => {
+  const match = /^[A-Z]+(?<yearLevel>[34])[A-Z]+$/u.exec(
+    normalizeSectionCode(code)
+  );
+  const yearLevel = match?.groups?.yearLevel;
+
+  return yearLevel ? Number(yearLevel) : null;
+};
+
 export interface AdviserOption {
   email: string;
   id: string;

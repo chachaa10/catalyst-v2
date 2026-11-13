@@ -38,6 +38,7 @@ export interface StudentRow {
   userId: string;
   term: string;
   yearLevel: string;
+  yearLevelNumber: number;
 }
 
 // Wiring note: replace placeholder rows with identity module facade reads.
@@ -48,7 +49,7 @@ export const placeholderAdvisers: AdviserRow[] = [
     email: "elena.ramos@example.edu",
     fullName: "Dr. Elena Ramos",
     id: "adv-001",
-    sectionCourses: ["BSIS 3-A OJT1", "BSIS 3-B OJT1"],
+    sectionCourses: ["BSIS3A OJT1", "BSIS3B OJT1"],
     status: "active",
     studentCount: 42,
   },
@@ -57,7 +58,7 @@ export const placeholderAdvisers: AdviserRow[] = [
     email: "mark.villanueva@example.edu",
     fullName: "Mark Villanueva",
     id: "adv-002",
-    sectionCourses: ["BSBA 4-A OJT2"],
+    sectionCourses: ["BSBA4A OJT2"],
     status: "active",
     studentCount: 35,
   },
@@ -95,7 +96,7 @@ export const placeholderStudents: StudentRow[] = [
     middleName: "Clara",
     placementStatus: "active",
     program: "BS Information Systems",
-    section: "BSIS 3-A",
+    section: "BSIS3A",
     sectionCourse: "OJT1",
     sectionCourseId: "sc-stu-001",
     studentId: "20240001",
@@ -103,6 +104,7 @@ export const placeholderStudents: StudentRow[] = [
     term: "AY 2026-2027 First Semester",
     userId: "user-stu-001",
     yearLevel: "3rd Year",
+    yearLevelNumber: 3,
   },
   {
     accountStatus: "active",
@@ -114,7 +116,7 @@ export const placeholderStudents: StudentRow[] = [
     middleName: "Miguel",
     placementStatus: "none",
     program: "BS Business Administration",
-    section: "BSBA 4-A",
+    section: "BSBA4A",
     sectionCourse: "OJT2",
     sectionCourseId: "sc-stu-002",
     studentId: "20240002",
@@ -122,6 +124,7 @@ export const placeholderStudents: StudentRow[] = [
     term: "AY 2026-2027 First Semester",
     userId: "user-stu-002",
     yearLevel: "4th Year",
+    yearLevelNumber: 4,
   },
   {
     accountStatus: "active",
@@ -133,7 +136,7 @@ export const placeholderStudents: StudentRow[] = [
     middleName: "Sofia",
     placementStatus: "completed",
     program: "BS Psychology",
-    section: "BSPsych 4-A",
+    section: "BSPSYCH4A",
     sectionCourse: "OJT2",
     sectionCourseId: "sc-stu-003",
     studentId: "20230148",
@@ -141,6 +144,7 @@ export const placeholderStudents: StudentRow[] = [
     term: "AY 2026-2027 First Semester",
     userId: "user-stu-003",
     yearLevel: "4th Year",
+    yearLevelNumber: 4,
   },
 ];
 

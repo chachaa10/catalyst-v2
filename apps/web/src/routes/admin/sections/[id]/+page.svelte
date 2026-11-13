@@ -82,7 +82,7 @@
           </h2>
 
           <p class="mt-1 text-sm leading-6 text-muted-foreground">
-            Change the section code. The program and term stay the same.
+            Change the section code. The program and term stay the same. Use the program code, year level, and section letter. Example: BSIS4A.
           </p>
 
           <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4">
@@ -97,6 +97,7 @@
                     bind:value={$updateData.code}
                     autocomplete="off"
                     class="uppercase"
+                    placeholder="BSIS4A"
                   />
 
                   <Field.Error errors={fieldErrors($errors.code)} />

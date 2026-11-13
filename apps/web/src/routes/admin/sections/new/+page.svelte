@@ -50,11 +50,11 @@
               bind:value={$formData.code}
               autocomplete="off"
               class="uppercase"
-              placeholder="BSIT 4-A"
+              placeholder="BSIS4A"
             />
 
             <Field.Description>
-              Use the same code as the student record.
+              Use the program code, year level, and section letter. Example: BSIS4A.
             </Field.Description>
 
             <Field.Error errors={fieldErrors($errors.code)} />

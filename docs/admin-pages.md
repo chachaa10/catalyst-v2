@@ -151,7 +151,9 @@ The quick actions include Create student, Import students, Create term, Create s
 
 The create form includes the student ID, the first name, the middle name, the surname, and the extension name. It also includes the year level, the program, the term, the section, the section course, and an optional email.
 
-The edit form includes the name, the year level, the program, the term, the section, the section course, and the email. The student ID stays read-only.
+The edit form includes the name, the year level, the program, and the email. The student ID stays read-only.
+
+The Enrollment tab assigns one section course in the active term. The options show only section courses in the student program and year level. A new assignment withdraws the previous enrollment. The section code format is the program code, the year level, and the section letter, for example `BSIS4A`.
 
 The initial password is the student ID plus `lcc`. The import result shows the rule, not a credentials file.
 

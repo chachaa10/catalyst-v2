@@ -1,6 +1,7 @@
 import {
   assignSectionCourse,
   assignSectionCourseSchema,
+  sectionYearLevel,
 } from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
@@ -38,8 +39,6 @@ export const load: ServerLoad = async (event) => {
       (program: { code: string }) =>
         program.code.toUpperCase() === student.program
     )?.code ?? "";
-  // The row stores a label such as "3rd Year", so keep the digits only.
-  const yearLevel = Number(student.yearLevel.replaceAll(/\D/gu, ""));
   const updateForm = await superValidate(
     {
       email: student.email ?? "",
@@ -48,20 +47,22 @@ export const load: ServerLoad = async (event) => {
       lastName: student.surname ?? "",
       middleName: student.middleName ?? "",
       program: programCode,
-      yearLevel: yearLevel ? String(yearLevel) : "",
+      yearLevel: String(student.yearLevelNumber),
     },
     zod4(updateStudentSchema)
   );
   const sectionOptions = options.sections
     .filter(
       (section) =>
-        section.program === student.program && section.termState === "active"
+        section.program === student.program &&
+        section.termState === "active" &&
+        sectionYearLevel(section.code) === student.yearLevelNumber
     )
     .flatMap((section) =>
       section.courses.map((course) => ({
         adviserName: course.adviserName,
         id: course.id,
-        label: `${section.code.toUpperCase()} / ${course.code} — ${course.name}`,
+        label: `${section.code} / ${course.code} — ${course.name}`,
       }))
     );
   return { options, sectionOptions, student, updateForm };

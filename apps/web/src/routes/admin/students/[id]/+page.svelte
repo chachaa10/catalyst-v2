@@ -206,7 +206,7 @@
           </p>
         {:else if data.sectionOptions.length === 0}
           <p class="mt-4 text-sm leading-6 text-lcc-stone">
-            No section course is open in the active term for {student.program}.
+            No section course for {student.yearLevel} is open in the active term for {student.program}.
           </p>
         {:else}
           <form

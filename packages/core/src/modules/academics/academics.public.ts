@@ -66,6 +66,7 @@ export { assignSectionCourse } from "./application/enrollment";
 export { listPrograms, setProgramOjtStart } from "./application/programs";
 export { listAudit } from "./application/audit";
 export { listPermissions, savePermissions } from "./application/permissions";
+export { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
 export type {
   AdviserOption,
   AuditRow,
