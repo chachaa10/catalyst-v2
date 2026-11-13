@@ -21,6 +21,8 @@ import type { RequestLogger } from "evlog";
 import { createAILogger, createEvlogIntegration } from "evlog/ai";
 
 import { CHAT_MODEL_IDS, getChatModel } from "../../../lib/opencode.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
+import { settle } from "../../../lib/settle.ts";
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 
@@ -107,9 +109,9 @@ const attemptModel = async (
   log: RequestLogger,
   writer: UIMessageStreamWriter
 ): Promise<Attempt> => {
-  const buffered: UIMessageChunk[] = [];
   let committed = false;
-  try {
+  const pumped = await settle(async (): Promise<Attempt | null> => {
+    const buffered: UIMessageChunk[] = [];
     for await (const chunk of streamModel(modelId, sessionId, messages, log)) {
       if (!committed) {
         if (chunk.type === "error") {
@@ -126,9 +128,17 @@ const attemptModel = async (
       }
       writer.write(chunk);
     }
-  } catch (error) {
-    return { committed, error: errorDetail(error) };
+    return null;
+  });
+
+  if (!pumped.ok) {
+    return { committed, error: errorDetail(pumped.error) };
   }
+
+  if (pumped.value !== null) {
+    return pumped.value;
+  }
+
   return committed
     ? { committed: true, error: null }
     : { committed: false, error: "The model returned no answer." };
@@ -143,7 +153,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     );
   }
 
-  try {
+  const prepared = await settle(async () => {
     const modelMessages = await convertToModelMessages(messages);
     const sessionId = sessionIdFrom(request);
     const stream = createUIMessageStream({
@@ -172,17 +182,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           logFailure(locals.log, "ai.models", new Error(lastError));
           writer.write({ errorText: lastError, type: "error" });
         });
-        try {
-          await Effect.runPromise(program);
-        } catch (error) {
-          logFailure(locals.log, "ai.program", error);
-          writer.write({ errorText: errorDetail(error), type: "error" });
+        const ran = await runServerEffect(program);
+        if (!ran.ok) {
+          logFailure(locals.log, "ai.program", ran.error);
+          writer.write({ errorText: errorDetail(ran.error), type: "error" });
         }
       },
     });
     return createUIMessageStreamResponse({ stream });
-  } catch (error) {
-    logFailure(locals.log, "ai.request", error);
-    return Response.json({ error: errorDetail(error) }, { status: 500 });
+  });
+
+  if (!prepared.ok) {
+    logFailure(locals.log, "ai.request", prepared.error);
+    return Response.json(
+      { error: errorDetail(prepared.error) },
+      { status: 500 }
+    );
   }
+
+  return prepared.value;
 };

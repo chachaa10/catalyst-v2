@@ -1,6 +1,8 @@
 import type { RequestHandler } from "@sveltejs/kit";
+import { Effect } from "effect";
 
 import { verifyNeonAuthToken } from "../../../../lib/neon.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 
 interface AuthBody {
   token?: string;
@@ -21,24 +23,34 @@ export const POST: RequestHandler = async ({ request }) => {
     return Response.json({ error: "Missing bearer token" }, { status: 401 });
   }
 
-  try {
-    const claims = await verifyNeonAuthToken(token);
-    return Response.json({
-      claims: {
-        email: claims.email,
-        expiresAt: claims.exp,
-        issuer: claims.iss,
-        subject: claims.sub,
-      },
-      ok: true,
-    });
-  } catch (error) {
+  const verified = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () => verifyNeonAuthToken(token),
+    })
+  );
+
+  if (!verified.ok) {
     return Response.json(
       {
-        error: error instanceof Error ? error.message : "Invalid token",
+        error:
+          verified.error instanceof Error
+            ? verified.error.message
+            : "Invalid token",
         ok: false,
       },
       { status: 401 }
     );
   }
+
+  const claims = verified.value;
+  return Response.json({
+    claims: {
+      email: claims.email,
+      expiresAt: claims.exp,
+      issuer: claims.iss,
+      subject: claims.sub,
+    },
+    ok: true,
+  });
 };

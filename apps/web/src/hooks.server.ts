@@ -3,6 +3,7 @@ import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { svelteKitHandler } from "better-auth/svelte-kit";
+import { Effect } from "effect";
 import { identifyUser } from "evlog/better-auth";
 import { createFsDrain } from "evlog/fs";
 import { createEvlogHooks } from "evlog/sveltekit";
@@ -13,6 +14,8 @@ import {
   rateLimitKindFor,
   tooManyRequests,
 } from "./lib/rate-limit.server";
+import { runServerEffect } from "./lib/server/effect-result.server";
+import { runtime } from "./lib/server/runtime.server";
 import "./lib/orpc.server";
 import { auth, db } from "./services";
 
@@ -59,39 +62,52 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
     return resolve(event);
   }
 
-  let clientAddress = "unknown";
-  try {
-    clientAddress = event.getClientAddress();
-  } catch {
-    clientAddress = "unknown";
-  }
+  const clientAddress = await runtime.runPromise(
+    Effect.match(
+      Effect.try(() => event.getClientAddress()),
+      {
+        onFailure: () => "unknown",
+        onSuccess: (value) => value,
+      }
+    )
+  );
 
   const rule = RATE_LIMITS[kind];
   const key = rateLimitKey(kind, event.locals.session, clientAddress);
 
-  try {
-    const state = await consumeRateLimit(db, key, rule);
-    event.locals.log.set({
-      rateLimit: {
-        allowed: state.allowed,
-        kind,
-        limit: state.limit,
-        remaining: state.remaining,
-      },
-    });
+  const consumed = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () => consumeRateLimit(db, key, rule),
+    })
+  );
 
-    if (!state.allowed) {
-      event.locals.log.setLevel("warn");
-      return tooManyRequests(state);
-    }
-
-    event.setHeaders(rateLimitHeaders(state));
-  } catch (error) {
+  if (!consumed.ok) {
     event.locals.log.set({ rateLimit: { error: true, kind } });
     event.locals.log.error(
-      error instanceof Error ? error : new Error(String(error))
+      consumed.error instanceof Error
+        ? consumed.error
+        : new Error(String(consumed.error))
     );
+    return resolve(event);
   }
+
+  const state = consumed.value;
+  event.locals.log.set({
+    rateLimit: {
+      allowed: state.allowed,
+      kind,
+      limit: state.limit,
+      remaining: state.remaining,
+    },
+  });
+
+  if (!state.allowed) {
+    event.locals.log.setLevel("warn");
+    return tooManyRequests(state);
+  }
+
+  event.setHeaders(rateLimitHeaders(state));
 
   return resolve(event);
 };

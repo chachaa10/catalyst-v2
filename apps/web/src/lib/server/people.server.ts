@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 
 import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
+import { Effect } from "effect";
 
 import type {
   AccountStatus,
@@ -16,6 +17,7 @@ import type {
 import { ENV } from "../../env.server.ts";
 import { db } from "../../services";
 import { sendMail } from "../mail.server.ts";
+import { runServerEffect } from "./effect-result.server.ts";
 
 type PersonRole = "adviser" | "auditor" | "student";
 
@@ -438,16 +440,20 @@ const sendAccountEmail = async (input: {
     `<p><a href="${escapeHtml(loginUrl)}">Open Catalyst and sign in</a>. ` +
     `You must change the password on first sign-in.</p>` +
     `<p>If you did not expect this account, contact the OJT office.</p>`;
-  try {
-    await sendMail({ html, subject, text, to: input.email });
-  } catch (error) {
+  const sent = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () => sendMail({ html, subject, text, to: input.email }),
+    })
+  );
+  if (!sent.ok) {
     console.error(
       "Account email failed",
-      error instanceof Error ? error.message : error
+      sent.error instanceof Error ? sent.error.message : sent.error
     );
     throw new Error(
       "The account was created but the account email did not send. Contact the OJT office.",
-      { cause: error }
+      { cause: sent.error }
     );
   }
 };

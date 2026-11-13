@@ -9,8 +9,10 @@ import {
   UserRole,
 } from "@catalyst-v2/db/generated";
 import type { RequestHandler } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { z } from "zod";
 
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { auth, db } from "../../../../services";
 
 const signupSchema = z.object({
@@ -41,20 +43,27 @@ export const POST: RequestHandler = async ({ request }) => {
   const { address, companyName, contactName, email, industry, password } =
     parsed.data;
 
-  let response: Response;
-  try {
-    response = await auth.api.signUpEmail({
-      asResponse: true,
-      body: {
-        email,
-        name: contactName,
-        password,
-      },
-      headers: request.headers,
-    });
-  } catch {
+  const signedUp = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () =>
+        auth.api.signUpEmail({
+          asResponse: true,
+          body: {
+            email,
+            name: contactName,
+            password,
+          },
+          headers: request.headers,
+        }),
+    })
+  );
+
+  if (!signedUp.ok) {
     return jsonError("The sign-up service is unavailable. Try again.", 500);
   }
+
+  const response = signedUp.value;
 
   if (!response.ok) {
     if (response.status === 422) {
@@ -77,52 +86,58 @@ export const POST: RequestHandler = async ({ request }) => {
     return jsonError("We could not create the account. Try again.", 500);
   }
 
-  try {
-    await db.$transaction(async (tx) => {
-      const company = await tx.company.create({
-        data: {
-          address,
-          contactEmail: email,
-          contactName,
-          createdById: userId,
-          industry,
-          name: companyName,
-        },
-      });
+  const created = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () =>
+        db.$transaction(async (tx) => {
+          const company = await tx.company.create({
+            data: {
+              address,
+              contactEmail: email,
+              contactName,
+              createdById: userId,
+              industry,
+              name: companyName,
+            },
+          });
 
-      await tx.companyMembership.create({
-        data: {
-          companyId: company.id,
-          decidedAt: new Date(),
-          decidedById: userId,
-          status: MembershipStatus.active,
-          userId,
-        },
-      });
+          await tx.companyMembership.create({
+            data: {
+              companyId: company.id,
+              decidedAt: new Date(),
+              decidedById: userId,
+              status: MembershipStatus.active,
+              userId,
+            },
+          });
 
-      await tx.userRoleAssignment.create({
-        data: {
-          grantedBy: userId,
-          role: UserRole.EMPLOYER,
-          scopeId: company.id,
-          scopeType: RoleScope.COMPANY,
-          userId,
-        },
-      });
+          await tx.userRoleAssignment.create({
+            data: {
+              grantedBy: userId,
+              role: UserRole.EMPLOYER,
+              scopeId: company.id,
+              scopeType: RoleScope.COMPANY,
+              userId,
+            },
+          });
 
-      await tx.auditEvent.create({
-        data: {
-          action: "account.created",
-          actorId: userId,
-          actorRole: "employer",
-          metadata: { companyId: company.id, source: "self-signup" },
-          outcome: "success",
-          targetId: userId,
-          targetType: "user",
-        },
-      });
-    });
-  } catch {
+          await tx.auditEvent.create({
+            data: {
+              action: "account.created",
+              actorId: userId,
+              actorRole: "employer",
+              metadata: { companyId: company.id, source: "self-signup" },
+              outcome: "success",
+              targetId: userId,
+              targetType: "user",
+            },
+          });
+        }),
+    })
+  );
+
+  if (!created.ok) {
     await db.user.delete({ where: { id: userId } }).catch(() => null);
     return jsonError("We could not create the company record. Try again.", 500);
   }

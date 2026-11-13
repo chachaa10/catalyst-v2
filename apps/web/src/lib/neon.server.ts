@@ -20,11 +20,10 @@ export const realtimePingsQuery = rawSql<RealtimePingRow>(
 );
 
 const parseUrl = (value: string, name: string): URL => {
-  try {
-    return new URL(value);
-  } catch {
+  if (!URL.canParse(value)) {
     throw new Error(`${name} must be a valid absolute URL`);
   }
+  return new URL(value);
 };
 
 const databaseName = (): string =>

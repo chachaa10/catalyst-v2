@@ -1,7 +1,10 @@
 import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import type { RequestHandler } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { z } from "zod";
 
+import { runServerEffect } from "../../../lib/server/effect-result.server";
+import { runtime } from "../../../lib/server/runtime.server";
 import { auth, db } from "../../../services";
 
 const requestSchema = z.object({
@@ -22,12 +25,15 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
     return neutralResponse();
   }
 
-  let clientAddress = "unknown";
-  try {
-    clientAddress = getClientAddress();
-  } catch {
-    clientAddress = "unknown";
-  }
+  const clientAddress = await runtime.runPromise(
+    Effect.match(
+      Effect.try(() => getClientAddress()),
+      {
+        onFailure: () => "unknown",
+        onSuccess: (value) => value,
+      }
+    )
+  );
 
   const limit = await consumeRateLimit(
     db,
@@ -75,14 +81,16 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
     email = accountEmail;
   }
 
-  try {
-    await auth.api.sendVerificationEmail({
-      body: { callbackURL: "/dashboard", email },
-      headers: request.headers,
-    });
-  } catch {
-    return neutralResponse();
-  }
+  await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () =>
+        auth.api.sendVerificationEmail({
+          body: { callbackURL: "/dashboard", email },
+          headers: request.headers,
+        }),
+    })
+  );
 
   return neutralResponse();
 };

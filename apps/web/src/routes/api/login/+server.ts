@@ -1,6 +1,8 @@
 import type { RequestHandler } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { z } from "zod";
 
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import { auth, db } from "../../../services";
 
 const loginSchema = z.object({
@@ -64,39 +66,47 @@ export const POST: RequestHandler = async ({ request }) => {
     );
   }
 
-  try {
-    const response = await auth.api.signInEmail({
-      asResponse: true,
-      body: { email, password },
-      headers: request.headers,
-    });
+  const signedIn = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) => error,
+      try: () =>
+        auth.api.signInEmail({
+          asResponse: true,
+          body: { email, password },
+          headers: request.headers,
+        }),
+    })
+  );
 
-    if (response.status === 429) {
-      return response;
-    }
-
-    if (response.status === 403) {
-      const payload = (await response.json().catch(() => null)) as {
-        code?: string;
-      } | null;
-
-      if (payload?.code === "EMAIL_NOT_VERIFIED") {
-        return Response.json(
-          {
-            code: "EMAIL_NOT_VERIFIED",
-            message: "Verify your email before you sign in.",
-          },
-          { status: 403 }
-        );
-      }
-    }
-
-    if (!response.ok) {
-      return jsonError(GENERIC_ERROR, 401);
-    }
-
-    return response;
-  } catch {
+  if (!signedIn.ok) {
     return jsonError("The sign-in service is unavailable. Try again.", 500);
   }
+
+  const response = signedIn.value;
+
+  if (response.status === 429) {
+    return response;
+  }
+
+  if (response.status === 403) {
+    const payload = (await response.json().catch(() => null)) as {
+      code?: string;
+    } | null;
+
+    if (payload?.code === "EMAIL_NOT_VERIFIED") {
+      return Response.json(
+        {
+          code: "EMAIL_NOT_VERIFIED",
+          message: "Verify your email before you sign in.",
+        },
+        { status: 403 }
+      );
+    }
+  }
+
+  if (!response.ok) {
+    return jsonError(GENERIC_ERROR, 401);
+  }
+
+  return response;
 };
