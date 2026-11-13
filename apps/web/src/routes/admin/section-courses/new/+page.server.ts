@@ -6,8 +6,7 @@ import {
   listSections,
   listTerms,
 } from "@catalyst-v2/core/academics";
-import { error, fail, redirect } from "@sveltejs/kit";
-import { Effect } from "effect";
+import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -16,38 +15,27 @@ import {
   requireAdmin,
 } from "../../../../lib/server/admin.server";
 import { runServerEffect } from "../../../../lib/server/effect-result.server";
+import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
   const preselectedSection = url.searchParams.get("section") ?? "";
 
-  const result = await runServerEffect(
-    Effect.gen(function* loadSectionCourseFormData() {
-      const { advisers, catalog, terms } = yield* Effect.all(
-        {
-          advisers: listAdvisers({ actor }),
-          catalog: getCatalog({ actor }),
-          terms: listTerms({ actor, search: "", state: "all" }),
-        },
-        { concurrency: "unbounded" }
-      );
-      const activeTerm = terms.find((term) => term.state === "active");
-      const sections = yield* listSections({
-        actor,
-        programCode: "",
-        search: "",
-        termCode: activeTerm?.code ?? "",
-      });
-      return { advisers, catalog, sections };
+  const [advisers, catalog, terms] = await Promise.all([
+    runtime.runPromise(listAdvisers({ actor })),
+    runtime.runPromise(getCatalog({ actor })),
+    runtime.runPromise(listTerms({ actor, search: "", state: "all" })),
+  ]);
+  const activeTerm = terms.find((term) => term.state === "active");
+  const sections = await runtime.runPromise(
+    listSections({
+      actor,
+      programCode: "",
+      search: "",
+      termCode: activeTerm?.code ?? "",
     })
   );
-
-  if (!result.ok) {
-    error(500, appErrorMessage(result.error));
-  }
-
-  const { advisers, catalog, sections } = result.value;
 
   return {
     advisers,

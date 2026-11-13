@@ -4,7 +4,7 @@ import {
   listTerms,
   PROGRAMS,
 } from "@catalyst-v2/core/academics";
-import { error, fail, redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -13,20 +13,15 @@ import {
   requireAdmin,
 } from "../../../../lib/server/admin.server";
 import { runServerEffect } from "../../../../lib/server/effect-result.server";
+import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  const result = await runServerEffect(
+  const terms = await runtime.runPromise(
     listTerms({ actor, search: "", state: "all" })
   );
-
-  if (!result.ok) {
-    error(500, appErrorMessage(result.error));
-  }
-
-  const terms = result.value;
   const activeTerm = terms.find((term) => term.state === "active");
 
   return {
