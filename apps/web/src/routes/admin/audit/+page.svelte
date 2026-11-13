@@ -6,6 +6,7 @@
   import Panel from "#lib/ui/panel.svelte";
   import StatusDot from "#lib/ui/status-dot.svelte";
   import { formatCount, formatDateTime, formatStatus, statusTone } from "#lib/admin/format.ts";
+  import { applyFilters } from "#lib/filter-form.ts";
 
   const { data } = $props();
 
@@ -27,7 +28,7 @@
   />
 
   <Panel padding="sm">
-    <form method="get" class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto]">
+    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto]">
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Target type</span>
         <select class={selectClass} name="target" value={data.targetType}>
@@ -73,19 +74,19 @@
   {:else}
     <Panel padding="none">
       <div class="hidden overflow-x-auto md:block">
-        <table class="w-full min-w-[780px] text-left">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">When</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Action</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Outcome</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Actor</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Reason</th>
+        <table class="w-full min-w-[780px] text-left border-collapse tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+              <th class="px-5 py-3">When</th>
+              <th class="px-5 py-3">Action</th>
+              <th class="px-5 py-3">Outcome</th>
+              <th class="px-5 py-3">Actor</th>
+              <th class="px-5 py-3">Reason</th>
             </tr>
           </thead>
           <tbody>
             {#each data.rows as row (row.id)}
-              <tr class="border-b border-lcc-line/70 last:border-0">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4 text-sm text-lcc-stone">{formatDateTime(row.createdAt)}</td>
                 <td class="px-5 py-4 text-sm font-semibold">{formatStatus(row.action)}</td>
                 <td class="px-5 py-4">

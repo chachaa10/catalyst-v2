@@ -17,7 +17,7 @@
   let { data }: PageProps = $props()
   const superform = superForm(data.form, { validators: zod4Client(createAuditorSchema) })
 
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-6">
@@ -42,7 +42,7 @@
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
     <Panel padding="lg">
-      <form method="post" use:enhance>
+      <form novalidate method="post" use:enhance>
         <fieldset class="space-y-4">
           <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             Identity
@@ -55,7 +55,6 @@
                 id="firstName"
                 name="firstName"
                 aria-invalid={$errors.firstName ? true : undefined}
-                {...$constraints.firstName}
                 bind:value={$formData.firstName}
                 autocomplete="given-name"
               />
@@ -72,7 +71,6 @@
                 id="middleName"
                 name="middleName"
                 aria-invalid={$errors.middleName ? true : undefined}
-                {...$constraints.middleName}
                 bind:value={$formData.middleName}
                 autocomplete="additional-name"
               />
@@ -86,7 +84,6 @@
                 id="lastName"
                 name="lastName"
                 aria-invalid={$errors.lastName ? true : undefined}
-                {...$constraints.lastName}
                 bind:value={$formData.lastName}
                 autocomplete="family-name"
               />
@@ -95,8 +92,6 @@
             </Field.Field>
           </div>
         </fieldset>
-
-
 
         <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
           <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
@@ -109,7 +104,6 @@
               id="email"
               name="email"
               aria-invalid={$errors.email ? true : undefined}
-              {...$constraints.email}
               bind:value={$formData.email}
               autocomplete="email"
               inputmode="email"

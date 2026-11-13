@@ -68,7 +68,6 @@
           <h2 class="text-xl font-semibold tracking-[-0.01em]">Edit record</h2>
 
           <Editor
-            student={student}
             programs={data.options.programs}
             updateForm={data.updateForm}
           />
@@ -82,7 +81,7 @@
           </p>
 
           {#if student.accountStatus === "active"}
-            <form
+            <form novalidate
               method="post"
               action="?/deactivate"
               class="mt-4"
@@ -96,7 +95,7 @@
               <Button type="submit" variant="danger" size="sm">Deactivate account</Button>
             </form>
           {:else}
-            <form method="post" action="?/reactivate" class="mt-4" use:enhance>
+            <form novalidate method="post" action="?/reactivate" class="mt-4" use:enhance>
               <Button type="submit" variant="secondary" size="sm">Reactivate account</Button>
             </form>
           {/if}

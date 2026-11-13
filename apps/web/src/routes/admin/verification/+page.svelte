@@ -6,6 +6,7 @@
   import Panel from "#lib/ui/panel.svelte";
   import StatusDot from "#lib/ui/status-dot.svelte";
   import { formatDate, formatStatus, statusTone } from "#lib/admin/format.ts";
+  import { applyFilters } from "#lib/filter-form.ts";
 
   const { data } = $props();
 
@@ -23,7 +24,7 @@
   />
 
   <Panel padding="sm">
-    <form method="get" class="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Search</span>
         <input
@@ -67,21 +68,21 @@
   {:else}
     <Panel padding="none">
       <div class="hidden overflow-x-auto md:block">
-        <table class="w-full min-w-[780px] text-left">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Company</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Program</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Term</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Auditor account</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Decision date</th>
-              <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Status</th>
-              <th class="px-5 py-3 text-right text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">Action</th>
+        <table class="w-full min-w-[780px] text-left border-collapse tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+              <th class="px-5 py-3">Company</th>
+              <th class="px-5 py-3">Program</th>
+              <th class="px-5 py-3">Term</th>
+              <th class="px-5 py-3">Auditor account</th>
+              <th class="px-5 py-3">Decision date</th>
+              <th class="px-5 py-3">Status</th>
+              <th class="px-5 py-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
             {#each cases as verificationCase (verificationCase.id)}
-              <tr class="border-b border-lcc-line/70 last:border-0">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4 text-sm font-semibold">{verificationCase.companyName}</td>
                 <td class="px-5 py-4 text-sm">{verificationCase.programCode.toUpperCase()}</td>
                 <td class="px-5 py-4 text-sm">{verificationCase.termCode}</td>

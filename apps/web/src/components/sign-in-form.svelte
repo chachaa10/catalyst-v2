@@ -13,10 +13,10 @@
   const ui = $state({ emailNotVerified: false, serverError: "", showPassword: false })
   const superform = makeSignInForm(ui)
 
-  const { form: formData, enhance, errors, constraints } = superform
+  const { form: formData, enhance, errors } = superform
 </script>
 
-<form method="post" use:enhance class="space-y-5">
+<form novalidate method="post" use:enhance class="space-y-5">
   {#if ui.serverError}
     <Notice tone="error">
       <p>{ui.serverError}</p>
@@ -33,7 +33,6 @@
       id="identifier"
       name="identifier"
       aria-invalid={$errors.identifier ? true : undefined}
-      {...$constraints.identifier}
       bind:value={$formData.identifier}
       autocomplete="username"
       placeholder="12341234 or acme@company.com"
@@ -54,7 +53,6 @@
         id="password"
         name="password"
         aria-invalid={$errors.password ? true : undefined}
-        {...$constraints.password}
         bind:value={$formData.password}
         class="pr-12"
         autocomplete="current-password"

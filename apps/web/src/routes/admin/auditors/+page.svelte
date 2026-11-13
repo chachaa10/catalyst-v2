@@ -14,8 +14,7 @@
   let query = $state("")
   let status = $state("all")
 
-  const head =
-    "bg-lcc-blue-soft/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+  const head = "px-5 py-3"
   const cell = "px-5 py-4 align-middle"
 
   const rows = $derived.by(() => {
@@ -100,9 +99,9 @@
   {:else}
     <div class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block">
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] border-collapse text-left text-sm">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line">
+        <table class="w-full min-w-[760px] border-collapse text-left text-sm tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
               <th scope="col" class={head}>Name</th>
               <th scope="col" class={head}>Open cases</th>
               <th scope="col" class={head}>Decided cases</th>
@@ -112,7 +111,7 @@
           </thead>
           <tbody>
             {#each rows as row (row.id)}
-              <tr class="border-b border-lcc-line/70 last:border-0 hover:bg-lcc-chalk/40">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class={cell}>
                   <a
                     href={`/admin/auditors/${row.id}`}

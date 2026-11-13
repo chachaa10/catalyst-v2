@@ -34,25 +34,25 @@
     <Notice tone="error">{$message}</Notice>
   {/if}
 
-  <form method="post" use:enhance class="space-y-6">
+  <form novalidate method="post" use:enhance class="space-y-6">
     <Panel padding="none">
       <p class="border-b border-border px-5 py-2 text-xs text-muted-foreground md:hidden">
         Scroll sideways to see every role.
       </p>
 
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[720px] text-left">
-          <thead>
-            <tr class="border-b border-border bg-muted/70">
+        <table class="w-full min-w-[720px] text-left tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
               <th
-                class="sticky left-0 z-10 border-r border-border bg-muted px-5 py-3 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+                class="sticky left-0 z-10 border-r border-lcc-line bg-lcc-chalk px-5 py-3 text-left"
               >
                 Permission
               </th>
 
               {#each data.roles as role (role)}
                 <th
-                  class="px-4 py-3 text-center text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+                  class="px-4 py-3 text-center"
                 >
                   {formatStatus(role)}
                 </th>
@@ -63,9 +63,9 @@
           <tbody>
             {#each data.resources as resource (resource.value)}
               {#each data.actions as action (action.value)}
-                <tr class="border-b border-border/70 last:border-0">
+                <tr class="group border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                   <td
-                    class="sticky left-0 border-r border-border/70 bg-background px-5 py-3"
+                    class="sticky left-0 border-r border-lcc-line/60 bg-background px-5 py-3 transition-colors group-hover:bg-lcc-chalk/50"
                   >
                     <span class="block text-sm font-semibold">
                       {resource.label}

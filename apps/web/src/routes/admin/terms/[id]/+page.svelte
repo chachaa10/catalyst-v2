@@ -1,6 +1,7 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
+  import { enhance } from "$app/forms"
   import * as Field from "#lib/components/ui/field/index.js"
   import { fieldErrors } from "#lib/form-errors.ts"
   import FormField from "#lib/ui/field.svelte"
@@ -29,7 +30,7 @@
   let { data, form }: PageProps = $props()
   const superform = superForm(data.updateForm, { validators: zod4Client(updateTermSchema) })
 
-  const { form: updateData, enhance: updateEnhance, errors, constraints } = superform
+  const { form: updateData, enhance: updateEnhance, errors } = superform
   const updateMessage = superform.message
   const audit = $derived(data.audit)
   const term = $derived(data.term)
@@ -85,17 +86,15 @@
             Update the code, name, or dates. The audit log records the change.
           </p>
 
-          <form method="post" action="?/update" use:updateEnhance class="mt-4 grid gap-4 sm:grid-cols-2">
+          <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4 grid gap-4 sm:grid-cols-2">
             <Field.Field data-invalid={$errors.code ? true : undefined}>
               <Field.Label for="code">Term code</Field.Label>
               <Input
                 id="code"
                 name="code"
                 aria-invalid={$errors.code ? true : undefined}
-                {...$constraints.code}
                 bind:value={$updateData.code}
                 autocomplete="off"
-                maxlength={32}
               />
 
               <Field.Error errors={fieldErrors($errors.code)} />
@@ -107,10 +106,8 @@
                 id="name"
                 name="name"
                 aria-invalid={$errors.name ? true : undefined}
-                {...$constraints.name}
                 bind:value={$updateData.name}
                 autocomplete="off"
-                maxlength={120}
               />
 
               <Field.Error errors={fieldErrors($errors.name)} />
@@ -122,7 +119,6 @@
                 id="startsAt"
                 name="startsAt"
                 aria-invalid={$errors.startsAt ? true : undefined}
-                {...$constraints.startsAt}
                 type="date"
                 bind:value={$updateData.startsAt}
               />
@@ -136,7 +132,6 @@
                 id="endsAt"
                 name="endsAt"
                 aria-invalid={$errors.endsAt ? true : undefined}
-                {...$constraints.endsAt}
                 type="date"
                 bind:value={$updateData.endsAt}
               />
@@ -164,13 +159,13 @@
               This term has no available transitions.
             </Notice>
           {:else}
-            <form method="post" action="?/state" class="mt-4 space-y-4">
+            <form novalidate method="post" action="?/state" use:enhance class="mt-4 space-y-4">
               <FormField
                 for="state"
                 label="Next state"
                 helper="The change is stored in the audit log."
               >
-                <select id="state" name="state" class={selectClass} required>
+                <select id="state" name="state" class={selectClass}>
                   {#each data.transitions as next (next)}
                     <option value={next}>{formatStatus(next)}</option>
                   {/each}
@@ -182,7 +177,6 @@
                   id="note"
                   name="note"
                   class={textareaClass}
-                  maxlength={500}
                   placeholder="Add context for the state change."
                 ></textarea>
               </FormField>
@@ -287,13 +281,12 @@
             Restored terms keep their previous state. Review the state when the records are ready.
           </p>
 
-          <form method="post" action="?/restore" class="mt-4 space-y-4">
+          <form novalidate method="post" action="?/restore" use:enhance class="mt-4 space-y-4">
             <FormField for="restore-reason" label="Reason" optional>
               <input
                 id="restore-reason"
                 name="reason"
                 class={inputClass}
-                maxlength={500}
                 placeholder="Why is this term restored?"
               />
             </FormField>
@@ -307,14 +300,12 @@
             Archiving hides the term from active lists. The term must not be active and must have no active sections.
           </p>
 
-          <form method="post" action="?/archive" class="mt-4 space-y-4">
+          <form novalidate method="post" action="?/archive" class="mt-4 space-y-4">
             <FormField for="archive-reason" label="Reason">
               <textarea
                 id="archive-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength={500}
-                required
                 placeholder="Why is this term archived?"
               ></textarea>
             </FormField>

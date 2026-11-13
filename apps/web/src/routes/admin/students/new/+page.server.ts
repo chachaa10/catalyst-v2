@@ -35,7 +35,7 @@ export const actions: Actions = {
         role: "student",
         sectionId: "",
         studentId: form.data.studentId,
-        yearLevel: form.data.yearLevel,
+        yearLevel: Number(form.data.yearLevel),
       });
     } catch (error_) {
       const text =

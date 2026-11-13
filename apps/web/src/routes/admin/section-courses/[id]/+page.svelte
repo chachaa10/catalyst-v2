@@ -1,6 +1,7 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
+  import { enhance } from "$app/forms"
   import * as Field from "#lib/components/ui/field/index.js"
   import { fieldErrors } from "#lib/form-errors.ts"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
@@ -24,7 +25,7 @@
   const reassignSuper = superForm(data.reassignForm, { validators: zod4Client(reassignAdviserSchema) })
 
   const course = $derived(data.course)
-  const { form: reassignData, enhance: reassignEnhance, message: reassignMessage, errors, constraints } = reassignSuper
+  const { form: reassignData, enhance: reassignEnhance, message: reassignMessage, errors } = reassignSuper
 </script>
 
 <div class="space-y-8">
@@ -87,18 +88,18 @@
           </div>
         {:else}
           <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="bg-lcc-blue-soft/30">
-                <tr class="border-b border-lcc-line text-[11px] uppercase tracking-[0.08em] text-lcc-stone">
-                  <th class="px-5 py-3 font-semibold">Student ID</th>
+            <table class="w-full border-collapse text-left tabular-nums">
+              <thead class="bg-lcc-chalk">
+                <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+                  <th class="px-5 py-3">Student ID</th>
 
-                  <th class="px-5 py-3 font-semibold">Name</th>
+                  <th class="px-5 py-3">Name</th>
                 </tr>
               </thead>
 
               <tbody>
                 {#each course.students as student (student.studentId)}
-                  <tr class="border-b border-lcc-line/70 last:border-0">
+                  <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                     <td class="px-5 py-4 text-sm text-lcc-stone">{student.studentId}</td>
 
                     <td class="px-5 py-4 text-sm font-medium">{student.name}</td>
@@ -141,15 +142,13 @@
 
         <p class="mt-3 text-sm font-medium">{course.adviserName}</p>
 
-        <form method="post" action="?/reassign" use:reassignEnhance class="mt-5 space-y-4 border-t border-lcc-line pt-5">
+        <form novalidate method="post" action="?/reassign" use:reassignEnhance class="mt-5 space-y-4 border-t border-lcc-line pt-5">
           <Field.Field data-invalid={$errors.adviserId ? true : undefined}>
             <Field.Label for="adviserId">New adviser</Field.Label>
             <select
               id="adviserId"
               name="adviserId"
               aria-invalid={$errors.adviserId ? true : undefined}
-
-              {...$constraints.adviserId}
 
               bind:value={$reassignData.adviserId}
 
@@ -173,11 +172,9 @@
               id="reason"
               name="reason"
               aria-invalid={$errors.reason ? true : undefined}
-              {...$constraints.reason}
               bind:value={$reassignData.reason}
 
               rows={3}
-              maxlength={500}
               placeholder="Why does the adviser change?"
             />
 
@@ -200,13 +197,12 @@
             Restored courses return to the section course list.
           </p>
 
-          <form method="post" action="?/restore" class="mt-4 space-y-3">
+          <form novalidate method="post" action="?/restore" use:enhance class="mt-4 space-y-3">
             <FormField for="restore-course-reason" label="Reason" optional>
               <input
                 id="restore-course-reason"
                 name="reason"
                 class={inputClass}
-                maxlength={500}
                 placeholder="Why is this course restored?"
               />
             </FormField>
@@ -220,14 +216,12 @@
             Archiving hides the course. It must have no active enrollments or placements.
           </p>
 
-          <form method="post" action="?/archive" class="mt-4 space-y-3">
+          <form novalidate method="post" action="?/archive" use:enhance class="mt-4 space-y-3">
             <FormField for="archive-course-reason" label="Reason">
               <textarea
                 id="archive-course-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength={500}
-                required
                 placeholder="Why is this course archived?"
               ></textarea>
             </FormField>

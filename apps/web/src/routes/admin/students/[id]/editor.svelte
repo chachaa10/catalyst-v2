@@ -12,21 +12,20 @@
   import type { PageData } from "./$types"
 
   interface EditorProps {
-    student: PageData["student"]
     programs: PageData["options"]["programs"]
     updateForm: PageData["updateForm"]
   }
-  let { student, programs, updateForm }: EditorProps = $props()
+  let { programs, updateForm }: EditorProps = $props()
   const updateSuper = superForm(updateForm, { validators: zod4Client(updateStudentSchema) })
 
-  const { form: updateData, enhance: updateEnhance, message: updateMessage, errors, constraints } = updateSuper
+  const { form: updateData, enhance: updateEnhance, message: updateMessage, errors } = updateSuper
 </script>
 
 {#if $updateMessage}
     <Notice tone="error">{$updateMessage}</Notice>
   {/if}
 
-  <form method="post" action="?/update" use:updateEnhance class="mt-4 space-y-3">
+  <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4 space-y-3">
     <div class="grid gap-3 sm:grid-cols-2">
       <Field.Field data-invalid={$errors.firstName ? true : undefined}>
         <Field.Label for="firstName">First name</Field.Label>
@@ -34,7 +33,6 @@
           id="firstName"
           name="firstName"
           aria-invalid={$errors.firstName ? true : undefined}
-          {...$constraints.firstName}
           bind:value={$updateData.firstName}
 
           autocomplete="off"
@@ -49,7 +47,6 @@
           id="middleName"
           name="middleName"
           aria-invalid={$errors.middleName ? true : undefined}
-          {...$constraints.middleName}
           bind:value={$updateData.middleName}
 
           autocomplete="off"
@@ -64,7 +61,6 @@
           id="lastName"
           name="lastName"
           aria-invalid={$errors.lastName ? true : undefined}
-          {...$constraints.lastName}
           bind:value={$updateData.lastName}
 
           autocomplete="off"
@@ -79,7 +75,6 @@
           id="extensionName"
           name="extensionName"
           aria-invalid={$errors.extensionName ? true : undefined}
-          {...$constraints.extensionName}
           bind:value={$updateData.extensionName}
 
           autocomplete="off"
@@ -95,7 +90,6 @@
         id="email"
         name="email"
         aria-invalid={$errors.email ? true : undefined}
-        {...$constraints.email}
         type="email"
         bind:value={$updateData.email}
 
@@ -112,8 +106,6 @@
           id="program"
           name="program"
           aria-invalid={$errors.program ? true : undefined}
-
-          {...$constraints.program}
 
           bind:value={$updateData.program}
 
@@ -138,22 +130,22 @@
           name="yearLevel"
           aria-invalid={$errors.yearLevel ? true : undefined}
 
-          {...$constraints.yearLevel}
-
           bind:value={$updateData.yearLevel}
 
           class={selectClass}
         >
-          {#each [3, 4] as year (year)}
-            <option value={year}>{year}</option>
+          <option value="">Select a year</option>
+
+          {#each ["3", "4"] as year (year)}
+            <option value={year}>{year === "3" ? "3rd Year" : "4th Year"}</option>
           {/each}
         </select>
 
-        <Field.Description>
+        <Field.Description
+          class={$errors.yearLevel ? "text-destructive" : undefined}
+        >
           Only 3rd and 4th year can start OJT.
         </Field.Description>
-
-        <Field.Error errors={fieldErrors($errors.yearLevel)} />
       </Field.Field>
     </div>
 

@@ -11,7 +11,7 @@
   const ui = $state({ sent: false, serverError: "" })
   const superform = makeForgotForm(ui)
 
-  const { enhance, form: formData, errors, constraints } = superform
+  const { enhance, form: formData, errors } = superform
 </script>
 
 <AuthShell
@@ -25,14 +25,13 @@
       <p>If the account exists, a reset link is on the way.</p>
     </Notice>
   {:else}
-    <form method="post" use:enhance class="space-y-5">
+    <form novalidate method="post" use:enhance class="space-y-5">
       <Field.Field data-invalid={$errors.email ? true : undefined}>
         <Field.Label for="email">Email</Field.Label>
         <Input
           id="email"
           name="email"
           aria-invalid={$errors.email ? true : undefined}
-          {...$constraints.email}
           bind:value={$formData.email}
           autocomplete="email"
           placeholder="you@example.com"

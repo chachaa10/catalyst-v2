@@ -22,10 +22,10 @@
     validators: zod4Client(decideMembershipSchema),
   })
 
-  const { form: formData, enhance, message, constraints, errors } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
-<form method="post" action="?/decide" use:enhance class="mt-4 space-y-4">
+<form novalidate method="post" action="?/decide" use:enhance class="mt-4 space-y-4">
   <input
     type="hidden"
     name="membershipId"
@@ -42,7 +42,6 @@
       id="decision"
       name="decision"
       aria-invalid={$errors.decision ? true : undefined}
-      {...$constraints.decision}
       bind:value={$formData.decision}
       class={selectClass}
     >
@@ -60,7 +59,6 @@
       id="reason"
       name="reason"
       aria-invalid={$errors.reason ? true : undefined}
-      {...$constraints.reason}
       bind:value={$formData.reason}
       rows={2}
     />

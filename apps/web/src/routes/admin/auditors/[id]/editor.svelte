@@ -18,21 +18,20 @@
   let { auditor, updateForm }: EditorProps = $props()
   const updateSuper = superForm(updateForm, { validators: zod4Client(updateAuditorSchema) })
 
-  const { form: updateData, enhance: updateEnhance, message: updateMessage, errors, constraints } = updateSuper
+  const { form: updateData, enhance: updateEnhance, message: updateMessage, errors } = updateSuper
 </script>
 
 {#if $updateMessage}
   <Notice tone="error">{$updateMessage}</Notice>
 {/if}
 
-<form method="post" action="?/update" use:updateEnhance class="mt-4 space-y-3">
+<form novalidate method="post" action="?/update" use:updateEnhance class="mt-4 space-y-3">
   <Field.Field data-invalid={$errors.firstName ? true : undefined}>
     <Field.Label for="firstName">Full name</Field.Label>
     <Input
       id="firstName"
       name="firstName"
       aria-invalid={$errors.firstName ? true : undefined}
-      {...$constraints.firstName}
       bind:value={$updateData.firstName}
       autocomplete="name"
     />
@@ -46,7 +45,6 @@
       id="email"
       name="email"
       aria-invalid={$errors.email ? true : undefined}
-      {...$constraints.email}
       bind:value={$updateData.email}
       inputmode="email"
     />

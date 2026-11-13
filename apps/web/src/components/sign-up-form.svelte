@@ -13,7 +13,7 @@
   const ui = $state({ accountCreated: false, serverError: "" })
   const superform = makeSignUpForm(ui)
 
-  const { enhance, form: formData, errors, constraints } = superform
+  const { enhance, form: formData, errors } = superform
 </script>
 
 {#if ui.accountCreated}
@@ -21,7 +21,7 @@
     <p>Account created. Check your email for a verification link.</p>
   </Notice>
 {:else}
-<form method="post" use:enhance class="space-y-5">
+<form novalidate method="post" use:enhance class="space-y-5">
   {#if ui.serverError}
     <Notice tone="error">
       <p>{ui.serverError}</p>
@@ -34,7 +34,6 @@
       id="companyName"
       name="companyName"
       aria-invalid={$errors.companyName ? true : undefined}
-      {...$constraints.companyName}
       bind:value={$formData.companyName}
       autocomplete="organization"
       placeholder="Acme Corporation"
@@ -50,7 +49,6 @@
       id="contactName"
       name="contactName"
       aria-invalid={$errors.contactName ? true : undefined}
-      {...$constraints.contactName}
       bind:value={$formData.contactName}
       autocomplete="name"
       placeholder="Maria Santos"
@@ -66,7 +64,6 @@
       id="email"
       name="email"
       aria-invalid={$errors.email ? true : undefined}
-      {...$constraints.email}
       bind:value={$formData.email}
       autocomplete="email"
       placeholder="you@company.com"
@@ -82,7 +79,6 @@
       id="password"
       name="password"
       aria-invalid={$errors.password ? true : undefined}
-      {...$constraints.password}
       bind:value={$formData.password}
       autocomplete="new-password"
       placeholder="Create a strong password"
@@ -100,7 +96,6 @@
       id="industry"
       name="industry"
       aria-invalid={$errors.industry ? true : undefined}
-      {...$constraints.industry}
       bind:value={$formData.industry}
       autocomplete="off"
       placeholder="Information technology"
@@ -116,7 +111,6 @@
       id="address"
       name="address"
       aria-invalid={$errors.address ? true : undefined}
-      {...$constraints.address}
       bind:value={$formData.address}
       autocomplete="street-address"
       placeholder="Street, city, province"
@@ -134,7 +128,6 @@
       id="acceptTerms"
       name="acceptTerms"
       aria-invalid={$errors.acceptTerms ? true : undefined}
-      {...$constraints.acceptTerms}
       bind:checked={$formData.acceptTerms}
     />
 

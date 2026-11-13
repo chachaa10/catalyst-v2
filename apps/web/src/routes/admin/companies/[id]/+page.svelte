@@ -21,7 +21,7 @@
   const company = $derived(data.company)
   const superform = superForm(data.decideForm, { validators: zod4Client(decideCompanySchema) })
 
-  const { form: formData, enhance, message, constraints, errors } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -175,7 +175,7 @@
             This company status allows no decision.
           </p>
         {:else}
-          <form
+          <form novalidate
             method="post"
             action="?/decide"
             use:enhance
@@ -191,7 +191,6 @@
                 id="decision"
                 name="decision"
                 aria-invalid={$errors.decision ? true : undefined}
-                {...$constraints.decision}
                 bind:value={$formData.decision}
                 class={selectClass}
               >
@@ -208,7 +207,6 @@
                 id="reason"
                 name="reason"
                 aria-invalid={$errors.reason ? true : undefined}
-                {...$constraints.reason}
                 bind:value={$formData.reason}
                 rows={3}
               />

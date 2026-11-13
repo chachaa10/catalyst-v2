@@ -68,7 +68,7 @@
 
   <Panel padding="lg">
     <h2 class="text-xl font-semibold">Account details</h2>
-    <form class="mt-5 space-y-5" onsubmit={saveName}>
+    <form novalidate class="mt-5 space-y-5" onsubmit={saveName}>
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Display name</span>
         <input

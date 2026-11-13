@@ -27,6 +27,8 @@ export const load: ServerLoad = async (event) => {
       (program: { code: string }) =>
         program.code.toUpperCase() === student.program
     )?.code ?? "";
+  // The row stores a label such as "3rd Year", so keep the digits only.
+  const yearLevel = Number(student.yearLevel.replaceAll(/\D/gu, ""));
   const updateForm = await superValidate(
     {
       email: student.email ?? "",
@@ -35,7 +37,7 @@ export const load: ServerLoad = async (event) => {
       lastName: student.surname ?? "",
       middleName: student.middleName ?? "",
       program: programCode,
-      yearLevel: Math.trunc(Number(student.yearLevel)) || 1,
+      yearLevel: yearLevel ? String(yearLevel) : "",
     },
     zod4(updateStudentSchema)
   );
@@ -111,7 +113,7 @@ export const actions: Actions = {
         middleName: updateForm.data.middleName,
         programCode: updateForm.data.program,
         role: "student",
-        yearLevel: updateForm.data.yearLevel,
+        yearLevel: Number(updateForm.data.yearLevel),
       });
       return { success: true };
     } catch (error_) {

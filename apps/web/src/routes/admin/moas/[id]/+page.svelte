@@ -21,7 +21,7 @@
   const moa = $derived(data.moa)
   const superform = superForm(data.decideForm, { validators: zod4Client(decideMoaSchema) })
 
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -98,7 +98,7 @@
         <h2 class="text-base font-semibold">Decision</h2>
 
         {#if moa.status === "pending"}
-          <form method="post" action="?/decide" use:enhance class="mt-4 space-y-4">
+          <form novalidate method="post" action="?/decide" use:enhance class="mt-4 space-y-4">
             <Field.Field data-invalid={$errors.decision ? true : undefined}>
               <Field.Label for="decision">Decision</Field.Label>
               <select
@@ -127,9 +127,7 @@
                 id="reason"
                 name="reason"
                 aria-invalid={$errors.reason ? true : undefined}
-                {...$constraints.reason}
                 bind:value={$formData.reason}
-                maxlength={500}
                 rows={3}
               />
 

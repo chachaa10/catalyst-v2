@@ -18,21 +18,20 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createTermSchema) })
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <PageHeader
-  eyebrow="Admin"
   title="Start a term"
-  lede="Terms group sections, schedules, and placements."
+  description="Terms group sections, schedules, and placements."
 />
 
 {#if $message}
   <Notice tone="error">{$message}</Notice>
 {/if}
 
-<Panel title="Term details">
-  <form method="post" use:enhance class="grid gap-6">
+<Panel>
+  <form novalidate method="post" use:enhance class="grid gap-6">
     <div class="grid gap-4 sm:grid-cols-2">
       <Field.Field data-invalid={$errors.code ? true : undefined}>
         <Field.Label for="code">Code</Field.Label>
@@ -40,7 +39,6 @@
           id="code"
           name="code"
           aria-invalid={$errors.code ? true : undefined}
-          {...$constraints.code}
           bind:value={$formData.code}
           autocomplete="off"
           placeholder="For example, 2024-1T1"
@@ -59,7 +57,6 @@
           id="name"
           name="name"
           aria-invalid={$errors.name ? true : undefined}
-          {...$constraints.name}
           bind:value={$formData.name}
           autocomplete="off"
         />
@@ -75,7 +72,6 @@
           id="startsAt"
           name="startsAt"
           aria-invalid={$errors.startsAt ? true : undefined}
-          {...$constraints.startsAt}
           bind:value={$formData.startsAt}
           type="date"
         />
@@ -89,7 +85,6 @@
           id="endsAt"
           name="endsAt"
           aria-invalid={$errors.endsAt ? true : undefined}
-          {...$constraints.endsAt}
           bind:value={$formData.endsAt}
           type="date"
         />

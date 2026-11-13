@@ -5,6 +5,7 @@
   import PageHeader from "#lib/ui/page-header.svelte";
   import Panel from "#lib/ui/panel.svelte";
   import StatusDot from "#lib/ui/status-dot.svelte";
+  import { applyFilters } from "#lib/filter-form.ts";
   import {
     formatCount,
     formatDate,
@@ -58,7 +59,7 @@
   </PageHeader>
 
   <Panel padding="sm">
-    <form method="get" class="grid gap-4 {hasStatuses ? "md:grid-cols-[minmax(0,1fr)_220px_auto]" : "md:grid-cols-[minmax(0,1fr)_auto]"} md:items-end">
+    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 {hasStatuses ? "md:grid-cols-[minmax(0,1fr)_220px_auto]" : "md:grid-cols-[minmax(0,1fr)_auto]"} md:items-end">
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Search</span>
         <input
@@ -97,11 +98,11 @@
   {:else}
     <Panel padding="none">
       <div class="hidden overflow-x-auto md:block">
-        <table class="w-full text-left">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line bg-lcc-chalk/70">
+        <table class="w-full text-left border-collapse tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
               {#each report.columns as column (column.key)}
-                <th class="px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-lcc-stone uppercase">
+                <th class="px-5 py-3">
                   {column.label}
                 </th>
               {/each}
@@ -109,7 +110,7 @@
           </thead>
           <tbody>
             {#each rows as row, index (`${index}`)}
-              <tr class="border-b border-lcc-line/70 last:border-0">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 {#each report.columns as column (column.key)}
                   <td class="px-5 py-4 text-sm">
                     {#if column.key === "status"}

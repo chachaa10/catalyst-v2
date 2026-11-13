@@ -22,7 +22,7 @@
   const canReopen = $derived(verificationCase.status === "rejected")
 
   const superform = superForm(data.reopenForm, { validators: zod4Client(reopenCaseSchema) })
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -135,16 +135,14 @@
             Reopening clears the decision and returns the case to the auditor.
           </p>
 
-          <form method="post" action="?/reopen" use:enhance class="mt-5 space-y-4">
+          <form novalidate method="post" action="?/reopen" use:enhance class="mt-5 space-y-4">
             <Field.Field data-invalid={$errors.reason ? true : undefined}>
               <Field.Label for="reason">Reason</Field.Label>
               <Textarea
                 id="reason"
                 name="reason"
                 aria-invalid={$errors.reason ? true : undefined}
-                {...$constraints.reason}
                 bind:value={$formData.reason}
-                maxlength={500}
                 placeholder="Explain why the case is reopened"
               />
 

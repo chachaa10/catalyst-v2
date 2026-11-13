@@ -7,6 +7,7 @@
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import StatusDot from "#lib/ui/status-dot.svelte"
+  import { applyFilters } from "#lib/filter-form.ts"
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
@@ -28,7 +29,7 @@
   </PageHeader>
 
   <Panel padding="sm">
-    <form method="get" class="flex flex-wrap items-end gap-3">
+    <form novalidate method="get" onsubmit={applyFilters} class="flex flex-wrap items-end gap-3">
       <label class="min-w-48 flex-1">
         <span class="text-sm font-semibold">Search</span>
         <input
@@ -84,20 +85,20 @@
   {:else}
     <Panel padding="none">
       <div class="hidden overflow-x-auto md:block">
-        <table class="w-full border-collapse text-left">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line text-[11px] uppercase tracking-[0.08em] text-lcc-stone">
-              <th class="px-5 py-3 font-semibold">Code</th>
-              <th class="px-5 py-3 font-semibold">Program</th>
-              <th class="px-5 py-3 font-semibold">Term</th>
-              <th class="px-5 py-3 font-semibold">Courses</th>
-              <th class="px-5 py-3 font-semibold">Students</th>
-              <th class="px-5 py-3 text-right font-semibold">Action</th>
+        <table class="w-full border-collapse text-left tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+              <th class="px-5 py-3">Code</th>
+              <th class="px-5 py-3">Program</th>
+              <th class="px-5 py-3">Term</th>
+              <th class="px-5 py-3">Courses</th>
+              <th class="px-5 py-3">Students</th>
+              <th class="px-5 py-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
             {#each data.sections as section (section.id)}
-              <tr class="border-b border-lcc-line/70 last:border-0">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4">
                   <p class="text-sm font-semibold">{section.code}</p>
                   {#if section.archivedAt}

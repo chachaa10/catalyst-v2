@@ -105,7 +105,7 @@
           </p>
 
           {#if adviser.status === "active"}
-            <form
+            <form novalidate
               method="post"
               action="?/deactivate"
               class="mt-4"
@@ -119,7 +119,7 @@
               <Button type="submit" variant="danger" size="sm">Deactivate account</Button>
             </form>
           {:else}
-            <form method="post" action="?/reactivate" class="mt-4" use:enhance>
+            <form novalidate method="post" action="?/reactivate" class="mt-4" use:enhance>
               <Button type="submit" variant="secondary" size="sm">Reactivate account</Button>
             </form>
           {/if}
@@ -136,18 +136,18 @@
           description="This adviser holds no assignment yet."
         />
       {:else}
-        <table class="w-full border-collapse text-left text-sm">
-          <thead class="bg-muted/30">
-            <tr class="border-b border-border text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              <th scope="col" class="px-5 py-3 font-semibold">Section course</th>
+        <table class="w-full border-collapse text-left text-sm tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+              <th scope="col" class="px-5 py-3">Section course</th>
 
-              <th scope="col" class="px-5 py-3 font-semibold">Status</th>
+              <th scope="col" class="px-5 py-3">Status</th>
             </tr>
           </thead>
 
           <tbody>
             {#each adviser.sectionCourses as course (course)}
-              <tr class="border-b border-border/70 last:border-0">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4 font-medium">{course}</td>
 
                 <td class="px-5 py-4">

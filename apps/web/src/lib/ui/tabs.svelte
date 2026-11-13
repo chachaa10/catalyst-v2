@@ -9,9 +9,11 @@
   import type { TabsProps } from "./models.js"
 
   let { label, tabs }: TabsProps = $props()
+
+  let value = $state(tabs[0].id)
 </script>
 
-<Root aria-label={label}>
+<Root aria-label={label} bind:value>
   <List>
     {#each tabs as tab (tab.id)}
       <Trigger value={tab.id}>

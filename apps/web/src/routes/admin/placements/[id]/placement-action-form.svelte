@@ -34,10 +34,10 @@
   }: PlacementActionFormProps = $props()
   const superform = superForm(form, { validators: zod4Client(schema) })
 
-  const { form: formData, enhance, message, constraints, errors } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
-<form method="post" {action} use:enhance class="space-y-4">
+<form novalidate method="post" {action} use:enhance class="space-y-4">
   <h3 class="text-lg font-semibold">{title}</h3>
   <p class="text-sm leading-6 text-muted-foreground">{description}</p>
 
@@ -51,12 +51,11 @@
       id="reason"
       name="reason"
       aria-invalid={$errors.reason ? true : undefined}
-      {...$constraints.reason}
       bind:value={$formData.reason}
       rows={3}
     />
     <Field.Error errors={fieldErrors($errors.reason)} />
   </Field.Field>
 
-  <Button variant={variant === "danger" ? "destructive" : "default"}>{submitLabel}</Button>
+  <Button type="submit" variant={variant === "danger" ? "destructive" : "default"}>{submitLabel}</Button>
 </form>

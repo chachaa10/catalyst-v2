@@ -94,7 +94,7 @@
 		<div bind:this={messagesEndElement}></div>
 	</div>
 
-	<form
+	<form novalidate
 		onsubmit={handleSubmit}
 		class="w-full flex items-center space-x-2 pt-2 border-t"
 	>

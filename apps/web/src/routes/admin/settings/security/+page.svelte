@@ -100,7 +100,7 @@
     <p class="mt-1 max-w-[60ch] text-sm leading-6 text-lcc-stone">
       Use at least 8 characters with one number and one symbol. The change signs out other sessions.
     </p>
-    <form class="mt-5 space-y-5" onsubmit={changePassword}>
+    <form novalidate class="mt-5 space-y-5" onsubmit={changePassword}>
       <label class="block">
         <span class="mb-1.5 block text-sm font-semibold">Current password</span>
         <input

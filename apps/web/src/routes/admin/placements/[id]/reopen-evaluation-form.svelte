@@ -22,10 +22,10 @@
     validators: zod4Client(reopenEvaluationSchema),
   })
 
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
-<form
+<form novalidate
   method="post"
   action="?/reopenEval"
   use:enhance
@@ -51,7 +51,6 @@
       id="reason"
       name="reason"
       aria-invalid={$errors.reason ? true : undefined}
-      {...$constraints.reason}
       bind:value={$formData.reason}
       placeholder="Why reopen this evaluation?"
       type="text"

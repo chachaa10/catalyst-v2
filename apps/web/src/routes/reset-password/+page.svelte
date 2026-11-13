@@ -14,7 +14,7 @@
   const ui = $state({ done: false, serverError: "" })
   const superform = makeResetForm(ui, token)
 
-  const { enhance, form: formData, errors, constraints } = superform
+  const { enhance, form: formData, errors } = superform
 </script>
 
 <AuthShell
@@ -28,14 +28,13 @@
       <p>Password updated. Return to login and sign in.</p>
     </Notice>
   {:else}
-    <form method="post" use:enhance class="space-y-5">
+    <form novalidate method="post" use:enhance class="space-y-5">
       <Field.Field data-invalid={$errors.password ? true : undefined}>
         <Field.Label for="password">New password</Field.Label>
         <Input
           id="password"
           name="password"
           aria-invalid={$errors.password ? true : undefined}
-          {...$constraints.password}
           bind:value={$formData.password}
           autocomplete="new-password"
           type="password"
@@ -51,7 +50,6 @@
           id="confirmPassword"
           name="confirmPassword"
           aria-invalid={$errors.confirmPassword ? true : undefined}
-          {...$constraints.confirmPassword}
           bind:value={$formData.confirmPassword}
           autocomplete="new-password"
           type="password"

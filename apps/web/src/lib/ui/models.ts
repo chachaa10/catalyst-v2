@@ -127,7 +127,7 @@ export interface PanelProps {
 export const panelPaddingClass: Record<PanelPadding, string> = {
   lg: "p-6 sm:p-8",
   md: "p-5 sm:p-6",
-  none: "",
+  none: "py-0 gap-0",
   sm: "p-4",
 };
 

@@ -9,8 +9,11 @@ export const updateStudentSchema = z.object({
   firstName: nameField("first name"),
   lastName: nameField("last name"),
   middleName: z.string().trim().max(80).default(""),
-  program: z.string().trim().min(1, "Select a program."),
-  yearLevel: z.coerce.number().int().min(3).max(4),
+  program: z.string().trim().min(1, "Choose the program the student studies."),
+  yearLevel: z
+    .string()
+    .trim()
+    .refine((value) => value === "3" || value === "4", "Select a year."),
 });
 
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;

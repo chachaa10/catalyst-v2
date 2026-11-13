@@ -28,26 +28,30 @@ export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
-    const id = String(form.get("id") ?? "").trim();
-    const ojtStartYear = String(form.get("ojtStartYear") ?? "").trim() || "3";
-    const parsed = setProgramOjtStartSchema.safeParse({ ojtStartYear });
-    if (!parsed.success || id.length === 0) {
-      return fail(400, {
-        message:
-          parsed.success === false
-            ? (parsed.error.issues[0]?.message ??
-              "Select 3rd year or 4th year.")
-            : "Select a program.",
-      });
+    const ids = form.getAll("id").map((value) => String(value).trim());
+    if (ids.length === 0) {
+      return fail(400, { message: "Select a program." });
+    }
+
+    const updates: { id: string; ojtStartYear: number }[] = [];
+    for (const id of ids) {
+      const ojtStartYear =
+        String(form.get(`ojtStartYear_${id}`) ?? "").trim() || "3";
+      const parsed = setProgramOjtStartSchema.safeParse({ ojtStartYear });
+      if (!parsed.success) {
+        return fail(400, {
+          message:
+            parsed.error.issues[0]?.message ?? "Select 3rd year or 4th year.",
+        });
+      }
+      updates.push({ id, ojtStartYear: parsed.data.ojtStartYear });
     }
 
     try {
-      await runtime.runPromise(
-        setProgramOjtStart({
-          actor,
-          id,
-          ojtStartYear: parsed.data.ojtStartYear,
-        })
+      await Promise.all(
+        updates.map((update) =>
+          runtime.runPromise(setProgramOjtStart({ actor, ...update }))
+        )
       );
       return { saved: true };
     } catch (error_) {

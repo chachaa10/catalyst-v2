@@ -7,12 +7,12 @@
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import StatusDot from "#lib/ui/status-dot.svelte"
+  import { applyFilters } from "#lib/filter-form.ts"
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
 
-  const head =
-    "bg-lcc-blue-soft/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone"
+  const head = "px-5 py-3"
   const cell = "px-5 py-4 align-middle"
 </script>
 
@@ -30,7 +30,7 @@
   </PageHeader>
 
   <Panel padding="sm">
-    <form method="get" class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
+    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
       <div>
         <label for="term-search" class="text-sm font-semibold text-lcc-ink">
           Search
@@ -87,9 +87,9 @@
   {:else}
     <div class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block">
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[900px] border-collapse text-left text-sm">
-          <thead class="bg-lcc-blue-soft/30">
-            <tr class="border-b border-lcc-line">
+        <table class="w-full min-w-[900px] border-collapse text-left text-sm tabular-nums">
+          <thead class="bg-lcc-chalk">
+            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
               <th scope="col" class={head}>Code</th>
               <th scope="col" class={head}>Name</th>
               <th scope="col" class={head}>Period</th>
@@ -101,7 +101,7 @@
           </thead>
           <tbody>
             {#each data.terms as term (term.id)}
-              <tr class="border-b border-lcc-line/70 last:border-0 hover:bg-lcc-chalk/40">
+              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class={cell}>
                   <span class="font-medium tabular-nums">{term.code}</span>
                 </td>

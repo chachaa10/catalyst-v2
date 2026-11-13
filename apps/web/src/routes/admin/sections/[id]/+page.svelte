@@ -1,6 +1,7 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
+  import { enhance } from "$app/forms"
   import * as Field from "#lib/components/ui/field/index.js"
   import { fieldErrors } from "#lib/form-errors.ts"
 
@@ -23,7 +24,7 @@
   const updateSuper = superForm(data.updateForm, { validators: zod4Client(updateSectionSchema) })
   const section = $derived(data.section)
 
-  const { form: updateData, enhance: updateEnhance, message, errors, constraints } = updateSuper
+  const { form: updateData, enhance: updateEnhance, message, errors } = updateSuper
   const courseCount = $derived(formatCount(section.courses.length, "course"))
   const studentCount = $derived(formatCount(section.students.length, "student"))
 </script>
@@ -84,7 +85,7 @@
             Change the section code. The program and term stay the same.
           </p>
 
-          <form method="post" action="?/update" use:updateEnhance class="mt-4">
+          <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4">
             <Field.Field data-invalid={$errors.code ? true : undefined}>
               <div class="flex flex-wrap items-end gap-3">
                 <div class="min-w-48 flex-1">
@@ -93,10 +94,8 @@
                     id="code"
                     name="code"
                     aria-invalid={$errors.code ? true : undefined}
-                    {...$constraints.code}
                     bind:value={$updateData.code}
                     autocomplete="off"
-                    maxlength={32}
                   />
 
                   <Field.Error errors={fieldErrors($errors.code)} />
@@ -133,22 +132,22 @@
           </div>
         {:else}
           <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="bg-muted/30">
-                <tr class="border-b border-border text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-                  <th class="px-5 py-3 font-semibold">Course</th>
+            <table class="w-full border-collapse text-left tabular-nums">
+              <thead class="bg-lcc-chalk">
+                <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+                  <th class="px-5 py-3">Course</th>
 
-                  <th class="px-5 py-3 font-semibold">Adviser</th>
+                  <th class="px-5 py-3">Adviser</th>
 
-                  <th class="px-5 py-3 font-semibold">Students</th>
+                  <th class="px-5 py-3">Students</th>
 
-                  <th class="px-5 py-3 text-right font-semibold">Action</th>
+                  <th class="px-5 py-3 text-right">Action</th>
                 </tr>
               </thead>
 
               <tbody>
                 {#each section.courses as course (course.id)}
-                  <tr class="border-b border-border/70 last:border-0">
+                  <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                     <td class="px-5 py-4">
                       <p class="text-sm font-semibold">{course.courseCode}</p>
 
@@ -199,18 +198,18 @@
           </div>
         {:else}
           <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="bg-muted/30">
-                <tr class="border-b border-border text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-                  <th class="px-5 py-3 font-semibold">Student ID</th>
+            <table class="w-full border-collapse text-left tabular-nums">
+              <thead class="bg-lcc-chalk">
+                <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
+                  <th class="px-5 py-3">Student ID</th>
 
-                  <th class="px-5 py-3 font-semibold">Name</th>
+                  <th class="px-5 py-3">Name</th>
                 </tr>
               </thead>
 
               <tbody>
                 {#each section.students as student (student.studentId)}
-                  <tr class="border-b border-border/70 last:border-0">
+                  <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                     <td class="px-5 py-4 text-sm text-muted-foreground">
                       {student.studentId}
                     </td>
@@ -268,12 +267,11 @@
             Restored sections return to the active list.
           </p>
 
-          <form method="post" action="?/restore" class="mt-4 space-y-3">
+          <form novalidate method="post" action="?/restore" use:enhance class="mt-4 space-y-3">
             <FormField for="restore-section-reason" label="Reason" optional>
               <Input
                 id="restore-section-reason"
                 name="reason"
-                maxlength={500}
                 placeholder="Why does this section return?"
               />
             </FormField>
@@ -289,14 +287,12 @@
             Archive the section to hide it from lists.
           </p>
 
-          <form method="post" action="?/archive" class="mt-4 space-y-3">
+          <form novalidate method="post" action="?/archive" use:enhance class="mt-4 space-y-3">
             <FormField for="archive-section-reason" label="Reason">
               <textarea
                 id="archive-section-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength={500}
-                required
                 placeholder="Why does this section close?"
               ></textarea>
             </FormField>

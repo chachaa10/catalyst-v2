@@ -16,7 +16,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createSectionCourseSchema) })
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -43,7 +43,7 @@
     </Notice>
   {/if}
 
-  <form method="post" use:enhance class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]">
+  <form novalidate method="post" use:enhance class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]">
     <Panel class="space-y-8">
       <fieldset>
         <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
@@ -57,7 +57,6 @@
               id="sectionId"
               name="sectionId"
               aria-invalid={$errors.sectionId ? true : undefined}
-              {...$constraints.sectionId}
               bind:value={$formData.sectionId}
               class={selectClass}
             >
@@ -83,7 +82,6 @@
               id="courseCode"
               name="courseCode"
               aria-invalid={$errors.courseCode ? true : undefined}
-              {...$constraints.courseCode}
               bind:value={$formData.courseCode}
               class={selectClass}
             >
@@ -117,7 +115,6 @@
               id="adviserId"
               name="adviserId"
               aria-invalid={$errors.adviserId ? true : undefined}
-              {...$constraints.adviserId}
               bind:value={$formData.adviserId}
               class={selectClass}
             >

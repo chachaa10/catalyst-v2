@@ -18,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createSectionSchema) })
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -33,7 +33,7 @@
     <Notice tone="error">{$message}</Notice>
   {/if}
 
-  <form method="post" use:enhance class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]">
+  <form novalidate method="post" use:enhance class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]">
     <Panel class="space-y-8">
       <fieldset>
         <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
@@ -47,7 +47,6 @@
               id="code"
               name="code"
               aria-invalid={$errors.code ? true : undefined}
-              {...$constraints.code}
               bind:value={$formData.code}
               autocomplete="off"
               placeholder="BSIT 4-A"

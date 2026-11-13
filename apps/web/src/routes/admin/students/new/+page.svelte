@@ -18,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createStudentSchema) })
-  const { form: formData, enhance, message, errors, constraints } = superform
+  const { form: formData, enhance, message, errors } = superform
 </script>
 
 <div class="space-y-6">
@@ -39,7 +39,7 @@
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
     <Panel padding="lg">
-      <form method="post" use:enhance>
+      <form novalidate method="post" use:enhance>
         <fieldset class="space-y-4">
           <legend
             class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
@@ -55,7 +55,6 @@
                 id="firstName"
                 name="firstName"
                 aria-invalid={$errors.firstName ? true : undefined}
-                {...$constraints.firstName}
                 bind:value={$formData.firstName}
                 autocomplete="given-name"
               />
@@ -74,7 +73,6 @@
                 id="middleName"
                 name="middleName"
                 aria-invalid={$errors.middleName ? true : undefined}
-                {...$constraints.middleName}
                 bind:value={$formData.middleName}
                 autocomplete="additional-name"
               />
@@ -89,7 +87,6 @@
                 id="lastName"
                 name="lastName"
                 aria-invalid={$errors.lastName ? true : undefined}
-                {...$constraints.lastName}
                 bind:value={$formData.lastName}
                 autocomplete="family-name"
               />
@@ -109,7 +106,6 @@
               id="extensionName"
               name="extensionName"
               aria-invalid={$errors.extensionName ? true : undefined}
-              {...$constraints.extensionName}
               bind:value={$formData.extensionName}
               placeholder="Jr, Sr, III"
             />
@@ -132,18 +128,14 @@
               id="studentId"
               name="studentId"
               aria-invalid={$errors.studentId ? true : undefined}
-              {...$constraints.studentId}
               bind:value={$formData.studentId}
               placeholder="12341234"
               inputmode="numeric"
-              maxlength={8}
             />
 
-            <Field.Description>
+            <Field.Description class={$errors.studentId ? "text-destructive" : undefined}>
               Use exactly 8 digits. For example, 12341234.
             </Field.Description>
-
-            <Field.Error errors={fieldErrors($errors.studentId)} />
           </Field.Field>
 
           <div class="grid gap-4 sm:grid-cols-2">
@@ -156,7 +148,6 @@
                 aria-invalid={$errors.program ? true : undefined}
                 bind:value={$formData.program}
                 class={selectClass}
-                required
               >
                 <option value="">Select a program</option>
 
@@ -179,7 +170,6 @@
                 aria-invalid={$errors.yearLevel ? true : undefined}
                 bind:value={$formData.yearLevel}
                 class={selectClass}
-                required
               >
                 <option value="">Select a year</option>
 
@@ -188,11 +178,11 @@
                 <option value="4">4th Year</option>
               </select>
 
-              <Field.Description>
+              <Field.Description
+                class={$errors.yearLevel ? "text-destructive" : undefined}
+              >
                 Only 3rd and 4th year can start OJT.
               </Field.Description>
-
-              <Field.Error errors={fieldErrors($errors.yearLevel)} />
             </Field.Field>
           </div>
         </fieldset>
@@ -211,7 +201,6 @@
               id="email"
               name="email"
               aria-invalid={$errors.email ? true : undefined}
-              {...$constraints.email}
               bind:value={$formData.email}
               type="email"
               autocomplete="email"

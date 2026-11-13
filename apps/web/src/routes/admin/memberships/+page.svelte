@@ -10,6 +10,7 @@
   import MembershipDecideForm from "./membership-decide-form.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import StatusDot from "#lib/ui/status-dot.svelte"
+  import { applyFilters } from "#lib/filter-form.ts"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -28,7 +29,7 @@
   {/if}
 
   <Panel padding="sm">
-    <form method="get" class="flex flex-wrap items-end gap-3">
+    <form novalidate method="get" onsubmit={applyFilters} class="flex flex-wrap items-end gap-3">
 
       <label class="min-w-56 flex-1">
         <span class="text-sm font-semibold">Search</span>
@@ -100,7 +101,6 @@
               </div>
             {/if}
           </dl>
-
 
           {#if membership.status !== "revoked"}
             <details class="mt-5 border-t border-border pt-4">
