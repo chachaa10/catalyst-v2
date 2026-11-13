@@ -1,5 +1,9 @@
 {
-  "references": [{ "path": "../../packages/core" }],
+  "references": [
+    {
+      "path": "../../packages/core"
+    }
+  ],
   "extends": "$app/tsconfig",
   "include": ["src", "test", "*"],
   "exclude": ["src/service-worker"],
@@ -13,6 +17,7 @@
     "skipLibCheck": true,
     "sourceMap": true,
     "strict": true,
-    "moduleResolution": "bundler"
+    "moduleResolution": "bundler",
+    "paths": {}
   }
 }

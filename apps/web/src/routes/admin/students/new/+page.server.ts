@@ -1,5 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
-import type { Actions, ServerLoad } from "@sveltejs/kit";
+import { message, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import {
   actorIdFor,
@@ -7,38 +8,39 @@ import {
   getPeopleOptions,
 } from "#lib/server/people.server.ts";
 
-const text = (data: FormData, name: string) =>
-  String(data.get(name) ?? "").trim();
+import type { Actions, PageServerLoad } from "./$types.js";
+import { createStudentSchema } from "./schema.js";
 
-export const load: ServerLoad = async () => ({
+export const load: PageServerLoad = async () => ({
+  form: await superValidate(zod4(createStudentSchema)),
   options: await getPeopleOptions(),
 });
 
 export const actions: Actions = {
   default: async (event) => {
-    const data = await event.request.formData();
+    const form = await superValidate(event, zod4(createStudentSchema));
+    if (!form.valid) {
+      return fail(400, { form });
+    }
     const actorId = await actorIdFor(event.locals.session?.user.id);
     try {
       await createPerson({
         actorId,
-        email: text(data, "email"),
-        extensionName: text(data, "extensionName"),
-        firstName: text(data, "firstName"),
-        lastName: text(data, "lastName"),
-        middleName: text(data, "middleName"),
-        programCode: text(data, "program"),
+        email: form.data.email,
+        extensionName: form.data.extensionName,
+        firstName: form.data.firstName,
+        lastName: form.data.lastName,
+        middleName: form.data.middleName,
+        programCode: form.data.program,
         role: "student",
         sectionId: "",
-        studentId: text(data, "studentId"),
-        yearLevel: Math.trunc(Number(text(data, "yearLevel"))),
+        studentId: form.data.studentId,
+        yearLevel: form.data.yearLevel,
       });
     } catch (error_) {
-      return fail(400, {
-        message:
-          error_ instanceof Error
-            ? error_.message
-            : "The account did not save.",
-      });
+      const text =
+        error_ instanceof Error ? error_.message : "The account did not save.";
+      return message(form, text, { status: 400 });
     }
     redirect(303, "/admin/students");
   },

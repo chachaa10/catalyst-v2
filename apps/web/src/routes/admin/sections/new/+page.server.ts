@@ -5,10 +5,11 @@ import {
   PROGRAMS,
 } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
+import { message, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import {
   appErrorMessage,
-  appErrorStatus,
   requireAdmin,
 } from "../../../../lib/server/admin.server";
 import { runtime } from "../../../../lib/server/runtime.server";
@@ -19,37 +20,32 @@ export const load = (async ({ request }) => {
   const terms = await runtime.runPromise(
     listTerms({ actor, search: "", state: "all" })
   );
-  return { programs: PROGRAMS, terms, user };
+  const activeTerm = terms.find((term) => term.state === "active");
+  return {
+    form: await superValidate(
+      { termCode: activeTerm?.code ?? "" },
+      zod4(createSectionSchema)
+    ),
+    programs: PROGRAMS,
+    terms,
+    user,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-    const values = {
-      code: String(form.get("code") ?? ""),
-      programCode: String(form.get("programCode") ?? ""),
-      termCode: String(form.get("termCode") ?? ""),
-    };
-    const parsed = createSectionSchema.safeParse(values);
-    if (!parsed.success) {
-      return fail(400, {
-        message:
-          parsed.error.issues[0]?.message ?? "Check the form and try again.",
-        values,
-      });
+    const form = await superValidate(request, zod4(createSectionSchema));
+    if (!form.valid) {
+      return fail(400, { form });
     }
-
     try {
       const section = await runtime.runPromise(
-        createSection({ ...parsed.data, actor })
+        createSection({ ...form.data, actor })
       );
       redirect(303, `/admin/sections/${section.id}`);
     } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
-        values,
-      });
+      return message(form, appErrorMessage(error_), { status: 400 });
     }
   },
 } satisfies Actions;

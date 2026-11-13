@@ -8,6 +8,8 @@ import {
   updateSectionSchema,
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { message, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import {
   appErrorMessage,
@@ -27,7 +29,15 @@ export const load = (async ({ params, request }) => {
     if (!section) {
       error(404, "Section not found.");
     }
-    return { actor, section, user };
+    return {
+      actor,
+      section,
+      updateForm: await superValidate(
+        { code: section.code },
+        zod4(updateSectionSchema)
+      ),
+      user,
+    };
   } catch (error_) {
     error(500, appErrorMessage(error_));
   }
@@ -76,25 +86,17 @@ export const actions = {
   },
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-    const values = { code: String(form.get("code") ?? "") };
-    const parsed = updateSectionSchema.safeParse(values);
-    if (!parsed.success) {
-      return fail(400, {
-        message: parsed.error.issues[0]?.message ?? "Enter a section code.",
-        values,
-      });
+    const form = await superValidate(request, zod4(updateSectionSchema));
+    if (!form.valid) {
+      return fail(400, { form });
     }
     try {
       await runtime.runPromise(
-        updateSection({ ...parsed.data, actor, id: params.id })
+        updateSection({ ...form.data, actor, id: params.id })
       );
       redirect(303, `/admin/sections/${params.id}`);
     } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
-        values,
-      });
+      return message(form, appErrorMessage(error_), { status: 400 });
     }
   },
 } satisfies Actions;

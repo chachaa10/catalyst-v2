@@ -4,5 +4,8 @@ import svelte from "ultracite/oxlint/svelte";
 
 export default defineConfig({
   extends: [core, svelte],
-  ignorePatterns: core.ignorePatterns,
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    "apps/web/src/lib/components/ui/**/*.svelte",
+  ],
 });

@@ -10,7 +10,10 @@ import {
   updateTerm,
   updateTermSchema,
 } from "@catalyst-v2/core/academics";
+import { updateTermSchema as updateTermSchemaContract } from "@catalyst-v2/core/academics/contract";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { message, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import {
   appErrorMessage,
@@ -19,6 +22,9 @@ import {
 } from "../../../../lib/server/admin.server";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
+
+const toISODate = (value: Date | string) =>
+  new Date(value).toISOString().slice(0, 10);
 
 export const load = (async ({ params, request }) => {
   const { actor, user } = await requireAdmin(request.headers);
@@ -33,7 +39,24 @@ export const load = (async ({ params, request }) => {
     if (!term) {
       error(404, "Term not found.");
     }
-    return { actor, audit, term, user };
+    let transitions: string[] = [];
+    if (term.state === "planned") {
+      transitions = ["active", "closed"];
+    } else if (term.state === "active") {
+      transitions = ["closed"];
+    } else if (term.state === "closed") {
+      transitions = ["active"];
+    }
+    const updateForm = await superValidate(
+      {
+        code: term.code,
+        endsAt: toISODate(term.endsAt),
+        name: term.name,
+        startsAt: toISODate(term.startsAt),
+      },
+      zod4(updateTermSchemaContract)
+    );
+    return { actor, audit, term, transitions, updateForm, user };
   } catch (error_) {
     error(appErrorStatus(error_), appErrorMessage(error_));
   }
@@ -109,31 +132,17 @@ export const actions = {
   },
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-    const values = {
-      code: String(form.get("code") ?? ""),
-      endsAt: String(form.get("endsAt") ?? ""),
-      name: String(form.get("name") ?? ""),
-      startsAt: String(form.get("startsAt") ?? ""),
-    };
-    const parsed = updateTermSchema.safeParse(values);
-    if (!parsed.success) {
-      return fail(400, {
-        message:
-          parsed.error.issues[0]?.message ?? "Check the form and try again.",
-        values,
-      });
+    const updateForm = await superValidate(request, zod4(updateTermSchema));
+    if (!updateForm.valid) {
+      return fail(400, { updateForm });
     }
     try {
       await runtime.runPromise(
-        updateTerm({ ...parsed.data, actor, id: params.id })
+        updateTerm({ ...updateForm.data, actor, id: params.id })
       );
       redirect(303, `/admin/terms/${params.id}`);
     } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
-        values,
-      });
+      return message(updateForm, appErrorMessage(error_), { status: 400 });
     }
   },
 } satisfies Actions;

@@ -1,123 +1,154 @@
 <script lang="ts">
+  import { superForm } from "sveltekit-superforms"
+  import { zod4Client } from "sveltekit-superforms/adapters"
+
+  import * as Form from "#lib/components/ui/form/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
+
   import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
-  import Field from "#lib/ui/field.svelte"
+  import { selectClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
+
+  import { createTermSchema } from "@catalyst-v2/core/academics/contract"
   import type { PageProps } from "./$types"
 
-  let { form }: PageProps = $props()
+  let { data }: PageProps = $props()
+
+  const superform = superForm(data.form, { validators: zod4Client(createTermSchema) })
+  const { form: formData, enhance, message } = superform
 </script>
 
-<div class="space-y-6">
-  <PageHeader
-    icon="calendar"
-    accent="green"
-    title="Create term"
-    description="Add one academic term. The term starts as planned unless you choose another state."
-  />
+<PageHeader
+  eyebrow="Admin"
+  title="Start a term"
+  lede="Terms group sections, schedules, and placements."
+/>
 
-  {#if form?.message}
-    <Notice tone="error">{form.message}</Notice>
-  {/if}
+{#if $message}
+  <Notice tone="error">{$message}</Notice>
+{/if}
 
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
-    <Panel padding="lg">
-      <form method="post">
-        <fieldset class="space-y-4">
-          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Term details
-          </legend>
+<Panel title="Term details">
+  <form method="post" use:enhance class="grid gap-6">
+    <div class="grid gap-4 sm:grid-cols-2">
+      <Form.Field form={superform} name="code">
+        {#snippet children({ constraints })}
+          <Form.Label>Code</Form.Label>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Field for="code" label="Code" helper="For example, 2026-2027-1.">
-              <input
-                id="code"
-                name="code"
-                class={inputClass}
-                value={form?.values?.code ?? ""}
-                maxlength="32"
-                required
+          <Form.Control>
+            {#snippet children({ props })}
+              <Input
+                {...props}
+                {...constraints}
+                bind:value={$formData.code}
+                autocomplete="off"
+                placeholder="For example, 2024-1T1"
               />
-            </Field>
-            <Field for="state" label="State">
-              <select
-                id="state"
-                name="state"
-                class={selectClass}
-                value={form?.values?.state ?? "planned"}
-              >
-                <option value="planned">Planned</option>
-                <option value="active">Active</option>
-                <option value="closed">Closed</option>
-              </select>
-            </Field>
-          </div>
+            {/snippet}
+          </Form.Control>
 
-          <Field for="name" label="Name">
-            <input
-              id="name"
-              name="name"
-              class={inputClass}
-              value={form?.values?.name ?? ""}
-              maxlength="120"
-              placeholder="AY 2026-2027 First Semester"
-              required
-            />
-          </Field>
+          <Form.Description>
+            Terms use one code per school year.
+          </Form.Description>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Field for="startsAt" label="Start date">
-              <input
-                id="startsAt"
-                name="startsAt"
+          <Form.FieldErrors />
+        {/snippet}
+      </Form.Field>
+
+      <Form.Field form={superform} name="name">
+        {#snippet children({ constraints })}
+          <Form.Label>Name</Form.Label>
+
+          <Form.Control>
+            {#snippet children({ props })}
+              <Input
+                {...props}
+                {...constraints}
+                bind:value={$formData.name}
+                autocomplete="off"
+              />
+            {/snippet}
+          </Form.Control>
+
+          <Form.FieldErrors />
+        {/snippet}
+      </Form.Field>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <Form.Field form={superform} name="startsAt">
+        {#snippet children({ constraints })}
+          <Form.Label>Start date</Form.Label>
+
+          <Form.Control>
+            {#snippet children({ props })}
+              <Input
+                {...props}
+                {...constraints}
+                bind:value={$formData.startsAt}
                 type="date"
-                class={inputClass}
-                value={form?.values?.startsAt ?? ""}
-                required
               />
-            </Field>
-            <Field for="endsAt" label="End date">
-              <input
-                id="endsAt"
-                name="endsAt"
+            {/snippet}
+          </Form.Control>
+
+          <Form.FieldErrors />
+        {/snippet}
+      </Form.Field>
+
+      <Form.Field form={superform} name="endsAt">
+        {#snippet children({ constraints })}
+          <Form.Label>End date</Form.Label>
+
+          <Form.Control>
+            {#snippet children({ props })}
+              <Input
+                {...props}
+                {...constraints}
+                bind:value={$formData.endsAt}
                 type="date"
-                class={inputClass}
-                value={form?.values?.endsAt ?? ""}
-                required
               />
-            </Field>
-          </div>
-        </fieldset>
+            {/snippet}
+          </Form.Control>
 
-        <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-lcc-line pt-6">
-          <p class="text-sm text-lcc-stone">
-            The code must be unique.
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <Button href="/admin/terms" variant="secondary">Cancel</Button>
-            <Button type="submit">Create term</Button>
-          </div>
-        </div>
-      </form>
-    </Panel>
+          <Form.FieldErrors />
+        {/snippet}
+      </Form.Field>
+    </div>
 
-    <aside>
-      <Panel>
-        <h2 class="text-base font-semibold">Before you start</h2>
-        <ul class="mt-4 space-y-4 text-sm leading-6 text-lcc-stone">
-          <li class="border-t border-lcc-line pt-4 first:border-0 first:pt-0">
-            One term can be active at a time.
-          </li>
-          <li class="border-t border-lcc-line pt-4">
-            The start date must come before the end date.
-          </li>
-          <li class="border-t border-lcc-line pt-4">
-            Sections and placements use the term code.
-          </li>
-        </ul>
-      </Panel>
-    </aside>
-  </div>
-</div>
+    <Form.Field form={superform} name="state">
+      {#snippet children({ constraints })}
+        <Form.Label>State</Form.Label>
+
+        <Form.Control>
+          {#snippet children({ props })}
+            <select
+              {...props}
+              bind:value={$formData.state}
+              class={selectClass}
+            >
+              <option value="planned">Planned</option>
+              <option value="active">Active</option>
+              <option value="closed">Closed</option>
+            </select>
+          {/snippet}
+        </Form.Control>
+
+        <Form.Description>
+          Only one term stays active at a time.
+        </Form.Description>
+
+        <Form.FieldErrors />
+      {/snippet}
+    </Form.Field>
+
+    <div class="flex flex-wrap gap-3">
+      <Button type="submit">Create term</Button>
+
+      <Button variant="secondary" href="/admin/terms">
+        Cancel
+      </Button>
+    </div>
+  </form>
+</Panel>

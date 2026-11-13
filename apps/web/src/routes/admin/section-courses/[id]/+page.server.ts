@@ -9,6 +9,8 @@ import {
   restoreSectionCourse,
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { message, superValidate } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import {
   appErrorMessage,
@@ -29,7 +31,16 @@ export const load = (async ({ params, request }) => {
     if (!course) {
       error(404, "Section course not found.");
     }
-    return { actor, advisers, course, user };
+    return {
+      actor,
+      advisers,
+      course,
+      reassignForm: await superValidate(
+        { adviserId: course.adviserId ?? "", reason: "" },
+        zod4(reassignAdviserSchema)
+      ),
+      user,
+    };
   } catch (error_) {
     error(500, appErrorMessage(error_));
   }
@@ -58,28 +69,20 @@ export const actions = {
   },
   reassign: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-    const values = {
-      adviserId: String(form.get("adviserId") ?? ""),
-      reason: String(form.get("reason") ?? ""),
-    };
-    const parsed = reassignAdviserSchema.safeParse(values);
-    if (!parsed.success) {
-      return fail(400, {
-        message:
-          parsed.error.issues[0]?.message ?? "Check the form and try again.",
-      });
+    const reassignForm = await superValidate(
+      request,
+      zod4(reassignAdviserSchema)
+    );
+    if (!reassignForm.valid) {
+      return fail(400, { reassignForm });
     }
-
     try {
       await runtime.runPromise(
-        reassignAdviser({ ...parsed.data, actor, id: params.id })
+        reassignAdviser({ ...reassignForm.data, actor, id: params.id })
       );
       redirect(303, `/admin/section-courses/${params.id}`);
     } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
-      });
+      return message(reassignForm, appErrorMessage(error_), { status: 400 });
     }
   },
   restore: async ({ params, request }) => {

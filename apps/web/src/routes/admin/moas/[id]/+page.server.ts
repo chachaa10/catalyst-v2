@@ -1,32 +1,53 @@
 import { decideMoa, getMoa } from "@catalyst-v2/core/organizations";
+import { fail, message, superValidate } from "sveltekit-superforms";
+import type { ErrorStatus } from "sveltekit-superforms";
+import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
+import { decideMoaSchema } from "./schema.js";
 
 export const load = (async ({ params, request }) => {
   const { actor } = await loadAdminActor(request.headers);
   const moa = await runtime.runPromise(getMoa({ actor, moaId: params.id }));
-  return { moa };
+  return {
+    decideForm: await superValidate(
+      { decision: "approve", reason: "" },
+      zod4(decideMoaSchema)
+    ),
+    moa,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   decide: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-    const decision = String(form.get("decision") ?? "");
-    const reason = String(form.get("reason") ?? "");
-    if (decision !== "approve" && decision !== "reject") {
-      return toActionFailure(new Error("Bad decision."));
+    const decideForm = await superValidate(request, zod4(decideMoaSchema));
+    if (!decideForm.valid) {
+      return fail(400, { decideForm });
+    }
+    if (decideForm.data.decision === "reject" && !decideForm.data.reason) {
+      return message(decideForm, "Enter a reason for rejection.", {
+        status: 400,
+      });
     }
     try {
       await runtime.runPromise(
-        decideMoa({ actor, decision, moaId: params.id, reason })
+        decideMoa({
+          actor,
+          decision: decideForm.data.decision,
+          moaId: params.id,
+          reason: decideForm.data.reason,
+        })
       );
-      return { success: true };
+      return { decideForm, success: true };
     } catch (error) {
-      return toActionFailure(error);
+      const failure = toActionFailure(error);
+      return message(decideForm, String(failure.data.message), {
+        status: failure.status as ErrorStatus,
+      });
     }
   },
 } satisfies Actions;

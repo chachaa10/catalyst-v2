@@ -183,3 +183,13 @@ The placement stores the adviser of record from the section course. A section co
 **Consequences.** The section no longer holds a practicum course or an adviser. The schema needs a section course table. The course enrollment links to the section course.
 
 The admin creates a section, adds courses, then enrolls students. Reports and audit rows use the section course scope. ADR-017 replaces ADR-014.
+
+## ADR-018: shadcn-svelte UI and Superforms forms
+
+**Status:** Accepted **Date:** 2026-11-12
+
+**Context.** The app uses custom UI primitives and TanStack forms plus manual FormData parsing. The team needs accessible components, shared validation, and less custom CSS.
+
+**Decision.** Use shadcn-svelte primitives with Tailwind v4 for all UI components. Use sveltekit-superforms with zod4 for all forms. Keep brand colors as shadcn theme tokens. Document the system in `docs/ui-system.md`.
+
+**Consequences.** New code imports shadcn primitives. Legacy wrappers stay until call sites migrate. Each server form gets a zod4 schema. Auth forms use Superforms SPA mode with Better Auth. The CLI owns generated UI files.

@@ -1,16 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from "svelte"
-  import type { Accent } from "./accent.ts"
   import IconTile from "./icon-tile.svelte"
-  import type { IconName } from "./icons.ts"
 
-  interface PageHeaderProps {
-    title: string
-    description?: string
-    icon?: IconName
-    accent?: Accent
-    children?: Snippet
-  }
+  import type { PageHeaderProps } from "./models.js"
 
   let {
     title,
@@ -21,27 +12,26 @@
   }: PageHeaderProps = $props()
 </script>
 
-<header class="flex flex-wrap items-end justify-between gap-4">
-  <div class="flex min-w-0 items-start gap-3 sm:gap-4">
+<div class="flex flex-wrap items-start justify-between gap-4">
+  <div class="flex min-w-0 items-start gap-3">
     {#if icon}
-      <IconTile name={icon} {accent} size="lg" class="mt-0.5" />
+      <IconTile name={icon} {accent} size="md" />
     {/if}
+
     <div class="min-w-0">
-      <h1
-        class="text-3xl font-bold leading-[1.08] tracking-[-0.02em] text-lcc-ink sm:text-[40px]"
-      >
-        {title}
-      </h1>
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-foreground">{title}</h1>
+
       {#if description}
-        <p class="mt-2 max-w-[68ch] text-base leading-7 text-lcc-stone">
+        <p class="mt-1 max-w-[70ch] text-[15px] leading-6 text-muted-foreground">
           {description}
         </p>
       {/if}
     </div>
   </div>
+
   {#if children}
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
       {@render children()}
     </div>
   {/if}
-</header>
+</div>
