@@ -160,4 +160,4 @@ The app targets Vercel. `vercel.json` defines the services.
 
 Vercel Services share project environment variables. A deploy does not upload local `.env` files. Run the env sync command before the first deploy. Pass Vercel CLI flags to the sync command when needed.
 
-Production builds encrypt the injected env with `_VARLOCK_ENV_KEY`. Set the key in Vercel for preview and production. A local production build needs the same key in the shell environment.
+Production builds encrypt the injected env with `_VARLOCK_ENV_KEY`. Set the key in Vercel for preview and production. For a local production build, write the key to `apps/web/.env.varlock-key` as `_VARLOCK_ENV_KEY=<key>`. The local key does not need to match the Vercel key. Generate the key with `bunx varlock generate-key --plain`. Git ignores the file.

@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "bunx tsc -b ../../packages/core && vite build",
-    "preview": "vite preview",
+    "build": "bunx tsc -b ../../packages/core && bun scripts/run-vite.ts build",
+    "preview": "bun scripts/run-vite.ts preview",
     "prepare": "svelte-kit sync || echo ''",
     "check-types": "bunx tsc -b ../../packages/core && svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",

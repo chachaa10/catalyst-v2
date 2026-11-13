@@ -5,7 +5,7 @@
     }
   ],
   "extends": "$app/tsconfig",
-  "include": ["src", "test", "*"],
+  "include": ["src", "test", "*", "scripts"],
   "exclude": ["src/service-worker"],
   "compilerOptions": {
     "disableSourceOfProjectReferenceRedirect": true,
