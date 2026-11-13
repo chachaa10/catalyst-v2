@@ -10,6 +10,7 @@ import type {
   CreateSectionInput,
   CreateTermInput,
   PermissionRow,
+  ProgramRow,
   SectionCourseDetail,
   SectionDetail,
   SectionRow,
@@ -95,6 +96,13 @@ export interface AcademicsRepositoryShape {
     targetType: string,
     targetId: string
   ) => Effect.Effect<AuditRow[], AppError>;
+  readonly listPrograms: () => Effect.Effect<ProgramRow[], AppError>;
+  readonly setProgramOjtStart: (input: {
+    actorId: string;
+    actorRole: string;
+    id: string;
+    ojtStartYear: number;
+  }) => Effect.Effect<ProgramRow, AppError>;
   readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
   readonly listPermissions: () => Effect.Effect<PermissionRow[], AppError>;
   readonly savePermissions: (input: {

@@ -102,3 +102,15 @@ export const savePermissionsSchema = z.object({
 });
 
 export type SavePermissionsPayload = z.infer<typeof savePermissionsSchema>;
+
+export const setProgramOjtStartSchema = z.object({
+  ojtStartYear: z.coerce
+    .number()
+    .refine((value) => value === 3 || value === 4, {
+      message: "Select 3rd year or 4th year.",
+    }),
+});
+
+export type SetProgramOjtStartPayload = z.infer<
+  typeof setProgramOjtStartSchema
+>;

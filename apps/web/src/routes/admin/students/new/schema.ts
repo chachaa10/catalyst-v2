@@ -14,7 +14,7 @@ export const createStudentSchema = z.object({
   yearLevel: z.coerce
     .number()
     .int()
-    .min(1, "Select a year.")
+    .min(3, "Select a year.")
     .max(4, "Select a year."),
 });
 

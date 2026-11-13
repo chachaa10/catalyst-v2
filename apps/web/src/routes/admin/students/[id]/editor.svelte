@@ -195,12 +195,16 @@
 
                 class={selectClass}
               >
-                {#each [1, 2, 3, 4] as year (year)}
+                {#each [3, 4] as year (year)}
                   <option value={year}>{year}</option>
                 {/each}
               </select>
             {/snippet}
           </Form.Control>
+
+          <Form.Description>
+            Only 3rd and 4th year can start OJT.
+          </Form.Description>
 
           <Form.FieldErrors />
         {/snippet}

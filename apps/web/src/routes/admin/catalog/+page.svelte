@@ -81,6 +81,7 @@
             {program.code.toUpperCase()}
           </p>
           <h2 class="mt-2 text-xl font-semibold tracking-[-0.01em]">{program.name}</h2>
+          <p class="mt-1 text-xs text-lcc-stone">OJT starts in {program.ojtStartYear === 3 ? "3rd" : "4th"} Year · <a class="underline underline-offset-4" href="/admin/programs">Manage</a></p>
           <ul class="mt-4 divide-y divide-lcc-line border-t border-lcc-line">
             {#each program.courses as course (course.code)}
               <li class="flex items-start justify-between gap-4 py-3">

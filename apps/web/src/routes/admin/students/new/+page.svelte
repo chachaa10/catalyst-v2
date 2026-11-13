@@ -207,14 +207,14 @@
                     >
                       <option value="">Select a year</option>
 
-                      <option value="1">1st Year</option>
-
-                      <option value="2">2nd Year</option>
-
                       <option value="3">3rd Year</option>
 
                       <option value="4">4th Year</option>
                     </select>
+
+                    <Form.Description>
+                      Only 3rd and 4th year can start OJT.
+                    </Form.Description>
 
                     <Form.FieldErrors />
                   {/snippet}

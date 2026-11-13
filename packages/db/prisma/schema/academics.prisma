@@ -28,6 +28,7 @@ model Program {
   institutionId String
   code          String
   name          String
+  ojtStartYear  Int      @default(4)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
