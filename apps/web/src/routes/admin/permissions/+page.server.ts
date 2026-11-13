@@ -13,7 +13,7 @@ import {
   appErrorStatus,
   requireAdmin,
 } from "../../../lib/server/admin.server";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { grantsSchema } from "./schema.js";
 
@@ -35,32 +35,32 @@ const actionLabels: Record<string, string> = {
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const grants = await runtime.runPromise(listPermissions({ actor }));
-    const allowedKeys = grants
-      .filter((grant) => grant.allowed)
-      .map((grant) => `${grant.role}:${grant.resource}:${grant.action}`);
-    return {
-      actions: permissionCatalog.actions.map((action) => ({
-        label: actionLabels[action] ?? action,
-        value: action,
-      })),
-      actor,
-      allowedKeys,
-      grantsForm: await superValidate(
-        { grants: allowedKeys },
-        zod4(grantsSchema)
-      ),
-      resources: permissionCatalog.resources.map((resource) => ({
-        label: resourceLabels[resource] ?? resource,
-        value: resource,
-      })),
-      roles: [...roles],
-      user,
-    };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+  const result = await runServerEffect(listPermissions({ actor }));
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+  const grants = result.value;
+  const allowedKeys = grants
+    .filter((grant) => grant.allowed)
+    .map((grant) => `${grant.role}:${grant.resource}:${grant.action}`);
+  return {
+    actions: permissionCatalog.actions.map((action) => ({
+      label: actionLabels[action] ?? action,
+      value: action,
+    })),
+    actor,
+    allowedKeys,
+    grantsForm: await superValidate(
+      { grants: allowedKeys },
+      zod4(grantsSchema)
+    ),
+    resources: permissionCatalog.resources.map((resource) => ({
+      label: resourceLabels[resource] ?? resource,
+      value: resource,
+    })),
+    roles: [...roles],
+    user,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -82,13 +82,12 @@ export const actions = {
       )
     );
 
-    try {
-      await runtime.runPromise(savePermissions({ actor, grants }));
-      return { grantsForm, success: true };
-    } catch (error_) {
-      return message(grantsForm, appErrorMessage(error_), {
-        status: appErrorStatus(error_) as ErrorStatus,
+    const result = await runServerEffect(savePermissions({ actor, grants }));
+    if (!result.ok) {
+      return message(grantsForm, appErrorMessage(result.error), {
+        status: appErrorStatus(result.error) as ErrorStatus,
       });
     }
+    return { grantsForm, success: true };
   },
 } satisfies Actions;

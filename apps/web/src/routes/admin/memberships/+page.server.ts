@@ -9,6 +9,7 @@ import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../lib/server/action";
 import { loadAdminActor } from "../../../lib/server/admin-actor";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import { runtime } from "../../../lib/server/runtime.server";
 import { decideMembershipSchema } from "./schema.js";
 
@@ -56,21 +57,20 @@ export const actions = {
     if (!decideForm.valid) {
       return fail(400, { decideForm });
     }
-    try {
-      await runtime.runPromise(
-        decideMembership({
-          actor,
-          decision: decideForm.data.decision,
-          membershipId: decideForm.data.membershipId,
-          reason: decideForm.data.reason,
-        })
-      );
-      return { decideForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      decideMembership({
+        actor,
+        decision: decideForm.data.decision,
+        membershipId: decideForm.data.membershipId,
+        reason: decideForm.data.reason,
+      })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(decideForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { decideForm, success: true };
   },
 };

@@ -4,24 +4,24 @@ import {
   setProgramOjtStartSchema,
 } from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
+import { Effect } from "effect";
 
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
 } from "../../../lib/server/admin.server";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const programs = await runtime.runPromise(listPrograms({ actor }));
-    return { actor, programs, user };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+  const result = await runServerEffect(listPrograms({ actor }));
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+  return { actor, programs: result.value, user };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -47,17 +47,17 @@ export const actions = {
       updates.push({ id, ojtStartYear: parsed.data.ojtStartYear });
     }
 
-    try {
-      await Promise.all(
-        updates.map((update) =>
-          runtime.runPromise(setProgramOjtStart({ actor, ...update }))
-        )
-      );
-      return { saved: true };
-    } catch (error_) {
-      return fail(appErrorStatus(error_), {
-        message: appErrorMessage(error_),
+    const result = await runServerEffect(
+      Effect.all(
+        updates.map((update) => setProgramOjtStart({ actor, ...update })),
+        { concurrency: "unbounded" }
+      )
+    );
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
       });
     }
+    return { saved: true };
   },
 } satisfies Actions;

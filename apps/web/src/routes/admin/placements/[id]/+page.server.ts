@@ -10,6 +10,7 @@ import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
 import {
@@ -62,21 +63,20 @@ export const actions = {
     if (!endForm.valid) {
       return fail(400, { endForm });
     }
-    try {
-      await runtime.runPromise(
-        endPlacement({
-          actor,
-          placementId: params.id,
-          reason: endForm.data.reason,
-        })
-      );
-      return { endForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      endPlacement({
+        actor,
+        placementId: params.id,
+        reason: endForm.data.reason,
+      })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(endForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { endForm, success: true };
   },
   override: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
@@ -87,21 +87,20 @@ export const actions = {
     if (!overrideForm.valid) {
       return fail(400, { overrideForm });
     }
-    try {
-      await runtime.runPromise(
-        overrideCompletion({
-          actor,
-          placementId: params.id,
-          reason: overrideForm.data.reason,
-        })
-      );
-      return { overrideForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      overrideCompletion({
+        actor,
+        placementId: params.id,
+        reason: overrideForm.data.reason,
+      })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(overrideForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { overrideForm, success: true };
   },
   reopenEval: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
@@ -112,20 +111,19 @@ export const actions = {
     if (!reopenForm.valid) {
       return fail(400, { reopenForm });
     }
-    try {
-      await runtime.runPromise(
-        reopenEvaluation({
-          actor,
-          evaluationId: reopenForm.data.evaluationId,
-          reason: reopenForm.data.reason,
-        })
-      );
-      return { reopenForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      reopenEvaluation({
+        actor,
+        evaluationId: reopenForm.data.evaluationId,
+        reason: reopenForm.data.reason,
+      })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(reopenForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { reopenForm, success: true };
   },
 } satisfies Actions;

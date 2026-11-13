@@ -5,6 +5,7 @@ import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { decideMoaSchema } from "./schema.js";
@@ -33,21 +34,20 @@ export const actions = {
         status: 400,
       });
     }
-    try {
-      await runtime.runPromise(
-        decideMoa({
-          actor,
-          decision: decideForm.data.decision,
-          moaId: params.id,
-          reason: decideForm.data.reason,
-        })
-      );
-      return { decideForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      decideMoa({
+        actor,
+        decision: decideForm.data.decision,
+        moaId: params.id,
+        reason: decideForm.data.reason,
+      })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(decideForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { decideForm, success: true };
   },
 } satisfies Actions;

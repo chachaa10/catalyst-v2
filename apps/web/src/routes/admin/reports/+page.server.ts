@@ -3,44 +3,52 @@ import { listCompanies, listMoas } from "@catalyst-v2/core/organizations";
 import { listPlacements } from "@catalyst-v2/core/placements";
 import { listCases } from "@catalyst-v2/core/verification";
 import { error } from "@sveltejs/kit";
+import { Effect } from "effect";
 
 import { reports } from "../../../lib/admin/reports";
 import {
   appErrorMessage,
   requireAdmin,
 } from "../../../lib/server/admin.server";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const [terms, sections, companies, moas, placements, cases] =
-      await Promise.all([
-        runtime.runPromise(listTerms({ actor, search: "", state: "all" })),
-        runtime.runPromise(
-          listSections({ actor, programCode: "", search: "", termCode: "" })
-        ),
-        runtime.runPromise(listCompanies({ actor, search: "" })),
-        runtime.runPromise(listMoas({ actor, search: "" })),
-        runtime.runPromise(listPlacements({ actor, search: "" })),
-        runtime.runPromise(listCases({ actor, search: "" })),
-      ]);
-    return {
-      actor,
-      counts: {
-        companies: companies.length,
-        moas: moas.length,
-        placements: placements.length,
-        sections: sections.length,
-        terms: terms.length,
-        verification: cases.length,
+  const result = await runServerEffect(
+    Effect.all(
+      {
+        cases: listCases({ actor, search: "" }),
+        companies: listCompanies({ actor, search: "" }),
+        moas: listMoas({ actor, search: "" }),
+        placements: listPlacements({ actor, search: "" }),
+        sections: listSections({
+          actor,
+          programCode: "",
+          search: "",
+          termCode: "",
+        }),
+        terms: listTerms({ actor, search: "", state: "all" }),
       },
-      reports,
-      user,
-    };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+      { concurrency: "unbounded" }
+    )
+  );
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+  const { cases, companies, moas, placements, sections, terms } = result.value;
+  return {
+    actor,
+    counts: {
+      companies: companies.length,
+      moas: moas.length,
+      placements: placements.length,
+      sections: sections.length,
+      terms: terms.length,
+      verification: cases.length,
+    },
+    reports,
+    user,
+  };
 }) satisfies PageServerLoad;
