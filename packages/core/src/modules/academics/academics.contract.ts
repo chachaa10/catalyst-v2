@@ -79,6 +79,19 @@ export const reassignAdviserSchema = z.object({
 
 export type ReassignAdviserPayload = z.infer<typeof reassignAdviserSchema>;
 
+export const bulkReassignAdvisersSchema = z.object({
+  adviserId: z.string().trim().min(1, "Select an adviser."),
+  ids: z
+    .array(z.string().trim().min(1))
+    .min(1, "Select at least one section course.")
+    .max(200, "Select 200 section courses or fewer."),
+  reason: z.string().trim().max(500).default(""),
+});
+
+export type BulkReassignAdvisersPayload = z.infer<
+  typeof bulkReassignAdvisersSchema
+>;
+
 export const permissionCatalog = {
   actions: ["read", "write"],
   resources: ["terms", "sections", "section-courses", "catalog", "permissions"],

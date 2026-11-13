@@ -73,6 +73,50 @@ export const reassignAdviser = Effect.fn("academics.reassignAdviser")(
   }
 );
 
+export const reassignAdvisers = Effect.fn("academics.reassignAdvisers")(
+  function* reassignAdvisers(input: {
+    actor: Actor;
+    adviserId: string;
+    ids: readonly string[];
+    reason: string;
+  }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    const results = yield* Effect.forEach(
+      [...new Set(input.ids)],
+      (id) =>
+        repository
+          .reassignAdviser({
+            actorId: input.actor.userId,
+            adviserId: input.adviserId,
+            id,
+            reason: input.reason,
+          })
+          .pipe(
+            Effect.match({
+              onFailure: (error) => ({ id, message: error.message }),
+              onSuccess: () => ({ id, message: null }),
+            })
+          ),
+      { concurrency: 1 }
+    );
+    return {
+      failed: results.flatMap((result) =>
+        result.message === null
+          ? []
+          : [{ id: result.id, message: result.message }]
+      ),
+      succeeded: results.flatMap((result) =>
+        result.message === null ? [result.id] : []
+      ),
+      updated: results.filter((result) => result.message === null).length,
+    };
+  }
+);
+
 export const archiveSectionCourse = Effect.fn("academics.archiveSectionCourse")(
   function* archiveSectionCourse(input: {
     actor: Actor;

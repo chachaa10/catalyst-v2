@@ -219,12 +219,14 @@ The section detail shows the section courses and the student roster from the imp
 | ----------- | ----------------------------------------------- |
 | Columns     | Practicum course, Adviser, Students, Placements |
 | Filters     | Search, section, term, program, course, adviser |
-| Actions     | View, Edit, Reassign adviser                    |
+| Actions     | View, Edit, Reassign adviser, Bulk assign       |
 | Primary     | Add course                                      |
 | Detail tabs | Overview, Students, Placements, Audit           |
 | Phase       | A                                               |
 
 The create form includes the section and the practicum course. The section supplies the program and the term. The edit form reassigns the adviser for new placements. A later adviser change does not move existing placements.
+
+The list selects many section courses and assigns one adviser. The action reports each course that fails.
 
 #### 7.3.4 Catalog
 

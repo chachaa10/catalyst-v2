@@ -9,12 +9,14 @@ export {
   updateTermSchema,
   updateSectionSchema,
   archiveRecordSchema,
+  bulkReassignAdvisersSchema,
   restoreRecordSchema,
   reassignAdviserSchema,
   termStateSchema,
 } from "./academics.contract";
 export type {
   CreateTermPayload,
+  BulkReassignAdvisersPayload,
   CreateSectionPayload,
   CreateSectionCoursePayload,
   SetProgramOjtStartPayload,
@@ -53,6 +55,7 @@ export {
   getSectionCourse,
   listAdvisers,
   reassignAdviser,
+  reassignAdvisers,
   restoreSectionCourse,
 } from "./application/section-courses";
 export { getCatalog } from "./application/catalog";
