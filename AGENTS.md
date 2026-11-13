@@ -16,6 +16,10 @@ The app uses a modular monolith with vertical slices. Each module has a domain l
 
 The identity module is the reference slice. Read `packages/core/src/modules/identity/README.md`.
 
+## Error handling
+
+Do not use `try` and `catch` in server code. Use Effect and run Effect programs with `runServerEffect`. Browser code uses `settle`. Oxlint enforces this rule as `catalyst/no-try`.
+
 ## Commands
 
 - `bun run dev` - start the app.

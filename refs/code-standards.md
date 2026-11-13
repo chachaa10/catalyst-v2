@@ -37,7 +37,7 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 
 - Always `await` promises in async functions - don't forget to use the return value
 - Use `async/await` syntax instead of promise chains for better readability
-- Handle errors appropriately in async code with try-catch blocks
+- Handle errors in server code with Effect. Do not use try and catch in server code.
 - Don't use async functions as Promise executors
 
 ### React & JSX
@@ -59,7 +59,7 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 
 - Remove `console.log`, `debugger`, and `alert` statements from production code
 - Throw `Error` objects with descriptive messages, not strings or other values
-- Use `try-catch` blocks meaningfully - don't catch errors just to rethrow them
+- Use `runServerEffect` in server code and `settle` in browser code. Do not use try and catch in server code.
 - Prefer early returns over nested conditionals for error cases
 
 ### Code Organization

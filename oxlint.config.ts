@@ -8,4 +8,23 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "apps/web/src/lib/components/ui/**/*.svelte",
   ],
+  jsPlugins: [
+    { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
+  ],
+  overrides: [
+    {
+      files: [
+        "apps/web/src/**/*.server.ts",
+        "apps/web/src/**/+server.ts",
+        "apps/web/src/context.ts",
+        "apps/web/src/services.ts",
+        "apps/web/src/lib/server/**/*.ts",
+        "packages/auth/src/**/*.ts",
+        "packages/core/src/**/*.ts",
+        "packages/db/src/**/*.ts",
+        "packages/db/prisma/**/*.ts",
+      ],
+      rules: { "catalyst/no-try": "error" },
+    },
+  ],
 });

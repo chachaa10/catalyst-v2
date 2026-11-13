@@ -15,7 +15,7 @@ Add `"effect": "catalog:"` to each package that imports it at runtime. Bun hoist
 ## Where Effect belongs
 
 - Use Effect in server modules only: `packages/core`, `packages/auth`, `packages/db`, and `apps/web` server files (`*.server.ts`, `+server.ts`, `+page.server.ts`, `hooks.server.ts`, `context.ts`).
-- Use Effect for new server domain logic that needs typed errors, resource management, retries, or concurrency. Do not rewrite working async code only to use Effect.
+- Use Effect for server domain logic that needs typed errors, resource management, retries, or concurrency. Do not rewrite working async code only to use Effect, except to remove `try` and `catch`, which this repository forbids.
 - Effect does not replace oRPC, Prisma, or SvelteKit. It sits behind those boundaries.
 - Do not import Effect in Svelte components, browser modules, or client bundles.
 - Keep oRPC contracts in Zod. The OpenAPI reference uses `ZodToJsonSchemaConverter`, so oRPC inputs and outputs stay Zod schemas.
@@ -96,6 +96,9 @@ Ultracite reports `unicorn(throw-new-error)` on the curried `Schema.TaggedError`
 - Handle errors with `Effect.catchTag` or `Effect.catchTags`. Do not use `try` and `catch` inside Effect code.
 - Return an error with `return yield* new MyError({ ... })`. The `return` keeps TypeScript narrowing correct.
 - Do not throw. Effect tracks failures in the error channel.
+- Do not use `try` and `catch` in any server code. Use `runServerEffect` from `apps/web/src/lib/server/effect-result.server.ts` at the SvelteKit edge. It returns `{ ok: true, value }` or `{ ok: false, error }`.
+- Browser modules cannot import Effect. Use `settle` from `apps/web/src/lib/settle.ts`.
+- Oxlint reports `catalyst/no-try` on a `try` statement in a server path.
 
 ## Layers and the runtime bridge
 
