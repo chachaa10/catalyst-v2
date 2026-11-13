@@ -5,6 +5,7 @@
   import Notice from "#lib/ui/notice.svelte";
   import PageHeader from "#lib/ui/page-header.svelte";
   import Panel from "#lib/ui/panel.svelte";
+  import { settle } from "../../../../lib/settle.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -31,18 +32,17 @@
       return;
     }
     saving = true;
-    try {
-      const result = await authClient.updateUser({ name: next });
-      if (result.error) {
-        errorMessage = "The name did not save. Try again.";
-      } else {
-        successMessage = "The name is saved.";
-      }
-    } catch {
+    const result = await settle(() =>
+      authClient.updateUser({ name: next })
+    );
+    if (!result.ok) {
       errorMessage = "The service is unavailable. Try again.";
-    } finally {
-      saving = false;
+    } else if (result.value.error) {
+      errorMessage = "The name did not save. Try again.";
+    } else {
+      successMessage = "The name is saved.";
     }
+    saving = false;
   };
 </script>
 

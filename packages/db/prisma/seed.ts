@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit } from "effect";
+
 import { createPrismaClient } from "../src/index";
 import { seedAcademics } from "./seed/academics";
 import {
@@ -116,13 +118,20 @@ const main = async (): Promise<void> => {
   await seedPlatform(db, people, students, engagement.applications, now);
 };
 
-try {
-  await main();
+const exit = await Effect.runPromiseExit(
+  Effect.tryPromise({
+    catch: (error) => error,
+    try: main,
+  })
+);
+
+if (Exit.isSuccess(exit)) {
   process.stdout.write("Seed data is ready.\n");
-} catch (error) {
+} else {
+  const error = Cause.squash(exit.cause);
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`Seed failed: ${message}\n`);
   process.exitCode = 1;
-} finally {
-  await db.$disconnect();
 }
+
+await db.$disconnect();

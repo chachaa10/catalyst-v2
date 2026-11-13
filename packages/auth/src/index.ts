@@ -3,6 +3,7 @@ import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { Cause, Effect } from "effect";
 
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy";
 
@@ -85,18 +86,28 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     plugins: [],
     rateLimit: {
       customStorage: {
-        consume: async (key, rule) => {
-          try {
-            const state = await consumeRateLimit(database, key, rule);
-            return {
-              allowed: state.allowed,
-              retryAfter: state.allowed ? null : state.retryAfter,
-            };
-          } catch (error) {
-            console.error("Rate limit storage failed", error);
-            return { allowed: true, retryAfter: null };
-          }
-        },
+        consume: (key, rule) =>
+          Effect.runPromise(
+            Effect.matchCause(
+              Effect.tryPromise({
+                catch: (error) => error,
+                try: () => consumeRateLimit(database, key, rule),
+              }),
+              {
+                onFailure: (cause) => {
+                  console.error(
+                    "Rate limit storage failed",
+                    Cause.squash(cause)
+                  );
+                  return { allowed: true, retryAfter: null };
+                },
+                onSuccess: (state) => ({
+                  allowed: state.allowed,
+                  retryAfter: state.allowed ? null : state.retryAfter,
+                }),
+              }
+            )
+          ),
       },
       max: RATE_LIMITS.auth.max,
       window: RATE_LIMITS.auth.window,

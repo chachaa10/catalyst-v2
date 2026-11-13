@@ -9,6 +9,7 @@ import { zod4Client } from "sveltekit-superforms/adapters";
 import { z } from "zod";
 
 import { authClient } from "../auth-client";
+import { settle } from "../settle";
 
 const passwordField = z
   .string()
@@ -71,54 +72,66 @@ export type SignInOutcome =
 export const submitSignIn = async (
   value: SignInInput
 ): Promise<SignInOutcome> => {
-  try {
-    const response = await fetch("/api/login", {
+  const response = await settle(() =>
+    fetch("/api/login", {
       body: JSON.stringify(value),
       headers: { "content-type": "application/json" },
       method: "POST",
-    });
-    if (!response.ok) {
-      if (response.status === 403) {
-        const payload = (await response.json().catch(() => null)) as {
-          code?: string;
-          message?: string;
-        } | null;
-        if (payload?.code === "EMAIL_NOT_VERIFIED") {
-          return {
-            code: "EMAIL_NOT_VERIFIED",
-            message: payload.message ?? "Verify your email before you sign in.",
-            ok: false,
-          };
-        }
-        if (payload?.code === "ACCOUNT_DEACTIVATED") {
-          return {
-            code: "ACCOUNT_DEACTIVATED",
-            message: payload.message ?? "This account is deactivated.",
-            ok: false,
-          };
-        }
-      }
-      if (response.status === 429) {
-        return {
-          code: "RATE_LIMIT",
-          message: "Too many attempts. Wait a moment and try again.",
-          ok: false,
-        };
-      }
-      return {
-        code: "INVALID",
-        message: "The account or password is incorrect.",
-        ok: false,
-      };
-    }
-    return { ok: true };
-  } catch {
+    })
+  );
+
+  if (!response.ok) {
     return {
       code: "OFFLINE",
       message: "The sign-in service is unavailable. Try again.",
       ok: false,
     };
   }
+
+  const { ok: responseOk, status } = response.value;
+
+  if (responseOk) {
+    return { ok: true };
+  }
+
+  if (status === 403) {
+    const parsed = await settle(
+      async () =>
+        (await response.value.json()) as {
+          code?: string;
+          message?: string;
+        } | null
+    );
+    const payload = parsed.ok ? parsed.value : null;
+    if (payload?.code === "EMAIL_NOT_VERIFIED") {
+      return {
+        code: "EMAIL_NOT_VERIFIED",
+        message: payload.message ?? "Verify your email before you sign in.",
+        ok: false,
+      };
+    }
+    if (payload?.code === "ACCOUNT_DEACTIVATED") {
+      return {
+        code: "ACCOUNT_DEACTIVATED",
+        message: payload.message ?? "This account is deactivated.",
+        ok: false,
+      };
+    }
+  }
+
+  if (status === 429) {
+    return {
+      code: "RATE_LIMIT",
+      message: "Too many attempts. Wait a moment and try again.",
+      ok: false,
+    };
+  }
+
+  return {
+    code: "INVALID",
+    message: "The account or password is incorrect.",
+    ok: false,
+  };
 };
 
 export interface SignInUi {
@@ -180,35 +193,41 @@ export const signUpDefaults: SignUpInput = {
 export const submitSignUp = async (
   value: Omit<SignUpInput, "acceptTerms">
 ): Promise<{ ok: true } | { ok: false; message: string }> => {
-  try {
-    const response = await fetch("/api/signup/employer", {
+  const response = await settle(() =>
+    fetch("/api/signup/employer", {
       body: JSON.stringify(value),
       headers: { "content-type": "application/json" },
       method: "POST",
-    });
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as {
-        message?: string;
-      } | null;
-      if (response.status === 429) {
-        return {
-          message: "Too many attempts. Wait a moment and try again.",
-          ok: false,
-        };
-      }
-      return {
-        message:
-          payload?.message ?? "We could not create the account. Try again.",
-        ok: false,
-      };
-    }
-    return { ok: true };
-  } catch {
+    })
+  );
+
+  if (!response.ok) {
     return {
       message: "The sign-up service is unavailable. Try again.",
       ok: false,
     };
   }
+
+  if (response.value.ok) {
+    return { ok: true };
+  }
+
+  if (response.value.status === 429) {
+    return {
+      message: "Too many attempts. Wait a moment and try again.",
+      ok: false,
+    };
+  }
+
+  const parsed = await settle(
+    async () =>
+      (await response.value.json()) as { message?: string } | null
+  );
+  const payload = parsed.ok ? parsed.value : null;
+  return {
+    message: payload?.message ?? "We could not create the account. Try again.",
+    ok: false,
+  };
 };
 
 export const handleSignUpUpdate = async (
@@ -243,45 +262,49 @@ export const makeSignUpForm = (
 export const resendVerificationEmail = async (
   identifier: string
 ): Promise<string> => {
-  try {
-    const response = await fetch("/api/resend-verification", {
+  const response = await settle(() =>
+    fetch("/api/resend-verification", {
       body: JSON.stringify({ identifier }),
       headers: { "content-type": "application/json" },
       method: "POST",
-    });
-    if (response.status === 429) {
-      return "Too many requests. Wait a moment and try again.";
-    }
-    return "If the account needs verification, an email is on the way.";
-  } catch {
+    })
+  );
+
+  if (!response.ok) {
     return "The verification service is unavailable. Try again.";
   }
+
+  if (response.value.status === 429) {
+    return "Too many requests. Wait a moment and try again.";
+  }
+
+  return "If the account needs verification, an email is on the way.";
 };
 
 export const requestPasswordResetEmail = async (
   email: string
 ): Promise<boolean> => {
-  try {
+  const result = await settle(async () => {
     const { error } = await authClient.requestPasswordReset({
       email,
       redirectTo: "/reset-password",
     });
     return !error;
-  } catch {
-    return false;
-  }
+  });
+
+  return result.ok ? result.value : false;
 };
 
 export const resetPasswordWithToken = async (
   token: string,
   newPassword: string
 ): Promise<boolean> => {
-  try {
+  const result = await settle(async () => {
     const { error } = await authClient.resetPassword({ newPassword, token });
     return !error;
-  } catch {
-    return false;
-  }
+  });
+
+  return result.ok ? result.value : false;
 };
 
 export interface ForgotUi {

@@ -8,6 +8,7 @@
   import PageHeader from "#lib/ui/page-header.svelte";
   import Panel from "#lib/ui/panel.svelte";
   import PasswordPolicy from "#lib/ui/password-policy.svelte";
+  import { settle } from "../../../../lib/settle.ts";
 
   let currentPassword = $state("");
   let newPassword = $state("");
@@ -37,41 +38,37 @@
       return;
     }
     saving = true;
-    try {
-      const result = await authClient.changePassword({
+    const result = await settle(() =>
+      authClient.changePassword({
         currentPassword,
         newPassword,
         revokeOtherSessions: true,
-      });
-      if (result.error) {
-        errorMessage = "The password did not change. Check the current password.";
-      } else {
-        successMessage = "The password changed. Other sessions signed out.";
-        resetForm();
-      }
-    } catch {
+      })
+    );
+    if (!result.ok) {
       errorMessage = "The service is unavailable. Try again.";
-    } finally {
-      saving = false;
+    } else if (result.value.error) {
+      errorMessage = "The password did not change. Check the current password.";
+    } else {
+      successMessage = "The password changed. Other sessions signed out.";
+      resetForm();
     }
+    saving = false;
   };
 
   const revokeOthers = async () => {
     errorMessage = null;
     revokeMessage = null;
     revoking = true;
-    try {
-      const result = await authClient.revokeSessions();
-      if (result.error) {
-        errorMessage = "The sessions did not revoke. Try again.";
-      } else {
-        revokeMessage = "All other sessions signed out.";
-      }
-    } catch {
+    const result = await settle(() => authClient.revokeSessions());
+    if (!result.ok) {
       errorMessage = "The service is unavailable. Try again.";
-    } finally {
-      revoking = false;
+    } else if (result.value.error) {
+      errorMessage = "The sessions did not revoke. Try again.";
+    } else {
+      revokeMessage = "All other sessions signed out.";
     }
+    revoking = false;
   };
 </script>
 

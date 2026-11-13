@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Chat } from "@ai-sdk/svelte";
 	import { DefaultChatTransport } from "ai";
+	import { settle } from "../../lib/settle.ts";
 
 	let input = $state("");
 	let chatError = $state<string | null>(null);
@@ -34,13 +35,17 @@
 	}
 
 	const retry = async () => {
-		chatError = null;
-		try {
-			await chat.regenerate();
-		} catch (error) {
-			chatError = error instanceof Error ? error.message : String(error);
+		chatError = null
+		const result = await settle(async () => {
+			await chat.regenerate()
+		})
+		if (!result.ok) {
+			chatError =
+				result.error instanceof Error
+					? result.error.message
+					: String(result.error)
 		}
-	};
+	}
 </script>
 
 <div
