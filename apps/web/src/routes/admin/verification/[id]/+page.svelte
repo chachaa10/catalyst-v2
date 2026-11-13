@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import * as Field from "#lib/components/ui/field/index.js"
@@ -21,7 +22,7 @@
   const verificationCase = $derived(data.caseRow)
   const canReopen = $derived(verificationCase.status === "rejected")
 
-  const superform = superForm(data.reopenForm, { validators: zod4Client(reopenCaseSchema) })
+  const superform = untrack(() => superForm(data.reopenForm, { validators: zod4Client(reopenCaseSchema) }))
   const { form: formData, enhance, message, errors } = superform
 </script>
 

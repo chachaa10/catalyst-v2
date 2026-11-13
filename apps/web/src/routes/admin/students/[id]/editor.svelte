@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import * as Field from "#lib/components/ui/field/index.js"
@@ -16,7 +17,7 @@
     updateForm: PageData["updateForm"]
   }
   let { programs, updateForm }: EditorProps = $props()
-  const updateSuper = superForm(updateForm, { validators: zod4Client(updateStudentSchema) })
+  const updateSuper = untrack(() => superForm(updateForm, { validators: zod4Client(updateStudentSchema) }))
 
   const { form: updateData, enhance: updateEnhance, message: updateMessage, errors } = updateSuper
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import * as Field from "#lib/components/ui/field/index.js"
@@ -32,7 +33,7 @@
     title,
     variant = "default",
   }: PlacementActionFormProps = $props()
-  const superform = superForm(form, { validators: zod4Client(schema) })
+  const superform = untrack(() => superForm(form, { validators: zod4Client(schema) }))
 
   const { form: formData, enhance, message, errors } = superform
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import * as Field from "#lib/components/ui/field/index.js"
@@ -18,9 +19,11 @@
   }
 
   let { initial, memberStatus }: MembershipDecideFormProps = $props()
-  const superform = superForm(initial, {
-    validators: zod4Client(decideMembershipSchema),
-  })
+  const superform = untrack(() =>
+    superForm(initial, {
+      validators: zod4Client(decideMembershipSchema),
+    })
+  )
 
   const { form: formData, enhance, message, errors } = superform
 </script>

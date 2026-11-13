@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import { enhance } from "$app/forms"
@@ -22,7 +23,7 @@
   import { reassignAdviserSchema } from "@catalyst-v2/core/academics/contract"
 
   let { data, form }: PageProps = $props()
-  const reassignSuper = superForm(data.reassignForm, { validators: zod4Client(reassignAdviserSchema) })
+  const reassignSuper = untrack(() => superForm(data.reassignForm, { validators: zod4Client(reassignAdviserSchema) }))
 
   const course = $derived(data.course)
   const { form: reassignData, enhance: reassignEnhance, message: reassignMessage, errors } = reassignSuper

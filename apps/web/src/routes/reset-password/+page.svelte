@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte"
+
   import * as Field from "#lib/components/ui/field/index.js"
   import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
@@ -12,7 +14,7 @@
 
   const token = $derived(page.url.searchParams.get("token"))
   const ui = $state({ done: false, serverError: "" })
-  const superform = makeResetForm(ui, token)
+  const superform = untrack(() => makeResetForm(ui, token))
 
   const { enhance, form: formData, errors } = superform
 </script>

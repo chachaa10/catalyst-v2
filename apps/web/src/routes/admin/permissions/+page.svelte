@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
@@ -14,7 +15,7 @@
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
-  const superform = superForm(data.grantsForm, { validators: zod4Client(grantsSchema) })
+  const superform = untrack(() => superForm(data.grantsForm, { validators: zod4Client(grantsSchema) }))
 
   const { enhance, message } = superform
 </script>

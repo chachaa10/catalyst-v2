@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
   import * as Field from "#lib/components/ui/field/index.js"
@@ -17,10 +18,12 @@
   }
 
   let { evaluationId, initial }: ReopenEvaluationFormProps = $props()
-  const superform = superForm(initial, {
-    id: `reopen-${evaluationId}`,
-    validators: zod4Client(reopenEvaluationSchema),
-  })
+  const superform = untrack(() =>
+    superForm(initial, {
+      id: `reopen-${evaluationId}`,
+      validators: zod4Client(reopenEvaluationSchema),
+    })
+  )
 
   const { form: formData, enhance, message, errors } = superform
 </script>

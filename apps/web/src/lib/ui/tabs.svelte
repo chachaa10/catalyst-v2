@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte"
+
   import { Content, List, Root, Trigger } from "#lib/components/ui/tabs/index.js"
 
   import { Badge } from "#lib/components/ui/badge/index.js"
@@ -10,7 +12,7 @@
 
   let { label, tabs }: TabsProps = $props()
 
-  let value = $state(tabs[0].id)
+  let value = $state(untrack(() => tabs[0].id))
 </script>
 
 <Root aria-label={label} bind:value>
