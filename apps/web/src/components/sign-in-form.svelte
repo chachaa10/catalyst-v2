@@ -3,6 +3,7 @@
   import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
   import Button from "#lib/ui/button.svelte"
+  import Icon from "#lib/ui/icon.svelte"
   import Notice from "#lib/ui/notice.svelte"
 
   import { makeSignInForm } from "#lib/auth/forms.ts"
@@ -63,11 +64,12 @@
 
       <button
         type="button"
-        class="absolute inset-y-0 right-0 flex w-12 items-center justify-center"
+        class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         aria-label={ui.showPassword ? "Hide password" : "Show password"}
+        aria-pressed={ui.showPassword}
         onclick={() => (ui.showPassword = !ui.showPassword)}
       >
-        {ui.showPassword ? "Hide" : "Show"}
+        <Icon name={ui.showPassword ? "eye-off" : "eye"} class="size-4" />
       </button>
     </div>
 
