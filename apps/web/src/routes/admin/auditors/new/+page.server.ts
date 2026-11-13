@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import { setFlash } from "#lib/server/flash.server.ts";
 import { actorIdFor, createPerson } from "#lib/server/people.server.ts";
 
 import { runServerEffect } from "../../../../lib/server/effect-result.server";
@@ -48,6 +49,7 @@ export const actions: Actions = {
         { status: 400 }
       );
     }
+    setFlash(event.cookies);
     redirect(303, "/admin/auditors");
   },
 };

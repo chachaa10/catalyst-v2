@@ -18,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createStudentSchema) })
-  const { form: formData, enhance, message, errors } = superform
+  const { form: formData, enhance, message, errors, submitting } = superform
 </script>
 
 <div class="space-y-6">
@@ -220,7 +220,9 @@
           <div class="flex flex-wrap items-center gap-3">
             <Button href="/admin/students" variant="secondary">Cancel</Button>
 
-            <Button type="submit">Create student</Button>
+            <Button type="submit" disabled={$submitting}>
+              {$submitting ? "Creating..." : "Create student"}
+            </Button>
           </div>
         </div>
       </form>

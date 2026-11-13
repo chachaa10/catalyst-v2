@@ -4,6 +4,7 @@
   import { inputClass, selectClass } from "#lib/ui/controls.ts"
   import EmptyState from "#lib/ui/empty-state.svelte"
   import Icon from "#lib/ui/icon.svelte"
+  import Notice from "#lib/ui/notice.svelte"
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import StatusDot from "#lib/ui/status-dot.svelte"
@@ -36,6 +37,13 @@
 </script>
 
 <div class="space-y-6">
+  {#if data.flash}
+    <Notice tone="success">
+      The adviser account is ready. The system sent the temporary password to
+      the email address.
+    </Notice>
+  {/if}
+
   <PageHeader
     icon="users"
     accent="plum"
