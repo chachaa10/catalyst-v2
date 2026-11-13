@@ -28,7 +28,7 @@
   {/if}
 
   <Field.Field data-invalid={$errors.identifier ? true : undefined}>
-    <Field.Label for="identifier">Email or student number</Field.Label>
+    <Field.Label for="identifier">Email or Student Number</Field.Label>
     <Input
       id="identifier"
       name="identifier"
@@ -36,7 +36,7 @@
       {...$constraints.identifier}
       bind:value={$formData.identifier}
       autocomplete="username"
-      placeholder="you@school.edu.ph or 12341234"
+      placeholder="12341234 or acme@company.com"
       type="text"
     />
 
