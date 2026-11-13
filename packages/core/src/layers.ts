@@ -31,8 +31,9 @@ export const createAppLayer = (database: Database) => {
 };
 
 export type AppLayer = ReturnType<typeof createAppLayer>;
-export type AppServices = IdentityRepository &
-  AcademicsRepository &
-  OrganizationsRepository &
-  PlacementsRepository &
-  VerificationRepository;
+export type AppServices =
+  | IdentityRepository
+  | AcademicsRepository
+  | OrganizationsRepository
+  | PlacementsRepository
+  | VerificationRepository;
