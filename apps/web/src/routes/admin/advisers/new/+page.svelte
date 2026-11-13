@@ -18,7 +18,7 @@
   let { data }: PageProps = $props()
   const superform = superForm(data.form, { validators: zod4Client(createAdviserSchema) })
 
-  const { form: formData, enhance, message, errors } = superform
+  const { form: formData, enhance, message, errors, submitting } = superform
 </script>
 
 <div class="space-y-6">
@@ -26,30 +26,22 @@
     icon="users"
     accent="plum"
     title="Create adviser"
-    description="Add one adviser and sign-in account."
+    description="Add an adviser and their sign-in account."
   />
 
   {#if $message}
-    <Notice tone="error" class="max-w-[1040px]">{$message}</Notice>
+    <Notice tone="error" class="max-w-[760px]">{$message}</Notice>
   {/if}
 
-  <Notice tone="info" class="max-w-[1040px]">
-    The system generates a temporary password.
-  </Notice>
-
-  <Notice tone="info" class="max-w-[1040px]">
-    The system emails the details to the new user.
-  </Notice>
-
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
+  <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,760px)_minmax(0,280px)]">
     <Panel padding="lg">
       <form novalidate method="post" use:enhance>
-        <fieldset class="space-y-4">
-          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <section>
+          <h2 class="text-sm font-semibold tracking-[0.01em] text-lcc-ink">
             Identity
-          </legend>
+          </h2>
 
-          <div class="grid gap-4 sm:grid-cols-3">
+          <div class="mt-4 grid gap-4 sm:grid-cols-3">
             <Field.Field data-invalid={$errors.firstName ? true : undefined}>
               <Field.Label for="firstName">First name</Field.Label>
               <Input
@@ -64,10 +56,10 @@
             </Field.Field>
 
             <Field.Field data-invalid={$errors.middleName ? true : undefined}>
-
-              <span class="text-xs text-muted-foreground">Optional</span>
-
-              <Field.Label for="middleName">Middle name</Field.Label>
+              <Field.Label for="middleName">
+                Middle name
+                <span class="font-normal text-muted-foreground">optional</span>
+              </Field.Label>
               <Input
                 id="middleName"
                 name="middleName"
@@ -92,19 +84,14 @@
               <Field.Error errors={fieldErrors($errors.lastName)} />
             </Field.Field>
           </div>
-        </fieldset>
+        </section>
 
-        <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
-          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <section class="mt-8 border-t border-lcc-line pt-6">
+          <h2 class="text-sm font-semibold tracking-[0.01em] text-lcc-ink">
             Assignment
-          </legend>
+          </h2>
 
-          <Field.Field data-invalid={$errors.section ? true : undefined}>
-
-            <Field.Description>
-              This section scopes the adviser role.
-            </Field.Description>
-
+          <Field.Field class="mt-4" data-invalid={$errors.section ? true : undefined}>
             <Field.Label for="section">Section</Field.Label>
             <select
               id="section"
@@ -117,21 +104,27 @@
 
               {#each data.options.sections as section (section.id)}
                 <option value={section.id}>
-                {section.code} · {section.program}
+                  {section.code} · {section.program}
                 </option>
               {/each}
             </select>
 
-            <Field.Error errors={fieldErrors($errors.section)} />
+            {#if fieldErrors($errors.section).length > 0}
+              <Field.Error errors={fieldErrors($errors.section)} />
+            {:else}
+              <Field.Description>
+                This section sets the scope of the adviser role.
+              </Field.Description>
+            {/if}
           </Field.Field>
-        </fieldset>
+        </section>
 
-        <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
-          <legend class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <section class="mt-8 border-t border-lcc-line pt-6">
+          <h2 class="text-sm font-semibold tracking-[0.01em] text-lcc-ink">
             Account
-          </legend>
+          </h2>
 
-          <Field.Field data-invalid={$errors.email ? true : undefined}>
+          <Field.Field class="mt-4" data-invalid={$errors.email ? true : undefined}>
             <Field.Label for="email">Email address</Field.Label>
             <Input
               id="email"
@@ -142,45 +135,45 @@
               inputmode="email"
             />
 
-            <Field.Error errors={fieldErrors($errors.email)} />
+            {#if fieldErrors($errors.email).length > 0}
+              <Field.Error errors={fieldErrors($errors.email)} />
+            {:else}
+              <Field.Description>
+                The system emails a temporary password to this address.
+              </Field.Description>
+            {/if}
           </Field.Field>
-        </fieldset>
+        </section>
 
-        <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
-          <p class="text-sm text-muted-foreground">
-            The new user signs in with the temporary password.
-          </p>
+        <div class="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-lcc-line pt-6">
+          <Button href="/admin/advisers" variant="secondary">Cancel</Button>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <Button href="/admin/advisers" variant="secondary">Cancel</Button>
-
-            <Button type="submit">Create adviser</Button>
-          </div>
+          <Button type="submit" disabled={$submitting}>Create adviser</Button>
         </div>
       </form>
     </Panel>
 
     <aside>
-      <Panel>
-        <h2 class="text-base font-semibold">Before you start</h2>
+      <Panel padding="md">
+        <span class="block h-0.5 w-6 rounded-full bg-lcc-terracotta" aria-hidden="true"></span>
 
-        <ul class="mt-4 space-y-4 text-sm leading-6 text-muted-foreground">
-          <li class="border-t border-border pt-4 first:border-0 first:pt-0">
-            The section must exist in the active term.
+        <h2 class="mt-4 text-sm font-semibold tracking-[0.01em] text-lcc-ink">
+          What happens next
+        </h2>
+
+        <ol class="mt-4 space-y-4 text-sm leading-6 text-muted-foreground">
+          <li class="border-t border-lcc-line pt-4 first:border-0 first:pt-0">
+            The system creates the account and a temporary password.
           </li>
 
-          <li class="border-t border-border pt-4">
-            An adviser can hold more than one section course.
+          <li class="border-t border-lcc-line pt-4">
+            The password goes to the email address you enter.
           </li>
 
-          <li class="border-t border-border pt-4">
-            The system generates the password and emails it.
+          <li class="border-t border-lcc-line pt-4">
+            The user signs in and changes the password.
           </li>
-
-          <li class="border-t border-border pt-4">
-            The admin never sees the password.
-          </li>
-        </ul>
+        </ol>
       </Panel>
     </aside>
   </div>
