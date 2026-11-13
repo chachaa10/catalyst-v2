@@ -22,7 +22,7 @@
     return data.rows.filter((row) => {
       const matchesQuery =
         term === "" ||
-        [row.fullName, row.email].some((value) =>
+        [row.fullName, row.email, ...row.sectionCourses].some((value) =>
           value.toLowerCase().includes(term)
         )
       return matchesQuery && (status === "all" || row.status === status)
@@ -58,7 +58,7 @@
           id="adviser-search"
           bind:value={query}
           class="{inputClass} mt-2"
-          placeholder="Name or email"
+          placeholder="Name, email, or section course"
           type="search"
         />
       </div>

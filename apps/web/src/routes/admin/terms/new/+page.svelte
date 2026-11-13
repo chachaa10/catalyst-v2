@@ -41,6 +41,7 @@
           aria-invalid={$errors.code ? true : undefined}
           bind:value={$formData.code}
           autocomplete="off"
+          class="uppercase"
           placeholder="For example, 2024-1T1"
         />
 

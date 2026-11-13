@@ -36,7 +36,7 @@
           class={`${inputClass} mt-2`}
           name="search"
           value={data.search}
-          placeholder="Section code"
+          placeholder="Code, program, or term"
         />
       </label>
       <label class="w-full sm:w-56">
@@ -53,7 +53,7 @@
         <select class={`${selectClass} mt-2`} name="term" value={data.termCode}>
           <option value="">All terms</option>
           {#each data.terms as term (term.id)}
-            <option value={term.code}>{term.code} · {term.name}</option>
+            <option value={term.code}>{term.code.toUpperCase()} · {term.name}</option>
           {/each}
         </select>
       </label>
@@ -100,7 +100,7 @@
             {#each data.sections as section (section.id)}
               <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4">
-                  <p class="text-sm font-semibold">{section.code}</p>
+                  <p class="text-sm font-semibold uppercase">{section.code}</p>
                   {#if section.archivedAt}
                     <div class="mt-2"><StatusDot label="Archived" tone="closed" /></div>
                   {/if}
@@ -109,7 +109,7 @@
                   <p class="text-sm">{section.programCode.toUpperCase()}</p>
                   <p class="mt-0.5 text-xs text-lcc-stone">{section.programName}</p>
                 </td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{section.termCode}</td>
+                <td class="px-5 py-4 text-sm uppercase text-lcc-stone">{section.termCode}</td>
                 <td class="px-5 py-4 text-sm text-lcc-stone">{section.courseCount}</td>
                 <td class="px-5 py-4 text-sm text-lcc-stone">{section.studentCount}</td>
                 <td class="px-5 py-4 text-right">
@@ -131,7 +131,7 @@
           <li class="p-4">
             <div class="flex items-start justify-between gap-3">
               <div>
-                <p class="font-semibold">{section.code}</p>
+                <p class="font-semibold uppercase">{section.code}</p>
                 <p class="mt-1 text-sm text-lcc-stone">{section.programCode.toUpperCase()} · {section.termCode}</p>
                 {#if section.archivedAt}
                   <div class="mt-2"><StatusDot label="Archived" tone="closed" /></div>

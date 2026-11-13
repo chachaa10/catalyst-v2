@@ -33,7 +33,7 @@
     icon="book-open"
     accent="green"
     title={course.courseName}
-    description={`${course.sectionCode} / ${course.termCode}`}
+    description={`${course.sectionCode.toUpperCase()} / ${course.termCode.toUpperCase()}`}
   >
     {#if course.archivedAt}
       <StatusDot label="Archived" tone="closed" />
@@ -124,13 +124,13 @@
           <div class="flex justify-between gap-4 py-3 text-sm">
             <dt class="text-lcc-stone">Section</dt>
 
-            <dd class="font-medium">{course.sectionCode}</dd>
+            <dd class="font-medium uppercase">{course.sectionCode}</dd>
           </div>
 
           <div class="flex justify-between gap-4 py-3 text-sm">
             <dt class="text-lcc-stone">Term</dt>
 
-            <dd class="font-medium">{course.termCode}</dd>
+            <dd class="font-medium uppercase">{course.termCode}</dd>
           </div>
         </dl>
       </Panel>

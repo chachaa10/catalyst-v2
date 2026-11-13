@@ -49,6 +49,7 @@
               aria-invalid={$errors.code ? true : undefined}
               bind:value={$formData.code}
               autocomplete="off"
+              class="uppercase"
               placeholder="BSIT 4-A"
             />
 
@@ -72,7 +73,7 @@
 
               {#each data.terms as term (term.id)}
                 <option value={term.code}>
-                {term.code} · {term.name}{term.state === "active" ? " (active)" : ""}
+                {term.code.toUpperCase()} · {term.name}{term.state === "active" ? " (active)" : ""}
                 </option>
               {/each}
             </select>

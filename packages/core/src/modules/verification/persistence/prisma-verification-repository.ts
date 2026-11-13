@@ -86,11 +86,34 @@ export const createPrismaVerificationRepository = (
           take: 100,
           where: {
             ...(query.status ? { status: query.status } : {}),
-            ...(query.search
+            ...(query.search.trim()
               ? {
-                  company: {
-                    name: { contains: query.search, mode: "insensitive" },
-                  },
+                  OR: [
+                    {
+                      company: {
+                        name: {
+                          contains: query.search.trim(),
+                          mode: "insensitive",
+                        },
+                      },
+                    },
+                    {
+                      program: {
+                        code: {
+                          contains: query.search.trim(),
+                          mode: "insensitive",
+                        },
+                      },
+                    },
+                    {
+                      term: {
+                        code: {
+                          contains: query.search.trim(),
+                          mode: "insensitive",
+                        },
+                      },
+                    },
+                  ],
                 }
               : {}),
           },

@@ -544,7 +544,7 @@ export const createPrismaAcademicsRepository = (
           }
           const section = await tx.section.create({
             data: {
-              code: input.code.trim(),
+              code: input.code.trim().toUpperCase(),
               programId: program.id,
               termId: term.id,
             },
@@ -741,7 +741,7 @@ export const createPrismaAcademicsRepository = (
           }
           const term = await tx.term.create({
             data: {
-              code: input.code.trim(),
+              code: input.code.trim().toUpperCase(),
               endsAt: input.endsAt,
               institutionId: institution.id,
               name: input.name.trim(),
@@ -1128,6 +1128,107 @@ export const createPrismaAcademicsRepository = (
       )
     ),
 
+  listSectionCourses: (filter) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not list the section courses."),
+      try: async () => {
+        const search = filter.search.trim();
+        const matchingAdvisers = search
+          ? await db.user.findMany({
+              select: { id: true },
+              where: { name: { contains: search, mode: "insensitive" } },
+            })
+          : [];
+        const rows = await db.sectionCourse.findMany({
+          include: {
+            _count: { select: { enrollments: true } },
+            practicumCourse: { select: { code: true, name: true } },
+            section: {
+              select: {
+                code: true,
+                id: true,
+                program: { select: { code: true } },
+                term: { select: { code: true } },
+              },
+            },
+          },
+          orderBy: [
+            { section: { code: "asc" } },
+            { practicumCourse: { code: "asc" } },
+          ],
+          where: {
+            OR: search
+              ? [
+                  {
+                    section: {
+                      code: { contains: search, mode: "insensitive" },
+                    },
+                  },
+                  {
+                    practicumCourse: {
+                      code: { contains: search, mode: "insensitive" },
+                    },
+                  },
+                  {
+                    practicumCourse: {
+                      name: { contains: search, mode: "insensitive" },
+                    },
+                  },
+                  {
+                    section: {
+                      program: {
+                        code: { contains: search, mode: "insensitive" },
+                      },
+                    },
+                  },
+                  {
+                    section: {
+                      term: {
+                        code: { contains: search, mode: "insensitive" },
+                      },
+                    },
+                  },
+                  ...(matchingAdvisers.length > 0
+                    ? [
+                        {
+                          adviserId: {
+                            in: matchingAdvisers.map((adviser) => adviser.id),
+                          },
+                        },
+                      ]
+                    : []),
+                ]
+              : undefined,
+            section: { archivedAt: null },
+          },
+        });
+        const adviserIds = [...new Set(rows.map((row) => row.adviserId))];
+        const advisers =
+          adviserIds.length === 0
+            ? []
+            : await db.user.findMany({
+                select: { id: true, name: true },
+                where: { id: { in: adviserIds } },
+              });
+        const adviserNames = new Map(
+          advisers.map((adviser) => [adviser.id, adviser.name])
+        );
+        return rows.map((row) => ({
+          adviserId: row.adviserId,
+          adviserName: adviserNames.get(row.adviserId) ?? row.adviserId,
+          archivedAt: row.archivedAt,
+          courseCode: row.practicumCourse.code,
+          courseName: row.practicumCourse.name,
+          id: row.id,
+          programCode: row.section.program.code,
+          sectionCode: row.section.code,
+          sectionId: row.section.id,
+          studentCount: row._count.enrollments,
+          termCode: row.section.term.code,
+        }));
+      },
+    }),
+
   listSections: (filter) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not list the sections."),
@@ -1144,12 +1245,56 @@ export const createPrismaAcademicsRepository = (
           orderBy: { code: "asc" },
           take: 100,
           where: {
-            archivedAt: archivedWhere(filter.archive),
-            code: filter.search
-              ? { contains: filter.search, mode: "insensitive" }
+            OR: filter.search.trim()
+              ? [
+                  {
+                    code: {
+                      contains: filter.search.trim(),
+                      mode: "insensitive",
+                    },
+                  },
+                  {
+                    program: {
+                      code: {
+                        contains: filter.search.trim(),
+                        mode: "insensitive",
+                      },
+                    },
+                  },
+                  {
+                    program: {
+                      name: {
+                        contains: filter.search.trim(),
+                        mode: "insensitive",
+                      },
+                    },
+                  },
+                  {
+                    term: {
+                      code: {
+                        contains: filter.search.trim(),
+                        mode: "insensitive",
+                      },
+                    },
+                  },
+                  {
+                    term: {
+                      name: {
+                        contains: filter.search.trim(),
+                        mode: "insensitive",
+                      },
+                    },
+                  },
+                ]
               : undefined,
+            archivedAt: archivedWhere(filter.archive),
             program: filter.programCode
-              ? { code: filter.programCode.trim().toLowerCase() }
+              ? {
+                  code: {
+                    contains: filter.programCode.trim().toLowerCase(),
+                    mode: "insensitive",
+                  },
+                }
               : undefined,
             term: filter.termCode
               ? { code: filter.termCode.trim() }
@@ -1192,10 +1337,23 @@ export const createPrismaAcademicsRepository = (
           orderBy: { startsAt: "desc" },
           take: 100,
           where: {
-            archivedAt: archivedWhere(filter.archive),
-            code: filter.search
-              ? { contains: filter.search, mode: "insensitive" }
+            OR: filter.search.trim()
+              ? [
+                  {
+                    code: {
+                      contains: filter.search.trim(),
+                      mode: "insensitive",
+                    },
+                  },
+                  {
+                    name: {
+                      contains: filter.search.trim(),
+                      mode: "insensitive",
+                    },
+                  },
+                ]
               : undefined,
+            archivedAt: archivedWhere(filter.archive),
             state:
               filter.state === "all"
                 ? undefined
@@ -1711,7 +1869,7 @@ export const createPrismaAcademicsRepository = (
           const duplicate = await tx.section.findFirst({
             where: {
               NOT: { id: input.id },
-              code: input.code.trim(),
+              code: input.code.trim().toUpperCase(),
               termId: section.termId,
             },
           });
@@ -1719,7 +1877,7 @@ export const createPrismaAcademicsRepository = (
             throw new Error("A section with this code already exists.");
           }
           await tx.section.update({
-            data: { code: input.code.trim() },
+            data: { code: input.code.trim().toUpperCase() },
             where: { id: input.id },
           });
           await tx.auditEvent.create({
@@ -1768,7 +1926,7 @@ export const createPrismaAcademicsRepository = (
           const duplicate = await tx.term.findFirst({
             where: {
               NOT: { id: input.id },
-              code: input.code.trim(),
+              code: input.code.trim().toUpperCase(),
               institutionId: term.institutionId,
             },
           });
@@ -1777,7 +1935,7 @@ export const createPrismaAcademicsRepository = (
           }
           await tx.term.update({
             data: {
-              code: input.code.trim(),
+              code: input.code.trim().toUpperCase(),
               endsAt: input.endsAt,
               name: input.name.trim(),
               startsAt: input.startsAt,

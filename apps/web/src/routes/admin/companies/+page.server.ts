@@ -6,7 +6,7 @@ import { runtime } from "../../../lib/server/runtime.server";
 
 export const load = async ({ request, url }: RequestEvent) => {
   const { actor } = await loadAdminActor(request.headers);
-  const search = url.searchParams.get("search") ?? "";
+  const search = (url.searchParams.get("search") ?? "").trim();
   const statusParam = url.searchParams.get("status") ?? "";
   const status =
     statusParam === "pending" ||
@@ -18,5 +18,5 @@ export const load = async ({ request, url }: RequestEvent) => {
   const companies = await runtime.runPromise(
     listCompanies({ actor, search, status })
   );
-  return { companies, search, status: statusParam };
+  return { companies, search, status: status ?? "" };
 };

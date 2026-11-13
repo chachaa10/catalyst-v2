@@ -1,11 +1,12 @@
 <script lang="ts">
-  import Button from "#lib/ui/button.svelte";
-  import EmptyState from "#lib/ui/empty-state.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
-  import StatusDot from "#lib/ui/status-dot.svelte";
-  import Tabs from "#lib/ui/tabs.svelte";
-  import { formatDate } from "#lib/admin/format.ts";
+  import Button from "#lib/ui/button.svelte"
+  import EmptyState from "#lib/ui/empty-state.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import StatusDot from "#lib/ui/status-dot.svelte"
+  import Tabs from "#lib/ui/tabs.svelte"
+  import { formatDate } from "#lib/admin/format.ts"
+  import { inputClass } from "#lib/ui/controls.ts"
 
   const { data } = $props();
 
@@ -185,7 +186,7 @@
             <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
               <td class="px-5 py-4 text-sm font-semibold">{verificationCase.companyName}</td>
               <td class="px-5 py-4 text-sm">{verificationCase.programCode.toUpperCase()}</td>
-              <td class="px-5 py-4 text-sm">{verificationCase.termCode}</td>
+              <td class="px-5 py-4 text-sm uppercase">{verificationCase.termCode}</td>
               <td class="px-5 py-4 text-right">
                 <a
                   class="text-sm font-semibold text-lcc-cobalt-deep underline underline-offset-4"
@@ -223,6 +224,23 @@
   <div class="flex items-center gap-3">
     <StatusDot label="{data.companies.length + data.memberships.length + data.moas.length + data.cases.length} open decisions" tone="pending" />
   </div>
+
+  <Panel>
+    <form method="get" class="flex flex-wrap items-end gap-3">
+      <label>
+        <span class="text-sm font-semibold">Search</span>
+        <input
+          class={`${inputClass} mt-2`}
+          name="search"
+          value={data.search}
+          placeholder="Search approvals"
+        />
+      </label>
+
+      <Button type="submit">Apply</Button>
+      <Button href="/admin/approvals">Reset</Button>
+    </form>
+  </Panel>
 
   <Tabs
     label="Approval queues"

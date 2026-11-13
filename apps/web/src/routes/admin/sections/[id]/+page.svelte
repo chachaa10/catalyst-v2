@@ -33,8 +33,8 @@
   <PageHeader
     icon="layers"
     accent="green"
-    title={section.code}
-    description={`${section.programName} / ${section.termCode}`}
+    title={section.code.toUpperCase()}
+    description={`${section.programName} / ${section.termCode.toUpperCase()}`}
   >
     <Button href="/admin/sections" variant="secondary">
       Back to sections
@@ -65,7 +65,7 @@
     items={[
       { label: "Program", value: section.programCode.toUpperCase() },
 
-      { label: "Term", value: section.termCode },
+      { label: "Term", value: section.termCode.toUpperCase() },
 
       { label: "Courses", value: String(section.courses.length) },
 
@@ -96,6 +96,7 @@
                     aria-invalid={$errors.code ? true : undefined}
                     bind:value={$updateData.code}
                     autocomplete="off"
+                    class="uppercase"
                   />
 
                   <Field.Error errors={fieldErrors($errors.code)} />
@@ -234,7 +235,7 @@
           <div class="flex justify-between gap-4 py-3 text-sm">
             <dt class="text-muted-foreground">Code</dt>
 
-            <dd class="font-medium">{section.code}</dd>
+            <dd class="font-medium uppercase">{section.code}</dd>
           </div>
 
           <div class="flex justify-between gap-4 py-3 text-sm">
@@ -248,7 +249,7 @@
           <div class="flex justify-between gap-4 py-3 text-sm">
             <dt class="text-muted-foreground">Term</dt>
 
-            <dd class="font-medium">{section.termCode}</dd>
+            <dd class="font-medium uppercase">{section.termCode}</dd>
           </div>
 
           <div class="flex justify-between gap-4 py-3 text-sm">

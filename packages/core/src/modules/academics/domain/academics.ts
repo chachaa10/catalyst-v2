@@ -56,10 +56,13 @@ export interface SectionDetail extends SectionRow {
   students: RosterEntry[];
 }
 
-export interface SectionCourseDetail extends SectionCourseRow {
+export interface SectionCourseListRow extends SectionCourseRow {
   programCode: string;
-  students: RosterEntry[];
   termCode: string;
+}
+
+export interface SectionCourseDetail extends SectionCourseListRow {
+  students: RosterEntry[];
 }
 
 export interface AuditRow {

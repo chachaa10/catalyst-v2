@@ -20,6 +20,17 @@ export const listAdvisers = Effect.fn("academics.listAdvisers")(
   }
 );
 
+export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
+  function* listSectionCourses(input: { actor: Actor; search: string }) {
+    const denied = requireAdmin(input.actor);
+    if (denied) {
+      return yield* denied;
+    }
+    const repository = yield* AcademicsRepository;
+    return yield* repository.listSectionCourses({ search: input.search });
+  }
+);
+
 export const getSectionCourse = Effect.fn("academics.getSectionCourse")(
   function* getSectionCourse(input: { actor: Actor; id: string }) {
     const denied = requireAdmin(input.actor);

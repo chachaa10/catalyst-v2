@@ -201,13 +201,13 @@ export const createPrismaPlacementsRepository = (
           take: 100,
           where: {
             ...(query.status ? { status: query.status } : {}),
-            ...(query.search
+            ...(query.search.trim()
               ? {
                   OR: [
                     {
                       company: {
                         name: {
-                          contains: query.search,
+                          contains: query.search.trim(),
                           mode: "insensitive",
                         },
                       },
@@ -215,7 +215,7 @@ export const createPrismaPlacementsRepository = (
                     {
                       profile: {
                         studentId: {
-                          contains: query.search,
+                          contains: query.search.trim(),
                           mode: "insensitive",
                         },
                       },

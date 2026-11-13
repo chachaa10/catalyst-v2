@@ -15,7 +15,7 @@ import { decideMembershipSchema } from "./schema.js";
 
 export const load = async ({ request, url }: RequestEvent) => {
   const { actor } = await loadAdminActor(request.headers);
-  const search = url.searchParams.get("search") ?? "";
+  const search = (url.searchParams.get("search") ?? "").trim();
   const statusParam = url.searchParams.get("status") ?? "";
   const status =
     statusParam === "pending" ||
@@ -43,7 +43,7 @@ export const load = async ({ request, url }: RequestEvent) => {
     decideForms: Object.fromEntries(decideEntries),
     memberships,
     search,
-    status: statusParam,
+    status: status ?? "",
   };
 };
 

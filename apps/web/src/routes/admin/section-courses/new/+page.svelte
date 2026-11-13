@@ -64,7 +64,7 @@
 
               {#each data.sections as section (section.id)}
                 <option value={section.id}>
-                {section.code} · {section.programCode.toUpperCase()} · {section.termCode}
+                {section.code.toUpperCase()} · {section.programCode.toUpperCase()} · {section.termCode.toUpperCase()}
                 </option>
               {/each}
             </select>

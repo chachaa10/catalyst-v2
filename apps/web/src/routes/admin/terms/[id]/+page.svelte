@@ -43,7 +43,7 @@
     accent="green"
     title={term.name}
 
-    description={`${term.code} / ${formatDate(term.startsAt)} to ${formatDate(term.endsAt)}`}
+    description={`${term.code.toUpperCase()} / ${formatDate(term.startsAt)} to ${formatDate(term.endsAt)}`}
   >
     <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
 
@@ -95,6 +95,7 @@
                 aria-invalid={$errors.code ? true : undefined}
                 bind:value={$updateData.code}
                 autocomplete="off"
+                class="uppercase"
               />
 
               <Field.Error errors={fieldErrors($errors.code)} />
@@ -244,7 +245,7 @@
           <div class="flex items-start justify-between gap-4 py-3">
             <dt class="text-sm text-lcc-stone">Code</dt>
 
-            <dd class="text-right text-sm font-medium tabular-nums">{term.code}</dd>
+            <dd class="text-right text-sm font-medium uppercase tabular-nums">{term.code}</dd>
           </div>
 
           <div class="flex items-start justify-between gap-4 py-3">

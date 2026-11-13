@@ -1,14 +1,22 @@
 <script lang="ts">
-  import Notice from "#lib/ui/notice.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
-  import Button from "#lib/ui/button.svelte";
-  import { Switch } from "#lib/components/ui/switch/index.js";
+  import Notice from "#lib/ui/notice.svelte"
+  import PageHeader from "#lib/ui/page-header.svelte"
+  import Panel from "#lib/ui/panel.svelte"
+  import Button from "#lib/ui/button.svelte"
+  import { Switch } from "#lib/components/ui/switch/index.js"
+  import { inputClass } from "#lib/ui/controls.ts"
 
-  import type { PageProps } from "./$types";
-  import { enhance } from "$app/forms";
+  import type { PageProps } from "./$types"
+  import { enhance } from "$app/forms"
 
-  let { data, form }: PageProps = $props();
+  let { data, form }: PageProps = $props()
+
+  let query = $state("")
+  const normalizedQuery = $derived(query.trim().toLowerCase())
+  const matches = (code: string, name: string) =>
+    normalizedQuery === "" ||
+    code.toLowerCase().includes(normalizedQuery) ||
+    name.toLowerCase().includes(normalizedQuery)
 </script>
 
 <div class="space-y-6">
@@ -28,6 +36,19 @@
 
   <Panel padding="none">
     <form novalidate method="post" use:enhance>
+      <div class="border-b border-lcc-line p-4">
+        <label class="block max-w-md">
+          <span class="text-sm font-semibold">Search</span>
+          <input
+            class={`${inputClass} mt-2`}
+            placeholder="Program code or name"
+            bind:value={query}
+            onkeydown={(event) => {
+              if (event.key === "Enter") event.preventDefault()
+            }}
+          />
+        </label>
+      </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] border-collapse text-left tabular-nums">
           <thead class="bg-lcc-chalk">
@@ -40,7 +61,12 @@
           </thead>
           <tbody>
             {#each data.programs as program (program.id)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
+              <tr
+                class={[
+                  "border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50",
+                  { hidden: !matches(program.code, program.name) },
+                ]}
+              >
                 <td class="px-5 py-3">
                   <input type="hidden" name="id" value={program.id} />
                   <p class="text-sm font-semibold">

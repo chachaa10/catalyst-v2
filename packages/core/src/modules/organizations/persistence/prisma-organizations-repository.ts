@@ -324,8 +324,9 @@ export const createPrismaOrganizationsRepository = (
       )
     ),
 
-  listCompanies: (query: { search: string; status?: CompanyStatus }) =>
-    Effect.tryPromise({
+  listCompanies: (query: { search: string; status?: CompanyStatus }) => {
+    const search = query.search.trim();
+    return Effect.tryPromise({
       catch: () => databaseError("Could not read companies."),
       try: () =>
         db.company.findMany({
@@ -343,15 +344,22 @@ export const createPrismaOrganizationsRepository = (
           take: 100,
           where: {
             ...(query.status ? { status: query.status } : {}),
-            ...(query.search
-              ? { name: { contains: query.search, mode: "insensitive" } }
+            ...(search
+              ? {
+                  OR: [
+                    { name: { contains: search, mode: "insensitive" } },
+                    { industry: { contains: search, mode: "insensitive" } },
+                  ],
+                }
               : {}),
           },
         }),
-    }).pipe(Effect.map((rows) => rows.map(toCompanyRow))),
+    }).pipe(Effect.map((rows) => rows.map(toCompanyRow)));
+  },
 
-  listMemberships: (query: { search: string; status?: MembershipStatus }) =>
-    Effect.tryPromise({
+  listMemberships: (query: { search: string; status?: MembershipStatus }) => {
+    const search = query.search.trim();
+    return Effect.tryPromise({
       catch: () => databaseError("Could not read memberships."),
       try: () =>
         db.companyMembership.findMany({
@@ -360,11 +368,16 @@ export const createPrismaOrganizationsRepository = (
           take: 100,
           where: {
             ...(query.status ? { status: query.status } : {}),
-            ...(query.search
+            ...(search
               ? {
-                  company: {
-                    name: { contains: query.search, mode: "insensitive" },
-                  },
+                  OR: [
+                    {
+                      company: {
+                        name: { contains: search, mode: "insensitive" },
+                      },
+                    },
+                    { userId: { contains: search, mode: "insensitive" } },
+                  ],
                 }
               : {}),
           },
@@ -384,10 +397,12 @@ export const createPrismaOrganizationsRepository = (
             }) satisfies MembershipRow
         )
       )
-    ),
+    );
+  },
 
-  listMoas: (query: { search: string; status?: MoaStatus }) =>
-    Effect.tryPromise({
+  listMoas: (query: { search: string; status?: MoaStatus }) => {
+    const search = query.search.trim();
+    return Effect.tryPromise({
       catch: () => databaseError("Could not read MOAs."),
       try: () =>
         db.mOA.findMany({
@@ -396,11 +411,16 @@ export const createPrismaOrganizationsRepository = (
           take: 100,
           where: {
             ...(query.status ? { status: query.status } : {}),
-            ...(query.search
+            ...(search
               ? {
-                  company: {
-                    name: { contains: query.search, mode: "insensitive" },
-                  },
+                  OR: [
+                    {
+                      company: {
+                        name: { contains: search, mode: "insensitive" },
+                      },
+                    },
+                    { approvedById: { contains: search, mode: "insensitive" } },
+                  ],
                 }
               : {}),
           },
@@ -419,5 +439,6 @@ export const createPrismaOrganizationsRepository = (
             }) satisfies MoaRow
         )
       )
-    ),
+    );
+  },
 });

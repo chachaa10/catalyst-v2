@@ -1,8 +1,7 @@
 import {
   bulkReassignAdvisersSchema,
-  getSection,
   listAdvisers,
-  listSections,
+  listSectionCourses,
   reassignAdvisers,
 } from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
@@ -21,25 +20,15 @@ export const load = (async ({ request, url }) => {
   const search = url.searchParams.get("search") ?? "";
 
   const result = await runServerEffect(
-    Effect.gen(function* loadSectionCourses() {
-      const { advisers, sections } = yield* Effect.all(
+    Effect.gen(function* loadSectionCoursesPage() {
+      const { advisers, courses } = yield* Effect.all(
         {
           advisers: listAdvisers({ actor }),
-          sections: listSections({
-            actor,
-            programCode: "",
-            search,
-            termCode: "",
-          }),
+          courses: listSectionCourses({ actor, search }),
         },
         { concurrency: "unbounded" }
       );
-      const details = yield* Effect.forEach(
-        sections,
-        (section) => getSection({ actor, id: section.id }),
-        { concurrency: "unbounded" }
-      );
-      return { advisers, details };
+      return { advisers, courses };
     })
   );
 
@@ -47,18 +36,7 @@ export const load = (async ({ request, url }) => {
     error(500, appErrorMessage(result.error));
   }
 
-  const { advisers, details } = result.value;
-  const courses = details.flatMap((detail) =>
-    detail === null
-      ? []
-      : detail.courses.map((course) => ({
-          ...course,
-          programCode: detail.programCode,
-          termCode: detail.termCode,
-        }))
-  );
-
-  return { actor, advisers, courses, search, user };
+  return { actor, ...result.value, search, user };
 }) satisfies PageServerLoad;
 
 export const actions = {

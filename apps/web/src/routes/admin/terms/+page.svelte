@@ -103,7 +103,7 @@
             {#each data.terms as term (term.id)}
               <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class={cell}>
-                  <span class="font-medium tabular-nums">{term.code}</span>
+                  <span class="font-medium uppercase tabular-nums">{term.code}</span>
                 </td>
                 <td class={cell}>
                   <a
@@ -151,7 +151,7 @@
               >
                 {term.name}
               </a>
-              <p class="mt-0.5 text-[13px] tabular-nums text-lcc-stone">{term.code}</p>
+              <p class="mt-0.5 text-[13px] uppercase tabular-nums text-lcc-stone">{term.code}</p>
             </div>
             {#if term.archivedAt}
               <StatusDot label="Archived" tone="closed" />

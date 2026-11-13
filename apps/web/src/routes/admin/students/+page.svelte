@@ -35,9 +35,16 @@
     return data.rows.filter((row) => {
       const matchesQuery =
         term === "" ||
-        [row.fullName, row.studentId, row.email].some((value) =>
-          value.toLowerCase().includes(term)
-        )
+        [
+          row.fullName,
+          row.studentId,
+          row.email,
+          row.program,
+          row.section,
+          row.sectionCourse,
+          row.term,
+          row.yearLevel,
+        ].some((value) => value.toLowerCase().includes(term))
       return (
         matchesQuery &&
         (program === "all" || row.program === program) &&
@@ -82,7 +89,7 @@
           id="student-search"
           bind:value={query}
           class="{inputClass} mt-2"
-          placeholder="Name or student ID"
+          placeholder="Name, ID, program, or section"
           type="search"
         />
       </div>

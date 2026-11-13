@@ -85,7 +85,7 @@
               <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
                 <td class="px-5 py-4 text-sm font-semibold">{verificationCase.companyName}</td>
                 <td class="px-5 py-4 text-sm">{verificationCase.programCode.toUpperCase()}</td>
-                <td class="px-5 py-4 text-sm">{verificationCase.termCode}</td>
+                <td class="px-5 py-4 text-sm uppercase">{verificationCase.termCode}</td>
                 <td class="px-5 py-4 font-mono text-xs text-lcc-stone">
                   {verificationCase.auditorId ?? "Not assigned"}
                 </td>

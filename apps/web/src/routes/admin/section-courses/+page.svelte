@@ -73,7 +73,7 @@
           class={`${inputClass} mt-2`}
           name="search"
           value={data.search}
-          placeholder="Section or course"
+          placeholder="Section, course, program, or term"
         />
       </label>
       <Button type="submit" variant="secondary" size="sm">Apply</Button>
@@ -121,7 +121,7 @@
         <ul class="mt-2 space-y-1">
           {#each succeededSections as section (section.sectionCode)}
             <li>
-              <span class="font-semibold">{section.sectionCode}</span>
+              <span class="font-semibold uppercase">{section.sectionCode}</span>
               · {section.courseCodes.join(", ")}
             </li>
           {/each}
@@ -192,9 +192,9 @@
                   <p class="text-sm font-semibold">{course.courseCode}</p>
                   <p class="mt-0.5 text-xs text-lcc-stone">{course.courseName}</p>
                 </td>
-                <td class="px-5 py-4 text-sm">{course.sectionCode}</td>
+                <td class="px-5 py-4 text-sm uppercase">{course.sectionCode}</td>
                 <td class="px-5 py-4 text-sm text-lcc-stone">{course.programCode.toUpperCase()}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{course.termCode}</td>
+                <td class="px-5 py-4 text-sm uppercase text-lcc-stone">{course.termCode}</td>
                 <td class="px-5 py-4 text-sm text-lcc-stone">{course.adviserName}</td>
                 <td class="px-5 py-4 text-sm text-lcc-stone">{course.studentCount}</td>
                 <td class="px-5 py-4 text-right">
@@ -226,7 +226,7 @@
               />
               <div>
                 <p class="font-semibold">{course.courseCode} · {course.courseName}</p>
-                <p class="mt-1 text-sm text-lcc-stone">{course.sectionCode} · {course.termCode}</p>
+                <p class="mt-1 text-sm uppercase text-lcc-stone">{course.sectionCode} · {course.termCode}</p>
               </div>
               <a
                 class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"

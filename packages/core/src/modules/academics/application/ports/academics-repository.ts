@@ -12,6 +12,7 @@ import type {
   PermissionRow,
   ProgramRow,
   SectionCourseDetail,
+  SectionCourseListRow,
   SectionDetail,
   SectionRow,
   TermDetail,
@@ -77,6 +78,9 @@ export interface AcademicsRepositoryShape {
   readonly getSectionCourse: (
     id: string
   ) => Effect.Effect<SectionCourseDetail | null, AppError>;
+  readonly listSectionCourses: (filter: {
+    search: string;
+  }) => Effect.Effect<SectionCourseListRow[], AppError>;
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
   ) => Effect.Effect<SectionCourseDetail, AppError>;
