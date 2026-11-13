@@ -39,6 +39,12 @@ export const adminGroups: AdminNavGroup[] = [
     items: [
       {
         accent: "green",
+        href: "/admin/programs",
+        icon: "graduation-cap",
+        label: "Programs",
+      },
+      {
+        accent: "green",
         href: "/admin/terms",
         icon: "calendar",
         label: "Terms",
@@ -60,12 +66,6 @@ export const adminGroups: AdminNavGroup[] = [
         href: "/admin/catalog",
         icon: "list",
         label: "Catalog",
-      },
-      {
-        accent: "green",
-        href: "/admin/programs",
-        icon: "graduation-cap",
-        label: "Programs",
       },
     ],
     label: "Academics",
