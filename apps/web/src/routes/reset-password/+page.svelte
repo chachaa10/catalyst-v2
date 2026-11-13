@@ -1,7 +1,8 @@
 <script lang="ts">
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Input } from "#lib/components/ui/input/index.js"
   import Button from "#lib/ui/button.svelte"
-  import { inputClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
   import { page } from "$app/state"
@@ -13,7 +14,7 @@
   const ui = $state({ done: false, serverError: "" })
   const superform = makeResetForm(ui, token)
 
-  const { enhance, form: formData } = superform
+  const { enhance, form: formData, errors, constraints } = superform
 </script>
 
 <AuthShell
@@ -28,48 +29,36 @@
     </Notice>
   {:else}
     <form method="post" use:enhance class="space-y-5">
-      <Form.Field form={superform} name="password">
-        {#snippet children({ constraints })}
-          <Form.Label>New password</Form.Label>
+      <Field.Field data-invalid={$errors.password ? true : undefined}>
+        <Field.Label for="password">New password</Field.Label>
+        <Input
+          id="password"
+          name="password"
+          aria-invalid={$errors.password ? true : undefined}
+          {...$constraints.password}
+          bind:value={$formData.password}
+          autocomplete="new-password"
+          type="password"
+        />
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
-                {...constraints}
-                bind:value={$formData.password}
-                autocomplete="new-password"
-                class={inputClass}
-                type="password"
-              />
-            {/snippet}
-          </Form.Control>
+        <PasswordPolicy value={$formData.password} />
+        <Field.Error errors={fieldErrors($errors.password)} />
+      </Field.Field>
 
-          <PasswordPolicy value={$formData.password} />
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+      <Field.Field data-invalid={$errors.confirmPassword ? true : undefined}>
+        <Field.Label for="confirmPassword">Confirm password</Field.Label>
+        <Input
+          id="confirmPassword"
+          name="confirmPassword"
+          aria-invalid={$errors.confirmPassword ? true : undefined}
+          {...$constraints.confirmPassword}
+          bind:value={$formData.confirmPassword}
+          autocomplete="new-password"
+          type="password"
+        />
 
-      <Form.Field form={superform} name="confirmPassword">
-        {#snippet children({ constraints })}
-          <Form.Label>Confirm password</Form.Label>
-
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
-                {...constraints}
-                bind:value={$formData.confirmPassword}
-                autocomplete="new-password"
-                class={inputClass}
-                type="password"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Error errors={fieldErrors($errors.confirmPassword)} />
+      </Field.Field>
 
       {#if ui.serverError}
         <Notice tone="error">
@@ -78,9 +67,7 @@
         </Notice>
       {/if}
 
-      <Form.Button>
-        <Button class="w-full" type="submit">Update password</Button>
-      </Form.Button>
+      <Button class="w-full" type="submit">Update password</Button>
     </form>
   {/if}
 

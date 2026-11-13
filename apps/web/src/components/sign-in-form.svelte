@@ -1,7 +1,8 @@
 <script lang="ts">
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Input } from "#lib/components/ui/input/index.js"
   import Button from "#lib/ui/button.svelte"
-  import { inputClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
   import { makeSignInForm } from "#lib/auth/forms.ts"
@@ -11,7 +12,7 @@
   const ui = $state({ emailNotVerified: false, serverError: "", showPassword: false })
   const superform = makeSignInForm(ui)
 
-  const { form: formData, enhance, errors } = superform
+  const { form: formData, enhance, errors, constraints } = superform
 </script>
 
 <form method="post" use:enhance class="space-y-5">
@@ -25,64 +26,53 @@
     </Notice>
   {/if}
 
-  <Form.Field form={superform} name="identifier">
-    {#snippet children({ constraints })}
-      <Form.Label>Email or student number</Form.Label>
+  <Field.Field data-invalid={$errors.identifier ? true : undefined}>
+    <Field.Label for="identifier">Email or student number</Field.Label>
+    <Input
+      id="identifier"
+      name="identifier"
+      aria-invalid={$errors.identifier ? true : undefined}
+      {...$constraints.identifier}
+      bind:value={$formData.identifier}
+      autocomplete="username"
+      placeholder="you@school.edu.ph or 12341234"
+      type="text"
+    />
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.identifier}
-            class={inputClass}
-            autocomplete="username"
-            placeholder="you@school.edu.ph or 12341234"
-            type="text"
-          />
-        {/snippet}
-      </Form.Control>
+    <Field.Description>
+      Students use their student number. Staff and employers use their email.
+    </Field.Description>
 
-      <Form.Description>
-        Students use their student number. Staff and employers use their email.
-      </Form.Description>
+    <Field.Error errors={fieldErrors($errors.identifier)} />
+  </Field.Field>
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+  <Field.Field data-invalid={$errors.password ? true : undefined}>
+    <Field.Label for="password">Password</Field.Label>
+    <div class="relative">
+      <Input
+        id="password"
+        name="password"
+        aria-invalid={$errors.password ? true : undefined}
+        {...$constraints.password}
+        bind:value={$formData.password}
+        class="pr-12"
+        autocomplete="current-password"
+        placeholder="Your password"
+        type={ui.showPassword ? "text" : "password"}
+      />
 
-  <Form.Field form={superform} name="password">
-    {#snippet children({ constraints })}
-      <Form.Label>Password</Form.Label>
+      <button
+        type="button"
+        class="absolute inset-y-0 right-0 flex w-12 items-center justify-center"
+        aria-label={ui.showPassword ? "Hide password" : "Show password"}
+        onclick={() => (ui.showPassword = !ui.showPassword)}
+      >
+        {ui.showPassword ? "Hide" : "Show"}
+      </button>
+    </div>
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <div class="relative">
-            <input
-              {...props}
-              {...constraints}
-              bind:value={$formData.password}
-              class={`${inputClass} pr-12`}
-              autocomplete="current-password"
-              placeholder="Your password"
-              type={ui.showPassword ? "text" : "password"}
-            />
-
-            <button
-              type="button"
-              class="absolute inset-y-0 right-0 flex w-12 items-center justify-center"
-              aria-label={ui.showPassword ? "Hide password" : "Show password"}
-              onclick={() => (ui.showPassword = !ui.showPassword)}
-            >
-              {ui.showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
-        {/snippet}
-      </Form.Control>
-
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+    <Field.Error errors={fieldErrors($errors.password)} />
+  </Field.Field>
 
   <div class="flex justify-end">
     <a href="/forgot-password" class="text-sm font-semibold">
@@ -90,9 +80,7 @@
     </a>
   </div>
 
-  <Form.Button>
-    <Button class="w-full" type="submit">Sign in</Button>
-  </Form.Button>
+  <Button class="w-full" type="submit">Sign in</Button>
 </form>
 
 <div class="mt-8 border-t border-border pt-6">

@@ -1,11 +1,13 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Input } from "#lib/components/ui/input/index.js"
   import Notice from "#lib/ui/notice.svelte"
 
   import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import { selectClass } from "#lib/ui/controls.ts"
   import { updateStudentSchema } from "./schema.js"
   import type { PageData } from "./$types"
 
@@ -17,7 +19,7 @@
   let { student, programs, updateForm }: EditorProps = $props()
   const updateSuper = superForm(updateForm, { validators: zod4Client(updateStudentSchema) })
 
-  const { form: updateData, enhance: updateEnhance, message: updateMessage } = updateSuper
+  const { form: updateData, enhance: updateEnhance, message: updateMessage, errors, constraints } = updateSuper
 </script>
 
 {#if $updateMessage}
@@ -26,189 +28,133 @@
 
   <form method="post" action="?/update" use:updateEnhance class="mt-4 space-y-3">
     <div class="grid gap-3 sm:grid-cols-2">
-      <Form.Field form={updateSuper} name="firstName">
-        {#snippet children({ constraints })}
-          <Form.Label>First name</Form.Label>
+      <Field.Field data-invalid={$errors.firstName ? true : undefined}>
+        <Field.Label for="firstName">First name</Field.Label>
+        <Input
+          id="firstName"
+          name="firstName"
+          aria-invalid={$errors.firstName ? true : undefined}
+          {...$constraints.firstName}
+          bind:value={$updateData.firstName}
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
+          autocomplete="off"
+        />
 
-                {...constraints}
+        <Field.Error errors={fieldErrors($errors.firstName)} />
+      </Field.Field>
 
-                bind:value={$updateData.firstName}
+      <Field.Field data-invalid={$errors.middleName ? true : undefined}>
+        <Field.Label for="middleName">Middle name</Field.Label>
+        <Input
+          id="middleName"
+          name="middleName"
+          aria-invalid={$errors.middleName ? true : undefined}
+          {...$constraints.middleName}
+          bind:value={$updateData.middleName}
 
-                class={inputClass}
+          autocomplete="off"
+        />
 
-                autocomplete="off"
-              />
-            {/snippet}
-          </Form.Control>
+        <Field.Error errors={fieldErrors($errors.middleName)} />
+      </Field.Field>
 
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+      <Field.Field data-invalid={$errors.lastName ? true : undefined}>
+        <Field.Label for="lastName">Last name</Field.Label>
+        <Input
+          id="lastName"
+          name="lastName"
+          aria-invalid={$errors.lastName ? true : undefined}
+          {...$constraints.lastName}
+          bind:value={$updateData.lastName}
 
-      <Form.Field form={updateSuper} name="middleName">
-        {#snippet children({ constraints })}
-          <Form.Label>Middle name</Form.Label>
+          autocomplete="off"
+        />
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
+        <Field.Error errors={fieldErrors($errors.lastName)} />
+      </Field.Field>
 
-                {...constraints}
+      <Field.Field data-invalid={$errors.extensionName ? true : undefined}>
+        <Field.Label for="extensionName">Extension</Field.Label>
+        <Input
+          id="extensionName"
+          name="extensionName"
+          aria-invalid={$errors.extensionName ? true : undefined}
+          {...$constraints.extensionName}
+          bind:value={$updateData.extensionName}
 
-                bind:value={$updateData.middleName}
+          autocomplete="off"
+        />
 
-                class={inputClass}
-
-                autocomplete="off"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
-
-      <Form.Field form={updateSuper} name="lastName">
-        {#snippet children({ constraints })}
-          <Form.Label>Last name</Form.Label>
-
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
-
-                {...constraints}
-
-                bind:value={$updateData.lastName}
-
-                class={inputClass}
-
-                autocomplete="off"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
-
-      <Form.Field form={updateSuper} name="extensionName">
-        {#snippet children({ constraints })}
-          <Form.Label>Extension</Form.Label>
-
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
-
-                {...constraints}
-
-                bind:value={$updateData.extensionName}
-
-                class={inputClass}
-
-                autocomplete="off"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Error errors={fieldErrors($errors.extensionName)} />
+      </Field.Field>
     </div>
 
-    <Form.Field form={updateSuper} name="email">
-      {#snippet children({ constraints })}
-        <Form.Label>Email</Form.Label>
+    <Field.Field data-invalid={$errors.email ? true : undefined}>
+      <Field.Label for="email">Email</Field.Label>
+      <Input
+        id="email"
+        name="email"
+        aria-invalid={$errors.email ? true : undefined}
+        {...$constraints.email}
+        type="email"
+        bind:value={$updateData.email}
 
-        <Form.Control>
-          {#snippet children({ props })}
-            <input
-              {...props}
+        autocomplete="off"
+      />
 
-              {...constraints}
-
-              type="email"
-
-              bind:value={$updateData.email}
-
-              class={inputClass}
-
-              autocomplete="off"
-            />
-          {/snippet}
-        </Form.Control>
-
-        <Form.FieldErrors />
-      {/snippet}
-    </Form.Field>
+      <Field.Error errors={fieldErrors($errors.email)} />
+    </Field.Field>
 
     <div class="grid gap-3 sm:grid-cols-2">
-      <Form.Field form={updateSuper} name="program">
-        {#snippet children({ constraints })}
-          <Form.Label>Program</Form.Label>
+      <Field.Field data-invalid={$errors.program ? true : undefined}>
+        <Field.Label for="program">Program</Field.Label>
+        <select
+          id="program"
+          name="program"
+          aria-invalid={$errors.program ? true : undefined}
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <select
-                {...props}
+          {...$constraints.program}
 
-                {...constraints}
+          bind:value={$updateData.program}
 
-                bind:value={$updateData.program}
+          class={selectClass}
+        >
+          <option value="">Select a program</option>
 
-                class={selectClass}
-              >
-                <option value="">Select a program</option>
+          {#each programs as program (program.code)}
+            <option value={program.code}>
+            {program.code.toUpperCase()}
+            </option>
+          {/each}
+        </select>
 
-                {#each programs as program (program.code)}
-                  <option value={program.code}>
-                    {program.code.toUpperCase()}
-                  </option>
-                {/each}
-              </select>
-            {/snippet}
-          </Form.Control>
+        <Field.Error errors={fieldErrors($errors.program)} />
+      </Field.Field>
 
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+      <Field.Field data-invalid={$errors.yearLevel ? true : undefined}>
+        <Field.Label for="yearLevel">Year level</Field.Label>
+        <select
+          id="yearLevel"
+          name="yearLevel"
+          aria-invalid={$errors.yearLevel ? true : undefined}
 
-      <Form.Field form={updateSuper} name="yearLevel">
-        {#snippet children({ constraints })}
-          <Form.Label>Year level</Form.Label>
+          {...$constraints.yearLevel}
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <select
-                {...props}
+          bind:value={$updateData.yearLevel}
 
-                {...constraints}
+          class={selectClass}
+        >
+          {#each [3, 4] as year (year)}
+            <option value={year}>{year}</option>
+          {/each}
+        </select>
 
-                bind:value={$updateData.yearLevel}
+        <Field.Description>
+          Only 3rd and 4th year can start OJT.
+        </Field.Description>
 
-                class={selectClass}
-              >
-                {#each [3, 4] as year (year)}
-                  <option value={year}>{year}</option>
-                {/each}
-              </select>
-            {/snippet}
-          </Form.Control>
-
-          <Form.Description>
-            Only 3rd and 4th year can start OJT.
-          </Form.Description>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Error errors={fieldErrors($errors.yearLevel)} />
+      </Field.Field>
     </div>
 
     <Button type="submit" size="sm">Save record</Button>

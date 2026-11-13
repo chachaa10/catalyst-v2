@@ -1,10 +1,12 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Textarea } from "#lib/components/ui/textarea/index.js"
 
   import Button from "#lib/ui/button.svelte"
-  import { selectClass, textareaClass } from "#lib/ui/controls.ts"
+  import { selectClass } from "#lib/ui/controls.ts"
   import { decideMoaSchema } from "./schema.js"
   import type { PageProps } from "./$types"
 
@@ -19,7 +21,7 @@
   const moa = $derived(data.moa)
   const superform = superForm(data.decideForm, { validators: zod4Client(decideMoaSchema) })
 
-  const { form: formData, enhance, message } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <div class="space-y-8">
@@ -97,52 +99,42 @@
 
         {#if moa.status === "pending"}
           <form method="post" action="?/decide" use:enhance class="mt-4 space-y-4">
-            <Form.Field form={superform} name="decision">
-              {#snippet children({ constraints })}
-                <Form.Label>Decision</Form.Label>
+            <Field.Field data-invalid={$errors.decision ? true : undefined}>
+              <Field.Label for="decision">Decision</Field.Label>
+              <select
+                id="decision"
+                name="decision"
+                aria-invalid={$errors.decision ? true : undefined}
+                bind:value={$formData.decision}
+                class={selectClass}
+              >
+                <option value="approve">Approve MOA</option>
 
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <select
-                      {...props}
-                      bind:value={$formData.decision}
-                      class={selectClass}
-                    >
-                      <option value="approve">Approve MOA</option>
+                <option value="reject">Reject MOA</option>
+              </select>
 
-                      <option value="reject">Reject MOA</option>
-                    </select>
-                  {/snippet}
-                </Form.Control>
+              <Field.Error errors={fieldErrors($errors.decision)} />
+            </Field.Field>
 
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
+            <Field.Field data-invalid={$errors.reason ? true : undefined}>
 
-            <Form.Field form={superform} name="reason">
-              {#snippet children({ constraints })}
-                <Form.Label>Reason</Form.Label>
+              <Field.Description>
+                Rejection needs a reason.
+              </Field.Description>
 
-                <p class="text-xs leading-5 text-muted-foreground">
-                  Rejection needs a reason.
-                </p>
+              <Field.Label for="reason">Reason</Field.Label>
+              <Textarea
+                id="reason"
+                name="reason"
+                aria-invalid={$errors.reason ? true : undefined}
+                {...$constraints.reason}
+                bind:value={$formData.reason}
+                maxlength={500}
+                rows={3}
+              />
 
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <textarea
-                      {...props}
-                      {...constraints}
-                      bind:value={$formData.reason}
-                      class={textareaClass}
-                      maxlength={500}
-                      rows={3}
-                    ></textarea>
-                  {/snippet}
-                </Form.Control>
-
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.reason)} />
+            </Field.Field>
 
             <Button type="submit" size="sm">
               {$formData.decision === "reject" ? "Reject MOA" : "Approve MOA"}

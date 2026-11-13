@@ -1,10 +1,11 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
 
   import Button from "#lib/components/ui/button/button.svelte"
-  import { inputClass } from "#lib/ui/controls.ts"
+  import { Input } from "#lib/components/ui/input/index.js"
   import { reopenEvaluationSchema } from "./schema.js"
 
   import Notice from "#lib/ui/notice.svelte"
@@ -21,7 +22,7 @@
     validators: zod4Client(reopenEvaluationSchema),
   })
 
-  const { form: formData, enhance, message, constraints } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <form
@@ -40,22 +41,24 @@
     <Notice tone="error">{$message}</Notice>
   {/if}
 
-  <Form.Field form={superform} name="reason" class="flex-1">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>Reopening reason</Form.Label>
-        <input
-          {...props}
-          {...$constraints.reason}
-          bind:value={$formData.reason}
-          class={inputClass}
-          placeholder="Why reopen this evaluation?"
-          type="text"
-        />
-      {/snippet}
-    </Form.Control>
-    <Form.FieldErrors />
-  </Form.Field>
+  <Field.Field
+    class="flex-1"
+    data-invalid={$errors.reason ? true : undefined}
+  >
+    <Field.Label for="reason">Reopening reason</Field.Label>
+
+    <Input
+      id="reason"
+      name="reason"
+      aria-invalid={$errors.reason ? true : undefined}
+      {...$constraints.reason}
+      bind:value={$formData.reason}
+      placeholder="Why reopen this evaluation?"
+      type="text"
+    />
+
+    <Field.Error errors={fieldErrors($errors.reason)} />
+  </Field.Field>
 
   <Button size="sm" type="submit" variant="secondary">Reopen</Button>
 </form>

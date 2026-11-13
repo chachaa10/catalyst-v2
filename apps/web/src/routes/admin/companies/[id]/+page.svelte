@@ -1,11 +1,13 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Textarea } from "#lib/components/ui/textarea/index.js"
 
   import { formatStatus, statusTone } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
-  import { selectClass, textareaClass } from "#lib/ui/controls.ts"
+  import { selectClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
   import PageHeader from "#lib/ui/page-header.svelte"
@@ -19,7 +21,7 @@
   const company = $derived(data.company)
   const superform = superForm(data.decideForm, { validators: zod4Client(decideCompanySchema) })
 
-  const { form: formData, enhance, message, constraints } = superform
+  const { form: formData, enhance, message, constraints, errors } = superform
 </script>
 
 <div class="space-y-8">
@@ -183,47 +185,40 @@
               <Notice tone="error">{$message}</Notice>
             {/if}
 
-            <Form.Field form={superform} name="decision">
-              <Form.Control>
-                {#snippet children({ props })}
-                  <Form.Label>Action</Form.Label>
-                  <select
-                    {...props}
-                    {...$constraints.decision}
-                    bind:value={$formData.decision}
-                    class={selectClass}
-                  >
-                    {#each data.decisionOptions as option (option.value)}
-                      <option value={option.value}>{option.label}</option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
-              <Form.FieldErrors />
-            </Form.Field>
+            <Field.Field data-invalid={$errors.decision ? true : undefined}>
+              <Field.Label for="decision">Action</Field.Label>
+              <select
+                id="decision"
+                name="decision"
+                aria-invalid={$errors.decision ? true : undefined}
+                {...$constraints.decision}
+                bind:value={$formData.decision}
+                class={selectClass}
+              >
+                {#each data.decisionOptions as option (option.value)}
+                  <option value={option.value}>{option.label}</option>
+                {/each}
+              </select>
+              <Field.Error errors={fieldErrors($errors.decision)} />
+            </Field.Field>
 
-            <Form.Field form={superform} name="reason">
-              <Form.Control>
-                {#snippet children({ props })}
-                  <Form.Label>Reason</Form.Label>
-                  <textarea
-                    {...props}
-                    {...$constraints.reason}
-                    bind:value={$formData.reason}
-                    class={textareaClass}
-                    rows="3"
-                  ></textarea>
-                  <p class="mt-2 text-xs leading-5 text-muted-foreground">
-                    Rejecting, suspending, or reinstating needs a reason.
-                  </p>
-                {/snippet}
-              </Form.Control>
-              <Form.FieldErrors />
-            </Form.Field>
+            <Field.Field data-invalid={$errors.reason ? true : undefined}>
+              <Field.Label for="reason">Reason</Field.Label>
+              <Textarea
+                id="reason"
+                name="reason"
+                aria-invalid={$errors.reason ? true : undefined}
+                {...$constraints.reason}
+                bind:value={$formData.reason}
+                rows={3}
+              />
+              <Field.Description>
+                Rejecting, suspending, or reinstating needs a reason.
+              </Field.Description>
+              <Field.Error errors={fieldErrors($errors.reason)} />
+            </Field.Field>
 
-            <Form.Button>
-              <Button size="sm" type="submit">Apply decision</Button>
-            </Form.Button>
+            <Button size="sm" type="submit">Apply decision</Button>
           </form>
         {/if}
       </Panel>

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Textarea } from "#lib/components/ui/textarea/index.js"
 
   import { formatCount } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
@@ -10,7 +12,7 @@
   import EmptyState from "#lib/ui/empty-state.svelte"
   import Notice from "#lib/ui/notice.svelte"
   import PageHeader from "#lib/ui/page-header.svelte"
-  import Field from "#lib/ui/field.svelte"
+  import FormField from "#lib/ui/field.svelte"
   import type { PageProps } from "./$types"
 
   import Panel from "#lib/ui/panel.svelte"
@@ -22,7 +24,7 @@
   const reassignSuper = superForm(data.reassignForm, { validators: zod4Client(reassignAdviserSchema) })
 
   const course = $derived(data.course)
-  const { form: reassignData, enhance: reassignEnhance, message: reassignMessage } = reassignSuper
+  const { form: reassignData, enhance: reassignEnhance, message: reassignMessage, errors, constraints } = reassignSuper
 </script>
 
 <div class="space-y-8">
@@ -140,65 +142,51 @@
         <p class="mt-3 text-sm font-medium">{course.adviserName}</p>
 
         <form method="post" action="?/reassign" use:reassignEnhance class="mt-5 space-y-4 border-t border-lcc-line pt-5">
-          <Form.Field form={reassignSuper} name="adviserId">
-            {#snippet children({ constraints })}
-              <Form.Label>New adviser</Form.Label>
+          <Field.Field data-invalid={$errors.adviserId ? true : undefined}>
+            <Field.Label for="adviserId">New adviser</Field.Label>
+            <select
+              id="adviserId"
+              name="adviserId"
+              aria-invalid={$errors.adviserId ? true : undefined}
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
+              {...$constraints.adviserId}
 
-                    {...constraints}
+              bind:value={$reassignData.adviserId}
 
-                    bind:value={$reassignData.adviserId}
+              class={selectClass}
+            >
+              {#if !data.advisers.some((adviser) => adviser.id === course.adviserId)}
+                <option value={course.adviserId}>{course.adviserName}</option>
+              {/if}
 
-                    class={selectClass}
-                  >
-                    {#if !data.advisers.some((adviser) => adviser.id === course.adviserId)}
-                      <option value={course.adviserId}>{course.adviserName}</option>
-                    {/if}
+              {#each data.advisers as adviser (adviser.id)}
+                <option value={adviser.id}>{adviser.name}</option>
+              {/each}
+            </select>
 
-                    {#each data.advisers as adviser (adviser.id)}
-                      <option value={adviser.id}>{adviser.name}</option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
+            <Field.Error errors={fieldErrors($errors.adviserId)} />
+          </Field.Field>
 
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+          <Field.Field data-invalid={$errors.reason ? true : undefined}>
+            <Field.Label for="reason">Reason</Field.Label>
+            <Textarea
+              id="reason"
+              name="reason"
+              aria-invalid={$errors.reason ? true : undefined}
+              {...$constraints.reason}
+              bind:value={$reassignData.reason}
 
-          <Form.Field form={reassignSuper} name="reason">
-            {#snippet children({ constraints })}
-              <Form.Label>Reason</Form.Label>
+              rows={3}
+              maxlength={500}
+              placeholder="Why does the adviser change?"
+            />
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <textarea
-                    {...props}
+            <Field.Description>
+              The reason is stored in the audit log.
+            </Field.Description>
 
-                    {...constraints}
-
-                    bind:value={$reassignData.reason}
-
-                    class={textareaClass}
-
-                    rows="3"
-
-                    maxlength="500"
-
-                    placeholder="Why does the adviser change?"
-                  ></textarea>
-                {/snippet}
-              </Form.Control>
-
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
-
-          <p class="text-xs leading-5 text-lcc-stone">The reason is stored in the audit log.</p>
+            <Field.Error errors={fieldErrors($errors.reason)} />
+          </Field.Field>
 
           <Button type="submit" size="sm" disabled={Boolean(course.archivedAt)}>Reassign adviser</Button>
         </form>
@@ -213,15 +201,15 @@
           </p>
 
           <form method="post" action="?/restore" class="mt-4 space-y-3">
-            <Field for="restore-course-reason" label="Reason" optional>
+            <FormField for="restore-course-reason" label="Reason" optional>
               <input
                 id="restore-course-reason"
                 name="reason"
                 class={inputClass}
-                maxlength="500"
+                maxlength={500}
                 placeholder="Why is this course restored?"
               />
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="secondary" size="sm">Restore course</Button>
           </form>
@@ -233,16 +221,16 @@
           </p>
 
           <form method="post" action="?/archive" class="mt-4 space-y-3">
-            <Field for="archive-course-reason" label="Reason">
+            <FormField for="archive-course-reason" label="Reason">
               <textarea
                 id="archive-course-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength="500"
+                maxlength={500}
                 required
                 placeholder="Why is this course archived?"
               ></textarea>
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="danger" size="sm">Archive course</Button>
           </form>

@@ -2,7 +2,8 @@
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
 
   import Button from "#lib/ui/button.svelte"
@@ -17,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createSectionSchema) })
-  const { form: formData, enhance, message } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <div class="space-y-8">
@@ -40,55 +41,45 @@
         </legend>
 
         <div class="mt-4 grid gap-5 sm:grid-cols-2">
-          <Form.Field form={superform} name="code">
-            {#snippet children({ constraints })}
-              <Form.Label>Section code</Form.Label>
+          <Field.Field data-invalid={$errors.code ? true : undefined}>
+            <Field.Label for="code">Section code</Field.Label>
+            <Input
+              id="code"
+              name="code"
+              aria-invalid={$errors.code ? true : undefined}
+              {...$constraints.code}
+              bind:value={$formData.code}
+              autocomplete="off"
+              placeholder="BSIT 4-A"
+            />
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <Input
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.code}
-                    autocomplete="off"
-                    placeholder="BSIT 4-A"
-                  />
-                {/snippet}
-              </Form.Control>
+            <Field.Description>
+              Use the same code as the student record.
+            </Field.Description>
 
-              <Form.Description>
-                Use the same code as the student record.
-              </Form.Description>
+            <Field.Error errors={fieldErrors($errors.code)} />
+          </Field.Field>
 
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+          <Field.Field data-invalid={$errors.termCode ? true : undefined}>
+            <Field.Label for="termCode">Term</Field.Label>
+            <select
+              id="termCode"
+              name="termCode"
+              aria-invalid={$errors.termCode ? true : undefined}
+              bind:value={$formData.termCode}
+              class={selectClass}
+            >
+              <option value="">Select a term</option>
 
-          <Form.Field form={superform} name="termCode">
-            {#snippet children({ constraints })}
-              <Form.Label>Term</Form.Label>
+              {#each data.terms as term (term.id)}
+                <option value={term.code}>
+                {term.code} · {term.name}{term.state === "active" ? " (active)" : ""}
+                </option>
+              {/each}
+            </select>
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
-                    bind:value={$formData.termCode}
-                    class={selectClass}
-                  >
-                    <option value="">Select a term</option>
-
-                    {#each data.terms as term (term.id)}
-                      <option value={term.code}>
-                        {term.code} · {term.name}{term.state === "active" ? " (active)" : ""}
-                      </option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
-
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.termCode)} />
+          </Field.Field>
         </div>
       </fieldset>
 
@@ -98,35 +89,30 @@
         </legend>
 
         <div class="mt-4">
-          <Form.Field form={superform} name="programCode">
-            {#snippet children({ constraints })}
-              <Form.Label>Program</Form.Label>
+          <Field.Field data-invalid={$errors.programCode ? true : undefined}>
+            <Field.Label for="programCode">Program</Field.Label>
+            <select
+              id="programCode"
+              name="programCode"
+              aria-invalid={$errors.programCode ? true : undefined}
+              bind:value={$formData.programCode}
+              class={selectClass}
+            >
+              <option value="">Select a program</option>
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
-                    bind:value={$formData.programCode}
-                    class={selectClass}
-                  >
-                    <option value="">Select a program</option>
+              {#each data.programs as program (program.code)}
+                <option value={program.code}>
+                {program.code.toUpperCase()} · {program.name}
+                </option>
+              {/each}
+            </select>
 
-                    {#each data.programs as program (program.code)}
-                      <option value={program.code}>
-                        {program.code.toUpperCase()} · {program.name}
-                      </option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
+            <Field.Description>
+              The section belongs to one program.
+            </Field.Description>
 
-              <Form.Description>
-                The section belongs to one program.
-              </Form.Description>
-
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.programCode)} />
+          </Field.Field>
         </div>
       </fieldset>
 

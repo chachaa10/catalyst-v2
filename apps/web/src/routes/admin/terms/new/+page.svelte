@@ -2,7 +2,8 @@
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
 
   import Button from "#lib/ui/button.svelte"
@@ -17,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createTermSchema) })
-  const { form: formData, enhance, message } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <PageHeader
@@ -33,115 +34,90 @@
 <Panel title="Term details">
   <form method="post" use:enhance class="grid gap-6">
     <div class="grid gap-4 sm:grid-cols-2">
-      <Form.Field form={superform} name="code">
-        {#snippet children({ constraints })}
-          <Form.Label>Code</Form.Label>
+      <Field.Field data-invalid={$errors.code ? true : undefined}>
+        <Field.Label for="code">Code</Field.Label>
+        <Input
+          id="code"
+          name="code"
+          aria-invalid={$errors.code ? true : undefined}
+          {...$constraints.code}
+          bind:value={$formData.code}
+          autocomplete="off"
+          placeholder="For example, 2024-1T1"
+        />
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <Input
-                {...props}
-                {...constraints}
-                bind:value={$formData.code}
-                autocomplete="off"
-                placeholder="For example, 2024-1T1"
-              />
-            {/snippet}
-          </Form.Control>
+        <Field.Description>
+          Terms use one code per school year.
+        </Field.Description>
 
-          <Form.Description>
-            Terms use one code per school year.
-          </Form.Description>
+        <Field.Error errors={fieldErrors($errors.code)} />
+      </Field.Field>
 
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+      <Field.Field data-invalid={$errors.name ? true : undefined}>
+        <Field.Label for="name">Name</Field.Label>
+        <Input
+          id="name"
+          name="name"
+          aria-invalid={$errors.name ? true : undefined}
+          {...$constraints.name}
+          bind:value={$formData.name}
+          autocomplete="off"
+        />
 
-      <Form.Field form={superform} name="name">
-        {#snippet children({ constraints })}
-          <Form.Label>Name</Form.Label>
-
-          <Form.Control>
-            {#snippet children({ props })}
-              <Input
-                {...props}
-                {...constraints}
-                bind:value={$formData.name}
-                autocomplete="off"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Error errors={fieldErrors($errors.name)} />
+      </Field.Field>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <Form.Field form={superform} name="startsAt">
-        {#snippet children({ constraints })}
-          <Form.Label>Start date</Form.Label>
+      <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
+        <Field.Label for="startsAt">Start date</Field.Label>
+        <Input
+          id="startsAt"
+          name="startsAt"
+          aria-invalid={$errors.startsAt ? true : undefined}
+          {...$constraints.startsAt}
+          bind:value={$formData.startsAt}
+          type="date"
+        />
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <Input
-                {...props}
-                {...constraints}
-                bind:value={$formData.startsAt}
-                type="date"
-              />
-            {/snippet}
-          </Form.Control>
+        <Field.Error errors={fieldErrors($errors.startsAt)} />
+      </Field.Field>
 
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+      <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
+        <Field.Label for="endsAt">End date</Field.Label>
+        <Input
+          id="endsAt"
+          name="endsAt"
+          aria-invalid={$errors.endsAt ? true : undefined}
+          {...$constraints.endsAt}
+          bind:value={$formData.endsAt}
+          type="date"
+        />
 
-      <Form.Field form={superform} name="endsAt">
-        {#snippet children({ constraints })}
-          <Form.Label>End date</Form.Label>
-
-          <Form.Control>
-            {#snippet children({ props })}
-              <Input
-                {...props}
-                {...constraints}
-                bind:value={$formData.endsAt}
-                type="date"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Error errors={fieldErrors($errors.endsAt)} />
+      </Field.Field>
     </div>
 
-    <Form.Field form={superform} name="state">
-      {#snippet children({ constraints })}
-        <Form.Label>State</Form.Label>
+    <Field.Field data-invalid={$errors.state ? true : undefined}>
+      <Field.Label for="state">State</Field.Label>
+      <select
+        id="state"
+        name="state"
+        aria-invalid={$errors.state ? true : undefined}
+        bind:value={$formData.state}
+        class={selectClass}
+      >
+        <option value="planned">Planned</option>
+        <option value="active">Active</option>
+        <option value="closed">Closed</option>
+      </select>
 
-        <Form.Control>
-          {#snippet children({ props })}
-            <select
-              {...props}
-              bind:value={$formData.state}
-              class={selectClass}
-            >
-              <option value="planned">Planned</option>
-              <option value="active">Active</option>
-              <option value="closed">Closed</option>
-            </select>
-          {/snippet}
-        </Form.Control>
+      <Field.Description>
+        Only one term stays active at a time.
+      </Field.Description>
 
-        <Form.Description>
-          Only one term stays active at a time.
-        </Form.Description>
-
-        <Form.FieldErrors />
-      {/snippet}
-    </Form.Field>
+      <Field.Error errors={fieldErrors($errors.state)} />
+    </Field.Field>
 
     <div class="flex flex-wrap gap-3">
       <Button type="submit">Create term</Button>

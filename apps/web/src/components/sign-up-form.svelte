@@ -1,7 +1,9 @@
 <script lang="ts">
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
   import Button from "#lib/ui/button.svelte"
-  import { inputClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
   import { makeSignUpForm } from "#lib/auth/forms.ts"
@@ -11,7 +13,7 @@
   const ui = $state({ accountCreated: false, serverError: "" })
   const superform = makeSignUpForm(ui)
 
-  const { enhance, form: formData } = superform
+  const { enhance, form: formData, errors, constraints } = superform
 </script>
 
 {#if ui.accountCreated}
@@ -26,168 +28,124 @@
     </Notice>
   {/if}
 
-  <Form.Field form={superform} name="companyName">
-    {#snippet children({ constraints })}
-      <Form.Label>Company name</Form.Label>
+  <Field.Field data-invalid={$errors.companyName ? true : undefined}>
+    <Field.Label for="companyName">Company name</Field.Label>
+    <Input
+      id="companyName"
+      name="companyName"
+      aria-invalid={$errors.companyName ? true : undefined}
+      {...$constraints.companyName}
+      bind:value={$formData.companyName}
+      autocomplete="organization"
+      placeholder="Acme Corporation"
+      type="text"
+    />
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.companyName}
-            class={inputClass}
-            autocomplete="organization"
-            placeholder="Acme Corporation"
-            type="text"
-          />
-        {/snippet}
-      </Form.Control>
+    <Field.Error errors={fieldErrors($errors.companyName)} />
+  </Field.Field>
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+  <Field.Field data-invalid={$errors.contactName ? true : undefined}>
+    <Field.Label for="contactName">Contact person</Field.Label>
+    <Input
+      id="contactName"
+      name="contactName"
+      aria-invalid={$errors.contactName ? true : undefined}
+      {...$constraints.contactName}
+      bind:value={$formData.contactName}
+      autocomplete="name"
+      placeholder="Maria Santos"
+      type="text"
+    />
 
-  <Form.Field form={superform} name="contactName">
-    {#snippet children({ constraints })}
-      <Form.Label>Contact person</Form.Label>
+    <Field.Error errors={fieldErrors($errors.contactName)} />
+  </Field.Field>
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.contactName}
-            class={inputClass}
-            autocomplete="name"
-            placeholder="Maria Santos"
-            type="text"
-          />
-        {/snippet}
-      </Form.Control>
+  <Field.Field data-invalid={$errors.email ? true : undefined}>
+    <Field.Label for="email">Work email</Field.Label>
+    <Input
+      id="email"
+      name="email"
+      aria-invalid={$errors.email ? true : undefined}
+      {...$constraints.email}
+      bind:value={$formData.email}
+      autocomplete="email"
+      placeholder="you@company.com"
+      type="email"
+    />
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+    <Field.Error errors={fieldErrors($errors.email)} />
+  </Field.Field>
 
-  <Form.Field form={superform} name="email">
-    {#snippet children({ constraints })}
-      <Form.Label>Work email</Form.Label>
+  <Field.Field data-invalid={$errors.password ? true : undefined}>
+    <Field.Label for="password">Password</Field.Label>
+    <Input
+      id="password"
+      name="password"
+      aria-invalid={$errors.password ? true : undefined}
+      {...$constraints.password}
+      bind:value={$formData.password}
+      autocomplete="new-password"
+      placeholder="Create a strong password"
+      type="password"
+    />
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.email}
-            class={inputClass}
-            autocomplete="email"
-            placeholder="you@company.com"
-            type="email"
-          />
-        {/snippet}
-      </Form.Control>
+    <PasswordPolicy value={$formData.password} />
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+    <Field.Error errors={fieldErrors($errors.password)} />
+  </Field.Field>
 
-  <Form.Field form={superform} name="password">
-    {#snippet children({ constraints })}
-      <Form.Label>Password</Form.Label>
+  <Field.Field data-invalid={$errors.industry ? true : undefined}>
+    <Field.Label for="industry">Industry</Field.Label>
+    <Input
+      id="industry"
+      name="industry"
+      aria-invalid={$errors.industry ? true : undefined}
+      {...$constraints.industry}
+      bind:value={$formData.industry}
+      autocomplete="off"
+      placeholder="Information technology"
+      type="text"
+    />
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.password}
-            class={inputClass}
-            autocomplete="new-password"
-            placeholder="Create a strong password"
-            type="password"
-          />
-        {/snippet}
-      </Form.Control>
+    <Field.Error errors={fieldErrors($errors.industry)} />
+  </Field.Field>
 
-      <PasswordPolicy value={$formData.password} />
+  <Field.Field data-invalid={$errors.address ? true : undefined}>
+    <Field.Label for="address">Office address</Field.Label>
+    <Input
+      id="address"
+      name="address"
+      aria-invalid={$errors.address ? true : undefined}
+      {...$constraints.address}
+      bind:value={$formData.address}
+      autocomplete="street-address"
+      placeholder="Street, city, province"
+      type="text"
+    />
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+    <Field.Error errors={fieldErrors($errors.address)} />
+  </Field.Field>
 
-  <Form.Field form={superform} name="industry">
-    {#snippet children({ constraints })}
-      <Form.Label>Industry</Form.Label>
+  <Field.Field
+    orientation="horizontal"
+    data-invalid={$errors.acceptTerms ? true : undefined}
+  >
+    <Checkbox
+      id="acceptTerms"
+      name="acceptTerms"
+      aria-invalid={$errors.acceptTerms ? true : undefined}
+      {...$constraints.acceptTerms}
+      bind:checked={$formData.acceptTerms}
+    />
 
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.industry}
-            class={inputClass}
-            autocomplete="off"
-            placeholder="Information technology"
-            type="text"
-          />
-        {/snippet}
-      </Form.Control>
+    <Field.Label for="acceptTerms" class="font-normal">
+      I accept the terms of the internship partnership.
+    </Field.Label>
 
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
+    <Field.Error errors={fieldErrors($errors.acceptTerms)} />
+  </Field.Field>
 
-  <Form.Field form={superform} name="address">
-    {#snippet children({ constraints })}
-      <Form.Label>Office address</Form.Label>
-
-      <Form.Control>
-        {#snippet children({ props })}
-          <input
-            {...props}
-            {...constraints}
-            bind:value={$formData.address}
-            class={inputClass}
-            autocomplete="street-address"
-            placeholder="Street, city, province"
-            type="text"
-          />
-        {/snippet}
-      </Form.Control>
-
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
-
-  <Form.Field form={superform} name="acceptTerms">
-    {#snippet children({ constraints })}
-      <Form.Control>
-        {#snippet children({ props })}
-          <label class="flex cursor-pointer items-start gap-3">
-
-            <input
-              {...props}
-              {...constraints}
-              bind:checked={$formData.acceptTerms}
-              class="mt-1 size-4 accent-current"
-              type="checkbox"
-            />
-
-            <span class="text-sm leading-6">
-              I accept the terms of the internship partnership.
-            </span>
-          </label>
-        {/snippet}
-      </Form.Control>
-
-      <Form.FieldErrors />
-    {/snippet}
-  </Form.Field>
-
-  <Form.Button>
-    <Button class="w-full" type="submit">Create company account</Button>
-  </Form.Button>
+  <Button class="w-full" type="submit">Create company account</Button>
 </form>
 {/if}
 

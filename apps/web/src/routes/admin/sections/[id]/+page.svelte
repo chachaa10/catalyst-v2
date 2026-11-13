@@ -1,7 +1,8 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
 
   import { formatCount } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
@@ -13,7 +14,7 @@
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import SummaryBand from "#lib/ui/summary-band.svelte"
-  import Field from "#lib/ui/field.svelte"
+  import FormField from "#lib/ui/field.svelte"
 
   import { updateSectionSchema } from "@catalyst-v2/core/academics/contract"
   import type { PageProps } from "./$types"
@@ -22,7 +23,7 @@
   const updateSuper = superForm(data.updateForm, { validators: zod4Client(updateSectionSchema) })
   const section = $derived(data.section)
 
-  const { form: updateData, enhance: updateEnhance, message } = updateSuper
+  const { form: updateData, enhance: updateEnhance, message, errors, constraints } = updateSuper
   const courseCount = $derived(formatCount(section.courses.length, "course"))
   const studentCount = $derived(formatCount(section.students.length, "student"))
 </script>
@@ -84,33 +85,28 @@
           </p>
 
           <form method="post" action="?/update" use:updateEnhance class="mt-4">
-            <Form.Field form={updateSuper} name="code">
-              {#snippet children({ constraints })}
-                <div class="flex flex-wrap items-end gap-3">
-                  <div class="min-w-48 flex-1">
-                    <Form.Label>Section code</Form.Label>
+            <Field.Field data-invalid={$errors.code ? true : undefined}>
+              <div class="flex flex-wrap items-end gap-3">
+                <div class="min-w-48 flex-1">
+                  <Field.Label for="code">Section code</Field.Label>
+                  <Input
+                    id="code"
+                    name="code"
+                    aria-invalid={$errors.code ? true : undefined}
+                    {...$constraints.code}
+                    bind:value={$updateData.code}
+                    autocomplete="off"
+                    maxlength={32}
+                  />
 
-                    <Form.Control>
-                      {#snippet children({ props })}
-                        <Input
-                          {...props}
-                          {...constraints}
-                          bind:value={$updateData.code}
-                          autocomplete="off"
-                          maxlength={32}
-                        />
-                      {/snippet}
-                    </Form.Control>
-
-                    <Form.FieldErrors />
-                  </div>
-
-                  <Button type="submit" variant="secondary">
-                    Save changes
-                  </Button>
+                  <Field.Error errors={fieldErrors($errors.code)} />
                 </div>
-              {/snippet}
-            </Form.Field>
+
+                <Button type="submit" variant="secondary">
+                  Save changes
+                </Button>
+              </div>
+            </Field.Field>
           </form>
         </Panel>
       {/if}
@@ -273,14 +269,14 @@
           </p>
 
           <form method="post" action="?/restore" class="mt-4 space-y-3">
-            <Field for="restore-section-reason" label="Reason" optional>
+            <FormField for="restore-section-reason" label="Reason" optional>
               <Input
                 id="restore-section-reason"
                 name="reason"
                 maxlength={500}
                 placeholder="Why does this section return?"
               />
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="secondary" size="sm">
               Restore section
@@ -294,16 +290,16 @@
           </p>
 
           <form method="post" action="?/archive" class="mt-4 space-y-3">
-            <Field for="archive-section-reason" label="Reason">
+            <FormField for="archive-section-reason" label="Reason">
               <textarea
                 id="archive-section-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength="500"
+                maxlength={500}
                 required
                 placeholder="Why does this section close?"
               ></textarea>
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="danger" size="sm">
               Archive section

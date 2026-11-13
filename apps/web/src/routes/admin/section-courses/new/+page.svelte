@@ -1,7 +1,8 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
 
   import Button from "#lib/ui/button.svelte"
   import { selectClass } from "#lib/ui/controls.ts"
@@ -15,7 +16,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createSectionCourseSchema) })
-  const { form: formData, enhance, message } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <div class="space-y-8">
@@ -50,67 +51,57 @@
         </legend>
 
         <div class="mt-4 grid gap-5 sm:grid-cols-2">
-          <Form.Field form={superform} name="sectionId">
-            {#snippet children({ constraints })}
-              <Form.Label>Section</Form.Label>
+          <Field.Field data-invalid={$errors.sectionId ? true : undefined}>
+            <Field.Label for="sectionId">Section</Field.Label>
+            <select
+              id="sectionId"
+              name="sectionId"
+              aria-invalid={$errors.sectionId ? true : undefined}
+              {...$constraints.sectionId}
+              bind:value={$formData.sectionId}
+              class={selectClass}
+            >
+              <option value="">Select a section</option>
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.sectionId}
-                    class={selectClass}
-                  >
-                    <option value="">Select a section</option>
+              {#each data.sections as section (section.id)}
+                <option value={section.id}>
+                {section.code} · {section.programCode.toUpperCase()} · {section.termCode}
+                </option>
+              {/each}
+            </select>
 
-                    {#each data.sections as section (section.id)}
-                      <option value={section.id}>
-                        {section.code} · {section.programCode.toUpperCase()} · {section.termCode}
-                      </option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
+            <Field.Description>
+              Sections come from the active term.
+            </Field.Description>
 
-              <Form.Description>
-                Sections come from the active term.
-              </Form.Description>
+            <Field.Error errors={fieldErrors($errors.sectionId)} />
+          </Field.Field>
 
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+          <Field.Field data-invalid={$errors.courseCode ? true : undefined}>
+            <Field.Label for="courseCode">Course</Field.Label>
+            <select
+              id="courseCode"
+              name="courseCode"
+              aria-invalid={$errors.courseCode ? true : undefined}
+              {...$constraints.courseCode}
+              bind:value={$formData.courseCode}
+              class={selectClass}
+            >
+              <option value="">Select a course</option>
 
-          <Form.Field form={superform} name="courseCode">
-            {#snippet children({ constraints })}
-              <Form.Label>Course</Form.Label>
+              {#each data.catalog.programs as program (program.code)}
+                <optgroup label={`${program.code.toUpperCase()} · ${program.name}`}>
+                {#each data.catalog.courses.filter((course) => course.programCode === program.code) as course (course.code)}
+                  <option value={course.code}>
+                  {course.code} · {course.name}
+                  </option>
+                {/each}
+                </optgroup>
+              {/each}
+            </select>
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.courseCode}
-                    class={selectClass}
-                  >
-                    <option value="">Select a course</option>
-
-                    {#each data.catalog.programs as program (program.code)}
-                      <optgroup label={`${program.code.toUpperCase()} · ${program.name}`}>
-                        {#each data.catalog.courses.filter((course) => course.programCode === program.code) as course (course.code)}
-                          <option value={course.code}>
-                            {course.code} · {course.name}
-                          </option>
-                        {/each}
-                      </optgroup>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
-
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.courseCode)} />
+          </Field.Field>
         </div>
       </fieldset>
 
@@ -120,36 +111,31 @@
         </legend>
 
         <div class="mt-4">
-          <Form.Field form={superform} name="adviserId">
-            {#snippet children({ constraints })}
-              <Form.Label>Adviser</Form.Label>
+          <Field.Field data-invalid={$errors.adviserId ? true : undefined}>
+            <Field.Label for="adviserId">Adviser</Field.Label>
+            <select
+              id="adviserId"
+              name="adviserId"
+              aria-invalid={$errors.adviserId ? true : undefined}
+              {...$constraints.adviserId}
+              bind:value={$formData.adviserId}
+              class={selectClass}
+            >
+              <option value="">Select an adviser</option>
 
-              <Form.Control>
-                {#snippet children({ props })}
-                  <select
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.adviserId}
-                    class={selectClass}
-                  >
-                    <option value="">Select an adviser</option>
+              {#each data.advisers as adviser (adviser.id)}
+                <option value={adviser.id}>
+                {adviser.name} · {adviser.email}
+                </option>
+              {/each}
+            </select>
 
-                    {#each data.advisers as adviser (adviser.id)}
-                      <option value={adviser.id}>
-                        {adviser.name} · {adviser.email}
-                      </option>
-                    {/each}
-                  </select>
-                {/snippet}
-              </Form.Control>
+            <Field.Description>
+              Assignment changes are audited.
+            </Field.Description>
 
-              <Form.Description>
-                Assignment changes are audited.
-              </Form.Description>
-
-              <Form.FieldErrors />
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.adviserId)} />
+          </Field.Field>
         </div>
       </fieldset>
 

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Form from "#lib/components/ui/form/index.js"
-  import Field from "#lib/ui/field.svelte"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import FormField from "#lib/ui/field.svelte"
 
   import {
     formatCount,
@@ -28,7 +29,7 @@
   let { data, form }: PageProps = $props()
   const superform = superForm(data.updateForm, { validators: zod4Client(updateTermSchema) })
 
-  const { form: updateData, enhance: updateEnhance } = superform
+  const { form: updateData, enhance: updateEnhance, errors, constraints } = superform
   const updateMessage = superform.message
   const audit = $derived(data.audit)
   const term = $derived(data.term)
@@ -85,97 +86,63 @@
           </p>
 
           <form method="post" action="?/update" use:updateEnhance class="mt-4 grid gap-4 sm:grid-cols-2">
-            <Form.Field form={superform} name="code">
-              {#snippet children({ constraints })}
-                <Form.Label>Term code</Form.Label>
+            <Field.Field data-invalid={$errors.code ? true : undefined}>
+              <Field.Label for="code">Term code</Field.Label>
+              <Input
+                id="code"
+                name="code"
+                aria-invalid={$errors.code ? true : undefined}
+                {...$constraints.code}
+                bind:value={$updateData.code}
+                autocomplete="off"
+                maxlength={32}
+              />
 
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Input
-                      {...props}
+              <Field.Error errors={fieldErrors($errors.code)} />
+            </Field.Field>
 
-                      {...constraints}
+            <Field.Field data-invalid={$errors.name ? true : undefined}>
+              <Field.Label for="name">Term name</Field.Label>
+              <Input
+                id="name"
+                name="name"
+                aria-invalid={$errors.name ? true : undefined}
+                {...$constraints.name}
+                bind:value={$updateData.name}
+                autocomplete="off"
+                maxlength={120}
+              />
 
-                      bind:value={$updateData.code}
+              <Field.Error errors={fieldErrors($errors.name)} />
+            </Field.Field>
 
-                      autocomplete="off"
+            <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
+              <Field.Label for="startsAt">Start date</Field.Label>
+              <Input
+                id="startsAt"
+                name="startsAt"
+                aria-invalid={$errors.startsAt ? true : undefined}
+                {...$constraints.startsAt}
+                type="date"
+                bind:value={$updateData.startsAt}
+              />
 
-                      maxlength={32}
-                    />
-                  {/snippet}
-                </Form.Control>
+              <Field.Error errors={fieldErrors($errors.startsAt)} />
+            </Field.Field>
 
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
+            <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
+              <Field.Label for="endsAt">End date</Field.Label>
+              <Input
+                id="endsAt"
+                name="endsAt"
+                aria-invalid={$errors.endsAt ? true : undefined}
+                {...$constraints.endsAt}
+                type="date"
+                bind:value={$updateData.endsAt}
+              />
 
-            <Form.Field form={superform} name="name">
-              {#snippet children({ constraints })}
-                <Form.Label>Term name</Form.Label>
-
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Input
-                      {...props}
-
-                      {...constraints}
-
-                      bind:value={$updateData.name}
-
-                      autocomplete="off"
-
-                      maxlength={120}
-                    />
-                  {/snippet}
-                </Form.Control>
-
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
-
-            <Form.Field form={superform} name="startsAt">
-              {#snippet children({ constraints })}
-                <Form.Label>Start date</Form.Label>
-
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Input
-                      {...props}
-
-                      {...constraints}
-
-                      type="date"
-
-                      bind:value={$updateData.startsAt}
-                    />
-                  {/snippet}
-                </Form.Control>
-
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
-
-            <Form.Field form={superform} name="endsAt">
-              {#snippet children({ constraints })}
-                <Form.Label>End date</Form.Label>
-
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Input
-                      {...props}
-
-                      {...constraints}
-
-                      type="date"
-
-                      bind:value={$updateData.endsAt}
-                    />
-                  {/snippet}
-                </Form.Control>
-
-                <Form.FieldErrors />
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.endsAt)} />
+            </Field.Field>
 
             <div class="sm:col-span-2">
               <Button type="submit" variant="secondary">Save changes</Button>
@@ -198,7 +165,7 @@
             </Notice>
           {:else}
             <form method="post" action="?/state" class="mt-4 space-y-4">
-              <Field
+              <FormField
                 for="state"
                 label="Next state"
                 helper="The change is stored in the audit log."
@@ -208,17 +175,17 @@
                     <option value={next}>{formatStatus(next)}</option>
                   {/each}
                 </select>
-              </Field>
+              </FormField>
 
-              <Field for="note" label="Note" optional>
+              <FormField for="note" label="Note" optional>
                 <textarea
                   id="note"
                   name="note"
                   class={textareaClass}
-                  maxlength="500"
+                  maxlength={500}
                   placeholder="Add context for the state change."
                 ></textarea>
-              </Field>
+              </FormField>
 
               <Button type="submit">Update state</Button>
             </form>
@@ -321,15 +288,15 @@
           </p>
 
           <form method="post" action="?/restore" class="mt-4 space-y-4">
-            <Field for="restore-reason" label="Reason" optional>
+            <FormField for="restore-reason" label="Reason" optional>
               <input
                 id="restore-reason"
                 name="reason"
                 class={inputClass}
-                maxlength="500"
+                maxlength={500}
                 placeholder="Why is this term restored?"
               />
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="secondary">Restore term</Button>
           </form>
@@ -341,16 +308,16 @@
           </p>
 
           <form method="post" action="?/archive" class="mt-4 space-y-4">
-            <Field for="archive-reason" label="Reason">
+            <FormField for="archive-reason" label="Reason">
               <textarea
                 id="archive-reason"
                 name="reason"
                 class={textareaClass}
-                maxlength="500"
+                maxlength={500}
                 required
                 placeholder="Why is this term archived?"
               ></textarea>
-            </Field>
+            </FormField>
 
             <Button type="submit" variant="danger">Archive term</Button>
           </form>

@@ -2,7 +2,8 @@
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
 
   import Button from "#lib/ui/button.svelte"
@@ -17,7 +18,7 @@
   let { data }: PageProps = $props()
 
   const superform = superForm(data.form, { validators: zod4Client(createStudentSchema) })
-  const { form: formData, enhance, message } = superform
+  const { form: formData, enhance, message, errors, constraints } = superform
 </script>
 
 <div class="space-y-6">
@@ -47,90 +48,74 @@
           </legend>
 
           <div class="grid gap-4 sm:grid-cols-3">
-            <Form.Field form={superform} name="firstName">
-              {#snippet children({ constraints })}
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Form.Label>First name</Form.Label>
+            <Field.Field data-invalid={$errors.firstName ? true : undefined}>
+              <Field.Label for="firstName">First name</Field.Label>
 
-                    <Input
-                      {...props}
-                      {...constraints}
-                      bind:value={$formData.firstName}
-                      autocomplete="given-name"
-                    />
+              <Input
+                id="firstName"
+                name="firstName"
+                aria-invalid={$errors.firstName ? true : undefined}
+                {...$constraints.firstName}
+                bind:value={$formData.firstName}
+                autocomplete="given-name"
+              />
 
-                    <Form.FieldErrors />
-                  {/snippet}
-                </Form.Control>
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.firstName)} />
+            </Field.Field>
 
-            <Form.Field form={superform} name="middleName">
-              {#snippet children({ constraints })}
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <div class="flex items-baseline gap-2">
-                      <Form.Label>Middle name</Form.Label>
+            <Field.Field data-invalid={$errors.middleName ? true : undefined}>
+              <div class="flex items-baseline gap-2">
+                <Field.Label for="middleName">Middle name</Field.Label>
 
-                      <span class="text-xs text-muted-foreground">Optional</span>
-                    </div>
+                <span class="text-xs text-muted-foreground">Optional</span>
+              </div>
 
-                    <Input
-                      {...props}
-                      {...constraints}
-                      bind:value={$formData.middleName}
-                      autocomplete="additional-name"
-                    />
+              <Input
+                id="middleName"
+                name="middleName"
+                aria-invalid={$errors.middleName ? true : undefined}
+                {...$constraints.middleName}
+                bind:value={$formData.middleName}
+                autocomplete="additional-name"
+              />
 
-                    <Form.FieldErrors />
-                  {/snippet}
-                </Form.Control>
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.middleName)} />
+            </Field.Field>
 
-            <Form.Field form={superform} name="lastName">
-              {#snippet children({ constraints })}
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Form.Label>Last name</Form.Label>
+            <Field.Field data-invalid={$errors.lastName ? true : undefined}>
+              <Field.Label for="lastName">Last name</Field.Label>
 
-                    <Input
-                      {...props}
-                      {...constraints}
-                      bind:value={$formData.lastName}
-                      autocomplete="family-name"
-                    />
+              <Input
+                id="lastName"
+                name="lastName"
+                aria-invalid={$errors.lastName ? true : undefined}
+                {...$constraints.lastName}
+                bind:value={$formData.lastName}
+                autocomplete="family-name"
+              />
 
-                    <Form.FieldErrors />
-                  {/snippet}
-                </Form.Control>
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.lastName)} />
+            </Field.Field>
           </div>
 
-          <Form.Field form={superform} name="extensionName">
-            {#snippet children({ constraints })}
-              <Form.Control>
-                {#snippet children({ props })}
-                  <div class="flex items-baseline gap-2">
-                    <Form.Label>Name extension</Form.Label>
+          <Field.Field data-invalid={$errors.extensionName ? true : undefined}>
+            <div class="flex items-baseline gap-2">
+              <Field.Label for="extensionName">Name extension</Field.Label>
 
-                    <span class="text-xs text-muted-foreground">Optional</span>
-                  </div>
+              <span class="text-xs text-muted-foreground">Optional</span>
+            </div>
 
-                  <Input
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.extensionName}
-                    placeholder="Jr, Sr, III"
-                  />
+            <Input
+              id="extensionName"
+              name="extensionName"
+              aria-invalid={$errors.extensionName ? true : undefined}
+              {...$constraints.extensionName}
+              bind:value={$formData.extensionName}
+              placeholder="Jr, Sr, III"
+            />
 
-                  <Form.FieldErrors />
-                {/snippet}
-              </Form.Control>
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.extensionName)} />
+          </Field.Field>
         </fieldset>
 
         <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
@@ -140,87 +125,75 @@
             Academic record
           </legend>
 
-          <Form.Field form={superform} name="studentId">
-            {#snippet children({ constraints })}
-              <Form.Control>
-                {#snippet children({ props })}
-                  <Form.Label>Student ID</Form.Label>
+          <Field.Field data-invalid={$errors.studentId ? true : undefined}>
+            <Field.Label for="studentId">Student ID</Field.Label>
 
-                  <Input
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.studentId}
-                    placeholder="12341234"
-                    inputmode="numeric"
-                    maxlength={8}
-                  />
+            <Input
+              id="studentId"
+              name="studentId"
+              aria-invalid={$errors.studentId ? true : undefined}
+              {...$constraints.studentId}
+              bind:value={$formData.studentId}
+              placeholder="12341234"
+              inputmode="numeric"
+              maxlength={8}
+            />
 
-                  <Form.Description>
-                    Use exactly 8 digits. For example, 12341234.
-                  </Form.Description>
+            <Field.Description>
+              Use exactly 8 digits. For example, 12341234.
+            </Field.Description>
 
-                  <Form.FieldErrors />
-                {/snippet}
-              </Form.Control>
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.studentId)} />
+          </Field.Field>
 
           <div class="grid gap-4 sm:grid-cols-2">
-            <Form.Field form={superform} name="program">
-              {#snippet children()}
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Form.Label>Program</Form.Label>
+            <Field.Field data-invalid={$errors.program ? true : undefined}>
+              <Field.Label for="program">Program</Field.Label>
 
-                    <select
-                      {...props}
-                      bind:value={$formData.program}
-                      class={selectClass}
-                      required
-                    >
-                      <option value="">Select a program</option>
+              <select
+                id="program"
+                name="program"
+                aria-invalid={$errors.program ? true : undefined}
+                bind:value={$formData.program}
+                class={selectClass}
+                required
+              >
+                <option value="">Select a program</option>
 
-                      {#each data.options.programs as program (program.code)}
-                        <option value={program.code}>
-                          {program.code.toUpperCase()} · {program.name}
-                        </option>
-                      {/each}
-                    </select>
+                {#each data.options.programs as program (program.code)}
+                  <option value={program.code}>
+                  {program.code.toUpperCase()} · {program.name}
+                  </option>
+                {/each}
+              </select>
 
-                    <Form.FieldErrors />
-                  {/snippet}
-                </Form.Control>
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.program)} />
+            </Field.Field>
 
-            <Form.Field form={superform} name="yearLevel">
-              {#snippet children()}
-                <Form.Control>
-                  {#snippet children({ props })}
-                    <Form.Label>Year level</Form.Label>
+            <Field.Field data-invalid={$errors.yearLevel ? true : undefined}>
+              <Field.Label for="yearLevel">Year level</Field.Label>
 
-                    <select
-                      {...props}
-                      bind:value={$formData.yearLevel}
-                      class={selectClass}
-                      required
-                    >
-                      <option value="">Select a year</option>
+              <select
+                id="yearLevel"
+                name="yearLevel"
+                aria-invalid={$errors.yearLevel ? true : undefined}
+                bind:value={$formData.yearLevel}
+                class={selectClass}
+                required
+              >
+                <option value="">Select a year</option>
 
-                      <option value="3">3rd Year</option>
+                <option value="3">3rd Year</option>
 
-                      <option value="4">4th Year</option>
-                    </select>
+                <option value="4">4th Year</option>
+              </select>
 
-                    <Form.Description>
-                      Only 3rd and 4th year can start OJT.
-                    </Form.Description>
+              <Field.Description>
+                Only 3rd and 4th year can start OJT.
+              </Field.Description>
 
-                    <Form.FieldErrors />
-                  {/snippet}
-                </Form.Control>
-              {/snippet}
-            </Form.Field>
+              <Field.Error errors={fieldErrors($errors.yearLevel)} />
+            </Field.Field>
           </div>
         </fieldset>
 
@@ -231,25 +204,21 @@
             Account
           </legend>
 
-          <Form.Field form={superform} name="email">
-            {#snippet children({ constraints })}
-              <Form.Control>
-                {#snippet children({ props })}
-                  <Form.Label>Email address</Form.Label>
+          <Field.Field data-invalid={$errors.email ? true : undefined}>
+            <Field.Label for="email">Email address</Field.Label>
 
-                  <Input
-                    {...props}
-                    {...constraints}
-                    bind:value={$formData.email}
-                    type="email"
-                    autocomplete="email"
-                  />
+            <Input
+              id="email"
+              name="email"
+              aria-invalid={$errors.email ? true : undefined}
+              {...$constraints.email}
+              bind:value={$formData.email}
+              type="email"
+              autocomplete="email"
+            />
 
-                  <Form.FieldErrors />
-                {/snippet}
-              </Form.Control>
-            {/snippet}
-          </Form.Field>
+            <Field.Error errors={fieldErrors($errors.email)} />
+          </Field.Field>
         </fieldset>
 
         <div

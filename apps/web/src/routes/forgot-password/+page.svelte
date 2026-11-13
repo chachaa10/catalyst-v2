@@ -1,7 +1,8 @@
 <script lang="ts">
-  import * as Form from "#lib/components/ui/form/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { Input } from "#lib/components/ui/input/index.js"
   import Button from "#lib/ui/button.svelte"
-  import { inputClass } from "#lib/ui/controls.ts"
   import Notice from "#lib/ui/notice.svelte"
 
   import AuthShell from "../../components/auth-shell.svelte"
@@ -10,7 +11,7 @@
   const ui = $state({ sent: false, serverError: "" })
   const superform = makeForgotForm(ui)
 
-  const { enhance, form: formData } = superform
+  const { enhance, form: formData, errors, constraints } = superform
 </script>
 
 <AuthShell
@@ -25,28 +26,22 @@
     </Notice>
   {:else}
     <form method="post" use:enhance class="space-y-5">
-      <Form.Field form={superform} name="email">
-        {#snippet children({ constraints })}
-          <Form.Label>Email</Form.Label>
+      <Field.Field data-invalid={$errors.email ? true : undefined}>
+        <Field.Label for="email">Email</Field.Label>
+        <Input
+          id="email"
+          name="email"
+          aria-invalid={$errors.email ? true : undefined}
+          {...$constraints.email}
+          bind:value={$formData.email}
+          autocomplete="email"
+          placeholder="you@example.com"
+          type="email"
+        />
 
-          <Form.Control>
-            {#snippet children({ props })}
-              <input
-                {...props}
-                {...constraints}
-                bind:value={$formData.email}
-                autocomplete="email"
-                class={inputClass}
-                placeholder="you@example.com"
-                type="email"
-              />
-            {/snippet}
-          </Form.Control>
-
-          <Form.Description>Use the email you signed up with.</Form.Description>
-          <Form.FieldErrors />
-        {/snippet}
-      </Form.Field>
+        <Field.Description>Use the email you signed up with.</Field.Description>
+        <Field.Error errors={fieldErrors($errors.email)} />
+      </Field.Field>
 
       {#if ui.serverError}
         <Notice tone="error">
@@ -54,9 +49,7 @@
         </Notice>
       {/if}
 
-      <Form.Button>
-        <Button class="w-full" type="submit">Send reset link</Button>
-      </Form.Button>
+      <Button class="w-full" type="submit">Send reset link</Button>
     </form>
   {/if}
 
