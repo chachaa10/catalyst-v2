@@ -7,7 +7,23 @@ import { Cause, Effect } from "effect";
 
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy";
 
+export type AuthEmailKind = "password-reset" | "verification";
+
+export interface AuthEmailContent {
+  html: string;
+  subject: string;
+  text: string;
+}
+
+export type RenderAuthEmail = (input: {
+  kind: AuthEmailKind;
+  name: string;
+  to: string;
+  url: string;
+}) => AuthEmailContent;
+
 export type SendEmail = (message: {
+  html?: string;
   to: string;
   subject: string;
   text: string;
@@ -16,6 +32,7 @@ export type SendEmail = (message: {
 export interface AuthConfig {
   BETTER_AUTH_URL: string;
   BETTER_AUTH_SECRET: string;
+  renderEmail?: RenderAuthEmail;
   sendEmail?: SendEmail;
 }
 
@@ -23,7 +40,7 @@ export interface AuthConfig {
  * Create the auth instance.
  */
 export const createAuth = (env: AuthConfig, database: Database) => {
-  const { sendEmail } = env;
+  const { renderEmail, sendEmail } = env;
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     database: prismaAdapter(database, {
@@ -36,11 +53,16 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       requireEmailVerification: Boolean(sendEmail),
       ...(sendEmail && {
         sendResetPassword: async ({ user, url }) => {
-          await sendEmail({
-            subject: "Reset your password",
-            text: `Open this link to reset your password: ${url}`,
+          const content = renderEmail?.({
+            kind: "password-reset",
+            name: user.name,
             to: user.email,
-          });
+            url,
+          }) ?? {
+            subject: "Reset your Catalyst OJT password",
+            text: `Open this link to reset your Catalyst OJT password: ${url}\n\nIf you did not request this, ignore this email.`,
+          };
+          await sendEmail({ ...content, to: user.email });
         },
       }),
     },
@@ -75,11 +97,16 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       emailVerification: {
         sendOnSignUp: true,
         sendVerificationEmail: async ({ user, url }) => {
-          await sendEmail({
-            subject: "Verify your email",
-            text: `Open this link to verify your email: ${url}`,
+          const content = renderEmail?.({
+            kind: "verification",
+            name: user.name,
             to: user.email,
-          });
+            url,
+          }) ?? {
+            subject: "Verify your Catalyst OJT email",
+            text: `Open this link to verify your Catalyst OJT email: ${url}\n\nIf you did not create this account, ignore this email.`,
+          };
+          await sendEmail({ ...content, to: user.email });
         },
       },
     }),

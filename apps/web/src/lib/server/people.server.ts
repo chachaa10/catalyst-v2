@@ -16,7 +16,8 @@ import type {
 
 import { ENV } from "../../env.server.ts";
 import { db } from "../../services";
-import { sendMail } from "../mail.server.ts";
+import { renderAccountEmail } from "../email-templates.server.ts";
+import { MailError, sendMail } from "../mail.server.ts";
 import { runServerEffect } from "./effect-result.server.ts";
 
 type PersonRole = "adviser" | "auditor" | "student";
@@ -413,46 +414,32 @@ export const getPeopleOptions = async () => {
   };
 };
 
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
 const sendAccountEmail = async (input: {
   email: string;
   name: string;
   password: string;
 }): Promise<void> => {
   const loginUrl = `${ENV.BETTER_AUTH_URL.replace(/\/$/u, "")}/login`;
-  const subject = "Your Catalyst OJT account is ready";
-  const text =
-    `Hello ${input.name},\n\nYour Catalyst OJT account is ready.\n\n` +
-    `Sign in with:\nEmail: ${input.email}\nTemporary password: ${input.password}\n\n` +
-    `Open ${loginUrl} and sign in. You must change the password on first sign-in.\n\n` +
-    `If you did not expect this account, contact the OJT office.`;
-  const html =
-    `<p>Hello ${escapeHtml(input.name)},</p>` +
-    `<p>Your Catalyst OJT account is ready.</p>` +
-    `<p>Sign in with:<br />Email: ${escapeHtml(input.email)}<br />` +
-    `Temporary password: ${escapeHtml(input.password)}</p>` +
-    `<p><a href="${escapeHtml(loginUrl)}">Open Catalyst and sign in</a>. ` +
-    `You must change the password on first sign-in.</p>` +
-    `<p>If you did not expect this account, contact the OJT office.</p>`;
+  const message = renderAccountEmail({
+    email: input.email,
+    loginUrl,
+    name: input.name,
+    password: input.password,
+  });
   const sent = await runServerEffect(
     Effect.tryPromise({
       catch: (error) => error,
-      try: () => sendMail({ html, subject, text, to: input.email }),
+      try: () => sendMail({ ...message, to: input.email }),
     })
   );
   if (!sent.ok) {
-    console.error(
-      "Account email failed",
-      sent.error instanceof Error ? sent.error.message : sent.error
-    );
+    console.error("Account email failed", {
+      error: sent.error instanceof Error ? sent.error.message : sent.error,
+      retryable:
+        sent.error instanceof MailError ? sent.error.retryable : undefined,
+    });
     throw new Error(
-      "The account was created but the account email did not send. Contact the OJT office.",
+      "The account was created, but the email did not send. Ask the person to use the Forgot password link on the sign-in page.",
       { cause: sent.error }
     );
   }

@@ -81,7 +81,7 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
     email = accountEmail;
   }
 
-  await runServerEffect(
+  const sent = await runServerEffect(
     Effect.tryPromise({
       catch: (error) => error,
       try: () =>
@@ -91,6 +91,12 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
         }),
     })
   );
+
+  if (!sent.ok) {
+    console.error("Verification email send failed", {
+      error: sent.error instanceof Error ? sent.error.message : sent.error,
+    });
+  }
 
   return neutralResponse();
 };
