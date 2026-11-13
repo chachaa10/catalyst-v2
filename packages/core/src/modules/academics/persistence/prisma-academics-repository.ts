@@ -483,6 +483,147 @@ export const createPrismaAcademicsRepository = (
         }),
     }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
 
+  assignSectionCourse: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (
+          cause instanceof Error &&
+          (cause.message.includes("archived") ||
+            cause.message.includes("active term") ||
+            cause.message.includes("student program") ||
+            cause.message.includes("active placement"))
+        ) {
+          return conflictError(cause.message);
+        }
+        return databaseError("Could not assign the section course.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const profile = await tx.studentProfile.findUnique({
+            select: { id: true, programId: true },
+            where: { id: input.profileId },
+          });
+          if (!profile) {
+            throw new Error("Unknown student.");
+          }
+
+          const course = await tx.sectionCourse.findUnique({
+            select: {
+              archivedAt: true,
+              id: true,
+              practicumCourse: { select: { programId: true } },
+              section: {
+                select: {
+                  archivedAt: true,
+                  programId: true,
+                  term: { select: { archivedAt: true, state: true } },
+                },
+              },
+            },
+            where: { id: input.sectionCourseId },
+          });
+          if (!course) {
+            throw new Error("Unknown section course.");
+          }
+          if (course.archivedAt) {
+            throw new Error("This section course is archived.");
+          }
+          if (course.section.archivedAt) {
+            throw new Error("This section is archived.");
+          }
+          if (course.section.term.archivedAt) {
+            throw new Error("This term is archived.");
+          }
+          if (course.section.term.state !== "active") {
+            throw new Error("Choose a section course in the active term.");
+          }
+          if (
+            course.section.programId !== profile.programId ||
+            course.practicumCourse.programId !== profile.programId
+          ) {
+            throw new Error("Choose a section course in the student program.");
+          }
+
+          const otherActive = await tx.courseEnrollment.findMany({
+            select: { id: true, sectionCourseId: true },
+            where: {
+              NOT: { sectionCourseId: course.id },
+              profileId: profile.id,
+              status: "active",
+            },
+          });
+          const current = await tx.courseEnrollment.findUnique({
+            select: {
+              id: true,
+              profileId: true,
+              sectionCourseId: true,
+              status: true,
+            },
+            where: {
+              profileId_sectionCourseId: {
+                profileId: profile.id,
+                sectionCourseId: course.id,
+              },
+            },
+          });
+          if (current?.status === "active" && otherActive.length === 0) {
+            return current;
+          }
+
+          const placements = await tx.placement.count({
+            where: { profileId: profile.id, status: "active" },
+          });
+          if (placements > 0) {
+            throw new Error(
+              "End the active placement before you change the section."
+            );
+          }
+
+          await tx.courseEnrollment.updateMany({
+            data: { status: "withdrawn" },
+            where: {
+              NOT: { sectionCourseId: course.id },
+              profileId: profile.id,
+              status: "active",
+            },
+          });
+          const enrollment = await tx.courseEnrollment.upsert({
+            create: {
+              profileId: profile.id,
+              sectionCourseId: course.id,
+              status: "active",
+            },
+            update: { status: "active" },
+            where: {
+              profileId_sectionCourseId: {
+                profileId: profile.id,
+                sectionCourseId: course.id,
+              },
+            },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "course_enrollment.assigned",
+              actorId: input.actorId,
+              actorRole: "admin",
+              metadata: {
+                previousSectionCourseIds: otherActive.map(
+                  (row) => row.sectionCourseId
+                ),
+                sectionCourseId: course.id,
+              },
+              outcome: "success",
+              targetId: profile.id,
+              targetType: "student_profile",
+            },
+          });
+          return enrollment;
+        }),
+    }),
+
   auditFor: (targetType, targetId) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the audit trail."),

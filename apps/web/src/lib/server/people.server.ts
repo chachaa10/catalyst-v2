@@ -88,6 +88,8 @@ interface StudentQueryRow {
       practicumCourse: { code: string };
       section: { code: string; term: { name: string } };
     };
+    sectionCourseId: string;
+    status: string;
   }[];
   firstName: string;
   id: string;
@@ -121,7 +123,6 @@ const studentInclude = {
       },
     },
     orderBy: { createdAt: "desc" as const },
-    take: 1,
   },
   placements: {
     orderBy: { createdAt: "desc" as const },
@@ -135,7 +136,11 @@ const toStudent = (
   student: StudentQueryRow,
   user: { deactivatedAt: Date | null; email: string }
 ): StudentRow => {
-  const [enrollment] = student.enrollments;
+  const [latestEnrollment] = student.enrollments;
+  const activeEnrollment = student.enrollments.find(
+    (enrollment) => enrollment.status === "active"
+  );
+  const enrollment = activeEnrollment ?? latestEnrollment;
   const sectionCourse = enrollment?.sectionCourse;
   const [placement] = student.placements;
   return {
@@ -155,6 +160,7 @@ const toStudent = (
     program: student.program.code.toUpperCase(),
     section: sectionCourse?.section.code ?? "Not assigned",
     sectionCourse: sectionCourse?.practicumCourse.code.toUpperCase() ?? "",
+    sectionCourseId: activeEnrollment?.sectionCourseId ?? "",
     studentId: student.studentId,
     surname: student.lastName,
     term: sectionCourse?.section.term.name ?? "",
@@ -412,7 +418,7 @@ export const getPeopleOptions = async () => {
           },
           where: { archivedAt: null },
         },
-        term: { select: { code: true } },
+        term: { select: { code: true, state: true } },
       },
       where: { archivedAt: null, term: { archivedAt: null } },
     }),
@@ -448,6 +454,7 @@ export const getPeopleOptions = async () => {
       id: section.id,
       program: section.program.code.toUpperCase(),
       term: section.term.code.toUpperCase(),
+      termState: section.term.state,
     })),
   };
 };

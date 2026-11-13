@@ -3,7 +3,7 @@
   import { formatStatus, statusTone } from "#lib/admin/format.ts"
   import Button from "#lib/ui/button.svelte"
 
-  import { inputClass, textareaClass } from "#lib/ui/controls.ts"
+  import { selectClass } from "#lib/ui/controls.ts"
   import EmptyState from "#lib/ui/empty-state.svelte"
   import Notice from "#lib/ui/notice.svelte"
   import PageHeader from "#lib/ui/page-header.svelte"
@@ -15,12 +15,13 @@
 
   import Tabs from "#lib/ui/tabs.svelte"
   import type { PageProps } from "./$types"
-  import { studentView } from "./helpers.js"
+  import { assignmentFor, studentView } from "./helpers.js"
   import Editor from "./editor.svelte"
 
   let { data, form }: PageProps = $props()
   const student = $derived(data.student)
   const view = $derived(studentView(data.student, form))
+  const assignment = $derived(assignmentFor(form))
 </script>
 
 <div class="space-y-6">
@@ -133,51 +134,110 @@
   {/snippet}
 
   {#snippet enrollment()}
-    <Panel>
-      <h2 class="text-xl font-semibold tracking-[-0.01em]">Enrollment</h2>
+    <div class="space-y-6">
+      <Panel>
+        <h2 class="text-xl font-semibold tracking-[-0.01em]">Enrollment</h2>
 
-      <dl class="mt-4 grid gap-x-8 gap-y-4 border-t border-lcc-line pt-4 sm:grid-cols-2">
-        <div>
-          <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Program
-          </dt>
+        <dl class="mt-4 grid gap-x-8 gap-y-4 border-t border-lcc-line pt-4 sm:grid-cols-2">
+          <div>
+            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+              Program
+            </dt>
 
-          <dd class="mt-1 text-sm font-medium">{student.program}</dd>
-        </div>
+            <dd class="mt-1 text-sm font-medium">{student.program}</dd>
+          </div>
 
-        <div>
-          <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Section
-          </dt>
+          <div>
+            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+              Section
+            </dt>
 
-          <dd class="mt-1 text-sm font-medium">{student.section}</dd>
-        </div>
+            <dd class="mt-1 text-sm font-medium">{student.section}</dd>
+          </div>
 
-        <div>
-          <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Section course
-          </dt>
+          <div>
+            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+              Section course
+            </dt>
 
-          <dd class="mt-1 text-sm font-medium">{student.sectionCourse}</dd>
-        </div>
+            <dd class="mt-1 text-sm font-medium">{student.sectionCourse}</dd>
+          </div>
 
-        <div>
-          <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Year level
-          </dt>
+          <div>
+            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+              Year level
+            </dt>
 
-          <dd class="mt-1 text-sm font-medium">{student.yearLevel}</dd>
-        </div>
+            <dd class="mt-1 text-sm font-medium">{student.yearLevel}</dd>
+          </div>
 
-        <div class="sm:col-span-2">
-          <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-            Term
-          </dt>
+          <div class="sm:col-span-2">
+            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
+              Term
+            </dt>
 
-          <dd class="mt-1 text-sm font-medium">{student.term}</dd>
-        </div>
-      </dl>
-    </Panel>
+            <dd class="mt-1 text-sm font-medium">{student.term}</dd>
+          </div>
+        </dl>
+      </Panel>
+
+      <Panel>
+        <h2 class="text-xl font-semibold tracking-[-0.01em]">Section assignment</h2>
+
+        <p class="mt-1 text-sm leading-6 text-lcc-stone">
+          Assign one section course in the active term. A new assignment withdraws the previous enrollment.
+        </p>
+
+        {#if assignment.saved}
+          <div class="mt-4">
+            <Notice tone="success">The section assignment is saved.</Notice>
+          </div>
+        {/if}
+
+        {#if assignment.message}
+          <div class="mt-4">
+            <Notice tone="error">{assignment.message}</Notice>
+          </div>
+        {/if}
+
+        {#if student.placementStatus === "active"}
+          <p class="mt-4 text-sm leading-6 text-lcc-stone">
+            End the active placement before you change the section.
+          </p>
+        {:else if data.sectionOptions.length === 0}
+          <p class="mt-4 text-sm leading-6 text-lcc-stone">
+            No section course is open in the active term for {student.program}.
+          </p>
+        {:else}
+          <form
+            method="post"
+            action="?/assignSection"
+            class="mt-4 space-y-4"
+            use:enhance
+          >
+            <label class="block">
+              <span class="text-sm font-medium text-lcc-ink">Section course</span>
+
+              <select
+                class="{selectClass} mt-1"
+                name="sectionCourseId"
+                value={student.sectionCourseId}
+                required
+              >
+                <option value="">Select a section course</option>
+                {#each data.sectionOptions as option (option.id)}
+                  <option value={option.id}>
+                    {option.label} ({option.adviserName})
+                  </option>
+                {/each}
+              </select>
+            </label>
+
+            <Button type="submit" size="sm">Save section</Button>
+          </form>
+        {/if}
+      </Panel>
+    </div>
   {/snippet}
 
   {#snippet placement()}

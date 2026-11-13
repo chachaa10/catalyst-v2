@@ -90,6 +90,22 @@ export interface StudentView {
   steps: RecordStep[];
 }
 
+export interface AssignmentView {
+  message: string;
+  saved: boolean;
+}
+
+export const assignmentFor = (form: unknown): AssignmentView => {
+  if (!form || typeof form !== "object") {
+    return { message: "", saved: false };
+  }
+  const value = form as { assignMessage?: unknown; assigned?: unknown };
+  return {
+    message: typeof value.assignMessage === "string" ? value.assignMessage : "",
+    saved: value.assigned === true,
+  };
+};
+
 export const studentView = (
   student: StudentSummary,
   form: unknown

@@ -1,9 +1,18 @@
+import {
+  assignSectionCourse,
+  assignSectionCourseSchema,
+} from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
 import { Effect } from "effect";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import {
+  appErrorMessage,
+  appErrorStatus,
+  requireAdmin,
+} from "#lib/server/admin.server.ts";
 import {
   actorIdFor,
   getPeopleOptions,
@@ -43,10 +52,49 @@ export const load: ServerLoad = async (event) => {
     },
     zod4(updateStudentSchema)
   );
-  return { options, student, updateForm };
+  const sectionOptions = options.sections
+    .filter(
+      (section) =>
+        section.program === student.program && section.termState === "active"
+    )
+    .flatMap((section) =>
+      section.courses.map((course) => ({
+        adviserName: course.adviserName,
+        id: course.id,
+        label: `${section.code.toUpperCase()} / ${course.code} — ${course.name}`,
+      }))
+    );
+  return { options, sectionOptions, student, updateForm };
 };
 
 export const actions: Actions = {
+  assignSection: async (event) => {
+    const { actor } = await requireAdmin(event.request.headers);
+    const formData = await event.request.formData();
+    const parsed = assignSectionCourseSchema.safeParse({
+      sectionCourseId: String(formData.get("sectionCourseId") ?? ""),
+    });
+    if (!parsed.success) {
+      return fail(400, {
+        assignMessage:
+          parsed.error.issues[0]?.message ?? "Select a section course.",
+      });
+    }
+
+    const result = await runServerEffect(
+      assignSectionCourse({
+        actor,
+        profileId: event.params.id ?? "",
+        sectionCourseId: parsed.data.sectionCourseId,
+      })
+    );
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        assignMessage: appErrorMessage(result.error),
+      });
+    }
+    return { assigned: true };
+  },
   deactivate: async (event) => {
     const student = await getStudent(event.params.id ?? "");
     if (!student) {

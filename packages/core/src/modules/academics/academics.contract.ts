@@ -72,6 +72,14 @@ export type CreateSectionCoursePayload = z.infer<
   typeof createSectionCourseSchema
 >;
 
+export const assignSectionCourseSchema = z.object({
+  sectionCourseId: z.string().trim().min(1, "Select a section course."),
+});
+
+export type AssignSectionCoursePayload = z.infer<
+  typeof assignSectionCourseSchema
+>;
+
 export const reassignAdviserSchema = z.object({
   adviserId: z.string().trim().min(1, "Enter an adviser user ID."),
   reason: z.string().trim().max(500).default(""),

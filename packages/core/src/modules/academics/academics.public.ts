@@ -2,6 +2,7 @@ export {
   createTermSchema,
   createSectionSchema,
   createSectionCourseSchema,
+  assignSectionCourseSchema,
   permissionCatalog,
   savePermissionsSchema,
   setProgramOjtStartSchema,
@@ -19,6 +20,7 @@ export type {
   BulkReassignAdvisersPayload,
   CreateSectionPayload,
   CreateSectionCoursePayload,
+  AssignSectionCoursePayload,
   SetProgramOjtStartPayload,
   SetTermStatePayload,
   SavePermissionsPayload,
@@ -60,6 +62,7 @@ export {
   restoreSectionCourse,
 } from "./application/section-courses";
 export { getCatalog } from "./application/catalog";
+export { assignSectionCourse } from "./application/enrollment";
 export { listPrograms, setProgramOjtStart } from "./application/programs";
 export { listAudit } from "./application/audit";
 export { listPermissions, savePermissions } from "./application/permissions";
@@ -74,6 +77,7 @@ export type {
   SectionCourseRow,
   SectionDetail,
   SectionRow,
+  StudentEnrollment,
   TermDetail,
   TermRow,
 } from "./domain/academics";

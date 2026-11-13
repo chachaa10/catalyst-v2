@@ -15,6 +15,7 @@ import type {
   SectionCourseListRow,
   SectionDetail,
   SectionRow,
+  StudentEnrollment,
   TermDetail,
   TermRow,
   UpdateTermInput,
@@ -84,6 +85,11 @@ export interface AcademicsRepositoryShape {
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
   ) => Effect.Effect<SectionCourseDetail, AppError>;
+  readonly assignSectionCourse: (input: {
+    actorId: string;
+    profileId: string;
+    sectionCourseId: string;
+  }) => Effect.Effect<StudentEnrollment, AppError>;
   readonly reassignAdviser: (input: {
     actorId: string;
     adviserId: string;

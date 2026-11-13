@@ -32,6 +32,7 @@ export interface StudentRow {
   program: string;
   section: string;
   sectionCourse: string;
+  sectionCourseId: string;
   studentId: string;
   surname: string;
   userId: string;
@@ -96,6 +97,7 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Information Systems",
     section: "BSIS 3-A",
     sectionCourse: "OJT1",
+    sectionCourseId: "sc-stu-001",
     studentId: "20240001",
     surname: "Santos",
     term: "AY 2026-2027 First Semester",
@@ -114,6 +116,7 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Business Administration",
     section: "BSBA 4-A",
     sectionCourse: "OJT2",
+    sectionCourseId: "sc-stu-002",
     studentId: "20240002",
     surname: "Reyes",
     term: "AY 2026-2027 First Semester",
@@ -132,6 +135,7 @@ export const placeholderStudents: StudentRow[] = [
     program: "BS Psychology",
     section: "BSPsych 4-A",
     sectionCourse: "OJT2",
+    sectionCourseId: "sc-stu-003",
     studentId: "20230148",
     surname: "Dela Cruz",
     term: "AY 2026-2027 First Semester",

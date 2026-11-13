@@ -65,6 +65,13 @@ export interface SectionCourseDetail extends SectionCourseListRow {
   students: RosterEntry[];
 }
 
+export interface StudentEnrollment {
+  id: string;
+  profileId: string;
+  sectionCourseId: string;
+  status: string;
+}
+
 export interface AuditRow {
   action: string;
   actorId: string | null;
