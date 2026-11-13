@@ -220,8 +220,7 @@ export const submitSignUp = async (
   }
 
   const parsed = await settle(
-    async () =>
-      (await response.value.json()) as { message?: string } | null
+    async () => (await response.value.json()) as { message?: string } | null
   );
   const payload = parsed.ok ? parsed.value : null;
   return {

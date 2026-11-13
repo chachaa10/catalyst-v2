@@ -8,9 +8,7 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "apps/web/src/lib/components/ui/**/*.svelte",
   ],
-  jsPlugins: [
-    { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
-  ],
+  jsPlugins: [{ name: "catalyst", specifier: "./oxlint/plugins/no-try.js" }],
   overrides: [
     {
       files: [

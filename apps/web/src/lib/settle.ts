@@ -6,9 +6,7 @@ export type Settled<T> =
  * Resolve a promise without try and catch.
  * Use this in browser code and at third-party promise boundaries.
  */
-export const settle = async <T>(
-  run: () => Promise<T>
-): Promise<Settled<T>> => {
+export const settle = async <T>(run: () => Promise<T>): Promise<Settled<T>> => {
   const [outcome] = await Promise.allSettled([Promise.resolve().then(run)]);
 
   if (outcome.status === "fulfilled") {
