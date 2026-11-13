@@ -5,16 +5,15 @@ import {
   appErrorMessage,
   requireAdmin,
 } from "../../../lib/server/admin.server";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  try {
-    const catalog = await runtime.runPromise(getCatalog({ actor }));
-    return { actor, catalog, user };
-  } catch (error_) {
-    error(500, appErrorMessage(error_));
+  const result = await runServerEffect(getCatalog({ actor }));
+  if (!result.ok) {
+    error(500, appErrorMessage(result.error));
   }
+  return { actor, catalog: result.value, user };
 }) satisfies PageServerLoad;

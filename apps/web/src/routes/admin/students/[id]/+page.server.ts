@@ -1,5 +1,6 @@
 import { error, fail } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -11,6 +12,7 @@ import {
   updatePerson,
 } from "#lib/server/people.server.ts";
 
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { updateStudentSchema } from "./schema.js";
 
 export const load: ServerLoad = async (event) => {
@@ -51,22 +53,27 @@ export const actions: Actions = {
       return fail(404, { message: "Student not found." });
     }
     const actorId = await actorIdFor(event.locals.session?.user.id);
-    try {
-      await setPersonActive({
-        activate: false,
-        actorId,
-        id: student.userId,
-        role: "student",
-      });
-      return { success: true };
-    } catch (error_) {
+    const result = await runServerEffect(
+      Effect.tryPromise({
+        catch: (error_) => error_,
+        try: () =>
+          setPersonActive({
+            activate: false,
+            actorId,
+            id: student.userId,
+            role: "student",
+          }),
+      })
+    );
+    if (!result.ok) {
       return fail(400, {
         message:
-          error_ instanceof Error
-            ? error_.message
+          result.error instanceof Error
+            ? result.error.message
             : "The account did not change.",
       });
     }
+    return { success: true };
   },
 
   reactivate: async (event) => {
@@ -75,22 +82,27 @@ export const actions: Actions = {
       return fail(404, { message: "Student not found." });
     }
     const actorId = await actorIdFor(event.locals.session?.user.id);
-    try {
-      await setPersonActive({
-        activate: true,
-        actorId,
-        id: student.userId,
-        role: "student",
-      });
-      return { success: true };
-    } catch (error_) {
+    const result = await runServerEffect(
+      Effect.tryPromise({
+        catch: (error_) => error_,
+        try: () =>
+          setPersonActive({
+            activate: true,
+            actorId,
+            id: student.userId,
+            role: "student",
+          }),
+      })
+    );
+    if (!result.ok) {
       return fail(400, {
         message:
-          error_ instanceof Error
-            ? error_.message
+          result.error instanceof Error
+            ? result.error.message
             : "The account did not change.",
       });
     }
+    return { success: true };
   },
 
   update: async (event) => {
@@ -102,26 +114,33 @@ export const actions: Actions = {
       return fail(400, { updateForm });
     }
     const actorId = await actorIdFor(event.locals.session?.user.id);
-    try {
-      await updatePerson({
-        actorId,
-        email: updateForm.data.email,
-        extensionName: updateForm.data.extensionName,
-        firstName: updateForm.data.firstName,
-        id: event.params.id ?? "",
-        lastName: updateForm.data.lastName,
-        middleName: updateForm.data.middleName,
-        programCode: updateForm.data.program,
-        role: "student",
-        yearLevel: Number(updateForm.data.yearLevel),
-      });
-      return { success: true };
-    } catch (error_) {
+    const result = await runServerEffect(
+      Effect.tryPromise({
+        catch: (error_) => error_,
+        try: () =>
+          updatePerson({
+            actorId,
+            email: updateForm.data.email,
+            extensionName: updateForm.data.extensionName,
+            firstName: updateForm.data.firstName,
+            id: event.params.id ?? "",
+            lastName: updateForm.data.lastName,
+            middleName: updateForm.data.middleName,
+            programCode: updateForm.data.program,
+            role: "student",
+            yearLevel: Number(updateForm.data.yearLevel),
+          }),
+      })
+    );
+    if (!result.ok) {
       return message(
         updateForm,
-        error_ instanceof Error ? error_.message : "The record did not save.",
+        result.error instanceof Error
+          ? result.error.message
+          : "The record did not save.",
         { status: 400 }
       );
     }
+    return { success: true };
   },
 };

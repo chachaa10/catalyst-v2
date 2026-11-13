@@ -5,17 +5,18 @@ import { zod4 } from "sveltekit-superforms/adapters";
 
 import { toActionFailure } from "../../../../lib/server/action";
 import { loadAdminActor } from "../../../../lib/server/admin-actor";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { reopenCaseSchema } from "./schema.js";
 
 export const load = (async ({ params, request }) => {
   const { actor } = await loadAdminActor(request.headers);
-  const caseRow = await runtime.runPromise(
-    getCase({ actor, caseId: params.id })
-  );
+  const result = await runServerEffect(getCase({ actor, caseId: params.id }));
+  if (!result.ok) {
+    throw result.error;
+  }
   return {
-    caseRow,
+    caseRow: result.value,
     reopenForm: await superValidate({ reason: "" }, zod4(reopenCaseSchema)),
   };
 }) satisfies PageServerLoad;
@@ -27,16 +28,15 @@ export const actions = {
     if (!reopenForm.valid) {
       return fail(400, { reopenForm });
     }
-    try {
-      await runtime.runPromise(
-        reopenCase({ actor, caseId: params.id, reason: reopenForm.data.reason })
-      );
-      return { reopenForm, success: true };
-    } catch (error) {
-      const failure = toActionFailure(error);
+    const result = await runServerEffect(
+      reopenCase({ actor, caseId: params.id, reason: reopenForm.data.reason })
+    );
+    if (!result.ok) {
+      const failure = toActionFailure(result.error);
       return message(reopenForm, String(failure.data.message), {
         status: failure.status as ErrorStatus,
       });
     }
+    return { reopenForm, success: true };
   },
 } satisfies Actions;
