@@ -3,7 +3,7 @@
   import PageHeader from "#lib/ui/page-header.svelte"
   import Panel from "#lib/ui/panel.svelte"
   import Button from "#lib/ui/button.svelte"
-  import { selectClass } from "#lib/ui/controls.ts"
+  import { Switch } from "#lib/components/ui/switch/index.js"
 
   import type { PageProps } from "./$types"
 
@@ -47,10 +47,25 @@
               <td class="px-5 py-3">
                 <form method="post" class="flex items-center gap-2">
                   <input type="hidden" name="id" value={program.id} />
-                  <select name="ojtStartYear" class={selectClass} aria-label="OJT start year">
-                    <option value="3" selected={program.ojtStartYear === 3}>3rd Year</option>
-                    <option value="4" selected={program.ojtStartYear === 4}>4th Year</option>
-                  </select>
+                  <div class="group/ojt flex items-center gap-2">
+                    <span
+                      class="text-xs text-lcc-stone group-has-[[data-state=unchecked]]/ojt:text-secondary-foreground"
+                    >
+                      3rd Year
+                    </span>
+                    <Switch
+                      name="ojtStartYear"
+                      value="4"
+                      checked={program.ojtStartYear === 4}
+                      class="data-unchecked:bg-lcc-terracotta"
+                      aria-label="OJT starts in 4th year"
+                    />
+                    <span
+                      class="text-xs text-lcc-stone group-has-[[data-state=checked]]/ojt:text-foreground"
+                    >
+                      4th Year
+                    </span>
+                  </div>
                   <Button type="submit" size="sm">Save</Button>
                 </form>
               </td>

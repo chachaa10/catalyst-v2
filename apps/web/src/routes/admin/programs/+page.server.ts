@@ -29,9 +29,8 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
     const id = String(form.get("id") ?? "").trim();
-    const parsed = setProgramOjtStartSchema.safeParse({
-      ojtStartYear: String(form.get("ojtStartYear") ?? ""),
-    });
+    const ojtStartYear = String(form.get("ojtStartYear") ?? "").trim() || "3";
+    const parsed = setProgramOjtStartSchema.safeParse({ ojtStartYear });
     if (!parsed.success || id.length === 0) {
       return fail(400, {
         message:
