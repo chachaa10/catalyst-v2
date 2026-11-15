@@ -9,7 +9,7 @@ This document is the persistent guide for UI components and forms. It replaces a
 - Field primitives use `formsnap` through `apps/web/src/lib/components/ui/form`.
 - Validation schemas use `zod` v4. Define each schema once and share it between load, action, and client.
 - Icons use `lucide-svelte`. Do not extend `apps/web/src/lib/ui/icons.ts` for new work.
-- Brand colors stay in `apps/web/src/app.css` as `--color-lcc-*`. Map them to shadcn tokens. Do not hard-code hex colors in components.
+- Brand colors live in `apps/web/src/app.css` as theme tokens. Use the tokens from `DESIGN.md`. Do not hard-code hex colors in components.
 
 Related docs: `docs/architecture.md` for module boundaries, `docs/admin-pages.md` for page anatomy, `docs/decisions.md` ADR-018 for the UI decision.
 
@@ -25,20 +25,47 @@ Related docs: `docs/architecture.md` for module boundaries, `docs/admin-pages.md
 
 ### Token mapping
 
-The shadcn theme lives in `apps/web/src/app.css` under `:root` and `.dark`. Brand tokens map to shadcn tokens as follows.
+The theme lives in `apps/web/src/app.css` under `:root`, `.dark`, and `@theme`. `DESIGN.md` owns the palette. The stylesheet holds the values.
 
-| shadcn token | Light value | Brand source |
+| shadcn token             | Light value | Design token   |
+| ------------------------ | ----------- | -------------- |
+| `--background`           | `#f8fafc`   | surface-subtle |
+| `--card`, `--popover`    | `#ffffff`   | surface        |
+| `--foreground`           | `#1e293b`   | ink            |
+| `--primary`              | `#0070c0`   | primary        |
+| `--primary-foreground`   | `#ffffff`   | fixed          |
+| `--secondary`, `--muted` | `#f1f5f9`   | surface-subtle |
+| `--muted-foreground`     | `#64748b`   | ink-muted      |
+| `--accent`               | `#e0f0fd`   | primary-soft   |
+| `--destructive`          | `#a33a2b`   | danger         |
+| `--border`, `--input`    | `#cbd5e1`   | line           |
+| `--ring`                 | `#0070c0`   | primary        |
+| `--radius`               | `0.625rem`  | controls       |
+
+The `@theme` block holds the utility tokens.
+
+| Token | Value | Use |
 | --- | --- | --- |
-| `--primary` | `--color-lcc-cobalt` | `lcc-cobalt` `#2d8fe0` |
-| `--primary-foreground` | white | fixed |
-| `--ring` | `--color-lcc-cobalt` | focus ring |
-| `--destructive` | `--color-lcc-error` | `lcc-error` `#a33a2b` |
-| `--card`, `--popover`, `--background` | `--color-lcc-paper` | `lcc-paper` `#fffcf5` |
-| `--muted`, `--accent`, `--secondary` | `--color-lcc-chalk` and soft tones | `lcc-chalk`, `lcc-cobalt-soft` |
-| `--border`, `--input` | `--color-lcc-line` | `lcc-line` `#d8d2c4` |
-| `--radius` | `0.625rem` | shadcn default, replaces `radius-control` and `radius-panel` |
+| `--color-primary-hover` | `#005a9e` | pressed primary |
+| `--color-primary-soft` | `#e0f0fd` | selected row, soft fill |
+| `--color-attention` | `#ff6600` | attention marker |
+| `--color-attention-hover` | `#e65c00` | attention hover |
+| `--color-attention-soft` | `#ffede0` | attention fill |
+| `--color-ink`, `--color-ink-muted` | `#1e293b`, `#64748b` | text |
+| `--color-line`, `--color-surface`, `--color-surface-subtle` | `#cbd5e1`, `#ffffff`, `#f8fafc` | borders and grounds |
+| `--color-success`, `--color-warning`, `--color-danger` | `#2f6b4f`, `#8a5a12`, `#a33a2b` | status text |
+| `--radius-control`, `--radius-panel` | `0.625rem`, `1rem` | controls and panels |
+| `--shadow-lcc-panel` | `0 16px 40px -12px rgb(15 23 42 / 24%)` | overlay only |
 
-Keep all `--color-lcc-*` definitions. They power `accent.ts` and legacy pages during migration. New components use shadcn classes such as `bg-primary`, `bg-card`, `text-muted-foreground`, `border-input`, and `ring-ring`.
+### Legacy aliases
+
+The `--color-lcc-*` names stay for one release. They hold the new palette values. They power `accent.ts` and the legacy pages during migration. New code uses `bg-primary`, `bg-surface`, `text-ink`, `text-ink-muted`, `border-line`, `bg-attention`, and `ring-ring`.
+
+Rules:
+
+- Use orange (`attention`) for one marker only. Do not use it as decoration.
+- Do not add a new accent value to `accent.ts` without a design reason. Category accents are data colors, not brand colors.
+- Do not use `--color-lcc-*` in new code. Add the semantic token instead.
 
 ### Rules
 
@@ -206,7 +233,7 @@ Better Auth owns credentials. Superforms owns validation and UX. Keep this split
 ## Migration workflow
 
 1. Add deps and shadcn components with the CLI.
-2. Update `app.css` theme tokens. Keep `lcc` colors.
+2. Update the tokens in `app.css`. Point the `lcc` aliases at the new values.
 3. Rewrite `lib/ui/*` wrappers on top of shadcn primitives.
 4. Migrate auth forms to Superforms SPA mode.
 5. Migrate one admin create page end to end. Copy the pattern to the rest.

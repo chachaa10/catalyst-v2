@@ -116,7 +116,7 @@
     class="overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper shadow-lcc-panel"
   >
     <div
-      class="relative grid gap-8 bg-[linear-gradient(105deg,#faf6ed,var(--color-lcc-paper)_48%,var(--color-lcc-paper))] p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center lg:p-10"
+      class="relative grid gap-8 bg-[linear-gradient(105deg,#f1f5f9,var(--color-surface)_48%,var(--color-surface))] p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center lg:p-10"
     >
       <div class="max-w-[60ch]">
         <p

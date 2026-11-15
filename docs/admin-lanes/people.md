@@ -31,7 +31,7 @@ Placeholder rows live in one shared lib file. The file is apps/web/src/lib/admin
 
 ## Design
 
-Inputs use 48px height with labels above each field. Tables show on desktop. Card lists show below 768px. Colors use chalk ground and paper surface with cobalt actions.
+Inputs use 48px height with labels above each field. Tables show on desktop. Card lists show below 768px. Colors use the subtle surface for the page ground, the white surface for cards, and blue for actions.
 
 ## Checks
 

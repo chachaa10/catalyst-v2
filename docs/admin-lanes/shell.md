@@ -20,7 +20,7 @@ This lane builds the admin group layout, the role guard, the sidebar, the top ba
 - `apps/web/src/routes/admin/+layout.svelte` renders the sidebar, the top bar, and the breadcrumbs. It renders the sign-out action.
 - The sidebar lists all groups from `docs/admin-pages.md` section 4. Live routes link. Later lanes show a Planned tag.
 - The drawer replaces the sidebar below 768px. Tables become card lists below 768px in later lanes.
-- Tokens come from `apps/web/src/app.css`. Page ground uses chalk. Cards use paper. Primary actions use cobalt.
+- Tokens come from `apps/web/src/app.css`. The page ground uses the subtle surface. Cards use the white surface. Primary actions use blue.
 
 ## Dashboard
 

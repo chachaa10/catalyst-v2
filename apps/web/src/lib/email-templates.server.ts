@@ -7,13 +7,13 @@ export interface RenderedEmail {
 }
 
 const BRAND = "Catalyst OJT";
-const COBALT = "#2d8fe0";
-const COBALT_DEEP = "#145a96";
-const CHALK = "#f6f2e9";
-const PAPER = "#fffcf5";
-const INK = "#1b2428";
-const STONE = "#5c6764";
-const LINE = "#d8d2c4";
+const COBALT = "#0070c0";
+const COBALT_DEEP = "#005a9e";
+const CHALK = "#f8fafc";
+const PAPER = "#ffffff";
+const INK = "#1e293b";
+const STONE = "#64748b";
+const LINE = "#cbd5e1";
 
 const escapeHtml = (value: string): string =>
   value

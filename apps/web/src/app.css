@@ -73,75 +73,93 @@
 
 :root {
   --radius: 0.625rem;
-  --background: var(--color-lcc-paper);
-  --foreground: var(--color-lcc-ink);
-  --card: var(--color-lcc-paper);
-  --card-foreground: var(--color-lcc-ink);
-  --popover: var(--color-lcc-paper);
-  --popover-foreground: var(--color-lcc-ink);
-  --primary: var(--color-lcc-cobalt);
+  --background: #f8fafc;
+  --foreground: #1e293b;
+  --card: #ffffff;
+  --card-foreground: #1e293b;
+  --popover: #ffffff;
+  --popover-foreground: #1e293b;
+  --primary: #0070c0;
   --primary-foreground: #ffffff;
-  --secondary: var(--color-lcc-chalk);
-  --secondary-foreground: var(--color-lcc-ink);
-  --muted: var(--color-lcc-stone-soft);
-  --muted-foreground: var(--color-lcc-stone);
-  --accent: var(--color-lcc-cobalt-soft);
-  --accent-foreground: var(--color-lcc-cobalt-deep);
-  --destructive: var(--color-lcc-error);
+  --secondary: #f1f5f9;
+  --secondary-foreground: #1e293b;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #e0f0fd;
+  --accent-foreground: #005a9e;
+  --destructive: #a33a2b;
   --destructive-foreground: #ffffff;
-  --border: var(--color-lcc-line);
-  --input: var(--color-lcc-line);
-  --ring: var(--color-lcc-cobalt);
+  --border: #cbd5e1;
+  --input: #cbd5e1;
+  --ring: #0070c0;
 }
 
 .dark {
-  --background: #10191d;
-  --foreground: var(--color-lcc-paper);
-  --card: #162226;
-  --card-foreground: var(--color-lcc-paper);
-  --popover: #162226;
-  --popover-foreground: var(--color-lcc-paper);
-  --primary: var(--color-lcc-cobalt);
+  --background: #0f172a;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --card-foreground: #f8fafc;
+  --popover: #1e293b;
+  --popover-foreground: #f8fafc;
+  --primary: #0070c0;
   --primary-foreground: #ffffff;
-  --secondary: #1e2b30;
-  --secondary-foreground: var(--color-lcc-paper);
-  --muted: #1e2b30;
-  --muted-foreground: #9aa8a3;
-  --accent: #1a3a52;
-  --accent-foreground: var(--color-lcc-cobalt-soft);
-  --destructive: #c05a45;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #16304d;
+  --accent-foreground: #e0f0fd;
+  --destructive: #d16a55;
   --destructive-foreground: #ffffff;
-  --border: #2a3a40;
-  --input: #2a3a40;
-  --ring: var(--color-lcc-cobalt);
+  --border: #334155;
+  --input: #334155;
+  --ring: #4aa8f0;
 }
 
 @theme {
   --font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
-  --color-lcc-cobalt: #2d8fe0;
-  --color-lcc-cobalt-deep: #145a96;
-  --color-lcc-cobalt-soft: #dcebf8;
-  --color-lcc-terracotta: #c96f45;
-  --color-lcc-terracotta-soft: #f3d8c8;
-  --color-lcc-chalk: #f6f2e9;
-  --color-lcc-paper: #fffcf5;
-  --color-lcc-ink: #1b2428;
-  --color-lcc-stone: #6b7673;
-  --color-lcc-line: #d8d2c4;
+  /* Legacy alias layer. The names stay for the migration. New code uses the
+     semantic tokens below. Values follow DESIGN.md. */
+  --color-lcc-cobalt: #0070c0;
+  --color-lcc-cobalt-deep: #005a9e;
+  --color-lcc-cobalt-soft: #e0f0fd;
+  --color-lcc-terracotta: #ff6600;
+  --color-lcc-terracotta-soft: #ffede0;
+  --color-lcc-chalk: #f8fafc;
+  --color-lcc-paper: #ffffff;
+  --color-lcc-ink: #1e293b;
+  --color-lcc-stone: #64748b;
+  --color-lcc-line: #cbd5e1;
   --color-lcc-error: #a33a2b;
   --color-lcc-success: #2f6b4f;
-  --color-lcc-blue-soft: #e2effa;
+  --color-lcc-blue-soft: #e0f0fd;
   --color-lcc-amber: #8a5a12;
   --color-lcc-amber-soft: #fbf0da;
   --color-lcc-plum: #5b4277;
   --color-lcc-plum-soft: #eee8f6;
   --color-lcc-moss: #2f6b4f;
-  --color-lcc-moss-soft: #e4f1e9;
+  --color-lcc-moss-soft: #e6f2ec;
   --color-lcc-red-soft: #f8e6e1;
-  --color-lcc-stone-soft: #efeade;
-  --radius-control: 0.5rem;
-  --radius-panel: 0.75rem;
-  --shadow-lcc-panel: 0 24px 60px -32px rgb(27 36 40 / 35%);
+  --color-lcc-stone-soft: #f1f5f9;
+
+  /* Front Desk tokens. */
+  --color-primary-hover: #005a9e;
+  --color-primary-soft: #e0f0fd;
+  --color-attention: #ff6600;
+  --color-attention-hover: #e65c00;
+  --color-attention-soft: #ffede0;
+  --color-ink: #1e293b;
+  --color-ink-muted: #64748b;
+  --color-line: #cbd5e1;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f8fafc;
+  --color-success: #2f6b4f;
+  --color-warning: #8a5a12;
+  --color-danger: #a33a2b;
+
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+  --shadow-lcc-panel: 0 16px 40px -12px rgb(15 23 42 / 24%);
   --ease-lcc: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -190,6 +208,17 @@
   p {
     text-wrap: pretty;
   }
+
+  html {
+    caret-color: #0070c0;
+    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-width: thin;
+  }
+
+  ::selection {
+    background-color: #e0f0fd;
+    color: #1e293b;
+  }
 }
 
 body {
@@ -197,7 +226,7 @@ body {
 }
 
 .select-chevron {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7673' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
   background-size: 1rem;

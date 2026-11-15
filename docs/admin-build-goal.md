@@ -4,7 +4,7 @@ Status: done. Owner: parent session. Date: 2026-11-12. All lanes merged. Checks 
 
 ## Goal
 
-Finish all admin pages in `docs/admin-pages.md`. Use LCC Campus Blue in `DESIGN.md`. Use impeccable and Stitch for visual quality. Read docs before code. Update docs after code.
+Finish all admin pages in `docs/admin-pages.md`. Use the Front Desk palette in `DESIGN.md`. Use impeccable and Stitch for visual quality. Read docs before code. Update docs after code.
 
 ## Scope A
 
@@ -16,11 +16,19 @@ Placements covers list and detail and overrides. Companies covers firms and memb
 
 ## Design Rules A
 
-Follow `DESIGN.md`. Use chalk page and paper surface and cobalt primary. Use Libre Franklin from `/fonts`. Use real campus photo only in auth and dashboard hero. Keep one arch motif per view. No gradient text.
+- Follow `DESIGN.md`.
+- Use the subtle surface for the page ground and the white surface for panels.
+- Use blue for action and one orange marker for attention.
+- Use Libre Franklin from `/fonts`.
+- Use the company logo from `public/`. Do not use the campus photo as decoration.
+- Keep one arch motif per view. No gradient text.
 
 ## Design Rules B
 
-No glass. No nested cards. Keep mobile card lists below 768px. Keep tables on desktop. Keep 48px inputs with labels above fields.
+- No glass. No nested cards.
+- Keep mobile card lists below 768px. Keep tables on desktop.
+- Keep controls at 48px with labels above fields.
+- Do not set body text below 16px.
 
 ## Technical Rules A
 

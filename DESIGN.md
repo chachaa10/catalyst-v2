@@ -134,7 +134,7 @@ The interface is a calm service counter. A person walks up, sees the work that w
 
 The surface is white paper on a quiet slate ground. A single institutional blue carries action. A single orange carries attention. Lines do the work that shadows do in other systems. Density is comfortable rather than compact, because staff stay in the portal for hours and students use it on small screens. Type is Libre Franklin at 16px or more for body text, with generous line height.
 
-This system is a committed replacement for the cobalt and terracotta world. The current stylesheet still maps the old `--color-lcc-*` tokens. Move them to the tokens in this file during the migration. Until that change lands, treat this document as the target and the code as the older state.
+This system is a committed replacement for the cobalt and terracotta world. The stylesheet aliases the old `--color-lcc-*` names to these tokens, so every page renders the new palette. New code uses the semantic tokens. The components keep their markup until the next pass.
 
 **Key Characteristics:**
 
@@ -183,8 +183,7 @@ The palette is two brand colors on a cool slate neutral family. Blue is the dail
 
 ## Typography
 
-**Display Font:** Libre Franklin (with `ui-sans-serif` fallback)
-**Body Font:** Libre Franklin (with `ui-sans-serif` fallback)
+**Display Font:** Libre Franklin (with `ui-sans-serif` fallback) **Body Font:** Libre Franklin (with `ui-sans-serif` fallback)
 
 **Character:** A civic grotesque with a school-record tone. The self-hosted variable font keeps one voice from the page title to the smallest label. The scale is narrow on purpose, so a reader learns four sizes and stops noticing type.
 
