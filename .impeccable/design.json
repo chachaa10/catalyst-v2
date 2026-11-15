@@ -8,123 +8,321 @@
         "role": "primary",
         "displayName": "Institutional Blue",
         "canonical": "oklch(50% 0.16 245)",
-        "tonalRamp": ["#00223c", "#003a63", "#00528c", "#0069b4", "#0080dc", "#4aa8f0", "#a3d3f9", "#e0f0fd"]
+        "tonalRamp": [
+          "#00223c",
+          "#003a63",
+          "#00528c",
+          "#0069b4",
+          "#0080dc",
+          "#4aa8f0",
+          "#a3d3f9",
+          "#e0f0fd"
+        ]
       },
       "primary-hover": {
         "role": "primary",
         "displayName": "Pressed Blue",
         "canonical": "oklch(44% 0.14 245)",
-        "tonalRamp": ["#001a2e", "#00304f", "#004670", "#005c91", "#0072b2", "#3d9bd2", "#93c6e7", "#d6ebf7"]
+        "tonalRamp": [
+          "#001a2e",
+          "#00304f",
+          "#004670",
+          "#005c91",
+          "#0072b2",
+          "#3d9bd2",
+          "#93c6e7",
+          "#d6ebf7"
+        ]
       },
       "secondary": {
         "role": "secondary",
         "displayName": "Attention Orange",
         "canonical": "oklch(69% 0.19 45)",
-        "tonalRamp": ["#381700", "#612700", "#8a3800", "#b34800", "#db5900", "#ff9252", "#ffc9a8", "#ffede0"]
+        "tonalRamp": [
+          "#381700",
+          "#612700",
+          "#8a3800",
+          "#b34800",
+          "#db5900",
+          "#ff9252",
+          "#ffc9a8",
+          "#ffede0"
+        ]
       },
       "secondary-hover": {
         "role": "secondary",
         "displayName": "Pressed Orange",
         "canonical": "oklch(63% 0.17 45)",
-        "tonalRamp": ["#331400", "#582300", "#7d3200", "#a24100", "#c75000", "#ef8343", "#f7bf9a", "#fde9da"]
+        "tonalRamp": [
+          "#331400",
+          "#582300",
+          "#7d3200",
+          "#a24100",
+          "#c75000",
+          "#ef8343",
+          "#f7bf9a",
+          "#fde9da"
+        ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
         "canonical": "oklch(27% 0.03 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "ink-muted": {
         "role": "neutral",
         "displayName": "Muted Ink",
         "canonical": "oklch(55% 0.03 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "line": {
         "role": "neutral",
         "displayName": "Line",
         "canonical": "oklch(86% 0.02 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "surface": {
         "role": "neutral",
         "displayName": "Surface",
         "canonical": "oklch(100% 0 0)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f8fafc"
+        ]
       },
       "surface-subtle": {
         "role": "neutral",
         "displayName": "Subtle Surface",
         "canonical": "oklch(98% 0.005 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f8fafc"
+        ]
       },
       "success": {
         "role": "tertiary",
         "displayName": "Success",
         "canonical": "oklch(44% 0.08 155)",
-        "tonalRamp": ["#0c2016", "#143627", "#1d4d37", "#266448", "#337b5a", "#6aa88b", "#b0d3c2", "#e6f2ec"]
+        "tonalRamp": [
+          "#0c2016",
+          "#143627",
+          "#1d4d37",
+          "#266448",
+          "#337b5a",
+          "#6aa88b",
+          "#b0d3c2",
+          "#e6f2ec"
+        ]
       },
       "warning": {
         "role": "tertiary",
         "displayName": "Warning",
         "canonical": "oklch(47% 0.10 75)",
-        "tonalRamp": ["#241705", "#3f290a", "#5a3b10", "#754d15", "#8a5a12", "#b88940", "#ddc294", "#fbf0da"]
+        "tonalRamp": [
+          "#241705",
+          "#3f290a",
+          "#5a3b10",
+          "#754d15",
+          "#8a5a12",
+          "#b88940",
+          "#ddc294",
+          "#fbf0da"
+        ]
       },
       "danger": {
         "role": "tertiary",
         "displayName": "Danger",
         "canonical": "oklch(45% 0.12 30)",
-        "tonalRamp": ["#2b0d08", "#4c1912", "#6d241c", "#8e3026", "#a33a2b", "#c47465", "#e5b9b1", "#f8e6e1"]
+        "tonalRamp": [
+          "#2b0d08",
+          "#4c1912",
+          "#6d241c",
+          "#8e3026",
+          "#a33a2b",
+          "#c47465",
+          "#e5b9b1",
+          "#f8e6e1"
+        ]
       },
       "dark-background": {
         "role": "neutral",
         "displayName": "Dark Ground",
         "canonical": "oklch(20% 0.03 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "dark-surface": {
         "role": "neutral",
         "displayName": "Dark Surface",
         "canonical": "oklch(27% 0.03 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "dark-line": {
         "role": "neutral",
         "displayName": "Dark Line",
         "canonical": "oklch(35% 0.02 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "dark-ink-muted": {
         "role": "neutral",
         "displayName": "Dark Muted Ink",
         "canonical": "oklch(70% 0.02 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
       },
       "dark-ink": {
         "role": "neutral",
         "displayName": "Dark Ink",
         "canonical": "oklch(97% 0.005 250)",
-        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f8fafc"
+        ]
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Sign-in heading and the largest page title. One per view." },
-      "headline": { "displayName": "Headline", "purpose": "Page titles and dialog titles." },
-      "title": { "displayName": "Title", "purpose": "Card titles, section titles, and table group names." },
-      "body": { "displayName": "Body", "purpose": "Forms, table cells, prose, and messages. The default." },
-      "body-large": { "displayName": "Body Large", "purpose": "A short lead sentence under a page title." },
-      "label": { "displayName": "Label", "purpose": "Field labels, table headers, buttons, and navigation items." },
-      "caption": { "displayName": "Caption", "purpose": "Timestamps, helper text, and metadata. The smallest size." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Sign-in heading and the largest page title. One per view."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles and dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles, section titles, and table group names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Forms, table cells, prose, and messages. The default."
+      },
+      "body-large": {
+        "displayName": "Body Large",
+        "purpose": "A short lead sentence under a page title."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, table headers, buttons, and navigation items."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Timestamps, helper text, and metadata. The smallest size."
+      }
     },
     "shadows": [
-      { "name": "overlay", "value": "0 16px 40px -12px rgb(15 23 42 / 24%)", "purpose": "Dialogs, popovers, dropdown menus, and drawers. The only floating shadow." },
-      { "name": "sticky", "value": "0 1px 0 0 #CBD5E1", "purpose": "The top bar when content scrolls under it." }
+      {
+        "name": "overlay",
+        "value": "0 16px 40px -12px rgb(15 23 42 / 24%)",
+        "purpose": "Dialogs, popovers, dropdown menus, and drawers. The only floating shadow."
+      },
+      {
+        "name": "sticky",
+        "value": "0 1px 0 0 #CBD5E1",
+        "purpose": "The top bar when content scrolls under it."
+      }
     ],
     "motion": [
-      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "Default easing for state changes." },
-      { "name": "duration-control", "value": "160ms", "purpose": "Hover, focus, and pressed states on controls." },
-      { "name": "duration-panel", "value": "240ms", "purpose": "Dialog, drawer, and toast entry." },
-      { "name": "duration-toast", "value": "5000ms", "purpose": "A success toast dismissal delay." }
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Default easing for state changes."
+      },
+      {
+        "name": "duration-control",
+        "value": "160ms",
+        "purpose": "Hover, focus, and pressed states on controls."
+      },
+      {
+        "name": "duration-panel",
+        "value": "240ms",
+        "purpose": "Dialog, drawer, and toast entry."
+      },
+      {
+        "name": "duration-toast",
+        "value": "5000ms",
+        "purpose": "A success toast dismissal delay."
+      }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
@@ -202,13 +400,41 @@
       "Body text at 16px or more, line height 1.6, measure 65 to 75 characters."
     ],
     "rules": [
-      { "name": "The One Action Rule", "body": "A view has one primary blue button. A second action is secondary, a text link, or a row action. If two actions compete, one of them is wrong.", "section": "colors" },
-      { "name": "The Orange Means Attention Rule", "body": "Orange is a signal, not decoration. Use it on two percent of a screen at most. Never use it for a normal button, a heading, or a large surface.", "section": "colors" },
-      { "name": "The 16px Floor Rule", "body": "Body text is never smaller than 1rem. Use 0.875rem only for a label at weight 600 or for a button. Use 0.8125rem only for metadata. Do not use 12px text.", "section": "typography" },
-      { "name": "The Long Session Rule", "body": "Body line height is 1.6. Table rows use 1.4 with 12px vertical padding. A staff member reads all day, so the text must stay open.", "section": "typography" },
-      { "name": "The Same Places Rule", "body": "The title, the primary action, the filters, and the back link keep their positions on every page. A user who learns one page knows the next one.", "section": "layout" },
-      { "name": "The Border Before Shadow Rule", "body": "Do not put a 1px border under a wide shadow. That combination reads as a ghost card. Choose one.", "section": "elevation" },
-      { "name": "The Where It Happened Rule", "body": "Feedback appears next to the control that caused it. A toast reports the result of a save. A toast never replaces a field error.", "section": "components" }
+      {
+        "name": "The One Action Rule",
+        "body": "A view has one primary blue button. A second action is secondary, a text link, or a row action. If two actions compete, one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Orange Means Attention Rule",
+        "body": "Orange is a signal, not decoration. Use it on two percent of a screen at most. Never use it for a normal button, a heading, or a large surface.",
+        "section": "colors"
+      },
+      {
+        "name": "The 16px Floor Rule",
+        "body": "Body text is never smaller than 1rem. Use 0.875rem only for a label at weight 600 or for a button. Use 0.8125rem only for metadata. Do not use 12px text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Long Session Rule",
+        "body": "Body line height is 1.6. Table rows use 1.4 with 12px vertical padding. A staff member reads all day, so the text must stay open.",
+        "section": "typography"
+      },
+      {
+        "name": "The Same Places Rule",
+        "body": "The title, the primary action, the filters, and the back link keep their positions on every page. A user who learns one page knows the next one.",
+        "section": "layout"
+      },
+      {
+        "name": "The Border Before Shadow Rule",
+        "body": "Do not put a 1px border under a wide shadow. That combination reads as a ghost card. Choose one.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Where It Happened Rule",
+        "body": "Feedback appears next to the control that caused it. A toast reports the result of a save. A toast never replaces a field error.",
+        "section": "components"
+      }
     ],
     "dos": [
       "Do keep one primary blue action per view, at the right of the page title.",
