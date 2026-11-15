@@ -94,6 +94,7 @@
       "dependencies": {
         "@catalyst-v2/db": "workspace:*",
         "better-auth": "catalog:",
+        "effect": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -128,6 +129,7 @@
         "@neondatabase/serverless": "^1.2.0",
         "@prisma/adapter-neon": "^7.10.1",
         "@prisma/client": "catalog:",
+        "effect": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
