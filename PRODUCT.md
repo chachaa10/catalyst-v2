@@ -8,7 +8,7 @@ web
 
 ## Users
 
-The portal serves five roles at La Concepcion College. The pilot covers 500 students and 100 companies.
+The portal serves five roles at La Concepcion College. All five roles carry equal weight in the first release. A role is not a stub for another role.
 
 - **Student**: third-year or fourth-year college student. The student finds a posting, applies, logs hours, and completes the placement.
 - **Employer**: a person with an active company membership. The employer posts openings, reviews applicants, approves hours, and evaluates the student.
@@ -18,7 +18,7 @@ The portal serves five roles at La Concepcion College. The pilot covers 500 stud
 
 A user holds one role (ADR-009). A person with two roles needs two accounts.
 
-The pilot gives desktop and mobile equal priority for every role. A student on a phone can complete the same task as staff on a desktop.
+The pilot covers 500 students and 100 companies. Desktop and mobile get equal care for every role. A student on a phone can complete the same task as staff on a desktop.
 
 ## Product Purpose
 
@@ -44,6 +44,20 @@ The OJT manual is not available. It is the source for the hour rules and the doc
 
 ## Capabilities and Constraints
 
+The first release completes the admin workspace and the academic setup first. The other role journeys follow in dependency order.
+
+Build order:
+
+1. Foundation and identity. Done.
+2. Admin workspace, academics, students, organizations, and the admin bootstrap. In progress.
+3. Documents and verification.
+4. Internships and applications.
+5. Placements, time, evaluations, and completion.
+6. Reports, audit, and notifications.
+7. Hardening: privacy, retention, load, and accessibility.
+
+The module map is `identity`, `academics`, `students`, `organizations`, `verification`, `internships`, `applications`, `placements`, `documents`, `notifications`, `audit`, and `reporting`. The target module set is open to school review.
+
 The first release includes:
 
 - Company profile, membership, documents, and MOA.
@@ -65,10 +79,9 @@ The first release excludes:
 - Official grade computation.
 - Payroll and accounting.
 - A learning management system.
-- Chat.
+- Chat and AI features. Both are planned for a later stage.
 - A mobile app.
 - A company-branded portal.
-- AI features.
 - In-app notifications.
 - Multi-institution tenancy. The schema keeps `institution_id` for a later split.
 - Advanced analytics beyond the five reports.
@@ -99,8 +112,9 @@ The UI uses the terms in `docs/domain-glossary.md`. Key terms are OJT, posting, 
 ## Brand Commitments
 
 - Product display name: Catalyst Internship Portal - La Concepcion College.
-- The institution has official LCC marks and colors. The files are not in the repository yet.
-- Future work uses a placeholder until the school supplies the assets. Do not present the placeholder as official.
+- The product mark is `public/catalyst-logo.png`. The dark-ground variant is `public/catalyst-logo-dark.png`. The original file is `public/catalyst-logo-orig.png`.
+- The mark shows a navy arc, a blue figure, a briefcase, and an amber star. Do not redraw it, recolor it, or crop it.
+- The institution has official LCC marks and colors. These files are not in the repository. The palette uses the LCC blue from the school brand. Future work uses a text name until the school supplies the official LCC marks. Do not present a placeholder as official.
 
 ## Evidence on Hand
 
@@ -110,11 +124,13 @@ The UI uses the terms in `docs/domain-glossary.md`. Key terms are OJT, posting, 
 - `docs/domain-glossary.md`: shared terms for the internship domain.
 - `docs/decisions.md`: architecture decision records.
 - `docs/admin-pages.md`: admin route map, page anatomy, and states.
+- `docs/ui-system.md`: component, token, and form rules.
 - `docs/database.dbml`: entity relationship diagram.
 - `packages/core/src/modules/identity/README.md`: reference vertical slice.
 - `docs/progress.md` and `docs/handoff.md`: current state and next steps.
+- `apps/web/static/lcc-campus.jpg`: the real campus facade photo.
 
-The repository holds no real testimonials, customers, benchmarks, logos, or photos. It holds a generic favicon only. The pilot has no measured data yet. Future work must not invent proof.
+The repository holds no real testimonials, customers, benchmarks, or photos of students. The pilot has no measured data yet. Future work must not invent proof.
 
 ## Product Principles
 
@@ -130,3 +146,4 @@ The repository holds no real testimonials, customers, benchmarks, logos, or phot
 - The UI uses English only (NFR-006).
 - The UI supports the last two versions of Chrome, Edge, Firefox, and Safari (NFR-005).
 - The page load stays under 2 seconds on the school network (NFR-001). This target matters for users on slower connections and older devices.
+- Body text stays at 16px or more. Long staff sessions drive the type scale.

@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-15T21:20:00Z",
+  "title": "Design System: Catalyst Internship Portal",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Institutional Blue",
+        "canonical": "oklch(50% 0.16 245)",
+        "tonalRamp": ["#00223c", "#003a63", "#00528c", "#0069b4", "#0080dc", "#4aa8f0", "#a3d3f9", "#e0f0fd"]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Pressed Blue",
+        "canonical": "oklch(44% 0.14 245)",
+        "tonalRamp": ["#001a2e", "#00304f", "#004670", "#005c91", "#0072b2", "#3d9bd2", "#93c6e7", "#d6ebf7"]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Attention Orange",
+        "canonical": "oklch(69% 0.19 45)",
+        "tonalRamp": ["#381700", "#612700", "#8a3800", "#b34800", "#db5900", "#ff9252", "#ffc9a8", "#ffede0"]
+      },
+      "secondary-hover": {
+        "role": "secondary",
+        "displayName": "Pressed Orange",
+        "canonical": "oklch(63% 0.17 45)",
+        "tonalRamp": ["#331400", "#582300", "#7d3200", "#a24100", "#c75000", "#ef8343", "#f7bf9a", "#fde9da"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(27% 0.03 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(55% 0.03 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "oklch(86% 0.02 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Subtle Surface",
+        "canonical": "oklch(98% 0.005 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+      },
+      "success": {
+        "role": "tertiary",
+        "displayName": "Success",
+        "canonical": "oklch(44% 0.08 155)",
+        "tonalRamp": ["#0c2016", "#143627", "#1d4d37", "#266448", "#337b5a", "#6aa88b", "#b0d3c2", "#e6f2ec"]
+      },
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Warning",
+        "canonical": "oklch(47% 0.10 75)",
+        "tonalRamp": ["#241705", "#3f290a", "#5a3b10", "#754d15", "#8a5a12", "#b88940", "#ddc294", "#fbf0da"]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "canonical": "oklch(45% 0.12 30)",
+        "tonalRamp": ["#2b0d08", "#4c1912", "#6d241c", "#8e3026", "#a33a2b", "#c47465", "#e5b9b1", "#f8e6e1"]
+      },
+      "dark-background": {
+        "role": "neutral",
+        "displayName": "Dark Ground",
+        "canonical": "oklch(20% 0.03 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Dark Surface",
+        "canonical": "oklch(27% 0.03 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Dark Line",
+        "canonical": "oklch(35% 0.02 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "dark-ink-muted": {
+        "role": "neutral",
+        "displayName": "Dark Muted Ink",
+        "canonical": "oklch(70% 0.02 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Dark Ink",
+        "canonical": "oklch(97% 0.005 250)",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Sign-in heading and the largest page title. One per view." },
+      "headline": { "displayName": "Headline", "purpose": "Page titles and dialog titles." },
+      "title": { "displayName": "Title", "purpose": "Card titles, section titles, and table group names." },
+      "body": { "displayName": "Body", "purpose": "Forms, table cells, prose, and messages. The default." },
+      "body-large": { "displayName": "Body Large", "purpose": "A short lead sentence under a page title." },
+      "label": { "displayName": "Label", "purpose": "Field labels, table headers, buttons, and navigation items." },
+      "caption": { "displayName": "Caption", "purpose": "Timestamps, helper text, and metadata. The smallest size." }
+    },
+    "shadows": [
+      { "name": "overlay", "value": "0 16px 40px -12px rgb(15 23 42 / 24%)", "purpose": "Dialogs, popovers, dropdown menus, and drawers. The only floating shadow." },
+      { "name": "sticky", "value": "0 1px 0 0 #CBD5E1", "purpose": "The top bar when content scrolls under it." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "Default easing for state changes." },
+      { "name": "duration-control", "value": "160ms", "purpose": "Hover, focus, and pressed states on controls." },
+      { "name": "duration-panel", "value": "240ms", "purpose": "Dialog, drawer, and toast entry." },
+      { "name": "duration-toast", "value": "5000ms", "purpose": "A success toast dismissal delay." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action on a view. Sits at the right of the page title.",
+      "html": "<button class=\"ds-btn-primary\">Save changes</button>",
+      "css": ".ds-btn-primary { background: var(--color-primary, #0070C0); color: #FFFFFF; height: 44px; padding: 0 20px; border: 0; border-radius: 10px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ds-btn-primary:hover { background: var(--color-primary-hover, #005A9E); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-primary, #0070C0); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The second action and every cancel action. Outlined, never filled.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { background: #FFFFFF; color: #1E293B; height: 44px; padding: 0 20px; border: 1px solid #CBD5E1; border-radius: 10px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 160ms; } .ds-btn-secondary:hover { background: #F8FAFC; border-color: #94A3B8; } .ds-btn-secondary:focus-visible { outline: 2px solid #0070C0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "A destructive action that keeps or removes a record. Never the default action.",
+      "html": "<button class=\"ds-btn-danger\">Remove record</button>",
+      "css": ".ds-btn-danger { background: #A33A2B; color: #FFFFFF; height: 44px; padding: 0 20px; border: 0; border-radius: 10px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ds-btn-danger:hover { background: #8E3026; } .ds-btn-danger:focus-visible { outline: 2px solid #A33A2B; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "One field with a visible label above it and a helper line below it.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Student number</span><input class=\"ds-input\" type=\"text\" value=\"2024-00123\" /><span class=\"ds-field-help\">Use the number on your school ID.</span></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-field-label { color: #1E293B; font-size: 14px; font-weight: 600; line-height: 1.4; } .ds-input { height: 48px; padding: 0 14px; background: #FFFFFF; color: #1E293B; border: 1px solid #CBD5E1; border-radius: 10px; font-family: inherit; font-size: 16px; transition: border-color 160ms, box-shadow 160ms; } .ds-input::placeholder { color: #64748B; } .ds-input:focus { outline: none; border-color: #0070C0; box-shadow: 0 0 0 3px #DCEBF8; } .ds-field-help { color: #64748B; font-size: 13px; line-height: 1.4; }"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "A sidebar row. The active row gets a blue bar at the left and a blue label.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\">Overview</a><a class=\"ds-nav-item ds-nav-active\">Students</a><a class=\"ds-nav-item\">Terms</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; padding: 8px; width: 264px; background: #FFFFFF; border-right: 1px solid #CBD5E1; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { display: flex; align-items: center; height: 40px; padding: 0 12px; border-left: 3px solid transparent; border-radius: 10px; color: #1E293B; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; } .ds-nav-item:hover { background: #F8FAFC; } .ds-nav-active { background: #F8FAFC; border-left-color: #0070C0; color: #0070C0; } .ds-nav-item:focus-visible { outline: 2px solid #0070C0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-neutral",
+      "description": "A state label. Always carries text. Color is never the only signal.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-neutral\">Draft</span><span class=\"ds-badge ds-badge-success\">Approved</span><span class=\"ds-badge ds-badge-attention\">Needs review</span><span class=\"ds-badge ds-badge-danger\">Suspended</span></div>",
+      "css": ".ds-badges { display: flex; gap: 8px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.4; } .ds-badge-neutral { background: #F8FAFC; color: #64748B; } .ds-badge-success { background: #E6F2EC; color: #2F6B4F; } .ds-badge-attention { background: #FBF0DA; color: #8A5A12; } .ds-badge-danger { background: #F8E6E1; color: #A33A2B; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The content surface. One border, no shadow at rest, and no nested panels.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">Weekly report</h2><p class=\"ds-panel-text\">Week 4 of 12. The adviser has not reviewed this report.</p></section>",
+      "css": ".ds-panel { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 16px; padding: 24px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-panel-title { margin: 0 0 6px; color: #1E293B; font-size: 20px; font-weight: 600; line-height: 1.35; } .ds-panel-text { margin: 0; color: #64748B; font-size: 16px; line-height: 1.6; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Front Desk",
+    "overview": "The interface is a calm service counter. A person walks up, sees the work that waits, and finishes it without study. The blue mark sits in the same place. The next action sits in the same corner of the header. The result of an action appears where the action started. The system asks no one to learn a new pattern on each page.\n\nThe surface is white paper on a quiet slate ground. A single institutional blue carries action. A single orange carries attention. Lines do the work that shadows do in other systems. Density is comfortable rather than compact, because staff stay in the portal for hours and students use it on small screens. Type is Libre Franklin at 16px or more for body text, with generous line height.\n\nThis system is a committed replacement for the cobalt and terracotta world. The current stylesheet still maps the old --color-lcc-* tokens. Move them to the tokens in this file during the migration.",
+    "keyCharacteristics": [
+      "One primary action per view. The action sits in the page header, at the right of the title.",
+      "Feedback lives where the action started. Field errors stay under the field. Success and failure appear as a toast.",
+      "Blue marks action. Orange marks attention. Orange never becomes a normal button.",
+      "Borders define surfaces at rest. Shadows appear only for something that floats.",
+      "Body text at 16px or more, line height 1.6, measure 65 to 75 characters."
+    ],
+    "rules": [
+      { "name": "The One Action Rule", "body": "A view has one primary blue button. A second action is secondary, a text link, or a row action. If two actions compete, one of them is wrong.", "section": "colors" },
+      { "name": "The Orange Means Attention Rule", "body": "Orange is a signal, not decoration. Use it on two percent of a screen at most. Never use it for a normal button, a heading, or a large surface.", "section": "colors" },
+      { "name": "The 16px Floor Rule", "body": "Body text is never smaller than 1rem. Use 0.875rem only for a label at weight 600 or for a button. Use 0.8125rem only for metadata. Do not use 12px text.", "section": "typography" },
+      { "name": "The Long Session Rule", "body": "Body line height is 1.6. Table rows use 1.4 with 12px vertical padding. A staff member reads all day, so the text must stay open.", "section": "typography" },
+      { "name": "The Same Places Rule", "body": "The title, the primary action, the filters, and the back link keep their positions on every page. A user who learns one page knows the next one.", "section": "layout" },
+      { "name": "The Border Before Shadow Rule", "body": "Do not put a 1px border under a wide shadow. That combination reads as a ghost card. Choose one.", "section": "elevation" },
+      { "name": "The Where It Happened Rule", "body": "Feedback appears next to the control that caused it. A toast reports the result of a save. A toast never replaces a field error.", "section": "components" }
+    ],
+    "dos": [
+      "Do keep one primary blue action per view, at the right of the page title.",
+      "Do keep the page header, filter row, and feedback areas in the same place on every page.",
+      "Do use 16px body text, 1.6 line height, and a 65 to 75 character measure.",
+      "Do use a visible focus ring on every control. Use a 2px blue ring with a 2px offset.",
+      "Do give every control a visible label. Put the label above the field.",
+      "Do keep touch targets at 44px or more, and form inputs at 48px.",
+      "Do use the product mark from public/catalyst-logo.png on a light ground and public/catalyst-logo-dark.png on a dark ground. Keep clear space of half the mark width.",
+      "Do set the text selection color, the caret, the scrollbar, and the focus ring from this palette.",
+      "Do respect prefers-reduced-motion. Keep opacity changes and remove transforms."
+    ],
+    "donts": [
+      "Do not use orange for a normal action, a link, a heading, or a large surface.",
+      "Do not put color alone on a state. Add text or an icon.",
+      "Do not nest a card inside a card.",
+      "Do not put a wide shadow under a 1px border.",
+      "Do not use gradient text, glass panels, or blur as decoration.",
+      "Do not add a tiny uppercase eyebrow above a heading. The heading carries its own weight.",
+      "Do not use a pill shape for a primary button or a square shape for a badge.",
+      "Do not hide the primary action in a menu on a small screen.",
+      "Do not use stock photos of students. Use the real campus photo or no photo.",
+      "Do not redraw, recolor, or crop the product mark. Do not invent an official LCC seal."
+    ]
+  }
+}
