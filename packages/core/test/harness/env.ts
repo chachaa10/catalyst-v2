@@ -25,9 +25,10 @@ loadEnvFile(path.resolve(repositoryRoot, "apps/web/.env.local"));
 loadEnvFile(path.resolve(repositoryRoot, ".env"));
 
 /**
- * The schema that holds the test tables. The suite never touches public.
- * Each checkout holds its own schema, so two worktrees can run the suite at
- * the same time without one run seeing the rows of the other.
+ * The database that holds the test tables. The suite never touches the
+ * development database. Each checkout holds its own database, so two worktrees
+ * can run the suite at the same time without one run seeing the rows of the
+ * other.
  */
 const checkoutKey = createHash("sha1").update(repositoryRoot).digest("hex");
 
