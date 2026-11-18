@@ -2,22 +2,27 @@
   "mcpServers": {
     "better-t-stack": {
       "command": "bunx",
+      "exposure": "codemode",
       "args": ["create-better-t-stack@latest", "mcp"]
     },
     "context7": {
       "command": "npx",
+      "exposure": "codemode",
       "args": ["-y", "@upstash/context7-mcp"]
     },
     "svelte": {
       "type": "http",
+      "exposure": "codemode",
       "url": "https://mcp.svelte.dev/mcp"
     },
     "neon": {
       "type": "http",
+      "exposure": "codemode",
       "url": "https://mcp.neon.tech/mcp"
     },
     "better-auth": {
       "type": "http",
+      "exposure": "codemode",
       "url": "https://mcp.better-auth.com/mcp"
     }
   }
