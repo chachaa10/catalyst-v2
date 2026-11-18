@@ -1,13 +1,8 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
-
-const requireAdmin = (actor: Actor) =>
-  actor.role === "admin"
-    ? null
-    : forbiddenError("Only an admin can manage sections.");
 
 export const listSections = Effect.fn("academics.listSections")(
   function* listSections(input: {
@@ -17,10 +12,12 @@ export const listSections = Effect.fn("academics.listSections")(
     search: string;
     termCode: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "section",
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.listSections({
       archive: input.archive,
@@ -33,10 +30,13 @@ export const listSections = Effect.fn("academics.listSections")(
 
 export const getSection = Effect.fn("academics.getSection")(
   function* getSection(input: { actor: Actor; id: string }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "section",
+      targetId: input.id,
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.getSection(input.id);
   }
@@ -49,10 +49,12 @@ export const createSection = Effect.fn("academics.createSection")(
     programCode: string;
     termCode: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "create",
+      actor: input.actor,
+      resource: "section",
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.createSection({
       actorId: input.actor.userId,
@@ -65,10 +67,13 @@ export const createSection = Effect.fn("academics.createSection")(
 
 export const updateSection = Effect.fn("academics.updateSection")(
   function* updateSection(input: { actor: Actor; code: string; id: string }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "section",
+      targetId: input.id,
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.updateSection({
       actorId: input.actor.userId,
@@ -85,10 +90,13 @@ export const archiveSection = Effect.fn("academics.archiveSection")(
     id: string;
     reason: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "section",
+      targetId: input.id,
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.archiveSection({
       actorId: input.actor.userId,
@@ -105,10 +113,13 @@ export const restoreSection = Effect.fn("academics.restoreSection")(
     id: string;
     reason: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "section",
+      targetId: input.id,
+      targetType: "section",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.restoreSection({
       actorId: input.actor.userId,

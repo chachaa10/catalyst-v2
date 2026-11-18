@@ -404,3 +404,36 @@ describe("school-day clock", () => {
       expect(breakDays).toBe(0);
     }));
 });
+
+describe("permission guard on the academics use cases", () => {
+  it("denies a section update to a role with no section update grant", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+
+      const result = await run(
+        codeOf(
+          updateSection({
+            actor: seed.adviserActor,
+            code: "BSCE3B",
+            id: seed.sectionId,
+          })
+        )
+      );
+
+      expect(result).toBe("FORBIDDEN");
+      const rows = await db.auditEvent.findMany({
+        where: { actorId: seed.adviserActor.userId },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.action).toBe("section.update");
+      expect(rows[0]?.outcome).toBe("denied");
+      expect(rows[0]?.reason).toBe("no permission");
+      expect(rows[0]?.targetId).toBe(seed.sectionId);
+      expect(rows[0]?.targetType).toBe("section");
+
+      const section = await db.section.findUnique({
+        where: { id: seed.sectionId },
+      });
+      expect(section?.code).toBe("BSCE3A");
+    }));
+});
