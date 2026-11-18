@@ -1,344 +1,482 @@
 <script lang="ts">
-  import { untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
-  import { enhance } from "$app/forms"
-  import * as Field from "#lib/components/ui/field/index.js"
-  import { fieldErrors } from "#lib/form-errors.ts"
-  import FormField from "#lib/ui/field.svelte"
+  import { updateTermSchema } from "@catalyst-v2/core/academics/contract";
+  import { tick, untrack } from "svelte";
+  import { superForm } from "sveltekit-superforms";
+  import { zod4Client } from "sveltekit-superforms/adapters";
+  import { enhance } from "$app/forms";
 
   import {
     formatCount,
     formatDate,
     formatDateTime,
     formatStatus,
-    statusTone,
-  } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { updateTermSchema } from "@catalyst-v2/core/academics/contract"
+  } from "#lib/admin/format.ts";
+  import {
+    Banner,
+    ConfirmDialog,
+    EmptyState,
+    FormActions,
+    LiveRegion,
+    LoadingButton,
+    PageHeader,
+    StatusBadge,
+    SummaryCard,
+  } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { feedback } from "#lib/feedback/register.ts";
+  import { fieldErrors } from "#lib/form-errors.ts";
 
-  import { inputClass, selectClass, textareaClass } from "#lib/ui/controls.ts"
-  import { Input } from "#lib/components/ui/input/index.js"
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Notice from "#lib/ui/notice.svelte"
+  import type { PageProps } from "./$types";
 
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import SummaryBand from "#lib/ui/summary-band.svelte"
-  import type { PageProps } from "./$types"
+  let { data, form }: PageProps = $props();
 
-  let { data, form }: PageProps = $props()
-  const superform = untrack(() => superForm(data.updateForm, { validators: zod4Client(updateTermSchema) }))
+  const superform = untrack(() =>
+    superForm(data.updateForm, { validators: zod4Client(updateTermSchema) })
+  );
+  const {
+    form: updateData,
+    enhance: updateEnhance,
+    message: updateMessage,
+    errors,
+    submitting,
+  } = superform;
 
-  const { form: updateData, enhance: updateEnhance, errors } = superform
-  const updateMessage = superform.message
-  const audit = $derived(data.audit)
-  const term = $derived(data.term)
+  const term = $derived(data.term);
+  const audit = $derived(data.audit);
+
+  let archiveForm = $state<HTMLFormElement | null>(null);
+  let restoreForm = $state<HTMLFormElement | null>(null);
+  let closeForm = $state<HTMLFormElement | null>(null);
+  let archiveReason = $state("");
+  let restoreReason = $state("");
+  let closeNote = $state("");
+  let archiveOpen = $state(false);
+  let restoreOpen = $state(false);
+  let closeOpen = $state(false);
+
+  const outcomeTones: Record<string, StatusTone> = {
+    denied: "danger",
+    done: "success",
+    failed: "danger",
+  };
+
+  const outcomeTone = (outcome: string): StatusTone =>
+    outcomeTones[outcome] ?? "neutral";
+
+  const noticeText = $derived.by(() => {
+    if (data.notice === "active") {
+      return feedback.setTermActive.success;
+    }
+    if (data.notice === "closed") {
+      return feedback.closeTerm.success;
+    }
+    if (data.notice === "saved") {
+      return feedback.saveTerm.success;
+    }
+    return null;
+  });
+
+  const announcement = $derived(
+    noticeText ?? $updateMessage ?? form?.message ?? ""
+  );
+
+  const confirmArchive = async (reason: string) => {
+    archiveReason = reason;
+    await tick();
+    archiveForm?.requestSubmit();
+  };
+
+  const confirmRestore = async (reason: string) => {
+    restoreReason = reason;
+    await tick();
+    restoreForm?.requestSubmit();
+  };
+
+  const confirmClose = async (note: string) => {
+    closeNote = note;
+    await tick();
+    closeForm?.requestSubmit();
+  };
 </script>
 
 <div class="space-y-6">
-
   <PageHeader
-    icon="calendar"
-    accent="green"
-    title={term.name}
-
     description={`${term.code.toUpperCase()} / ${formatDate(term.startsAt)} to ${formatDate(term.endsAt)}`}
+    title={term.name}
   >
-    <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
-
-    <Button href="/admin/terms" variant="secondary">Back to terms</Button>
+    {#snippet actions()}
+      <StatusBadge label={formatStatus(term.state)} tone="active" />
+      <Button href="/admin/terms" variant="outline">Back to terms</Button>
+    {/snippet}
   </PageHeader>
 
+  <LiveRegion message={announcement} />
+
+  {#if noticeText}
+    <Banner description={noticeText} tone="success" />
+  {/if}
+
   {#if form?.message}
-    <Notice tone="error">{form.message}</Notice>
+    <Banner description={form.message} tone="error" />
   {/if}
 
   {#if $updateMessage}
-    <Notice tone="error">{$updateMessage}</Notice>
+    <Banner description={$updateMessage} tone="error" />
   {/if}
 
   {#if term.archivedAt}
-    <Notice tone="warning">
-      This term sits in the archive. Restore it before you change its details or state.
-    </Notice>
+    <Banner
+      description="This term sits in the archive. Restore it before you change its details or state."
+      tone="warning"
+    />
   {/if}
 
-  <SummaryBand
-    items={[
-      { label: "Audit events", value: formatCount(audit.length, "event") },
-
-      { label: "Sections", value: formatCount(term.sectionCount, "section") },
-
-      { label: "Students", value: formatCount(term.studentCount, "student") },
-
-      { label: "Courses", value: formatCount(term.courseCount, "course") },
-    ]}
-  />
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <SummaryCard label="Audit events" value={formatCount(audit.length, "event")} />
+    <SummaryCard label="Sections" value={formatCount(term.sectionCount, "section")} />
+    <SummaryCard label="Students" value={formatCount(term.studentCount, "student")} />
+    <SummaryCard label="Courses" value={formatCount(term.courseCount, "course")} />
+  </div>
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
     <div class="space-y-6">
       {#if !term.archivedAt}
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Edit term</h2>
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Edit term</CardTitle>
+            <CardDescription class="leading-6">
+              Update the code, name, or dates. The audit log records the change.
+            </CardDescription>
+          </CardHeader>
 
-          <p class="mt-1 text-sm leading-6 text-lcc-stone">
-            Update the code, name, or dates. The audit log records the change.
-          </p>
+          <CardContent>
+            <form
+              class="grid gap-4 sm:grid-cols-2"
+              method="post"
+              action="?/update"
+              novalidate
+              use:updateEnhance
+            >
+              <Field.Field data-invalid={$errors.code ? true : undefined}>
+                <Field.Label for="code">Term code</Field.Label>
+                <Input
+                  aria-invalid={$errors.code ? true : undefined}
+                  autocomplete="off"
+                  bind:value={$updateData.code}
+                  class="uppercase"
+                  id="code"
+                  name="code"
+                />
+                <Field.Error errors={fieldErrors($errors.code)} />
+              </Field.Field>
 
-          <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field.Field data-invalid={$errors.code ? true : undefined}>
-              <Field.Label for="code">Term code</Field.Label>
-              <Input
-                id="code"
-                name="code"
-                aria-invalid={$errors.code ? true : undefined}
-                bind:value={$updateData.code}
-                autocomplete="off"
-                class="uppercase"
-              />
+              <Field.Field data-invalid={$errors.name ? true : undefined}>
+                <Field.Label for="name">Term name</Field.Label>
+                <Input
+                  aria-invalid={$errors.name ? true : undefined}
+                  autocomplete="off"
+                  bind:value={$updateData.name}
+                  id="name"
+                  name="name"
+                />
+                <Field.Error errors={fieldErrors($errors.name)} />
+              </Field.Field>
 
-              <Field.Error errors={fieldErrors($errors.code)} />
-            </Field.Field>
+              <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
+                <Field.Label for="startsAt">Start date</Field.Label>
+                <Input
+                  aria-invalid={$errors.startsAt ? true : undefined}
+                  bind:value={$updateData.startsAt}
+                  id="startsAt"
+                  name="startsAt"
+                  type="date"
+                />
+                <Field.Error errors={fieldErrors($errors.startsAt)} />
+              </Field.Field>
 
-            <Field.Field data-invalid={$errors.name ? true : undefined}>
-              <Field.Label for="name">Term name</Field.Label>
-              <Input
-                id="name"
-                name="name"
-                aria-invalid={$errors.name ? true : undefined}
-                bind:value={$updateData.name}
-                autocomplete="off"
-              />
+              <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
+                <Field.Label for="endsAt">End date</Field.Label>
+                <Input
+                  aria-invalid={$errors.endsAt ? true : undefined}
+                  bind:value={$updateData.endsAt}
+                  id="endsAt"
+                  name="endsAt"
+                  type="date"
+                />
+                <Field.Error errors={fieldErrors($errors.endsAt)} />
+              </Field.Field>
 
-              <Field.Error errors={fieldErrors($errors.name)} />
-            </Field.Field>
-
-            <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
-              <Field.Label for="startsAt">Start date</Field.Label>
-              <Input
-                id="startsAt"
-                name="startsAt"
-                aria-invalid={$errors.startsAt ? true : undefined}
-                type="date"
-                bind:value={$updateData.startsAt}
-              />
-
-              <Field.Error errors={fieldErrors($errors.startsAt)} />
-            </Field.Field>
-
-            <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
-              <Field.Label for="endsAt">End date</Field.Label>
-              <Input
-                id="endsAt"
-                name="endsAt"
-                aria-invalid={$errors.endsAt ? true : undefined}
-                type="date"
-                bind:value={$updateData.endsAt}
-              />
-
-              <Field.Error errors={fieldErrors($errors.endsAt)} />
-            </Field.Field>
-
-            <div class="sm:col-span-2">
-              <Button type="submit" variant="secondary">Save changes</Button>
-            </div>
-          </form>
-        </Panel>
+              <div class="sm:col-span-2">
+                <FormActions>
+                  <LoadingButton
+                    loading={$submitting}
+                    loadingLabel="Saving changes"
+                    type="submit"
+                    variant="secondary"
+                  >
+                    Save changes
+                  </LoadingButton>
+                </FormActions>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
       {/if}
 
       {#if !term.archivedAt}
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Term state</h2>
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Term state</CardTitle>
+            <CardDescription class="leading-6">
+              Only one term can be active. A closed term stays closed.
+            </CardDescription>
+          </CardHeader>
 
-          <p class="mt-1 text-sm leading-6 text-lcc-stone">
-            Only one term can be active. A closed term stays closed.
-          </p>
-
-          {#if data.canActivate || data.canClose}
-            <form novalidate method="post" action="?/state" use:enhance class="mt-4 space-y-4">
-              <FormField for="note" label="Note" optional>
-                <textarea
-                  id="note"
-                  name="note"
-                  class={textareaClass}
-                  placeholder="Add context for the state change."
-                ></textarea>
-              </FormField>
+          <CardContent class="grid gap-4">
+            {#if data.canActivate || data.canClose}
+              <form
+                bind:this={closeForm}
+                method="post"
+                action="?/close"
+                novalidate
+                use:enhance
+              >
+                <input type="hidden" name="note" bind:value={closeNote} />
+              </form>
 
               <div class="flex flex-wrap gap-2">
                 {#if data.canActivate}
-                  <Button type="submit" name="state" value="active">Set active</Button>
+                  <form method="post" action="?/activate" novalidate use:enhance>
+                    <Button type="submit">Set active</Button>
+                  </form>
                 {/if}
                 {#if data.canClose}
-                  <Button type="submit" name="state" value="closed" variant="secondary">
+                  <Button
+                    onclick={() => (closeOpen = true)}
+                    type="button"
+                    variant="secondary"
+                  >
                     Close term
                   </Button>
                 {/if}
               </div>
-            </form>
-          {:else}
-            <Notice tone="info" class="mt-4">
-              This term has no available state change.
-            </Notice>
-          {/if}
-        </Panel>
+            {:else}
+              <Banner
+                description="This term has no available state change."
+                tone="info"
+              />
+            {/if}
+          </CardContent>
+        </Card>
       {/if}
 
-      <Panel padding="none">
-        <div class="border-b border-lcc-line px-5 py-4 sm:px-6">
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Audit</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">Audit</CardTitle>
+          <CardDescription>Term state changes are recorded here.</CardDescription>
+        </CardHeader>
 
-          <p class="mt-1 text-sm text-lcc-stone">
-            Term state changes are recorded here.
-          </p>
-        </div>
-
-        {#if audit.length === 0}
-          <EmptyState
-            title="No audit entries."
-            description="State changes will appear after the first update."
-          />
-        {:else}
-          <ul class="divide-y divide-lcc-line">
-            {#each audit as row (row.id)}
-              <li class="px-5 py-4 sm:px-6">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    <StatusDot
-                      label={formatStatus(row.outcome)}
-                      tone={statusTone(row.outcome)}
-                    />
-
-                    <span class="text-sm font-medium">{formatStatus(row.action)}</span>
+        <CardContent>
+          {#if audit.length === 0}
+            <EmptyState
+              description="State changes will appear after the first update."
+              title="No audit entries."
+            />
+          {:else}
+            <ul class="divide-y divide-border">
+              {#each audit as row (row.id)}
+                <li class="py-4 first:pt-0 last:pb-0">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      <StatusBadge
+                        label={formatStatus(row.outcome)}
+                        tone={outcomeTone(row.outcome)}
+                      />
+                      <span class="text-sm font-medium text-foreground">
+                        {formatStatus(row.action)}
+                      </span>
+                    </div>
+                    <time
+                      class="text-[13px] text-muted-foreground"
+                      datetime={new Date(row.createdAt).toISOString()}
+                    >
+                      {formatDateTime(row.createdAt)}
+                    </time>
                   </div>
 
-                  <time class="text-[13px] text-lcc-stone" datetime={new Date(row.createdAt).toISOString()}>
-                    {formatDateTime(row.createdAt)}
-                  </time>
-                </div>
+                  {#if row.reason}
+                    <p class="mt-2 text-sm leading-6 text-muted-foreground">
+                      {row.reason}
+                    </p>
+                  {/if}
 
-                {#if row.reason}
-                  <p class="mt-2 text-sm leading-6 text-lcc-stone">{row.reason}</p>
-                {/if}
-
-                <p class="mt-2 text-[13px] text-lcc-stone">
-                  {row.actorRole ?? "System"}
-
-                  {row.actorId ? `/ ${row.actorId}` : ""}
-                </p>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </Panel>
+                  <p class="mt-2 text-[13px] text-muted-foreground">
+                    {row.actorRole ?? "System"}
+                    {row.actorId ? `/ ${row.actorId}` : ""}
+                  </p>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </CardContent>
+      </Card>
     </div>
 
     <aside class="space-y-6">
-      <Panel>
-        <h2 class="text-xl font-semibold tracking-[-0.01em]">Record</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">Record</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl class="divide-y divide-border text-sm">
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Code</dt>
+              <dd class="text-right font-medium uppercase tabular-nums">
+                {term.code}
+              </dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Starts</dt>
+              <dd class="text-right font-medium">{formatDate(term.startsAt)}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Ends</dt>
+              <dd class="text-right font-medium">{formatDate(term.endsAt)}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Created</dt>
+              <dd class="text-right font-medium">
+                {formatDateTime(term.createdAt)}
+              </dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Updated</dt>
+              <dd class="text-right font-medium">
+                {formatDateTime(term.updatedAt)}
+              </dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
 
-        <dl class="mt-4 divide-y divide-lcc-line border-t border-lcc-line">
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-sm text-lcc-stone">Code</dt>
-
-            <dd class="text-right text-sm font-medium uppercase tabular-nums">{term.code}</dd>
-          </div>
-
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-sm text-lcc-stone">Starts</dt>
-
-            <dd class="text-right text-sm font-medium">{formatDate(term.startsAt)}</dd>
-          </div>
-
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-sm text-lcc-stone">Ends</dt>
-
-            <dd class="text-right text-sm font-medium">{formatDate(term.endsAt)}</dd>
-          </div>
-
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-sm text-lcc-stone">Created</dt>
-
-            <dd class="text-right text-sm font-medium">{formatDateTime(term.createdAt)}</dd>
-          </div>
-
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-sm text-lcc-stone">Updated</dt>
-
-            <dd class="text-right text-sm font-medium">{formatDateTime(term.updatedAt)}</dd>
-          </div>
-        </dl>
-      </Panel>
-
-      <Panel>
+      <Card>
         {#if term.archivedAt}
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Restore term</h2>
-
-          <p class="mt-1 text-sm leading-6 text-lcc-stone">
-            Restored terms keep their previous state. Review the state when the records are ready.
-          </p>
-
-          <form novalidate method="post" action="?/restore" use:enhance class="mt-4 space-y-4">
-            <FormField for="restore-reason" label="Reason" optional>
-              <input
-                id="restore-reason"
-                name="reason"
-                class={inputClass}
-                placeholder="Why is this term restored?"
-              />
-            </FormField>
-
-            <Button type="submit" variant="secondary">Restore term</Button>
-          </form>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Restore term</CardTitle>
+            <CardDescription class="leading-6">
+              Restored terms keep their previous state. Review the state when the
+              records are ready.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              bind:this={restoreForm}
+              method="post"
+              action="?/restore"
+              novalidate
+              use:enhance
+            >
+              <input type="hidden" name="reason" bind:value={restoreReason} />
+            </form>
+            <Button onclick={() => (restoreOpen = true)} variant="secondary">
+              Restore term
+            </Button>
+          </CardContent>
         {:else}
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Archive term</h2>
-
-          <p class="mt-1 text-sm leading-6 text-lcc-stone">
-            Archiving hides the term from active lists. The term must not be active and must have no active sections.
-          </p>
-
-          <form novalidate method="post" action="?/archive" class="mt-4 space-y-4">
-            <FormField for="archive-reason" label="Reason">
-              <textarea
-                id="archive-reason"
-                name="reason"
-                class={textareaClass}
-                placeholder="Why is this term archived?"
-              ></textarea>
-            </FormField>
-
-            <Button type="submit" variant="danger">Archive term</Button>
-          </form>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Archive term</CardTitle>
+            <CardDescription class="leading-6">
+              Archiving hides the term from active lists. The term must not be
+              active and must have no active sections.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              bind:this={archiveForm}
+              method="post"
+              action="?/archive"
+              novalidate
+              use:enhance
+            >
+              <input type="hidden" name="reason" bind:value={archiveReason} />
+            </form>
+            <Button onclick={() => (archiveOpen = true)} variant="destructive">
+              Archive term
+            </Button>
+          </CardContent>
         {/if}
-      </Panel>
+      </Card>
 
-      <Panel>
-        <h2 class="text-xl font-semibold tracking-[-0.01em]">Related records</h2>
-
-        <ul class="mt-3 divide-y divide-lcc-line">
-          <li>
-            <a
-              href={`/admin/sections?term=${encodeURIComponent(term.code)}`}
-              class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-lcc-ink hover:text-lcc-cobalt-deep"
-            >
-              Sections
-              <span class="text-lcc-stone">Open list</span>
-            </a>
-          </li>
-
-          <li>
-            <a
-              href="/admin/catalog"
-              class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-lcc-ink hover:text-lcc-cobalt-deep"
-            >
-              Course catalog
-              <span class="text-lcc-stone">Open</span>
-            </a>
-          </li>
-        </ul>
-      </Panel>
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">Related records</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul class="divide-y divide-border">
+            <li>
+              <a
+                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-primary"
+                href={`/admin/sections?term=${encodeURIComponent(term.code)}`}
+              >
+                Sections
+                <span class="text-muted-foreground">Open list</span>
+              </a>
+            </li>
+            <li>
+              <a
+                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-primary"
+                href="/admin/catalog"
+              >
+                Course catalog
+                <span class="text-muted-foreground">Open</span>
+              </a>
+            </li>
+          </ul>
+        </CardContent>
+      </Card>
     </aside>
   </div>
 </div>
+
+<ConfirmDialog
+  bind:open={archiveOpen}
+  confirmLabel="Archive term"
+  danger
+  description="The term leaves the active lists. The reason stays on the audit row."
+  onConfirm={confirmArchive}
+  reason="required"
+  reasonPlaceholder="Why is this term archived?"
+  title="Archive this term?"
+/>
+
+<ConfirmDialog
+  bind:open={restoreOpen}
+  confirmLabel="Restore term"
+  description="Restored terms keep their previous state."
+  onConfirm={confirmRestore}
+  reason="optional"
+  reasonPlaceholder="Why is this term restored?"
+  title="Restore this term?"
+/>
+
+<ConfirmDialog
+  bind:open={closeOpen}
+  confirmLabel="Close term"
+  description="A closed term stays closed. Write a note for the audit row."
+  onConfirm={confirmClose}
+  reason="optional"
+  reasonLabel="Note"
+  reasonPlaceholder="Add context for the state change."
+  title="Close this term?"
+/>

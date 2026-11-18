@@ -1,252 +1,276 @@
 <script lang="ts">
-  // Section course list with bulk adviser assignment.
-  import { formatCount } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
+  import { formatCount } from "#lib/admin/format.ts";
+  import {
+    Banner,
+    DataTable,
+    EmptyState,
+    FilterBar,
+    LiveRegion,
+    PageHeader,
+  } from "#lib/components/app/index.js";
+  import type { DataTableColumn } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
 
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Icon from "#lib/ui/icon.svelte"
-  import Notice from "#lib/ui/notice.svelte"
+  import { courseLabel, groupBySection } from "./helpers.ts";
+  import type { PageProps } from "./$types";
 
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
+  let { data, form }: PageProps = $props();
 
-  import { applyFilters } from "#lib/filter-form.ts"
-  import { allCoursesSelected, courseLabel, groupBySection } from "./helpers.ts"
-  import type { PageProps as GeneratedPageProps } from "./$types"
+  let adviserId = $state("");
+  let reason = $state("");
+  let selected = $state<string[]>([]);
 
-  interface AdviserOption {
-    id: string
-    name: string
-  }
-
-  interface BulkFailure { id: string, message: string }
-
-  interface BulkResult { failed: BulkFailure[], succeeded: string[], updated: number }
-
-  interface BulkForm { bulkResult?: BulkResult | null, message?: string }
-
-  // The generated action type lags behind the bulk action in the language server.
-  type PageProps = Omit<GeneratedPageProps, "data" | "form"> & {
-    data: GeneratedPageProps["data"] & { advisers: AdviserOption[] }
-    form: BulkForm | null
-  }
-
-  let { data, form }: PageProps = $props()
-
-  let adviserId = $state("")
-  let reason = $state("")
-  let selected = $state<string[]>([])
-
-  const count = $derived(formatCount(data.courses.length, "section course"))
-  const allSelected = $derived(allCoursesSelected(data.courses, selected))
-  const failed = $derived(form?.bulkResult?.failed ?? [])
+  const count = $derived(formatCount(data.courses.length, "section course"));
+  const failed = $derived(form?.bulkResult?.failed ?? []);
   const succeededSections = $derived(
     form?.bulkResult ? groupBySection(data.courses, form.bulkResult.succeeded) : []
-  )
+  );
 
-  const selectEveryCourse = (event: Event) => {
-    const input = event.currentTarget as HTMLInputElement
+  const announcement = $derived.by(() => {
+    if (form?.bulkResult) {
+      return `Adviser assigned to ${formatCount(form.bulkResult.updated, "section course")}.`;
+    }
+    return `${formatCount(data.courses.length, "section course")} match.`;
+  });
 
-    selected = input.checked ? data.courses.map((course) => course.id) : []
-  }
+  const columns = $derived<DataTableColumn<(typeof data.courses)[number]>[]>([
+    { cell: courseCell, header: "Course", key: "course" },
+    { cell: sectionCell, header: "Section", key: "section" },
+    { cell: programCell, header: "Program", key: "program" },
+    { cell: termCell, header: "Term", key: "term" },
+    { cell: adviserCell, header: "Adviser", key: "adviser" },
+    { align: "right", cell: studentCell, header: "Students", key: "students" },
+    { align: "right", cell: actionCell, header: "Action", key: "action" },
+  ]);
 </script>
 
-<div class="space-y-8">
-  <PageHeader
-    icon="book-open"
-    accent="green"
-    title="Section courses"
-    description="Assign an adviser to one course or many courses."
+{#snippet courseCell(course: (typeof data.courses)[number])}
+  <div class="min-w-0">
+    <p class="text-sm font-semibold text-foreground">{course.courseCode}</p>
+    <p class="truncate text-[13px] text-muted-foreground">{course.courseName}</p>
+  </div>
+{/snippet}
+
+{#snippet sectionCell(course: (typeof data.courses)[number])}
+  <span class="text-sm uppercase text-foreground">{course.sectionCode}</span>
+{/snippet}
+
+{#snippet programCell(course: (typeof data.courses)[number])}
+  <span class="text-sm text-muted-foreground">
+    {course.programCode.toUpperCase()}
+  </span>
+{/snippet}
+
+{#snippet termCell(course: (typeof data.courses)[number])}
+  <span class="text-sm uppercase text-muted-foreground">{course.termCode}</span>
+{/snippet}
+
+{#snippet adviserCell(course: (typeof data.courses)[number])}
+  <span class="text-sm text-muted-foreground">{course.adviserName}</span>
+{/snippet}
+
+{#snippet studentCell(course: (typeof data.courses)[number])}
+  <span class="text-sm text-muted-foreground tabular-nums">
+    {course.studentCount}
+  </span>
+{/snippet}
+
+{#snippet actionCell(course: (typeof data.courses)[number])}
+  <Button
+    href={`/admin/section-courses/${course.id}`}
+    size="sm"
+    variant="outline"
   >
-    <Button href="/admin/section-courses/new">
-      <Icon name="plus" class="size-4" />
-      Add section course
-    </Button>
+    View
+  </Button>
+{/snippet}
+
+{#snippet mobileCard(course: (typeof data.courses)[number])}
+  <div class="grid gap-2">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="truncate font-semibold text-foreground">
+          {course.courseCode} · {course.courseName}
+        </p>
+        <p class="text-sm uppercase text-muted-foreground">
+          {course.sectionCode} · {course.termCode}
+        </p>
+      </div>
+      <Button
+        href={`/admin/section-courses/${course.id}`}
+        size="sm"
+        variant="outline"
+      >
+        View
+      </Button>
+    </div>
+    <p class="text-xs text-muted-foreground">Adviser · {course.adviserName}</p>
+    <p class="text-xs text-muted-foreground">
+      {formatCount(course.studentCount, "student")}
+    </p>
+  </div>
+{/snippet}
+
+{#snippet emptyState()}
+  <EmptyState
+    description={data.search
+      ? "No section course matches this search. Reset the filter to see all courses."
+      : "Add the first course to a section."}
+    title="No section courses found"
+  >
+    {#snippet action()}
+      <Button href="/admin/section-courses/new">Add section course</Button>
+    {/snippet}
+  </EmptyState>
+{/snippet}
+
+<div class="space-y-6">
+  <PageHeader
+    description="Assign an adviser to one course or many courses."
+    title="Section courses"
+  >
+    {#snippet actions()}
+      <Button href="/admin/section-courses/new">Add section course</Button>
+    {/snippet}
   </PageHeader>
 
-  <Panel padding="sm">
-    <form novalidate method="get" onsubmit={applyFilters} class="flex flex-wrap items-end gap-3">
-      <label class="min-w-56 flex-1">
-        <span class="text-sm font-semibold">Search</span>
-        <input
-          class={`${inputClass} mt-2`}
-          name="search"
-          value={data.search}
-          placeholder="Section, course, program, or term"
-        />
-      </label>
-      <Button type="submit" variant="secondary" size="sm">Apply</Button>
-      <Button href="/admin/section-courses" variant="ghost" size="sm">Reset</Button>
-    </form>
-  </Panel>
+  <LiveRegion message={announcement} />
 
-  <Panel padding="sm">
-    <form id="bulk-assign" method="post" action="?/bulkAssign" class="flex flex-wrap items-end gap-3">
-      <label class="min-w-56 flex-1">
-        <span class="text-sm font-semibold">Adviser</span>
-        <select name="adviserId" bind:value={adviserId} class={`${selectClass} mt-2`}>
-          <option value="">Select an adviser</option>
-          {#each data.advisers as adviser (adviser.id)}
-            <option value={adviser.id}>{adviser.name}</option>
-          {/each}
-        </select>
-      </label>
+  <FilterBar activeCount={data.search ? 1 : 0}>
+    {#snippet children()}
+      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
+        <div class="grid gap-1.5">
+          <Label for="course-search">Search</Label>
+          <Input
+            class="w-64"
+            id="course-search"
+            name="search"
+            placeholder="Section, course, program, or term"
+            type="search"
+            value={data.search}
+          />
+        </div>
+        <Button size="sm" type="submit" variant="outline">Apply</Button>
+        <Button href="/admin/section-courses" size="sm" variant="ghost">
+          Reset
+        </Button>
+      </form>
+    {/snippet}
+  </FilterBar>
 
-      <label class="min-w-48 flex-1">
-        <span class="text-sm font-semibold">Reason</span>
-        <input
-          class={`${inputClass} mt-2`}
-          name="reason"
-          bind:value={reason}
-          maxlength={500}
-          placeholder="Optional. Stored in the audit log."
-        />
-      </label>
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-base font-semibold">Assign an adviser</CardTitle>
+    </CardHeader>
+    <CardContent>
+      <form
+        class="flex flex-wrap items-end gap-3"
+        id="bulk-assign"
+        method="post"
+        action="?/bulkAssign"
+      >
+        <div class="grid min-w-56 flex-1 gap-1.5">
+          <Label for="adviserId">Adviser</Label>
+          <NativeSelect
+            bind:value={adviserId}
+            class="w-full"
+            id="adviserId"
+            name="adviserId"
+          >
+            <option value="">Select an adviser</option>
+            {#each data.advisers as adviser (adviser.id)}
+              <option value={adviser.id}>{adviser.name}</option>
+            {/each}
+          </NativeSelect>
+        </div>
 
-      <Button type="submit" disabled={selected.length === 0 || adviserId === ""}>
-        Assign adviser
-      </Button>
-    </form>
-  </Panel>
+        <div class="grid min-w-48 flex-1 gap-1.5">
+          <Label for="bulk-reason">Reason</Label>
+          <Input
+            bind:value={reason}
+            id="bulk-reason"
+            maxlength={500}
+            name="reason"
+            placeholder="Optional. Stored in the audit log."
+          />
+        </div>
+
+        {#each selected as id (id)}
+          <input type="hidden" name="ids" value={id} />
+        {/each}
+
+        <Button disabled={selected.length === 0 || adviserId === ""} type="submit">
+          Assign adviser
+        </Button>
+      </form>
+    </CardContent>
+  </Card>
 
   {#if form?.message}
-    <Notice tone="error" title="Adviser assignment failed">{form.message}</Notice>
+    <Banner
+      description={form.message}
+      title="Adviser assignment failed"
+      tone="error"
+    />
   {:else if form?.bulkResult}
-    <Notice
-      tone={form.bulkResult.failed.length === 0 ? "success" : "warning"}
-      title={`Adviser assigned to ${formatCount(form.bulkResult.updated, "section course")}.`}
-    >
-      {#if succeededSections.length > 0}
-        <ul class="mt-2 space-y-1">
-          {#each succeededSections as section (section.sectionCode)}
-            <li>
-              <span class="font-semibold uppercase">{section.sectionCode}</span>
-              · {section.courseCodes.join(", ")}
-            </li>
-          {/each}
-        </ul>
-      {/if}
+    <div class="grid gap-3">
+      <Banner
+        description={`Adviser assigned to ${formatCount(form.bulkResult.updated, "section course")}.`}
+        tone={failed.length === 0 ? "success" : "warning"}
+      />
 
-      {#if failed.length > 0}
-        <ul class="mt-2 list-disc space-y-1 pl-5">
-          {#each failed as item (item.id)}
-            <li>{courseLabel(data.courses, item.id)}: {item.message}</li>
-          {/each}
-        </ul>
+      {#if succeededSections.length > 0 || failed.length > 0}
+        <Card>
+          <CardContent class="grid gap-3 pt-(--card-spacing) text-sm">
+            {#if succeededSections.length > 0}
+              <ul class="grid gap-1">
+                {#each succeededSections as section (section.sectionCode)}
+                  <li>
+                    <span class="font-semibold uppercase">{section.sectionCode}</span>
+                    · {section.courseCodes.join(", ")}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+
+            {#if failed.length > 0}
+              <ul class="grid list-disc gap-1 pl-5">
+                {#each failed as item (item.id)}
+                  <li>{courseLabel(data.courses, item.id)}: {item.message}</li>
+                {/each}
+              </ul>
+            {/if}
+          </CardContent>
+        </Card>
       {/if}
-    </Notice>
+    </div>
   {/if}
 
-  {#if data.courses.length === 0}
-    <EmptyState
-      title="No section courses found"
-      description={data.search
-        ? "No section course matches this search. Reset the filter to see all courses."
-        : "Add the first course to a section."}
-    >
-      <Button href="/admin/section-courses/new">
-        <Icon name="plus" class="size-4" />
-        Add section course
-      </Button>
-    </EmptyState>
-  {:else}
-    <Panel padding="none">
-      <div class="hidden overflow-x-auto md:block">
-        <table class="w-full border-collapse text-left tabular-nums">
-          <thead class="bg-lcc-chalk">
-            <tr
-              class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70"
-            >
-              <th class="w-10 px-5 py-3">
-                <input
-                  type="checkbox"
-                  aria-label="Select every course"
-                  checked={allSelected}
-                  onchange={selectEveryCourse}
-                />
-              </th>
-              <th class="px-5 py-3">Course</th>
-              <th class="px-5 py-3">Section</th>
-              <th class="px-5 py-3">Program</th>
-              <th class="px-5 py-3">Term</th>
-              <th class="px-5 py-3">Adviser</th>
-              <th class="px-5 py-3">Students</th>
-              <th class="px-5 py-3 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each data.courses as course (course.id)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                <td class="px-5 py-4">
-                  <input
-                    type="checkbox"
-                    name="ids"
-                    value={course.id}
-                    form="bulk-assign"
-                    bind:group={selected}
-                    aria-label="Select course"
-                  />
-                </td>
-                <td class="px-5 py-4">
-                  <p class="text-sm font-semibold">{course.courseCode}</p>
-                  <p class="mt-0.5 text-xs text-lcc-stone">{course.courseName}</p>
-                </td>
-                <td class="px-5 py-4 text-sm uppercase">{course.sectionCode}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{course.programCode.toUpperCase()}</td>
-                <td class="px-5 py-4 text-sm uppercase text-lcc-stone">{course.termCode}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{course.adviserName}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{course.studentCount}</td>
-                <td class="px-5 py-4 text-right">
-                  <a
-                    class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                    href={`/admin/section-courses/${course.id}`}
-                  >
-                    View
-                  </a>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+  <DataTable
+    bind:selectedIds={selected}
+    columns={columns}
+    empty={emptyState}
+    getRowId={(course) => course.id}
+    mobileCard={mobileCard}
+    rows={data.courses}
+    selectable
+  />
 
-      <ul class="divide-y divide-lcc-line md:hidden">
-        {#each data.courses as course (course.id)}
-          <li class="p-4">
-            <div class="flex items-start justify-between gap-3">
-              <input
-                type="checkbox"
-                name="ids"
-                value={course.id}
-                form="bulk-assign"
-                bind:group={selected}
-                aria-label="Select course"
-                class="mt-1"
-              />
-              <div>
-                <p class="font-semibold">{course.courseCode} · {course.courseName}</p>
-                <p class="mt-1 text-sm uppercase text-lcc-stone">{course.sectionCode} · {course.termCode}</p>
-              </div>
-              <a
-                class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                href={`/admin/section-courses/${course.id}`}
-              >
-                View
-              </a>
-            </div>
-            <p class="mt-3 text-xs text-lcc-stone">Adviser · {course.adviserName}</p>
-            <p class="mt-1 text-xs text-lcc-stone">{formatCount(course.studentCount, "student")}</p>
-          </li>
-        {/each}
-      </ul>
-
-      <p class="border-t border-lcc-line px-5 py-4 text-sm text-lcc-stone">
-        {count}
-        {#if selected.length > 0}
-          · {formatCount(selected.length, "course")} selected
-        {/if}
-      </p>
-    </Panel>
+  {#if data.courses.length > 0}
+    <p class="text-sm text-muted-foreground">
+      {count}
+      {#if selected.length > 0}
+        · {formatCount(selected.length, "course")} selected
+      {/if}
+    </p>
   {/if}
 </div>
