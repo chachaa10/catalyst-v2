@@ -29,9 +29,9 @@ export const load = (async ({ params, request }) => {
       evaluation.evaluatorRole === "employer" &&
       evaluation.status === "submitted"
   );
-  const remainingMinutes = Math.max(
+  const remainingHours = Math.max(
     0,
-    placement.totals.courseMinutes - placement.totals.approvedMinutes
+    placement.totals.courseHours - placement.totals.approvedHours
   );
   const [endForm, overrideForm] = await Promise.all([
     superValidate({ reason: "" }, zod4(endPlacementSchema)),
@@ -51,7 +51,7 @@ export const load = (async ({ params, request }) => {
     endForm,
     overrideForm,
     placement,
-    remainingMinutes,
+    remainingHours,
     reopenForms: Object.fromEntries(reopenEntries),
   };
 }) satisfies PageServerLoad;

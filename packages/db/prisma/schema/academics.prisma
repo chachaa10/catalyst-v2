@@ -55,8 +55,8 @@ model PracticumCourse {
   programId      String
   code           String
   name           String
-  /// Legacy course length. Use the program target for LCC OJT.
-  defaultMinutes Int
+  /// The OJT requirement in whole hours. The admin edits it on ADM-SC-025.
+  defaultHours   Int      @default(300)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

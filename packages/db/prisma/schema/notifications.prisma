@@ -19,13 +19,22 @@ model Notification {
   payload  Json
   status   NotificationStatus @default(queued)
 
-  sentAt DateTime?
-  error  String?
+  sentAt   DateTime?
+  error    String?
+  attempts Int       @default(0)
+
+  /// The record that caused the notice.
+  relatedType String?
+  relatedId   String?
+
+  /// Set when the user reads the notice in the bell.
+  readAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([relatedType, relatedId])
   @@map("notification")
 }

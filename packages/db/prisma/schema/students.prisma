@@ -38,6 +38,7 @@ model StudentProfile {
   skills              StudentSkill[]
   matchFeedback       MatchFeedback[]
 
+  @@unique([email])
   @@index([studentId, state])
   @@index([programId, yearLevel])
   @@index([lastName, firstName])

@@ -56,7 +56,7 @@
 
     { label: "Supervisor", value: placement.supervisorName ?? "Not recorded" },
 
-    { label: "Minutes left", value: String(data.remainingMinutes) },
+    { label: "Hours left", value: String(data.remainingHours) },
   ]}
 />
 
@@ -154,14 +154,14 @@
     <Panel padding="lg">
       <h2 class="text-xl font-semibold">Course time</h2>
       <p class="mt-2 text-sm leading-6 text-muted-foreground">
-        Approved: {formatMinutes(placement.totals.approvedMinutes)}.
+        Approved: {placement.totals.approvedHours} hours.
       </p>
 
       <p class="mt-1 text-sm leading-6 text-muted-foreground">
-        Course total: {formatMinutes(placement.totals.courseMinutes)}.
+        Course total: {placement.totals.courseHours} hours.
       </p>
       <p class="mt-1 text-sm leading-6 text-muted-foreground">
-        {data.remainingMinutes} course minutes remain.
+        {data.remainingHours} course hours remain.
       </p>
     </Panel>
 

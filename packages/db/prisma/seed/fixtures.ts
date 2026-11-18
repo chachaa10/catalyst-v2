@@ -39,9 +39,9 @@ export const PROGRAMS = [
   { code: "bped", name: "BS Physical Education", ojtStartYear: 4 },
 ] as const satisfies readonly ProgramFixture[];
 
-export const COURSE_CODES = ["OJT1", "OJT2"] as const;
+export const COURSE_CODES = ["OJT"] as const;
 
-export const DEFAULT_OJT_MINUTES = 18_000;
+export const DEFAULT_OJT_HOURS = 300;
 
 export const INSTITUTION_NAME = "La Concepcion College";
 
@@ -198,35 +198,35 @@ export const SECTIONS = [
   {
     adviserKey: "elena",
     code: "BSIS3A",
-    courseCode: "OJT1",
+    courseCode: "OJT",
     programCode: "bsis",
     yearLevel: 3,
   },
   {
     adviserKey: "mark",
     code: "BSBA4A",
-    courseCode: "OJT2",
+    courseCode: "OJT",
     programCode: "bsba",
     yearLevel: 4,
   },
   {
     adviserKey: "ramon",
     code: "BSPSYCH4A",
-    courseCode: "OJT2",
+    courseCode: "OJT",
     programCode: "bspsych",
     yearLevel: 4,
   },
   {
     adviserKey: "grace",
     code: "BSHM4A",
-    courseCode: "OJT2",
+    courseCode: "OJT",
     programCode: "bshm",
     yearLevel: 4,
   },
   {
     adviserKey: "daniel",
     code: "BSIS4A",
-    courseCode: "OJT2",
+    courseCode: "OJT",
     programCode: "bsis",
     yearLevel: 4,
   },
@@ -801,7 +801,7 @@ export const PLACEMENTS = [
 ] as const satisfies readonly PlacementFixture[];
 
 export interface WeeklyReportFixture {
-  approvedMinutes: number;
+  approvedHours: number;
   employerComment?: string;
   placementKey: string;
   rejectionReason?: string;
@@ -812,7 +812,7 @@ export interface WeeklyReportFixture {
 
 export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
   {
-    approvedMinutes: 2400,
+    approvedHours: 40,
     employerComment:
       "The report matches the daily log and the supervisor check.",
     placementKey: "maria-northwind-support",
@@ -821,14 +821,14 @@ export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
     weekOffset: -14,
   },
   {
-    approvedMinutes: 0,
+    approvedHours: 0,
     placementKey: "ana-northwind-data",
     revision: 1,
     status: "submitted",
     weekOffset: -14,
   },
   {
-    approvedMinutes: 2400,
+    approvedHours: 40,
     employerComment: "Complete and consistent with the attendance record.",
     placementKey: "jose-bluehorizon-ops",
     revision: 1,
@@ -836,7 +836,7 @@ export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
     weekOffset: -21,
   },
   {
-    approvedMinutes: 0,
+    approvedHours: 0,
     placementKey: "paolo-summit-project",
     rejectionReason: "The daily entries do not match the report.",
     revision: 1,
@@ -844,21 +844,21 @@ export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
     weekOffset: -14,
   },
   {
-    approvedMinutes: 0,
+    approvedHours: 0,
     placementKey: "paolo-summit-project",
     revision: 2,
     status: "submitted",
     weekOffset: -14,
   },
   {
-    approvedMinutes: 2400,
+    approvedHours: 40,
     placementKey: "sofia-metrocare-hr",
     revision: 1,
     status: "approved",
     weekOffset: -14,
   },
   {
-    approvedMinutes: 0,
+    approvedHours: 0,
     placementKey: "isabela-metrocare-patient",
     revision: 1,
     status: "submitted",

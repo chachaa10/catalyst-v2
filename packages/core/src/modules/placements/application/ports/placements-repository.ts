@@ -16,8 +16,8 @@ export interface PlacementRow {
 }
 
 export interface PlacementTimeTotals {
-  approvedMinutes: number;
-  courseMinutes: number;
+  approvedHours: number;
+  courseHours: number;
 }
 
 export interface EvaluationSummary {

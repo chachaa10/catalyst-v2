@@ -89,7 +89,7 @@
                   <p class="text-sm font-medium">{course.name}</p>
                   <p class="mt-0.5 text-xs text-lcc-stone">{course.code}</p>
                 </div>
-                <p class="text-sm text-lcc-stone">{formatHours(course.defaultMinutes)}</p>
+                <p class="text-sm text-lcc-stone">{course.defaultHours} hours</p>
               </li>
             {/each}
           </ul>

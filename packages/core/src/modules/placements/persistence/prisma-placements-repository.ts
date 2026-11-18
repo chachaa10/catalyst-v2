@@ -19,7 +19,7 @@ interface PlacementJoin {
   companyId: string | null;
   companyName: string;
   completion: { status: string } | null;
-  courseMinutes: number | null;
+  courseHours: number | null;
   endsAt: Date;
   evaluations: { evaluatorRole: string; id: string; status: string }[];
   id: string;
@@ -46,10 +46,10 @@ const toRow = (row: PlacementJoin, adviserName: string): PlacementRow => ({
 
 const toDetail = (
   row: PlacementJoin,
-  totals: { approvedMinutes: number },
+  totals: { approvedHours: number },
   adviserName: string
 ): PlacementDetail => {
-  if (row.companyId === null || row.courseMinutes === null) {
+  if (row.companyId === null || row.courseHours === null) {
     throw databaseError(
       "The earlier placement record has no company or course target."
     );
@@ -72,8 +72,8 @@ const toDetail = (
     supervisorName: row.supervisorName,
     termId: row.termId,
     totals: {
-      approvedMinutes: totals.approvedMinutes,
-      courseMinutes: row.courseMinutes,
+      approvedHours: totals.approvedHours,
+      courseHours: row.courseHours,
     },
   };
 };
@@ -111,15 +111,15 @@ const adviserNamesFor = async (
   return new Map(advisers.map((adviser) => [adviser.id, adviser.name]));
 };
 
-const approvedMinutesFor = async (
+const approvedHoursFor = async (
   tx: Pick<Database, "weeklyReport">,
   placementId: string
 ): Promise<number> => {
   const total = await tx.weeklyReport.aggregate({
-    _sum: { approvedMinutes: true },
+    _sum: { approvedHours: true },
     where: { placementId, status: "approved" },
   });
-  return total._sum.approvedMinutes ?? 0;
+  return total._sum.approvedHours ?? 0;
 };
 
 export const createPrismaPlacementsRepository = (
@@ -173,7 +173,7 @@ export const createPrismaPlacementsRepository = (
           return toDetail(
             updated,
             {
-              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
+              approvedHours: await approvedHoursFor(tx, input.placementId),
             },
             await adviserNameFor(tx, updated.adviserId)
           );
@@ -195,7 +195,7 @@ export const createPrismaPlacementsRepository = (
           return toDetail(
             row,
             {
-              approvedMinutes: await approvedMinutesFor(tx, id),
+              approvedHours: await approvedHoursFor(tx, id),
             },
             await adviserNameFor(tx, row.adviserId)
           );
@@ -328,7 +328,7 @@ export const createPrismaPlacementsRepository = (
           return toDetail(
             updated,
             {
-              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
+              approvedHours: await approvedHoursFor(tx, input.placementId),
             },
             await adviserNameFor(tx, updated.adviserId)
           );

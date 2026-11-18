@@ -70,12 +70,12 @@ const ensurePrograms = async (
           db.practicumCourse.upsert({
             create: {
               code: course.code,
-              defaultMinutes: course.defaultMinutes,
+              defaultHours: course.defaultHours,
               name: course.name,
               programId: row.id,
             },
             update: {
-              defaultMinutes: course.defaultMinutes,
+              defaultHours: course.defaultHours,
               name: course.name,
             },
             where: {

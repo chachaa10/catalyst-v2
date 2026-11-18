@@ -171,16 +171,6 @@ export const seedPlatform = async (
   await db.dataSubjectRequest.createMany({
     data: dataSubjectRows(students, people, now),
   });
-  await db.archiveRecord.create({
-    data: {
-      archivedAt: addDays(now, -30),
-      entityId: getOrThrow(applications, "ana-bluehorizon-supply").id,
-      entityType: "application",
-      id: newId(),
-      payload: { reason: "Placement window closed.", status: "rejected" },
-      reason: "Retention policy for rejected applications.",
-    },
-  });
   await db.realtimePing.create({
     data: {
       createdAt: now,

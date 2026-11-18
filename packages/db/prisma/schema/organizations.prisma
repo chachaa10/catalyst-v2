@@ -66,6 +66,7 @@ model Company {
   postings                  Posting[]
   placements                Placement[]
 
+  @@unique([name, address])
   @@index([status])
   @@index([name])
   @@map("company")

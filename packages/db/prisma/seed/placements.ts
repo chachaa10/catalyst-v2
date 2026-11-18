@@ -10,7 +10,7 @@ import {
   WeeklyReportStatus,
 } from "../generated/client";
 import {
-  DEFAULT_OJT_MINUTES,
+  DEFAULT_OJT_HOURS,
   EVALUATIONS,
   PLACEMENTS,
   WEEKLY_REPORTS,
@@ -101,7 +101,7 @@ const seedReports = async (
       uploadedById: placement.application.student.user.id,
     });
     reportRows.push({
-      approvedMinutes: fixture.approvedMinutes,
+      approvedHours: fixture.approvedHours,
       decidedAt: decided ? addDays(weekEnd, 2) : null,
       decidedById: decided ? placement.company.employer.id : null,
       documentId,
@@ -256,7 +256,7 @@ export const seedPlacements = async (
       applicationId: application.id,
       companyId: company.id,
       companyName: company.fixture.name,
-      courseMinutes: DEFAULT_OJT_MINUTES,
+      courseHours: DEFAULT_OJT_HOURS,
       endedAt: completed ? addDays(now, -5) : null,
       endedById: completed ? company.employer.id : null,
       endedReason: completed ? "Required hours completed." : null,

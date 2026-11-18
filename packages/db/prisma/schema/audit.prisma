@@ -9,25 +9,14 @@ model AuditEvent {
   reason     String?
   requestId  String?
   metadata   Json?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
+  /// Set when the retention job moves the row to the archive state.
+  archivedAt DateTime?
 
   @@index([targetType, targetId])
   @@index([actorId, createdAt])
   @@index([requestId])
   @@index([createdAt])
-  @@map("audit_event")
-}
-
-/// Read-only copy of a record after the retention period.
-model ArchiveRecord {
-  id         String   @id @default(cuid())
-  entityType String
-  entityId   String
-  payload    Json
-  reason     String
-  archivedAt DateTime @default(now())
-
-  @@unique([entityType, entityId])
   @@index([archivedAt])
-  @@map("archive_record")
+  @@map("audit_event")
 }
