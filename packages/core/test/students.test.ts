@@ -14,6 +14,8 @@ import type { MinimumSeed } from "./harness/fixtures";
 import { seedMinimum } from "./harness/fixtures";
 import {
   seedLivePlacement,
+  seedProgram,
+  seedSectionCourse,
   seedStudent,
   studentId,
 } from "./harness/students-fixtures";
@@ -120,6 +122,85 @@ describe("student record", () => {
 
       expect(outcome).toBe("VALIDATION");
       expect(await db.studentProfile.count()).toBe(0);
+    }));
+
+  it("updates the nine fields with the enrollment and one audit row", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+      const saved = await run(saveStudent(studentInput(seed)));
+      const programId = await seedProgram(db, seed, {
+        code: "BSEE",
+        ojtStartYear: 4,
+      });
+      const sectionCourseId = await seedSectionCourse(db, seed, {
+        programId,
+        sectionCode: "BSEE4A",
+        termId: seed.termId,
+        yearLevel: 4,
+      });
+      const held = studentId();
+
+      await run(
+        saveStudent(
+          studentInput(seed, {
+            email: "rosa.reyes@test.local",
+            extensionName: "III",
+            firstName: "Rosa",
+            id: saved.id,
+            middleName: "Dela",
+            programId,
+            sectionCourseId,
+            studentId: held,
+            surname: "Reyes",
+            yearLevel: 4,
+          })
+        )
+      );
+
+      const profile = await db.studentProfile.findUniqueOrThrow({
+        where: { id: saved.id },
+        include: {
+          enrollments: { where: { status: "active" } },
+        },
+      });
+      const audits = await db.auditEvent.findMany({
+        where: { action: "student.update", targetId: saved.id },
+      });
+
+      expect(profile.studentId).toBe(held);
+      expect(profile.firstName).toBe("Rosa");
+      expect(profile.middleName).toBe("Dela");
+      expect(profile.lastName).toBe("Reyes");
+      expect(profile.extensionName).toBe("III");
+      expect(profile.yearLevel).toBe(4);
+      expect(profile.programId).toBe(programId);
+      expect(profile.email).toBe("rosa.reyes@test.local");
+      expect(profile.enrollments).toHaveLength(1);
+      expect(profile.enrollments[0]?.sectionCourseId).toBe(sectionCourseId);
+      expect(audits).toHaveLength(1);
+      expect(audits[0]?.outcome).toBe("done");
+    }));
+
+  it("refuses an update year that does not match the program OJT year", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+      const saved = await run(saveStudent(studentInput(seed)));
+      const input = studentInput(seed, { id: saved.id, yearLevel: 4 });
+
+      const outcome = await run(codeOf(saveStudent(input)));
+
+      const profile = await db.studentProfile.findUniqueOrThrow({
+        where: { id: saved.id },
+      });
+
+      expect(outcome).toBe("VALIDATION");
+      expect(profile.yearLevel).toBe(3);
+      expect(profile.studentId).not.toBe(input.studentId);
+      expect(
+        await db.auditEvent.count({
+          where: { action: "student.update", targetId: saved.id },
+        })
+      ).toBe(0);
     }));
 
   it("refuses a student ID that is not eight digits", () =>

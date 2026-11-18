@@ -52,6 +52,31 @@ export const seedStudent = async (
   return { email, id, studentId: value };
 };
 
+export interface SeedProgramInput {
+  readonly code?: string;
+  readonly name?: string;
+  readonly ojtStartYear?: number;
+}
+
+/** Add one program next to the seeded one. An update test moves a student across. */
+export const seedProgram = async (
+  db: Database,
+  seed: MinimumSeed,
+  input: SeedProgramInput = {}
+): Promise<string> => {
+  const id = unique("program");
+  await db.program.create({
+    data: {
+      code: input.code ?? "BSEE",
+      id,
+      institutionId: seed.institutionId,
+      name: input.name ?? "BS Electrical Engineering",
+      ojtStartYear: input.ojtStartYear ?? 4,
+    },
+  });
+  return id;
+};
+
 export interface SeedSectionCourseInput {
   readonly courseCode?: string;
   readonly programId: string;
