@@ -38,10 +38,10 @@
   };
 
   const tones: Record<BannerTone, string> = {
-    error: "border-lcc-error/30 bg-lcc-red-soft text-lcc-error [&_[data-slot=alert-title]]:text-lcc-error",
-    info: "border-lcc-cobalt/30 bg-lcc-blue-soft text-lcc-cobalt-deep [&_[data-slot=alert-title]]:text-lcc-cobalt-deep",
-    success: "border-lcc-moss/30 bg-lcc-moss-soft text-lcc-moss [&_[data-slot=alert-title]]:text-lcc-moss",
-    warning: "border-lcc-amber/40 bg-lcc-amber-soft text-lcc-amber [&_[data-slot=alert-title]]:text-lcc-amber",
+    error: "border-danger/30 bg-danger/10 text-danger [&_[data-slot=alert-title]]:text-danger",
+    info: "border-primary/30 bg-primary-soft text-primary [&_[data-slot=alert-title]]:text-primary",
+    success: "border-success/30 bg-success/10 text-success [&_[data-slot=alert-title]]:text-success",
+    warning: "border-warning/40 bg-warning/10 text-warning [&_[data-slot=alert-title]]:text-warning",
   };
 
   const dismiss = () => {

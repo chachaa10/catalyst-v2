@@ -16,12 +16,12 @@
   } = $props();
 
   const tones: Record<StatusTone, string> = {
-    active: "bg-lcc-blue-soft text-lcc-cobalt-deep",
+    active: "bg-primary-soft text-primary",
     attention: "bg-attention-soft text-attention",
-    danger: "bg-lcc-red-soft text-lcc-error",
-    neutral: "bg-lcc-stone-soft text-lcc-stone",
-    success: "bg-lcc-moss-soft text-lcc-moss",
-    warning: "bg-lcc-amber-soft text-lcc-amber",
+    danger: "bg-danger/10 text-danger",
+    neutral: "bg-muted text-muted-foreground",
+    success: "bg-success/10 text-success",
+    warning: "bg-warning/10 text-warning",
   };
 </script>
 

@@ -83,7 +83,7 @@
   </Popover>
 
   {#if error}
-    <p id={`${id}-error`} class="text-[13px] font-medium text-lcc-error" role="alert">
+    <p id={`${id}-error`} class="text-[13px] font-medium text-danger" role="alert">
       {error}
     </p>
   {/if}

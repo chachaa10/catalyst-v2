@@ -21,8 +21,8 @@
 
   const stateClasses: Record<ChainStepState, string> = {
     current: "bg-attention text-white",
-    done: "bg-lcc-moss-soft text-lcc-moss",
-    pending: "bg-lcc-stone-soft text-lcc-stone",
+    done: "bg-success/10 text-success",
+    pending: "bg-muted text-muted-foreground",
   };
 </script>
 
