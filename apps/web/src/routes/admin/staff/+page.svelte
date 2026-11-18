@@ -13,7 +13,6 @@
   } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { NativeSelect } from "#lib/components/ui/native-select/index.js"
-  import { feedback, fill } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -49,30 +48,9 @@
   const scopeLabel = (row: StaffAccount) =>
     row.scopeType ? roleLabel(row.scopeType) : "Not set"
 
-  const message = $derived.by(() => {
-    if (!form) {
-      return null
-    }
-    if (!form.ok) {
-      return fill(feedback.deactivateAccount.failure, {
-        reason: form.message,
-      })
-    }
-    if (form.action === "reactivate") {
-      return "The account is active again. The person can sign in."
-    }
-    return feedback.deactivateAccount.success
-  })
+  const message = $derived(form?.message ?? null)
 
-  const announcement = $derived.by(() => {
-    if (!form) {
-      return `${rows.length} accounts match.`
-    }
-    if (form.action === "reactivate") {
-      return "Account reactivated."
-    }
-    return feedback.deactivateAccount.announce
-  })
+  const announcement = $derived(form?.announce ?? `${rows.length} accounts match.`)
 
   const openDeactivate = (row: StaffAccount) => {
     target = row

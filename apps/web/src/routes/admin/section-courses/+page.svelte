@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { tick } from "svelte";
+
   import { formatCount } from "#lib/admin/format.ts";
   import {
     Banner,
+    ConfirmDialog,
     DataTable,
     EmptyState,
     FilterBar,
@@ -28,6 +31,8 @@
   let adviserId = $state("");
   let reason = $state("");
   let selected = $state<string[]>([]);
+  let assignForm = $state<HTMLFormElement | null>(null);
+  let assignOpen = $state(false);
 
   const count = $derived(formatCount(data.courses.length, "section course"));
   const failed = $derived(form?.bulkResult?.failed ?? []);
@@ -36,11 +41,17 @@
   );
 
   const announcement = $derived.by(() => {
-    if (form?.bulkResult) {
-      return `Adviser assigned to ${formatCount(form.bulkResult.updated, "section course")}.`;
+    if (form?.announce) {
+      return form.announce;
     }
     return `${formatCount(data.courses.length, "section course")} match.`;
   });
+
+  const confirmAssign = async (value: string) => {
+    reason = value;
+    await tick();
+    assignForm?.requestSubmit();
+  };
 
   const columns = $derived<DataTableColumn<(typeof data.courses)[number]>[]>([
     { cell: courseCell, header: "Course", key: "course" },
@@ -173,6 +184,7 @@
     </CardHeader>
     <CardContent>
       <form
+        bind:this={assignForm}
         class="flex flex-wrap items-end gap-3"
         id="bulk-assign"
         method="post"
@@ -193,22 +205,17 @@
           </NativeSelect>
         </div>
 
-        <div class="grid min-w-48 flex-1 gap-1.5">
-          <Label for="bulk-reason">Reason</Label>
-          <Input
-            bind:value={reason}
-            id="bulk-reason"
-            maxlength={500}
-            name="reason"
-            placeholder="Optional. Stored in the audit log."
-          />
-        </div>
+        <input type="hidden" name="reason" bind:value={reason} />
 
         {#each selected as id (id)}
           <input type="hidden" name="ids" value={id} />
         {/each}
 
-        <Button disabled={selected.length === 0 || adviserId === ""} type="submit">
+        <Button
+          disabled={selected.length === 0 || adviserId === ""}
+          onclick={() => (assignOpen = true)}
+          type="button"
+        >
           Assign adviser
         </Button>
       </form>
@@ -221,12 +228,9 @@
       title="Adviser assignment failed"
       tone="error"
     />
-  {:else if form?.bulkResult}
+  {:else if form?.notice}
     <div class="grid gap-3">
-      <Banner
-        description={`Adviser assigned to ${formatCount(form.bulkResult.updated, "section course")}.`}
-        tone={failed.length === 0 ? "success" : "warning"}
-      />
+      <Banner description={form.notice} tone={failed.length === 0 ? "success" : "warning"} />
 
       {#if succeededSections.length > 0 || failed.length > 0}
         <Card>
@@ -273,4 +277,15 @@
       {/if}
     </p>
   {/if}
+
+  <ConfirmDialog
+    bind:open={assignOpen}
+    confirmLabel="Change adviser"
+    description="The selected courses move to this adviser. The reason stays on the audit row."
+    onConfirm={confirmAssign}
+    reason="optional"
+    reasonLabel="Reason"
+    reasonPlaceholder="Why does the adviser change?"
+    title="Change the adviser?"
+  />
 </div>

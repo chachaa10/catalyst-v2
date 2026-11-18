@@ -28,7 +28,6 @@
   } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { fieldErrors } from "#lib/form-errors.ts";
 
   import type { PageProps } from "./$types";
@@ -52,10 +51,12 @@
 
   let archiveForm = $state<HTMLFormElement | null>(null);
   let restoreForm = $state<HTMLFormElement | null>(null);
+  let reassignForm = $state<HTMLFormElement | null>(null);
   let archiveReason = $state("");
   let restoreReason = $state("");
   let archiveOpen = $state(false);
   let restoreOpen = $state(false);
+  let reassignOpen = $state(false);
 
   const confirmArchive = async (reason: string) => {
     archiveReason = reason;
@@ -69,7 +70,15 @@
     restoreForm?.requestSubmit();
   };
 
-  const announcement = $derived($reassignMessage ?? form?.message ?? "");
+  const confirmReassign = async (reason: string) => {
+    $reassignData.reason = reason;
+    await tick();
+    reassignForm?.requestSubmit();
+  };
+
+  const announcement = $derived(
+    $reassignMessage ?? form?.message ?? data.notice ?? ""
+  );
 
   const studentColumns = $derived<DataTableColumn<(typeof course.students)[number]>[]>([
     { cell: studentIdCell, header: "Student ID", key: "studentId" },
@@ -111,6 +120,10 @@
   </PageHeader>
 
   <LiveRegion message={announcement} />
+
+  {#if data.notice}
+    <Banner description={data.notice} tone="success" />
+  {/if}
 
   {#if form?.message}
     <Banner description={form.message} tone="error" />
@@ -185,6 +198,7 @@
           <p class="text-sm font-medium text-foreground">{course.adviserName}</p>
 
           <form
+            bind:this={reassignForm}
             class="grid gap-4 border-t border-border pt-4"
             method="post"
             action="?/reassign"
@@ -210,29 +224,22 @@
               <Field.Error errors={fieldErrors($errors.adviserId)} />
             </Field.Field>
 
-            <Field.Field data-invalid={$errors.reason ? true : undefined}>
-              <Field.Label for="reason">Reason</Field.Label>
-              <Textarea
-                aria-invalid={$errors.reason ? true : undefined}
-                bind:value={$reassignData.reason}
-                id="reason"
-                name="reason"
-                placeholder="Why does the adviser change?"
-                rows={3}
-              />
-              <Field.Description>
-                The reason is stored in the audit log.
-              </Field.Description>
-              <Field.Error errors={fieldErrors($errors.reason)} />
-            </Field.Field>
+            <input type="hidden" name="reason" value={$reassignData.reason} />
+
+            {#if $errors.reason}
+              <Field.Field data-invalid>
+                <Field.Error errors={fieldErrors($errors.reason)} />
+              </Field.Field>
+            {/if}
 
             <div>
               <LoadingButton
                 disabled={Boolean(course.archivedAt)}
                 loading={$submitting}
                 loadingLabel="Reassigning adviser"
+                onclick={() => (reassignOpen = true)}
                 size="sm"
-                type="submit"
+                type="button"
               >
                 Reassign adviser
               </LoadingButton>
@@ -314,6 +321,17 @@
     </aside>
   </div>
 </div>
+
+<ConfirmDialog
+  bind:open={reassignOpen}
+  confirmLabel="Change adviser"
+  description="The roster moves to the new adviser. The reason stays on the audit row."
+  onConfirm={confirmReassign}
+  reason="optional"
+  reasonLabel="Reason"
+  reasonPlaceholder="Why does the adviser change?"
+  title="Change the adviser?"
+/>
 
 <ConfirmDialog
   bind:open={archiveOpen}
