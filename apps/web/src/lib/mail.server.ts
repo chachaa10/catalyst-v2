@@ -1,5 +1,6 @@
 import { Effect, Schedule } from "effect";
-import nodemailer from "nodemailer";
+import { createTransport } from "nodemailer";
+import type { Transporter } from "nodemailer";
 
 import { ENV } from "../env.server";
 
@@ -106,10 +107,10 @@ const retrySchedule = Schedule.exponential("500 millis").pipe(
   Schedule.while(({ input }) => input.retryable)
 );
 
-let transport: nodemailer.Transporter | null = null;
+let transport: Transporter | null = null;
 let verified = false;
 
-const getTransport = (): nodemailer.Transporter => {
+const getTransport = (): Transporter => {
   const user = ENV.SMTP_USER;
   const password = ENV.SMTP_PASSWORD;
 
@@ -121,10 +122,10 @@ const getTransport = (): nodemailer.Transporter => {
     });
   }
 
-  const port = ENV.SMTP_PORT ?? 587;
+  const port = ENV.SMTP_PORT ? Number(ENV.SMTP_PORT) : 587;
   const secure = port === 465;
 
-  transport ??= nodemailer.createTransport({
+  transport ??= createTransport({
     auth: { pass: password, user },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
@@ -155,7 +156,7 @@ const fromAddress = (): string => {
   return from;
 };
 
-const ensureTransport = async (): Promise<nodemailer.Transporter> => {
+const ensureTransport = async (): Promise<Transporter> => {
   const mailer = getTransport();
 
   if (verified) {
