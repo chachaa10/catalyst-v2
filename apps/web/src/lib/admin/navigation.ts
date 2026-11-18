@@ -1,17 +1,31 @@
-// Navigation items carry their icon and color accent.
-// Keep the groups in the same order as the workspace.
-import type { Accent } from "../ui/accent.ts";
-import type { IconName } from "../ui/icons.ts";
+import Archive from "@lucide/svelte/icons/archive";
+import BadgeCheck from "@lucide/svelte/icons/badge-check";
+import BarChart3 from "@lucide/svelte/icons/bar-chart-3";
+import BookOpen from "@lucide/svelte/icons/book-open";
+import Building2 from "@lucide/svelte/icons/building-2";
+import CalendarDays from "@lucide/svelte/icons/calendar-days";
+import CalendarOff from "@lucide/svelte/icons/calendar-off";
+import ClipboardList from "@lucide/svelte/icons/clipboard-list";
+import Clock3 from "@lucide/svelte/icons/clock-3";
+import GraduationCap from "@lucide/svelte/icons/graduation-cap";
+import History from "@lucide/svelte/icons/history";
+import Inbox from "@lucide/svelte/icons/inbox";
+import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
+import Lock from "@lucide/svelte/icons/lock";
+import Users from "@lucide/svelte/icons/users";
+import type { Component } from "svelte";
 
+/**
+ * The admin nav holds six groups (ADM-SC-001 to ADM-SC-025).
+ * Settings sits in the account menu, not in the nav.
+ */
 export interface AdminNavItem {
-  accent: Accent;
   href: string;
-  icon: IconName;
+  icon: Component<{ class?: string }>;
   label: string;
 }
 
 export interface AdminNavGroup {
-  accent: Accent;
   items: AdminNavItem[];
   label: string;
 }
@@ -23,267 +37,95 @@ export interface AdminCrumb {
 
 export const adminGroups: AdminNavGroup[] = [
   {
-    accent: "blue",
-    items: [
-      {
-        accent: "blue",
-        href: "/admin",
-        icon: "layout-dashboard",
-        label: "Dashboard",
-      },
-    ],
-    label: "Overview",
+    items: [{ href: "/admin", icon: LayoutDashboard, label: "Home" }],
+    label: "Home",
   },
   {
-    accent: "green",
     items: [
+      { href: "/admin/terms", icon: CalendarDays, label: "Terms" },
+      { href: "/admin/sections", icon: Clock3, label: "Sections" },
       {
-        accent: "green",
-        href: "/admin/programs",
-        icon: "graduation-cap",
-        label: "Programs",
-      },
-      {
-        accent: "green",
-        href: "/admin/terms",
-        icon: "calendar",
-        label: "Terms",
-      },
-      {
-        accent: "green",
-        href: "/admin/sections",
-        icon: "layers",
-        label: "Sections",
-      },
-      {
-        accent: "green",
         href: "/admin/section-courses",
-        icon: "book-open",
+        icon: BookOpen,
         label: "Section courses",
       },
-      {
-        accent: "green",
-        href: "/admin/catalog",
-        icon: "list",
-        label: "Catalog",
-      },
+      { href: "/admin/holidays", icon: CalendarOff, label: "Holidays" },
+      { href: "/admin/courses", icon: GraduationCap, label: "Courses" },
     ],
-    label: "Academics",
+    label: "Setup",
   },
   {
-    accent: "plum",
     items: [
-      {
-        accent: "plum",
-        href: "/admin/students",
-        icon: "graduation-cap",
-        label: "Students",
-      },
-      {
-        accent: "plum",
-        href: "/admin/advisers",
-        icon: "users",
-        label: "Advisers",
-      },
-      {
-        accent: "plum",
-        href: "/admin/auditors",
-        icon: "shield",
-        label: "Auditors",
-      },
+      { href: "/admin/students", icon: GraduationCap, label: "Students" },
+      { href: "/admin/staff", icon: Users, label: "Staff accounts" },
+      { href: "/admin/permissions", icon: Lock, label: "Permission matrix" },
     ],
     label: "People",
   },
   {
-    accent: "amber",
     items: [
+      { href: "/admin/companies", icon: Building2, label: "Companies" },
+      { href: "/admin/memberships", icon: Users, label: "Memberships" },
       {
-        accent: "amber",
-        href: "/admin/placements",
-        icon: "building",
-        label: "Placements",
-      },
-    ],
-    label: "Placements",
-  },
-  {
-    accent: "blue",
-    items: [
-      {
-        accent: "blue",
-        href: "/admin/companies",
-        icon: "building",
-        label: "Companies",
-      },
-      {
-        accent: "blue",
-        href: "/admin/memberships",
-        icon: "users",
-        label: "Memberships",
-      },
-      { accent: "blue", href: "/admin/moas", icon: "file-text", label: "MOAs" },
-      {
-        accent: "blue",
         href: "/admin/verification",
-        icon: "badge-check",
+        icon: BadgeCheck,
         label: "Verification cases",
       },
     ],
     label: "Companies",
   },
   {
-    accent: "green",
     items: [
-      {
-        accent: "green",
-        href: "/admin/approvals",
-        icon: "check-square",
-        label: "Approvals",
-      },
+      { href: "/admin/placements", icon: ClipboardList, label: "Placements" },
+      { href: "/admin/audit", icon: History, label: "Audit trail" },
     ],
-    label: "Decisions",
+    label: "Records",
   },
   {
-    accent: "plum",
     items: [
-      {
-        accent: "plum",
-        href: "/admin/reports",
-        icon: "bar-chart",
-        label: "Reports",
-      },
+      { href: "/admin/reports", icon: BarChart3, label: "Reports" },
+      { href: "/admin/archive", icon: Archive, label: "Archive" },
+      { href: "/admin/data-requests", icon: Inbox, label: "Data requests" },
     ],
-    label: "Reports",
-  },
-  {
-    accent: "amber",
-    items: [
-      {
-        accent: "amber",
-        href: "/admin/permissions",
-        icon: "lock",
-        label: "Permissions",
-      },
-      {
-        accent: "amber",
-        href: "/admin/audit",
-        icon: "history",
-        label: "Audit",
-      },
-      {
-        accent: "amber",
-        href: "/admin/archive",
-        icon: "archive",
-        label: "Archive",
-      },
-      {
-        accent: "amber",
-        href: "/admin/data-requests",
-        icon: "inbox",
-        label: "Data requests",
-      },
-    ],
-    label: "Governance",
-  },
-  {
-    accent: "stone",
-    items: [
-      {
-        accent: "stone",
-        href: "/admin/settings/profile",
-        icon: "user",
-        label: "Profile",
-      },
-      {
-        accent: "stone",
-        href: "/admin/settings/security",
-        icon: "settings",
-        label: "Security",
-      },
-    ],
-    label: "Settings",
+    label: "Output",
   },
 ];
 
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const opaqueIdPattern = /^[a-z0-9]{20,}$/iu;
-const shortIdPattern = /^[a-z]+-\d+$/iu;
+const settings: AdminNavItem[] = [
+  { href: "/admin/settings/profile", icon: Users, label: "Profile" },
+  { href: "/admin/settings/security", icon: Lock, label: "Security" },
+];
 
-const humanizeSegment = (segment: string) =>
-  segment
-    .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-
-const looksLikeId = (segment: string) =>
-  uuidPattern.test(segment) ||
-  shortIdPattern.test(segment) ||
-  (opaqueIdPattern.test(segment) && /\d/u.test(segment));
+const allItems = [...adminGroups.flatMap((group) => group.items), ...settings];
 
 export const isNavItemActive = (pathname: string, href: string): boolean => {
   if (href === "/admin") {
     return pathname === "/admin";
   }
-
   return pathname === href || pathname.startsWith(`${href}/`);
 };
 
-export const buildBreadcrumbs = (
-  pathname: string,
-  groups: AdminNavGroup[] = adminGroups
-): AdminCrumb[] => {
-  const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] !== "admin") {
-    return [];
+export const buildBreadcrumbs = (pathname: string): AdminCrumb[] => {
+  const crumbs: AdminCrumb[] = [{ href: "/admin", label: "Admin" }];
+  const [match] = allItems
+    .filter((item) => isNavItemActive(pathname, item.href))
+    .toSorted((left, right) => right.href.length - left.href.length);
+
+  if (!match || match.href === "/admin") {
+    return crumbs;
   }
 
-  const trail: AdminCrumb[] = [{ href: "/admin", label: "Admin" }];
-  if (segments.length === 1) {
-    trail.push({ label: "Dashboard" });
-    return trail;
-  }
-
-  const [, first] = segments;
-  if (!first) {
-    return trail;
-  }
-
-  const firstHref = `/admin/${first}`;
-  const group = groups.find((entry) =>
-    entry.items.some((item) => item.href === firstHref)
+  const group = adminGroups.find((entry) =>
+    entry.items.some((item) => item.href === match.href)
   );
-  const firstItem = group?.items.find((item) => item.href === firstHref);
-  if (group && group.label !== firstItem?.label) {
-    trail.push({ label: group.label });
+  if (group) {
+    crumbs.push({ label: group.label });
   }
+  crumbs.push({ href: match.href, label: match.label });
 
-  for (let index = 1; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (!segment) {
-      continue;
-    }
-
-    const href = `/admin/${segments.slice(1, index + 1).join("/")}`;
-    const item = groups
-      .flatMap((entry) => entry.items)
-      .find((entry) => entry.href === href);
-
-    let fallbackLabel = humanizeSegment(segment);
-    if (segment === "new") {
-      fallbackLabel = "New";
-    } else if (looksLikeId(segment)) {
-      fallbackLabel = "Record";
-    }
-
-    const label = item?.label ?? fallbackLabel;
-    const isLast = index === segments.length - 1;
-    if (isLast || !item) {
-      trail.push({ label });
-    } else {
-      trail.push({ href, label });
-    }
+  const rest = pathname.slice(match.href.length).split("/").filter(Boolean);
+  for (const segment of rest) {
+    crumbs.push({ label: decodeURIComponent(segment) });
   }
-
-  return trail;
+  return crumbs;
 };

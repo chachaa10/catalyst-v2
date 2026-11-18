@@ -1,9 +1,7 @@
 <script lang="ts">
-  // Item accents color the icon tiles.
   import type { AdminNavGroup } from "../navigation.ts"
   import { adminGroups, isNavItemActive } from "../navigation.ts"
-  import { accentTile } from "#lib/ui/accent.ts"
-  import Icon from "#lib/ui/icon.svelte"
+  import { cn } from "#lib/utils.ts"
 
   interface AdminNavProps {
     pathname: string
@@ -18,14 +16,11 @@
   }: AdminNavProps = $props()
 </script>
 
-<nav
-  aria-label="Admin"
-  class="flex-1 overflow-y-auto px-3 py-4 [scrollbar-color:var(--color-lcc-line)_transparent] [scrollbar-width:thin]"
->
-  {#each groups as group, index (group.label)}
-    <div class={index === 0 ? "" : "mt-6"}>
+<nav aria-label="Admin" class="flex-1 overflow-y-auto px-3 py-4">
+  {#each groups as group (group.label)}
+    <div class="mb-5 last:mb-0">
       <p
-        class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-lcc-stone"
+        class="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
       >
         {group.label}
       </p>
@@ -37,18 +32,15 @@
               href={item.href}
               onclick={onNavigate}
               aria-current={active ? "page" : undefined}
-              class="group flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-[160ms] ease-lcc focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lcc-cobalt {active
-                ? 'bg-lcc-blue-soft font-semibold text-lcc-cobalt-deep'
-                : 'font-medium text-lcc-ink/80 hover:bg-lcc-chalk hover:text-lcc-ink'}"
+              class={cn(
+                "flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                active
+                  ? "bg-accent text-accent-foreground"
+                  : "text-foreground/75 hover:bg-muted hover:text-foreground"
+              )}
             >
-              <span
-                class="flex size-7 shrink-0 items-center justify-center rounded-lg {active
-                  ? 'bg-lcc-paper text-lcc-cobalt shadow-[0_1px_2px_rgba(27,36,40,0.06)]'
-                  : accentTile[item.accent]}"
-              >
-                <Icon name={item.icon} class="size-4" />
-              </span>
-              <span class="min-w-0 flex-1 truncate">{item.label}</span>
+              <item.icon class="size-4 shrink-0" />
+              <span class="truncate">{item.label}</span>
             </a>
           </li>
         {/each}
