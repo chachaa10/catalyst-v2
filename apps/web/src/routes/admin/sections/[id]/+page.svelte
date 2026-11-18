@@ -1,331 +1,373 @@
 <script lang="ts">
-  import { untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
-  import { enhance } from "$app/forms"
-  import * as Field from "#lib/components/ui/field/index.js"
-  import { fieldErrors } from "#lib/form-errors.ts"
+  import { updateSectionSchema } from "@catalyst-v2/core/academics/contract";
+  import { tick, untrack } from "svelte";
+  import { superForm } from "sveltekit-superforms";
+  import { zod4Client } from "sveltekit-superforms/adapters";
+  import { enhance } from "$app/forms";
 
-  import { formatCount } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { Input } from "#lib/components/ui/input/index.js"
-  import { textareaClass } from "#lib/ui/controls.ts"
+  import { formatCount } from "#lib/admin/format.ts";
+  import {
+    Banner,
+    ConfirmDialog,
+    DataTable,
+    EmptyState,
+    FormActions,
+    LiveRegion,
+    LoadingButton,
+    PageHeader,
+    StatusBadge,
+    SummaryCard,
+  } from "#lib/components/app/index.js";
+  import type { DataTableColumn } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { fieldErrors } from "#lib/form-errors.ts";
 
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Notice from "#lib/ui/notice.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import SummaryBand from "#lib/ui/summary-band.svelte"
-  import FormField from "#lib/ui/field.svelte"
+  import type { PageProps } from "./$types";
 
-  import { updateSectionSchema } from "@catalyst-v2/core/academics/contract"
-  import type { PageProps } from "./$types"
+  let { data, form }: PageProps = $props();
 
-  let { data, form }: PageProps = $props()
-  const updateSuper = untrack(() => superForm(data.updateForm, { validators: zod4Client(updateSectionSchema) }))
-  const section = $derived(data.section)
+  const section = $derived(data.section);
 
-  const { form: updateData, enhance: updateEnhance, message, errors } = updateSuper
-  const courseCount = $derived(formatCount(section.courses.length, "course"))
-  const studentCount = $derived(formatCount(section.students.length, "student"))
+  const updateSuper = untrack(() =>
+    superForm(data.updateForm, {
+      validators: zod4Client(updateSectionSchema),
+    })
+  );
+  const { form: updateData, enhance: updateEnhance, message, errors, submitting } =
+    updateSuper;
+
+  let archiveForm = $state<HTMLFormElement | null>(null);
+  let restoreForm = $state<HTMLFormElement | null>(null);
+  let archiveReason = $state("");
+  let restoreReason = $state("");
+  let archiveOpen = $state(false);
+  let restoreOpen = $state(false);
+
+  const confirmArchive = async (reason: string) => {
+    archiveReason = reason;
+    await tick();
+    archiveForm?.requestSubmit();
+  };
+
+  const confirmRestore = async (reason: string) => {
+    restoreReason = reason;
+    await tick();
+    restoreForm?.requestSubmit();
+  };
+
+  const announcement = $derived($message ?? form?.message ?? "");
+
+  const courseColumns = $derived<DataTableColumn<(typeof section.courses)[number]>[]>([
+    { cell: courseCell, header: "Course", key: "course" },
+    { cell: adviserCell, header: "Adviser", key: "adviser" },
+    { align: "right", cell: courseStudentCell, header: "Students", key: "students" },
+    { align: "right", cell: courseActionCell, header: "Action", key: "action" },
+  ]);
+
+  const studentColumns = $derived<DataTableColumn<(typeof section.students)[number]>[]>([
+    { cell: studentIdCell, header: "Student ID", key: "studentId" },
+    { cell: studentNameCell, header: "Name", key: "name" },
+  ]);
 </script>
 
-<div class="space-y-8">
-  <PageHeader
-    icon="layers"
-    accent="green"
-    title={section.code.toUpperCase()}
-    description={`${section.programName} / ${section.termCode.toUpperCase()}`}
-  >
-    <Button href="/admin/sections" variant="secondary">
-      Back to sections
-    </Button>
+{#snippet courseCell(course: (typeof section.courses)[number])}
+  <div class="min-w-0">
+    <p class="text-sm font-semibold text-foreground">{course.courseCode}</p>
+    <p class="truncate text-[13px] text-muted-foreground">{course.courseName}</p>
+  </div>
+{/snippet}
 
-    {#if !section.archivedAt}
-      <Button href={`/admin/section-courses/new?section=${section.id}`}>
+{#snippet adviserCell(course: (typeof section.courses)[number])}
+  <span class="text-sm text-muted-foreground">{course.adviserName}</span>
+{/snippet}
+
+{#snippet courseStudentCell(course: (typeof section.courses)[number])}
+  <span class="text-sm text-muted-foreground tabular-nums">
+    {course.studentCount}
+  </span>
+{/snippet}
+
+{#snippet courseActionCell(course: (typeof section.courses)[number])}
+  <Button
+    href={`/admin/section-courses/${course.id}`}
+    size="sm"
+    variant="outline"
+  >
+    View
+  </Button>
+{/snippet}
+
+{#snippet studentIdCell(student: (typeof section.students)[number])}
+  <span class="text-sm text-muted-foreground">{student.studentId}</span>
+{/snippet}
+
+{#snippet studentNameCell(student: (typeof section.students)[number])}
+  <span class="text-sm font-medium text-foreground">{student.name}</span>
+{/snippet}
+
+{#snippet noCourses()}
+  <EmptyState
+    description="Add the first course and assign an adviser."
+    title="No courses yet"
+  >
+    {#snippet action()}
+      <Button href={`/admin/section-courses/new?section=${section.id}`} size="sm">
         Add course
       </Button>
-    {/if}
+    {/snippet}
+  </EmptyState>
+{/snippet}
+
+{#snippet noStudents()}
+  <EmptyState
+    description="Student records appear here after placement."
+    title="No students in this section"
+  />
+{/snippet}
+
+<div class="space-y-6">
+  <PageHeader
+    description={`${section.programName} / ${section.termCode.toUpperCase()}`}
+    title={section.code.toUpperCase()}
+  >
+    {#snippet actions()}
+      {#if section.archivedAt}
+        <StatusBadge label="Archived" tone="neutral" />
+      {/if}
+      <Button href="/admin/sections" variant="outline">Back to sections</Button>
+      {#if !section.archivedAt}
+        <Button href={`/admin/section-courses/new?section=${section.id}`}>
+          Add course
+        </Button>
+      {/if}
+    {/snippet}
   </PageHeader>
 
+  <LiveRegion message={announcement} />
+
   {#if form?.message}
-    <Notice tone="error">{form.message}</Notice>
+    <Banner description={form.message} tone="error" />
   {/if}
 
   {#if $message}
-    <Notice tone="error">{$message}</Notice>
+    <Banner description={$message} tone="error" />
   {/if}
 
   {#if section.archivedAt}
-    <Notice tone="warning">
-      This section sits in the archive.
-    </Notice>
+    <Banner description="This section sits in the archive." tone="warning" />
   {/if}
 
-  <SummaryBand
-    items={[
-      { label: "Program", value: section.programCode.toUpperCase() },
-
-      { label: "Term", value: section.termCode.toUpperCase() },
-
-      { label: "Courses", value: String(section.courses.length) },
-
-      { label: "Students", value: String(section.students.length) },
-    ]}
-  />
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <SummaryCard label="Program" value={section.programCode.toUpperCase()} />
+    <SummaryCard label="Term" value={section.termCode.toUpperCase()} />
+    <SummaryCard label="Courses" value={section.courses.length} />
+    <SummaryCard label="Students" value={section.students.length} />
+  </div>
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
     <div class="space-y-6">
       {#if !section.archivedAt}
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">
-            Edit section
-          </h2>
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Edit section</CardTitle>
+            <CardDescription class="leading-6">
+              Change the section code. The program and term stay the same. Use
+              the program code, year level, and section letter. Example: BSIS4A.
+            </CardDescription>
+          </CardHeader>
 
-          <p class="mt-1 text-sm leading-6 text-muted-foreground">
-            Change the section code. The program and term stay the same. Use the program code, year level, and section letter. Example: BSIS4A.
-          </p>
+          <CardContent>
+            <form method="post" action="?/update" novalidate use:updateEnhance>
+              <Field.Field data-invalid={$errors.code ? true : undefined}>
+                <Field.Label for="code">Section code</Field.Label>
+                <Input
+                  aria-invalid={$errors.code ? true : undefined}
+                  autocomplete="off"
+                  bind:value={$updateData.code}
+                  class="max-w-56 uppercase"
+                  id="code"
+                  name="code"
+                  placeholder="BSIS4A"
+                />
+                <Field.Error errors={fieldErrors($errors.code)} />
+              </Field.Field>
 
-          <form novalidate method="post" action="?/update" use:updateEnhance class="mt-4">
-            <Field.Field data-invalid={$errors.code ? true : undefined}>
-              <div class="flex flex-wrap items-end gap-3">
-                <div class="min-w-48 flex-1">
-                  <Field.Label for="code">Section code</Field.Label>
-                  <Input
-                    id="code"
-                    name="code"
-                    aria-invalid={$errors.code ? true : undefined}
-                    bind:value={$updateData.code}
-                    autocomplete="off"
-                    class="uppercase"
-                    placeholder="BSIS4A"
-                  />
-
-                  <Field.Error errors={fieldErrors($errors.code)} />
-                </div>
-
-                <Button type="submit" variant="secondary">
+              <FormActions class="mt-4">
+                <LoadingButton
+                  loading={$submitting}
+                  loadingLabel="Saving changes"
+                  type="submit"
+                  variant="secondary"
+                >
                   Save changes
-                </Button>
-              </div>
-            </Field.Field>
-          </form>
-        </Panel>
+                </LoadingButton>
+              </FormActions>
+            </form>
+          </CardContent>
+        </Card>
       {/if}
 
-      <Panel padding="none">
-        <div class="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Courses</h2>
-
+      <Card>
+        <CardHeader class="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle class="text-lg font-semibold">Courses</CardTitle>
           <p class="text-sm text-muted-foreground">
             {formatCount(section.courses.length, "course")}
           </p>
-        </div>
+        </CardHeader>
 
-        {#if section.courses.length === 0}
-          <div class="p-5">
-            <EmptyState
-              title="No courses yet"
-              description="Add the first course and assign an adviser."
-            >
-              <Button href={`/admin/section-courses/new?section=${section.id}`} size="sm">
-                Add course
-              </Button>
-            </EmptyState>
-          </div>
-        {:else}
-          <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left tabular-nums">
-              <thead class="bg-lcc-chalk">
-                <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-                  <th class="px-5 py-3">Course</th>
+        <CardContent>
+          <DataTable
+            columns={courseColumns}
+            empty={noCourses}
+            getRowId={(course) => course.id}
+            rows={section.courses}
+          />
+        </CardContent>
+      </Card>
 
-                  <th class="px-5 py-3">Adviser</th>
-
-                  <th class="px-5 py-3">Students</th>
-
-                  <th class="px-5 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {#each section.courses as course (course.id)}
-                  <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                    <td class="px-5 py-4">
-                      <p class="text-sm font-semibold">{course.courseCode}</p>
-
-                      <p class="mt-0.5 text-xs text-muted-foreground">
-                        {course.courseName}
-                      </p>
-                    </td>
-
-                    <td class="px-5 py-4 text-sm text-muted-foreground">
-                      {course.adviserName}
-                    </td>
-
-                    <td class="px-5 py-4 text-sm text-muted-foreground">
-                      {course.studentCount}
-                    </td>
-
-                    <td class="px-5 py-4 text-right">
-                      <a
-                        class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
-                        href={`/admin/section-courses/${course.id}`}
-                      >
-                        View
-                      </a>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-      </Panel>
-
-      <Panel padding="none">
-        <div class="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Students</h2>
-
+      <Card>
+        <CardHeader class="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle class="text-lg font-semibold">Students</CardTitle>
           <p class="text-sm text-muted-foreground">
             {formatCount(section.students.length, "student")}
           </p>
-        </div>
+        </CardHeader>
 
-        {#if section.students.length === 0}
-          <div class="p-5">
-            <EmptyState
-              title="No students in this section"
-              description="Student records appear here after placement."
-            />
-          </div>
-        {:else}
-          <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left tabular-nums">
-              <thead class="bg-lcc-chalk">
-                <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-                  <th class="px-5 py-3">Student ID</th>
-
-                  <th class="px-5 py-3">Name</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {#each section.students as student (student.studentId)}
-                  <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                    <td class="px-5 py-4 text-sm text-muted-foreground">
-                      {student.studentId}
-                    </td>
-
-                    <td class="px-5 py-4 text-sm font-medium">
-                      {student.name}
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-      </Panel>
+        <CardContent>
+          <DataTable
+            columns={studentColumns}
+            empty={noStudents}
+            getRowId={(student) => student.studentId}
+            rows={section.students}
+          />
+        </CardContent>
+      </Card>
     </div>
 
     <aside class="space-y-6">
-      <Panel>
-        <h2 class="text-base font-semibold">Section record</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-base font-semibold">Section record</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl class="divide-y divide-border text-sm">
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Code</dt>
+              <dd class="font-medium uppercase">{section.code}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Program</dt>
+              <dd class="text-right font-medium">
+                {section.programCode.toUpperCase()}
+              </dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Term</dt>
+              <dd class="font-medium uppercase">{section.termCode}</dd>
+            </div>
+            <div class="flex items-start justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Term ID</dt>
+              <dd class="font-mono text-xs">{section.termId}</dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
 
-        <dl class="mt-4 divide-y divide-border">
-          <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-muted-foreground">Code</dt>
-
-            <dd class="font-medium uppercase">{section.code}</dd>
-          </div>
-
-          <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-muted-foreground">Program</dt>
-
-            <dd class="text-right font-medium">
-              {section.programCode.toUpperCase()}
-            </dd>
-          </div>
-
-          <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-muted-foreground">Term</dt>
-
-            <dd class="font-medium uppercase">{section.termCode}</dd>
-          </div>
-
-          <div class="flex justify-between gap-4 py-3 text-sm">
-            <dt class="text-muted-foreground">Term ID</dt>
-
-            <dd class="font-mono text-xs">{section.termId}</dd>
-          </div>
-        </dl>
-      </Panel>
-
-      <Panel>
+      <Card>
         {#if section.archivedAt}
-          <h2 class="text-base font-semibold">Restore section</h2>
-
-          <p class="mt-2 text-sm leading-6 text-muted-foreground">
-            Restored sections return to the active list.
-          </p>
-
-          <form novalidate method="post" action="?/restore" use:enhance class="mt-4 space-y-3">
-            <FormField for="restore-section-reason" label="Reason" optional>
-              <Input
-                id="restore-section-reason"
-                name="reason"
-                placeholder="Why does this section return?"
-              />
-            </FormField>
-
-            <Button type="submit" variant="secondary" size="sm">
+          <CardHeader>
+            <CardTitle class="text-base font-semibold">Restore section</CardTitle>
+            <CardDescription class="leading-6">
+              Restored sections return to the active list.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              bind:this={restoreForm}
+              method="post"
+              action="?/restore"
+              novalidate
+              use:enhance
+            >
+              <input type="hidden" name="reason" bind:value={restoreReason} />
+            </form>
+            <Button onclick={() => (restoreOpen = true)} variant="secondary">
               Restore section
             </Button>
-          </form>
+          </CardContent>
         {:else}
-          <h2 class="text-base font-semibold">Archive section</h2>
-
-          <p class="mt-2 text-sm leading-6 text-muted-foreground">
-            Archive the section to hide it from lists.
-          </p>
-
-          <form novalidate method="post" action="?/archive" use:enhance class="mt-4 space-y-3">
-            <FormField for="archive-section-reason" label="Reason">
-              <textarea
-                id="archive-section-reason"
-                name="reason"
-                class={textareaClass}
-                placeholder="Why does this section close?"
-              ></textarea>
-            </FormField>
-
-            <Button type="submit" variant="danger" size="sm">
+          <CardHeader>
+            <CardTitle class="text-base font-semibold">Archive section</CardTitle>
+            <CardDescription class="leading-6">
+              Archive the section to hide it from lists.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              bind:this={archiveForm}
+              method="post"
+              action="?/archive"
+              novalidate
+              use:enhance
+            >
+              <input type="hidden" name="reason" bind:value={archiveReason} />
+            </form>
+            <Button onclick={() => (archiveOpen = true)} variant="destructive">
               Archive section
             </Button>
-          </form>
+          </CardContent>
         {/if}
-      </Panel>
+      </Card>
 
-      <Panel>
-        <h2 class="text-base font-semibold">Related records</h2>
-
-        <div class="mt-4 space-y-3">
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-base font-semibold">Related records</CardTitle>
+        </CardHeader>
+        <CardContent class="grid gap-3">
           <a
-            class="block text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
             href="/admin/section-courses"
           >
             Open section courses
           </a>
-
           <a
-            class="block text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
             href="/admin/catalog"
           >
             Open course catalog
           </a>
-        </div>
-      </Panel>
+        </CardContent>
+      </Card>
     </aside>
   </div>
 </div>
+
+<ConfirmDialog
+  bind:open={archiveOpen}
+  confirmLabel="Archive section"
+  danger
+  description="The section leaves the active list. The reason stays on the audit row."
+  onConfirm={confirmArchive}
+  reason="required"
+  reasonPlaceholder="Why does this section close?"
+  title="Archive this section?"
+/>
+
+<ConfirmDialog
+  bind:open={restoreOpen}
+  confirmLabel="Restore section"
+  description="Restored sections return to the active list."
+  onConfirm={confirmRestore}
+  reason="optional"
+  reasonPlaceholder="Why does this section return?"
+  title="Restore this section?"
+/>
