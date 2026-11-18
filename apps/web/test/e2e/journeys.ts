@@ -1,0 +1,74 @@
+/** The shell assertions. The nav holds six groups. */
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+export const navGroups = [
+  "Home",
+  "Setup",
+  "People",
+  "Companies",
+  "Records",
+  "Output",
+] as const;
+
+/** Every screen sits under the sidebar with its six groups. */
+export const expectNavGroups = async (page: Page): Promise<void> => {
+  const nav = page.getByRole("navigation", { name: "Admin" });
+  await expect(nav).toBeVisible();
+  await expect(nav.locator("p")).toHaveText([...navGroups]);
+};
+
+/** The sidebar marks the group item that holds the open screen. */
+export const expectCurrentItem = async (page: Page): Promise<void> => {
+  const nav = page.getByRole("navigation", { name: "Admin" });
+  const current = nav.locator('a[aria-current="page"]');
+  await expect(current, "one current nav item").toHaveCount(1);
+  const href = (await current.getAttribute("href")) ?? "";
+  const { pathname } = new URL(page.url());
+  expect(
+    pathname === href || pathname.startsWith(`${href}/`),
+    `${href} marks the current item of ${pathname}`
+  ).toBe(true);
+};
+
+export const expectShell = async (page: Page): Promise<void> => {
+  await expectNavGroups(page);
+  await expectCurrentItem(page);
+};
+
+export const expectHeading = async (
+  page: Page,
+  name: string
+): Promise<void> => {
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+};
+
+/** The screen announces its result in the first live region on the page. */
+export const expectAnnouncement = async (
+  page: Page,
+  text: string | RegExp
+): Promise<void> => {
+  await expect(page.locator('[role="status"]').first()).toHaveText(text);
+};
+
+/**
+ * Open a confirm dialog and assert the control that waits for the reason.
+ * The confirm button stays disabled, and the dialog announces why.
+ */
+export const expectReasonDialog = async (
+  page: Page,
+  title: string,
+  confirmLabel: string
+): Promise<void> => {
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(title);
+  await expect(
+    dialog.getByRole("button", { name: confirmLabel })
+  ).toBeDisabled();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Enter a reason to continue."
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+};
