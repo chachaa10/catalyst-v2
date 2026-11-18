@@ -3,6 +3,9 @@ import { Layer } from "effect";
 
 import { AcademicsLayer } from "./modules/academics/academics.layer";
 import type { AcademicsRepository } from "./modules/academics/application/ports/academics-repository";
+import type { AuditRepository } from "./modules/audit/application/ports/audit-repository";
+import { AuditLayer } from "./modules/audit/audit.layer";
+import type { DenialAuditWriter } from "./modules/identity/application/ports/denial-audit-writer";
 import type { IdentityRepository } from "./modules/identity/application/ports/identity-repository";
 import { IdentityLayer } from "./modules/identity/identity.layer";
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
@@ -20,6 +23,7 @@ export const createAppLayer = (database: Database) => {
   );
 
   const appLayer = Layer.mergeAll(
+    AuditLayer,
     IdentityLayer,
     AcademicsLayer,
     OrganizationsLayer,
@@ -32,6 +36,8 @@ export const createAppLayer = (database: Database) => {
 
 export type AppLayer = ReturnType<typeof createAppLayer>;
 export type AppServices =
+  | AuditRepository
+  | DenialAuditWriter
   | IdentityRepository
   | AcademicsRepository
   | OrganizationsRepository

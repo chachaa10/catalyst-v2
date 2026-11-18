@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./academics": "./src/modules/academics/academics.public.ts",
+    "./audit": "./src/modules/audit/audit.public.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
     "./organizations": "./src/modules/organizations/organizations.public.ts",
     "./placements": "./src/modules/placements/placements.public.ts",
@@ -15,7 +16,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "check-types": "tsc -b"
+    "check-types": "tsc -b && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
