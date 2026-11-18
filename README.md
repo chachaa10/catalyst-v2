@@ -112,7 +112,7 @@ Open [http://localhost:5173](http://localhost:5173).
 | `bun run db:studio`       | Open Prisma Studio                         |
 | `bun run auth:generate`   | Regenerate the Better Auth schema          |
 
-`bun run db:migrate:prod` reads `DATABASE_URL` or `DATABASE_URL_UNPOOLED` from the environment. It uses the unpooled URL when both variables exist. It refuses the development host.
+`bun run db:migrate:prod` reads `DATABASE_URL` or `DATABASE_URL_UNPOOLED` from the environment. When neither variable exists, it reads the repository root `.env.neon.production.local`. It uses the unpooled URL when both variables exist. It refuses the development host.
 
 ## Documentation
 

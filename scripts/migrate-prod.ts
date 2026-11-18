@@ -6,6 +6,8 @@ import { parseEnv } from "node:util";
 const root = path.join(import.meta.dirname, "..");
 const dbDir = path.join(root, "packages", "db");
 const localEnvPath = path.join(dbDir, ".env.local");
+const webEnvPath = path.join(root, "apps", "web", ".env.local");
+const prodEnvPath = path.join(root, ".env.neon.production.local");
 const localHosts = new Set([
   "localhost",
   "127.0.0.1",
@@ -42,15 +44,17 @@ const hostOf = (value: string | undefined): string | null => {
  */
 const readDevHosts = (): Set<string> => {
   const hosts = new Set<string>();
-  if (!existsSync(localEnvPath)) {
-    return hosts;
-  }
+  for (const file of [localEnvPath, webEnvPath]) {
+    if (!existsSync(file)) {
+      continue;
+    }
 
-  const values = parseEnv(readFileSync(localEnvPath, "utf-8"));
-  for (const key of ["DATABASE_URL", "DATABASE_URL_UNPOOLED"]) {
-    const host = hostOf(values[key]);
-    if (host) {
-      hosts.add(host);
+    const values = parseEnv(readFileSync(file, "utf-8"));
+    for (const key of ["DATABASE_URL", "DATABASE_URL_UNPOOLED"]) {
+      const host = hostOf(values[key]);
+      if (host) {
+        hosts.add(host);
+      }
     }
   }
 
@@ -63,7 +67,7 @@ const readDevHosts = (): Set<string> => {
 const requireTarget = (value: string | undefined): string => {
   if (!value) {
     return fail(
-      "Set DATABASE_URL or DATABASE_URL_UNPOOLED in the environment."
+      "Set DATABASE_URL or DATABASE_URL_UNPOOLED in the environment, or add .env.neon.production.local to the repository root."
     );
   }
 
@@ -81,7 +85,21 @@ const parseUrl = (value: string): URL => {
   }
 };
 
+const loadEnvFile = (file: string): void => {
+  if (!existsSync(file)) {
+    return;
+  }
+
+  const values = parseEnv(readFileSync(file, "utf-8"));
+  for (const [key, value] of Object.entries(values)) {
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+};
+
 const devHosts = readDevHosts();
+loadEnvFile(prodEnvPath);
 const candidates = [
   process.env.DATABASE_URL_UNPOOLED,
   process.env.DATABASE_URL,
