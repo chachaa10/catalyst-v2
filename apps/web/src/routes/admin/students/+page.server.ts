@@ -1,9 +1,74 @@
-import type { ServerLoad } from "@sveltejs/kit";
+import {
+  createStudentAccounts,
+  listStudents,
+} from "@catalyst-v2/core/students";
+import { error, fail } from "@sveltejs/kit";
 
+import {
+  appErrorMessage,
+  appErrorStatus,
+  requireAdmin,
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { takeFlash } from "#lib/server/flash.server.ts";
-import { listStudents } from "#lib/server/people.server.ts";
+import { loadCan } from "#lib/server/permission.ts";
 
-export const load: ServerLoad = async (event) => ({
-  flash: takeFlash(event.cookies),
-  rows: await listStudents(),
-});
+import type { Actions, PageServerLoad } from "./$types";
+import { sendStudentAccountEmail } from "./mail.server.js";
+
+export const load: PageServerLoad = async ({ cookies, request }) => {
+  const { actor } = await requireAdmin(request.headers);
+  const result = await runServerEffect(listStudents({ actor }));
+  if (!result.ok) {
+    error(appErrorStatus(result.error), appErrorMessage(result.error));
+  }
+  const can = await loadCan(actor);
+  return {
+    canCreateAccount: can("account", "create"),
+    flash: takeFlash(cookies),
+    canImport: can("student", "import"),
+    rows: result.value,
+  };
+};
+
+export const actions: Actions = {
+  /** One action creates the account for each selected row. */
+  createAccounts: async ({ request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const data = await request.formData();
+    const profileIds = data.getAll("profileIds").map(String);
+    const result = await runServerEffect(
+      createStudentAccounts({ actor, profileIds })
+    );
+    if (!result.ok) {
+      return fail(appErrorStatus(result.error), {
+        message: appErrorMessage(result.error),
+      });
+    }
+
+    const created = await Promise.all(
+      result.value.created.map(async (row) => ({
+        email: row.email,
+        mailed: await sendStudentAccountEmail({
+          email: row.email,
+          name: row.name,
+          password: row.password,
+          studentId: row.studentId,
+        }),
+        studentId: row.studentId,
+      }))
+    );
+    return {
+      batch: {
+        created: created.length,
+        mailed: created.filter((row) => row.mailed).length,
+        rows: created,
+        skipped: result.value.skipped.length,
+        total: created.length + result.value.skipped.length,
+        withoutEmail: result.value.skipped.filter((row) =>
+          row.reason.includes("email")
+        ).length,
+      },
+    };
+  },
+};

@@ -1,252 +1,198 @@
 <script lang="ts">
+  import { studentFormSchema, studentYearLevels } from "@catalyst-v2/core/students"
   import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
+  import { FormActions, PageHeader } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
   import * as Field from "#lib/components/ui/field/index.js"
-  import { fieldErrors } from "#lib/form-errors.ts"
   import { Input } from "#lib/components/ui/input/index.js"
-
-  import Button from "#lib/ui/button.svelte"
-  import { selectClass } from "#lib/ui/controls.ts"
-  import Notice from "#lib/ui/notice.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
-  import { createStudentSchema } from "./schema.js"
 
   let { data }: PageProps = $props()
 
-  const superform = untrack(() => superForm(data.form, { validators: zod4Client(createStudentSchema) }))
-  const { form: formData, enhance, message, errors, submitting } = superform
+  const superform = untrack(() =>
+    superForm(data.form, { validators: zod4Client(studentFormSchema) })
+  )
+  const { form, enhance, message, errors, submitting } = superform
+
+  const sections = $derived(
+    data.options.sectionCourses.filter(
+      (course) => course.programId === $form.programId
+    )
+  )
+
+  const suffixes: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" }
+
+  const yearLabel = (year: number) =>
+    `${year}${suffixes[year] ?? "th"} Year`
+
+  const programLabel = (programId: string) => {
+    const program = data.options.programs.find((row) => row.id === programId)
+    return program ? `${program.code.toUpperCase()} · ${program.name}` : programId
+  }
 </script>
 
 <div class="space-y-6">
   <PageHeader
-    icon="graduation-cap"
-    accent="plum"
-    title="Create student"
-    description="Add one student record and sign-in account."
+    title="Create a student"
+    description="The nine fields write the record and the enrollment. The account comes from the batch action on the list."
   />
 
   {#if $message}
-    <Notice tone="error" class="max-w-[1040px]">{$message}</Notice>
+    <p class="text-sm text-destructive" role="alert">
+      {$message}
+    </p>
   {/if}
 
-  <Notice tone="info" class="max-w-[1040px]">
-    The system generates a temporary password. The system emails the details to the new user.
-  </Notice>
+  <form
+    novalidate
+    method="post"
+    use:enhance
+    class="max-w-[840px] space-y-6 rounded-xl border border-border bg-card p-6"
+  >
+    <div class="grid gap-4 sm:grid-cols-2">
+      <Field.Field data-invalid={$errors.studentId ? true : undefined}>
+        <Field.Label for="studentId">Student ID</Field.Label>
+        <Input
+          id="studentId"
+          name="studentId"
+          inputmode="numeric"
+          aria-invalid={$errors.studentId ? true : undefined}
+          bind:value={$form.studentId}
+          autocomplete="off"
+        />
+        <Field.Description>Eight digits from the registrar list.</Field.Description>
+        <Field.Error errors={fieldErrors($errors.studentId)} />
+      </Field.Field>
 
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,720px)_280px]">
-    <Panel padding="lg">
-      <form novalidate method="post" use:enhance>
-        <fieldset class="space-y-4">
-          <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
-          >
-            Identity
-          </legend>
+      <Field.Field data-invalid={$errors.email ? true : undefined}>
+        <Field.Label for="email">Email</Field.Label>
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          aria-invalid={$errors.email ? true : undefined}
+          bind:value={$form.email}
+          autocomplete="email"
+        />
+        <Field.Error errors={fieldErrors($errors.email)} />
+      </Field.Field>
 
-          <div class="grid gap-4 sm:grid-cols-3">
-            <Field.Field data-invalid={$errors.firstName ? true : undefined}>
-              <Field.Label for="firstName">First name</Field.Label>
+      <Field.Field data-invalid={$errors.firstName ? true : undefined}>
+        <Field.Label for="firstName">First name</Field.Label>
+        <Input
+          id="firstName"
+          name="firstName"
+          aria-invalid={$errors.firstName ? true : undefined}
+          bind:value={$form.firstName}
+          autocomplete="given-name"
+        />
+        <Field.Error errors={fieldErrors($errors.firstName)} />
+      </Field.Field>
 
-              <Input
-                id="firstName"
-                name="firstName"
-                aria-invalid={$errors.firstName ? true : undefined}
-                bind:value={$formData.firstName}
-                autocomplete="given-name"
-              />
+      <Field.Field>
+        <Field.Label for="middleName">Middle name</Field.Label>
+        <Input
+          id="middleName"
+          name="middleName"
+          bind:value={$form.middleName}
+          autocomplete="additional-name"
+        />
+        <Field.Error errors={fieldErrors($errors.middleName)} />
+      </Field.Field>
 
-              <Field.Error errors={fieldErrors($errors.firstName)} />
-            </Field.Field>
+      <Field.Field data-invalid={$errors.surname ? true : undefined}>
+        <Field.Label for="surname">Surname</Field.Label>
+        <Input
+          id="surname"
+          name="surname"
+          aria-invalid={$errors.surname ? true : undefined}
+          bind:value={$form.surname}
+          autocomplete="family-name"
+        />
+        <Field.Error errors={fieldErrors($errors.surname)} />
+      </Field.Field>
 
-            <Field.Field data-invalid={$errors.middleName ? true : undefined}>
-              <div class="flex items-baseline gap-2">
-                <Field.Label for="middleName">Middle name</Field.Label>
+      <Field.Field>
+        <Field.Label for="extensionName">Name extension</Field.Label>
+        <Input
+          id="extensionName"
+          name="extensionName"
+          bind:value={$form.extensionName}
+          autocomplete="honorific-suffix"
+        />
+        <Field.Description>For example Jr., or III.</Field.Description>
+        <Field.Error errors={fieldErrors($errors.extensionName)} />
+      </Field.Field>
 
-                <span class="text-xs text-muted-foreground">Optional</span>
-              </div>
-
-              <Input
-                id="middleName"
-                name="middleName"
-                aria-invalid={$errors.middleName ? true : undefined}
-                bind:value={$formData.middleName}
-                autocomplete="additional-name"
-              />
-
-              <Field.Error errors={fieldErrors($errors.middleName)} />
-            </Field.Field>
-
-            <Field.Field data-invalid={$errors.lastName ? true : undefined}>
-              <Field.Label for="lastName">Last name</Field.Label>
-
-              <Input
-                id="lastName"
-                name="lastName"
-                aria-invalid={$errors.lastName ? true : undefined}
-                bind:value={$formData.lastName}
-                autocomplete="family-name"
-              />
-
-              <Field.Error errors={fieldErrors($errors.lastName)} />
-            </Field.Field>
-          </div>
-
-          <Field.Field data-invalid={$errors.extensionName ? true : undefined}>
-            <div class="flex items-baseline gap-2">
-              <Field.Label for="extensionName">Name extension</Field.Label>
-
-              <span class="text-xs text-muted-foreground">Optional</span>
-            </div>
-
-            <Input
-              id="extensionName"
-              name="extensionName"
-              aria-invalid={$errors.extensionName ? true : undefined}
-              bind:value={$formData.extensionName}
-              placeholder="Jr, Sr, III"
-            />
-
-            <Field.Error errors={fieldErrors($errors.extensionName)} />
-          </Field.Field>
-        </fieldset>
-
-        <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
-          <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
-          >
-            Academic record
-          </legend>
-
-          <Field.Field data-invalid={$errors.studentId ? true : undefined}>
-            <Field.Label for="studentId">Student ID</Field.Label>
-
-            <Input
-              id="studentId"
-              name="studentId"
-              aria-invalid={$errors.studentId ? true : undefined}
-              bind:value={$formData.studentId}
-              placeholder="12341234"
-              inputmode="numeric"
-            />
-
-            <Field.Description class={$errors.studentId ? "text-destructive" : undefined}>
-              Use exactly 8 digits. For example, 12341234.
-            </Field.Description>
-          </Field.Field>
-
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Field.Field data-invalid={$errors.program ? true : undefined}>
-              <Field.Label for="program">Program</Field.Label>
-
-              <select
-                id="program"
-                name="program"
-                aria-invalid={$errors.program ? true : undefined}
-                bind:value={$formData.program}
-                class={selectClass}
-              >
-                <option value="">Select a program</option>
-
-                {#each data.options.programs as program (program.code)}
-                  <option value={program.code}>
-                  {program.code.toUpperCase()} · {program.name}
-                  </option>
-                {/each}
-              </select>
-
-              <Field.Error errors={fieldErrors($errors.program)} />
-            </Field.Field>
-
-            <Field.Field data-invalid={$errors.yearLevel ? true : undefined}>
-              <Field.Label for="yearLevel">Year level</Field.Label>
-
-              <select
-                id="yearLevel"
-                name="yearLevel"
-                aria-invalid={$errors.yearLevel ? true : undefined}
-                bind:value={$formData.yearLevel}
-                class={selectClass}
-              >
-                <option value="">Select a year</option>
-
-                <option value="3">3rd Year</option>
-
-                <option value="4">4th Year</option>
-              </select>
-
-              <Field.Description
-                class={$errors.yearLevel ? "text-destructive" : undefined}
-              >
-                Only 3rd and 4th year can start OJT.
-              </Field.Description>
-            </Field.Field>
-          </div>
-        </fieldset>
-
-        <fieldset class="mt-8 space-y-4 border-t border-border pt-6">
-          <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
-          >
-            Account
-          </legend>
-
-          <Field.Field data-invalid={$errors.email ? true : undefined}>
-            <Field.Label for="email">Email address</Field.Label>
-
-            <Input
-              id="email"
-              name="email"
-              aria-invalid={$errors.email ? true : undefined}
-              bind:value={$formData.email}
-              type="email"
-              autocomplete="email"
-            />
-
-            <Field.Error errors={fieldErrors($errors.email)} />
-          </Field.Field>
-        </fieldset>
-
-        <div
-          class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6"
+      <Field.Field data-invalid={$errors.yearLevel ? true : undefined}>
+        <Field.Label for="yearLevel">Year level</Field.Label>
+        <NativeSelect
+          id="yearLevel"
+          name="yearLevel"
+          aria-invalid={$errors.yearLevel ? true : undefined}
+          bind:value={$form.yearLevel}
         >
-          <p class="text-sm text-muted-foreground">
-            The new user signs in with the emailed password and must change it.
-          </p>
+          {#each studentYearLevels as year (year)}
+            <option value={year}>{yearLabel(year)}</option>
+          {/each}
+        </NativeSelect>
+        <Field.Description>
+          The year must match the program OJT year.
+        </Field.Description>
+        <Field.Error errors={fieldErrors($errors.yearLevel)} />
+      </Field.Field>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <Button href="/admin/students" variant="secondary">Cancel</Button>
+      <Field.Field data-invalid={$errors.programId ? true : undefined}>
+        <Field.Label for="programId">Program</Field.Label>
+        <NativeSelect
+          id="programId"
+          name="programId"
+          aria-invalid={$errors.programId ? true : undefined}
+          bind:value={$form.programId}
+        >
+          <option value="">Choose the program</option>
+          {#each data.options.programs as program (program.id)}
+            <option value={program.id}>{programLabel(program.id)}</option>
+          {/each}
+        </NativeSelect>
+        <Field.Error errors={fieldErrors($errors.programId)} />
+      </Field.Field>
 
-            <Button type="submit" disabled={$submitting}>
-              {$submitting ? "Creating..." : "Create student"}
-            </Button>
-          </div>
-        </div>
-      </form>
-    </Panel>
+      <Field.Field data-invalid={$errors.sectionCourseId ? true : undefined}>
+        <Field.Label for="sectionCourseId">Section course</Field.Label>
+        <NativeSelect
+          id="sectionCourseId"
+          name="sectionCourseId"
+          aria-invalid={$errors.sectionCourseId ? true : undefined}
+          bind:value={$form.sectionCourseId}
+        >
+          <option value="">Choose the section course</option>
+          {#each sections as course (course.id)}
+            <option value={course.id}>
+              {course.sectionCode} {course.courseCode} · {yearLabel(
+                course.yearLevel
+              )}
+            </option>
+          {/each}
+        </NativeSelect>
+        <Field.Description>
+          The save writes the enrollment for this section course.
+        </Field.Description>
+        <Field.Error errors={fieldErrors($errors.sectionCourseId)} />
+      </Field.Field>
+    </div>
 
-    <aside class="space-y-4">
-      <Panel>
-        <h2 class="text-base font-semibold">Before you start</h2>
-
-        <ul class="mt-4 space-y-4 text-sm leading-6 text-muted-foreground">
-          <li class="border-t border-border pt-4 first:border-0 first:pt-0">
-            Student IDs use 8 digits from the registrar list.
-          </li>
-
-          <li class="border-t border-border pt-4">
-            The program controls the student role scope.
-          </li>
-
-          <li class="border-t border-border pt-4">
-            Section enrollment is assigned after the account exists.
-          </li>
-        </ul>
-      </Panel>
-    </aside>
-  </div>
+    <FormActions>
+      <Button href="/admin/students" variant="secondary">Cancel</Button>
+      <Button type="submit" disabled={$submitting}>
+        {$submitting ? "Saving..." : feedback.saveStudent.action}
+      </Button>
+    </FormActions>
+  </form>
 </div>

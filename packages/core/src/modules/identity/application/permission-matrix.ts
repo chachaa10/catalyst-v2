@@ -6,6 +6,8 @@ import { roles } from "../../../shared/roles";
 import type { PermissionGrantRow } from "../domain/permissions";
 import {
   blocksAdminLockout,
+  defaultGrantsFor,
+  grantKey,
   isPermissionAction,
   isPermissionResource,
   permissionActions,
@@ -16,7 +18,8 @@ import { IdentityRepository } from "./ports/identity-repository";
 
 /**
  * The full matrix: every role, resource, and action cell.
- * A cell that holds no row reads as not allowed.
+ * A cell with a stored row reads that row. A cell with no row reads the role
+ * default, so a fresh database shows the shared matrix.
  */
 export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
   function* listPermissionMatrix(input: { actor: Actor }) {
@@ -36,30 +39,21 @@ export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
         row.allowed,
       ])
     );
-    const adminGrants = rows
-      .filter((row) => row.role === "admin" && row.allowed)
-      .map((row) => `${row.resource}:${row.action}`);
-    const seeded = adminGrants.length === 0;
-    const defaults = seeded ? yield* repository.grantsForRole("admin") : [];
 
-    return roles.flatMap((role) =>
-      permissionResources.flatMap((resource) =>
+    return roles.flatMap((role) => {
+      const defaults = new Set<string>(defaultGrantsFor(role));
+      return permissionResources.flatMap((resource) =>
         permissionActions.map((action) => {
           const key = `${role}:${resource}:${action}`;
-          const fallback = defaults.some(
-            (row) =>
-              row.allowed && row.resource === resource && row.action === action
-          );
-          const stored = saved.get(key);
           return {
             action,
-            allowed: stored ?? fallback,
+            allowed: saved.get(key) ?? defaults.has(grantKey(resource, action)),
             resource,
             role,
           } satisfies PermissionGrantRow;
         })
-      )
-    );
+      );
+    });
   }
 );
 
