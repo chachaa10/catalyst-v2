@@ -64,7 +64,7 @@
     restoreForm?.requestSubmit();
   };
 
-  const announcement = $derived($message ?? form?.message ?? "");
+  const announcement = $derived($message ?? form?.message ?? data.notice ?? "");
 
   const courseColumns = $derived<DataTableColumn<(typeof section.courses)[number]>[]>([
     { cell: courseCell, header: "Course", key: "course" },
@@ -153,6 +153,10 @@
   </PageHeader>
 
   <LiveRegion message={announcement} />
+
+  {#if data.notice}
+    <Banner description={data.notice} tone="success" />
+  {/if}
 
   {#if form?.message}
     <Banner description={form.message} tone="error" />

@@ -7,6 +7,7 @@ import {
 import { error, fail } from "@sveltejs/kit";
 import { Effect } from "effect";
 
+import { feedback, fill } from "../../../lib/feedback/register.js";
 import {
   appErrorMessage,
   appErrorStatus,
@@ -14,6 +15,22 @@ import {
 } from "../../../lib/server/admin.server";
 import { runServerEffect } from "../../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
+
+/**
+ * The register holds no bulk row. The adviser row of the section course form is
+ * the closest row, so the list reports the same text.
+ */
+const entry = feedback.changeAdviser;
+
+const assignFailed = (status: number, reason: string) => {
+  const text = fill(entry.failure, { reason });
+  return fail(status, {
+    announce: text,
+    bulkResult: null,
+    message: text,
+    notice: null,
+  });
+};
 
 export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
@@ -52,10 +69,10 @@ export const actions = {
       reason: String(form.get("reason") ?? ""),
     });
     if (!parsed.success) {
-      return fail(400, {
-        bulkResult: null,
-        message: parsed.error.issues[0]?.message ?? "Check the form.",
-      });
+      return assignFailed(
+        400,
+        parsed.error.issues[0]?.message ?? "Check the form."
+      );
     }
 
     const result = await runServerEffect(
@@ -63,12 +80,23 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        bulkResult: null,
-        message: appErrorMessage(result.error),
-      });
+      return assignFailed(
+        appErrorStatus(result.error),
+        appErrorMessage(result.error)
+      );
     }
 
-    return { bulkResult: result.value };
+    const advisers = await runServerEffect(listAdvisers({ actor }));
+    const adviserName = advisers.ok
+      ? (advisers.value.find((row) => row.id === parsed.data.adviserId)?.name ??
+        parsed.data.adviserId)
+      : parsed.data.adviserId;
+
+    return {
+      announce: entry.announce,
+      bulkResult: result.value,
+      message: null,
+      notice: fill(entry.success, { name: adviserName }),
+    };
   },
 } satisfies Actions;

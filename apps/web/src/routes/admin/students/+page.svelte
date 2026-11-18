@@ -19,7 +19,8 @@
   } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { NativeSelect } from "#lib/components/ui/native-select/index.js"
-  import { feedback, fill } from "#lib/feedback/register.ts"
+  import { fillCounts } from "#lib/feedback/counts.ts"
+  import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -73,41 +74,20 @@
     data.canCreateAccount && selectedIds.length > 0
   )
 
-  const batch = $derived(form && "batch" in form ? form.batch : null)
+  const notice = $derived(form && "notice" in form ? form.notice : null)
   const failure = $derived(form && "message" in form ? form.message : null)
 
-  const batchMessage = $derived.by(() => {
-    if (!batch) {
-      return null
-    }
-    const parts = [`${batch.created} of ${batch.total} accounts created.`]
-    if (batch.withoutEmail > 0) {
-      parts.push(`${batch.withoutEmail} rows hold no email.`)
-    }
-    const holds = batch.skipped - batch.withoutEmail
-    if (holds > 0) {
-      parts.push(`${holds} rows hold an account already.`)
-    }
-    if (batch.skipped > 0) {
-      parts.push("[View the rows]")
-    }
-    return parts.join(" ")
-  })
-
   const announcement = $derived.by(() => {
+    if (form?.announce) {
+      return form.announce
+    }
     if (data.flash) {
       return feedback.saveStudent.announce
     }
-    if (batch) {
-      return feedback.createAccounts.announce
-    }
-    if (failure) {
-      return fill(feedback.createAccounts.failure, { reason: failure })
-    }
     if (selectedIds.length > 0) {
-      return `${selectedIds.length} selected.`
+      return fillCounts(feedback.selectRows.announce, [selectedIds.length])
     }
-    return `${rows.length} students match.`
+    return fillCounts(feedback.filterStudents.announce, [rows.length])
   })
 
   const reset = () => {
@@ -278,16 +258,13 @@
   </PageHeader>
 
   {#if data.flash}
-    <Banner tone="success" description={feedback.saveStudent.success} />
+    <Banner tone="success" description={data.flash} />
   {/if}
-  {#if batchMessage}
-    <Banner tone="success" description={batchMessage} />
+  {#if notice}
+    <Banner tone="success" description={notice} />
   {/if}
   {#if failure}
-    <Banner
-      tone="error"
-      description={fill(feedback.createAccounts.failure, { reason: failure })}
-    />
+    <Banner tone="error" description={failure} />
   {/if}
 
   <p role="status" class="sr-only">{announcement}</p>

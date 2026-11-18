@@ -5,6 +5,7 @@ import {
 } from "@catalyst-v2/core/identity";
 import { error, fail } from "@sveltejs/kit";
 
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
@@ -42,15 +43,20 @@ export const actions: Actions = {
       })
     );
     if (!result.ok) {
+      const text = fill(feedback.deactivateAccount.failure, {
+        reason: appErrorMessage(result.error),
+      });
       return fail(appErrorStatus(result.error), {
         action: "deactivate" as const,
-        message: appErrorMessage(result.error),
+        announce: text,
+        message: text,
         ok: false,
       });
     }
     return {
       action: "deactivate" as const,
-      message: "Account deactivated.",
+      announce: feedback.deactivateAccount.announce,
+      message: feedback.deactivateAccount.success,
       ok: true,
     };
   },
@@ -63,12 +69,14 @@ export const actions: Actions = {
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         action: "reactivate" as const,
+        announce: appErrorMessage(result.error),
         message: appErrorMessage(result.error),
         ok: false,
       });
     }
     return {
       action: "reactivate" as const,
+      announce: "Account reactivated.",
       message: "Account reactivated.",
       ok: true,
     };

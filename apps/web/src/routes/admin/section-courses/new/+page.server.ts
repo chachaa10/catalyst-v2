@@ -10,6 +10,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import { feedback, fill } from "../../../../lib/feedback/register.js";
 import {
   appErrorMessage,
   requireAdmin,
@@ -54,7 +55,7 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const form = await superValidate(request, zod4(createSectionCourseSchema));
     if (!form.valid) {
-      return fail(400, { form });
+      return fail(400, { announce: undefined, form, notice: undefined });
     }
 
     const result = await runServerEffect(
@@ -62,9 +63,15 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return message(form, appErrorMessage(result.error), { status: 400 });
+      return message(
+        form,
+        fill(feedback.saveSectionCourse.failure, {
+          "field error": appErrorMessage(result.error),
+        }),
+        { status: 400 }
+      );
     }
 
-    redirect(303, `/admin/section-courses/${result.value.id}`);
+    redirect(303, `/admin/section-courses/${result.value.id}?notice=created`);
   },
 } satisfies Actions;

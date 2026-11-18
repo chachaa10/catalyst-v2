@@ -23,7 +23,8 @@
     TableHeader,
     TableRow,
   } from "#lib/components/ui/table/index.js"
-  import { feedback, fill } from "#lib/feedback/register.ts"
+  import { fillCounts } from "#lib/feedback/counts.ts"
+  import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -37,11 +38,7 @@
 
   const preview = $derived(form && "preview" in form ? form.preview : null)
   const saved = $derived(form && "result" in form ? form.result : null)
-  const failed = $derived(
-    form && "failed" in form && typeof form.failed === "string"
-      ? form.failed
-      : null
-  )
+  const notice = $derived(form && "notice" in form ? form.notice : null)
 
   const step = $derived.by(() => {
     if (saved) {
@@ -53,35 +50,26 @@
     return 1
   })
 
-  const loadedMessage = $derived(
+  const rowsInFile = $derived(
     $fields.csv.trim() === ""
+      ? 0
+      : Math.max(0, $fields.csv.trim().split(/\r?\n/u).length - 1)
+  )
+
+  const loadedMessage = $derived(
+    rowsInFile === 0
       ? null
-      : `File loaded. ${fileName || "The file holds rows."} [Preview]`
-  )
-
-  const previewMessage = $derived(
-    preview
-      ? `${preview.valid} valid. ${preview.failed} errors. [Save valid rows]`
-      : null
-  )
-
-  const resultMessage = $derived(
-    saved
-      ? `${saved.created} students created. ${saved.failed} failed. [Download the error file]`
-      : null
+      : fillCounts(feedback.uploadCsv.success, [rowsInFile])
   )
 
   const announcement = $derived.by(() => {
-    if (saved) {
-      return `${saved.created} students created. ${saved.failed} failed.`
+    if (form?.announce) {
+      return form.announce
     }
-    if (preview) {
-      return `${preview.valid} valid. ${preview.failed} errors.`
+    if (rowsInFile === 0) {
+      return feedback.importStudents.announce
     }
-    if (failed) {
-      return fill(feedback.uploadCsv.failure, { error: failed })
-    }
-    return loadedMessage ?? feedback.importStudents.announce
+    return fillCounts(feedback.uploadCsv.announce, [rowsInFile])
   })
 
   const rows = $derived<ImportRowResult[]>(
@@ -133,15 +121,8 @@
     {/snippet}
   </PageHeader>
 
-  {#if failed}
-    <Banner
-      tone="error"
-      description={fill(feedback.uploadCsv.failure, { error: failed })}
-    />
-  {:else if resultMessage}
-    <Banner tone="success" description={resultMessage} />
-  {:else if previewMessage}
-    <Banner tone="info" description={previewMessage} />
+  {#if notice}
+    <Banner tone={notice.tone} description={notice.text} />
   {:else if loadedMessage}
     <Banner tone="info" description={loadedMessage} />
   {/if}

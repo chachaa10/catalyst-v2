@@ -4,6 +4,8 @@ import {
 } from "@catalyst-v2/core/students";
 import { error, fail } from "@sveltejs/kit";
 
+import { fillCounts } from "#lib/feedback/counts.ts";
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
@@ -41,8 +43,14 @@ export const actions: Actions = {
       createStudentAccounts({ actor, profileIds })
     );
     if (!result.ok) {
+      const text = fill(feedback.createAccounts.failure, {
+        reason: appErrorMessage(result.error),
+      });
       return fail(appErrorStatus(result.error), {
-        message: appErrorMessage(result.error),
+        announce: text,
+        batch: null,
+        message: text,
+        notice: null,
       });
     }
 
@@ -58,17 +66,22 @@ export const actions: Actions = {
         studentId: row.studentId,
       }))
     );
+    const batch = {
+      created: created.length,
+      mailed: created.filter((row) => row.mailed).length,
+      rows: created,
+      skipped: result.value.skipped.length,
+      total: created.length + result.value.skipped.length,
+      withoutEmail: result.value.skipped.filter((row) =>
+        row.reason.includes("email")
+      ).length,
+    };
+    const counts = [batch.created, batch.total, batch.withoutEmail];
     return {
-      batch: {
-        created: created.length,
-        mailed: created.filter((row) => row.mailed).length,
-        rows: created,
-        skipped: result.value.skipped.length,
-        total: created.length + result.value.skipped.length,
-        withoutEmail: result.value.skipped.filter((row) =>
-          row.reason.includes("email")
-        ).length,
-      },
+      announce: fillCounts(feedback.createAccounts.announce, counts),
+      batch,
+      message: null,
+      notice: fillCounts(feedback.createAccounts.success, counts),
     };
   },
 };

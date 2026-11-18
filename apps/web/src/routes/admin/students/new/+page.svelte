@@ -4,7 +4,7 @@
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import { FormActions, PageHeader } from "#lib/components/app/index.js"
+  import { FormActions, LiveRegion, PageHeader } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import * as Field from "#lib/components/ui/field/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
@@ -44,9 +44,10 @@
   />
 
   {#if $message}
-    <p class="text-sm text-destructive" role="alert">
+    <p class="text-sm text-destructive">
       {$message}
     </p>
+    <LiveRegion message={$message} />
   {/if}
 
   <form

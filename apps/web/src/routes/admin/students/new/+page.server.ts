@@ -8,6 +8,7 @@ import { message, superValidate } from "sveltekit-superforms";
 import type { ErrorStatus } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
@@ -34,16 +35,22 @@ export const actions: Actions = {
   default: async (event) => {
     const form = await superValidate(event.request, zod4(studentFormSchema));
     if (!form.valid) {
-      return fail(400, { form });
+      return fail(400, { announce: undefined, form, notice: undefined });
     }
     const { actor } = await requireAdmin(event.request.headers);
     const result = await runServerEffect(saveStudent({ actor, ...form.data }));
     if (!result.ok) {
-      return message(form, appErrorMessage(result.error), {
-        status: appErrorStatus(result.error) as ErrorStatus,
-      });
+      return message(
+        form,
+        fill(feedback.saveStudent.failure, {
+          "field error": appErrorMessage(result.error),
+        }),
+        {
+          status: appErrorStatus(result.error) as ErrorStatus,
+        }
+      );
     }
-    setFlash(event.cookies);
+    setFlash(event.cookies, feedback.saveStudent.success);
     redirect(303, "/admin/students");
   },
 };
