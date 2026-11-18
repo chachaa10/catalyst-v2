@@ -2,6 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 import {
   RoleScope,
   UserRole as DatabaseUserRole,
+  UserState,
 } from "@catalyst-v2/db/generated";
 import type {
   UserRole,
@@ -11,22 +12,34 @@ import { Effect } from "effect";
 
 import { databaseError } from "../../../shared/errors";
 import type { Role, ScopeType } from "../../../shared/roles";
+import { roles } from "../../../shared/roles";
+import { trimReason } from "../../audit/domain/audit";
 import type { IdentityRepositoryShape } from "../application/ports/identity-repository";
 import type {
   PermissionGrantRow,
   PermissionAction,
+  PermissionGrant,
   PermissionResource,
 } from "../domain/permissions";
 import {
   defaultGrantsFor,
+  grantKey,
   isPermissionAction,
   isPermissionResource,
+  permissionActions,
+  permissionResources,
 } from "../domain/permissions";
 import type {
   GrantKey,
   NewRoleAssignment,
   RoleAssignment,
 } from "../domain/role-assignment";
+import type {
+  NewInvitation,
+  StaffAccount,
+  StaffAccountState,
+  StaffInvitation,
+} from "../domain/staff";
 
 const roleToDomain: Record<UserRole, Role> = {
   ADMIN: "admin",
@@ -87,6 +100,61 @@ const toGrantRow = (row: {
   allowed: row.allowed,
   resource: row.permission.resource as PermissionResource,
   role: roleToDomain[row.role],
+});
+
+/** The role defaults, read once. A stored row overrides one cell. */
+const defaultSets = new Map<Role, Set<PermissionGrant>>(
+  roles.map((role) => [role, new Set(defaultGrantsFor(role))])
+);
+
+const staffRoleValues = [
+  DatabaseUserRole.ADMIN,
+  DatabaseUserRole.ADVISER,
+  DatabaseUserRole.AUDITOR,
+];
+
+const stateOf = (deactivatedAt: Date | null): StaffAccountState =>
+  deactivatedAt ? "deactivated" : "active";
+
+interface StaffUserSource {
+  deactivatedAt: Date | null;
+  email: string;
+  id: string;
+  name: string;
+  roleAssignments: {
+    role: UserRole;
+    scopeId: string | null;
+    scopeType: RoleScope;
+  }[];
+}
+
+/** One row for each active staff role. A user can hold more than one role. */
+const toStaffRows = (user: StaffUserSource): StaffAccount[] =>
+  user.roleAssignments.map((assignment) => ({
+    deactivatedAt: user.deactivatedAt,
+    email: user.email,
+    id: user.id,
+    name: user.name,
+    role: roleToDomain[assignment.role],
+    scopeId: assignment.scopeId,
+    scopeType: scopeToDomain[assignment.scopeType],
+    state: stateOf(user.deactivatedAt),
+  }));
+
+const toInvitationRow = (row: {
+  email: string;
+  id: string;
+  name: string | null;
+  role: UserRole;
+}): StaffAccount => ({
+  deactivatedAt: null,
+  email: row.email,
+  id: row.id,
+  name: row.name ?? row.email,
+  role: roleToDomain[row.role],
+  scopeId: null,
+  scopeType: null,
+  state: "invited",
 });
 
 export const createPrismaIdentityRepository = (
@@ -218,59 +286,62 @@ export const createPrismaIdentityRepository = (
               isPermissionAction(row.action)
           );
 
-          // One permission row for each resource and action cell.
-          const existing = await tx.permission.findMany({
-            select: { action: true, id: true, resource: true },
-          });
-          const permissionId = new Map(
-            existing.map((row) => [`${row.resource}:${row.action}`, row.id])
+          // A cell that matches the role default needs no stored row. The read
+          // falls back to the default, so the table keeps the deviations only.
+          const deviations = wanted.filter(
+            (row) =>
+              row.allowed !==
+              (defaultSets
+                .get(row.role)
+                ?.has(grantKey(row.resource, row.action)) ?? false)
           );
-
-          const missing = wanted.filter(
-            (row) => !permissionId.has(`${row.resource}:${row.action}`)
-          );
-          if (missing.length > 0) {
-            await tx.permission.createMany({
-              data: missing.map((row) => ({
-                action: row.action,
-                resource: row.resource,
-              })),
-              skipDuplicates: true,
-            });
-            const reloaded = await tx.permission.findMany({
-              select: { action: true, id: true, resource: true },
-            });
-            permissionId.clear();
-            for (const row of reloaded) {
-              permissionId.set(`${row.resource}:${row.action}`, row.id);
-            }
-          }
 
           await tx.rolePermission.deleteMany({});
-          const rows = wanted
-            .map((row) => {
+
+          if (deviations.length > 0) {
+            const existing = await tx.permission.findMany({
+              select: { action: true, id: true, resource: true },
+            });
+            const permissionId = new Map(
+              existing.map((row) => [`${row.resource}:${row.action}`, row.id])
+            );
+            const missing = deviations.filter(
+              (row) => !permissionId.has(`${row.resource}:${row.action}`)
+            );
+            if (missing.length > 0) {
+              await tx.permission.createMany({
+                data: missing.map((row) => ({
+                  action: row.action,
+                  resource: row.resource,
+                })),
+                skipDuplicates: true,
+              });
+              const reloaded = await tx.permission.findMany({
+                select: { action: true, id: true, resource: true },
+              });
+              permissionId.clear();
+              for (const row of reloaded) {
+                permissionId.set(`${row.resource}:${row.action}`, row.id);
+              }
+            }
+
+            const rows = deviations.flatMap((row) => {
               const id = permissionId.get(`${row.resource}:${row.action}`);
               return id
-                ? { allowed: row.allowed, permissionId: id, role: row.role }
-                : null;
-            })
-            .filter(
-              (
-                row
-              ): row is {
-                allowed: boolean;
-                permissionId: string;
-                role: Role;
-              } => row !== null
-            );
-          await tx.rolePermission.createMany({
-            data: rows.map((row) => ({
-              allowed: row.allowed,
-              permissionId: row.permissionId,
-              role: roleToDatabase[row.role],
-            })),
-            skipDuplicates: true,
-          });
+                ? [
+                    {
+                      allowed: row.allowed,
+                      permissionId: id,
+                      role: roleToDatabase[row.role],
+                    },
+                  ]
+                : [];
+            });
+            await tx.rolePermission.createMany({
+              data: rows,
+              skipDuplicates: true,
+            });
+          }
 
           await tx.auditEvent.create({
             data: {
@@ -283,18 +354,37 @@ export const createPrismaIdentityRepository = (
             },
           });
 
-          const saved = await tx.rolePermission.findMany({
+          const stored = await tx.rolePermission.findMany({
             include: {
               permission: { select: { action: true, resource: true } },
             },
           });
-          return saved
-            .map(toGrantRow)
-            .filter(
-              (row) =>
-                isPermissionResource(row.resource) &&
-                isPermissionAction(row.action)
-            );
+          const saved = new Map(
+            stored.map((row) => [
+              `${row.role}:${row.permission.resource}:${row.permission.action}`,
+              row.allowed,
+            ])
+          );
+
+          // The caller reads the full matrix back, defaults included.
+          return roles.flatMap((role) =>
+            permissionResources.flatMap((resource) =>
+              permissionActions.map((action) => {
+                const key = grantKey(resource, action);
+                return {
+                  action,
+                  allowed:
+                    saved.get(
+                      `${roleToDatabase[role]}:${resource}:${action}`
+                    ) ??
+                    defaultSets.get(role)?.has(key) ??
+                    false,
+                  resource,
+                  role,
+                } satisfies PermissionGrantRow;
+              })
+            )
+          );
         }),
     }),
 
@@ -307,4 +397,177 @@ export const createPrismaIdentityRepository = (
           where: { id: userId },
         }),
     }).pipe(Effect.map((row) => row !== null)),
+
+  listStaff: (role) =>
+    Effect.gen(function* listStaffEffect() {
+      const users = yield* Effect.tryPromise({
+        catch: () => databaseError("Could not read the staff accounts."),
+        try: () =>
+          db.user.findMany({
+            orderBy: { name: "asc" },
+            select: {
+              deactivatedAt: true,
+              email: true,
+              id: true,
+              name: true,
+              roleAssignments: {
+                select: { role: true, scopeId: true, scopeType: true },
+                where: { revokedAt: null, role: { in: staffRoleValues } },
+              },
+            },
+            where: {
+              roleAssignments: {
+                some: { revokedAt: null, role: { in: staffRoleValues } },
+              },
+            },
+          }),
+      });
+      const invitations = yield* Effect.tryPromise({
+        catch: () => databaseError("Could not read the invitations."),
+        try: () =>
+          db.invitation.findMany({
+            orderBy: { createdAt: "desc" },
+            select: { email: true, id: true, name: true, role: true },
+            where: {
+              expiresAt: { gt: new Date() },
+              role: { in: staffRoleValues },
+              usedAt: null,
+            },
+          }),
+      });
+      const rows = [
+        ...users.flatMap((user) => toStaffRows(user)),
+        ...invitations.map((row) => toInvitationRow(row)),
+      ];
+      return role ? rows.filter((row) => row.role === role) : rows;
+    }),
+
+  getStaffAccount: (userId) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read the account."),
+      try: () =>
+        db.user.findUnique({
+          select: {
+            deactivatedAt: true,
+            email: true,
+            id: true,
+            name: true,
+            roleAssignments: {
+              select: { role: true },
+              where: { revokedAt: null },
+            },
+          },
+          where: { id: userId },
+        }),
+    }).pipe(
+      Effect.map((row) =>
+        row
+          ? {
+              deactivatedAt: row.deactivatedAt,
+              email: row.email,
+              id: row.id,
+              name: row.name,
+              roles: row.roleAssignments.map(
+                (assignment) => roleToDomain[assignment.role]
+              ),
+            }
+          : null
+      )
+    ),
+
+  countActiveAdmins: () =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not count the admins."),
+      try: () =>
+        db.userRoleAssignment.count({
+          where: {
+            revokedAt: null,
+            role: DatabaseUserRole.ADMIN,
+            user: { deactivatedAt: null },
+          },
+        }),
+    }),
+
+  hasUserWithEmail: (email) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read the user."),
+      try: () => db.user.findUnique({ select: { id: true }, where: { email } }),
+    }).pipe(Effect.map((row) => row !== null)),
+
+  hasPendingInvitation: (email) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read the invitations."),
+      try: () =>
+        db.invitation.findFirst({
+          select: { id: true },
+          where: { email, expiresAt: { gt: new Date() }, usedAt: null },
+        }),
+    }).pipe(Effect.map((row) => row !== null)),
+
+  createInvitation: (input: NewInvitation) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not create the invitation."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const row = await tx.invitation.create({
+            data: {
+              email: input.email,
+              expiresAt: input.expiresAt,
+              invitedById: input.invitedBy,
+              name: input.name,
+              role: roleToDatabase[input.role],
+              tokenHash: input.tokenHash,
+            },
+          });
+          await tx.auditEvent.create({
+            data: {
+              action: "invitation.create",
+              actorId: input.invitedBy,
+              actorRole: "admin",
+              metadata: { role: input.role },
+              outcome: "done",
+              targetId: row.id,
+              targetType: "invitation",
+            },
+          });
+          return {
+            email: row.email,
+            expiresAt: row.expiresAt,
+            id: row.id,
+            name: row.name ?? row.email,
+            role: roleToDomain[row.role],
+          } satisfies StaffInvitation;
+        }),
+    }),
+
+  setAccountActive: (input) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not change the account."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          await tx.user.update({
+            data: {
+              deactivatedAt: input.active ? null : new Date(),
+              state: input.active ? UserState.active : UserState.deactivated,
+            },
+            where: { id: input.userId },
+          });
+          if (!input.active) {
+            await tx.session.deleteMany({ where: { userId: input.userId } });
+          }
+          await tx.auditEvent.create({
+            data: {
+              action: input.active
+                ? "account.reactivated"
+                : "account.deactivated",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "done",
+              reason: trimReason(input.reason),
+              targetId: input.userId,
+              targetType: "account",
+            },
+          });
+        }),
+    }),
 });

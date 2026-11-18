@@ -101,6 +101,10 @@ export const actions: Actions = {
     if (!student) {
       return fail(404, { message: "Student not found." });
     }
+    if (!student.userId) {
+      return fail(400, { message: "The student holds no account yet." });
+    }
+    const { userId } = student;
     const actorId = await actorIdFor(event.locals.session?.user.id);
     const result = await runServerEffect(
       Effect.tryPromise({
@@ -109,8 +113,7 @@ export const actions: Actions = {
           setPersonActive({
             activate: false,
             actorId,
-            id: student.userId,
-            role: "student",
+            id: userId,
           }),
       })
     );
@@ -130,6 +133,10 @@ export const actions: Actions = {
     if (!student) {
       return fail(404, { message: "Student not found." });
     }
+    if (!student.userId) {
+      return fail(400, { message: "The student holds no account yet." });
+    }
+    const { userId } = student;
     const actorId = await actorIdFor(event.locals.session?.user.id);
     const result = await runServerEffect(
       Effect.tryPromise({
@@ -138,8 +145,7 @@ export const actions: Actions = {
           setPersonActive({
             activate: true,
             actorId,
-            id: student.userId,
-            role: "student",
+            id: userId,
           }),
       })
     );
@@ -176,7 +182,6 @@ export const actions: Actions = {
             lastName: updateForm.data.lastName,
             middleName: updateForm.data.middleName,
             programCode: updateForm.data.program,
-            role: "student",
             yearLevel: Number(updateForm.data.yearLevel),
           }),
       })

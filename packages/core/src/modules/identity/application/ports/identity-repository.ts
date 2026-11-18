@@ -9,6 +9,21 @@ import type {
   NewRoleAssignment,
   RoleAssignment,
 } from "../../domain/role-assignment";
+import type {
+  NewInvitation,
+  StaffAccount,
+  StaffAccountDetail,
+  StaffInvitation,
+  StaffRole,
+} from "../../domain/staff";
+
+export interface SetAccountActiveInput {
+  active: boolean;
+  actorId: string;
+  actorRole: string;
+  reason: string | null;
+  userId: string;
+}
 
 export interface IdentityRepositoryShape {
   readonly findActiveByUser: (
@@ -33,6 +48,26 @@ export interface IdentityRepositoryShape {
     actorRole: string;
     rows: PermissionGrantRow[];
   }) => Effect.Effect<PermissionGrantRow[], AppError>;
+  /** The staff accounts and the pending invitations. */
+  readonly listStaff: (
+    role: StaffRole | null
+  ) => Effect.Effect<StaffAccount[], AppError>;
+  readonly getStaffAccount: (
+    userId: string
+  ) => Effect.Effect<StaffAccountDetail | null, AppError>;
+  readonly countActiveAdmins: () => Effect.Effect<number, AppError>;
+  readonly hasUserWithEmail: (
+    email: string
+  ) => Effect.Effect<boolean, AppError>;
+  readonly hasPendingInvitation: (
+    email: string
+  ) => Effect.Effect<boolean, AppError>;
+  readonly createInvitation: (
+    input: NewInvitation
+  ) => Effect.Effect<StaffInvitation, AppError>;
+  readonly setAccountActive: (
+    input: SetAccountActiveInput
+  ) => Effect.Effect<void, AppError>;
 }
 
 export class IdentityRepository extends Context.Service<

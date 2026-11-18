@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -23,8 +24,16 @@ const loadEnvFile = (file: string): void => {
 loadEnvFile(path.resolve(repositoryRoot, "apps/web/.env.local"));
 loadEnvFile(path.resolve(repositoryRoot, ".env"));
 
-/** The schema that holds the test tables. The suite never touches public. */
-export const testSchema = "catalyst_test";
+/**
+ * The schema that holds the test tables. The suite never touches public.
+ * Each checkout holds its own schema, so two worktrees can run the suite at
+ * the same time without one run seeing the rows of the other.
+ */
+const checkoutKey = createHash("sha1").update(repositoryRoot).digest("hex");
+
+export const testDatabaseName =
+  process.env["TEST_DATABASE_NAME"] ??
+  `catalyst_test_${checkoutKey.slice(0, 8)}`;
 
 export const databaseUrl = (): string => {
   const raw =
@@ -39,9 +48,13 @@ export const databaseUrl = (): string => {
   return raw;
 };
 
-/** The connection string for the test schema. */
+/**
+ * The connection string for the test database.
+ * The Neon adapter ignores the `schema` URL parameter, so the suite uses a
+ * separate database. A worktree can then run the suite beside another one.
+ */
 export const testDatabaseUrl = (): string => {
   const url = new URL(databaseUrl());
-  url.searchParams.set("schema", testSchema);
+  url.pathname = `/${testDatabaseName}`;
   return url.toString();
 };

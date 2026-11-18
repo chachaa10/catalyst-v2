@@ -1,93 +1,95 @@
 import {
-  listPermissions,
-  permissionCatalog,
-  savePermissions,
-} from "@catalyst-v2/core/academics";
+  listPermissionMatrix,
+  permissionActions,
+  permissionResources,
+  roles,
+  savePermissionMatrix,
+} from "@catalyst-v2/core/identity";
 import { error, fail } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import type { ErrorStatus } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import { feedback } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
-} from "../../../lib/server/admin.server";
-import { runServerEffect } from "../../../lib/server/effect-result.server";
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { loadCan } from "#lib/server/permission.ts";
+
 import type { Actions, PageServerLoad } from "./$types";
-import { grantsSchema } from "./schema.js";
+import { matrixFormSchema } from "./schema.js";
 
-const roles = ["STUDENT", "EMPLOYER", "AUDITOR", "ADVISER", "ADMIN"] as const;
+const cellKey = (role: string, resource: string, action: string) =>
+  `${role}:${resource}:${action}`;
 
-const resourceLabels: Record<string, string> = {
-  catalog: "Catalog",
-  permissions: "Permissions",
-  "section-courses": "Section courses",
-  sections: "Sections",
-  terms: "Terms",
-};
+const lockoutText = feedback.saveMatrix.failure;
 
-const actionLabels: Record<string, string> = {
-  read: "Read",
-  write: "Write",
-};
-
-export const load = (async ({ request }) => {
-  const { actor, user } = await requireAdmin(request.headers);
-
-  const result = await runServerEffect(listPermissions({ actor }));
+export const load: PageServerLoad = async ({ request }) => {
+  const { actor } = await requireAdmin(request.headers);
+  const result = await runServerEffect(listPermissionMatrix({ actor }));
   if (!result.ok) {
-    error(500, appErrorMessage(result.error));
+    error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
-  const grants = result.value;
-  const allowedKeys = grants
-    .filter((grant) => grant.allowed)
-    .map((grant) => `${grant.role}:${grant.resource}:${grant.action}`);
-  return {
-    actions: permissionCatalog.actions.map((action) => ({
-      label: actionLabels[action] ?? action,
-      value: action,
-    })),
-    actor,
-    allowedKeys,
-    grantsForm: await superValidate(
-      { grants: allowedKeys },
-      zod4(grantsSchema)
-    ),
-    resources: permissionCatalog.resources.map((resource) => ({
-      label: resourceLabels[resource] ?? resource,
-      value: resource,
-    })),
-    roles: [...roles],
-    user,
-  };
-}) satisfies PageServerLoad;
+  const can = await loadCan(actor);
+  const allowed = new Set(
+    result.value
+      .filter((cell) => cell.allowed)
+      .map((cell) => cellKey(cell.role, cell.resource, cell.action))
+  );
+  const shown = new Map(
+    result.value.map((cell) => [
+      `${cell.resource}:${cell.action}:${cell.role}`,
+      cell.allowed,
+    ])
+  );
 
-export const actions = {
+  return {
+    canUpdate: can("permission", "update"),
+    form: await superValidate({ cells: [...allowed] }, zod4(matrixFormSchema)),
+    roles: [...roles],
+    rows: permissionResources.flatMap((resource) =>
+      permissionActions.map((action) => ({
+        action,
+        cells: roles.map((role) => ({
+          allowed: shown.get(`${resource}:${action}:${role}`) ?? false,
+          value: cellKey(role, resource, action),
+        })),
+        key: `${resource}:${action}`,
+        resource,
+      }))
+    ),
+  };
+};
+
+export const actions: Actions = {
   default: async ({ request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const grantsForm = await superValidate(request, zod4(grantsSchema));
-    if (!grantsForm.valid) {
-      return fail(400, { grantsForm });
+    const form = await superValidate(request, zod4(matrixFormSchema));
+    if (!form.valid) {
+      return fail(400, { form });
     }
-    const allowed = new Set(grantsForm.data.grants);
-    const grants = roles.flatMap((role) =>
-      permissionCatalog.resources.flatMap((resource) =>
-        permissionCatalog.actions.map((action) => ({
+    const { actor } = await requireAdmin(request.headers);
+    const allowed = new Set(form.data.cells);
+    const rows = roles.flatMap((role) =>
+      permissionResources.flatMap((resource) =>
+        permissionActions.map((action) => ({
           action,
-          allowed: allowed.has(`${role}:${resource}:${action}`),
+          allowed: allowed.has(cellKey(role, resource, action)),
           resource,
           role,
         }))
       )
     );
 
-    const result = await runServerEffect(savePermissions({ actor, grants }));
+    const result = await runServerEffect(savePermissionMatrix({ actor, rows }));
     if (!result.ok) {
-      return message(grantsForm, appErrorMessage(result.error), {
+      const reason = appErrorMessage(result.error);
+      return message(form, reason.includes("lock out") ? lockoutText : reason, {
         status: appErrorStatus(result.error) as ErrorStatus,
       });
     }
-    return { grantsForm, success: true };
+    return { form, saved: true };
   },
-} satisfies Actions;
+};

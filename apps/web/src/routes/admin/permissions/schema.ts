@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-export const grantsSchema = z.object({
-  grants: z.array(z.string()).default([]),
+/** The checked cells. One value reads `role:resource:action`. */
+export const matrixFormSchema = z.object({
+  cells: z.array(z.string()).default([]),
 });
 
-export type GrantsInput = z.infer<typeof grantsSchema>;
+export type MatrixFormPayload = z.infer<typeof matrixFormSchema>;
