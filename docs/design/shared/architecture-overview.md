@@ -115,7 +115,7 @@ The portal holds the record. The file store holds the bytes.
 | reporting | Read models, reports, exports | Admin, Adviser, Auditor |
 | privacy | Data subject requests, retention holds | Student, Admin |
 
-The module list follows [docs/architecture.md](../../../architecture.md).
+The module list follows [docs/architecture.md](../../architecture.md).
 One module owns one capability.
 A module exposes one public facade.
 A cross-module write calls the owning module.

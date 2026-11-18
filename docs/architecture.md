@@ -257,7 +257,7 @@ Prisma does not declare partial unique indexes and check constraints. Add them i
 
 ## Roles
 
-Read [Role matrix](role-matrix.md) for the full table.
+Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 
 - Use one role per account. A second role needs a second account.
 - Resolve `studentId` from `userId`. Never read it from a form.

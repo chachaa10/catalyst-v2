@@ -11,7 +11,7 @@ This document is the persistent guide for UI components and forms. It replaces a
 - Icons use `lucide-svelte`. Do not extend `apps/web/src/lib/ui/icons.ts` for new work.
 - Brand colors live in `apps/web/src/app.css` as theme tokens. Use the tokens from `DESIGN.md`. Do not hard-code hex colors in components.
 
-Related docs: `docs/architecture.md` for module boundaries, `docs/admin-pages.md` for page anatomy, `docs/decisions.md` ADR-018 for the UI decision.
+Related docs: `docs/architecture.md` for module boundaries, `docs/design/01-admin/01-screen-list-and-navigation.md` for page anatomy, and `docs/design/shared/design-decisions.md` for the UI decision.
 
 ## Directory map
 

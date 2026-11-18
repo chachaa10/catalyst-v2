@@ -32,12 +32,12 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 ## Documentation
 
+- [Docs index](docs/README.md)
 - [Architecture](docs/architecture.md)
-- [Role matrix](docs/role-matrix.md)
-- [Domain glossary](docs/domain-glossary.md)
-- [Decisions](docs/decisions.md)
-- [Progress](docs/progress.md)
-- [Handoff](docs/handoff.md)
+- [Role matrix](docs/design/shared/permissions-matrix.md)
+- [Domain glossary](docs/shared/glossary.md)
+- [Decisions](docs/design/shared/design-decisions.md)
+- [Admin spec](docs/01-admin/01-overview-and-permissions.md)
 
 ## Contents
 

@@ -4,11 +4,13 @@ Engineering skills read domain docs before they explore code. This file states t
 
 ## Before exploration, read these
 
-Read `docs/domain-glossary.md` for the domain terms.
+Read `docs/README.md` for the document index.
 
-Read `docs/decisions.md` for the architecture decisions that touch the work area.
+Read `docs/shared/glossary.md` for the domain terms.
 
-Read `docs/planning.md` and `docs/requirements.md` for the product scope and the requirement IDs.
+Read `docs/design/shared/design-decisions.md` for the architecture decisions that touch the work area.
+
+Read `docs/shared/overview-and-scope.md` for the product scope.
 
 If a file does not exist, proceed in silence. Do not flag the absence. Do not propose creation up front.
 
@@ -19,14 +21,18 @@ This repo uses one context.
 ```text
 /
 ├── docs/
-│   ├── domain-glossary.md
-│   ├── decisions.md
-│   ├── planning.md
-│   ├── requirements.md
+│   ├── README.md
 │   ├── architecture.md
-│   ├── role-matrix.md
-│   ├── progress.md
-│   └── handoff.md
+│   ├── ui-system.md
+│   ├── shared/
+│   ├── design/
+│   ├── uiux/
+│   ├── 01-admin/
+│   ├── 02-ojt-adviser/
+│   ├── 03-student/
+│   ├── 04-employer/
+│   ├── 05-auditor/
+│   └── agents/
 ├── apps/
 │   └── web/
 └── packages/
