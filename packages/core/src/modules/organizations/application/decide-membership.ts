@@ -1,8 +1,10 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError, validationError } from "../../../shared/errors";
+import { validationError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import type { MembershipDecision } from "../domain/company-policy";
+import { needsReason } from "../domain/company-policy";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const decideMembership = Effect.fn("organizations.decideMembership")(
@@ -12,18 +14,24 @@ export const decideMembership = Effect.fn("organizations.decideMembership")(
     membershipId: string;
     reason: string;
   }) {
-    if (input.actor.role !== "admin") {
-      return yield* forbiddenError("Only an admin can decide a membership.");
-    }
-    if (input.decision === "revoke" && input.reason.trim().length === 0) {
-      return yield* validationError("A reason is needed to revoke access.");
+    yield* authorize({
+      action: "decide",
+      actor: input.actor,
+      resource: "membership",
+      targetId: input.membershipId,
+      targetType: "membership",
+    });
+    const reason = input.reason.trim();
+    if (needsReason(input.decision) && reason.length === 0) {
+      return yield* validationError("The reason is needed.");
     }
     const repository = yield* OrganizationsRepository;
     return yield* repository.decideMembership({
       actorId: input.actor.userId,
+      actorRole: input.actor.role,
       decision: input.decision,
       membershipId: input.membershipId,
-      reason: input.reason.trim(),
+      reason,
     });
   }
 );

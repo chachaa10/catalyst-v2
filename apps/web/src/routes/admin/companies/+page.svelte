@@ -1,137 +1,161 @@
 <script lang="ts">
-  import { formatCount, formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Icon from "#lib/ui/icon.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import { applyFilters } from "#lib/filter-form.ts"
-  import type { PageProps } from "./$types"
+  import type { CompanyRow } from "@catalyst-v2/core/organizations";
 
-  let { data }: PageProps = $props()
+  import {
+    DataTable,
+    EmptyState,
+    FilterBar,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
+  import type { DataTableColumn } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { formatDate, formatStatus } from "#lib/admin/format.ts";
 
-  const count = $derived(formatCount(data.companies.length, "company", "companies"))
+  import { companyTone } from "./status-tone.js";
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
+
+  const filtered = $derived(Boolean(data.search) || Boolean(data.status));
+
+  const activeFilters = $derived(
+    [data.search, data.status].filter(Boolean).length
+  );
+
+  const columns = $derived<DataTableColumn<CompanyRow>[]>([
+    { cell: nameCell, header: "Company", key: "name" },
+    { cell: statusCell, header: "Status", key: "status" },
+    { cell: accreditationCell, header: "Accreditation", key: "accreditation" },
+    { cell: moaCell, header: "MOA end", key: "moa" },
+    { align: "right", cell: membersCell, header: "Members", key: "members" },
+    { align: "right", cell: actionCell, header: "Action", key: "action" },
+  ]);
 </script>
 
-<div class="space-y-8">
-  <PageHeader
-    icon="building"
-    accent="blue"
-    title="Companies"
-    description="Review partner companies and their accounts."
-  >
-    <Button href="/admin/approvals" variant="secondary">
-      <Icon name="check-square" class="size-4" />
-      Review approvals
-    </Button>
-  </PageHeader>
+{#snippet nameCell(company: CompanyRow)}
+  <div class="min-w-0">
+    <p class="truncate text-sm font-semibold text-foreground">
+      {company.name}
+    </p>
+    <p class="truncate text-[13px] text-muted-foreground">{company.industry}</p>
+  </div>
+{/snippet}
 
-  <Panel padding="sm">
-    <form novalidate method="get" onsubmit={applyFilters} class="flex flex-wrap items-end gap-3">
-      <label class="min-w-56 flex-1">
-        <span class="text-sm font-semibold">Search</span>
-        <input
-          class={`${inputClass} mt-2`}
-          name="search"
-          value={data.search}
-          placeholder="Company or industry"
-        />
-      </label>
-      <label class="w-full sm:w-56">
-        <span class="text-sm font-semibold">Status</span>
-        <select class={`${selectClass} mt-2`} name="status" value={data.status}>
-          <option value="">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-          <option value="suspended">Suspended</option>
-        </select>
-      </label>
-      <Button type="submit" variant="secondary" size="sm">Apply</Button>
-      <Button href="/admin/companies" variant="ghost" size="sm">Reset</Button>
-    </form>
-  </Panel>
+{#snippet statusCell(company: CompanyRow)}
+  <StatusBadge
+    label={formatStatus(company.status)}
+    tone={companyTone(company.status)}
+  />
+{/snippet}
 
-  {#if data.companies.length === 0}
-    <EmptyState
-      title="No companies found"
-      description={data.search || data.status
-        ? "No company matches these filters. Reset the filters to see all companies."
-        : "Companies appear here after an employer creates an account."}
-    />
-  {:else}
-    <Panel padding="none">
-      <div class="hidden overflow-x-auto md:block">
-        <table class="w-full border-collapse text-left tabular-nums">
-          <thead class="bg-lcc-chalk">
-            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-              <th class="px-5 py-3">Company</th>
-              <th class="px-5 py-3">Accreditation</th>
-              <th class="px-5 py-3">Members</th>
-              <th class="px-5 py-3">Placements</th>
-              <th class="px-5 py-3">MOA</th>
-              <th class="px-5 py-3">Status</th>
-              <th class="px-5 py-3 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each data.companies as company (company.id)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                <td class="px-5 py-4">
-                  <p class="text-sm font-semibold">{company.name}</p>
-                  <p class="mt-0.5 text-xs text-lcc-stone">{company.industry}</p>
-                </td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{company.accreditation ?? "Not set"}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{company.members}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{company.activePlacements}</td>
-                <td class="px-5 py-4 text-sm">
-                  {company.moaStatus ? formatStatus(company.moaStatus) : "No MOA"}
-                </td>
-                <td class="px-5 py-4">
-                  <StatusDot label={formatStatus(company.status)} tone={statusTone(company.status)} />
-                </td>
-                <td class="px-5 py-4 text-right">
-                  <a
-                    class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                    href={`/admin/companies/${company.id}`}
-                  >
-                    View
-                  </a>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+{#snippet accreditationCell(company: CompanyRow)}
+  <span class="text-sm text-muted-foreground">
+    {company.accreditation ?? "Not set"}
+  </span>
+{/snippet}
+
+{#snippet moaCell(company: CompanyRow)}
+  <div class="text-sm text-muted-foreground">
+    <p>{company.moaEndsAt ? formatDate(company.moaEndsAt) : "No MOA"}</p>
+    {#if company.moaStatus}
+      <p class="text-[13px]">{formatStatus(company.moaStatus)}</p>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet membersCell(company: CompanyRow)}
+  <span class="text-sm tabular-nums">{company.members}</span>
+{/snippet}
+
+{#snippet actionCell(company: CompanyRow)}
+  <Button href={`/admin/companies/${company.id}`} size="sm" variant="outline">
+    Open
+  </Button>
+{/snippet}
+
+{#snippet mobileCard(company: CompanyRow)}
+  <div class="grid gap-2">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="truncate text-sm font-semibold text-foreground">
+          {company.name}
+        </p>
+        <p class="truncate text-[13px] text-muted-foreground">
+          {company.industry}
+        </p>
       </div>
+      <StatusBadge
+        label={formatStatus(company.status)}
+        tone={companyTone(company.status)}
+      />
+    </div>
+    <p class="text-[13px] text-muted-foreground">
+      MOA: {company.moaEndsAt ? formatDate(company.moaEndsAt) : "No MOA"}
+    </p>
+    <Button href={`/admin/companies/${company.id}`} size="sm" variant="outline">
+      Open
+    </Button>
+  </div>
+{/snippet}
 
-      <ul class="divide-y divide-lcc-line md:hidden">
-        {#each data.companies as company (company.id)}
-          <li class="p-4">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="font-semibold">{company.name}</p>
-                <p class="mt-1 text-sm text-lcc-stone">{company.industry}</p>
-              </div>
-              <a
-                class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                href={`/admin/companies/${company.id}`}
-              >
-                View
-              </a>
-            </div>
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <StatusDot label={formatStatus(company.status)} tone={statusTone(company.status)} />
-              <p class="text-xs text-lcc-stone">
-                {formatCount(company.members, "member")} · {formatCount(company.activePlacements, "placement")}
-              </p>
-            </div>
-          </li>
-        {/each}
-      </ul>
+{#snippet emptyState()}
+  <EmptyState
+    description={filtered
+      ? "No company matches these filters. Clear the filters to see every company."
+      : "Companies appear here after an employer submits an account."}
+    title={filtered ? "No company matches these filters." : "No company yet."}
+  />
+{/snippet}
 
-      <p class="border-t border-lcc-line px-5 py-4 text-sm text-lcc-stone">{count}</p>
-    </Panel>
-  {/if}
+<div class="space-y-6">
+  <PageHeader
+    description="Review the partner companies and their account state."
+    title="Companies"
+  />
+
+  <FilterBar activeCount={activeFilters}>
+    {#snippet children()}
+      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
+        <div class="grid gap-1.5">
+          <Label for="company-search">Search</Label>
+          <Input
+            class="w-64"
+            id="company-search"
+            name="search"
+            placeholder="Company or industry"
+            type="search"
+            value={data.search}
+          />
+        </div>
+        <div class="grid gap-1.5">
+          <Label for="company-status">Status</Label>
+          <NativeSelect class="w-44" id="company-status" name="status" value={data.status}>
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="suspended">Suspended</option>
+          </NativeSelect>
+        </div>
+        <Button size="sm" type="submit" variant="outline">Apply</Button>
+      </form>
+    {/snippet}
+  </FilterBar>
+
+  <DataTable
+    columns={columns}
+    empty={emptyState}
+    getRowId={(company) => company.id}
+    mobileCard={mobileCard}
+    rows={data.companies}
+  />
+
+  <p class="text-[13px] text-muted-foreground">
+    {data.companies.length}
+    {data.companies.length === 1 ? " company" : " companies"}
+  </p>
 </div>

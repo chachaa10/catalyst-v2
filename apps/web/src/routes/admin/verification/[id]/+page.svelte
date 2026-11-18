@@ -1,187 +1,369 @@
 <script lang="ts">
-  import { untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
-  import * as Field from "#lib/components/ui/field/index.js"
-  import { fieldErrors } from "#lib/form-errors.ts"
-  import { Textarea } from "#lib/components/ui/textarea/index.js"
+  import { untrack } from "svelte";
+  import { superForm } from "sveltekit-superforms";
+  import { zod4Client } from "sveltekit-superforms/adapters";
 
-  import Button from "#lib/ui/button.svelte"
-  import { reopenCaseSchema } from "./schema.js"
-  import type { PageProps } from "./$types"
+  import {
+    Banner,
+    ConfirmDialog,
+    PageHeader,
+    StatusBadge,
+    SummaryCard,
+  } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { formatCount, formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts";
+  import { fieldErrors } from "#lib/form-errors.ts";
 
-  import Notice from "#lib/ui/notice.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
+  import { caseTone } from "../status-tone.js";
+  import { assignAuditorSchema, reopenCaseSchema } from "./schema.js";
+  import type { PageProps } from "./$types";
 
-  import SummaryBand from "#lib/ui/summary-band.svelte"
-  import { formatDate, formatDateTime, formatStatus, statusTone } from "#lib/admin/format.ts"
+  let { data, form }: PageProps = $props();
 
-  let { data, form }: PageProps = $props()
-  const verificationCase = $derived(data.caseRow)
-  const canReopen = $derived(verificationCase.status === "rejected")
+  const caseRow = $derived(data.caseRow);
+  const canAssignNow = $derived(caseRow.status === "submitted");
 
-  const superform = untrack(() => superForm(data.reopenForm, { validators: zod4Client(reopenCaseSchema) }))
-  const { form: formData, enhance, message, errors } = superform
+  /** A reassign picks a new account, so the current auditor leaves the list. */
+  const auditorChoices = $derived(
+    data.auditors.filter((auditor) => auditor.id !== caseRow.auditorId)
+  );
+
+  const assignSuperform = untrack(() =>
+    superForm(data.assignForm, {
+      id: "assign",
+      validators: zod4Client(assignAuditorSchema),
+    })
+  );
+  const reopenSuperform = untrack(() =>
+    superForm(data.reopenForm, {
+      id: "reopen",
+      validators: zod4Client(reopenCaseSchema),
+    })
+  );
+
+  const {
+    form: assignData,
+    enhance: assignEnhance,
+    errors: assignErrors,
+    message: assignMessage,
+    submit: assignSubmit,
+  } = assignSuperform;
+  const {
+    form: reopenData,
+    enhance: reopenEnhance,
+    message: reopenMessage,
+    submit: reopenSubmit,
+  } = reopenSuperform;
+
+  let assignOpen = $state(false);
+  let reopenOpen = $state(false);
+
+  const confirmAssign = (reason: string) => {
+    $assignData.mode = caseRow.auditorId ? "reassign" : "assign";
+    $assignData.reason = reason;
+    assignSubmit();
+  };
+
+  const confirmReopen = (reason: string) => {
+    $reopenData.reason = reason;
+    reopenSubmit();
+  };
 </script>
 
-<div class="space-y-8">
+<div class="space-y-6">
   <PageHeader
-    icon="badge-check"
-    accent="blue"
-    title={verificationCase.companyName}
-    description="{verificationCase.programCode.toUpperCase()} / {verificationCase.termCode}"
+    description={`${caseRow.programCode.toUpperCase()} / ${caseRow.termCode.toUpperCase()}`}
+    title={caseRow.companyName}
   >
-    <Button href="/admin/verification" variant="secondary">Back to cases</Button>
+    {#snippet actions()}
+      <Button href="/admin/verification" variant="outline">Back to cases</Button>
+    {/snippet}
   </PageHeader>
 
-  <div class="flex items-center gap-3">
-    <StatusDot
-      label={formatStatus(verificationCase.status)}
-      tone={statusTone(verificationCase.status)}
-    />
+  <p class="sr-only" role="status">{form?.announce ?? ""}</p>
 
-    <span class="text-sm text-muted-foreground">Case {verificationCase.id}</span>
+  {#if form?.notice}
+    <Banner description={form.notice} tone="success" />
+  {/if}
+
+  {#if $assignMessage}
+    <Banner description={$assignMessage} tone="error" />
+  {/if}
+
+  {#if $reopenMessage}
+    <Banner description={$reopenMessage} tone="error" />
+  {/if}
+
+  <div class="flex flex-wrap items-center gap-3">
+    <StatusBadge
+      label={formatStatus(caseRow.status)}
+      tone={caseTone(caseRow.status)}
+    />
+    <span class="text-[13px] text-muted-foreground">
+      The case waits {formatCount(caseRow.ageDays, "day")}.
+    </span>
   </div>
 
-  {#if form?.success}
-    <Notice tone="success">The case is open again. The auditor decides again.</Notice>
-  {/if}
-
-  {#if $message}
-    <Notice tone="error">{$message}</Notice>
-  {/if}
-
-  <SummaryBand
-    items={[
-      { label: "Reopened", value: formatDate(verificationCase.reopenedAt) },
-
-      { label: "Program", value: verificationCase.programCode.toUpperCase() },
-
-      { label: "Term", value: verificationCase.termCode },
-
-      { label: "Decision date", value: formatDate(verificationCase.decisionDate) },
-    ]}
-  />
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <SummaryCard
+      hint="The account that decides the case"
+      label="Auditor"
+      value={caseRow.auditorName ?? "Not assigned"}
+    />
+    <SummaryCard
+      hint="The employer sent the case"
+      label="Submitted"
+      value={formatDate(caseRow.submittedAt)}
+    />
+    <SummaryCard
+      hint="The auditor decided"
+      label="Decision"
+      value={formatDate(caseRow.decisionDate)}
+    />
+    <SummaryCard
+      hint="Whole days since the submit"
+      label="Age"
+      value={formatCount(caseRow.ageDays, "day")}
+    />
+  </div>
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
     <div class="space-y-6">
-      <Panel padding="lg">
-        <h2 class="text-xl font-semibold">Case details</h2>
-
-        <dl class="mt-5 divide-y divide-border text-sm">
-          <div class="flex items-center justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Company</dt>
-
-            <dd>
-              <a
-                class="font-semibold text-primary underline underline-offset-4"
-                href="/admin/companies/{verificationCase.companyId}"
-              >
-                {verificationCase.companyName}
-              </a>
-            </dd>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Auditor account</dt>
-
-            <dd class="font-mono text-xs text-muted-foreground">{verificationCase.auditorId ?? "Not assigned"}</dd>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Decision date</dt>
-
-            <dd>{formatDateTime(verificationCase.decisionDate)}</dd>
-          </div>
-
-          {#if verificationCase.reopenedAt}
-            <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Reopened</dt>
-
-              <dd>{formatDateTime(verificationCase.reopenedAt)}</dd>
+      <Card>
+        <CardHeader>
+          <CardTitle>Case record</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl class="divide-y divide-border text-sm">
+            <div class="flex justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Company</dt>
+              <dd>
+                <a
+                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  href={`/admin/companies/${caseRow.companyId}`}
+                >
+                  {caseRow.companyName}
+                </a>
+              </dd>
             </div>
-
-            <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Reopened by</dt>
-
-              <dd class="font-mono text-xs text-muted-foreground">{verificationCase.reopenedById ?? "Unknown"}</dd>
+            <div class="flex justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Program</dt>
+              <dd class="font-medium uppercase">{caseRow.programCode}</dd>
             </div>
+            <div class="flex justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Term</dt>
+              <dd class="font-medium uppercase">{caseRow.termCode}</dd>
+            </div>
+            <div class="flex justify-between gap-4 py-3">
+              <dt class="text-muted-foreground">Auditor account</dt>
+              <dd class="text-right font-medium">
+                {caseRow.auditorName ?? "Not assigned"}
+              </dd>
+            </div>
+            {#if caseRow.reopenedAt}
+              <div class="flex justify-between gap-4 py-3">
+                <dt class="text-muted-foreground">Reopened</dt>
+                <dd class="text-right font-medium">
+                  {formatDateTime(caseRow.reopenedAt)}
+                </dd>
+              </div>
+            {/if}
+          </dl>
+
+          <div class="mt-4 border-t border-border pt-4">
+            <p class="text-[13px] font-semibold text-foreground">
+              Decision record
+            </p>
+            <p class="mt-1 max-w-[70ch] text-sm leading-6 text-muted-foreground">
+              {caseRow.decisionReason ??
+                "The auditor left no decision reason."}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Audit trail</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {#if data.audit.length === 0}
+            <p class="text-sm text-muted-foreground">No audit rows yet.</p>
+          {:else}
+            <ul class="divide-y divide-border text-sm">
+              {#each data.audit as row (row.id)}
+                <li class="grid gap-1 py-3">
+                  <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <span class="font-medium">{row.action}</span>
+                    <span class="text-muted-foreground">
+                      {formatDateTime(row.createdAt)}
+                    </span>
+                  </div>
+                  <p class="text-[13px] text-muted-foreground">
+                    {row.actorName ?? "The system"}
+                    {row.actorRole ? ` / ${formatStatus(row.actorRole)}` : ""}
+                    {` / ${formatStatus(row.outcome)}`}
+                  </p>
+                  {#if row.reason}
+                    <p class="text-[13px] leading-5 text-muted-foreground">
+                      {row.reason}
+                    </p>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
           {/if}
-        </dl>
-      </Panel>
-
-      <Panel padding="lg">
-        <h2 class="text-xl font-semibold">Decision record</h2>
-
-        {#if verificationCase.decisionReason}
-          <p class="mt-4 max-w-[70ch] text-sm leading-6 text-muted-foreground">
-            {verificationCase.decisionReason}
-          </p>
-        {:else}
-          <p class="mt-4 max-w-[70ch] text-sm leading-6 text-muted-foreground">
-            The auditor left no decision reason.
-          </p>
-        {/if}
-      </Panel>
+        </CardContent>
+      </Card>
     </div>
 
     <div class="space-y-6">
-      <Panel padding="lg">
-        <h2 class="text-xl font-semibold">Reopen case</h2>
+      <Card>
+        <CardHeader>
+          <CardTitle>Auditor</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          {#if !data.canAssign}
+            <p class="text-sm leading-6 text-muted-foreground">
+              Your role cannot assign a case.
+            </p>
+          {:else if !canAssignNow}
+            <p class="text-sm leading-6 text-muted-foreground">
+              An auditor is assigned only while the case is submitted. This case
+              is {formatStatus(caseRow.status).toLowerCase()}.
+            </p>
+          {:else}
+            <p class="text-sm leading-6 text-muted-foreground">
+              {caseRow.auditorName
+                ? "One auditor holds the case. A reassign needs a reason and the old auditor loses access."
+                : "One auditor decides the case."}
+            </p>
 
-        {#if canReopen}
-          <p class="mt-2 max-w-[46ch] text-sm leading-6 text-muted-foreground">
-            Reopening clears the decision and returns the case to the auditor.
-          </p>
+            <form action="?/assign" method="post" use:assignEnhance class="space-y-4">
+              <input type="hidden" name="mode" bind:value={$assignData.mode} />
+              <input type="hidden" name="reason" bind:value={$assignData.reason} />
+              <Field.Field
+                data-invalid={$assignErrors.auditorId ? true : undefined}
+              >
+                <Field.Label for="auditorId">Auditor account</Field.Label>
+                <NativeSelect
+                  aria-invalid={$assignErrors.auditorId ? true : undefined}
+                  bind:value={$assignData.auditorId}
+                  id="auditorId"
+                  name="auditorId"
+                >
+                  <option value="">Choose an auditor</option>
+                  {#each auditorChoices as auditor (auditor.id)}
+                    <option value={auditor.id}>{auditor.name}</option>
+                  {/each}
+                </NativeSelect>
+                <Field.Error errors={fieldErrors($assignErrors.auditorId)} />
+              </Field.Field>
 
-          <form novalidate method="post" action="?/reopen" use:enhance class="mt-5 space-y-4">
-            <Field.Field data-invalid={$errors.reason ? true : undefined}>
-              <Field.Label for="reason">Reason</Field.Label>
-              <Textarea
-                id="reason"
-                name="reason"
-                aria-invalid={$errors.reason ? true : undefined}
-                bind:value={$formData.reason}
-                placeholder="Explain why the case is reopened"
-              />
+              {#if auditorChoices.length === 0}
+                <p class="text-[13px] leading-5 text-muted-foreground">
+                  No active auditor account exists. Create one on the staff
+                  screen.
+                </p>
+              {:else}
+                <Button
+                  disabled={!$assignData.auditorId}
+                  onclick={() => (assignOpen = true)}
+                  size="sm"
+                  variant={caseRow.auditorId ? "outline" : "default"}
+                >
+                  {caseRow.auditorId ? "Reassign auditor" : "Assign auditor"}
+                </Button>
+              {/if}
+            </form>
+          {/if}
+        </CardContent>
+      </Card>
 
-              <Field.Error errors={fieldErrors($errors.reason)} />
-            </Field.Field>
+      <Card>
+        <CardHeader>
+          <CardTitle>Reopen case</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          {#if data.canReopen && caseRow.status === "rejected"}
+            <p class="text-sm leading-6 text-muted-foreground">
+              Reopening returns the case to submitted and the auditor decides
+              again. The reason is kept.
+            </p>
 
-            <Button type="submit" variant="danger">Reopen case</Button>
-          </form>
-        {:else}
-          <p class="mt-2 max-w-[46ch] text-sm leading-6 text-muted-foreground">
-            You can reopen only a rejected case.
-          </p>
+            <form action="?/reopen" method="post" use:reopenEnhance>
+              <input type="hidden" name="reason" bind:value={$reopenData.reason} />
+              <Button
+                onclick={() => (reopenOpen = true)}
+                size="sm"
+                variant="outline"
+              >
+                Reopen case
+              </Button>
+            </form>
+          {:else}
+            <p class="text-sm leading-6 text-muted-foreground">
+              A case is reopened only after a rejection. This case is
+              {formatStatus(caseRow.status).toLowerCase()}.
+            </p>
+          {/if}
+        </CardContent>
+      </Card>
 
-          <p class="mt-2 max-w-[46ch] text-sm leading-6 text-muted-foreground">
-            The case is {formatStatus(verificationCase.status).toLowerCase()}.
-          </p>
-        {/if}
-      </Panel>
-
-      <Panel padding="lg">
-        <h2 class="text-xl font-semibold">Related records</h2>
-
-        <div class="mt-4 space-y-3 text-sm">
+      <Card>
+        <CardHeader>
+          <CardTitle>Related records</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-3 text-sm">
           <a
-            class="flex items-center justify-between gap-3 text-primary underline underline-offset-4"
-            href="/admin/companies/{verificationCase.companyId}"
+            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            href={`/admin/companies/${caseRow.companyId}`}
           >
             Open the company
           </a>
-
           <a
-            class="flex items-center justify-between gap-3 text-primary underline underline-offset-4"
+            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            href={`/admin/memberships?search=${encodeURIComponent(caseRow.companyName)}`}
+          >
+            Open memberships
+          </a>
+          <a
+            class="block font-semibold text-primary underline-offset-4 hover:underline"
             href="/admin/verification"
           >
             All verification cases
           </a>
-        </div>
-      </Panel>
+        </CardContent>
+      </Card>
     </div>
   </div>
 </div>
+
+<ConfirmDialog
+  bind:open={assignOpen}
+  confirmLabel={caseRow.auditorId ? "Reassign" : "Assign"}
+  description={caseRow.auditorId
+    ? "Write the reason. The old auditor loses access and the new auditor is told."
+    : "The auditor is told and gains access to the case."}
+  onConfirm={confirmAssign}
+  reason={caseRow.auditorId ? "required" : "none"}
+  title={caseRow.auditorId ? "Reassign this case?" : "Assign this case?"}
+/>
+
+<ConfirmDialog
+  bind:open={reopenOpen}
+  confirmLabel="Reopen case"
+  description="Write the reason. The case returns to submitted and the auditor decides again."
+  onConfirm={confirmReopen}
+  reason="required"
+  reasonLabel="Reason"
+  title="Reopen this case?"
+/>
