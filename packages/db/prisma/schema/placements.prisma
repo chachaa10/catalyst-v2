@@ -74,6 +74,9 @@ model Placement {
   endedById   String?
   endedReason String?
 
+  /// Set when the retention job moves the placement to the archive state.
+  archivedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -105,6 +108,7 @@ model Placement {
   @@index([adviserId, status])
   @@index([companyId, status])
   @@index([termId, status])
+  @@index([archivedAt])
   @@map("placement")
 }
 
