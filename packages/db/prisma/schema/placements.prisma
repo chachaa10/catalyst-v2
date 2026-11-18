@@ -60,6 +60,13 @@ model Placement {
   endsAt         DateTime
   courseMinutes  Int
 
+  /// Snapshot of the student name at the placement start (SYS-DD-005).
+  studentName       String
+  /// Snapshot of the company name at the placement start.
+  companyName       String
+  /// Snapshot of the section course code at the placement start.
+  sectionCourseCode String
+
   status      PlacementStatus @default(active)
   endedAt     DateTime?
   endedById   String?
@@ -135,6 +142,7 @@ model WeeklyReport {
 
   approvedMinutes Int                @default(0)
   status          WeeklyReportStatus @default(submitted)
+  isLate          Boolean            @default(false)
 
   submittedAt     DateTime  @default(now())
   decidedAt       DateTime?
@@ -212,6 +220,16 @@ model Completion {
   placementId String           @unique
   status      CompletionStatus @default(pending)
 
+  /// Snapshot of the facts at the adviser confirmation (SYS-DD-005).
+  approvedMinutes           Int?
+  employerEvaluationSummary String?
+  adviserEvaluationSummary  String?
+  studentName               String?
+  employerName              String?
+  adviserName               String?
+  companyName               String?
+  snapshot                  Json?
+
   employerConfirmedAt   DateTime?
   employerConfirmedById String?
   adviserConfirmedAt    DateTime?
@@ -227,4 +245,34 @@ model Completion {
   formDocument Document? @relation("CompletionForm", fields: [formDocumentId], references: [id], onDelete: SetNull)
 
   @@map("completion")
+}
+
+enum AnnouncementStatus {
+  posted
+  removed
+  expired
+}
+
+/// One message from one adviser to one section course.
+model Announcement {
+  id              String @id @default(cuid())
+  adviserId       String
+  sectionCourseId String
+
+  title  String
+  body   String
+  endsAt DateTime?
+
+  status    AnnouncementStatus @default(posted)
+  postedAt  DateTime           @default(now())
+  removedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id], onDelete: Cascade)
+
+  @@index([sectionCourseId, status, postedAt])
+  @@index([adviserId, status])
+  @@map("announcement")
 }

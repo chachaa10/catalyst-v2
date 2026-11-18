@@ -10,25 +10,27 @@ enum DocumentType {
 }
 
 enum ScanStatus {
-  pending
-  clean
-  infected
-  failed
+  uploaded
+  checking
+  ready
+  rejected
 }
 
 /// A stored file with an owner and a scan state.
 model Document {
   id           String       @id @default(cuid())
+  ownerType    String
   ownerId      String
   uploadedById String
   type         DocumentType
 
-  fileName   String
-  mimeType   String
-  sizeBytes  Int
-  storageKey String @unique
+  fileName     String
+  declaredType String
+  detectedType String?
+  sizeBytes    Int
+  storageKey   String  @unique
 
-  scanStatus ScanStatus @default(pending)
+  scanStatus ScanStatus @default(uploaded)
   scanResult String?
   archivedAt DateTime?
 
@@ -49,7 +51,7 @@ model Document {
   /// Evidence files attached to verification cases.
   verificationCaseDocuments VerificationCaseDocument[]
 
-  @@index([ownerId, type])
+  @@index([ownerType, ownerId, type])
   @@index([uploadedById])
   @@index([scanStatus])
   @@map("document")

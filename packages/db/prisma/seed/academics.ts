@@ -108,6 +108,7 @@ export const seedAcademics = async (
       id,
       programId: program.id,
       termId: term.id,
+      yearLevel: section.yearLevel,
     });
 
     return {
@@ -115,6 +116,7 @@ export const seedAcademics = async (
       id,
       programId: program.id,
       termId: term.id,
+      yearLevel: section.yearLevel,
     };
   });
 

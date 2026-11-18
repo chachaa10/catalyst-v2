@@ -87,12 +87,14 @@ const seedReports = async (
     const week = weekStart.toISOString().slice(0, 10);
 
     documentRows.push({
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
       fileName: `weekly-${fixture.placementKey}-${week}-r${fixture.revision}.pdf`,
       id: documentId,
-      mimeType: "application/pdf",
       ownerId: placement.application.student.user.id,
+      ownerType: "user",
       scanResult: "No threats found.",
-      scanStatus: ScanStatus.clean,
+      scanStatus: ScanStatus.ready,
       sizeBytes: 112_000,
       storageKey: `seed/placements/${fixture.placementKey}/weekly-${week}-r${fixture.revision}.pdf`,
       type: DocumentType.weekly_report,
@@ -189,12 +191,14 @@ const seedCompletions = async (
 
   await db.document.create({
     data: {
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
       fileName: `completion-${student.fixture.key}.pdf`,
       id: formDocumentId,
-      mimeType: "application/pdf",
       ownerId: student.user.id,
+      ownerType: "user",
       scanResult: "No threats found.",
-      scanStatus: ScanStatus.clean,
+      scanStatus: ScanStatus.ready,
       sizeBytes: 130_000,
       storageKey: `seed/placements/${completedFixture.applicationKey}/completion.pdf`,
       type: DocumentType.completion_form,
@@ -251,6 +255,7 @@ export const seedPlacements = async (
       adviserId: application.student.sectionCourse.adviserId,
       applicationId: application.id,
       companyId: company.id,
+      companyName: company.fixture.name,
       courseMinutes: DEFAULT_OJT_MINUTES,
       endedAt: completed ? addDays(now, -5) : null,
       endedById: completed ? company.employer.id : null,
@@ -259,9 +264,11 @@ export const seedPlacements = async (
       id,
       profileId: application.student.profileId,
       programId: application.posting.programId,
+      sectionCourseCode: application.student.section.code,
       sectionCourseId: application.student.sectionCourse.id,
       startsAt: addDays(now, fixture.startsOffset),
       status: fixture.status,
+      studentName: application.student.fixture.name,
       supervisorName: fixture.supervisorName,
       termId: application.student.section.termId,
     });

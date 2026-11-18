@@ -3,7 +3,7 @@ enum NotificationChannel {
 }
 
 enum NotificationStatus {
-  pending
+  queued
   sent
   failed
 }
@@ -17,16 +17,15 @@ model Notification {
 
   template String
   payload  Json
-  status   NotificationStatus @default(pending)
+  status   NotificationStatus @default(queued)
 
   sentAt DateTime?
-  readAt DateTime?
   error  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([userId, readAt])
+  @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("notification")
 }

@@ -103,7 +103,8 @@ model CompanyDocument {
   reviewedById    String?
   reviewedAt      DateTime?
   rejectionReason String?
-  expiresAt       DateTime?
+  validFrom       DateTime?
+  validTo         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

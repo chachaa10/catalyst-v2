@@ -1,8 +1,22 @@
-/// Year level is 3 or 4. Student ID is exactly 8 digits. Add check constraints in the SQL migration.
+enum StudentState {
+  active
+  inactive
+  superseded
+}
+
+enum WorkModePreference {
+  onsite
+  remote
+  hybrid
+  any
+}
+
+/// Year level is 3 or 4. Student ID is exactly 8 digits. The student ID is unique
+/// among active records. Add the check and partial unique constraints in SQL.
 model StudentProfile {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  studentId     String   @unique @db.VarChar(8)
+  id            String             @id @default(cuid())
+  userId        String             @unique
+  studentId     String             @db.VarChar(8)
   firstName     String
   middleName    String?
   lastName      String
@@ -10,15 +24,21 @@ model StudentProfile {
   yearLevel     Int
   programId     String
   email         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  city          String?
+  workMode      WorkModePreference @default(any)
+  state         StudentState       @default(active)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
   program             Program              @relation(fields: [programId], references: [id], onDelete: Restrict)
   enrollments         CourseEnrollment[]
   applications        Application[]
   placements          Placement[]
   dataSubjectRequests DataSubjectRequest[]
+  skills              StudentSkill[]
+  matchFeedback       MatchFeedback[]
 
+  @@index([studentId, state])
   @@index([programId, yearLevel])
   @@index([lastName, firstName])
   @@map("student_profile")

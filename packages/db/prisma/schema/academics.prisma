@@ -79,6 +79,8 @@ model Term {
   postings          Posting[]
   verificationCases VerificationCase[]
   placements        Placement[]
+  enrollments       CourseEnrollment[]
+  holidays          Holiday[]
 
   @@unique([institutionId, code])
   @@index([institutionId, state])
@@ -88,13 +90,14 @@ model Term {
 
 /// A class group for one program and one term. A section holds many section courses.
 model Section {
-  id        String   @id @default(cuid())
-  programId String
-  termId    String
+  id         String    @id @default(cuid())
+  programId  String
+  termId     String
   code       String
+  yearLevel  Int
   archivedAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   program        Program         @relation(fields: [programId], references: [id])
   term           Term            @relation(fields: [termId], references: [id])
@@ -107,18 +110,19 @@ model Section {
 
 /// A course inside a section. It holds one practicum course and one adviser.
 model SectionCourse {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   sectionId         String
   practicumCourseId String
   adviserId         String
   archivedAt        DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   section         Section            @relation(fields: [sectionId], references: [id])
   practicumCourse PracticumCourse    @relation(fields: [practicumCourseId], references: [id])
   enrollments     CourseEnrollment[]
   placements      Placement[]
+  announcements   Announcement[]
 
   @@unique([sectionId, practicumCourseId])
   @@index([adviserId, sectionId])
@@ -126,12 +130,15 @@ model SectionCourse {
   @@map("section_course")
 }
 
-/// A student enrollment in one section course.
+/// One enrollment of one student in one section course.
 model CourseEnrollment {
   id              String           @id @default(cuid())
   profileId       String
   sectionCourseId String
+  termId          String
   status          EnrollmentStatus @default(active)
+  startedAt       DateTime         @default(now())
+  endedAt         DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -139,9 +146,28 @@ model CourseEnrollment {
   profile       StudentProfile @relation(fields: [profileId], references: [id])
   /// The section course.
   sectionCourse SectionCourse  @relation(fields: [sectionCourseId], references: [id])
+  /// The term of the section course.
+  term          Term           @relation(fields: [termId], references: [id])
 
   /// One enrollment per student and section course.
   @@unique([profileId, sectionCourseId])
+  @@index([profileId, termId, status])
   @@index([sectionCourseId, status])
   @@map("course_enrollment")
+}
+
+/// One school day off inside one term.
+model Holiday {
+  id     String   @id @default(cuid())
+  termId String
+  date   DateTime @db.Date
+  name   String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  term Term @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@unique([termId, date])
+  @@map("holiday")
 }

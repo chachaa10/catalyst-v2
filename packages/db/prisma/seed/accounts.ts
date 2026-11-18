@@ -1,5 +1,10 @@
 import type { Database } from "../../src/index";
-import { EnrollmentStatus, RoleScope, UserRole } from "../generated/client";
+import {
+  EnrollmentStatus,
+  RoleScope,
+  UserRole,
+  UserState,
+} from "../generated/client";
 import {
   ADMIN,
   ADVISERS,
@@ -22,6 +27,7 @@ interface AccountInput {
   email: string;
   key: string;
   name: string;
+  username?: string;
 }
 
 export const seedAccounts = async (db: Database): Promise<SeedPeople> => {
@@ -31,6 +37,7 @@ export const seedAccounts = async (db: Database): Promise<SeedPeople> => {
       email: student.email,
       key: student.key,
       name: student.name,
+      username: student.studentId,
     })),
     ...EMPLOYERS.map((employer) => ({
       email: employer.email,
@@ -61,6 +68,8 @@ export const seedAccounts = async (db: Database): Promise<SeedPeople> => {
       id: account.id,
       mustChangePassword: false,
       name: input.name,
+      state: UserState.active,
+      username: input.username ?? null,
     });
   }
 
@@ -143,6 +152,7 @@ export const seedStudentProfiles = async (
       profileId,
       sectionCourseId: sectionCourse.id,
       status: EnrollmentStatus.active,
+      termId: academics.term.id,
     });
     views.push({
       fixture: student.fixture,

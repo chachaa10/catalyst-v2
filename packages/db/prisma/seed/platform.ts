@@ -16,14 +16,13 @@ const notificationRows = (
   students: StudentView[],
   now: Date
 ): Prisma.NotificationCreateManyInput[] =>
-  students.map((student, index) => ({
+  students.map((student) => ({
     channel: NotificationChannel.email,
     id: newId(),
     payload: {
       action: "view_applications",
       studentName: student.fixture.name,
     },
-    readAt: index % 2 === 0 ? addDays(now, -2) : null,
     recipientEmail: student.fixture.email,
     sentAt: addDays(now, -3),
     status: NotificationStatus.sent,
@@ -154,6 +153,12 @@ export const seedPlatform = async (
     })),
   });
 
+  await db.matchSetting.upsert({
+    create: { id: "global" },
+    update: {},
+    where: { id: "global" },
+  });
+
   await db.notification.createMany({
     data: notificationRows(students, now),
   });
@@ -162,16 +167,6 @@ export const seedPlatform = async (
   });
   await db.outboxEvent.createMany({
     data: outboxRows(students, now),
-  });
-  await db.consentRecord.createMany({
-    data: students.map((student) => ({
-      acceptedAt: addDays(now, -60),
-      id: newId(),
-      ipAddress: "127.0.0.1",
-      policyVersion: "2026-01",
-      userAgent: "catalyst-seed",
-      userId: student.user.id,
-    })),
   });
   await db.dataSubjectRequest.createMany({
     data: dataSubjectRows(students, people, now),

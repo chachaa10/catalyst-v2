@@ -522,6 +522,7 @@ export const createPrismaAcademicsRepository = (
                   archivedAt: true,
                   code: true,
                   programId: true,
+                  termId: true,
                   term: { select: { archivedAt: true, state: true } },
                 },
               },
@@ -603,6 +604,7 @@ export const createPrismaAcademicsRepository = (
               profileId: profile.id,
               sectionCourseId: course.id,
               status: "active",
+              termId: course.section.termId,
             },
             update: { status: "active" },
             where: {
@@ -691,11 +693,17 @@ export const createPrismaAcademicsRepository = (
           if (!term) {
             throw new Error("Unknown term.");
           }
+          const sectionCode = normalizeSectionCode(input.code);
+          const yearLevel = sectionYearLevel(sectionCode);
+          if (yearLevel === null) {
+            throw new Error("The section code holds no year level.");
+          }
           const section = await tx.section.create({
             data: {
-              code: normalizeSectionCode(input.code),
+              code: sectionCode,
               programId: program.id,
               termId: term.id,
+              yearLevel,
             },
           });
           await tx.auditEvent.create({

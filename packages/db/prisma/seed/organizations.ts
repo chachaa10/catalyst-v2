@@ -14,9 +14,11 @@ import type { Academics, CompanyView, SeedPeople } from "./types";
 import { addDays, getOrThrow, newId } from "./utils";
 
 const pdf = {
-  mimeType: "application/pdf",
+  declaredType: "application/pdf",
+  detectedType: "application/pdf",
+  ownerType: "company",
   scanResult: "No threats found.",
-  scanStatus: ScanStatus.clean,
+  scanStatus: ScanStatus.ready,
   sizeBytes: 148_000,
 };
 

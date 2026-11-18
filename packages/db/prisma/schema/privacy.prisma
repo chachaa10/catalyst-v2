@@ -6,24 +6,8 @@ enum DataSubjectRequestType {
 
 enum DataSubjectRequestStatus {
   submitted
-  under_review
   approved
   rejected
-}
-
-/// A record of one accepted privacy policy version.
-model ConsentRecord {
-  id            String   @id @default(cuid())
-  userId        String
-  policyVersion String
-  acceptedAt    DateTime @default(now())
-  ipAddress     String?
-  userAgent     String?
-  createdAt     DateTime @default(now())
-
-  @@unique([userId, policyVersion])
-  @@index([userId, acceptedAt])
-  @@map("consent_record")
 }
 
 /// A student request to access, correct, or delete personal data.
@@ -36,6 +20,7 @@ model DataSubjectRequest {
 
   status      DataSubjectRequestStatus @default(submitted)
   decision    String?
+  actionTaken String?
   decidedById String?
   decidedAt   DateTime?
 

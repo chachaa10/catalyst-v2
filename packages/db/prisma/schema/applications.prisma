@@ -32,6 +32,8 @@ model Application {
   status                ApplicationStatus @default(submitted)
   resumeDocumentId      String
   coverLetterDocumentId String?
+  consentAt             DateTime
+  withdrawCount         Int               @default(0)
 
   submittedAt     DateTime  @default(now())
   decidedAt       DateTime?

@@ -55,13 +55,45 @@ const addRoleAssignments = (value: string): string => {
   );
 };
 
-const nextBlock = addRoleAssignments(addMustChangePassword(block));
+const addStateFields = (value: string): string => {
+  if (value.includes("username")) {
+    return value;
+  }
+
+  return value.replace(
+    /(?<line>\n\s*emailVerified\s+Boolean\s+@default\(false\))/u,
+    "$<line>\n  username           String?   @unique\n  state              UserState @default(invited)"
+  );
+};
+
+const addInvitations = (value: string): string => {
+  if (value.includes("invitationsSent")) {
+    return value;
+  }
+
+  return value.replace(
+    /(?<line>\n\s*roleAssignments\s+UserRoleAssignment\[\])/u,
+    '$<line>\n  invitationsSent    Invitation[] @relation("InvitationSender")'
+  );
+};
+
+const nextBlock = addInvitations(
+  addRoleAssignments(addStateFields(addMustChangePassword(block)))
+);
 if (!nextBlock.includes("mustChangePassword")) {
   fail("The emailVerified field is missing.");
 }
 
+if (!nextBlock.includes("username")) {
+  fail("The username field is missing.");
+}
+
 if (!nextBlock.includes("roleAssignments")) {
   fail("The accounts field is missing.");
+}
+
+if (!nextBlock.includes("invitationsSent")) {
+  fail("The roleAssignments field is missing.");
 }
 
 if (nextBlock === block) {

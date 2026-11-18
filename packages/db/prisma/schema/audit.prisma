@@ -7,11 +7,13 @@ model AuditEvent {
   targetId   String?
   outcome    String
   reason     String?
+  requestId  String?
   metadata   Json?
   createdAt  DateTime @default(now())
 
   @@index([targetType, targetId])
   @@index([actorId, createdAt])
+  @@index([requestId])
   @@index([createdAt])
   @@map("audit_event")
 }

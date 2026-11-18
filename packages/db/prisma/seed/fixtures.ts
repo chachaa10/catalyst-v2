@@ -191,6 +191,7 @@ export interface SectionFixture {
   code: string;
   courseCode: (typeof COURSE_CODES)[number];
   programCode: string;
+  yearLevel: 3 | 4;
 }
 
 export const SECTIONS = [
@@ -199,30 +200,35 @@ export const SECTIONS = [
     code: "BSIS3A",
     courseCode: "OJT1",
     programCode: "bsis",
+    yearLevel: 3,
   },
   {
     adviserKey: "mark",
     code: "BSBA4A",
     courseCode: "OJT2",
     programCode: "bsba",
+    yearLevel: 4,
   },
   {
     adviserKey: "ramon",
     code: "BSPSYCH4A",
     courseCode: "OJT2",
     programCode: "bspsych",
+    yearLevel: 4,
   },
   {
     adviserKey: "grace",
     code: "BSHM4A",
     courseCode: "OJT2",
     programCode: "bshm",
+    yearLevel: 4,
   },
   {
     adviserKey: "daniel",
     code: "BSIS4A",
     courseCode: "OJT2",
     programCode: "bsis",
+    yearLevel: 4,
   },
 ] as const satisfies readonly SectionFixture[];
 

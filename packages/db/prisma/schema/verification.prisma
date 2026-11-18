@@ -3,6 +3,16 @@ enum VerificationStatus {
   submitted
   approved
   rejected
+  closed_unapproved
+}
+
+/// One failed item on a rejected case (AUD-DD-001).
+enum VerificationFailedItem {
+  licence
+  registration
+  moa
+  program
+  term
 }
 
 enum AccreditationStatus {
@@ -20,10 +30,11 @@ model VerificationCase {
   moaId     String?
   auditorId String?
 
-  status         VerificationStatus @default(draft)
+  status         VerificationStatus      @default(draft)
   submittedAt    DateTime?
   decidedAt      DateTime?
   decisionReason String?
+  failedItem     VerificationFailedItem?
 
   reopenedAt   DateTime?
   reopenedById String?

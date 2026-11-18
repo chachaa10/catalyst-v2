@@ -33,12 +33,14 @@ const toDocumentRow = (
   student: StudentView,
   input: DocumentInput
 ): Prisma.DocumentCreateManyInput => ({
+  declaredType: "application/pdf",
+  detectedType: "application/pdf",
   fileName: input.fileName,
   id: input.id,
-  mimeType: "application/pdf",
   ownerId: student.user.id,
+  ownerType: "user",
   scanResult: "No threats found.",
-  scanStatus: ScanStatus.clean,
+  scanStatus: ScanStatus.ready,
   sizeBytes: input.sizeBytes,
   storageKey: input.storageKey,
   type: input.type,
@@ -166,6 +168,7 @@ export const seedEngagement = async (
       student,
     });
     applicationRows.push({
+      consentAt: addDays(now, -fixture.submittedDaysAgo),
       coverLetterDocumentId: coverLetterDocumentId ?? null,
       decidedAt:
         fixture.decidedDaysAgo === undefined

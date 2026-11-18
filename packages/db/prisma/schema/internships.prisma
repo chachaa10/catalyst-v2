@@ -40,10 +40,12 @@ model Posting {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  program      Program       @relation(fields: [programId], references: [id])
-  term         Term          @relation(fields: [termId], references: [id])
-  applications Application[]
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  program       Program         @relation(fields: [programId], references: [id])
+  term          Term            @relation(fields: [termId], references: [id])
+  applications  Application[]
+  skills        PostingSkill[]
+  matchFeedback MatchFeedback[]
 
   @@index([status, applicationDeadline])
   @@index([programId, termId, status])

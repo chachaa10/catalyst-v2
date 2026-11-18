@@ -38,6 +38,7 @@ export interface SectionView {
   id: string;
   programId: string;
   termId: string;
+  yearLevel: number;
 }
 
 export interface SectionCourseView {
