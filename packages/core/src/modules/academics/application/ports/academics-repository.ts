@@ -11,7 +11,6 @@ import type {
   CreateSectionInput,
   CreateTermInput,
   HolidayRow,
-  PermissionRow,
   ProgramRow,
   SectionCourseDetail,
   SectionCourseListRow,
@@ -140,11 +139,6 @@ export interface AcademicsRepositoryShape {
   }) => Effect.Effect<HolidayRow, AppError>;
   readonly readSchoolCalendar: () => Effect.Effect<SchoolCalendar, AppError>;
   readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
-  readonly listPermissions: () => Effect.Effect<PermissionRow[], AppError>;
-  readonly savePermissions: (input: {
-    actorId: string;
-    grants: PermissionRow[];
-  }) => Effect.Effect<PermissionRow[], AppError>;
 }
 
 export class AcademicsRepository extends Context.Service<

@@ -113,30 +113,6 @@ export type BulkReassignAdvisersPayload = z.infer<
   typeof bulkReassignAdvisersSchema
 >;
 
-export const permissionCatalog = {
-  actions: ["read", "write"],
-  resources: ["terms", "sections", "section-courses", "catalog", "permissions"],
-} as const;
-
-export type PermissionResource = (typeof permissionCatalog.resources)[number];
-export type PermissionAction = (typeof permissionCatalog.actions)[number];
-
-export const savePermissionsSchema = z.object({
-  grants: z
-    .array(
-      z.object({
-        action: z.string().trim().min(1),
-        allowed: z.boolean(),
-        resource: z.string().trim().min(1),
-        role: z.string().trim().min(1),
-      })
-    )
-    .min(1, "Provide at least one grant.")
-    .max(200),
-});
-
-export type SavePermissionsPayload = z.infer<typeof savePermissionsSchema>;
-
 export const setProgramOjtStartSchema = z.object({
   ojtStartYear: z.coerce
     .number()
