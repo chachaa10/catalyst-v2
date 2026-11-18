@@ -51,6 +51,11 @@ Status: Draft
 | DM-033 | Notification | notifications | One notice and its delivery |
 | DM-034 | Audit event | audit | One change or override |
 | DM-035 | Outbox event | platform | One side effect that waits |
+| DM-036 | Skill | matching | One controlled skill |
+| DM-037 | Student skill | matching | One skill on one student |
+| DM-038 | Posting skill | matching | One skill on one posting |
+| DM-039 | Match feedback | matching | One student signal on one posting |
+| DM-040 | Match setting | matching | The weights, the bands, and the switch |
 
 ## 3. Entity detail
 
@@ -81,7 +86,7 @@ Status: Draft
 
 | ID | Item | Main fields |
 | --- | --- | --- |
-| DM-014 | Student | id, student ID, first name, middle name, surname, extension name, year level, program, section course, email, account, state |
+| DM-014 | Student | id, student ID, first name, middle name, surname, extension name, year level, program, section course, email, account, city, work mode preference, state |
 | DM-015 | Data subject request | id, student, type, details, state, decision reason, decided by, decided at |
 
 ### 3.4 Company and verification
@@ -118,6 +123,19 @@ Status: Draft
 | DM-033 | Notification | id, recipient, template, channel, status, sent at, error, related type, related id |
 | DM-034 | Audit event | id, actor, role, action, target type, target id, reason, outcome, at, request id |
 | DM-035 | Outbox event | id, type, payload, state, tries, next try, created at, processed at |
+
+### 3.7 Matching
+
+| ID | Item | Main fields |
+| --- | --- | --- |
+| DM-036 | Skill | id, name, category, state |
+| DM-037 | Student skill | id, student, skill, added at |
+| DM-038 | Posting skill | id, posting, skill |
+| DM-039 | Match feedback | id, student, posting, kind, reason, at |
+| DM-040 | Match setting | id, weights, bands, enabled, updated at, updated by |
+
+The student record holds the city and the work mode preference. The student picks up to 10 skills. The posting holds up to 10 skills.
+The match setting holds the five weights, the three bands, and the on/off switch. The admin edits it.
 
 The placement copies the course minutes, the adviser of record, the student name, and the company name at the start. It also copies the program and the section course code (SYS-DD-005).
 The completion form copies the approved minutes, the two evaluation summaries, the names, and the two dates at the adviser confirmation.
@@ -161,6 +179,18 @@ erDiagram
   PLACEMENT ||--o| COMPLETION : closes
 ```
 
+### 4.3 Matching
+
+```mermaid
+erDiagram
+  SKILL ||--o{ STUDENT_SKILL : picked
+  STUDENT ||--o{ STUDENT_SKILL : holds
+  SKILL ||--o{ POSTING_SKILL : tagged
+  POSTING ||--o{ POSTING_SKILL : needs
+  STUDENT ||--o{ MATCH_FEEDBACK : gives
+  POSTING ||--o{ MATCH_FEEDBACK : receives
+```
+
 ## 5. Status fields
 
 | Record | Values | Who changes it |
@@ -182,6 +212,7 @@ erDiagram
 | Evaluation | draft, submitted | Evaluator, Admin |
 | Completion | pending, employer_confirmed, completed | Employer, Adviser |
 | Announcement | posted, removed, expired | Adviser, system |
+| Skill | active, retired | Admin |
 | File | uploaded, checking, ready, rejected | System |
 | Notification | queued, sent, failed | System |
 | Outbox event | pending, processing, done, failed | System |
@@ -205,6 +236,11 @@ The case state "closed_unapproved" is new. It records BR-090, where the term end
 - One weekly report revision for each placement, week, and revision number.
 - One section code for each term.
 - One permission for each role, resource, and action.
+- One skill name for each skill.
+- One student skill for each student and skill.
+- One posting skill for each posting and skill.
+- One active match setting.
+- One match feedback for each student, posting, and kind.
 - A student ID holds eight digits. The value stays unique among active records.
 - A program change marks the old student record "superseded" and creates a new record with the same student ID (BR-063).
 - A time entry overlaps no other entry. A day holds at most 16 hours.

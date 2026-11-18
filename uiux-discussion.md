@@ -49,6 +49,8 @@ No action may stay silent.
 | [shared/design-change-requests.md](docs/uiux/shared/design-change-requests.md) | Design facts that the UI/UX must change | 2026-11-18 |
 | [shared/parked-for-later.md](docs/uiux/shared/parked-for-later.md) | Items that belong to a later role or release | 2026-11-18 |
 | [shared/feedback-coverage-matrix.md](docs/uiux/shared/feedback-coverage-matrix.md) | Every action and the feedback entry that covers it | 2026-11-18 |
+| [shared/final-review.md](docs/uiux/shared/final-review.md) | The final review and the coverage check | 2026-11-18 |
+| [shared/matching-addendum.md](docs/uiux/shared/matching-addendum.md) | The matching surfaces, the new forms, and the new actions | 2026-11-18 |
 | [shared/glossary.md](docs/uiux/shared/glossary.md) | The UI/UX terms and the terms to keep apart | 2026-11-18 |
 | [01-admin/01-journeys-and-screen-inventory.md](docs/uiux/01-admin/01-journeys-and-screen-inventory.md) | Role context, journeys, and the screen list | 2026-11-18 |
 | [01-admin/02-screen-layouts.md](docs/uiux/01-admin/02-screen-layouts.md) | A text wireframe for each screen on computer and phone | 2026-11-18 |
@@ -90,13 +92,13 @@ No action may stay silent.
 
 | Role | Screens | Actions found | Registered | Forms | Decisions | Open questions |
 | --- | --- | --- | --- | --- | --- | --- |
-| Admin | 24 | 50 | 50 | 17 | 0 | 0 |
+| Admin | 26 | 53 | 53 | 19 | 0 | 0 |
 | OJT Adviser | 10 | 14 | 14 | 4 | 0 | 0 |
-| Student | 14 | 14 | 14 | 6 | 0 | 0 |
-| Employer | 18 | 25 | 25 | 14 | 0 | 0 |
+| Student | 14 | 17 | 17 | 7 | 0 | 0 |
+| Employer | 18 | 26 | 26 | 15 | 0 | 0 |
 | Company Auditor | 5 | 8 | 8 | 3 | 0 | 0 |
 | Shared (Part A) | - | - | - | - | 75 | 0 |
-| **Total** | **71** | **111** | **111** | **44** | **75** | **0** |
+| **Total** | **73** | **118** | **118** | **48** | **75** | **0** |
 
 ## 5. Silent interaction count
 
@@ -162,6 +164,7 @@ No action is unregistered.
 - B4 Employer: 18 screens, 25 actions registered, 14 forms, 0 silent.
 - B5 Auditor: 5 screens, 8 actions registered, 3 forms, 0 silent.
 - C Integration review: 111 of 111 actions, 0 silent, 0 screens without a layout.
+- Matching addendum: 7 actions, 2 screens, 4 forms, 0 silent.
 - SYS-UX-070 The board is a page with a history. No comments.
 - SYS-UX-071 A cross-role change shows on the record.
 - SYS-UX-072 The admin sees the email status and the retry.

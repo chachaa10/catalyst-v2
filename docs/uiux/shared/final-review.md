@@ -6,8 +6,7 @@ Status: Done
 
 ## 1. The silent audit
 
-The 5 registers hold 111 actions. 0 silent. 0 incomplete. 0 missing fields.
-The matrix shows 111 of 111.
+The 5 registers and the matching addendum hold 118 actions. The matrix shows 118 of 118.
 
 ## 2. The consistency
 
@@ -43,11 +42,11 @@ The matrix shows 111 of 111.
 
 ## 6. The screens without a layout
 
-The count is 0. The 71 screens hold a layout.
+The count is 0. The 73 screens hold a layout.
 
 ## 7. The 90% target
 
-111 of 111 actions, 100%. The target is met.
+118 of 118 actions, 100%. The target is met.
 
 ## 8. The missing items
 
@@ -55,6 +54,7 @@ The count is 0. The 71 screens hold a layout.
 - The phone writes.
 - The bulk approve.
 - The logo and the photography.
+- The skill list content.
 
 ## 9. The definition of done
 

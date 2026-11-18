@@ -14,12 +14,12 @@ The count must reach zero before the design is Done.
 
 | Role | Actions | Covered | Silent |
 | --- | --- | --- | --- |
-| Admin | 50 | 50 | 0 |
+| Admin | 53 | 53 | 0 |
 | OJT Adviser | 14 | 14 | 0 |
-| Student | 14 | 14 | 0 |
-| Employer | 25 | 25 | 0 |
+| Student | 17 | 17 | 0 |
+| Employer | 26 | 26 | 0 |
 | Company Auditor | 8 | 8 | 0 |
-| **Total** | **111** | **111** | **0** |
+| **Total** | **118** | **118** | **0** |
 
 ## 3. Admin actions
 
@@ -160,3 +160,4 @@ The count must reach zero before the design is Done.
 ## 8. Silent actions
 
 No role holds a silent action.
+The matching addendum adds 7 actions. See [matching-addendum.md](matching-addendum.md).

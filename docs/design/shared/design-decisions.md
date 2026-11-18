@@ -48,6 +48,8 @@ Status: Draft
 | [AUD-DD-001](#aud-dd-001-the-decision-reason) | The decision reason | Confirmed |
 | [AUD-DD-002](#aud-dd-002-the-compliance-report-export) | The compliance report export | Confirmed |
 | [SYS-DD-018](#sys-dd-018-the-design-readiness-check) | The design readiness check | Confirmed |
+| [SYS-DD-019](#sys-dd-019-discovery-not-allocation) | Discovery, not allocation | Confirmed |
+| [SYS-DD-020](#sys-dd-020-the-fixed-match-score) | The fixed match score | Confirmed |
 
 ## 3. Decisions
 
@@ -773,6 +775,53 @@ Alternatives considered:
 Traces to: all 78 stories.
 
 Affects: Part C.
+
+Date: 2026-11-18
+
+Status: Confirmed.
+
+### SYS-DD-019 Discovery, not allocation
+
+Topic: The job of the match.
+
+Question asked: Does the match rank the postings for the student, or assign students to slots?
+
+Decision: The first release ranks the eligible postings for one student. It does not assign a placement. The employer applicant ranking waits for phase 2.
+
+Reason: The panelist asks for easy discovery. Allocation needs capacity rules, a preference order, and a fairness policy. The scope stays small.
+
+Alternatives considered:
+
+- An allocation system. Rejected for the first release. The school may need it later.
+- An employer applicant ranking. Rejected for phase 1. The data arrives after the student applies.
+
+Traces to: the panelist request. The matching interview Q1.
+
+Affects: the student screens, the admin matching settings, and the matching design.
+
+Date: 2026-11-18
+
+Status: Confirmed.
+
+### SYS-DD-020 The fixed match score
+
+Topic: The method that ranks the postings.
+
+Question asked: Does the match use a learned model, an embedding model, or a fixed score?
+
+Decision: A fixed weighted score over five factors. The weights are skills 50, location 15, work mode 10, date fit 15, and freshness 10. The score computes on read. The student sees a label and the reasons. The raw score stays in the admin audit.
+
+Reason: The school needs an audit trail. The volume is small. A learned model needs labeled data that the portal does not hold.
+
+Alternatives considered:
+
+- An embedding model with pgvector. Rejected for the first release. It adds a model, a vector index, and a weak explanation.
+- A learned ranker. Rejected. It needs click data and training work.
+- A materialized score table. Rejected. The score changes when the profile or the posting changes.
+
+Traces to: the matching interview Q4, Q10, and Q12.
+
+Affects: the matching design, the data model, and the admin settings.
 
 Date: 2026-11-18
 
