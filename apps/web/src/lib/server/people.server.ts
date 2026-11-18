@@ -576,9 +576,9 @@ export const createPerson = async (input: CreatePersonInput) => {
         })
       : null,
     input.role === "student"
-      ? db.studentProfile.findUnique({
+      ? db.studentProfile.findFirst({
           select: { id: true },
-          where: { studentId: input.studentId },
+          where: { state: "active", studentId: input.studentId },
         })
       : null,
   ]);

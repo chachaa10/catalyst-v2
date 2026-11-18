@@ -27,9 +27,9 @@ export const POST: RequestHandler = async ({ request }) => {
   let email = identifier;
 
   if (!identifier.includes("@")) {
-    const profile = await db.studentProfile.findUnique({
+    const profile = await db.studentProfile.findFirst({
       select: { userId: true },
-      where: { studentId: identifier },
+      where: { state: "active", studentId: identifier },
     });
 
     if (!profile) {
