@@ -50,6 +50,9 @@
     "test:e2e": "playwright install && playwright test"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.5.2",
+    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-durable": "1.5.2",
     "@neon/config": "^1.14.1",
     "@neon/env": "^2.1.4",
     "zod": "catalog:"
