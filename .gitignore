@@ -59,6 +59,10 @@ temp
 .neon
 
 .pi/tasks
+
+# Durable agent harness storage
+.pi-durable
+
 # Playwright
 test-results
 

@@ -25,6 +25,7 @@
     "build": "turbo run build",
     "check-types": "turbo run check-types",
     "dev:web": "turbo run dev -F web --",
+    "durable": "bun scripts/pi-durable.ts",
     "db:studio": "turbo run db:studio -F @catalyst-v2/db --",
     "db:generate": "turbo run db:generate -F @catalyst-v2/db --",
     "db:up": "docker compose up -d --wait",
