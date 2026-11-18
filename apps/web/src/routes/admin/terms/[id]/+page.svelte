@@ -153,27 +153,11 @@
           <h2 class="text-xl font-semibold tracking-[-0.01em]">Term state</h2>
 
           <p class="mt-1 text-sm leading-6 text-lcc-stone">
-            Only one term can be active. A closed term can be active again.
+            Only one term can be active. A closed term stays closed.
           </p>
 
-          {#if data.transitions.length === 0}
-            <Notice tone="info" class="mt-4">
-              This term has no available transitions.
-            </Notice>
-          {:else}
+          {#if data.canActivate || data.canClose}
             <form novalidate method="post" action="?/state" use:enhance class="mt-4 space-y-4">
-              <FormField
-                for="state"
-                label="Next state"
-                helper="The change is stored in the audit log."
-              >
-                <select id="state" name="state" class={selectClass}>
-                  {#each data.transitions as next (next)}
-                    <option value={next}>{formatStatus(next)}</option>
-                  {/each}
-                </select>
-              </FormField>
-
               <FormField for="note" label="Note" optional>
                 <textarea
                   id="note"
@@ -183,8 +167,21 @@
                 ></textarea>
               </FormField>
 
-              <Button type="submit">Update state</Button>
+              <div class="flex flex-wrap gap-2">
+                {#if data.canActivate}
+                  <Button type="submit" name="state" value="active">Set active</Button>
+                {/if}
+                {#if data.canClose}
+                  <Button type="submit" name="state" value="closed" variant="secondary">
+                    Close term
+                  </Button>
+                {/if}
+              </div>
             </form>
+          {:else}
+            <Notice tone="info" class="mt-4">
+              This term has no available state change.
+            </Notice>
           {/if}
         </Panel>
       {/if}

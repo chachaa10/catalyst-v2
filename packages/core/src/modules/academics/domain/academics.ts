@@ -115,12 +115,38 @@ export interface ProgramRow {
   studentCount: number;
 }
 
+export interface CourseRow {
+  code: string;
+  defaultHours: number;
+  id: string;
+  livePlacementCount: number;
+  name: string;
+  programCode: string;
+  programName: string;
+}
+
+export interface HolidayRow {
+  date: Date;
+  id: string;
+  name: string;
+  termCode: string;
+  termId: string;
+}
+
 export interface CreateTermInput {
   code: string;
   endsAt: Date;
   name: string;
   startsAt: Date;
   state: string;
+}
+
+export interface AddHolidayInput {
+  actorId: string;
+  actorRole: string;
+  date: Date;
+  name: string;
+  termId: string;
 }
 
 export interface CreateSectionInput {
