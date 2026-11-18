@@ -1,17 +1,10 @@
 import type {
   Actor,
-  Can,
   PermissionAction,
-  PermissionGrant,
-  PermissionGrantRow,
   PermissionResource,
   RecordScope,
 } from "@catalyst-v2/core/identity";
-import {
-  authorize,
-  getActorGrants,
-  grantsForActor,
-} from "@catalyst-v2/core/identity";
+import { authorize } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
 import { appErrorMessage, appErrorStatus } from "./admin.server";
@@ -47,10 +40,5 @@ export const requirePermission = async (input: {
   }
 };
 
-/** The grant set for the actor. The screen uses it to hide controls. */
-export const loadCan = async (actor: Actor): Promise<Can> => {
-  const result = await runServerEffect(getActorGrants({ actor }));
-  return grantsForActor(result.ok ? result.value : []);
-};
-
-export type { Can, PermissionGrant, PermissionGrantRow, PermissionResource };
+/** The grant set from the layout load. The screen hides a control with it. */
+export const grantsOf = (actor: Actor): readonly string[] => actor.grants ?? [];

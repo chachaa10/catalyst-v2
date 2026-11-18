@@ -1,5 +1,20 @@
 <script lang="ts">
-  import type { AdminNavGroup } from "../navigation.ts"
+  import BadgeCheck from "@lucide/svelte/icons/badge-check"
+  import BarChart3 from "@lucide/svelte/icons/bar-chart-3"
+  import BookOpen from "@lucide/svelte/icons/book-open"
+  import Building2 from "@lucide/svelte/icons/building-2"
+  import CalendarDays from "@lucide/svelte/icons/calendar-days"
+  import CalendarOff from "@lucide/svelte/icons/calendar-off"
+  import ClipboardList from "@lucide/svelte/icons/clipboard-list"
+  import Clock3 from "@lucide/svelte/icons/clock-3"
+  import GraduationCap from "@lucide/svelte/icons/graduation-cap"
+  import History from "@lucide/svelte/icons/history"
+  import Inbox from "@lucide/svelte/icons/inbox"
+  import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard"
+  import Lock from "@lucide/svelte/icons/lock"
+  import Users from "@lucide/svelte/icons/users"
+  import Archive from "@lucide/svelte/icons/archive"
+  import type { AdminIconName, AdminNavGroup } from "../navigation.ts"
   import { adminGroups, isNavItemActive } from "../navigation.ts"
   import { cn } from "#lib/utils.ts"
 
@@ -14,6 +29,24 @@
     groups = adminGroups,
     onNavigate,
   }: AdminNavProps = $props()
+
+  const icons: Record<AdminIconName, typeof LayoutDashboard> = {
+    archive: Archive,
+    "badge-check": BadgeCheck,
+    "bar-chart": BarChart3,
+    "book-open": BookOpen,
+    building: Building2,
+    "calendar-days": CalendarDays,
+    "calendar-off": CalendarOff,
+    "clipboard-list": ClipboardList,
+    clock: Clock3,
+    "graduation-cap": GraduationCap,
+    history: History,
+    inbox: Inbox,
+    "layout-dashboard": LayoutDashboard,
+    lock: Lock,
+    users: Users,
+  }
 </script>
 
 <nav aria-label="Admin" class="flex-1 overflow-y-auto px-3 py-4">
@@ -27,6 +60,7 @@
       <ul class="space-y-0.5">
         {#each group.items as item (item.href)}
           {@const active = isNavItemActive(pathname, item.href)}
+          {@const Icon = icons[item.icon]}
           <li>
             <a
               href={item.href}
@@ -39,7 +73,7 @@
                   : "text-foreground/75 hover:bg-muted hover:text-foreground"
               )}
             >
-              <item.icon class="size-4 shrink-0" />
+              <Icon class="size-4 shrink-0" />
               <span class="truncate">{item.label}</span>
             </a>
           </li>

@@ -1,27 +1,28 @@
-import Archive from "@lucide/svelte/icons/archive";
-import BadgeCheck from "@lucide/svelte/icons/badge-check";
-import BarChart3 from "@lucide/svelte/icons/bar-chart-3";
-import BookOpen from "@lucide/svelte/icons/book-open";
-import Building2 from "@lucide/svelte/icons/building-2";
-import CalendarDays from "@lucide/svelte/icons/calendar-days";
-import CalendarOff from "@lucide/svelte/icons/calendar-off";
-import ClipboardList from "@lucide/svelte/icons/clipboard-list";
-import Clock3 from "@lucide/svelte/icons/clock-3";
-import GraduationCap from "@lucide/svelte/icons/graduation-cap";
-import History from "@lucide/svelte/icons/history";
-import Inbox from "@lucide/svelte/icons/inbox";
-import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
-import Lock from "@lucide/svelte/icons/lock";
-import Users from "@lucide/svelte/icons/users";
-import type { Component } from "svelte";
-
 /**
  * The admin nav holds six groups (ADM-SC-001 to ADM-SC-025).
  * Settings sits in the account menu, not in the nav.
+ * The icon name keeps this module free of components, so a test can read it.
  */
+export type AdminIconName =
+  | "archive"
+  | "badge-check"
+  | "bar-chart"
+  | "book-open"
+  | "building"
+  | "calendar-days"
+  | "calendar-off"
+  | "clipboard-list"
+  | "clock"
+  | "graduation-cap"
+  | "history"
+  | "inbox"
+  | "layout-dashboard"
+  | "lock"
+  | "users";
+
 export interface AdminNavItem {
   href: string;
-  icon: Component<{ class?: string }>;
+  icon: AdminIconName;
   label: string;
 }
 
@@ -37,38 +38,38 @@ export interface AdminCrumb {
 
 export const adminGroups: AdminNavGroup[] = [
   {
-    items: [{ href: "/admin", icon: LayoutDashboard, label: "Home" }],
+    items: [{ href: "/admin", icon: "layout-dashboard", label: "Home" }],
     label: "Home",
   },
   {
     items: [
-      { href: "/admin/terms", icon: CalendarDays, label: "Terms" },
-      { href: "/admin/sections", icon: Clock3, label: "Sections" },
+      { href: "/admin/terms", icon: "calendar-days", label: "Terms" },
+      { href: "/admin/sections", icon: "clock", label: "Sections" },
       {
         href: "/admin/section-courses",
-        icon: BookOpen,
+        icon: "book-open",
         label: "Section courses",
       },
-      { href: "/admin/holidays", icon: CalendarOff, label: "Holidays" },
-      { href: "/admin/courses", icon: GraduationCap, label: "Courses" },
+      { href: "/admin/holidays", icon: "calendar-off", label: "Holidays" },
+      { href: "/admin/courses", icon: "graduation-cap", label: "Courses" },
     ],
     label: "Setup",
   },
   {
     items: [
-      { href: "/admin/students", icon: GraduationCap, label: "Students" },
-      { href: "/admin/staff", icon: Users, label: "Staff accounts" },
-      { href: "/admin/permissions", icon: Lock, label: "Permission matrix" },
+      { href: "/admin/students", icon: "graduation-cap", label: "Students" },
+      { href: "/admin/staff", icon: "users", label: "Staff accounts" },
+      { href: "/admin/permissions", icon: "lock", label: "Permission matrix" },
     ],
     label: "People",
   },
   {
     items: [
-      { href: "/admin/companies", icon: Building2, label: "Companies" },
-      { href: "/admin/memberships", icon: Users, label: "Memberships" },
+      { href: "/admin/companies", icon: "building", label: "Companies" },
+      { href: "/admin/memberships", icon: "users", label: "Memberships" },
       {
         href: "/admin/verification",
-        icon: BadgeCheck,
+        icon: "badge-check",
         label: "Verification cases",
       },
     ],
@@ -76,24 +77,28 @@ export const adminGroups: AdminNavGroup[] = [
   },
   {
     items: [
-      { href: "/admin/placements", icon: ClipboardList, label: "Placements" },
-      { href: "/admin/audit", icon: History, label: "Audit trail" },
+      {
+        href: "/admin/placements",
+        icon: "clipboard-list",
+        label: "Placements",
+      },
+      { href: "/admin/audit", icon: "history", label: "Audit trail" },
     ],
     label: "Records",
   },
   {
     items: [
-      { href: "/admin/reports", icon: BarChart3, label: "Reports" },
-      { href: "/admin/archive", icon: Archive, label: "Archive" },
-      { href: "/admin/data-requests", icon: Inbox, label: "Data requests" },
+      { href: "/admin/reports", icon: "bar-chart", label: "Reports" },
+      { href: "/admin/archive", icon: "archive", label: "Archive" },
+      { href: "/admin/data-requests", icon: "inbox", label: "Data requests" },
     ],
     label: "Output",
   },
 ];
 
 const settings: AdminNavItem[] = [
-  { href: "/admin/settings/profile", icon: Users, label: "Profile" },
-  { href: "/admin/settings/security", icon: Lock, label: "Security" },
+  { href: "/admin/settings/profile", icon: "users", label: "Profile" },
+  { href: "/admin/settings/security", icon: "lock", label: "Security" },
 ];
 
 const allItems = [...adminGroups.flatMap((group) => group.items), ...settings];
