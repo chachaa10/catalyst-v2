@@ -1,0 +1,216 @@
+<script lang="ts">
+  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
+  import FileUpIcon from "@lucide/svelte/icons/file-up";
+  import XIcon from "@lucide/svelte/icons/x";
+
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Progress } from "#lib/components/ui/progress/index.js";
+  import { cn } from "#lib/utils.js";
+
+  let {
+    id,
+    name,
+    label,
+    description,
+    accept = "application/pdf",
+    maxSizeMb = 10,
+    value = $bindable(null),
+    progress = null,
+    disabled = false,
+    error = "",
+    onSelect,
+    class: className,
+  }: {
+    id: string;
+    name: string;
+    label: string;
+    description?: string;
+    accept?: string;
+    maxSizeMb?: number;
+    value?: File | null;
+    progress?: number | null;
+    disabled?: boolean;
+    error?: string;
+    onSelect?: (file: File | null) => void;
+    class?: string;
+  } = $props();
+
+  let input = $state<HTMLInputElement | null>(null);
+  let dragging = $state(false);
+  let localError = $state("");
+
+  const errorText = $derived(error || localError);
+  const busy = $derived(progress !== null && progress !== undefined);
+  const fileName = $derived(value?.name ?? "");
+
+  const formatSize = (size: number): string => {
+    const mb = size / (1024 * 1024);
+    return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`;
+  };
+
+  const matchesAccept = (file: File): boolean => {
+    if (!accept || accept === "*") {
+      return true;
+    }
+    return accept.split(",").some((rule) => {
+      const clean = rule.trim().toLowerCase();
+      if (clean.startsWith(".")) {
+        return file.name.toLowerCase().endsWith(clean);
+      }
+      return file.type.toLowerCase() === clean;
+    });
+  };
+
+  const choose = () => {
+    if (disabled) {
+      return;
+    }
+    input?.click();
+  };
+
+  const pick = (file: File | null) => {
+    localError = "";
+
+    if (!file) {
+      return;
+    }
+    if (!matchesAccept(file)) {
+      localError = "Choose a PDF file.";
+      return;
+    }
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      localError = `The file is larger than ${maxSizeMb} MB.`;
+      return;
+    }
+
+    value = file;
+    onSelect?.(file);
+  };
+
+  const handleInput = (event: Event) => {
+    const { files } = event.currentTarget as HTMLInputElement;
+    pick(files?.[0] ?? null);
+  };
+
+  const handleDrop = (event: DragEvent) => {
+    event.preventDefault();
+    dragging = false;
+    pick(event.dataTransfer?.files?.[0] ?? null);
+  };
+
+  const remove = () => {
+    value = null;
+    localError = "";
+    if (input) {
+      input.value = "";
+    }
+    onSelect?.(null);
+  };
+
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      choose();
+    }
+  };
+</script>
+
+<div class={cn("grid gap-1.5", className)}>
+  <span class="text-sm font-semibold text-foreground">{label}</span>
+
+  {#if description}
+    <p id={`${id}-description`} class="text-[13px] leading-5 text-muted-foreground">
+      {description}
+    </p>
+  {/if}
+
+  <input
+    bind:this={input}
+    {id}
+    {name}
+    type="file"
+    {accept}
+    {disabled}
+    class="sr-only"
+    tabindex="-1"
+    aria-hidden="true"
+    onchange={handleInput}
+  />
+
+  {#if value}
+    <div
+      class="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3"
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <CircleCheckIcon class="size-4 shrink-0 text-lcc-moss" aria-hidden="true" />
+        <div class="min-w-0">
+          <p class="truncate text-sm font-medium text-foreground">{fileName}</p>
+          <p class="text-[13px] text-muted-foreground">{formatSize(value.size)}</p>
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1">
+        <Button type="button" variant="ghost" size="sm" onclick={choose} {disabled}>
+          Replace
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remove ${fileName}`}
+          onclick={remove}
+          {disabled}
+        >
+          <XIcon class="size-4" aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+
+    {#if busy}
+      <div class="grid gap-1.5">
+        <Progress value={progress} aria-label="Upload progress" />
+        <p class="text-[13px] text-muted-foreground">Keep this page open.</p>
+      </div>
+    {/if}
+  {:else}
+    <div
+      role="button"
+      tabindex={disabled ? -1 : 0}
+      aria-disabled={disabled}
+      aria-describedby={description ? `${id}-description` : undefined}
+      class={cn(
+        "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors hover:border-primary/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        dragging && "border-primary bg-primary-soft",
+        errorText && "border-lcc-error",
+        disabled && "cursor-not-allowed opacity-50"
+      )}
+      onclick={choose}
+      onkeydown={handleKeydown}
+      ondragover={(event) => {
+        event.preventDefault();
+        dragging = true;
+      }}
+      ondragleave={() => {
+        dragging = false;
+      }}
+      ondrop={handleDrop}
+    >
+      <FileUpIcon class="size-5 text-muted-foreground" aria-hidden="true" />
+      <div class="grid gap-0.5">
+        <p class="text-sm font-medium text-foreground">
+          Drop the file here, or choose a file.
+        </p>
+        <p class="text-[13px] text-muted-foreground">
+          {accept.replace("application/pdf", "PDF")}, up to {maxSizeMb} MB.
+        </p>
+      </div>
+      <Button type="button" variant="outline" size="sm" {disabled}>
+        Choose a file
+      </Button>
+    </div>
+  {/if}
+
+  {#if errorText}
+    <p class="text-[13px] font-medium text-lcc-error" role="alert">{errorText}</p>
+  {/if}
+</div>
