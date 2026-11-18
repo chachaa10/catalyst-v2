@@ -26,7 +26,7 @@ Status: Draft
 | EMP-SC-010 | Application detail | Review, interview, offer, or reject | Student fields, files, state, offer | application: review, offer: create, withdraw |
 | EMP-SC-011 | Interview form | Record one interview | Date, time, mode, location, note | interview: create |
 | EMP-SC-012 | Offer form | Send an offer | Deadline | offer: create |
-| EMP-SC-013 | Placements | List the own placements | Student, dates, minutes, state | placement: read |
+| EMP-SC-013 | Placements | List the own placements | Student, dates, hours, state | placement: read |
 | EMP-SC-014 | Placement detail | Read the hours, the report, the evaluation, and the completion | Time entries, report, evaluation, completion | placement: read |
 | EMP-SC-015 | Time entry decision | Approve or reject one entry | Date, minutes, task | time_entry: decide |
 | EMP-SC-016 | Evaluation form | Submit the five scores | Five scores, comment | evaluation: create |

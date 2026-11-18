@@ -37,7 +37,7 @@ Steps:
 4. The adviser reads the report and the comment.
 5. The adviser approves or rejects.
 6. A rejection returns the week to the student for a new revision (ADV-D-004).
-7. An approval closes the week. The approved minutes count toward completion.
+7. An approval closes the week. The approved hours count toward completion.
 
 Failure paths:
 
@@ -46,7 +46,7 @@ Failure paths:
 | The employer does not comment | The adviser decides without a comment | The adviser approves and the report shows a note (ADV-D-003) |
 | The adviser rejects | The week returns to the student | The student uploads a new revision (ADV-D-004) |
 | The admin moves the placement | The old adviser loses access | The new adviser of record decides (ADV-D-002) |
-| A late time entry lands after approval | The approved minutes change | A new revision recomputes the minutes (ADV-D-006) |
+| A late time entry lands after approval | The approved hours change | A new revision recomputes the hours (ADV-D-006) |
 
 ### ADV-WF-002 Evaluation and completion
 
@@ -54,7 +54,7 @@ Goal: Close a placement with two evaluations and two confirmations.
 
 Actor: OJT Adviser. Other actors: Employer, Student, Admin.
 
-Trigger: The placement reaches the end date or the approved minutes reach the course total.
+Trigger: The placement reaches the end date or the approved hours reach the course total.
 
 Steps:
 

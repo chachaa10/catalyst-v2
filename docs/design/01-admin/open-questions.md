@@ -39,5 +39,5 @@ Decision: SYS-DD-017.
 - Risk: The admin queue can grow during a term start. The home counts and the filters help.
 - Risk: A bad CSV file can fail many rows. The preview shows each row error before the save.
 - Risk: The admin holds the widest access. A wrong permission cell can open a record. The scope rules limit the rows.
-- Risk: The completion override can pass an incomplete record. The guard checks both evaluations and the minutes.
+- Risk: The completion override can pass an incomplete record. The guard checks both evaluations and the hours.
 - Risk: The archive grows in the same table. The archive query needs the time index.

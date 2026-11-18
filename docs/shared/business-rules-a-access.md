@@ -44,7 +44,7 @@ Source: ADM-D-012. Affects: ADM-OQ-001. Date: 2026-11-18.
 
 ### BR-022 Override guard
 
-An admin override needs the same guard as the normal path, and a completion override needs both evaluations and the approved minutes.
+An admin override needs the same guard as the normal path, and a completion override needs both evaluations and the approved hours.
 
 Source: ADM-D-016. Affects: XR-013, ADM-OQ-007. Date: 2026-11-18.
 
@@ -226,7 +226,7 @@ Source: ADM-D-031. Affects: XR-019. Date: 2026-11-18.
 
 ### BR-101 Hours sum across placements
 
-The course total sums the approved minutes of every placement in the term.
+The course total sums the approved hours of every placement in the term.
 
 Source: ADM-D-032. Affects: XR-011. Date: 2026-11-18.
 

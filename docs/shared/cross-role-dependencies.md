@@ -134,31 +134,27 @@ Status: Resolved. Decision: [ADM-D-007](../01-admin/decision-log-a-setup-and-acc
 
 Source: archive/requirements.md, archive/decisions.md, archive/database.dbml
 
-### XR-009 OJT1 and OJT2 year level
+### XR-009 The OJT year
 
 Roles: Admin, Student
 
-Archive: A program holds the courses `OJT1` and `OJT2`. The student needs the correct year level to apply. No rule maps a course to a year level.
+Rule: One OJT course belongs to each program. The program sets the OJT year. BS Civil Engineering is year 3. All other programs are year 4.
 
-Gap: The mapping is missing.
+Status: Resolved. Decision: [ADM-D-037](../01-admin/decision-log-d-records-and-schedules.md#adm-d-037-one-ojt-course).
 
-Why it matters: The admin cannot tell which course a third-year student needs.
-
-Status: Resolved. Decision: [ADM-D-008](../01-admin/decision-log-a-setup-and-access.md#adm-d-008-ojt-mapping-and-hours-source).
-
-Source: archive/requirements.md, archive/domain-glossary.md
+Source: ADM-D-008, archive/requirements.md, archive/domain-glossary.md
 
 ### XR-010 Default hours source
 
 Roles: Admin, Student
 
-Archive: The glossary says the program supplies the default OJT hours. The course record holds the default minutes. The placement copies the course minutes.
+Archive: The glossary says the program supplies the default OJT hours. The course record holds the default hours. The placement copies the course hours.
 
 Gap: One number has three owners.
 
 Why it matters: A change in one place does not reach the other two.
 
-Status: Resolved. Decision: [ADM-D-008](../01-admin/decision-log-a-setup-and-access.md#adm-d-008-ojt-mapping-and-hours-source).
+Status: Resolved. Decision: [ADM-D-037](../01-admin/decision-log-d-records-and-schedules.md#adm-d-037-one-ojt-course).
 
 Source: archive/domain-glossary.md, archive/database.dbml, archive/requirements.md
 
@@ -166,7 +162,7 @@ Source: archive/domain-glossary.md, archive/database.dbml, archive/requirements.
 
 Roles: Student, OJT Adviser, Admin
 
-Archive: A student can end a placement and start a new one in the same term. Approved hours stay with the old placement. Completion checks the approved minutes of the placement.
+Archive: A student can end a placement and start a new one in the same term. Approved hours stay with the old placement. Completion checks the approved hours of the placement.
 
 Gap: No rule states whether the course total sums the placements in one term.
 

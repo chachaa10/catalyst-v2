@@ -25,7 +25,7 @@ Status: Draft
 | DM-007 | Holiday | academics | One school day off |
 | DM-008 | Term | academics | One academic period |
 | DM-009 | Program | academics | One program code and name |
-| DM-010 | Practicum course | academics | One OJT level and its minutes |
+| DM-010 | Practicum course | academics | One OJT course for each program, and its minutes |
 | DM-011 | Section | academics | One class group |
 | DM-012 | Section course | academics | One course and one adviser |
 | DM-013 | Enrollment | academics | One student in one section course |
@@ -77,7 +77,7 @@ Status: Draft
 | DM-007 | Holiday | id, term, date, name |
 | DM-008 | Term | id, code, name, start date, end date, state |
 | DM-009 | Program | id, code, name |
-| DM-010 | Practicum course | id, program, code, name, OJT level, default minutes |
+| DM-010 | Practicum course | id, program, code, name, default hours |
 | DM-011 | Section | id, term, program, code, year level |
 | DM-012 | Section course | id, section, course, adviser |
 | DM-013 | Enrollment | id, student, term, section course, state, started at, ended at |
@@ -108,11 +108,11 @@ Status: Draft
 | DM-023 | Application | id, posting, student, state, resume file, cover letter file, applied at, withdraw count |
 | DM-024 | Interview | id, application, date, time, mode, location, note |
 | DM-025 | Offer | id, application, deadline, state, reason, sent at, answered at |
-| DM-026 | Placement | id, student, company, program, course, section course, adviser of record, supervisor name, start date, end date, course minutes, state, end reason, ended at |
+| DM-026 | Placement | id, student, company, program, course, section course, adviser of record, supervisor name, start date, end date, course hours, state, end reason, ended at |
 | DM-027 | Time entry | id, placement, date, start time, end time, break minutes, task, minutes, state, decision reason, decided by, decided at |
 | DM-028 | Weekly report | id, placement, week start, week end, revision, file, state, submitted at, late flag, employer comment, adviser reason, decided at |
 | DM-029 | Evaluation | id, placement, evaluator role, five scores, comment, state, submitted at |
-| DM-030 | Completion | id, placement, approved minutes, evaluation summaries, names, employer confirmed at, adviser confirmed at, state, snapshot |
+| DM-030 | Completion | id, placement, approved hours, evaluation summaries, names, employer confirmed at, adviser confirmed at, state, snapshot |
 | DM-031 | Announcement | id, adviser, section course, title, body, end date, state, posted at, removed at |
 
 ### 3.6 Platform
@@ -137,8 +137,8 @@ Status: Draft
 The student record holds the city and the work mode preference. The student picks up to 10 skills. The posting holds up to 10 skills.
 The match setting holds the five weights, the three bands, and the on/off switch. The admin edits it.
 
-The placement copies the course minutes, the adviser of record, the student name, and the company name at the start. It also copies the program and the section course code (SYS-DD-005).
-The completion form copies the approved minutes, the two evaluation summaries, the names, and the two dates at the adviser confirmation.
+The placement copies the course hours, the adviser of record, the student name, and the company name at the start. It also copies the program and the section course code (SYS-DD-005).
+The completion form copies the approved hours, the two evaluation summaries, the names, and the two dates at the adviser confirmation.
 
 ## 4. Relationships
 

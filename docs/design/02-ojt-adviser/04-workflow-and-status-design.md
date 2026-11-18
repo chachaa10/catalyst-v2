@@ -27,7 +27,7 @@ Status: Draft
 | 1 | The student uploads the report | Sets submitted. Queues the employer and adviser notices | The employer gets N-EMP-04. The adviser gets N-ADV-01 |
 | 2 | The employer comments or skips | Keeps the comment empty or stores it | None |
 | 3 | The adviser opens the report | Shows the file, the week, the revision, and the comment | None |
-| 4 | The adviser approves | Sets approved. The week closes. The minutes count | The student gets N-STU-05 |
+| 4 | The adviser approves | Sets approved. The week closes. The hours count | The student gets N-STU-05 |
 | 5 | The adviser rejects with a reason | Sets rejected. The week returns to the student | The student gets N-STU-05 |
 | 6 | The student uploads a revision | Sets the old report superseded. The new report submitted | The employer and adviser get the notices again |
 
@@ -97,9 +97,9 @@ The audience is the students in the section courses assigned to the adviser at t
 | The employer stays silent | The adviser decides with no comment | The adviser approves. The report shows a note |
 | The adviser rejects many times | The week stays in the queue | The student uploads a revision. The revision count shows |
 | The adviser changes mid-week | The old adviser loses access | The new adviser of record decides |
-| A late entry lands after approval | The minutes change | A new revision repeats the employer comment and the adviser decision |
+| A late entry lands after approval | The hours change | A new revision repeats the employer comment and the adviser decision |
 | The student uploads a wrong file | The adviser cannot approve | The adviser rejects. The student uploads the correct file |
-| A week has no report | The hours stay unapproved | The adviser marks the week as missing. The minutes do not count |
+| A week has no report | The hours stay unapproved | The adviser marks the week as missing. The hours do not count |
 | A score is wrong after both evaluations | The evaluation is locked | The admin reopens with a reason |
 | The adviser leaves before the confirmation | The placement holds an inactive adviser | The admin moves the placement |
 | An announcement meets the placement end | The announcement hides | The adviser posts for the next placement |

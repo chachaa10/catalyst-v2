@@ -27,11 +27,11 @@ Status: Draft
 
 ### 3.1 R-01 Student progress
 
-Columns: student ID, name, program, section course, company, start date, end date, approved minutes, course minutes, remaining minutes, evaluation summary, completion status.
+Columns: student ID, name, program, section course, company, start date, end date, approved hours, course hours, remaining hours, evaluation summary, completion status.
 
 Filters: term, program, section course, company, completion status.
 
-Sort: name, remaining minutes, completion status.
+Sort: name, remaining hours, completion status.
 
 The student sees the own row only. The evaluation summary shows "Pending" until both evaluations submit (BR-103).
 

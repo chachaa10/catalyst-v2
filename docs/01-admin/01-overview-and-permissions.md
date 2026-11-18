@@ -34,7 +34,7 @@ An admin account is personal. The school does not use a shared account.
 
 All records in the institution.
 
-Open question: which records need a reason before the admin opens them (ADM-OQ-003).
+A read needs no reason. The audit row records the actor, the target, and the time (ADM-D-028).
 
 ## 5. What they can create
 

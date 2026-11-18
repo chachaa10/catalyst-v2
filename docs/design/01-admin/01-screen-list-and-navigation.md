@@ -33,12 +33,13 @@ Status: Draft
 | ADM-SC-016 | Company detail | Decide, suspend, and read the company | Company data, documents, membership, cases | company: decide, suspend, reinstate |
 | ADM-SC-017 | Memberships | List and decide the membership requests | Employer, company, state | membership: read, decide |
 | ADM-SC-018 | Verification cases | List the cases and assign an auditor | Company, program, term, case state, auditor, age | case: read, assign, reopen |
-| ADM-SC-019 | Placements | List the placements | Student, company, adviser, dates, minutes, state | placement: read, end, move |
+| ADM-SC-019 | Placements | List the placements | Student, company, adviser, dates, hours, state | placement: read, end, move |
 | ADM-SC-020 | Audit trail | Read the audit rows for one record | Actor, role, action, target, reason, time, outcome | audit: read |
 | ADM-SC-021 | Reports hub | List the five reports | Report name, row count, last update | report: read |
 | ADM-SC-022 | Report detail | Read and export one report | Columns, filters, rows | report: read, export |
 | ADM-SC-023 | Archive | Read the archived records | Type, date, record | archive: read |
 | ADM-SC-024 | Data requests | List and decide the data subject requests | Student, type, state, age | data_request: read, decide |
+| ADM-SC-025 | Courses | Set the OJT default hours for one program | Program, code, name, default hours | course: read, update |
 
 ## 3. Navigation map
 
@@ -52,6 +53,7 @@ flowchart TD
   TERMS --> TERMFORM[Term form]
   TERMS --> SECTIONS[Sections]
   TERMS --> HOLIDAYS[Holidays]
+  TERMS --> OJTCOURSES[Courses]
   SECTIONS --> SECTIONFORM[Section form]
   SECTIONS --> COURSES[Section courses]
   COURSES --> COURSEFORM[Section course form]
@@ -74,7 +76,7 @@ flowchart TD
 ## 4. Entry points and exits
 
 - The home is the entry point after sign-in.
-- The top bar holds the role name, the user menu, and the sign-out.
+- The top bar holds the role name, the account menu, and the sign-out. The account menu holds Profile, Security, and the theme switch.
 - The side menu groups the screens: Setup, People, Companies, Records, Output.
 - A list screen opens a detail screen or a form.
 - A form returns to the list with the same filter.

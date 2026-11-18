@@ -25,8 +25,8 @@ Status: Draft
 | [BR-008](business-rules-a-access.md#br-008-one-email-at-import) | One email at import | ADM-D-006 |
 | [BR-009](business-rules-b-academics.md#br-009-section-code-format) | Section code format | ADM-D-007 |
 | [BR-010](business-rules-b-academics.md#br-010-student-keeps-the-section) | Student keeps the section | ADM-D-007 |
-| [BR-011](business-rules-b-academics.md#br-011-ojt-year-mapping) | OJT year mapping | ADM-D-008 |
-| [BR-012](business-rules-b-academics.md#br-012-course-holds-the-minutes) | Course holds the minutes | ADM-D-008 |
+| [BR-011](business-rules-b-academics.md#br-011-ojt-year-mapping) | OJT year mapping | ADM-D-037 |
+| [BR-012](business-rules-b-academics.md#br-012-course-holds-the-hours) | Course holds the hours | ADM-D-037 |
 | [BR-013](business-rules-b-academics.md#br-013-active-term-accepts-new-records) | Active term accepts new records | ADM-D-009 |
 | [BR-014](business-rules-b-academics.md#br-014-closed-term-keeps-work-open) | Closed term keeps work open | ADM-D-009 |
 | [BR-015](business-rules-b-academics.md#br-015-adviser-change-applies-to-new-placements) | Adviser change applies to new placements | ADM-D-010 |
@@ -51,7 +51,7 @@ Status: Draft
 | [BR-034](business-rules-c-work.md#br-034-employer-comment-is-optional) | Employer comment is optional | ADV-D-003 |
 | [BR-035](business-rules-c-work.md#br-035-rejection-creates-a-revision) | Rejection creates a revision | ADV-D-004 |
 | [BR-036](business-rules-c-work.md#br-036-the-week-runs-monday-to-sunday) | The week runs Monday to Sunday | ADV-D-005 |
-| [BR-037](business-rules-c-work.md#br-037-late-entry-recomputes-the-minutes) | Late entry recomputes the minutes | ADV-D-006 |
+| [BR-037](business-rules-c-work.md#br-037-late-entry-recomputes-the-hours) | Late entry recomputes the hours | ADV-D-006 |
 | [BR-038](business-rules-c-work.md#br-038-no-revision-limit) | No revision limit | ADV-D-007 |
 | [BR-039](business-rules-a-access.md#br-039-adviser-read-scope) | Adviser read scope | ADV-D-008 |
 | [BR-040](business-rules-c-work.md#br-040-five-criteria-evaluation) | Five criteria evaluation | ADV-D-009 |

@@ -180,5 +180,5 @@ Source: archive/requirements.md
 
 Date: 2026-11-18
 
-Status: Confirmed
+Status: Revised. Replaced by [ADM-D-037](decision-log-d-records-and-schedules.md#adm-d-037-one-ojt-course).
 

@@ -56,7 +56,7 @@ Date: 2026-11-18
 
 ### ADV-OQ-003 A late entry after approval
 
-Answer: A late entry after approval creates a new revision of that week. The employer comment and the adviser approval repeat. The approved minutes recompute.
+Answer: A late entry after approval creates a new revision of that week. The employer comment and the adviser approval repeat. The approved hours recompute.
 
 Decision: [ADV-D-006](./decision-log-a-setup.md#adv-d-006-a-late-entry-after-approval)
 

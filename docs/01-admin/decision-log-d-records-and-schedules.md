@@ -4,7 +4,7 @@ Role: Admin
 Last updated: 2026-11-18
 Status: Confirmed
 
-## Decisions D-025 to D-036
+## Decisions D-025 to D-037
 
 ### ADM-D-025 Staged student accounts
 
@@ -170,11 +170,11 @@ Topic: The hours across placements
 
 Question asked: Do the approved hours sum across placements in one term?
 
-Decision: The course total sums the approved minutes of every placement in the term. A completed placement keeps its minutes.
+Decision: The course total sums the approved hours of every placement in the term. A completed placement keeps its hours.
 
 Reason: It counts the real work in the term. The current placement alone loses the hours from an ended placement. A move shifts evidence between records.
 
-Alternatives considered: B, the current placement only. C, move the minutes.
+Alternatives considered: B, the current placement only. C, move the hours.
 
 Affects: BR-101, XR-011
 
@@ -271,3 +271,29 @@ Source: archive/requirements.md
 Date: 2026-11-18
 
 Status: Confirmed
+
+### ADM-D-037 One OJT course
+
+ID: ADM-D-037
+
+Topic: One OJT course
+
+Question asked: Does each program hold one OJT course or two?
+
+Decision: Each program holds one OJT course. The code is OJT. The name is On-the-Job Training. The program sets the OJT year. BS Civil Engineering is year 3. All other programs are year 4.
+
+The course holds the default hours. The admin edits the hours. No OJT1 and no OJT2 exist.
+
+Reason: The school runs one OJT for each program. The program already sets the year. A second course adds a level that the school does not use.
+
+Alternatives considered: B, two courses named OJT1 and OJT2. C, the admin picks the year for each course.
+
+Affects: BR-011, BR-012, ADM-D-008, STU-D-002, XR-009
+
+Source: none
+
+Date: 2026-11-18
+
+Status: Confirmed
+
+Revises: ADM-D-008. That decision splits the course into OJT1 and OJT2.

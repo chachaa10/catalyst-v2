@@ -32,6 +32,7 @@ Status: Draft
 | term | read, create, update, state | read | read | read | read |
 | section | read, create, update | read | read (own) | — | — |
 | section_course | read, create, update | read (own) | read (own) | — | — |
+| course | read, update | read (own section courses) | read (own) | — | — |
 | student | read, create, import, update | read (own placements) | read (own) | read (applicant or placement, narrow fields) | — |
 | enrollment | read, update | read (own section courses) | read (own) | — | — |
 | company | read, decide, suspend, reinstate | read (placement company) | read (posting company) | read, create, update (own, before accreditation) | read (case company) |
@@ -59,7 +60,7 @@ Status: Draft
 ## 4. Record scope rules
 
 - Admin: every record of the school. A sensitive read needs no reason (BR-097).
-- Adviser: the placements where the adviser is the adviser of record. The section courses assigned to the adviser.
+- Adviser: the placements where the adviser is the adviser of record. The section courses assigned to the adviser. The adviser account holds the institution scope. The section course link limits the rows.
 - Student: the own student record, the own applications, the own placement, and the own files. The published postings for the own program and the active term.
 - Employer: the own company through one active membership. The own postings, applications, placements, and files.
 - Auditor: the assigned cases only. The case company profile and the case evidence.
@@ -75,6 +76,7 @@ The absolute blocks are scope rules. The matrix cannot override them.
 ## 5. Hidden, disabled, and denied
 
 - The screen hides an action when the permission is absent.
+- The course hours save is hidden without `course: update`.
 - The screen disables an action when the record state blocks it. The control shows the reason.
 - A hidden action is not a security boundary. The server checks each action.
 - A direct request to a hidden action returns a denial.

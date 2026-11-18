@@ -26,7 +26,7 @@ Records and notices: ADV-US-009 to ADV-US-013.
 
 As an adviser, I want to see the placements where I am the adviser of record, so that I know the students I supervise.
 
-Acceptance: the list holds only placements where the adviser is the adviser of record. A moved placement leaves the old list. The list shows the student, the company, and the approved minutes.
+Acceptance: the list holds only placements where the adviser is the adviser of record. A moved placement leaves the old list. The list shows the student, the company, and the approved hours.
 
 Affects: ADV-D-002, BR-033. Status: Confirmed.
 
@@ -56,7 +56,7 @@ Affects: ADV-D-004, BR-035. Status: Confirmed.
 
 ### ADV-US-005 Review a new revision after a late entry
 
-As an adviser, I want to see a new revision after a late entry, so that the approved minutes stay correct.
+As an adviser, I want to see a new revision after a late entry, so that the approved hours stay correct.
 
 Acceptance: the late entry creates a new revision. The old revision stays as history. The employer comment and the adviser decision repeat.
 
@@ -64,9 +64,9 @@ Affects: ADV-D-006, BR-037. Status: Confirmed.
 
 ### ADV-US-006 Close a week with no report
 
-As an adviser, I want the hours of a week without a report to stay unapproved, so that the minutes count only with evidence.
+As an adviser, I want the hours of a week without a report to stay unapproved, so that the hours count only with evidence.
 
-Acceptance: a week without a report shows as missing. The hours of that week do not count. The completion check reads the approved minutes only.
+Acceptance: a week without a report shows as missing. The hours of that week do not count. The completion check reads the approved hours only.
 
 Affects: ADV-D-012, BR-042. Status: Confirmed.
 

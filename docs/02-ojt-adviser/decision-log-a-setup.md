@@ -124,7 +124,7 @@ Topic: A late entry after approval
 
 Question asked: What happens when a late time entry lands in a week that the adviser approved?
 
-Decision: The late entry creates a new revision of that week. The employer comment and the adviser approval repeat. The approved minutes recompute.
+Decision: The late entry creates a new revision of that week. The employer comment and the adviser approval repeat. The approved hours recompute.
 
 Reason: It matches the rejection rule and keeps the history. A pending entry loses real work. An in-place reopen erases the record under review.
 

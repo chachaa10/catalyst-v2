@@ -20,15 +20,15 @@ Source: ADM-D-007. Affects: XR-008, STU-US-002. Date: 2026-11-18.
 
 ### BR-011 OJT year mapping
 
-OJT1 belongs to year 3 and OJT2 belongs to year 4.
+One OJT course belongs to each program. The program sets the OJT year. BS Civil Engineering is year 3. All other programs are year 4.
 
-Source: ADM-D-008. Affects: XR-009, ADM-US-004. Date: 2026-11-18.
+Source: ADM-D-037. Affects: XR-009, ADM-US-002, ADM-US-003, ADM-US-004. Date: 2026-11-18.
 
-### BR-012 Course holds the minutes
+### BR-012 Course holds the hours
 
-The practicum course holds the default minutes, and the program holds no hour value.
+The practicum course holds the default hours, and the program holds no hour value.
 
-Source: ADM-D-008. Affects: XR-010, ADM-US-005. Date: 2026-11-18.
+Source: ADM-D-037. Affects: XR-010, ADM-US-005. Date: 2026-11-18.
 
 ### BR-013 Active term accepts new records
 

@@ -73,9 +73,9 @@ Affects: ADV-D-002, BR-033.
 
 Trigger: The student logs a time entry for a week that the adviser approved.
 
-Effect: The approved minutes change after the decision.
+Effect: The approved hours change after the decision.
 
-Rule: ADV-D-006 creates a new revision and recomputes the minutes.
+Rule: ADV-D-006 creates a new revision and recomputes the hours.
 
 Recovery: The employer comments again and the adviser approves the new revision.
 

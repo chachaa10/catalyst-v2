@@ -48,9 +48,9 @@ A week runs from Monday to Sunday, and the student uploads the report after Sund
 
 Source: ADV-D-005. Affects: ADV-WF-001. Date: 2026-11-18.
 
-### BR-037 Late entry recomputes the minutes
+### BR-037 Late entry recomputes the hours
 
-A late time entry after approval creates a new revision, and the approved minutes recompute.
+A late time entry after approval creates a new revision, and the approved hours recompute.
 
 Source: ADV-D-006. Affects: ADV-WF-001, ADV-EC-004. Date: 2026-11-18.
 

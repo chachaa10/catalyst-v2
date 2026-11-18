@@ -52,7 +52,7 @@ Failure paths:
 
 ### STU-WF-002 Log hours and report the week
 
-Goal: Turn worked hours into approved minutes.
+Goal: Turn worked hours into approved hours.
 
 Actor: Student. Other actors: Employer, Adviser.
 
@@ -67,7 +67,7 @@ Steps:
 5. The week ends on Sunday.
 6. The student uploads the weekly report from Monday to the next Sunday (BR-061).
 7. The adviser decides the report.
-8. The approved minutes count toward the course total.
+8. The approved hours count toward the course total.
 
 Failure paths:
 
@@ -110,7 +110,7 @@ Failure paths:
 | --- | --- | --- |
 | draft | The student prepares the entry | The student starts |
 | pending | The employer has the entry | The student submits |
-| approved | The minutes count | The employer approves |
+| approved | The hours count | The employer approves |
 | rejected | The student corrects it | The employer rejects |
 
 Draft: the state names follow the archive.

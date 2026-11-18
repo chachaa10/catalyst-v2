@@ -58,7 +58,7 @@ Traces to: BR-033, ADV-EC-003.
 ### ADV-EH-004 A late entry lands after approval
 
 Trigger: The student logs an entry for an approved week.
-Effect: The approved minutes change after the decision.
+Effect: The approved hours change after the decision.
 System: A new revision opens. The old revision stays as history. The employer comment and the adviser decision repeat.
 
 Recovery: The employer comments again. The adviser approves the new revision.
@@ -79,7 +79,7 @@ Trigger: The week ends and the student uploads no report.
 Effect: The week has no adviser decision and no approved report.
 System: The week shows as missing. The hours stay unapproved.
 
-Recovery: The adviser marks the week as missing. The minutes do not count.
+Recovery: The adviser marks the week as missing. The hours do not count.
 Traces to: BR-042, ADV-EC-006.
 
 ### ADV-EH-007 A score is wrong after both evaluations

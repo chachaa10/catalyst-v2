@@ -175,7 +175,7 @@ Affects: ADM-D-019, BR-022, BR-029.
 
 As an admin, I want to override a completion, so that the school closes a record with a documented exception.
 
-Acceptance: the action needs both evaluations and the approved minutes. The action needs a reason. A missing guard blocks the action.
+Acceptance: the action needs both evaluations and the approved hours. The action needs a reason. A missing guard blocks the action.
 
 Affects: ADM-D-016, ADM-D-019, BR-022.
 
@@ -256,5 +256,5 @@ Affects: AUD-D-002, AUD-D-005, BR-085, BR-089, BR-090. Status: Confirmed.
 ## 5. Coverage check against the archive
 
 - 28 stories cover the confirmed decisions.
-- 25 stories are Confirmed. 2 stories are Tentative.
-- Open: ADM-OQ-003, ADM-OQ-004, ADM-OQ-006, ADM-OQ-010, ADM-OQ-011.
+- 26 stories are Confirmed. 2 stories are Tentative.
+- Open: none.

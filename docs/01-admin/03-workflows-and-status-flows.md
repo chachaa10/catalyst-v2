@@ -107,5 +107,4 @@ The state set holds no deleted state.
 
 ## 6. Open questions
 
-- ADM-OQ-008: does the system block a second company account with the same name and address?
-- ADM-OQ-009: what are the suspension and reinstatement rules for a company account?
+None.

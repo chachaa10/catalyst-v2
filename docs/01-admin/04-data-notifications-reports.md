@@ -20,7 +20,28 @@ Status: Confirmed
 | Section course | Yes | - |
 | Email | Yes | The notice address (ADM-D-006) |
 
-The student ID holds eight digits (BR-093). Open: the program list.
+The student ID holds eight digits (BR-093). The program list is fixed (BR-011).
+
+### Program list
+
+The list is fixed. A new program needs a code change.
+
+| Code | Program | OJT year |
+| --- | --- | --- |
+| bsa | BS Accountancy | 4 |
+| bsais | BS Accounting Information System | 4 |
+| bsat | BS Accounting Technology | 4 |
+| bsba | BS Business Administration | 4 |
+| bsce | BS Civil Engineering | 3 |
+| bscrim | BS Criminology | 4 |
+| bael | BA English Language | 4 |
+| bshrm | BS Hotel and Restaurant Management | 4 |
+| bshm | BS Hospitality Management | 4 |
+| bsis | BS Information Systems | 4 |
+| bspsych | BS Psychology | 4 |
+| beed | Bachelor of Elementary Education | 4 |
+| bsed | BS Education | 4 |
+| bped | BS Physical Education | 4 |
 
 ### Section
 
@@ -45,15 +66,15 @@ All records of the institution.
 
 The admin views the audit row for each state change and each override (BR-029).
 
-Open: the exact read scope for a sensitive record (ADM-OQ-003).
+A read needs no reason. The audit row records the actor, the target, and the time (ADM-D-028).
 
 ## 3. Field rules
 
 - One row per student ID (BR-016).
 - One active term (BR-019).
 - One active company membership for each employer (BR-021).
-- OJT1 belongs to year 3 and OJT2 belongs to year 4 (BR-011).
-- The practicum course holds the default minutes (BR-012).
+- One OJT course belongs to each program. The program sets the OJT year (BR-011).
+- The practicum course holds the default hours (BR-012).
 - The section code holds the program code, the year level, and the section letter (BR-009).
 - A student stays in the section of the enrollment (BR-010).
 
@@ -76,7 +97,7 @@ The system provides five reports (BR-005).
 
 | Report | Content |
 | --- | --- |
-| Student progress | Student ID, name, program, section course, company, start, end, approved minutes, course minutes, remaining minutes, evaluation summary, completion status |
+| Student progress | Student ID, name, program, section course, company, start, end, approved hours, course hours, remaining hours, evaluation summary, completion status |
 | Company engagement | Company, accreditation status, MOA end date, active postings, applications, offers, placements, completed students |
 | Adviser workload | Adviser, section course, students, pending reports, oldest pending report, pending evaluations, completed placements |
 | Accreditation and compliance | Company, program, term, case status, assigned auditor, MOA end date, accreditation end date, posting count |
@@ -104,8 +125,4 @@ The rows stay for the term plus one academic year, then move to the archive (BR-
 
 ## 8. Open questions
 
-- ADM-OQ-003: does the admin give a reason before a sensitive read?
-- ADM-OQ-011: what is the student ID format?
-- ADM-OQ-004: does a re-import move a student who holds a live placement?
-- ADM-OQ-006: does an employer keep read access to the old company after a switch?
-- ADM-OQ-010: does a suspension cancel an open offer?
+None.

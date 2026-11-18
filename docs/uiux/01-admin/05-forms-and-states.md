@@ -6,7 +6,7 @@ Status: Confirmed
 
 ## 1. How to read this file
 
-This file fixes the 17 forms, the validation, the data safety, and the states per screen.
+This file fixes the 18 forms, the validation, the data safety, and the states per screen.
 The shared form rules live in A6. This file holds the admin fields and text.
 The action feedback lives in the register.
 
@@ -16,9 +16,9 @@ The action feedback lives in the register.
 | --- | --- | --- | --- | --- | --- |
 | ADM-FM-001 | Term | Code (2-20, unique) "2026-2027" · Name (2-80) "Academic year 2026-2027" · Start "12 Nov 2026" · End "20 Dec 2026" | On blur and on submit | "Enter a term code." "The end date must be after the start date." | Keeps every value. |
 | ADM-FM-002 | Section | Code (program-year-letter) "BSIT-3A" · Program (choose) · Term (choose) · Year level (1-4) | On blur and on submit | "Enter a section code." "This section code already exists in the term." | Keeps every value. |
-| ADM-FM-003 | Section course | Section (choose) · Course (choose, the OJT level matches the year) · Adviser (choose, active) | On blur and on submit | "The course does not match the section year level." | Keeps every value. |
+| ADM-FM-003 | Section course | Section (choose) · Course (fixed: the program OJT course) · Adviser (choose, active) | On blur and on submit | "The section year must match the program OJT year." | Keeps every value. |
 | ADM-FM-004 | Holiday | Term (choose) · Date (inside the term) "12 Nov 2026" · Name "Foundation day" | On blur and on submit | "The date is already a holiday." "The date is outside the term." | Keeps every value. |
-| ADM-FM-005 | Student | Student ID (8 digits) "20260001" · First name · Middle name (optional) · Surname · Extension name (optional) · Year level (1-4) · Program (choose) · Section course (choose) · Email "juan@example.com" | On blur and on submit | "Enter 8 digits for the student ID." "This student ID already exists." "Enter a valid email." | Keeps every value. |
+| ADM-FM-005 | Student | Student ID (8 digits) "20260001" · First name · Middle name (optional) · Surname · Extension name (optional) · Year level (1-4) · Program (choose) · Section course (choose) · Email `juan@example.com` | On blur and on submit | "Enter 8 digits for the student ID." "This student ID already exists." "Enter a valid email." | Keeps every value. |
 | ADM-FM-006 | Student import | One CSV file (5 MB, 9 columns). [Download the template] | On choose and on submit | "Choose a CSV file." "The file holds no row." "The header does not match the template." | Keeps the file. |
 | ADM-FM-007 | Staff invitation | Name · Email · Role (adviser, auditor, or admin) | On blur and on submit | "Enter a valid email." "Two active admins already exist." | Keeps every value. |
 | ADM-FM-008 | Account deactivation | Account (the record) · Reason (10-500) | On submit | "The reason is needed." | Keeps every value. |
@@ -27,10 +27,11 @@ The action feedback lives in the register.
 | ADM-FM-011 | Permission matrix | Role cells (toggle). The save keeps one admin | On toggle and on submit | "The save would lock out every admin." | Keeps every cell. |
 | ADM-FM-012 | Placement action | Action (end or move) · Placement (the record) · Reason (10-500) · Effective date (move) · New adviser (move, active) | On submit | "The placement is not live." "The reason is needed." | Keeps every value. |
 | ADM-FM-013 | Evaluation reopen | Evaluation (the record) · Reason (10-500) | On submit | "The evaluation is not submitted." "The reason is needed." | Keeps every value. |
-| ADM-FM-014 | Completion override | Placement (the record) · Reason (10-500) | On submit | "The completion needs both evaluations." "The approved minutes are short." "The reason is needed." | Keeps every value. |
+| ADM-FM-014 | Completion override | Placement (the record) · Reason (10-500) | On submit | "The completion needs both evaluations." "The approved hours are short." "The reason is needed." | Keeps every value. |
 | ADM-FM-015 | Case assign or reopen | Case (the record) · Auditor (active) · Reason (10-500 for reassign and reopen) | On submit | "The case is not submitted." "The reason is needed." | Keeps every value. |
 | ADM-FM-016 | Data request decision | Decision (approve or reject) · Reason (10-500) · Action taken (the records) | On submit | "The reason is needed." "Name the action taken." | Keeps every value. |
 | ADM-FM-017 | Student account batch | Row selection (at least one row, the student holds an email, the account does not exist) | On submit | "Select at least one student." "The student holds no email." "The account already exists." | Keeps the selection. |
+| ADM-FM-018 | Course hours | Program (fixed) · Code (fixed) · Name (fixed) · Default hours (1-1000) | On blur and on submit | "Enter the hours." "The hours must be a whole number." | Keeps every value. |
 
 ## 3. Validation timing
 
@@ -81,6 +82,7 @@ The action feedback lives in the register.
 | Report detail | "No row for this filter. Clear the filter." | Table skeleton | Banner + retry | "The report did not load." [Retry] | The rows show | Banner + read | Full page |
 | Archive | "The archive is empty." | Table skeleton | Banner + retry | "The archive did not load." [Retry] | The record opens | Banner + read | Full page |
 | Data requests | "No request waits." | Table skeleton | Banner + retry | "The requests did not load." [Retry] | The decision shows | Banner + read | Full page |
+| Courses | "No course yet." | Table skeleton | Banner + retry | "The courses did not load." [Retry] | The hours show | Banner + read | Full page |
 
 ## 6. Disabled controls
 

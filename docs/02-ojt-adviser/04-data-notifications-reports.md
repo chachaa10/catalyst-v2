@@ -29,7 +29,7 @@ Open: the evaluation fields (ADV-OQ-005).
 
 | Record | Content |
 | --- | --- |
-| Placement | The student, the company, the dates, the approved minutes |
+| Placement | The student, the company, the dates, the approved hours |
 | Time entry | The date, the minutes, and the employer decision |
 | Weekly report | The file, the revision, the week, and the employer comment |
 | Evaluation | The five scores and the comments (ADV-D-008) |

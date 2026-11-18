@@ -58,7 +58,8 @@ The shell holds a top bar, a side navigation, and a content panel.
 | Company Auditor | Home, Cases, Account | Drawer |
 
 The admin groups hold these screens:
-- Setup: Terms, Sections, Holidays.
+
+- Setup: Terms, Sections, Courses, Holidays.
 - People: Students, Staff accounts, Invitation, Permission matrix.
 - Companies: Companies, Memberships, Verification cases.
 - Records: Placements.
@@ -72,6 +73,7 @@ The employer "More" holds Placements, Reports, and Account.
 ## 5. Page anatomy
 
 A page holds these parts, in this order:
+
 1. The top bar.
 2. The breadcrumb on the desk, or the back arrow on the phone.
 3. The page header: the title, one line, and the primary action.
@@ -147,6 +149,6 @@ On the phone the rail stacks.
 
 ## 9. Open questions and risks
 
-- Risk: the admin side holds six groups and 24 screens. Each group needs a landing page that names its screens.
+- Risk: the admin side holds six groups and 25 screens. Each group needs a landing page that names its screens.
 - Risk: the student "More" hides Reports. The Home holds a Reports link.
 - Risk: the sticky action bar covers the last field. The form holds 80 px of bottom padding.

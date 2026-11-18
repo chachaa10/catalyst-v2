@@ -21,11 +21,11 @@ Status: Draft
 | STU-SC-005 | Apply form | Apply with a resume and a cover letter | Files, consent | application: create |
 | STU-SC-006 | Applications | List the own applications | Posting, company, state, date | application: read |
 | STU-SC-007 | Application detail | Show one application and the offer | State, offer, deadline, withdraw | application: read, withdraw, offer: respond |
-| STU-SC-008 | Placement detail | Show the placement, the hours, and the reports | Company, adviser, dates, minutes, weeks | placement: read |
+| STU-SC-008 | Placement detail | Show the placement, the hours, and the reports | Company, adviser, dates, hours, weeks | placement: read |
 | STU-SC-009 | Time entry form | Log one work block | Date, start, end, break, task | time_entry: create, update |
 | STU-SC-010 | Weekly report upload | Upload one report for one week | File, week, late flag | weekly_report: create |
 | STU-SC-011 | Announcements | Read the adviser announcements | Title, body, date | announcement: read |
-| STU-SC-012 | Progress | Show the approved and remaining minutes | Approved, course total, remaining, evaluation | report: read |
+| STU-SC-012 | Progress | Show the approved and remaining hours | Approved, course total, remaining, evaluation | report: read |
 | STU-SC-013 | Data request | Submit a privacy request | Type, details | data_request: create |
 | STU-SC-014 | Program change | Ask for a program change | New program, reason | data_request: create |
 

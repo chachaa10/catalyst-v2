@@ -70,7 +70,7 @@ The success shows "Report uploaded" and the queue.
 ### J6 Check the progress
 
 1. Open the Progress.
-2. Read the approved and the remaining minutes.
+2. Read the approved and the remaining hours.
 
 The student sees the hours and the evaluation.
 The success shows the record.

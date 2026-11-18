@@ -10,7 +10,7 @@ Status: Confirmed
 - The goal is to run the term, keep the records correct, clear the queues, and produce the reports.
 - The device is a desktop. The phone is for a check, not the work.
 - The load is daily at the term start and the term end, and weekly in between.
-- The peak is 500 imported students, 24 screens, and 17 forms.
+- The peak is 500 imported students, 25 screens, and 18 forms.
 - The pressure is the term start, the CHED report, the data requests, and the failed notices.
 - The tech comfort is moderate. The admin knows forms and tables.
 - The language is English.
@@ -25,8 +25,9 @@ Status: Confirmed
 2. Create the term.
 3. Add the sections.
 4. Add the section courses and the adviser.
-5. Add the holidays.
-6. Set the term active.
+5. Open Setup > Courses and set the OJT hours.
+6. Add the holidays.
+7. Set the term active.
 
 The admin feels in control: the term state and the next step are visible.
 The success shows "Active" on the term and on the Home.
@@ -61,7 +62,7 @@ The success shows the decision and the audit row.
 
 1. Open Records > Placements.
 2. Open the placement.
-3. Read the minutes and the state.
+3. Read the hours and the state.
 4. End the placement with a reason.
 5. Check the completion tab.
 
@@ -127,13 +128,14 @@ The success shows "Sent" and the count falls by one.
 | ADM-SC-022 | Report detail | Output | Filter, sort, export |
 | ADM-SC-023 | Archive | Output | Filter, open |
 | ADM-SC-024 | Data requests | Output | Approve, reject |
+| ADM-SC-025 | Courses | Setup | Save the hours |
 
 ## 4. Entry points
 
 - The sign-in opens the Home.
 - The side nav holds six groups: Home, Setup, People, Companies, Records, Output.
 - The bell holds the notices. It sits in the top bar at the right.
-- The account menu holds the theme switch and the sign-out.
+- The account menu holds Profile, Security, the theme switch, and the sign-out.
 - A record opens the audit trail with the target filter.
 - A deep link checks the permission and the record scope.
 

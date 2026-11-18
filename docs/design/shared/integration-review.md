@@ -16,7 +16,7 @@ It closes Part C.
 | --- | --- | --- | --- |
 | Company onboarding | Register, company or join, evidence, admin approval, case, auditor decision, accreditation | Employer, Admin, Auditor | Complete |
 | Posting and application | Gate, publish, apply, review, interview, offer, accept, placement | Employer, Student, Admin | Complete |
-| Hours and report | Entry, employer decision, report, adviser decision, approved minutes | Student, Employer, Adviser | Complete |
+| Hours and report | Entry, employer decision, report, adviser decision, approved hours | Student, Employer, Adviser | Complete |
 | Evaluation and completion | Employer scores, adviser scores, employer confirm, adviser confirm, form | Employer, Adviser, Student | Complete |
 | Suspension | Suspend, stop new work, cancel the open offer and application, keep the live placement | Admin, Employer, Student | Complete |
 | Membership switch | Ask, live placement blocks, admin ends, switch | Employer, Admin | Complete |

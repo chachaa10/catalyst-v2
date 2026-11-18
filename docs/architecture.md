@@ -235,7 +235,7 @@ The schema files are `auth.prisma`, `identity.prisma`, `academics.prisma`, `stud
 - `filled_slots` never exceeds `slots`.
 - A time entry has a positive duration and a date inside the placement.
 - The employer approves each time entry. The adviser approves the weekly report.
-- Completion needs approved minutes at least equal to the course hours.
+- Completion needs approved hours at least equal to the course hours.
 - Completion needs two evaluations and two confirmations.
 - A document is downloadable only after its scan is clean.
 - `audit_event` accepts inserts only.
@@ -296,7 +296,7 @@ Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 1. The student submits a time entry.
 2. The employer approves each entry.
 3. The adviser approves the weekly report.
-4. Placements compares approved minutes with the course hours.
+4. Placements compares approved hours with the course hours.
 5. The employer submits the first evaluation and confirms completion.
 6. The adviser submits the second evaluation and confirms completion. The two confirmations are the signatures.
 7. The system creates the completion form.

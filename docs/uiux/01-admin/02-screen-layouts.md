@@ -6,7 +6,7 @@ Status: Confirmed
 
 ## 1. How to read a layout
 
-The 24 screens use seven patterns.
+The 25 screens use seven patterns.
 A pattern holds a desk wireframe and a phone wireframe.
 The table names each screen, the pattern, the columns or sections, the primary action, and the phone facts.
 The shell stays on every screen.
@@ -200,6 +200,7 @@ The phone holds one role at a time with a tab per role.
 | ADM-SC-022 | Report detail | P2 | Columns, Filters, Rows | Export | Rows and filter |
 | ADM-SC-023 | Archive | P2 | Type, Date, Record | None | Type, date, record |
 | ADM-SC-024 | Data requests | P2 | Student, Type, State, Age | None | Student, type, age |
+| ADM-SC-025 | Courses | P2 | Program, Code, Name, Default hours | Save the hours | Program, hours |
 
 ## 5. Layout notes
 
@@ -209,4 +210,5 @@ The phone holds one role at a time with a tab per role.
 - The report detail holds the filter bar and the export.
 - The company detail holds the status action in the page header.
 - The placement detail holds three tabs: the record, the evaluation, and the completion.
+- The Courses row holds an inline hours field. The save is per row.
 - The phone write is possible, but the desk is the main device.

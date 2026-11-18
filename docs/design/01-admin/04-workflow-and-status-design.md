@@ -26,8 +26,8 @@ Status: Draft
 | Step | User does | System does | Others told |
 | --- | --- | --- | --- |
 | 1 | Creates the term | Sets the planned state. Writes the audit row | None |
-| 2 | Creates the section | Checks the code and the year level | None |
-| 3 | Adds the section course | Checks the course level and the adviser | The adviser gets no notice yet |
+| 2 | Creates the section | Checks the code and the program OJT year | None |
+| 3 | Adds the section course | Checks the section year and the adviser | The adviser gets no notice yet |
 | 4 | Enters the holidays | Checks the date inside the term | None |
 | 5 | Imports the students | Creates the records and the enrollments. No account | None |
 | 6 | Creates the student accounts | Generates a password for each student. Sends one invitation for each | The student gets the invitation |
@@ -56,7 +56,7 @@ The admin does not decide a MOA, a company document, or an accreditation (BR-002
 | 3 | Confirms | Writes the state change and the audit row | The affected role gets a notice |
 | 4 | The record reopens | The role acts again | None |
 
-The completion override needs both evaluations and the approved minutes (BR-022).
+The completion override needs both evaluations and the approved hours (BR-022).
 
 ### 3.4 ADM-WD-004 Case assignment
 
@@ -142,6 +142,6 @@ After 2 school days, any auditor can claim an unassigned case (BR-089).
 | An adviser leaves mid-term | The placement holds an inactive adviser | Move each placement with a reason |
 | Both admins lose access | No admin action is possible | Run the setup command |
 | A second term is set active | The save blocks | Close the current term first |
-| The completion guard fails | The override blocks | Complete the missing evaluation or minutes |
+| The completion guard fails | The override blocks | Complete the missing evaluation or hours |
 | The permission save locks out the admins | The save blocks | Keep one admin with the account and permission actions |
 | The case term ends | The case closes unapproved | The employer opens a new case |

@@ -33,12 +33,13 @@ Status: Draft
 | ADM-SC-016 Company detail | Company data, documents, membership, cases | Approve, reject, suspend, reinstate, read a file | "The company is not found." | Panel skeleton | "The company did not load." Retry | The decision shows. The audit row shows |
 | ADM-SC-017 Memberships | Employer, company, state, age | Approve, reject, revoke | "No request waits." | Table skeleton | "The requests did not load." Retry | The decision shows |
 | ADM-SC-018 Verification cases | Company, program, term, state, auditor, age | Assign, reassign, reopen | "No case waits." | Table skeleton | "The cases did not load." Retry | The assignment shows. The notice is queued |
-| ADM-SC-019 Placements | Student, company, adviser, dates, minutes, state | End, move, open the evaluation or completion tab | "No placement yet." | Table skeleton | "The placements did not load." Retry | The action shows. The audit row shows |
+| ADM-SC-019 Placements | Student, company, adviser, dates, hours, state | End, move, open the evaluation or completion tab | "No placement yet." | Table skeleton | "The placements did not load." Retry | The action shows. The audit row shows |
 | ADM-SC-020 Audit trail | Actor, role, action, target, reason, time, outcome | Filter, open the target | "No row for this record." | Table skeleton | "The audit did not load." Retry | The rows show. The page is read-only |
 | ADM-SC-021 Reports hub | Report name, row count, last update | Open, export | "No report data yet." | Card skeleton | "The reports did not load." Retry | The report opens |
 | ADM-SC-022 Report detail | Columns, filters, rows | Filter, sort, export | "No row for this filter. Clear the filter." | Table skeleton | "The report did not load." Retry | The rows show. The export starts |
 | ADM-SC-023 Archive | Type, date, record | Filter, open | "The archive is empty." | Table skeleton | "The archive did not load." Retry | The record opens read-only |
 | ADM-SC-024 Data requests | Student, type, state, age | Open, approve, reject | "No request waits." | Table skeleton | "The requests did not load." Retry | The decision shows. The audit row shows |
+| ADM-SC-025 Courses | Program, code, name, default hours | Save the hours | "No course yet." | Table skeleton | "The courses did not load." Retry | The hours save. The audit row shows |
 
 The placement detail holds three tabs: the record, the evaluation, and the completion.
 The company detail holds three tabs: the account, the documents, and the cases.

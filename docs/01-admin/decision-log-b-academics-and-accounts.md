@@ -172,7 +172,7 @@ Topic: Override scope
 
 Question asked: What guard does an admin override need?
 
-Decision: Every admin override needs the same guard as the normal path. A completion override needs both evaluations and the approved minutes.
+Decision: Every admin override needs the same guard as the normal path. A completion override needs both evaluations and the approved hours.
 
 Reason: One guard for one record. A weaker guard lets an incomplete record pass, and the school cannot defend it at audit.
 

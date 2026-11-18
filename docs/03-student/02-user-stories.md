@@ -91,7 +91,7 @@ Affects: STU-D-010, BR-061, BR-035. Status: Confirmed.
 
 As a student, I want to see my progress, so that I know the hours that remain.
 
-Acceptance: the page shows the approved minutes, the course total, and the remaining minutes. The page shows the own placement only.
+Acceptance: the page shows the approved hours, the course total, and the remaining hours. The page shows the own placement only.
 
 Affects: BR-005, BR-042. Status: Confirmed.
 

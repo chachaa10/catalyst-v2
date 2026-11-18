@@ -14,8 +14,8 @@ Status: Draft
 | BR-006 | The permission names stay fixed | Permission matrix | The cell is not editable |
 | BR-009 | The section code holds the program, year, and letter | Section form | "Enter a section code." |
 | BR-010 | The section stores the year level | Section form | The field is needed |
-| BR-011 | OJT1 is year 3. OJT2 is year 4 | Section course form | "The course does not match the section year level." |
-| BR-012 | The course holds the minutes | Course form | The field is needed |
+| BR-011 | One OJT course for each program. The program sets the year | Section course form | "The section year must match the program OJT year." |
+| BR-012 | The course holds the hours | Courses | "Enter the hours." |
 | BR-013 | Only an active term takes a new record | Posting, application, placement | The action blocks |
 | BR-014 | A closed term keeps the live work open | Term close | The live records stay open |
 | BR-015 | An adviser change applies to new placements | Section course form | The live placement keeps the adviser |
@@ -52,6 +52,7 @@ Status: Draft
 | Terms | All | Term | Term | State | - |
 | Sections | All | Section | Section | - | - |
 | Section courses | All | Section course | Adviser | - | - |
+| Courses | All | - | Hours | - | The save is hidden without `course: update` |
 | Holidays | All | Holiday | Holiday | - | - |
 | Students | All | Student | Student | - | The import needs `student: import` |
 | Student import | - | Import | - | - | The save is disabled on a row error |
@@ -98,6 +99,7 @@ Each export uses the current filter. The cap is 50,000 rows.
 | --- | --- |
 | Term create or state | Actor, role, action, target, time, outcome |
 | Section or section course change | Actor, role, action, target, old adviser, new adviser, reason |
+| Course hours change | Actor, role, action, target, old hours, new hours, outcome |
 | Student create, import, or update | Actor, role, action, target, row count, outcome |
 | Account create, invite, or deactivate | Actor, role, action, target, reason |
 | Permission update | Actor, role, action, target role, cell, outcome |
@@ -114,7 +116,7 @@ Each export uses the current filter. The cap is 50,000 rows.
 
 | Data item | Read | Write |
 | --- | --- | --- |
-| Term, holiday, section, section course | Yes | Yes |
+| Term, holiday, section, section course, course | Yes | Yes |
 | Student, enrollment | Yes | Yes |
 | Account, role assignment, permission, invitation | Yes | Yes |
 | Company, membership, company document, MOA | Yes | Company and membership only |

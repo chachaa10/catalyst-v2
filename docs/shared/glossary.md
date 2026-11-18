@@ -32,7 +32,7 @@ Status: Draft
 
 ## 4. Academic structure terms
 
-**Practicum course** A course that holds the default minutes for one OJT level. OJT1 belongs to year 3 and OJT2 belongs to year 4.
+**Practicum course** The one OJT course for a program. It holds the default hours for the program.
 
 **Section** A class group for one program. The section holds a code and a year level. The code holds the program code, the year level, and the section letter.
 
@@ -43,6 +43,12 @@ Status: Draft
 **Company document** An evidence file for a company. The auditor decides each company document inside the accreditation case.
 
 **MOA** An agreement file for a company. The auditor decides the MOA inside the accreditation case.
+
+**Archive** A record state after the retention period. The record stays available to read.
+
+**Override** An admin action outside the normal path of a record.
+
+**Membership decision** The admin act that approves, rejects, or revokes an employer membership in a company.
 
 ## 6. Platform terms
 

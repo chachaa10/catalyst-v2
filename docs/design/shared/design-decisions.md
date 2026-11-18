@@ -50,6 +50,7 @@ Status: Draft
 | [SYS-DD-018](#sys-dd-018-the-design-readiness-check) | The design readiness check | Confirmed |
 | [SYS-DD-019](#sys-dd-019-discovery-not-allocation) | Discovery, not allocation | Confirmed |
 | [SYS-DD-020](#sys-dd-020-the-fixed-match-score) | The fixed match score | Confirmed |
+| [SYS-DD-021](#sys-dd-021-the-archive-row-and-the-audit-row) | The archive row and the audit row | Confirmed |
 
 ## 3. Decisions
 
@@ -156,7 +157,9 @@ Topic: The stored records and the facts that a record copies.
 
 Question asked: Which records do we store, and which facts does a record copy?
 
-Decision: 35 records in six groups: identity, school, student, company, work, and platform. A placement copies the course minutes, the adviser of record, the student name, and the company name at the start. It also copies the program and the section course code. A later change does not rewrite the placement. The completion form copies the approved minutes, the two evaluation summaries, the names, and the two dates at the adviser confirmation.
+Decision: 35 records in six groups: identity, school, student, company, work, and platform. A placement copies the course hours, the adviser of record, the student name, and the company name at the start. It also copies the program and the section course code. A later change does not rewrite the placement.
+
+The completion form copies the approved hours, the two evaluation summaries, the names, and the two dates at the adviser confirmation.
 
 The design adds the placement start date, end date, and supervisor name. The plan holds no placement field list.
 
@@ -608,7 +611,7 @@ Topic: The student transcript export.
 
 Question asked: Does the student export the own record?
 
-Decision: No student export in the first release. The progress page shows the own approved minutes, the course total, and the remaining minutes. The student asks the admin for a record.
+Decision: No student export in the first release. The progress page shows the own approved hours, the course total, and the remaining hours. The student asks the admin for a record.
 
 Reason: The plan leaves the export open. The report list is admin-side. One less export path.
 
@@ -822,6 +825,29 @@ Alternatives considered:
 Traces to: the matching interview Q4, Q10, and Q12.
 
 Affects: the matching design, the data model, and the admin settings.
+
+Date: 2026-11-18
+
+Status: Confirmed.
+
+### SYS-DD-021 The archive row and the audit row
+
+Topic: The archive storage for a business record and an audit row.
+
+Question asked: Does the archive copy a row into a second table, or hold a state on the row?
+
+Decision: A business record holds an archive state on its own row. The row stays in the same table. No restore exists. The audit row holds an archive time. The unused archive copy table goes.
+
+Reason: One rule for the archive. A second table doubles the schema and the queries. The audit row needs the same state as the business record.
+
+Alternatives considered:
+
+- A separate archive table for each record. Rejected. It doubles the schema and the queries.
+- A hard delete. Rejected. The plan forbids it.
+
+Traces to: BR-030, BR-104, SYS-DD-007.
+
+Affects: A8, A9.
 
 Date: 2026-11-18
 

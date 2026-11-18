@@ -26,6 +26,7 @@ Status: Draft
 | ADM-EH-010 | The term ends with an unassigned case | Covered |
 | ADM-EH-011 | The import file is wrong | Covered |
 | ADM-EH-012 | Two admins edit the same record | Covered |
+| ADM-EH-013 | The hours change with live placements | Covered |
 
 ## 3. Edge case detail
 
@@ -136,3 +137,12 @@ System: The record holds a version. The second save checks the version and block
 
 Recovery: The second admin reloads and re-applies the change. The audit holds both rows.
 Traces to: BR-029.
+
+### ADM-EH-013 The hours change with live placements
+
+Trigger: The admin changes the OJT hours while a placement is live.
+Effect: The live placement keeps the hours it copied at creation. New placements use the new value.
+System: The form shows the live placement count. The save writes the audit row.
+
+Recovery: None. The live placement keeps its record.
+Traces to: BR-012, BR-104.

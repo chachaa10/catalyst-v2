@@ -28,6 +28,7 @@ The open questions sit in the last section.
 | Reconnect | The toast. | "You are back online." |
 | Large list | The pagination. | 20 rows. The filter. |
 | Phone | The cards. | The matrix holds one role. |
+| Hours change | The live placements keep the old hours. | The form shows the live count. |
 
 ## 3. Device and accessibility needs
 
@@ -37,6 +38,7 @@ The open questions sit in the last section.
 - The page works at 200% zoom.
 - The contrast passes in both themes. Orange is never a text colour.
 - The touch target is 44 px on the phone.
+- The hours field shows the unit next to the value.
 - The desk content is 1200 px at most. The form is 720 px at most.
 - The table becomes a card on the phone.
 - The matrix holds one role at a time on the phone.

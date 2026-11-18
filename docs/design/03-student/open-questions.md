@@ -12,7 +12,7 @@ None.
 
 ### STU-OQ-101 The own transcript export
 
-Answer: No student export in the first release. The progress page shows the own minutes. The student asks the admin for a record.
+Answer: No student export in the first release. The progress page shows the own hours. The student asks the admin for a record.
 
 Decision: STU-DD-001.
 

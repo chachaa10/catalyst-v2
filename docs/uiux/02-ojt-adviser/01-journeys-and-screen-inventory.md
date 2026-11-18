@@ -52,7 +52,7 @@ The success shows "Evaluation submitted" and the employer scores.
 ### J4 Confirm the completion
 
 1. Open the completion.
-2. Read the approved minutes and the two summaries.
+2. Read the approved hours and the two summaries.
 3. Confirm.
 
 The adviser sees the employer confirmation and the minutes.

@@ -82,6 +82,8 @@ The feedback text lives in the action feedback register.
 | Archive | Row | Opens the record read-only. |
 | Data requests | Approve | The dialog with the action taken. |
 | Data requests | Reject | The dialog with a reason. |
+| Courses | Hours field | Edits the value. The field shows the unit. |
+| Courses | Save | Validates and saves. The audit row shows. |
 
 ## 4. Destructive actions
 
@@ -117,9 +119,10 @@ The audit row holds the reason.
 | Save the matrix | The save would lock out every admin. | Keep one admin cell on. |
 | Reopen a case | The case is not submitted. | Wait for the auditor. |
 | End a placement | The placement is not live. | Open a live placement. |
-| Override the completion | The evaluations are missing or the minutes are short. | Wait for both evaluations and the minutes. |
+| Override the completion | The evaluations are missing or the hours are short. | Wait for both evaluations and the hours. |
 | Reopen an evaluation | The evaluation is not submitted. | Wait for the submission. |
 | Move a placement | The new adviser is not active. | Choose an active adviser. |
+| Save the hours | The hours are not a whole number. | Enter a whole number. |
 
 The reason sits next to the control. The reason is not a tooltip.
 
@@ -150,7 +153,7 @@ The bell holds the notice. The record holds the state.
 ## 8. Cross-screen actions
 
 - The bell opens the notice panel.
-- The account menu holds the theme switch and the sign-out.
+- The account menu holds Profile, Security, the theme switch, and the sign-out.
 - The sign-out asks "Sign out? Your draft is kept for 10 minutes." when a form holds data.
 - The browser back after a save returns to the list.
 - The refresh in a form shows the browser warning. The draft is kept for 10 minutes.

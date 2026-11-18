@@ -36,9 +36,9 @@ Topic: Eligibility to apply
 
 Question asked: Which facts must hold before a student can apply?
 
-Decision: Four facts open an application: an active term, one section course, a matching year level, and no live placement. OJT1 is year 3 and OJT2 is year 4.
+Decision: Four facts open an application: an active term, one section course, the program OJT year, and no live placement. The program sets the OJT year. BS Civil Engineering is year 3. All other programs are year 4.
 
-Reason: The rules already exist in other files. A term-only rule lets a fourth-year student take OJT1. A free rule lets an application leave the term.
+Reason: The rules already exist in other files. A term-only rule lets a fourth-year student take the OJT course. A free rule lets an application leave the term.
 
 Alternatives considered: B, term and section course only. C, any time.
 

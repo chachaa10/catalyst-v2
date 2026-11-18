@@ -124,7 +124,7 @@ A role holds the actions that its role file lists in the see, create, edit, and 
 
 | Report | Columns |
 | --- | --- |
-| Student progress | Student ID, name, program, section course, company, start, end, approved minutes, course minutes, remaining minutes, evaluation summary, completion status |
+| Student progress | Student ID, name, program, section course, company, start, end, approved hours, course hours, remaining hours, evaluation summary, completion status |
 | Company engagement | Company, accreditation status, MOA end date, active postings, applications, offers, placements, completed students |
 | Adviser workload | Adviser, section course, students, pending reports, oldest pending report, pending evaluations, completed placements |
 | Accreditation and compliance | Company, program, term, case status, assigned auditor, MOA end date, accreditation end date, posting count |

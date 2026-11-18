@@ -43,7 +43,7 @@ A decline closes the application. The student can apply to another posting.
 | 3 | The week ends on Sunday | Opens the report window on Monday | None |
 | 4 | Uploads the report | Checks the PDF and the size. Sets submitted. Marks a late upload | The employer gets N-EMP-04. The adviser gets N-ADV-01 |
 | 5 | The adviser decides | Sets approved or rejected | The student gets N-STU-05 |
-| 6 | The minutes count | Adds the approved minutes to the placement | None |
+| 6 | The hours count | Adds the approved hours to the placement | None |
 
 A week with no report keeps the hours unapproved (BR-042).
 

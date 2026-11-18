@@ -35,7 +35,7 @@ Status: Confirmed
 | --- | --- |
 | Own student record | The student ID, the name parts, the year level, the program, the section course, and the email |
 | Own application | The status, the offer, and the deadline |
-| Own placement | The company, the adviser, the dates, and the approved minutes |
+| Own placement | The company, the adviser, the dates, and the approved hours |
 
 ## 3. Field rules
 

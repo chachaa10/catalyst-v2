@@ -13,12 +13,12 @@ Status: Draft
 | BR-034 | The employer comment is optional | Report detail | The adviser decides with no comment |
 | BR-035 | A rejection creates a revision | Report decision | The old revision stays as history |
 | BR-036 | The week runs Monday to Sunday | Report upload and decision | The week label shows the range |
-| BR-037 | A late entry recomputes the minutes | Time entry save | A new revision opens |
+| BR-037 | A late entry recomputes the hours | Time entry save | A new revision opens |
 | BR-038 | No revision limit | Report queue | The week stays in the queue |
 | BR-039 | The adviser reads the hours and the reports, not the company documents | Placement query | The document control is absent |
 | BR-040 | Five criteria on a 1 to 5 scale | Evaluation form | "Enter a score for each criterion." |
 | BR-041 | The employer confirms first | Completion confirm | "The employer has not confirmed." |
-| BR-042 | No report, no count | Progress and completion | The week minutes stay unapproved |
+| BR-042 | No report, no count | Progress and completion | The week hours stay unapproved |
 | BR-043 | The adviser clock uses the school-day calendar | Queue age | A holiday is skipped |
 | BR-044 | Three adviser notices | Notice design | The notice is missing |
 | BR-045 | The workload report columns | Report detail | The column is missing |

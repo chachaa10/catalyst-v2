@@ -26,8 +26,8 @@ Status: Draft
 | EMP-SC-010 Application detail | Student fields, resume, cover letter, state, offer | Review, interview, offer, reject, withdraw | "The application is not found." | Panel skeleton | "The application did not load." Retry | The state changes. The student gets a notice |
 | EMP-SC-011 Interview form | Date, time, mode, location, note | Save | Blank form | Form skeleton | Field errors stay | The interview saves. The state moves |
 | EMP-SC-012 Offer form | Deadline | Send | Blank form | Form skeleton | Field errors stay | The offer sends. The student gets a notice |
-| EMP-SC-013 Placements | Student, dates, minutes, state | Filter, open | "No placement yet." | Table skeleton | "The placements did not load." Retry | The rows show |
-| EMP-SC-014 Placement detail | Student, dates, minutes, entries, report, evaluation, completion | Open the entry, the evaluation, the completion | "The placement is not found." | Panel skeleton | "The placement did not load." Retry | The record shows |
+| EMP-SC-013 Placements | Student, dates, hours, state | Filter, open | "No placement yet." | Table skeleton | "The placements did not load." Retry | The rows show |
+| EMP-SC-014 Placement detail | Student, dates, hours, entries, report, evaluation, completion | Open the entry, the evaluation, the completion | "The placement is not found." | Panel skeleton | "The placement did not load." Retry | The record shows |
 | EMP-SC-015 Time entry decision | Date, minutes, task, state | Approve, reject | "No entry waits." | Panel skeleton | "The entry did not load." Retry | The decision shows. The student gets a notice |
 | EMP-SC-016 Evaluation form | Five scores, comment | Save draft, submit | Blank form | Form skeleton | Field errors stay | The evaluation locks |
 | EMP-SC-017 Completion confirm | Minutes, evaluation, dates | Confirm | "The evaluation is missing." | Panel skeleton | "The completion did not load." Retry | The confirmation shows. The adviser can confirm |
