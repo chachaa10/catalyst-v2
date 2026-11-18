@@ -24,3 +24,13 @@ export const requirePermission = async (
 
 /** The grant set from the layout load. The screen hides a control with it. */
 export const grantsOf = (actor: Actor): readonly string[] => actor.grants ?? [];
+
+/**
+ * The screen predicate. It reads the actor grant set.
+ * It is not the security boundary. `requirePermission` checks the server.
+ */
+export const loadCan = (actor: Actor) => {
+  const grants = grantsOf(actor);
+  return (resource: string, action: string): boolean =>
+    grants.includes(`${resource}:${action}`);
+};
