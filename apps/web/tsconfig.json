@@ -5,10 +5,16 @@
     }
   ],
   "extends": "$app/tsconfig",
-  "include": ["src", "test", "*", "scripts"],
-  "exclude": ["src/service-worker"],
+  "include": [
+    "src",
+    "test",
+    "*",
+    "scripts"
+  ],
+  "exclude": [
+    "src/service-worker"
+  ],
   "compilerOptions": {
-    "disableSourceOfProjectReferenceRedirect": true,
     "allowJs": true,
     "checkJs": true,
     "esModuleInterop": true,
