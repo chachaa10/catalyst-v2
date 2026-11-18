@@ -62,7 +62,9 @@ export interface NotificationsRepositoryShape {
     id: string;
     now: Date;
   }) => Effect.Effect<NotificationRow, AppError>;
-  readonly unreadCount: () => Effect.Effect<number, AppError>;
+  readonly unreadCount: (input: {
+    userId: string;
+  }) => Effect.Effect<number, AppError>;
 }
 
 export class NotificationsRepository extends Context.Service<

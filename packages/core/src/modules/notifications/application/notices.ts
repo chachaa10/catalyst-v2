@@ -81,7 +81,10 @@ export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
     });
     const repository = yield* NotificationsRepository;
     const [failed, unread] = yield* Effect.all(
-      [repository.failedCount(), repository.unreadCount()],
+      [
+        repository.failedCount(),
+        repository.unreadCount({ userId: input.actor.userId }),
+      ],
       { concurrency: "unbounded" }
     );
     return { failed, unread };

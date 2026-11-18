@@ -1,7 +1,12 @@
 import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 
-import { databaseError, notFoundError } from "../../../shared/errors";
+import {
+  AppError,
+  conflictError,
+  databaseError,
+  notFoundError,
+} from "../../../shared/errors";
 import { appendAuditRow } from "../../audit/audit.public";
 import type {
   NoticeOutboxEvent,
@@ -226,12 +231,10 @@ export const createPrismaNotificationsRepository = (
     now: Date;
   }) =>
     Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "AppError") {
-          throw cause;
-        }
-        return databaseError("Could not resend the notice.");
-      },
+      catch: (cause) =>
+        cause instanceof AppError
+          ? cause
+          : databaseError("Could not resend the notice."),
       try: () =>
         db.$transaction(async (tx) => {
           const current = await tx.notification.findUnique({
@@ -239,6 +242,9 @@ export const createPrismaNotificationsRepository = (
           });
           if (!current) {
             throw notFoundError("Notice not found.");
+          }
+          if (current.status !== "failed") {
+            throw conflictError("Only a failed notice sends again.");
           }
           const row = await tx.notification.create({
             data: {
@@ -264,9 +270,12 @@ export const createPrismaNotificationsRepository = (
         }),
     }),
 
-  unreadCount: () =>
+  unreadCount: (input: { userId: string }) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not count the unread notices."),
-      try: () => db.notification.count({ where: { readAt: null } }),
+      try: () =>
+        db.notification.count({
+          where: { readAt: null, userId: input.userId },
+        }),
     }),
 });

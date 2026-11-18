@@ -210,7 +210,8 @@ export const seedReporting = async (
     applicationId: application.id,
     companyId: company.id,
     courseHours: 300,
-    endsAt: new Date("2026-12-20T00:00:00.000Z"),
+    // The live placement ends inside the home 14 day near end window.
+    endsAt: new Date("2026-11-30T00:00:00.000Z"),
     profileId: profile.id,
     programId: seed.programId,
     sectionCourseCode: "BSCE3A OJT",

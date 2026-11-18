@@ -94,9 +94,10 @@ describe("reporting module", () => {
         "completedStudents",
       ]);
       expect(report.rowCount).toBe(1);
+      // The company holds two published postings, one per application.
       expect(report.rows[0]).toMatchObject({
         accreditationStatus: "pending",
-        activePostings: 1,
+        activePostings: 2,
         applications: 2,
         offers: 0,
         placements: 2,
@@ -167,10 +168,11 @@ describe("reporting module", () => {
         "postingCount",
       ]);
       expect(report.rowCount).toBe(1);
+      // Both postings sit in the case program and term.
       expect(report.rows[0]).toMatchObject({
         auditor: "Ada Auditor",
         caseStatus: "submitted",
-        postingCount: 1,
+        postingCount: 2,
         program: "BSCE",
       });
     }));
@@ -243,16 +245,6 @@ describe("reporting module", () => {
         })
       );
       const lines = filtered.csv.split("\n");
-      const dbg = await db.placement.findMany({
-        select: { id: true, programId: true, termId: true },
-      });
-      console.log(
-        "CSVDEBUG",
-        seed.programId,
-        seed.termId,
-        JSON.stringify(dbg),
-        JSON.stringify(filtered.rows)
-      );
       expect(lines[0]).toContain("Student ID");
       expect(lines[1]?.startsWith('"12345678"')).toBe(true);
       expect(filtered.rowCount).toBe(2);
@@ -473,8 +465,9 @@ describe("reporting module", () => {
 
   it("drops the unused archive copy table", () =>
     withTestDatabase(async ({ db }) => {
+      // Prisma cannot deserialize a regclass column, so the lookup reads text.
       const rows = await db.$queryRawUnsafe<{ name: string | null }[]>(
-        "SELECT to_regclass('archive_record') AS name"
+        "SELECT to_regclass('archive_record')::text AS name"
       );
       expect(rows[0]?.name).toBeNull();
     }));

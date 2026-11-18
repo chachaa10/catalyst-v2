@@ -2,6 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 
 import {
+  AppError,
   conflictError,
   databaseError,
   notFoundError,
@@ -50,7 +51,7 @@ const fullName = (name: {
   middleName?: string | null;
 }): string =>
   [name.firstName, name.middleName, name.lastName, name.extensionName]
-    .filter((part) => Boolean(part))
+    .filter(Boolean)
     .join(" ");
 
 const startOfDay = (value: string | null | undefined): Date | undefined =>
@@ -94,12 +95,12 @@ const termIdFor = async (
   return term?.id ?? null;
 };
 
-const termWindowFor = async (
+const termWindowFor = (
   db: Db,
   termId: string | null
 ): Promise<{ endsAt: Date; startsAt: Date } | null> => {
   if (!termId) {
-    return null;
+    return Promise.resolve(null);
   }
   return db.term.findUnique({
     select: { endsAt: true, startsAt: true },
@@ -175,12 +176,10 @@ export const createPrismaReportingRepository = (
 
   decideDataRequest: (input: DataRequestDecisionInput) =>
     Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "AppError") {
-          throw cause;
-        }
-        return databaseError("Could not decide the data request.");
-      },
+      catch: (cause) =>
+        cause instanceof AppError
+          ? cause
+          : databaseError("Could not decide the data request."),
       try: () =>
         db.$transaction(async (tx) => {
           const current = await tx.dataSubjectRequest.findUnique({
@@ -307,9 +306,9 @@ export const createPrismaReportingRepository = (
             program: item.program.code.toUpperCase(),
             term: item.term.code.toUpperCase(),
           }));
-        const updatedAt = cases
+        const [updatedAt] = cases
           .map((item) => item.updatedAt.getTime())
-          .sort((a, b) => b - a)[0];
+          .toSorted((a, b) => b - a);
         return {
           rowCount: rows.length,
           rows,
@@ -372,9 +371,9 @@ export const createPrismaReportingRepository = (
           const pending = reports.filter(
             (report) => report.status === "submitted"
           );
-          const oldest = pending
+          const [oldest] = pending
             .map((report) => report.weekEnd.getTime())
-            .sort((a, b) => a - b)[0];
+            .toSorted((a, b) => a - b);
           const evaluations = course.placements.flatMap(
             (placement) => placement.evaluations
           );
@@ -392,9 +391,9 @@ export const createPrismaReportingRepository = (
             students: course.enrollments.length,
           };
         });
-        const updatedAt = sectionCourses
+        const [updatedAt] = sectionCourses
           .map((course) => course.updatedAt.getTime())
-          .sort((a, b) => b - a)[0];
+          .toSorted((a, b) => b - a);
         return {
           rowCount: rows.length,
           rows,
@@ -590,9 +589,9 @@ export const createPrismaReportingRepository = (
               !toLimit ||
               (row.moaEndsAt ? new Date(row.moaEndsAt) <= toLimit : false)
           );
-        const updatedAt = companies
+        const [updatedAt] = companies
           .map((company) => company.updatedAt.getTime())
-          .sort((a, b) => b - a)[0];
+          .toSorted((a, b) => b - a);
         return {
           rowCount: rows.length,
           rows,
@@ -769,9 +768,9 @@ export const createPrismaReportingRepository = (
             studentName: fullName(placement.profile),
           };
         });
-        const updatedAt = placements
+        const [updatedAt] = placements
           .map((placement) => placement.updatedAt.getTime())
-          .sort((a, b) => b - a)[0];
+          .toSorted((a, b) => b - a);
         return {
           rowCount: rows.length,
           rows,
@@ -880,6 +879,7 @@ export const createPrismaReportingRepository = (
           dataRequests,
           placementsNearEnd,
           openOverrides,
+          failedNotices,
         ] = await Promise.all([
           db.company.count({ where: { status: "pending" } }),
           db.verificationCase.count({ where: { status: "submitted" } }),
@@ -891,11 +891,12 @@ export const createPrismaReportingRepository = (
             },
           }),
           db.auditEvent.count({ where: overrideWhere(window) }),
+          db.notification.count({ where: { status: "failed" } }),
         ]);
         return {
           counts: {
             dataRequests,
-            failedNotices: 0,
+            failedNotices,
             openOverrides,
             pendingCompanies,
             placementsNearEnd,
@@ -1089,12 +1090,10 @@ export const createPrismaReportingRepository = (
 
   submitDataRequest: (input: DataRequestInput) =>
     Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "AppError") {
-          throw cause;
-        }
-        return databaseError("Could not submit the data request.");
-      },
+      catch: (cause) =>
+        cause instanceof AppError
+          ? cause
+          : databaseError("Could not submit the data request."),
       try: () =>
         db.$transaction(async (tx) => {
           const profile = await tx.studentProfile.findFirst({
@@ -1123,22 +1122,24 @@ export const createPrismaReportingRepository = (
             select: { user: { select: { email: true, id: true } } },
             where: { role: "ADMIN", status: "ACTIVE" },
           });
-          for (const admin of admins) {
-            const event = adminNoticeEvent({
-              recipient: { email: admin.user.email, userId: admin.user.id },
-              relatedId: request.id,
-              relatedType: "data_request",
-              template: adminNoticeTemplates.dataRequest,
-              variables: { studentId: profile.studentId },
-            });
-            await tx.outboxEvent.create({
-              data: {
-                availableAt: input.now,
-                payload: { ...event.payload },
-                type: event.type,
-              },
-            });
-          }
+          await Promise.all(
+            admins.map((admin) => {
+              const event = adminNoticeEvent({
+                recipient: { email: admin.user.email, userId: admin.user.id },
+                relatedId: request.id,
+                relatedType: "data_request",
+                template: adminNoticeTemplates.dataRequest,
+                variables: { studentId: profile.studentId },
+              });
+              return tx.outboxEvent.create({
+                data: {
+                  availableAt: input.now,
+                  payload: { ...event.payload },
+                  type: event.type,
+                },
+              });
+            })
+          );
           return {
             actionTaken: request.actionTaken,
             ageSchoolDays: 0,
