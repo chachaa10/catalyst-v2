@@ -1,14 +1,19 @@
+import { authorize } from "@catalyst-v2/core/identity";
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError, notFoundError } from "../../../shared/errors";
+import { notFoundError } from "../../../shared/errors";
 import { PlacementsRepository } from "./ports/placements-repository";
 
 export const getPlacement = Effect.fn("placements.getPlacement")(
   function* getPlacement(input: { actor: Actor; placementId: string }) {
-    if (input.actor.role !== "admin") {
-      return yield* forbiddenError("Only an admin can read placements.");
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "placement",
+      targetId: input.placementId,
+      targetType: "placement",
+    });
     const repository = yield* PlacementsRepository;
     const row = yield* repository.getPlacement(input.placementId);
     if (row === null) {
