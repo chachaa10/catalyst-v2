@@ -20,9 +20,9 @@ import {
   createRegistry,
   Harness,
 } from "@earendil-works/pi-durable";
-import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { CodingTools } from "@earendil-works/pi-durable/tools";
 
 const PROVIDER = "opencode-go";
 const DEFAULT_MODEL = "deepseek-v4.1-flash";
