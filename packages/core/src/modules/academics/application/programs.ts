@@ -1,20 +1,17 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
-
-const requireAdmin = (actor: Actor) =>
-  actor.role === "admin"
-    ? null
-    : forbiddenError("Only an admin can manage programs.");
 
 export const listPrograms = Effect.fn("academics.listPrograms")(
   function* listPrograms(input: { actor: Actor }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "course",
+      targetType: "program",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.listPrograms();
   }
@@ -26,10 +23,13 @@ export const setProgramOjtStart = Effect.fn("academics.setProgramOjtStart")(
     id: string;
     ojtStartYear: number;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "course",
+      targetId: input.id,
+      targetType: "program",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.setProgramOjtStart({
       actorId: input.actor.userId,

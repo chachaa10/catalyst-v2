@@ -1,14 +1,9 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError, validationError } from "../../../shared/errors";
+import { validationError } from "../../../shared/errors";
 import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
-
-const requireAdmin = (actor: Actor) =>
-  actor.role === "admin"
-    ? null
-    : forbiddenError("Only an admin can manage terms.");
 
 export const listTerms = Effect.fn("academics.listTerms")(
   function* listTerms(input: {
@@ -164,10 +159,13 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
 
 export const archiveTerm = Effect.fn("academics.archiveTerm")(
   function* archiveTerm(input: { actor: Actor; id: string; reason: string }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "term",
+      targetId: input.id,
+      targetType: "term",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.archiveTerm({
       actorId: input.actor.userId,
@@ -180,10 +178,13 @@ export const archiveTerm = Effect.fn("academics.archiveTerm")(
 
 export const restoreTerm = Effect.fn("academics.restoreTerm")(
   function* restoreTerm(input: { actor: Actor; id: string; reason: string }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "term",
+      targetId: input.id,
+      targetType: "term",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.restoreTerm({
       actorId: input.actor.userId,

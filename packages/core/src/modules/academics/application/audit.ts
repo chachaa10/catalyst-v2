@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listAudit = Effect.fn("academics.listAudit")(
@@ -10,9 +10,13 @@ export const listAudit = Effect.fn("academics.listAudit")(
     targetId: string;
     targetType: string;
   }) {
-    if (input.actor.role !== "admin") {
-      return yield* forbiddenError("Only an admin can read the audit trail.");
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "audit",
+      targetId: input.targetId,
+      targetType: input.targetType,
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.auditFor(input.targetType, input.targetId);
   }

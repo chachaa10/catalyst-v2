@@ -78,7 +78,6 @@ export {
   removeHoliday,
 } from "./application/holidays";
 export { countSchoolDays } from "./application/school-days";
-export { listPermissions, savePermissions } from "./application/permissions";
 export { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
 export {
   isSchoolDay,
