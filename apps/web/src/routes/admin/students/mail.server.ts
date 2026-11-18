@@ -3,12 +3,20 @@ import { settle } from "#lib/settle.ts";
 
 import { ENV } from "../../../env.server.ts";
 
+// Escape the five HTML metacharacters. The ampersand goes first.
+const htmlEntities: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+  value.replaceAll(
+    /[&<>"']/gu,
+    (character) => htmlEntities[character] ?? character
+  );
 
 /**
  * Send one student account email.
