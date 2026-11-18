@@ -41,7 +41,7 @@ export type SavePermissionMatrixPayload = z.infer<
 >;
 
 export const inviteStaffSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email."),
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email.")),
   name: z.string().trim().min(2, "Enter the name."),
   role: staffRoleSchema,
 });
