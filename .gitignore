@@ -66,4 +66,5 @@ temp
 # Playwright
 test-results
 
-.pi-durable
+# The durable agent harness keeps its session database here.
+.pi-durable/

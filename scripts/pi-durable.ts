@@ -20,11 +20,17 @@ import {
   createRegistry,
   Harness,
 } from "@earendil-works/pi-durable";
+import { CodingTools } from "@earendil-works/pi-durable/tools";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 
 const PROVIDER = "opencode-go";
 const DEFAULT_MODEL = "deepseek-v4.1-flash";
-const STORAGE_PATH = path.join(process.cwd(), ".pi-durable", "session.sqlite");
+const STORAGE_PATH = path.join(
+  process.cwd(),
+  ".pi-durable",
+  process.env.PI_DURABLE_STORAGE ?? "session.sqlite"
+);
 const PI_AUTH_FILE = path.join(homedir(), ".pi/agent/auth.json");
 
 type PiAuth = Record<string, { key?: string } | undefined>;
@@ -91,16 +97,25 @@ const models = createModels();
 
 models.setProvider(opencodeGoProvider());
 
+// The conversation needs file and shell access to do repository work.
+const registry = createRegistry();
+registry.install(CodingTools);
+
 const storage = await openNodeSqliteStorage(STORAGE_PATH);
 const harness = await Harness.open(
   storage,
-  { models, registry: createRegistry() },
+  {
+    env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? process.cwd() }),
+    models,
+    registry,
+  },
   context
 );
 
 // The root conversation is created on the first start and reused after that.
 const root = await harness.root(context, {
   agent: {
+    cwd: process.env.PI_DURABLE_CWD ?? process.cwd(),
     model: {
       provider: PROVIDER,
       modelId: process.env.PI_DURABLE_MODEL ?? DEFAULT_MODEL,
