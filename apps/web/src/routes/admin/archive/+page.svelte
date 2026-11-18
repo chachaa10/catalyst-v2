@@ -1,31 +1,227 @@
 <script lang="ts">
-  import EmptyState from "#lib/ui/empty-state.svelte";
-  import Notice from "#lib/ui/notice.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
+  import type { ArchiveItem, ArchiveRecord } from "@catalyst-v2/core/reporting"
+  import { goto } from "$app/navigation"
+
+  import {
+    DataTable,
+    EmptyState,
+    FilterBar,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js"
+  import type { DataTableColumn } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
+
+  import type { PageProps } from "./$types"
+
+  let { data }: PageProps = $props()
+
+  const typeOptions = [
+    "term",
+    "section",
+    "section_course",
+    "placement",
+    "audit",
+  ] as const
+
+  const filterCount = $derived(
+    Number(data.filter.type !== "all") +
+      Number(data.filter.from !== "") +
+      Number(data.filter.to !== "")
+  )
+
+  const isFiltered = $derived(filterCount > 0)
+  const countText = $derived(
+    `${data.rowCount} ${data.rowCount === 1 ? "row" : "rows"} match.`
+  )
+
+  const chips = $derived([
+    ...(data.filter.type === "all"
+      ? []
+      : [{ id: "type", label: `Type: ${formatStatus(data.filter.type)}` }]),
+    ...(data.filter.from
+      ? [{ id: "from", label: `From: ${data.filter.from}` }]
+      : []),
+    ...(data.filter.to ? [{ id: "to", label: `To: ${data.filter.to}` }] : []),
+  ])
+
+  /** The open link keeps the filter, so the record sits in the listed rows. */
+  const listHref = (recordId?: string) => {
+    const params = new URLSearchParams()
+    if (data.filter.type !== "all") {
+      params.set("type", data.filter.type)
+    }
+    if (data.filter.from) {
+      params.set("from", data.filter.from)
+    }
+    if (data.filter.to) {
+      params.set("to", data.filter.to)
+    }
+    if (recordId) {
+      params.set("record", recordId)
+    }
+    const query = params.toString()
+    return query ? `/admin/archive?${query}` : "/admin/archive"
+  }
+
+  const openHref = (row: ArchiveItem) => listHref(row.id)
+  const closeHref = $derived(listHref())
+
+  const columns = (): DataTableColumn<ArchiveItem>[] => [
+    { cell: recordCell, header: "Record", key: "record" },
+    { cell: typeCell, header: "Type", key: "type" },
+    { cell: archivedCell, header: "Archived", key: "archived" },
+    { align: "right", cell: openCell, header: "Action", key: "action" },
+  ]
 </script>
 
-<svelte:head>
-  <title>Archive · Admin · Catalyst</title>
-  <meta name="description" content="Archive of closed academic records." />
-</svelte:head>
+{#snippet recordCell(row: ArchiveItem)}
+  <div class="grid gap-0.5">
+    <a
+      class="font-semibold text-primary underline-offset-4 hover:underline"
+      href={openHref(row)}
+    >
+      {row.title}
+    </a>
+    <span class="text-[13px] text-muted-foreground">{row.subtitle}</span>
+  </div>
+{/snippet}
 
-<div class="space-y-8">
+{#snippet typeCell(row: ArchiveItem)}
+  <StatusBadge label={formatStatus(row.type)} tone="neutral" />
+{/snippet}
+
+{#snippet archivedCell(row: ArchiveItem)}
+  <span class="text-muted-foreground tabular-nums">
+    {formatDateTime(row.archivedAt)}
+  </span>
+{/snippet}
+
+{#snippet openCell(row: ArchiveItem)}
+  <Button href={openHref(row)} size="sm" variant="outline">Open</Button>
+{/snippet}
+
+{#snippet emptyState()}
+  <EmptyState
+    description={isFiltered
+      ? "No closed record matches this filter. Clear the filter to read the archive."
+      : "A record appears here after the retention job closes it."}
+    title={isFiltered ? "No row matches this filter." : "The archive is empty."}
+  />
+{/snippet}
+
+{#snippet recordPanel(entry: ArchiveRecord)}
+  <section aria-label="Archived record" class="grid gap-4 rounded-xl border border-border bg-card p-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="grid gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-semibold text-foreground">{entry.title}</h2>
+          <StatusBadge label={formatStatus(entry.type)} tone="neutral" />
+        </div>
+        <p class="text-[13px] text-muted-foreground">
+          Archived {formatDateTime(entry.archivedAt)}. The record opens
+          read-only and stays read-only.
+        </p>
+      </div>
+      <Button href={closeHref} size="sm" variant="ghost">Close the record</Button>
+    </div>
+
+    <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+      {#each entry.fields as field (field.label)}
+        <div class="flex justify-between gap-4 border-b border-border pb-2">
+          <dt class="text-muted-foreground">{field.label}</dt>
+          <dd class="text-right font-medium text-foreground">{field.value}</dd>
+        </div>
+      {/each}
+    </dl>
+
+    {#if entry.children.length > 0}
+      <div class="grid gap-2">
+        <h3 class="text-sm font-semibold text-foreground">Held with the record</h3>
+        <ul class="grid gap-1 text-sm text-muted-foreground">
+          {#each entry.children as child (child.label)}
+            <li class="flex justify-between gap-4">
+              <span>{child.label}</span>
+              <span class="font-medium text-foreground">{child.value}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  </section>
+{/snippet}
+
+<div class="grid gap-6">
   <PageHeader
-    icon="archive"
-    accent="amber"
+    description="Read the closed records by type and date. There is no restore control."
     title="Archive"
-    description="Review closed terms, sections, and partner records."
   />
 
-  <Notice tone="info">
-    Archive tools are not connected yet. This page is a preview.
-  </Notice>
+  <p class="sr-only" role="status">{countText}</p>
 
-  <Panel>
-    <EmptyState
-      title="No archived records."
-      description="Closed records appear here after the archive feature is connected."
-    />
-  </Panel>
+  <FilterBar
+    activeCount={filterCount}
+    {chips}
+    onClear={() => void goto("/admin/archive")}
+  >
+    {#snippet children()}
+      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
+        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-type">
+          Type
+          <NativeSelect class="h-10 w-48" id="archive-type" name="type" value={data.filter.type}>
+            <option value="all">All types</option>
+            {#each typeOptions as type (type)}
+              <option value={type}>{formatStatus(type)}</option>
+            {/each}
+          </NativeSelect>
+        </label>
+        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-from">
+          From
+          <Input
+            class="h-10"
+            id="archive-from"
+            name="from"
+            type="date"
+            value={data.filter.from}
+          />
+        </label>
+        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-to">
+          To
+          <Input
+            class="h-10"
+            id="archive-to"
+            name="to"
+            type="date"
+            value={data.filter.to}
+          />
+        </label>
+        <Button size="sm" type="submit" variant="outline">Apply</Button>
+        {#if isFiltered}
+          <Button href="/admin/archive" size="sm" variant="ghost">Clear all</Button>
+        {/if}
+      </form>
+    {/snippet}
+  </FilterBar>
+
+  {#if data.record}
+    {@render recordPanel(data.record)}
+  {/if}
+
+  {#if data.rowCount === 0}
+    {@render emptyState()}
+  {:else}
+    <div class="grid gap-3">
+      <p class="text-[13px] text-muted-foreground">{countText}</p>
+      <DataTable
+        caption={countText}
+        columns={columns()}
+        empty={emptyState}
+        getRowId={(row) => `${row.type}-${row.id}`}
+        rows={data.rows}
+      />
+    </div>
+  {/if}
 </div>
