@@ -2,6 +2,7 @@ import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
 import { forbiddenError, validationError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 const requireAdmin = (actor: Actor) =>
@@ -16,10 +17,12 @@ export const listTerms = Effect.fn("academics.listTerms")(
     search: string;
     state: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.listTerms({
       archive: input.archive,
@@ -33,20 +36,25 @@ export const getTerm = Effect.fn("academics.getTerm")(function* getTerm(input: {
   actor: Actor;
   id: string;
 }) {
-  const denied = requireAdmin(input.actor);
-  if (denied) {
-    return yield* denied;
-  }
+  yield* authorize({
+    action: "read",
+    actor: input.actor,
+    resource: "term",
+    targetId: input.id,
+    targetType: "term",
+  });
   const repository = yield* AcademicsRepository;
   return yield* repository.getTerm(input.id);
 });
 
 export const getActiveTerm = Effect.fn("academics.getActiveTerm")(
   function* getActiveTerm(input: { actor: Actor }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.findActiveTerm();
   }
@@ -61,10 +69,12 @@ export const createTerm = Effect.fn("academics.createTerm")(
     startsAt: string;
     state: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "create",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
@@ -78,6 +88,7 @@ export const createTerm = Effect.fn("academics.createTerm")(
     const repository = yield* AcademicsRepository;
     return yield* repository.createTerm({
       actorId: input.actor.userId,
+      actorRole: input.actor.role,
       code: input.code,
       endsAt,
       name: input.name,
@@ -94,10 +105,13 @@ export const setTermState = Effect.fn("academics.setTermState")(
     note: string;
     state: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "state",
+      actor: input.actor,
+      resource: "term",
+      targetId: input.id,
+      targetType: "term",
+    });
     const repository = yield* AcademicsRepository;
     return yield* repository.setTermState({
       actorId: input.actor.userId,
@@ -118,10 +132,13 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
     name: string;
     startsAt: string;
   }) {
-    const denied = requireAdmin(input.actor);
-    if (denied) {
-      return yield* denied;
-    }
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "term",
+      targetId: input.id,
+      targetType: "term",
+    });
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {

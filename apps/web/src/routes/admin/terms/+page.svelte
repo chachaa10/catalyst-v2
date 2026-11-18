@@ -1,193 +1,169 @@
 <script lang="ts">
-  import { formatCount, formatDate, formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Icon from "#lib/ui/icon.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import { applyFilters } from "#lib/filter-form.ts"
-  import type { PageProps } from "./$types"
+  import type { TermRow } from "@catalyst-v2/core/academics";
+  import PlusIcon from "@lucide/svelte/icons/plus";
 
-  let { data }: PageProps = $props()
+  import {
+    DataTable,
+    DataTablePagination,
+    EmptyState,
+    FilterBar,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { formatDate } from "#lib/admin/format.ts";
 
-  const head = "px-5 py-3"
-  const cell = "px-5 py-4 align-middle"
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
+
+  let page = $state(1);
+  let pageSize = $state(20);
+
+  const pageRows = $derived(
+    data.terms.slice((page - 1) * pageSize, page * pageSize)
+  );
+  const activeFilters = $derived(
+    (data.search ? 1 : 0) +
+      (data.state === "all" ? 0 : 1) +
+      (data.archive === "active" ? 0 : 1)
+  );
+
+  const tone = (state: string): StatusTone => {
+    if (state === "active") {
+      return "active";
+    }
+    return state === "closed" ? "neutral" : "warning";
+  };
+
 </script>
 
-<div class="space-y-6">
-  <PageHeader
-    icon="calendar"
-    accent="green"
-    title="Terms"
-    description="Plan and open academic terms. One term can be active at a time."
-  >
-    <Button href="/admin/terms/new">
-      <Icon name="plus" class="size-4" />
-      Create term
-    </Button>
-  </PageHeader>
+{#snippet codeCell(term: TermRow)}
+  <span class="font-medium uppercase tabular-nums">{term.code}</span>
+{/snippet}
 
-  <Panel padding="sm">
-    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
-      <div>
-        <label for="term-search" class="text-sm font-semibold text-lcc-ink">
-          Search
-        </label>
-        <input
+{#snippet nameCell(term: TermRow)}
+  <a
+    href={`/admin/terms/${term.id}`}
+    class="font-semibold text-foreground underline-offset-4 hover:underline"
+  >
+    {term.name}
+  </a>
+{/snippet}
+
+{#snippet startCell(term: TermRow)}
+  <span class="text-muted-foreground">{formatDate(term.startsAt)}</span>
+{/snippet}
+
+{#snippet endCell(term: TermRow)}
+  <span class="text-muted-foreground">{formatDate(term.endsAt)}</span>
+{/snippet}
+
+{#snippet stateCell(term: TermRow)}
+  {#if term.archivedAt}
+    <StatusBadge label="Archived" tone="neutral" />
+  {:else}
+    <StatusBadge label={term.state} tone={tone(term.state)} />
+  {/if}
+{/snippet}
+
+{#snippet emptyState()}
+  <EmptyState
+    title="No terms found."
+    description="Create a term or change the filters. Archived terms are hidden by default."
+  >
+    {#snippet action()}
+      {#if data.canCreate}
+        <Button href="/admin/terms/new">
+          <PlusIcon class="size-4" aria-hidden="true" />
+          Create a term
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptyState>
+{/snippet}
+
+{#snippet actions()}
+  {#if data.canCreate}
+    <Button href="/admin/terms/new">
+      <PlusIcon class="size-4" aria-hidden="true" />
+      Create a term
+    </Button>
+  {/if}
+{/snippet}
+
+<div class="grid gap-4">
+  <PageHeader
+    title="Terms"
+    description="Plan the academic terms. One term is active at a time."
+    {actions}
+  />
+
+  <FilterBar activeCount={activeFilters}>
+    <form method="GET" class="flex flex-wrap items-end gap-2">
+      <div class="grid gap-1.5">
+        <Label for="term-search" class="text-[13px]">Search</Label>
+        <Input
           id="term-search"
           name="search"
           value={data.search}
-          class="{inputClass} mt-2"
           placeholder="Code or name"
-          type="search"
+          class="w-52"
         />
       </div>
-      <div>
-        <label for="term-state" class="text-sm font-semibold text-lcc-ink">
-          State
-        </label>
-        <select id="term-state" name="state" value={data.state} class="{selectClass} mt-2">
+
+      <div class="grid gap-1.5">
+        <Label for="term-state" class="text-[13px]">State</Label>
+        <NativeSelect id="term-state" name="state" value={data.state}>
           <option value="all">All states</option>
           <option value="planned">Planned</option>
           <option value="active">Active</option>
           <option value="closed">Closed</option>
-        </select>
+        </NativeSelect>
       </div>
-      <div>
-        <label for="term-archive" class="text-sm font-semibold text-lcc-ink">
-          Archive
-        </label>
-        <select id="term-archive" name="archive" value={data.archive} class="{selectClass} mt-2">
+
+      <div class="grid gap-1.5">
+        <Label for="term-archive" class="text-[13px]">Archive</Label>
+        <NativeSelect id="term-archive" name="archive" value={data.archive}>
           <option value="active">Active records</option>
           <option value="archived">Archived</option>
           <option value="all">All records</option>
-        </select>
+        </NativeSelect>
       </div>
-      <div class="flex items-end gap-2">
-        <Button type="submit" variant="secondary" size="sm">Apply</Button>
-        <Button href="/admin/terms" variant="ghost" size="sm">Reset</Button>
-      </div>
+
+      <Button type="submit" variant="secondary" size="sm">Apply</Button>
+      <Button href="/admin/terms" variant="ghost" size="sm">Reset</Button>
     </form>
-  </Panel>
+  </FilterBar>
 
-  {#if data.terms.length === 0}
-    <Panel>
-      <EmptyState
-        title="No terms found."
-        description="Create a term or change the filters. Archived terms are hidden by default."
-      >
-        <Button href="/admin/terms/new">
-      <Icon name="plus" class="size-4" />
-      Create term
-    </Button>
-      </EmptyState>
-    </Panel>
-  {:else}
-    <div class="hidden overflow-hidden rounded-panel border border-lcc-line bg-lcc-paper md:block">
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[900px] border-collapse text-left text-sm tabular-nums">
-          <thead class="bg-lcc-chalk">
-            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-              <th scope="col" class={head}>Code</th>
-              <th scope="col" class={head}>Name</th>
-              <th scope="col" class={head}>Period</th>
-              <th scope="col" class={head}>State</th>
-              <th scope="col" class={head}>Sections</th>
-              <th scope="col" class={head}>Students</th>
-              <th scope="col" class={head}>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each data.terms as term (term.id)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                <td class={cell}>
-                  <span class="font-medium uppercase tabular-nums">{term.code}</span>
-                </td>
-                <td class={cell}>
-                  <a
-                    href={`/admin/terms/${term.id}`}
-                    class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
-                  >
-                    {term.name}
-                  </a>
-                </td>
-                <td class={cell}>
-                  {formatDate(term.startsAt)} to {formatDate(term.endsAt)}
-                </td>
-                <td class={cell}>
-                  {#if term.archivedAt}
-                    <StatusDot label="Archived" tone="closed" />
-                  {:else}
-                    <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
-                  {/if}
-                </td>
-                <td class="{cell} tabular-nums">{term.sectionCount}</td>
-                <td class="{cell} tabular-nums">{term.studentCount}</td>
-                <td class={cell}>
-                  <a
-                    href={`/admin/terms/${term.id}`}
-                    class="font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
-                  >
-                    View
-                  </a>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <DataTable
+    rows={pageRows}
+    columns={[
+      { cell: codeCell, header: "Code", key: "code" },
+      { cell: nameCell, header: "Name", key: "name" },
+      { cell: startCell, header: "Start", key: "start" },
+      { cell: endCell, header: "End", key: "end" },
+      { cell: stateCell, header: "State", key: "state" },
+    ]}
+    getRowId={(term) => term.id}
+    empty={emptyState}
+    caption="Terms"
+  />
 
-    <ul class="grid gap-3 md:hidden">
-      {#each data.terms as term (term.id)}
-        <li class="rounded-panel border border-lcc-line bg-lcc-paper p-5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <a
-                href={`/admin/terms/${term.id}`}
-                class="font-semibold text-lcc-ink hover:text-lcc-cobalt-deep"
-              >
-                {term.name}
-              </a>
-              <p class="mt-0.5 text-[13px] uppercase tabular-nums text-lcc-stone">{term.code}</p>
-            </div>
-            {#if term.archivedAt}
-              <StatusDot label="Archived" tone="closed" />
-            {:else}
-              <StatusDot label={formatStatus(term.state)} tone={statusTone(term.state)} />
-            {/if}
-          </div>
-          <p class="mt-3 border-t border-lcc-line pt-3 text-sm text-lcc-stone">
-            {formatDate(term.startsAt)} to {formatDate(term.endsAt)}
-          </p>
-          <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-                Sections
-              </dt>
-              <dd class="mt-1 tabular-nums">{term.sectionCount}</dd>
-            </div>
-            <div>
-              <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-                Students
-              </dt>
-              <dd class="mt-1 tabular-nums">{term.studentCount}</dd>
-            </div>
-          </dl>
-          <a
-            href={`/admin/terms/${term.id}`}
-            class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-lcc-cobalt-deep underline-offset-[3px] hover:underline"
-          >
-            View term
-          </a>
-        </li>
-      {/each}
-    </ul>
-
-    <p class="text-sm text-lcc-stone">
-      {formatCount(data.terms.length, "term")} shown.
-    </p>
+  {#if data.terms.length > 0}
+    <DataTablePagination
+      bind:page
+      bind:pageSize
+      total={data.terms.length}
+      pageSizes={[10, 20, 50]}
+    />
   {/if}
+
+  <p role="status" class="sr-only">
+    {data.terms.length} terms match.
+  </p>
 </div>

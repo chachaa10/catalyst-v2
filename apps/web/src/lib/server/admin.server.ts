@@ -7,7 +7,9 @@ export const requireAdmin = async (headers: Headers) => {
   return { actor, user: session.user };
 };
 
-export const appErrorStatus = (cause: unknown): number => {
+export const appErrorStatus = (
+  cause: unknown
+): 400 | 401 | 403 | 404 | 409 | 500 => {
   if (isHttpError(cause) || isRedirect(cause)) {
     throw cause;
   }
