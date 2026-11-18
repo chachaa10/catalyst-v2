@@ -1,20 +1,25 @@
 import { listCases } from "@catalyst-v2/core/verification";
-import type { RequestEvent } from "@sveltejs/kit";
+import type { VerificationStatus } from "@catalyst-v2/core/verification";
 
-import { loadAdminActor } from "../../../lib/server/admin-actor";
-import { runtime } from "../../../lib/server/runtime.server";
+import { runtime } from "#lib/server/runtime.server.js";
 
-export const load = async ({ request, url }: RequestEvent) => {
-  const { actor } = await loadAdminActor(request.headers);
+import type { PageServerLoad } from "./$types";
+
+const statuses = [
+  "draft",
+  "submitted",
+  "approved",
+  "rejected",
+  "closed_unapproved",
+] as const;
+
+const toStatus = (value: string): VerificationStatus | undefined =>
+  statuses.find((status) => status === value);
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
   const search = (url.searchParams.get("search") ?? "").trim();
-  const statusParam = url.searchParams.get("status") ?? "";
-  const status =
-    statusParam === "draft" ||
-    statusParam === "submitted" ||
-    statusParam === "approved" ||
-    statusParam === "rejected"
-      ? statusParam
-      : undefined;
+  const status = toStatus(url.searchParams.get("status") ?? "");
   const cases = await runtime.runPromise(listCases({ actor, search, status }));
   return { cases, search, status: status ?? "" };
-};
+}) satisfies PageServerLoad;

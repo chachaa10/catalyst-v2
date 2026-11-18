@@ -3,7 +3,7 @@ export type MembershipStatus = "pending" | "active" | "revoked";
 export type MoaStatus = "pending" | "active" | "expired" | "rejected";
 
 export type CompanyDecision = "approve" | "reject" | "suspend" | "reinstate";
-export type MembershipDecision = "approve" | "revoke";
+export type MembershipDecision = "approve" | "reject" | "revoke";
 export type MoaDecision = "approve" | "reject";
 
 export const companyTransition = (
@@ -25,6 +25,14 @@ export const companyTransition = (
   return null;
 };
 
+/** A rejected company returns to pending when the employer submits again. */
+export const resubmitTransition = (from: CompanyStatus): CompanyStatus | null =>
+  from === "rejected" ? "pending" : null;
+
+/**
+ * A rejected membership holds the revoked status.
+ * The status set holds no separate rejected value.
+ */
 export const membershipTransition = (
   from: MembershipStatus,
   decision: MembershipDecision
@@ -32,7 +40,10 @@ export const membershipTransition = (
   if (decision === "approve" && from === "pending") {
     return "active";
   }
-  if (decision === "revoke" && (from === "pending" || from === "active")) {
+  if (decision === "reject" && from === "pending") {
+    return "revoked";
+  }
+  if (decision === "revoke" && from === "active") {
     return "revoked";
   }
   return null;
@@ -54,5 +65,5 @@ export const moaTransition = (
 export const needsReason = (decision: string): boolean =>
   decision === "reject" ||
   decision === "suspend" ||
-  decision === "revoke" ||
-  decision === "reinstate";
+  decision === "reinstate" ||
+  decision === "revoke";

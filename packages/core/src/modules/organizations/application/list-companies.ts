@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
+import { authorize } from "../../identity/identity.public";
 import type { CompanyStatus } from "../domain/company-policy";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
@@ -11,11 +11,20 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
     search: string;
     status?: CompanyStatus;
   }) {
-    if (input.actor.role !== "admin") {
-      return yield* forbiddenError("Only an admin can read companies.");
-    }
+    const companyId =
+      input.actor.scopeType === "company"
+        ? (input.actor.scopeId ?? undefined)
+        : undefined;
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "company",
+      scope: companyId ? { id: companyId, type: "company" } : null,
+      targetType: "company",
+    });
     const repository = yield* OrganizationsRepository;
     return yield* repository.listCompanies({
+      companyId,
       search: input.search,
       status: input.status,
     });
