@@ -61,6 +61,16 @@ const routes: RouteCheck[] = [
     path: () => `/admin/section-courses/${fixtures().sectionCourse.id}`,
   },
   {
+    heading: () => "Holidays",
+    label: "the holidays list",
+    path: () => "/admin/holidays",
+  },
+  {
+    heading: () => "Courses",
+    label: "the courses list",
+    path: () => "/admin/courses",
+  },
+  {
     heading: () => "Students",
     label: "the students list",
     path: () => "/admin/students",
