@@ -67,6 +67,15 @@
     "verification-cases": "Submitted and waiting for an auditor.",
   }
 
+  const cardTones: Record<AdminHomeCard["key"], StatusTone> = {
+    "data-requests": "warning",
+    "failed-notices": "danger",
+    "open-overrides": "active",
+    "pending-companies": "warning",
+    "placements-near-end": "active",
+    "verification-cases": "attention",
+  }
+
   const counts: AdminQueueCounts = $derived(data.counts)
   const term: AdminTerm | null = $derived(data.term)
   const queuedChecks = $derived(
@@ -155,6 +164,7 @@
 {#snippet emptyNotices()}
   <EmptyState
     description="A notice appears here when the email service refuses a send."
+    icon={MailExclamationIcon}
     title="No failed notice."
   />
 {/snippet}
@@ -214,6 +224,7 @@
           href={card.href}
           icon={cardIcons[card.key]}
           label={card.label}
+          tone={cardTones[card.key]}
           value={card.value}
         />
       {/each}

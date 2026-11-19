@@ -85,6 +85,7 @@
     <SummaryCard
       hint="Current account state"
       label="Status"
+      tone={companyTone(company.status)}
       value={formatStatus(company.status)}
     />
     <SummaryCard hint="Employer accounts" label="Members" value={company.members} />
