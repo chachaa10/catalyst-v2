@@ -27,6 +27,8 @@
     "dev:web": "turbo run dev -F web --",
     "db:studio": "turbo run db:studio -F @catalyst-v2/db --",
     "db:generate": "turbo run db:generate -F @catalyst-v2/db --",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
     "db:migrate": "bun run --cwd packages/db db:migrate",
     "db:seed": "bun run --cwd packages/db db:seed",
     "db:seed:prod": "bun run --cwd packages/db db:seed:prod",

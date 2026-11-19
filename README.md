@@ -83,7 +83,13 @@ Generate the Prisma client:
 bun run db:generate
 ```
 
-Set the database connection in `apps/web/.env`. Apply the migrations:
+Start the local database. See [Local database](#local-database).
+
+```bash
+bun run db:up
+```
+
+Set the database connection in `apps/web/.env.local`. Apply the migrations:
 
 ```bash
 bun run db:migrate
@@ -107,6 +113,8 @@ Open [http://localhost:5173](http://localhost:5173).
 | `bun run check`           | Run Oxlint and Oxfmt                       |
 | `bun run check-types`     | Check TypeScript and Svelte types          |
 | `bun run db:generate`     | Generate the Prisma client                 |
+| `bun run db:up`           | Start the local Postgres container         |
+| `bun run db:down`         | Stop the local Postgres container          |
 | `bun run db:migrate`      | Create and apply a migration               |
 | `bun run db:migrate:prod` | Apply pending migrations to production     |
 | `bun run db:studio`       | Open Prisma Studio                         |
@@ -132,6 +140,54 @@ Open [http://localhost:5173](http://localhost:5173).
 ## Current state
 
 The foundation and the identity slice are complete. The planning docs await school review. The first admin needs a one-time CLI bootstrap. The schema needs the SectionCourse model, company suspension, weekly report revisions, and the archive reason. Route guards, tests, and the remaining modules are next.
+
+## Local database
+
+`docker-compose.yml` runs PostgreSQL 18 in a container. Start it before `bun run dev`.
+
+```bash
+bun run db:up
+```
+
+The container publishes port 5432 and keeps the data in the `catalyst-v2_postgres-data` volume. The health check waits until the server accepts connections.
+
+The local connection settings are:
+
+| Setting  | Value       |
+| -------- | ----------- |
+| Host     | `localhost` |
+| Port     | `5432`      |
+| User     | `postgres`  |
+| Password | `postgres`  |
+| Database | `neondb`    |
+
+Use this value in `apps/web/.env.local`:
+
+```text
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/neondb"
+DATABASE_URL_UNPOOLED="postgresql://postgres:postgres@localhost:5432/neondb"
+```
+
+The database name matches the Neon branch name. The Neon Realtime probe and the seed script read the name from the URL. Keep `NEON_BRANCH=development` in the same file, because `bun run db:seed` refuses any other value.
+
+Only the database is local. Neon Auth, Neon Realtime, object storage, and the AI gateway still use the cloud development branch. Unset those values only if you also remove the code that reads them.
+
+Stop the container and keep the data:
+
+```bash
+bun run db:down
+```
+
+Remove the container and all local data:
+
+```bash
+docker compose down --volumes
+bun run db:up
+bun run db:migrate
+bun run db:seed
+```
+
+The commit history holds no local credential. The Neon development URL stays in `.env.neon.development.local` for a rollback.
 
 ## Environment configuration
 
