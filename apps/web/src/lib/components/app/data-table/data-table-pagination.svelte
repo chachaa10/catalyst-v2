@@ -63,7 +63,7 @@
 
 <div
   class={cn(
-    "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between",
+    "flex flex-col gap-3 rounded-xl border border-border bg-card px-3 py-2 sm:flex-row sm:items-center sm:justify-between",
     className
   )}
 >
@@ -93,6 +93,9 @@
       <Button
         variant={pageNumber === page ? "outline" : "ghost"}
         size="icon-sm"
+        class={pageNumber === page
+          ? "border-primary/30 bg-primary-soft font-semibold text-primary-ink"
+          : undefined}
         aria-current={pageNumber === page ? "page" : undefined}
         onclick={() => go(pageNumber)}
       >

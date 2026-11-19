@@ -33,6 +33,7 @@
     bulkActions,
     onSort,
     onRowClick,
+    frame = true,
     class: className,
   }: {
     rows: T[];
@@ -48,6 +49,8 @@
     bulkActions?: Snippet<[string[]]>;
     onSort?: (key: string) => void;
     onRowClick?: (row: T) => void;
+    /** Draw the bordered card around the desktop table. Off inside a Card. */
+    frame?: boolean;
     class?: string;
   } = $props();
 
@@ -90,10 +93,12 @@
 <div class={cn("grid gap-3", className)}>
   {#if selectable && selectedIds.length > 0}
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-primary-soft px-3 py-2"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary-soft px-3 py-2"
       role="status"
     >
-      <p class="text-sm font-medium text-foreground">{selectedIds.length} selected</p>
+      <p class="text-sm font-semibold text-primary-ink">
+        {selectedIds.length} selected
+      </p>
       <div class="flex flex-wrap items-center gap-2">
         {@render bulkActions?.(selectedIds)}
         <Button variant="ghost" size="sm" onclick={() => (selectedIds = [])}>
@@ -103,7 +108,14 @@
     </div>
   {/if}
 
-  <div class="hidden md:block">
+  <div
+    class={cn(
+      "hidden md:block",
+      frame &&
+        rows.length > 0 &&
+        "overflow-hidden rounded-xl border border-border bg-card"
+    )}
+  >
     <Table>
       {#if caption}
         <TableCaption>{caption}</TableCaption>
@@ -133,7 +145,7 @@
               {#if column.sortable && onSort}
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-sm text-left font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  class="inline-flex items-center gap-1 rounded-sm text-left font-semibold text-table-head-ink transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   onclick={() => onSort(column.key)}
                 >
                   {column.header}
@@ -178,7 +190,10 @@
         {:else}
           {#each rows as row, index (getRowId(row) || index)}
             <TableRow
-              class={cn(onRowClick && "cursor-pointer", isSelected(row) && "bg-primary-soft")}
+              class={cn(
+                onRowClick && "cursor-pointer",
+                isSelected(row) && "bg-primary-soft hover:bg-primary-soft"
+              )}
               onclick={(event) => openRow(row, event)}
               onkeydown={(event) => {
                 if (event.key === "Enter" && event.target === event.currentTarget) {
