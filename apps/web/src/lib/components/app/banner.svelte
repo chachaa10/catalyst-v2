@@ -38,10 +38,13 @@
   };
 
   const tones: Record<BannerTone, string> = {
-    error: "border-danger/30 bg-danger/10 text-danger [&_[data-slot=alert-title]]:text-danger",
-    info: "border-primary/30 bg-primary-soft text-primary [&_[data-slot=alert-title]]:text-primary",
-    success: "border-success/30 bg-success/10 text-success [&_[data-slot=alert-title]]:text-success",
-    warning: "border-warning/40 bg-warning/10 text-warning [&_[data-slot=alert-title]]:text-warning",
+    error:
+      "border-danger/30 bg-danger-soft text-danger-ink [&_[data-slot=alert-title]]:text-danger-ink",
+    info: "border-primary/25 bg-primary-soft text-primary-ink [&_[data-slot=alert-title]]:text-primary-ink",
+    success:
+      "border-success/25 bg-success-soft text-success-ink [&_[data-slot=alert-title]]:text-success-ink",
+    warning:
+      "border-warning/30 bg-warning-soft text-warning-ink [&_[data-slot=alert-title]]:text-warning-ink",
   };
 
   const dismiss = () => {
@@ -61,7 +64,7 @@
       {#if title}
         <AlertTitle>{title}</AlertTitle>
       {/if}
-      <AlertDescription class="text-current/80">
+      <AlertDescription class="text-current">
         {description}
       </AlertDescription>
       {#if action}

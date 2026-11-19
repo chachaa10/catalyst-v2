@@ -33,20 +33,20 @@
   )}
 >
   <Card
-    class="h-full gap-3 border-border bg-card py-4 transition-colors group-hover:border-primary/40"
+    class="h-full gap-3 border-border bg-card py-4 transition-colors group-hover:border-group/40"
   >
     <CardHeader class="gap-2 px-4">
       <div class="flex items-start justify-between gap-3">
         {#if icon}
           {@const Icon = icon}
           <span
-            class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary"
+            class="grid size-9 shrink-0 place-items-center rounded-lg bg-group-soft text-group-ink"
           >
             <Icon class="size-4" aria-hidden="true" />
           </span>
         {/if}
         <ArrowRightIcon
-          class="mt-1 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+          class="mt-1 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-group"
           aria-hidden="true"
         />
       </div>

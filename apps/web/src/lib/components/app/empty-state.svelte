@@ -31,7 +31,7 @@
   <EmptyHeader>
     {#if icon}
       {@const Icon = icon}
-      <EmptyMedia variant="icon">
+      <EmptyMedia variant="icon" class="bg-group-soft text-group-ink">
         <Icon class="size-4" aria-hidden="true" />
       </EmptyMedia>
     {/if}
