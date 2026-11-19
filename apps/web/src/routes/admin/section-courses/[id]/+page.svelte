@@ -160,6 +160,7 @@
           <DataTable
             columns={studentColumns}
             empty={noStudents}
+            frame={false}
             getRowId={(student) => student.studentId}
             rows={course.students}
           />
@@ -305,13 +306,13 @@
         </CardHeader>
         <CardContent class="grid gap-3">
           <a
-            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/sections/${course.sectionId}`}
           >
             Open section
           </a>
           <a
-            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
             href="/admin/section-courses"
           >
             All section courses

@@ -394,6 +394,7 @@
           caption="Holidays"
           {columns}
           empty={emptyState}
+          frame={false}
           getRowId={(holiday) => holiday.id}
           {mobileCard}
           rows={data.holidays}

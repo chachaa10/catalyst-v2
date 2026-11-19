@@ -103,10 +103,13 @@
       <Table class="min-w-[720px] md:min-w-[880px]">
         <TableHeader>
           <TableRow>
-            <TableHead class="sticky left-0 z-10 bg-card">Permission</TableHead>
+            <TableHead class="sticky left-0 z-10 bg-table-head">Permission</TableHead>
             {#each data.roles as role (role)}
               <TableHead
-                class={cn("text-center", role !== phoneRole && "hidden md:table-cell")}
+                class={cn(
+                  "text-center",
+                  role !== phoneRole && "hidden md:table-cell"
+                )}
               >
                 {roleLabel(role)}
               </TableHead>

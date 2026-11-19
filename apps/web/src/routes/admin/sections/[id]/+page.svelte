@@ -232,6 +232,7 @@
           <DataTable
             columns={courseColumns}
             empty={noCourses}
+            frame={false}
             getRowId={(course) => course.id}
             rows={section.courses}
           />
@@ -250,6 +251,7 @@
           <DataTable
             columns={studentColumns}
             empty={noStudents}
+            frame={false}
             getRowId={(student) => student.studentId}
             rows={section.students}
           />
@@ -338,13 +340,13 @@
         </CardHeader>
         <CardContent class="grid gap-3">
           <a
-            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
             href="/admin/section-courses"
           >
             Open section courses
           </a>
           <a
-            class="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
             href="/admin/catalog"
           >
             Open course catalog

@@ -7,22 +7,18 @@
 
   import {
     Banner,
+    DataTable,
     EmptyState,
     FormActions,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
-  import type { StatusTone } from "#lib/components/app/index.js"
+  import type {
+    DataTableColumn,
+    StatusTone,
+  } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
-  import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-  } from "#lib/components/ui/table/index.js"
   import { fillCounts } from "#lib/feedback/counts.ts"
   import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
@@ -107,7 +103,45 @@
     link.click()
     URL.revokeObjectURL(url)
   }
+
+  const columns = (): DataTableColumn<ImportRowResult>[] => [
+    {
+      key: "line",
+      header: "Row",
+      class: "tabular-nums",
+      cell: lineCell,
+    },
+    {
+      key: "studentId",
+      header: "Student ID",
+      class: "tabular-nums",
+      cell: studentIdCell,
+    },
+    { key: "state", header: "State", cell: stateCell },
+    { key: "error", header: "Error", cell: errorCell },
+  ]
 </script>
+
+{#snippet lineCell(row: ImportRowResult)}
+  {row.line}
+{/snippet}
+
+{#snippet studentIdCell(row: ImportRowResult)}
+  {row.studentId}
+{/snippet}
+
+{#snippet stateCell(row: ImportRowResult)}
+  <StatusBadge
+    label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
+    tone={statusTone(row.status)}
+  />
+{/snippet}
+
+{#snippet errorCell(row: ImportRowResult)}
+  <span class="text-[13px] text-muted-foreground">
+    {row.errors.join(" ") || "No error."}
+  </span>
+{/snippet}
 
 <div class="space-y-6">
   <PageHeader
@@ -179,35 +213,12 @@
         </p>
       </div>
 
-      <div class="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Row</TableHead>
-              <TableHead>Student ID</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>Error</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {#each rows as row (row.line)}
-              <TableRow>
-                <TableCell class="tabular-nums">{row.line}</TableCell>
-                <TableCell class="tabular-nums">{row.studentId}</TableCell>
-                <TableCell>
-                  <StatusBadge
-                    label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-                    tone={statusTone(row.status)}
-                  />
-                </TableCell>
-                <TableCell class="text-[13px] text-muted-foreground">
-                  {row.errors.join(" ") || "No error."}
-                </TableCell>
-              </TableRow>
-            {/each}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable
+        columns={columns()}
+        frame={false}
+        getRowId={(row) => String(row.line)}
+        rows={rows}
+      />
 
       {#if preview}
         <form method="post" action="?/save" use:enhance>

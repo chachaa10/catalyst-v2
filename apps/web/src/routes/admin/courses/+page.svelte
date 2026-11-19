@@ -260,6 +260,7 @@
       <DataTable
         {columns}
         empty={emptyState}
+        frame={false}
         getRowId={(course) => course.id}
         {mobileCard}
         rows={data.courses}
