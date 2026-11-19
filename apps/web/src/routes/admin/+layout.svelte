@@ -8,7 +8,7 @@
   import Search from "@lucide/svelte/icons/search"
   import AdminBrand from "#lib/admin/components/brand.svelte"
   import AdminNav from "#lib/admin/components/nav.svelte"
-  import { buildBreadcrumbs } from "#lib/admin/navigation.ts"
+  import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts"
   import { authClient } from "#lib/auth-client.ts"
   import {
     Breadcrumb,
@@ -45,6 +45,7 @@
   let sheetOpen = $state(false)
 
   const crumbs = $derived(buildBreadcrumbs(page.url.pathname))
+  const group = $derived(groupForPath(page.url.pathname))
   const displayName = $derived(
     data.user.name || data.user.email.split("@")[0] || "Admin"
   )
@@ -82,7 +83,7 @@
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 border-b border-border bg-card">
+    <header class="sticky top-0 z-30 border-b border-border bg-card" data-group={group}>
       <div class="flex h-16 items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Sheet bind:open={sheetOpen}>
           <SheetTrigger class="md:hidden">
@@ -121,7 +122,7 @@
                     {crumb.label}
                   </BreadcrumbLink>
                 {:else}
-                  <span class="truncate text-muted-foreground">{crumb.label}</span>
+                  <span class="truncate font-medium text-group">{crumb.label}</span>
                 {/if}
               </BreadcrumbItem>
             {/each}
@@ -201,7 +202,8 @@
     <main
       id="admin-content"
       tabindex="-1"
-      class="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
+      class="admin-band min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
+      data-group={group}
     >
       <div class="mx-auto w-full max-w-[1200px]">{@render children()}</div>
     </main>

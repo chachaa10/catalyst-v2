@@ -51,10 +51,12 @@
 
 <nav aria-label="Admin" class="flex-1 overflow-y-auto px-3 py-4">
   {#each groups as group (group.label)}
-    <div class="mb-5 last:mb-0">
+    <div class="mb-5 last:mb-0" data-group={group.id}>
       <p
-        class="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+        class="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
       >
+        <span class="size-1.5 shrink-0 rounded-full bg-group" aria-hidden="true"
+        ></span>
         {group.label}
       </p>
       <ul class="space-y-0.5">
@@ -67,13 +69,18 @@
               onclick={onNavigate}
               aria-current={active ? "page" : undefined}
               class={cn(
-                "flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                "group flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                 active
-                  ? "bg-accent text-accent-foreground"
-                  : "text-foreground/75 hover:bg-muted hover:text-foreground"
+                  ? "bg-group-soft font-semibold text-group-ink"
+                  : "font-medium text-foreground/75 hover:bg-muted hover:text-foreground"
               )}
             >
-              <Icon class="size-4 shrink-0" />
+              <Icon
+                class={cn(
+                  "size-4 shrink-0 transition-colors",
+                  active ? "text-group" : "text-group/75 group-hover:text-group"
+                )}
+              />
               <span class="truncate">{item.label}</span>
             </a>
           </li>

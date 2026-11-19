@@ -26,7 +26,17 @@ export interface AdminNavItem {
   label: string;
 }
 
+/** The six admin groups. Each group carries one wayfinding hue. */
+export type AdminNavGroupId =
+  | "home"
+  | "setup"
+  | "people"
+  | "companies"
+  | "records"
+  | "output";
+
 export interface AdminNavGroup {
+  id: AdminNavGroupId;
   items: AdminNavItem[];
   label: string;
 }
@@ -38,10 +48,12 @@ export interface AdminCrumb {
 
 export const adminGroups: AdminNavGroup[] = [
   {
+    id: "home",
     items: [{ href: "/admin", icon: "layout-dashboard", label: "Home" }],
     label: "Home",
   },
   {
+    id: "setup",
     items: [
       { href: "/admin/terms", icon: "calendar-days", label: "Terms" },
       { href: "/admin/sections", icon: "clock", label: "Sections" },
@@ -56,6 +68,7 @@ export const adminGroups: AdminNavGroup[] = [
     label: "Setup",
   },
   {
+    id: "people",
     items: [
       { href: "/admin/students", icon: "graduation-cap", label: "Students" },
       { href: "/admin/staff", icon: "users", label: "Staff accounts" },
@@ -64,6 +77,7 @@ export const adminGroups: AdminNavGroup[] = [
     label: "People",
   },
   {
+    id: "companies",
     items: [
       { href: "/admin/companies", icon: "building", label: "Companies" },
       { href: "/admin/memberships", icon: "users", label: "Memberships" },
@@ -76,6 +90,7 @@ export const adminGroups: AdminNavGroup[] = [
     label: "Companies",
   },
   {
+    id: "records",
     items: [
       {
         href: "/admin/placements",
@@ -87,6 +102,7 @@ export const adminGroups: AdminNavGroup[] = [
     label: "Records",
   },
   {
+    id: "output",
     items: [
       { href: "/admin/reports", icon: "bar-chart", label: "Reports" },
       { href: "/admin/archive", icon: "archive", label: "Archive" },
@@ -108,6 +124,20 @@ export const isNavItemActive = (pathname: string, href: string): boolean => {
     return pathname === "/admin";
   }
   return pathname === href || pathname.startsWith(`${href}/`);
+};
+
+/** The group that owns a path. A Settings route belongs to People. */
+export const groupForPath = (pathname: string): AdminNavGroupId => {
+  if (pathname === "/admin") {
+    return "home";
+  }
+  if (pathname.startsWith("/admin/settings")) {
+    return "people";
+  }
+  const match = adminGroups.find((group) =>
+    group.items.some((item) => isNavItemActive(pathname, item.href))
+  );
+  return match?.id ?? "home";
 };
 
 export const buildBreadcrumbs = (pathname: string): AdminCrumb[] => {
