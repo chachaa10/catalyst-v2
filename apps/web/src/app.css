@@ -73,7 +73,7 @@
 
 :root {
   --radius: 0.625rem;
-  --background: #f8fafc;
+  --background: #f1f4f9;
   --foreground: #1e293b;
   --card: #ffffff;
   --card-foreground: #1e293b;
@@ -81,39 +81,161 @@
   --popover-foreground: #1e293b;
   --primary: #0070c0;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #eef2f8;
   --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #e0f0fd;
+  --muted: #f1f5fa;
+  --muted-foreground: #5e6e84;
+  --accent: #e7f2fb;
   --accent-foreground: #005a9e;
   --destructive: #a33a2b;
   --destructive-foreground: #ffffff;
   --border: #cbd5e1;
   --input: #cbd5e1;
   --ring: #0070c0;
+
+  /* Table header and quiet inset surfaces. */
+  --table-head: #e6ecf5;
+  --table-head-ink: #55647a;
+
+  /* Semantic roles. Each role has a mark, an ink for text on the soft fill,
+     and the soft fill itself. The pairs pass 4.5:1. */
+  --primary-soft: #e0f0fd;
+  --primary-ink: #005a9e;
+  --link: #0070c0;
+  --attention: #ff6600;
+  --attention-soft: #ffede0;
+  --attention-ink: #b34700;
+  --success: #2f6b4f;
+  --success-soft: #e6f2ec;
+  --success-ink: #2f6b4f;
+  --warning: #8a5a12;
+  --warning-soft: #fbf0da;
+  --warning-ink: #8a5a12;
+  --danger: #a33a2b;
+  --danger-soft: #f8e6e1;
+  --danger-ink: #a33a2b;
+
+  /* Wayfinding hues. One hue for each admin group. The hue marks the
+     place, never the action. Action stays primary blue. */
+  --group-home: #0070c0;
+  --group-home-soft: #e7f2fb;
+  --group-home-ink: #005a9e;
+  --group-setup: #0f766e;
+  --group-setup-soft: #e4f2f0;
+  --group-setup-ink: #0b5c56;
+  --group-people: #6d28d9;
+  --group-people-soft: #eeeafe;
+  --group-people-ink: #5b21b6;
+  --group-companies: #15803d;
+  --group-companies-soft: #e9f5ee;
+  --group-companies-ink: #116232;
+  --group-records: #a16207;
+  --group-records-soft: #fbf4e4;
+  --group-records-ink: #7c4a03;
+  --group-output: #be123c;
+  --group-output-soft: #fde9ef;
+  --group-output-ink: #9f1239;
+
+  --group: var(--group-home);
+  --group-soft: var(--group-home-soft);
+  --group-ink: var(--group-home-ink);
+}
+
+/* A group sets the three variables below on its own container. Every child
+   reads them, so one attribute carries the section hue. */
+[data-group="home"] {
+  --group: var(--group-home);
+  --group-soft: var(--group-home-soft);
+  --group-ink: var(--group-home-ink);
+}
+
+[data-group="setup"] {
+  --group: var(--group-setup);
+  --group-soft: var(--group-setup-soft);
+  --group-ink: var(--group-setup-ink);
+}
+
+[data-group="people"] {
+  --group: var(--group-people);
+  --group-soft: var(--group-people-soft);
+  --group-ink: var(--group-people-ink);
+}
+
+[data-group="companies"] {
+  --group: var(--group-companies);
+  --group-soft: var(--group-companies-soft);
+  --group-ink: var(--group-companies-ink);
+}
+
+[data-group="records"] {
+  --group: var(--group-records);
+  --group-soft: var(--group-records-soft);
+  --group-ink: var(--group-records-ink);
+}
+
+[data-group="output"] {
+  --group: var(--group-output);
+  --group-soft: var(--group-output-soft);
+  --group-ink: var(--group-output-ink);
 }
 
 .dark {
-  --background: #0f172a;
-  --foreground: #f8fafc;
-  --card: #1e293b;
-  --card-foreground: #f8fafc;
-  --popover: #1e293b;
-  --popover-foreground: #f8fafc;
+  --background: #0b1220;
+  --foreground: #f1f5f9;
+  --card: #151f2e;
+  --card-foreground: #f1f5f9;
+  --popover: #1b2536;
+  --popover-foreground: #f1f5f9;
   --primary: #0070c0;
   --primary-foreground: #ffffff;
   --secondary: #1e293b;
-  --secondary-foreground: #f8fafc;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
+  --secondary-foreground: #f1f5f9;
+  --muted: #1b2536;
+  --muted-foreground: #9fb0c6;
   --accent: #16304d;
-  --accent-foreground: #e0f0fd;
+  --accent-foreground: #e7f2fb;
   --destructive: #d16a55;
   --destructive-foreground: #ffffff;
   --border: #334155;
   --input: #334155;
   --ring: #4aa8f0;
+
+  --table-head: #1b2536;
+  --table-head-ink: #b4c2d4;
+  --primary-soft: #16304d;
+  --primary-ink: #8fc7f5;
+  --link: #5fb6f5;
+  --attention: #ff9350;
+  --attention-soft: #3a2110;
+  --attention-ink: #ffb27a;
+  --success: #6ee7a8;
+  --success-soft: #10301f;
+  --success-ink: #6ee7a8;
+  --warning: #f3c969;
+  --warning-soft: #33280f;
+  --warning-ink: #f3c969;
+  --danger: #f28b74;
+  --danger-soft: #3a1a16;
+  --danger-ink: #f28b74;
+
+  --group-home: #4aa8f0;
+  --group-home-soft: #12304a;
+  --group-home-ink: #cfe6fb;
+  --group-setup: #35b9ae;
+  --group-setup-soft: #10322f;
+  --group-setup-ink: #b8ede7;
+  --group-people: #a78bfa;
+  --group-people-soft: #241c43;
+  --group-people-ink: #ded3fd;
+  --group-companies: #34c77b;
+  --group-companies-soft: #10301f;
+  --group-companies-ink: #bff0d3;
+  --group-records: #e0a93c;
+  --group-records-soft: #33280f;
+  --group-records-ink: #f6e3bd;
+  --group-output: #f06392;
+  --group-output-soft: #3a1526;
+  --group-output-ink: #fbd0de;
 }
 
 @theme {
@@ -144,18 +266,12 @@
 
   /* Front Desk tokens. */
   --color-primary-hover: #005a9e;
-  --color-primary-soft: #e0f0fd;
-  --color-attention: #ff6600;
   --color-attention-hover: #e65c00;
-  --color-attention-soft: #ffede0;
   --color-ink: #1e293b;
   --color-ink-muted: #64748b;
   --color-line: #cbd5e1;
   --color-surface: #ffffff;
   --color-surface-subtle: #f8fafc;
-  --color-success: #2f6b4f;
-  --color-warning: #8a5a12;
-  --color-danger: #a33a2b;
 
   --radius-control: 0.625rem;
   --radius-panel: 1rem;
@@ -183,6 +299,26 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-table-head: var(--table-head);
+  --color-table-head-ink: var(--table-head-ink);
+  --color-group: var(--group);
+  --color-group-soft: var(--group-soft);
+  --color-group-ink: var(--group-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-link: var(--link);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-attention-ink: var(--attention-ink);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -210,19 +346,40 @@
   }
 
   html {
-    caret-color: #0070c0;
-    scrollbar-color: #cbd5e1 transparent;
+    accent-color: var(--primary);
+    caret-color: var(--primary);
+    scrollbar-color: #b9c4d4 transparent;
     scrollbar-width: thin;
   }
 
   ::selection {
-    background-color: #e0f0fd;
-    color: #1e293b;
+    background-color: #cfe4fa;
+    color: #0b3a5e;
+  }
+
+  .dark html {
+    scrollbar-color: #3a4658 transparent;
+  }
+
+  .dark ::selection {
+    background-color: #1d4f7a;
+    color: #f1f5f9;
   }
 }
 
 body {
   @apply bg-background text-foreground;
+}
+
+/* The group band. A soft section tint sits behind the page header and fades
+   into the canvas, so the page still reads as one surface. */
+.admin-band {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--group-soft) 85%, var(--background)) 0,
+    var(--background) 220px
+  );
+  background-repeat: no-repeat;
 }
 
 .select-chevron {
