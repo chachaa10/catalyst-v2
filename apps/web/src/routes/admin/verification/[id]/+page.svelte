@@ -147,7 +147,7 @@
               <dt class="text-muted-foreground">Company</dt>
               <dd>
                 <a
-                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  class="font-medium text-link underline-offset-4 hover:underline"
                   href={`/admin/companies/${caseRow.companyId}`}
                 >
                   {caseRow.companyName}
@@ -324,19 +324,19 @@
         </CardHeader>
         <CardContent class="space-y-3 text-sm">
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/companies/${caseRow.companyId}`}
           >
             Open the company
           </a>
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/memberships?search=${encodeURIComponent(caseRow.companyName)}`}
           >
             Open memberships
           </a>
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href="/admin/verification"
           >
             All verification cases

@@ -135,7 +135,7 @@
               <dt class="text-muted-foreground">Email</dt>
               <dd class="text-right">
                 <a
-                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  class="font-medium text-link underline-offset-4 hover:underline"
                   href={`mailto:${company.contactEmail}`}
                 >
                   {company.contactEmail}
@@ -151,7 +151,7 @@
                 <dt class="text-muted-foreground">Website</dt>
                 <dd class="text-right">
                   <a
-                    class="font-medium break-all text-primary underline-offset-4 hover:underline"
+                    class="font-medium break-all text-link underline-offset-4 hover:underline"
                     href={company.website}
                     rel="noreferrer"
                     target="_blank"
@@ -266,19 +266,19 @@
         </CardHeader>
         <CardContent class="space-y-3 text-sm">
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/memberships?search=${encodeURIComponent(company.name)}`}
           >
             Open memberships
           </a>
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/verification?search=${encodeURIComponent(company.name)}`}
           >
             Open verification cases
           </a>
           <a
-            class="block font-semibold text-primary underline-offset-4 hover:underline"
+            class="block font-semibold text-link underline-offset-4 hover:underline"
             href={`/admin/placements?search=${encodeURIComponent(company.name)}`}
           >
             Open placements

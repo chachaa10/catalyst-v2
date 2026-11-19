@@ -81,7 +81,7 @@
 {#snippet recordCell(row: ArchiveItem)}
   <div class="grid gap-0.5">
     <a
-      class="font-semibold text-primary underline-offset-4 hover:underline"
+      class="font-semibold text-link underline-offset-4 hover:underline"
       href={openHref(row)}
     >
       {row.title}

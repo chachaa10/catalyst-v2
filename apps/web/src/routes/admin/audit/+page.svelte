@@ -103,7 +103,7 @@
     </span>
     {#if targetHref(row)}
       <a
-        class="font-mono text-[13px] text-primary underline-offset-4 hover:underline"
+        class="font-mono text-[13px] text-link underline-offset-4 hover:underline"
         href={targetHref(row)}
       >
         {row.targetId}

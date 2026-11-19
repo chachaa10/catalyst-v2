@@ -426,7 +426,7 @@
           <ul class="divide-y divide-border">
             <li>
               <a
-                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-primary"
+                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link"
                 href={`/admin/sections?term=${encodeURIComponent(term.code)}`}
               >
                 Sections
@@ -435,7 +435,7 @@
             </li>
             <li>
               <a
-                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-primary"
+                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link"
                 href="/admin/catalog"
               >
                 Course catalog

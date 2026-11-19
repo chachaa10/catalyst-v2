@@ -42,7 +42,7 @@
 
 {#snippet studentCell(row: PlacementRow)}
   <a
-    class="font-medium text-primary underline-offset-4 hover:underline"
+    class="font-medium text-link underline-offset-4 hover:underline"
     href={`/admin/placements/${row.id}`}
   >
     {row.studentCode}
