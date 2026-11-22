@@ -2,6 +2,22 @@ import { z } from "zod";
 
 import { dataRequestTypes, studentIdPattern } from "./domain/students";
 
+/**
+ * The browser-safe surface of the module: schemas and plain constants.
+ * Import this subpath in a component. The public facade also holds server code.
+ */
+export {
+  csvColumns,
+  studentFieldNames,
+  studentIdPattern,
+  studentYearLevels,
+} from "./domain/students";
+export type {
+  ImportPreview,
+  ImportRowResult,
+  ImportRowStatus,
+} from "./domain/students";
+
 export const studentFormSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email."),
   extensionName: z.string().trim().max(32).default(""),

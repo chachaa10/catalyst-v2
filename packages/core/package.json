@@ -12,6 +12,7 @@
     "./placements": "./src/modules/placements/placements.public.ts",
     "./reporting": "./src/modules/reporting/reporting.public.ts",
     "./students": "./src/modules/students/students.public.ts",
+    "./students/contract": "./src/modules/students/students.contract.ts",
     "./verification": "./src/modules/verification/verification.public.ts",
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",

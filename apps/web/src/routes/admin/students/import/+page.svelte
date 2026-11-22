@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { csvColumns, importCsvSchema } from "@catalyst-v2/core/students"
-  import type { ImportRowResult } from "@catalyst-v2/core/students"
+  import { csvColumns, importCsvSchema } from "@catalyst-v2/core/students/contract"
+  import type { ImportRowResult } from "@catalyst-v2/core/students/contract"
   import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { studentFormSchema, studentYearLevels } from "@catalyst-v2/core/students"
+  import { studentFormSchema, studentYearLevels } from "@catalyst-v2/core/students/contract"
   import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
