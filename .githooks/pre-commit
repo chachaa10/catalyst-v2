@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the repository checks before every commit.
-# The checks are Oxlint, Oxfmt, and the TypeScript and Svelte checks.
+# The checks are Oxlint, Oxfmt, the native element check, and the TypeScript and Svelte checks.
 set -eu
 
 if ! command -v bun >/dev/null 2>&1; then
