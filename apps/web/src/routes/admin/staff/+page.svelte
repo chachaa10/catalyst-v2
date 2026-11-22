@@ -22,6 +22,8 @@
   let deactivateOpen = $state(false)
   let reactivateOpen = $state(false)
 
+  const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
+
   const roleOptions = ["all", ...staffRoles] as const
   const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
 
@@ -31,7 +33,6 @@
       : data.rows.filter((row) => row.role === roleFilter)
   )
 
-  const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
   const stateLabel = (state: string) =>
     state.charAt(0).toUpperCase() + state.slice(1)
 
