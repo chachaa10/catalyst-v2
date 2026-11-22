@@ -5,6 +5,7 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -12,7 +13,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
 
   import { caseTone } from "./status-tone.js";
@@ -21,6 +22,14 @@
   let { data }: PageProps = $props();
 
   const filtered = $derived(Boolean(data.search) || Boolean(data.status));
+
+  const statusOptions = buildOptions("All states", [
+    "draft",
+    "submitted",
+    "approved",
+    "rejected",
+    "closed_unapproved",
+  ]);
 
   const activeFilters = $derived(
     [data.search, data.status].filter(Boolean).length
@@ -138,16 +147,15 @@
         </div>
         <div class="grid gap-1.5">
           <Label for="case-status">State</Label>
-          <NativeSelect class="w-48" id="case-status" name="status" value={data.status}>
-            <option value="">All states</option>
-            <option value="draft">Draft</option>
-            <option value="submitted">Submitted</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="closed_unapproved">Closed unapproved</option>
-          </NativeSelect>
+          <FilterSelect
+            class="w-48"
+            id="case-status"
+            name="status"
+            options={statusOptions}
+            value={data.status}
+          />
         </div>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
+        <Button type="submit" variant="outline">Apply</Button>
       </form>
     {/snippet}
   </FilterBar>

@@ -5,6 +5,7 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -12,7 +13,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import { formatDate, formatStatus } from "#lib/admin/format.ts";
 
   import { companyTone } from "./status-tone.js";
@@ -25,6 +26,13 @@
   const activeFilters = $derived(
     [data.search, data.status].filter(Boolean).length
   );
+
+  const statusOptions = buildOptions("All statuses", [
+    "pending",
+    "approved",
+    "rejected",
+    "suspended",
+  ]);
 
   const columns = $derived<DataTableColumn<CompanyRow>[]>([
     { cell: nameCell, header: "Company", key: "name" },
@@ -133,15 +141,15 @@
         </div>
         <div class="grid gap-1.5">
           <Label for="company-status">Status</Label>
-          <NativeSelect class="w-44" id="company-status" name="status" value={data.status}>
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="suspended">Suspended</option>
-          </NativeSelect>
+          <FilterSelect
+            class="w-44"
+            id="company-status"
+            name="status"
+            options={statusOptions}
+            value={data.status}
+          />
         </div>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
+        <Button type="submit" variant="outline">Apply</Button>
       </form>
     {/snippet}
   </FilterBar>

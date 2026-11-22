@@ -11,6 +11,7 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -18,7 +19,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
 
   import type { MembershipDecisionOption } from "./schema.js";
@@ -42,6 +43,12 @@
   } | null>(null);
 
   const filtered = $derived(Boolean(data.search) || Boolean(data.status));
+
+  const statusOptions = buildOptions("All statuses", [
+    "pending",
+    "active",
+    "revoked",
+  ]);
 
   const activeFilters = $derived(
     [data.search, data.status].filter(Boolean).length
@@ -206,19 +213,15 @@
         </div>
         <div class="grid gap-1.5">
           <Label for="membership-status">Status</Label>
-          <NativeSelect
+          <FilterSelect
             class="w-44"
             id="membership-status"
             name="status"
+            options={statusOptions}
             value={data.status}
-          >
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="active">Active</option>
-            <option value="revoked">Revoked</option>
-          </NativeSelect>
+          />
         </div>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
+        <Button type="submit" variant="outline">Apply</Button>
       </form>
     {/snippet}
   </FilterBar>

@@ -6,13 +6,14 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
 
   import type { PageProps } from "./$types"
@@ -26,6 +27,8 @@
     "placement",
     "audit",
   ] as const
+
+  const typeFilterOptions = buildOptions("All types", typeOptions, "all")
 
   const filterCount = $derived(
     Number(data.filter.type !== "all") +
@@ -171,12 +174,13 @@
       <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
         <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-type">
           Type
-          <NativeSelect class="h-10 w-48" id="archive-type" name="type" value={data.filter.type}>
-            <option value="all">All types</option>
-            {#each typeOptions as type (type)}
-              <option value={type}>{formatStatus(type)}</option>
-            {/each}
-          </NativeSelect>
+          <FilterSelect
+            class="w-48"
+            id="archive-type"
+            name="type"
+            options={typeFilterOptions}
+            value={data.filter.type}
+          />
         </label>
         <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-from">
           From
@@ -198,10 +202,12 @@
             value={data.filter.to}
           />
         </label>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
-        {#if isFiltered}
-          <Button href="/admin/archive" size="sm" variant="ghost">Clear all</Button>
-        {/if}
+        <div class="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          {#if isFiltered}
+            <Button href="/admin/archive" variant="ghost">Clear all</Button>
+          {/if}
+        </div>
       </form>
     {/snippet}
   </FilterBar>

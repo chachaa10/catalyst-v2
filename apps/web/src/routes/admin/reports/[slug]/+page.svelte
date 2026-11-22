@@ -3,6 +3,7 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -13,7 +14,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import {
     formatCount,
     formatDate,
@@ -26,6 +27,9 @@
 
   const report = $derived(data.report);
   const hasStatuses = $derived(report.statuses.length > 0);
+  const statusOptions = $derived(
+    buildOptions("All statuses", report.statuses, "all")
+  );
   const dateKeys = new Set(["startsAt", "endsAt"]);
 
   const statusTones: Record<string, StatusTone> = {
@@ -188,28 +192,22 @@
         {#if hasStatuses}
           <div class="grid gap-1.5">
             <Label for="report-status">Status</Label>
-            <NativeSelect
+            <FilterSelect
               class="w-44"
               id="report-status"
               name="status"
+              options={statusOptions}
               value={data.status}
-            >
-              <option value="all">All statuses</option>
-              {#each report.statuses as status (status)}
-                <option value={status}>{formatStatus(status)}</option>
-              {/each}
-            </NativeSelect>
+            />
           </div>
         {/if}
 
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
-        <Button
-          href={`/admin/reports/${report.slug}`}
-          size="sm"
-          variant="ghost"
-        >
-          Reset
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          <Button href={`/admin/reports/${report.slug}`} variant="ghost">
+            Reset
+          </Button>
+        </div>
       </form>
     {/snippet}
   </FilterBar>

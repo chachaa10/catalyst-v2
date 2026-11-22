@@ -7,6 +7,7 @@
     DataTablePagination,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -14,7 +15,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { archiveOptions, buildOptions } from "#lib/admin/filter-options.ts";
   import { formatDate } from "#lib/admin/format.ts";
 
   import type { PageProps } from "./$types";
@@ -40,6 +41,11 @@
     return state === "closed" ? "neutral" : "warning";
   };
 
+  const stateOptions = buildOptions(
+    "All states",
+    ["planned", "active", "closed"],
+    "all"
+  );
 </script>
 
 {#snippet codeCell(term: TermRow)}
@@ -118,25 +124,30 @@
 
       <div class="grid gap-1.5">
         <Label for="term-state" class="text-[13px]">State</Label>
-        <NativeSelect id="term-state" name="state" value={data.state}>
-          <option value="all">All states</option>
-          <option value="planned">Planned</option>
-          <option value="active">Active</option>
-          <option value="closed">Closed</option>
-        </NativeSelect>
+        <FilterSelect
+          class="w-44"
+          id="term-state"
+          name="state"
+          options={stateOptions}
+          value={data.state}
+        />
       </div>
 
       <div class="grid gap-1.5">
         <Label for="term-archive" class="text-[13px]">Archive</Label>
-        <NativeSelect id="term-archive" name="archive" value={data.archive}>
-          <option value="active">Active records</option>
-          <option value="archived">Archived</option>
-          <option value="all">All records</option>
-        </NativeSelect>
+        <FilterSelect
+          class="w-44"
+          id="term-archive"
+          name="archive"
+          options={archiveOptions}
+          value={data.archive}
+        />
       </div>
 
-      <Button type="submit" variant="secondary" size="sm">Apply</Button>
-      <Button href="/admin/terms" variant="ghost" size="sm">Reset</Button>
+      <div class="flex items-center gap-2">
+        <Button type="submit" variant="secondary">Apply</Button>
+        <Button href="/admin/terms" variant="ghost">Reset</Button>
+      </div>
     </form>
   </FilterBar>
 

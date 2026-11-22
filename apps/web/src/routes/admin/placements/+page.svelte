@@ -4,13 +4,14 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDate, formatStatus } from "#lib/admin/format.ts"
 
   import type { PlacementRow } from "@catalyst-v2/core/placements"
@@ -38,6 +39,12 @@
   ]
 
   const isFiltered = $derived(data.search !== "" || data.status !== "")
+
+  const statusOptions = buildOptions("All states", [
+    "active",
+    "completed",
+    "ended",
+  ])
 </script>
 
 {#snippet studentCell(row: PlacementRow)}
@@ -92,16 +99,19 @@
         placeholder="Student ID or company"
         value={data.search}
       />
-      <NativeSelect aria-label="Filter by state" class="h-10 w-full sm:w-44" name="status" value={data.status}>
-        <option value="">All states</option>
-        <option value="active">Active</option>
-        <option value="completed">Completed</option>
-        <option value="ended">Ended</option>
-      </NativeSelect>
-      <Button size="sm" type="submit" variant="outline">Apply</Button>
-      {#if isFiltered}
-        <Button href="/admin/placements" size="sm" variant="ghost">Clear all</Button>
-      {/if}
+      <FilterSelect
+        class="w-full sm:w-44"
+        label="Filter by state"
+        name="status"
+        options={statusOptions}
+        value={data.status}
+      />
+      <div class="flex items-center gap-2">
+        <Button type="submit" variant="outline">Apply</Button>
+        {#if isFiltered}
+          <Button href="/admin/placements" variant="ghost">Clear all</Button>
+        {/if}
+      </div>
     </FilterBar>
   </form>
 

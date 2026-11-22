@@ -10,13 +10,13 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Label } from "#lib/components/ui/label/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
   import {
     Dialog,
     DialogContent,
@@ -28,6 +28,7 @@
   import * as Field from "#lib/components/ui/field/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
   import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts"
+  import { buildOptions } from "#lib/admin/filter-options.ts"
   import { fieldErrors } from "#lib/form-errors.ts"
 
   import type { DataRequestChoice } from "./schema.js"
@@ -55,6 +56,12 @@
     submitted: "attention",
   }
   const toneFor = (status: string) => stateTones[status] ?? "neutral"
+
+  const statusOptions = buildOptions("All states", [
+    "submitted",
+    "approved",
+    "rejected",
+  ])
 
   const choiceLabels: Record<DataRequestChoice, string> = {
     approved: "Approve",
@@ -240,24 +247,22 @@
       <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
         <div class="grid gap-1.5">
           <Label for="request-status">State</Label>
-          <NativeSelect
-            class="h-10 w-48"
+          <FilterSelect
+            class="w-48"
             id="request-status"
             name="status"
+            options={statusOptions}
             value={data.status}
-          >
-            <option value="">All states</option>
-            <option value="submitted">Submitted</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </NativeSelect>
+          />
         </div>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
-        {#if isFiltered}
-          <Button href="/admin/data-requests" size="sm" variant="ghost">
-            Clear all
-          </Button>
-        {/if}
+        <div class="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          {#if isFiltered}
+            <Button href="/admin/data-requests" variant="ghost">
+              Clear all
+            </Button>
+          {/if}
+        </div>
       </form>
     {/snippet}
   </FilterBar>

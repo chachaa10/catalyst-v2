@@ -9,6 +9,7 @@
     DataTablePagination,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     SearchInput,
     StatusBadge,
@@ -18,7 +19,6 @@
     StatusTone,
   } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
   import { fillCounts } from "#lib/feedback/counts.ts"
   import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
@@ -38,6 +38,16 @@
 
   const programOptions = $derived([
     ...new Set(data.rows.map((row) => row.programCode)),
+  ])
+
+  const programChoices = $derived([
+    { label: "All programs", value: "all" },
+    ...programOptions.map((option) => ({ label: option, value: option })),
+  ])
+
+  const accountChoices = $derived([
+    { label: "All accounts", value: "all" },
+    ...accounts.map((option) => ({ label: statusOf(option), value: option })),
   ])
 
   const rows = $derived.by(() => {
@@ -284,26 +294,18 @@
         placeholder="Name, student ID, program, or section"
         class="w-full sm:max-w-xs"
       />
-      <NativeSelect
-        aria-label="Filter by program"
+      <FilterSelect
         bind:value={program}
         class="w-full sm:w-44"
-      >
-        <option value="all">All programs</option>
-        {#each programOptions as option (option)}
-          <option value={option}>{option}</option>
-        {/each}
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Filter by account"
+        label="Filter by program"
+        options={programChoices}
+      />
+      <FilterSelect
         bind:value={account}
         class="w-full sm:w-40"
-      >
-        <option value="all">All accounts</option>
-        {#each accounts as option (option)}
-          <option value={option}>{statusOf(option)}</option>
-        {/each}
-      </NativeSelect>
+        label="Filter by account"
+        options={accountChoices}
+      />
     </FilterBar>
 
     <DataTable

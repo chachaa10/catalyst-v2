@@ -7,18 +7,24 @@
     DataTablePagination,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
 
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
+
+  const targetTypeOptions = $derived(
+    buildOptions("All target types", data.targetTypes)
+  )
+  const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes))
 
   const outcomeTones: Record<string, StatusTone> = {
     denied: "danger",
@@ -151,17 +157,13 @@
         placeholder="Action, for example placement.end"
         value={data.filter.action}
       />
-      <NativeSelect
-        aria-label="Filter by target type"
-        class="h-10 w-full sm:w-48"
+      <FilterSelect
+        class="w-full sm:w-48"
+        label="Filter by target type"
         name="targetType"
+        options={targetTypeOptions}
         value={data.filter.targetType}
-      >
-        <option value="">All target types</option>
-        {#each data.targetTypes as targetType (targetType)}
-          <option value={targetType}>{formatStatus(targetType)}</option>
-        {/each}
-      </NativeSelect>
+      />
       <Input
         aria-label="Filter by target ID"
         class="h-10 w-full sm:w-56"
@@ -169,17 +171,13 @@
         placeholder="Target ID"
         value={data.filter.targetId}
       />
-      <NativeSelect
-        aria-label="Filter by outcome"
-        class="h-10 w-full sm:w-40"
+      <FilterSelect
+        class="w-full sm:w-40"
+        label="Filter by outcome"
         name="outcome"
+        options={outcomeOptions}
         value={data.filter.outcome}
-      >
-        <option value="">All outcomes</option>
-        {#each data.outcomes as outcome (outcome)}
-          <option value={outcome}>{formatStatus(outcome)}</option>
-        {/each}
-      </NativeSelect>
+      />
       <label class="grid gap-1 text-[13px] text-muted-foreground">
         From
         <Input class="h-10" name="from" type="date" value={data.filter.from} />
@@ -188,10 +186,12 @@
         To
         <Input class="h-10" name="to" type="date" value={data.filter.to} />
       </label>
-      <Button size="sm" type="submit" variant="outline">Apply</Button>
-      {#if filterCount > 0}
-        <Button href="/admin/audit" size="sm" variant="ghost">Clear all</Button>
-      {/if}
+      <div class="flex items-center gap-2">
+        <Button type="submit" variant="outline">Apply</Button>
+        {#if filterCount > 0}
+          <Button href="/admin/audit" variant="ghost">Clear all</Button>
+        {/if}
+      </div>
     </FilterBar>
   </form>
 

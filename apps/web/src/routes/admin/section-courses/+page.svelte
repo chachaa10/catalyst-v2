@@ -170,8 +170,8 @@
             value={data.search}
           />
         </div>
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
-        <Button href="/admin/section-courses" size="sm" variant="ghost">
+        <Button type="submit" variant="outline">Apply</Button>
+        <Button href="/admin/section-courses" variant="ghost">
           Reset
         </Button>
       </form>

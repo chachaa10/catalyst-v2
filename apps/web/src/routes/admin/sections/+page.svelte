@@ -5,6 +5,7 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -12,7 +13,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { archiveOptions } from "#lib/admin/filter-options.ts";
   import { formatCount } from "#lib/admin/format.ts";
 
   import type { PageProps } from "./$types";
@@ -29,6 +30,14 @@
   );
 
   const count = $derived(formatCount(data.sections.length, "section"));
+
+  const termOptions = $derived([
+    { label: "All terms", value: "" },
+    ...data.terms.map((term) => ({
+      label: `${term.code.toUpperCase()} · ${term.name}`,
+      value: term.code,
+    })),
+  ]);
 
   const columns = $derived<DataTableColumn<SectionRow>[]>([
     { cell: codeCell, header: "Code", key: "code" },
@@ -158,37 +167,30 @@
 
         <div class="grid gap-1.5">
           <Label for="section-term">Term</Label>
-          <NativeSelect
+          <FilterSelect
             class="w-56"
             id="section-term"
             name="term"
+            options={termOptions}
             value={data.termCode}
-          >
-            <option value="">All terms</option>
-            {#each data.terms as term (term.id)}
-              <option value={term.code}>
-                {term.code.toUpperCase()} · {term.name}
-              </option>
-            {/each}
-          </NativeSelect>
+          />
         </div>
 
         <div class="grid gap-1.5">
           <Label for="section-archive">Archive</Label>
-          <NativeSelect
+          <FilterSelect
             class="w-44"
             id="section-archive"
             name="archive"
+            options={archiveOptions}
             value={data.archive}
-          >
-            <option value="active">Active records</option>
-            <option value="archived">Archived</option>
-            <option value="all">All records</option>
-          </NativeSelect>
+          />
         </div>
 
-        <Button size="sm" type="submit" variant="outline">Apply</Button>
-        <Button href="/admin/sections" size="sm" variant="ghost">Reset</Button>
+        <div class="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          <Button href="/admin/sections" variant="ghost">Reset</Button>
+        </div>
       </form>
     {/snippet}
   </FilterBar>

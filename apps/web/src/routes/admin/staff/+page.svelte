@@ -8,11 +8,12 @@
     DataTable,
     EmptyState,
     FilterBar,
+    FilterSelect,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { Label } from "#lib/components/ui/label/index.js"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -25,6 +26,12 @@
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
   const roleOptions = ["all", ...staffRoleSchema.options] as const
+  const roleChoices = $derived(
+    roleOptions.map((role) => ({
+      label: role === "all" ? "All roles" : roleLabel(role),
+      value: role,
+    }))
+  )
   const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
 
   const rows = $derived(
@@ -195,20 +202,17 @@
         roleFilter = "all"
       }}
     >
-      <label class="flex items-center gap-2 text-sm">
-        <span class="text-muted-foreground">Role</span>
-        <NativeSelect
-          aria-label="Filter by role"
-          bind:value={roleFilter}
+      <div class="grid gap-1.5">
+        <Label for="staff-role">Role</Label>
+        <FilterSelect
           class="w-40"
-        >
-          {#each roleOptions as role (role)}
-            <option value={role}>
-              {role === "all" ? "All roles" : roleLabel(role)}
-            </option>
-          {/each}
-        </NativeSelect>
-      </label>
+          id="staff-role"
+          options={roleChoices}
+          value={roleFilter}
+          onValueChange={(next: string) =>
+            (roleFilter = next as "all" | StaffRole)}
+        />
+      </div>
     </FilterBar>
 
     <DataTable
