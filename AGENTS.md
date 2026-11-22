@@ -23,7 +23,8 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 ## Commands
 
 - `bun run dev` - start the app.
-- `bun run check` - run Oxlint and Oxfmt.
+- `bun run check` - run Oxlint, Oxfmt, and the native element check.
+- `bun run check:svelte-tags` - run the native element check alone.
 - `bun run check-types` - run TypeScript and Svelte checks.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:push` - apply the schema to the database.
