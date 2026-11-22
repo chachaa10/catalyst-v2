@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { DateValue } from "@internationalized/date"
   import { untrack } from "svelte"
   import type { SuperValidated } from "sveltekit-superforms"
   import { superForm } from "sveltekit-superforms"
@@ -14,6 +13,7 @@
     CardHeader,
     CardTitle,
   } from "#lib/components/ui/card/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
   import { fieldErrors } from "#lib/form-errors.ts"
 
   import type { EndPlacementForm } from "./schema.js"
@@ -26,7 +26,7 @@
   )
 
   let open = $state(false)
-  let date = $state<DateValue | undefined>(undefined)
+  let date = $state("")
 
   const dateError = $derived(fieldErrors($errors.effectiveDate)[0]?.message ?? "")
   const reasonError = $derived(fieldErrors($errors.reason)[0]?.message ?? "")
@@ -42,13 +42,16 @@
   </CardHeader>
 
   <CardContent class="grid gap-3 px-4">
-    <DatePicker
-      bind:value={date}
-      error={dateError}
-      id="end-effective-date"
-      label="Effective date"
-      name="endEffectiveDateView"
-    />
+    <Field.Field data-invalid={dateError ? true : undefined}>
+      <Field.Label for="end-effective-date">Effective date</Field.Label>
+      <DatePicker
+        bind:value={date}
+        id="end-effective-date"
+        invalid={Boolean(dateError)}
+        name="endEffectiveDateView"
+      />
+      <Field.Error errors={fieldErrors($errors.effectiveDate)} />
+    </Field.Field>
 
     <div class="flex flex-wrap items-center gap-2">
       <Button
@@ -75,7 +78,7 @@
   description="The placement state becomes ended. The student and the employer are told."
   onConfirm={(reason) => {
     $formData.reason = reason
-    $formData.effectiveDate = date ? date.toString().slice(0, 10) : ""
+    $formData.effectiveDate = date
     submit()
   }}
   reason="required"

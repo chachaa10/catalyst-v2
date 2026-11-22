@@ -5,6 +5,7 @@
   import {
     DataTable,
     DataTablePagination,
+    DatePicker,
     EmptyState,
     FilterBar,
     FilterSelect,
@@ -178,13 +179,25 @@
         options={outcomeOptions}
         value={data.filter.outcome}
       />
-      <label class="grid gap-1 text-[13px] text-muted-foreground">
+      <label class="grid gap-1 text-[13px] text-muted-foreground" for="audit-from">
         From
-        <Input class="h-10" name="from" type="date" value={data.filter.from} />
+        <DatePicker
+          class="h-10"
+          id="audit-from"
+          name="from"
+          placeholder="Any date"
+          value={data.filter.from}
+        />
       </label>
-      <label class="grid gap-1 text-[13px] text-muted-foreground">
+      <label class="grid gap-1 text-[13px] text-muted-foreground" for="audit-to">
         To
-        <Input class="h-10" name="to" type="date" value={data.filter.to} />
+        <DatePicker
+          class="h-10"
+          id="audit-to"
+          name="to"
+          placeholder="Any date"
+          value={data.filter.to}
+        />
       </label>
       <div class="flex items-center gap-2">
         <Button type="submit" variant="outline">Apply</Button>

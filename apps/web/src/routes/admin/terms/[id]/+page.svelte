@@ -14,6 +14,7 @@
   import {
     Banner,
     ConfirmDialog,
+    DatePicker,
     EmptyState,
     FormActions,
     LiveRegion,
@@ -195,24 +196,22 @@
 
               <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
                 <Field.Label for="startsAt">Start date</Field.Label>
-                <Input
-                  aria-invalid={$errors.startsAt ? true : undefined}
+                <DatePicker
                   bind:value={$updateData.startsAt}
                   id="startsAt"
+                  invalid={Boolean($errors.startsAt)}
                   name="startsAt"
-                  type="date"
                 />
                 <Field.Error errors={fieldErrors($errors.startsAt)} />
               </Field.Field>
 
               <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
                 <Field.Label for="endsAt">End date</Field.Label>
-                <Input
-                  aria-invalid={$errors.endsAt ? true : undefined}
+                <DatePicker
                   bind:value={$updateData.endsAt}
                   id="endsAt"
+                  invalid={Boolean($errors.endsAt)}
                   name="endsAt"
-                  type="date"
                 />
                 <Field.Error errors={fieldErrors($errors.endsAt)} />
               </Field.Field>

@@ -4,6 +4,7 @@
 
   import {
     DataTable,
+    DatePicker,
     EmptyState,
     FilterBar,
     FilterSelect,
@@ -12,7 +13,6 @@
   } from "#lib/components/app/index.js"
   import type { DataTableColumn } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
-  import { Input } from "#lib/components/ui/input/index.js"
   import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
 
@@ -184,21 +184,21 @@
         </label>
         <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-from">
           From
-          <Input
+          <DatePicker
             class="h-10"
             id="archive-from"
             name="from"
-            type="date"
+            placeholder="Any date"
             value={data.filter.from}
           />
         </label>
         <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-to">
           To
-          <Input
+          <DatePicker
             class="h-10"
             id="archive-to"
             name="to"
-            type="date"
+            placeholder="Any date"
             value={data.filter.to}
           />
         </label>

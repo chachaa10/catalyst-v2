@@ -13,6 +13,7 @@
     Banner,
     ConfirmDialog,
     DataTable,
+    DatePicker,
     EmptyState,
     LiveRegion,
     LoadingButton,
@@ -309,14 +310,13 @@
             <div class="grid gap-4 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)]">
               <Field.Field data-invalid={$errors.date ? true : undefined}>
                 <Field.Label for="holiday-date">Date *</Field.Label>
-                <Input
-                  aria-invalid={$errors.date ? true : undefined}
+                <DatePicker
                   bind:value={$addData.date}
                   id="holiday-date"
+                  invalid={Boolean($errors.date)}
                   max={data.maxDate}
                   min={data.minDate}
                   name="date"
-                  type="date"
                 />
                 <Field.Error errors={fieldErrors($errors.date)} />
               </Field.Field>

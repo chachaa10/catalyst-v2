@@ -5,7 +5,7 @@
   import { zod4Client } from "sveltekit-superforms/adapters";
 
   import * as Field from "#lib/components/ui/field/index.js";
-  import { Banner, FormActions, LoadingButton, PageHeader } from "#lib/components/app/index.js";
+  import { Banner, DatePicker, FormActions, LoadingButton, PageHeader } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { fieldErrors } from "#lib/form-errors.ts";
@@ -70,24 +70,22 @@
 
       <Field.Field data-invalid={$errors.startsAt ? true : undefined}>
         <Field.Label for="startsAt">Start date *</Field.Label>
-        <Input
-          id="startsAt"
-          name="startsAt"
-          aria-invalid={$errors.startsAt ? true : undefined}
+        <DatePicker
           bind:value={$formData.startsAt}
-          type="date"
+          id="startsAt"
+          invalid={Boolean($errors.startsAt)}
+          name="startsAt"
         />
         <Field.Error errors={fieldErrors($errors.startsAt)} />
       </Field.Field>
 
       <Field.Field data-invalid={$errors.endsAt ? true : undefined}>
         <Field.Label for="endsAt">End date *</Field.Label>
-        <Input
-          id="endsAt"
-          name="endsAt"
-          aria-invalid={$errors.endsAt ? true : undefined}
+        <DatePicker
           bind:value={$formData.endsAt}
-          type="date"
+          id="endsAt"
+          invalid={Boolean($errors.endsAt)}
+          name="endsAt"
         />
         <Field.Error errors={fieldErrors($errors.endsAt)} />
       </Field.Field>
