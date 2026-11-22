@@ -32,12 +32,16 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 ## Documentation
 
-- [Docs index](docs/README.md)
-- [Architecture](docs/architecture.md)
-- [Role matrix](docs/design/shared/permissions-matrix.md)
-- [Domain glossary](docs/shared/glossary.md)
-- [Decisions](docs/design/shared/design-decisions.md)
-- [Admin spec](docs/01-admin/01-overview-and-permissions.md)
+`docs/README.md` indexes every document.
+
+- Read `docs/ui-system.md` before you change a component, a form, a route action, or `app.css`.
+- Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
+
+## Commits
+
+Several agents work in this repository at the same time. Stage the paths you changed. Do not commit the whole tree.
+
+The pre-commit hook runs `bun run check` and `bun run check-types`. Run `bun run hooks:install` to install it.
 
 ## Contents
 
