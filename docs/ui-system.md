@@ -119,6 +119,40 @@ bun x shadcn-svelte@latest add button input label textarea checkbox select card 
 - Use `Snippet` children and `$props()` runes. Do not use slots.
 - Use semantic HTML. Use `aria-invalid`, `aria-describedby`, and `role="alert"` through `Form` primitives.
 
+### Native element rule
+
+`bun run check` fails when app markup uses a native element that has a component.
+The check reads `apps/web/src/routes/**` and `apps/web/src/lib/components/**`.
+It skips `apps/web/src/lib/components/ui/**` because the primitives wrap native elements.
+
+| Native element | Component |
+| --- | --- |
+| `button` | `Button` |
+| `input type="checkbox"` | `Checkbox` |
+| `input type="radio"` | `RadioGroup` |
+| `input type="range"` | `Slider` |
+| `input` | `Input` |
+| `label` | `Label` |
+| `select`, `option`, `optgroup` | `NativeSelect` |
+| `textarea` | `Textarea` |
+| `table`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`, `caption` | `Table.*` |
+| `dialog` | `Dialog` |
+| `progress`, `meter` | `Progress` |
+| `hr` | `Separator` |
+
+`input type="hidden"` stays legal because Superforms needs it. `svelte:element` fails the check.
+
+Oxlint reads only the `<script>` block of a Svelte file. The rule in `apps/web/scripts/svelte-tags.ts` reads the markup instead. The CLI wrapper is `apps/web/scripts/check-svelte-tags.ts`. Known sites live in `apps/web/scripts/svelte-native-tags-baseline.json`. The check fails on a new site only. The test is `apps/web/test/svelte-tags.test.ts`.
+
+To keep one element, put a comment above it:
+
+```svelte
+<!-- ste-svelte-tag-ok: the dialog needs native focus order -->
+<button>Close</button>
+```
+
+To trim the baseline after a migration, run `bun run check:svelte-tags --write`. Do not run it to accept a new violation.
+
 ## Forms
 
 ### Architecture
@@ -245,6 +279,7 @@ Do not mix TanStack `createForm` and `superForm` on one page. Do not submit JSON
 ## Checks
 
 - `bun run check` passes with zero Svelte errors.
+- `bun run check` reports zero new native elements.
 - `bun run check-types` passes with zero type errors.
 - `bunx ultracite fix` removes lint and format drift.
 - Each form shows client errors before submit, server errors after submit, and a success message or redirect.
