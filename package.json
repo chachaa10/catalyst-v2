@@ -46,6 +46,8 @@
     "auth:generate": "cd apps/web && bun run auth:generate",
     "check": "ultracite check",
     "fix": "ultracite fix",
+    "hooks:install": "bun scripts/install-git-hooks.ts",
+    "prepare": "bun scripts/install-git-hooks.ts",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",
     "test:e2e": "playwright install && playwright test"
