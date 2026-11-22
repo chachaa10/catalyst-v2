@@ -42,20 +42,27 @@
 
 {#snippet MonthSelect()}
 	<CalendarMonthSelect
+		{locale}
 		{months}
 		{monthFormat}
 		value={month.month}
-		onchange={(e) => {
+		onchange={(next) => {
 			if (!placeholder) return;
-			const v = Number.parseInt(e.currentTarget.value);
-			const newPlaceholder = placeholder.set({ month: v });
-			placeholder = newPlaceholder.subtract({ months: monthIndex });
+			placeholder = placeholder.set({ month: next }).subtract({ months: monthIndex });
 		}}
 	/>
 {/snippet}
 
 {#snippet YearSelect()}
-	<CalendarYearSelect {years} {yearFormat} value={month.year} />
+	<CalendarYearSelect
+		{years}
+		{yearFormat}
+		value={month.year}
+		onchange={(next) => {
+			if (!placeholder) return;
+			placeholder = placeholder.set({ year: next });
+		}}
+	/>
 {/snippet}
 
 {#if captionLayout === "dropdown"}

@@ -1,48 +1,61 @@
 <script lang="ts">
-	import { Calendar as CalendarPrimitive } from "bits-ui";
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import {
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger,
+		SelectValue,
+	} from "#lib/components/ui/select/index.js";
+	import { cn } from "#lib/utils.js";
 
 	let {
-		ref = $bindable(null),
 		class: className,
+		months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+		monthFormat = "long",
+		locale = "en-US",
 		value,
 		onchange,
-		...restProps
-	}: WithoutChildrenOrChild<CalendarPrimitive.MonthSelectProps> = $props();
+	}: {
+		class?: string;
+		months?: number[];
+		monthFormat?: Intl.DateTimeFormatOptions["month"] | ((month: number) => string);
+		locale?: string;
+		value: number;
+		onchange?: (month: number) => void;
+	} = $props();
+
+	const monthLabel = (month: number) => {
+		if (typeof monthFormat === "function") return monthFormat(month);
+		return new Intl.DateTimeFormat(locale, { month: monthFormat, timeZone: "UTC" }).format(
+			new Date(Date.UTC(2020, month - 1, 15))
+		);
+	};
+
+	const items = $derived(
+		months.map((month) => ({ label: monthLabel(month), value: String(month) }))
+	);
 </script>
 
-<span
-	class={cn(
-		"relative flex rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50",
-		className
-	)}
+<Select
+	type="single"
+	items={items}
+	value={String(value)}
+	onValueChange={(next) => onchange?.(Number(next))}
 >
-	<CalendarPrimitive.MonthSelect
-		bind:ref
-		class="absolute inset-0 bg-background opacity-0 dark:bg-popover dark:text-popover-foreground"
-		{...restProps}
+	<SelectTrigger
+		aria-label="Select a month"
+		class={cn(
+			"data-[size=default]:h-(--cell-size) rounded-md px-2 text-sm font-medium shadow-xs [&>svg]:hidden",
+			className
+		)}
 	>
-		{#snippet child({ props, monthItems, selectedMonthItem })}
-			<select {...props} {value} {onchange}>
-				{#each monthItems as monthItem (monthItem.value)}
-					<option
-						value={monthItem.value}
-						selected={value !== undefined
-							? monthItem.value === value
-							: monthItem.value === selectedMonthItem?.value}
-					>
-						{monthItem.label}
-					</option>
-				{/each}
-			</select>
-			<span
-				class="flex h-(--cell-size) items-center gap-1 rounded-md ps-2 pe-1 text-sm font-medium select-none [&>svg]:size-3.5 [&>svg]:text-muted-foreground"
-				aria-hidden="true"
-			>
-				{monthItems.find((item) => item.value === value)?.label || selectedMonthItem?.label}
-				<ChevronDownIcon class={cn("size-4", className)} />
-			</span>
-		{/snippet}
-	</CalendarPrimitive.MonthSelect>
-</span>
+		<SelectValue />
+	</SelectTrigger>
+	<SelectContent class="min-w-24">
+		{#each items as item (item.value)}
+			<SelectItem class="py-1 pr-6 pl-2" label={item.label} value={item.value}>
+				{item.label}
+			</SelectItem>
+		{/each}
+	</SelectContent>
+</Select>
