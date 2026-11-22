@@ -82,7 +82,7 @@ Rules:
 
 Install and use this set first. Add more only through the CLI.
 
-`button`, `input`, `label`, `textarea`, `checkbox`, `select` (`native-select`), `radio-group`, `switch`, `card`, `badge`, `alert`, `form`, `table`, `tabs`, `dialog`, `dropdown-menu`, `popover`, `tooltip`, `separator`, `skeleton`, `sonner`, `avatar`, `progress`, `scroll-area`.
+`button`, `input`, `label`, `textarea`, `checkbox`, `select`, `radio-group`, `switch`, `card`, `badge`, `alert`, `form`, `table`, `tabs`, `dialog`, `dropdown-menu`, `popover`, `tooltip`, `separator`, `skeleton`, `sonner`, `avatar`, `progress`, `scroll-area`.
 
 Command:
 
@@ -133,7 +133,7 @@ It skips `apps/web/src/lib/components/ui/**` because the primitives wrap native 
 | `input type="range"` | `Slider` |
 | `input` | `Input` |
 | `label` | `Label` |
-| `select`, `option`, `optgroup` | `NativeSelect` |
+| `select`, `option`, `optgroup` | `Select.Root`, `Select.Item`, `Select.Group` |
 | `textarea` | `Textarea` |
 | `table`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`, `caption` | `Table.*` |
 | `dialog` | `Dialog` |

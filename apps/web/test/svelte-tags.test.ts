@@ -50,6 +50,23 @@ describe("the native element rule", () => {
     expect(tags('<input type="hidden" name="id" value="1" />')).toEqual([]);
   });
 
+  it("names the Select component for a select element", () => {
+    const [issue] = checkSource(
+      '<select bind:value={value}><option value="a">A</option></select>',
+      file
+    );
+
+    expect(issue?.message).toBe(
+      "Use Select.Root from $lib/components/ui/select instead of <select>."
+    );
+  });
+
+  it("names the Select item for an option element", () => {
+    const issues = checkSource('<option value="a">A</option>', file);
+
+    expect(issues[0]?.message).toContain("Select.Item");
+  });
+
   it("reports a table part", () => {
     expect(tags("<table><tbody><tr><td>x</td></tr></tbody></table>")).toEqual([
       "table",

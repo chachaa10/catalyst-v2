@@ -50,17 +50,17 @@ const rules: Readonly<Record<string, Rule>> = {
   label: { name: "Label", reason: "from $lib/components/ui/label" },
   meter: { name: "Progress", reason: "from $lib/components/ui/progress" },
   optgroup: {
-    name: "NativeSelect.Group",
-    reason: "from $lib/components/ui/native-select",
+    name: "Select.Group",
+    reason: "from $lib/components/ui/select",
   },
   option: {
-    name: "NativeSelect.Option",
-    reason: "from $lib/components/ui/native-select",
+    name: "Select.Item",
+    reason: "from $lib/components/ui/select",
   },
   progress: { name: "Progress", reason: "from $lib/components/ui/progress" },
   select: {
-    name: "NativeSelect",
-    reason: "from $lib/components/ui/native-select",
+    name: "Select.Root",
+    reason: "from $lib/components/ui/select",
   },
   table: { name: "Table.Root", reason: tableReason },
   tbody: { name: "Table.Body", reason: tableReason },
