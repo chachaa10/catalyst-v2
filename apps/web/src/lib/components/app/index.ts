@@ -13,6 +13,7 @@ export { default as EmptyState } from "./empty-state.svelte";
 export { default as FileUpload } from "./file-upload.svelte";
 export { default as FileViewer } from "./file-viewer.svelte";
 export { default as FilterBar } from "./filter-bar.svelte";
+export { default as FilterSelect } from "./filter-select.svelte";
 export { default as FormActions } from "./form-actions.svelte";
 export { default as LiveRegion } from "./live-region.svelte";
 export { default as LoadingButton } from "./loading-button.svelte";
