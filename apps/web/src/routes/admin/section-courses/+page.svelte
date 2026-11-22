@@ -54,12 +54,18 @@
   };
 
   const columns = $derived<DataTableColumn<(typeof data.courses)[number]>[]>([
-    { cell: courseCell, header: "Course", key: "course" },
-    { cell: sectionCell, header: "Section", key: "section" },
-    { cell: programCell, header: "Program", key: "program" },
-    { cell: termCell, header: "Term", key: "term" },
-    { cell: adviserCell, header: "Adviser", key: "adviser" },
-    { align: "right", cell: studentCell, header: "Students", key: "students" },
+    { cell: courseCell, header: "Course", key: "courseCode", sortable: true, filterable: true },
+    { cell: sectionCell, header: "Section", key: "sectionCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
+    { cell: programCell, header: "Program", key: "programCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
+    { cell: termCell, header: "Term", key: "termCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
+    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true, filterable: true },
+    {
+      align: "right",
+      cell: studentCell,
+      header: "Students",
+      key: "studentCount",
+      sortable: true,
+    },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>

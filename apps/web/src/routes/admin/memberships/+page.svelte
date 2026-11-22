@@ -76,10 +76,10 @@
   };
 
   const columns = $derived<DataTableColumn<MembershipRow>[]>([
-    { cell: employerCell, header: "Employer", key: "employer" },
-    { cell: companyCell, header: "Company", key: "company" },
-    { cell: statusCell, header: "Status", key: "status" },
-    { cell: requestedCell, header: "Requested", key: "requested" },
+    { cell: employerCell, header: "Employer", key: "userName", sortable: true },
+    { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
+    { cell: statusCell, header: "Status", key: "status", sortable: true },
+    { cell: requestedCell, header: "Requested", key: "requestedAt", sortable: true },
     { align: "right", cell: actionCell, header: "Decision", key: "decision" },
   ]);
 </script>

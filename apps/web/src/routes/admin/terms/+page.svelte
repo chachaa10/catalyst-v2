@@ -24,10 +24,6 @@
 
   let page = $state(1);
   let pageSize = $state(20);
-
-  const pageRows = $derived(
-    data.terms.slice((page - 1) * pageSize, page * pageSize)
-  );
   const activeFilters = $derived(
     (data.search ? 1 : 0) +
       (data.state === "all" ? 0 : 1) +
@@ -152,13 +148,15 @@
   </FilterBar>
 
   <DataTable
-    rows={pageRows}
+    rows={data.terms}
+    {page}
+    {pageSize}
     columns={[
-      { cell: codeCell, header: "Code", key: "code" },
-      { cell: nameCell, header: "Name", key: "name" },
-      { cell: startCell, header: "Start", key: "start" },
-      { cell: endCell, header: "End", key: "end" },
-      { cell: stateCell, header: "State", key: "state" },
+      { cell: codeCell, header: "Code", key: "code", sortable: true },
+      { cell: nameCell, header: "Name", key: "name", sortable: true },
+      { cell: startCell, header: "Start", key: "startsAt", sortable: true },
+      { cell: endCell, header: "End", key: "endsAt", sortable: true },
+      { cell: stateCell, header: "State", key: "state", sortable: true },
     ]}
     getRowId={(term) => term.id}
     empty={emptyState}

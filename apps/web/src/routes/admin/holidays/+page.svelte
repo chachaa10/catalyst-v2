@@ -172,9 +172,9 @@
   };
 
   const columns = $derived<DataTableColumn<HolidayRow>[]>([
-    { cell: dateCell, header: "Date", key: "date" },
+    { cell: dateCell, header: "Date", key: "date", sortable: true },
     { cell: weekdayCell, header: "Weekday", key: "weekday" },
-    { cell: nameCell, header: "Name", key: "name" },
+    { cell: nameCell, header: "Name", key: "name", sortable: true },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>

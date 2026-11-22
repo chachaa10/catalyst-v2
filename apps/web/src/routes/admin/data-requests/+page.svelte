@@ -110,11 +110,11 @@
   }
 
   const columns = (): DataTableColumn<DataRequestRow>[] => [
-    { cell: studentCell, header: "Student", key: "student" },
-    { cell: typeCell, header: "Type", key: "type" },
-    { cell: stateCell, header: "State", key: "state" },
-    { cell: ageCell, header: "Age", key: "age" },
-    { cell: decisionCell, header: "Decision", key: "decision" },
+    { cell: studentCell, header: "Student", key: "studentName", sortable: true },
+    { cell: typeCell, header: "Type", key: "type", sortable: true, filterable: true, filterLabel: formatStatus },
+    { cell: stateCell, header: "State", key: "status", sortable: true },
+    { cell: ageCell, header: "Age", key: "ageSchoolDays", sortable: true },
+    { cell: decisionCell, header: "Decision", key: "decision", sortable: true },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]
 </script>

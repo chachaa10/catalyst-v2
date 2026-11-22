@@ -67,15 +67,21 @@
   const announcement = $derived($message ?? form?.message ?? data.notice ?? "");
 
   const courseColumns = $derived<DataTableColumn<(typeof section.courses)[number]>[]>([
-    { cell: courseCell, header: "Course", key: "course" },
-    { cell: adviserCell, header: "Adviser", key: "adviser" },
-    { align: "right", cell: courseStudentCell, header: "Students", key: "students" },
+    { cell: courseCell, header: "Course", key: "courseCode", sortable: true },
+    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true },
+    {
+      align: "right",
+      cell: courseStudentCell,
+      header: "Students",
+      key: "studentCount",
+      sortable: true,
+    },
     { align: "right", cell: courseActionCell, header: "Action", key: "action" },
   ]);
 
   const studentColumns = $derived<DataTableColumn<(typeof section.students)[number]>[]>([
-    { cell: studentIdCell, header: "Student ID", key: "studentId" },
-    { cell: studentNameCell, header: "Name", key: "name" },
+    { cell: studentIdCell, header: "Student ID", key: "studentId", sortable: true },
+    { cell: studentNameCell, header: "Name", key: "name", sortable: true },
   ]);
 </script>
 

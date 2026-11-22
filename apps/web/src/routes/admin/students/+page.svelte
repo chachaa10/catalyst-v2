@@ -69,11 +69,6 @@
 
   const lastPage = $derived(Math.max(1, Math.ceil(rows.length / pageSize)))
 
-  const visible = $derived.by(() => {
-    const current = Math.min(page, lastPage)
-    return rows.slice((current - 1) * pageSize, current * pageSize)
-  })
-
   const activeFilters = $derived(
     (query.trim() === "" ? 0 : 1) +
       (program === "all" ? 0 : 1) +
@@ -309,14 +304,28 @@
     </FilterBar>
 
     <DataTable
-      rows={visible}
+      rows={rows}
+      page={Math.min(page, lastPage)}
+      {pageSize}
       columns={[
-        { key: "studentId", header: "Student ID", cell: idCell },
-        { key: "name", header: "Name", cell: nameCell },
-        { key: "program", header: "Program", cell: programCell },
-        { key: "section", header: "Section", cell: sectionCell },
-        { key: "placement", header: "Placement", cell: placementCell },
-        { key: "account", header: "Account", cell: accountCell },
+        { key: "studentId", header: "Student ID", cell: idCell, sortable: true },
+        { key: "name", header: "Name", cell: nameCell, sortable: true },
+        { key: "programCode", header: "Program", cell: programCell, sortable: true },
+        { key: "sectionCode", header: "Section", cell: sectionCell, sortable: true, filterable: true },
+        {
+          key: "placementState",
+          header: "Placement",
+          cell: placementCell,
+          sortable: true,
+          filterable: true,
+          filterLabel: statusOf,
+        },
+        {
+          key: "accountState",
+          header: "Account",
+          cell: accountCell,
+          sortable: true,
+        },
         { key: "actions", header: "Action", cell: actionCell },
       ] satisfies DataTableColumn<StudentRow>[]}
       getRowId={(row) => row.id}

@@ -55,6 +55,8 @@
   interface ReportRow {
     cells: ReportCell[];
     id: string;
+    /** The raw row values. The table sorts them by the column key. */
+    [key: string]: unknown;
   }
 
   const exportHref = $derived.by(() => {
@@ -93,6 +95,7 @@
 
   const rows = $derived<ReportRow[]>(
     (data.rows as Record<string, unknown>[]).map((row, index) => ({
+      ...row,
       cells: report.columns.map((column) => toCell(row, column.key)),
       id: String(index),
     }))
@@ -100,11 +103,27 @@
 
   const columnCells = [cell0, cell1, cell2, cell3, cell4];
 
+  /** The report fields that hold a small set of values. */
+  const filterableKeys = new Set([
+    "code",
+    "companyName",
+    "industry",
+    "programCode",
+    "programName",
+    "termCode",
+  ]);
+  const upperKeys = new Set(["code", "programCode", "termCode"]);
+
   const columns = $derived<DataTableColumn<ReportRow>[]>(
     report.columns.map((column, index) => ({
       cell: columnCells[index],
       header: column.label,
       key: column.key,
+      sortable: true,
+      filterable: filterableKeys.has(column.key),
+      filterLabel: upperKeys.has(column.key)
+        ? (value: string) => value.toUpperCase()
+        : undefined,
     }))
   );
 

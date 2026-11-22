@@ -39,12 +39,38 @@
     formatCount(caseRow.ageDays, "day");
 
   const columns = $derived<DataTableColumn<VerificationCaseRow>[]>([
-    { cell: companyCell, header: "Company", key: "company" },
-    { cell: programCell, header: "Program", key: "program" },
-    { cell: termCell, header: "Term", key: "term" },
-    { cell: statusCell, header: "State", key: "state" },
-    { cell: auditorCell, header: "Auditor", key: "auditor" },
-    { cell: ageCell, header: "Age", key: "age" },
+    {
+      cell: companyCell,
+      header: "Company",
+      key: "companyName",
+      sortable: true,
+      filterable: true,
+    },
+    {
+      cell: programCell,
+      header: "Program",
+      key: "programCode",
+      sortable: true,
+      filterable: true,
+      filterLabel: (value) => value.toUpperCase(),
+    },
+    {
+      cell: termCell,
+      header: "Term",
+      key: "termCode",
+      sortable: true,
+      filterable: true,
+      filterLabel: (value) => value.toUpperCase(),
+    },
+    { cell: statusCell, header: "State", key: "status", sortable: true },
+    {
+      cell: auditorCell,
+      header: "Auditor",
+      key: "auditorName",
+      sortable: true,
+      filterable: true,
+    },
+    { cell: ageCell, header: "Age", key: "ageDays", sortable: true },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>

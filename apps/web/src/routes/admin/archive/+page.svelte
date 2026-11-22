@@ -74,9 +74,9 @@
   const closeHref = $derived(listHref())
 
   const columns = (): DataTableColumn<ArchiveItem>[] => [
-    { cell: recordCell, header: "Record", key: "record" },
-    { cell: typeCell, header: "Type", key: "type" },
-    { cell: archivedCell, header: "Archived", key: "archived" },
+    { cell: recordCell, header: "Record", key: "title", sortable: true },
+    { cell: typeCell, header: "Type", key: "type", sortable: true },
+    { cell: archivedCell, header: "Archived", key: "archivedAt", sortable: true },
     { align: "right", cell: openCell, header: "Action", key: "action" },
   ]
 </script>

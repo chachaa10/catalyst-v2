@@ -110,14 +110,23 @@
       header: "Row",
       class: "tabular-nums",
       cell: lineCell,
+      sortable: true,
     },
     {
       key: "studentId",
       header: "Student ID",
       class: "tabular-nums",
       cell: studentIdCell,
+      sortable: true,
     },
-    { key: "state", header: "State", cell: stateCell },
+    {
+      key: "status",
+      header: "State",
+      cell: stateCell,
+      sortable: true,
+      filterable: true,
+      filterLabel: (value) => value.charAt(0).toUpperCase() + value.slice(1),
+    },
     { key: "error", header: "Error", cell: errorCell },
   ]
 </script>

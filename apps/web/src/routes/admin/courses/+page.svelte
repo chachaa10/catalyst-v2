@@ -83,15 +83,16 @@
   );
 
   const columns = $derived<DataTableColumn<CourseRow>[]>([
-    { cell: programCell, header: "Program", key: "program" },
-    { cell: codeCell, header: "Code", key: "code" },
-    { cell: nameCell, header: "Name", key: "name" },
-    { cell: hoursCell, header: "Default hours", key: "hours" },
+    { cell: programCell, header: "Program", key: "programCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
+    { cell: codeCell, header: "Code", key: "code", sortable: true },
+    { cell: nameCell, header: "Name", key: "name", sortable: true },
+    { cell: hoursCell, header: "Default hours", key: "defaultHours", sortable: true },
     {
       align: "right",
       cell: placementCell,
       header: "Live placements",
-      key: "placements",
+      key: "livePlacementCount",
+      sortable: true,
     },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);

@@ -81,8 +81,8 @@
   );
 
   const studentColumns = $derived<DataTableColumn<(typeof course.students)[number]>[]>([
-    { cell: studentIdCell, header: "Student ID", key: "studentId" },
-    { cell: studentNameCell, header: "Name", key: "name" },
+    { cell: studentIdCell, header: "Student ID", key: "studentId", sortable: true },
+    { cell: studentNameCell, header: "Name", key: "name", sortable: true },
   ]);
 </script>
 

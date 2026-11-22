@@ -117,10 +117,15 @@
   }
 
   const columns = (): DataTableColumn<NotificationRow>[] => [
-    { cell: subjectCell, header: "Notice", key: "subject" },
-    { cell: recipientCell, header: "Recipient", key: "recipient" },
+    { cell: subjectCell, header: "Notice", key: "subject", sortable: true },
+    {
+      cell: recipientCell,
+      header: "Recipient",
+      key: "recipientEmail",
+      sortable: true,
+    },
     { cell: errorCell, header: "Error", key: "error" },
-    { cell: timeCell, header: "Queued", key: "queued" },
+    { cell: timeCell, header: "Queued", key: "createdAt", sortable: true },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]
 </script>

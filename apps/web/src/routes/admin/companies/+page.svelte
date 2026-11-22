@@ -35,11 +35,24 @@
   ]);
 
   const columns = $derived<DataTableColumn<CompanyRow>[]>([
-    { cell: nameCell, header: "Company", key: "name" },
-    { cell: statusCell, header: "Status", key: "status" },
-    { cell: accreditationCell, header: "Accreditation", key: "accreditation" },
-    { cell: moaCell, header: "MOA end", key: "moa" },
-    { align: "right", cell: membersCell, header: "Members", key: "members" },
+    { cell: nameCell, header: "Company", key: "name", sortable: true },
+    { cell: statusCell, header: "Status", key: "status", sortable: true },
+    {
+      cell: accreditationCell,
+      header: "Accreditation",
+      key: "accreditation",
+      sortable: true,
+      filterable: true,
+      filterLabel: formatStatus,
+    },
+    { cell: moaCell, header: "MOA end", key: "moaEndsAt", sortable: true },
+    {
+      align: "right",
+      cell: membersCell,
+      header: "Members",
+      key: "members",
+      sortable: true,
+    },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>

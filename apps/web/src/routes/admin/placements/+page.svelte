@@ -31,11 +31,11 @@
   )
 
   const columns = (): DataTableColumn<PlacementRow>[] => [
-    { cell: studentCell, header: "Student", key: "student" },
-    { cell: companyCell, header: "Company", key: "company" },
-    { cell: adviserCell, header: "Adviser", key: "adviser" },
-    { cell: periodCell, header: "Period", key: "period" },
-    { cell: statusCell, header: "State", key: "state" },
+    { cell: studentCell, header: "Student", key: "studentCode", sortable: true },
+    { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
+    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true, filterable: true },
+    { cell: periodCell, header: "Period", key: "endsAt", sortable: true },
+    { cell: statusCell, header: "State", key: "status", sortable: true },
   ]
 
   const isFiltered = $derived(data.search !== "" || data.status !== "")

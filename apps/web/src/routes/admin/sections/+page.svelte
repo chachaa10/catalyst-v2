@@ -40,11 +40,23 @@
   ]);
 
   const columns = $derived<DataTableColumn<SectionRow>[]>([
-    { cell: codeCell, header: "Code", key: "code" },
-    { cell: programCell, header: "Program", key: "program" },
-    { cell: termCell, header: "Term", key: "term" },
-    { align: "right", cell: courseCell, header: "Courses", key: "courses" },
-    { align: "right", cell: studentCell, header: "Students", key: "students" },
+    { cell: codeCell, header: "Code", key: "code", sortable: true },
+    { cell: programCell, header: "Program", key: "programCode", sortable: true },
+    { cell: termCell, header: "Term", key: "termCode", sortable: true },
+    {
+      align: "right",
+      cell: courseCell,
+      header: "Courses",
+      key: "courseCount",
+      sortable: true,
+    },
+    {
+      align: "right",
+      cell: studentCell,
+      header: "Students",
+      key: "studentCount",
+      sortable: true,
+    },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>

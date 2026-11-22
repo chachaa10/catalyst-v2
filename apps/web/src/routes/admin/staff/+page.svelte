@@ -218,10 +218,10 @@
     <DataTable
       rows={rows}
       columns={[
-        { key: "name", header: "Name", cell: nameCell },
-        { key: "role", header: "Role", cell: roleCell },
+        { key: "name", header: "Name", cell: nameCell, sortable: true },
+        { key: "role", header: "Role", cell: roleCell, sortable: true },
         { key: "scope", header: "Scope", cell: scopeCell },
-        { key: "state", header: "State", cell: stateCell },
+        { key: "state", header: "State", cell: stateCell, sortable: true, filterable: true, filterLabel: stateLabel },
         { key: "actions", header: "Action", cell: actionCell },
       ] satisfies DataTableColumn<StaffAccount>[]}
       getRowId={rowKey}
