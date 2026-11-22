@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { StaffAccount, StaffRole } from "@catalyst-v2/core/identity"
-  import { staffRoles } from "@catalyst-v2/core/identity"
+  import { staffRoleSchema } from "@catalyst-v2/core/identity/contract"
   import type { StatusTone, DataTableColumn } from "#lib/components/app/index.js"
   import {
     Banner,
@@ -24,7 +24,7 @@
 
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
-  const roleOptions = ["all", ...staffRoles] as const
+  const roleOptions = ["all", ...staffRoleSchema.options] as const
   const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
 
   const rows = $derived(

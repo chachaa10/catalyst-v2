@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { inviteStaffSchema, staffRoles } from "@catalyst-v2/core/identity"
+  import { inviteStaffSchema, staffRoleSchema } from "@catalyst-v2/core/identity/contract"
   import { untrack } from "svelte"
   import { superForm } from "sveltekit-superforms"
   import { zod4Client } from "sveltekit-superforms/adapters"
@@ -90,7 +90,7 @@
         aria-invalid={$errors.role ? true : undefined}
         bind:value={$fields.role}
       >
-        {#each staffRoles as role (role)}
+        {#each staffRoleSchema.options as role (role)}
           <option value={role}>{roleLabel(role)}</option>
         {/each}
       </NativeSelect>
