@@ -7,6 +7,11 @@ import evlog from "evlog/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  ssr: {
+    // The package contains .svelte files. Node cannot resolve their imports.
+    // Vite must process the package for the server render.
+    noExternal: ["@tanstack/svelte-table"],
+  },
   plugins: [
     varlockVitePlugin({ ssrInjectMode: "resolved-env" }),
     tailwindcss(),
