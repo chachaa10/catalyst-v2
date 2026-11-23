@@ -83,7 +83,7 @@ Generate the Prisma client:
 bun run db:generate
 ```
 
-Start the local database. See [Local database](#local-database).
+Start the local database. `bun run dev` runs this step too. See [Local database](#local-database).
 
 ```bash
 bun run db:up
@@ -105,20 +105,20 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Commands
 
-| Command                   | Purpose                                    |
-| ------------------------- | ------------------------------------------ |
-| `bun run dev`             | Start all applications in development mode |
-| `bun run build`           | Build all applications                     |
-| `bun run dev:web`         | Start only the web application             |
-| `bun run check`           | Run Oxlint and Oxfmt                       |
-| `bun run check-types`     | Check TypeScript and Svelte types          |
-| `bun run db:generate`     | Generate the Prisma client                 |
-| `bun run db:up`           | Start the local Postgres container         |
-| `bun run db:down`         | Stop the local Postgres container          |
-| `bun run db:migrate`      | Create and apply a migration               |
-| `bun run db:migrate:prod` | Apply pending migrations to production     |
-| `bun run db:studio`       | Open Prisma Studio                         |
-| `bun run auth:generate`   | Regenerate the Better Auth schema          |
+| Command                   | Purpose                                           |
+| ------------------------- | ------------------------------------------------- |
+| `bun run dev`             | Start the Postgres container and all applications |
+| `bun run build`           | Build all applications                            |
+| `bun run dev:web`         | Start only the web application                    |
+| `bun run check`           | Run Oxlint and Oxfmt                              |
+| `bun run check-types`     | Check TypeScript and Svelte types                 |
+| `bun run db:generate`     | Generate the Prisma client                        |
+| `bun run db:up`           | Start the local Postgres container                |
+| `bun run db:down`         | Stop the local Postgres container                 |
+| `bun run db:migrate`      | Create and apply a migration                      |
+| `bun run db:migrate:prod` | Apply pending migrations to production            |
+| `bun run db:studio`       | Open Prisma Studio                                |
+| `bun run auth:generate`   | Regenerate the Better Auth schema                 |
 
 `bun run db:migrate:prod` reads `DATABASE_URL` or `DATABASE_URL_UNPOOLED` from the environment. When neither variable exists, it reads the repository root `.env.neon.production.local`. It uses the unpooled URL when both variables exist. It refuses the development host.
 
@@ -143,7 +143,7 @@ The foundation and the identity slice are complete. The planning docs await scho
 
 ## Local database
 
-`docker-compose.yml` runs PostgreSQL 18 in a container. Start it before `bun run dev`.
+`docker-compose.yml` runs PostgreSQL 18 in a container. `bun run dev` starts it before the applications. To start it alone, run this command:
 
 ```bash
 bun run db:up
