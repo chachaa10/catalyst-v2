@@ -11,7 +11,7 @@ Read this index before you change the architecture or a module boundary.
 | [LCC OJT workflow](shared/lcc-ojt-workflow.md) | Current release scope, school workflow, and benefits to check |
 | [LCC OJT coverage check](shared/lcc-ojt-coverage.md) | Both placement routes, correction cases, and pilot inputs |
 | [LCC OJT template review](shared/lcc-ojt-template-review.md) | School form fields, signatures, and items for LCC to confirm |
-| [Weekly Accomplishment Report design](uiux/shared/war-workflow.md) | Student and adviser design |
+| [Weekly Accomplishment Report design](uiux/shared/war-workflow.md) | Student and adviser design with a sample prototype |
 | [Shared overview](shared/overview-and-scope.md) | Product scope and the shared rules |
 | [Business rules](shared/business-rules.md) | The rule index |
 | [Glossary](shared/glossary.md) | The domain terms |

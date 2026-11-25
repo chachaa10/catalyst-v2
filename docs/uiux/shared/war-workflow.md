@@ -2,6 +2,8 @@
 
 Status: Approved for a local prototype. No application code.
 
+Open the [WAR prototype](war-prototype.html) in a browser. Try **Start with a draft**, **Start with a signed WAR**, or **Return a wrong total**. The prototype uses sample data and resets when you reload it.
+
 Sources: [LCC workflow](../../shared/lcc-ojt-workflow.md#4-during-ojt) and [school form review](../../shared/lcc-ojt-template-review.md).
 
 ## 1. Goal
