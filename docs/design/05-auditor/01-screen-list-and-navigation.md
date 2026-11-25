@@ -7,7 +7,7 @@ Status: Draft
 ## 1. How to read this file
 
 - A screen holds one purpose and one main action.
-- The auditor reads the assigned cases only.
+- The auditor reads assigned requests and can open company evidence in unclaimed requests. Only the owner can decide.
 - The auditor reads no student data.
 
 ## 2. Screen list
@@ -34,7 +34,7 @@ flowchart TD
 ## 4. Entry points and exits
 
 - The queue is the entry point after sign-in.
-- The queue shows the assigned cases first, then the unassigned cases after 2 school days.
+- The queue shows assigned and unclaimed Review Requests. An authorized auditor can claim an unclaimed request at any time.
 - The case detail opens the decision form.
 - A conflict declaration returns to the queue and removes the case.
 - A decision returns to the queue with the next case.

@@ -2,7 +2,9 @@
 
 Role: Admin
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+Use these layouts as visual references only. The [current Admin workflows](../../01-admin/03-workflows-and-status-flows.md) exclude company approvals and individual student OJT progress.
 
 ## 1. How to read a layout
 

@@ -1,7 +1,7 @@
 # Employer Open Questions
 
 Role: Employer
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read a question
@@ -25,7 +25,9 @@ Status: Confirmed
 
 ## 3. Open questions
 
-None.
+- Who checks and records details for an unlisted company with no Employer account? Settle the intake owner in the Admin role review.
+- What evidence does the school accept for host types outside the standard DTI and SEC paths? Settle this with the school during the Company Auditor review.
+- How does the auditor send a registration document back for correction? Settle the case steps in the Company Auditor review.
 
 ## 4. Answered questions
 
@@ -55,7 +57,7 @@ Date: 2026-11-18
 
 ### EMP-OQ-007 A rejected case returns
 
-Answer: The admin reopens the case. The employer edits the evidence, and the case returns to submitted.
+Answer: The auditor returns unclear or incomplete evidence with a reason. The submitter corrects it in the same Review Request. Admin does not reopen it.
 
 Decision: [EMP-D-012](./decision-log-b-applications-and-placement.md#emp-d-012-a-rejected-case)
 
@@ -87,7 +89,7 @@ Date: 2026-11-18
 
 ### EMP-OQ-008 The applicant documents
 
-Answer: The employer reads the resume and the cover letter for the own postings only.
+Answer: The employer reads the resume and adviser-signed endorsement letter for its own postings only. See [BR-077](../shared/business-rules-b-academics.md#br-077-applicant-documents).
 
 Decision: [EMP-D-008](./decision-log-a-company-and-posting.md#emp-d-008-the-applicant-view)
 
@@ -97,6 +99,6 @@ Date: 2026-11-18
 
 Risk: One employer holds two companies. The membership rule limits access to one.
 
-Risk: A live placement depends on a membership that the admin can revoke.
+Risk: A company can lose its last representative. Live placements can continue with signed company proof (EMP-D-016).
 
 Risk: The company evidence sits with the employer and the decision with the auditor. A missing item blocks the posting.

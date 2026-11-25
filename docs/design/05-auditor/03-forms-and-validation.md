@@ -16,7 +16,7 @@ Status: Draft
 | --- | --- | --- | --- | --- |
 | AUD-FM-001 | Decision | Decision, reason, failed item | Reason 10 to 500 characters. A rejection names one failed item: licence, registration, MOA, program, or term | "The reason is needed." "Name the failed item." |
 | AUD-FM-002 | Conflict declaration | Link, note | Link 10 to 500 characters. The note is optional, at most 500 characters | "Describe the link." |
-| AUD-FM-003 | Claim | Confirmation | The case is unassigned. At least 2 school days passed | "The case is already claimed." "The case needs 2 school days." |
+| AUD-FM-003 | Claim | Confirmation | The request is unassigned. The auditor has claim access. | "Another auditor owns this request." |
 
 ## 3. Cross-field rules
 

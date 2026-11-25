@@ -1,114 +1,59 @@
 # Student Workflow and Status Design
 
 Role: Student
-Last updated: 2026-11-18
-Status: Draft
+
+Status: First-release design summary
+
+Use the [Student workflows](../../03-student/03-workflows-and-status-flows.md) for the full steps. The status labels here describe what a student sees. They are not database states or route names.
 
 ## 1. How to read a workflow
 
-- A workflow holds a trigger, the steps, the status changes, and the failure paths.
-- Each step names the actor and the system action.
-- The "Others told" column names the notice that leaves the system.
+Each flow shows what the student can do, what blocks the next action, and who can remove that block.
 
 ## 2. Workflow list
 
-| ID | Workflow | Trigger | Status |
-| --- | --- | --- | --- |
-| STU-WD-001 | Apply and answer an offer | The student finds a posting | Draft |
-| STU-WD-002 | Log hours and report the week | The student works a day | Draft |
+| Design | Workflow | Result |
+| --- | --- | --- |
+| STU-WD-001 | Apply and answer an offer | The student chooses a company. Work cannot start yet. |
+| STU-WD-002 | Log hours and report the week | The student sees the hours the adviser records from signed WARs. |
+| [STU-WF-003](../../03-student/03-workflows-and-status-flows.md#stu-wf-003-request-a-placement-and-get-clearance) | Get placement clearance | The adviser clears the student to start. |
+| [STU-WF-004](../../03-student/03-workflows-and-status-flows.md#stu-wf-004-finish-ojt) | Finish OJT | The adviser accepts the Narrative Report. |
 
 ## 3. Workflow detail
 
 ### 3.1 STU-WD-001 Apply and answer an offer
 
-| Step | User does | System does | Others told |
-| --- | --- | --- | --- |
-| 1 | Opens the posting | Checks the program, the term, and the deadline | None |
-| 2 | Uploads the resume and the cover letter | Checks the type and the size. Stores the files | None |
-| 3 | Accepts the consent | Stores the consent time | None |
-| 4 | Sends the application | Checks the four facts. Sets submitted. Writes the audit row | The employer gets N-EMP-01 |
-| 5 | The employer reviews | Moves the state | The student gets N-STU-01 |
-| 6 | The employer sends an offer | Sets the offer open and the deadline | The student gets N-STU-02 |
-| 7 | The student accepts | Sets accepted. Creates the placement. Withdraws every other open application | The employer gets N-EMP-02 |
-| 8 | The student declines | Sets declined. Frees the slot | The employer gets N-EMP-02 |
-
-A decline closes the application. The student can apply to another posting.
+1. Show why the student can or cannot apply. Check enrollment, term, year level, placement, and posting availability.
+2. Ask for a resume and adviser-signed endorsement letter. Name the employer and the files before the student consents to share them.
+3. Let the student answer an open offer. If they accept, withdraw their other open applications. Show that the student still needs clearance.
+4. Send both placement routes to the adviser’s initial folder check. The signed company acceptance form is part of that folder on either route.
 
 ### 3.2 STU-WD-002 Log hours and report the week
 
-| Step | User does | System does | Others told |
-| --- | --- | --- | --- |
-| 1 | Logs a time entry | Checks the overlap and the 16-hour day. Sets pending | The employer gets N-EMP-03 |
-| 2 | The employer decides | Sets approved or rejected | The student gets N-STU-04 |
-| 3 | The week ends on Sunday | Opens the report window on Monday | None |
-| 4 | Uploads the report | Checks the PDF and the size. Sets submitted. Marks a late upload | The employer gets N-EMP-04. The adviser gets N-ADV-01 |
-| 5 | The adviser decides | Sets approved or rejected | The student gets N-STU-05 |
-| 6 | The hours count | Adds the approved hours to the placement | None |
+1. Let the student write private daily notes and copy selected text into a WAR draft.
+2. Let the student print a WAR for signature or submit a WAR that they already completed and signed outside Catalyst.
+3. Show a signed submission as in review. Do not count hours until the adviser records the signed total.
+4. If the adviser returns a WAR, show the reason and let the student submit a corrected signed copy. Keep the earlier revision.
 
-A week with no report keeps the hours unapproved (BR-042).
+See the [WAR design](../../uiux/shared/war-workflow.md) for draft screens, signed uploads, and adviser review. There is no weekly upload deadline.
 
 ## 4. Status sets and transitions
 
-### Application
-
-| State | Enter | Leave |
+| Record | What the student sees | Next action |
 | --- | --- | --- |
-| submitted | The student applies | The employer reviews |
-| under_review | The employer opens it | The employer moves it |
-| shortlisted | The employer keeps it | The employer moves it |
-| interview | The employer schedules | The employer offers or rejects |
-| offered | The employer sends an offer | The student answers |
-| accepted | The student accepts | No path |
-| rejected | The employer rejects | No path |
-| withdrawn | The student withdraws before acceptance | One reapply is allowed |
-
-### Offer
-
-| State | Enter | Leave |
-| --- | --- | --- |
-| open | The employer sends it | The student answers, or the deadline passes |
-| accepted | The student accepts | No path |
-| declined | The student declines | No path |
-| expired | The deadline passes | No path |
-| withdrawn | The employer withdraws | No path |
-
-### Time entry
-
-| State | Enter | Leave |
-| --- | --- | --- |
-| draft | The student starts | The student submits |
-| pending | The student submits | The employer decides |
-| approved | The employer approves | No path |
-| rejected | The employer rejects | The student edits and submits |
-
-### Weekly report
-
-| State | Enter | Leave |
-| --- | --- | --- |
-| submitted | The student uploads | The adviser decides |
-| approved | The adviser approves | A late entry opens a revision |
-| rejected | The adviser rejects | The student uploads a revision |
-| superseded | A new revision replaces it | No path |
-
-### Placement
-
-| State | Enter | Leave |
-| --- | --- | --- |
-| live | The student accepts an offer | The admin ends it, or the parties complete it |
-| ended | The admin ends it | No path |
-| completed | The adviser confirms | No path |
+| Application or offer | Current hiring decision, offer deadline if open | Answer the offer or follow the employer’s next step |
+| Placement before clearance | Folder check or correction needed | Submit the full set or correct it as the adviser directs |
+| Active placement | Adviser clearance and recorded hours | Work and submit signed WARs |
+| Weekly report | Draft, In review, Returned, or Hours recorded | Finish the draft, check the reason, or see the recorded hours |
+| Narrative Report | File in review, returned with a reason, or accepted | Correct a returned report. Acceptance completes OJT. |
 
 ## 5. Failure paths
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| An eligibility fact fails | The apply blocks | The screen names the failed fact |
-| The student holds a live placement | The apply blocks | The admin ends the placement |
-| The offer deadline passes | The offer expires | The application returns to the shortlist |
-| The student withdraws after acceptance | The withdraw blocks | The admin ends the placement with a reason |
-| A time entry overlaps | The save blocks | The student corrects the time |
-| A day passes 16 hours | The save blocks | The student corrects the entry |
-| The employer rejects an entry | The entry returns | The student corrects and submits |
-| The report arrives late | It shows as late | The adviser still decides |
-| A week has no report | The hours stay unapproved | The week stays missing |
-| The upload connection drops | No file row is created | The student uploads again |
+| Problem | What to show |
+| --- | --- |
+| The offer expires | The application returns to the shortlist. The student cannot accept the expired offer. |
+| The adviser returns the initial folder | Show the reason. The student corrects and resubmits the full set. |
+| The signed WAR is missing or incorrect | The week adds no hours. If the signed total is wrong, the student needs a corrected copy and a fresh signature. |
+| An upload fails | Keep the last saved record. Let the student try the upload again. |
+| The program target is unknown or the student falls below it | Keep new PEF downloads and final acceptance closed. Keep any signed PEF. |
+| The final report needs correction | Show the adviser’s reason. OJT stays open until the adviser accepts the report. |

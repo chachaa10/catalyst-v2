@@ -2,7 +2,9 @@
 
 Role: Admin
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+Use the [current Admin workflows](../../01-admin/03-workflows-and-status-flows.md). The earlier steps below do not grant recruitment approval, adviser decisions, or individual OJT progress access.
 
 ## 1. How to read a workflow
 

@@ -2,7 +2,9 @@
 
 Role: OJT Adviser
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+These cases document the earlier design. Use the [LCC coverage check](../shared/lcc-ojt-coverage.md) and [WAR design](../uiux/shared/war-workflow.md) for current correction and recovery cases.
 
 ## 1. How to read an edge case
 

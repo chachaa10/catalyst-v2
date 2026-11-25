@@ -24,7 +24,7 @@ Decision: AUD-DD-002.
 
 ## 3. Risks
 
-- Risk: A case waits with no auditor. The queue shows the age, and the claim path opens after 2 school days.
+- Risk: A Review Request waits with no owner. The Admin can assign it, or an authorized auditor can claim it at any time.
 - Risk: The term ends before a decision. The case closes unapproved.
 - Risk: An auditor has a link to the company. The conflict declaration moves the case.
 - Risk: The evidence file fails the type check. The employer must upload it again.

@@ -36,6 +36,7 @@ Status: Confirmed
 | [ADV-D-017](decision-log-b-placement.md#adv-d-017-the-announcement-delivery) | The announcement delivery | Confirmed |
 | [ADV-D-018](decision-log-b-placement.md#adv-d-018-the-announcement-control) | The announcement control | Confirmed |
 | [ADV-D-019](decision-log-b-placement.md#adv-d-019-the-announcement-lifetime) | The announcement lifetime | Confirmed |
+| [ADV-D-020](#adv-d-020-use-the-lcc-ojt-process) | Use the LCC OJT process | Confirmed |
 
 ## 3. Decision files
 
@@ -45,4 +46,20 @@ Status: Confirmed
 | [Decision log, part A](decision-log-a-setup.md) | D-001 to D-008 |
 | [Decision log, part B](decision-log-b-placement.md) | D-009 to D-016 |
 
-## 4. Revised and replaced decisions
+## 4. OJT workflow review
+
+### ADV-D-020 Use the LCC OJT process
+
+Decision: Use the [LCC OJT baseline](../shared/lcc-ojt-workflow.md). The adviser shares the forms, clears the initial folder, records hours from signed WARs, and decides the completed Narrative Report.
+
+The student keeps a private journal. They can hold signed WARs until the adviser announces a check. There is no weekly upload deadline or adviser review timer.
+
+The BSIS threshold is 430 recorded hours. The adviser signs the PEF before the supervisor evaluates and signs. OJT completion follows acceptance of the Narrative Report.
+
+Reason: Catalyst should reduce repeated work and show the next action without adding a school form or approval.
+
+Revises: ADV-D-001 and ADV-D-011 for the review timer. Replaces the separate time-entry and two-evaluation workflow in earlier role and design docs.
+
+Date: 2026-11-25. Status: Confirmed.
+
+## 5. Revised and replaced decisions

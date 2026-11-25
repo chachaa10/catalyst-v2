@@ -1,7 +1,7 @@
 # Company Auditor User Stories
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read a story
@@ -12,7 +12,7 @@ Status: Confirmed
 
 ## 2. Story index
 
-Cases: AUD-US-001 to AUD-US-006.
+Review Requests: AUD-US-001 to AUD-US-006 and AUD-US-009 to AUD-US-010.
 
 Notices and reports: AUD-US-007 to AUD-US-008.
 
@@ -22,7 +22,7 @@ Notices and reports: AUD-US-007 to AUD-US-008.
 
 As an auditor, I want to see the cases assigned to me, so that I know my queue.
 
-Acceptance: the list holds the assigned cases only. Each row shows the company, the program, the term, and the age. An unassigned case stays hidden.
+Acceptance: the list shows the auditor’s assigned requests and unclaimed requests. It shows the review type and company. Accreditation requests also show the program and term.
 
 Affects: AUD-D-002, BR-085. Status: Confirmed.
 
@@ -30,15 +30,21 @@ Affects: AUD-D-002, BR-085. Status: Confirmed.
 
 As an auditor, I want to read the evidence, so that I can decide.
 
-Acceptance: the case shows the licence, the registration, the MOA, and the program and term data. A file stays closed until the scan is clean (BR-076).
+Acceptance:
+- The request shows company evidence for that review type, not student data.
+- An authorized auditor can open evidence before claim. Catalyst logs the read.
+- File access follows PCR-001 and the privacy release checks.
 
-Affects: AUD-D-003, BR-086, BR-076. Status: Confirmed.
+Affects: AUD-D-009, BR-086, PCR-001. Status: Confirmed.
 
 ### AUD-US-003 Decide a case
 
 As an auditor, I want to decide a case, so that the employer knows the result.
 
-Acceptance: the decision is approve or reject. The form holds a reason. A rejection names the failed item. The approval records the auditor and the time.
+Acceptance:
+- Only the assigned auditor can approve, return an item for correction, or reject.
+- Each action records a reason, the auditor, and the date.
+- A correction or rejection names the item or criterion that failed.
 
 Affects: AUD-D-004, BR-087, BR-088. Status: Confirmed.
 
@@ -46,17 +52,17 @@ Affects: AUD-D-004, BR-087, BR-088. Status: Confirmed.
 
 As an auditor, I want to declare a link to the company, so that the case moves to another auditor.
 
-Acceptance: the form holds the link and a note. The case leaves the own list. The admin reassigns it with a reason.
+Acceptance: the form records the conflict. The auditor loses access at once and cannot claim the request again. The Admin reassigns it with a reason.
 
 Affects: AUD-D-008, BR-092. Status: Confirmed.
 
 ### AUD-US-005 Claim an unassigned case
 
-As an auditor, I want to claim an unassigned case after two school days, so that the case does not wait.
+As an auditor, I want to claim an unassigned request, so that I can review it.
 
-Acceptance: the claim works after two school days. The first claim wins. The claim records the auditor and the time.
+Acceptance: an authorized auditor can claim the request at any time. Only one assignment or claim succeeds. The record shows the owner and the date.
 
-Affects: AUD-D-005, BR-089. Status: Confirmed.
+Affects: AUD-D-009, BR-089. Status: Confirmed.
 
 ### AUD-US-006 Read a reassigned case
 
@@ -82,9 +88,30 @@ Acceptance: the report shows the assigned cases, the case status, and the expiry
 
 Affects: BR-005, AUD-D-004. Status: Confirmed.
 
+### AUD-US-009 Review a corrected document
+
+As an auditor, I want to see the replacement document in the same request, so that I can check the correction.
+
+Acceptance:
+- The submitter can replace the file after a correction without an Admin reopen.
+- The request keeps the old evidence and reasons. The new decision names the evidence version the auditor checked.
+- A final rejection still follows the existing Admin reopen process.
+
+Affects: AUD-D-010, AUD-WF-001. Status: Confirmed.
+
+### AUD-US-010 Decide accreditation for a new term
+
+As an auditor, I want to reuse valid evidence, so that I do not ask a company to submit the same evidence again.
+
+Acceptance:
+- The new term has a separate decision.
+- The auditor can reference unchanged valid files and ask the submitter to replace expired or changed files.
+- The previous term’s approval does not carry forward.
+
+Affects: AUD-D-010, AUD-WF-001. Status: Confirmed.
+
 ## 4. Stories moved to another role or to shared
 
 ## 5. Coverage check against the archive
 
-- 8 stories cover the confirmed decisions.
-- All 8 stories carry the Confirmed status.
+- The stories cover ownership, evidence access, corrections, decisions, renewal, and notices.

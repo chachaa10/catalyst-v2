@@ -1,7 +1,7 @@
 # Cross-Role Dependencies
 
 Role: shared (all roles)
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Draft
 
 ## 1. How to read this file
@@ -13,6 +13,20 @@ Status: Draft
 - This file holds no full workflow. Link to the role file for detail.
 
 ## 2. Hand-off map
+
+| From | To | Work that changes hands |
+| --- | --- | --- |
+| Admin | OJT Adviser | Roster and adviser assignments. A transfer keeps submitted records and decisions. |
+| OJT Adviser | Student | Orientation, current templates, and the adviser-signed endorsement. |
+| OJT Adviser | Student | The school-approved hours target for the student’s program and the effect of any change. |
+| Employer representative | Company Auditor | Proof of registration and proof that the person can act for the company. |
+| Company | Student | Signed company acceptance form and completed MOA. |
+| Student | OJT Adviser | Initial folder for clearance. |
+| Supervisor | Student | Signed WARs and the PEF after the adviser signs it. |
+| Student | OJT Adviser | Signed WARs for hours checks and the completed Narrative Report for the final decision. |
+| OJT Adviser | Student | Clearance, recorded hours, and the Narrative Report decision. |
+
+Source: [LCC OJT workflow](lcc-ojt-workflow.md). The old conflict entries below record earlier decisions and do not replace the current workflow.
 
 ## 3. Shared records and the owner of each fact
 
@@ -30,7 +44,7 @@ Archive: The admin approves or rejects a MOA record. The auditor checks the MOA 
 
 Gap: No rule states who decides that a MOA is valid.
 
-Why it matters: A posting needs a valid MOA. Two decision owners can disagree.
+Why it matters: A student cannot start without a valid MOA. Two decision owners can disagree.
 
 Status: Resolved. Decision: [ADM-D-002](../01-admin/decision-log-a-setup-and-access.md#adm-d-002-moa-and-company-document-owner).
 
@@ -66,17 +80,9 @@ Source: archive/decisions.md, archive/requirements.md, archive/admin-pages.md
 
 ### XR-004 Report set and names
 
-Roles: Admin
+Roles: Admin, OJT Adviser, Company Auditor
 
-Archive: The requirements list five reports. The admin page plan lists the same five reports. The reports lane note lists six reports with different names.
-
-Gap: The count and the names differ.
-
-Why it matters: The report list changes the work and the acceptance criteria.
-
-Status: Resolved. Decision: [ADM-D-004](../01-admin/decision-log-a-setup-and-access.md#adm-d-004-report-set).
-
-Source: archive/requirements.md, archive/admin-pages.md, archive/admin-lanes/reports.md
+Current rule: Admin OJT reports show totals by program, term, and OJT status. The earlier five-report list does not set release scope. See the [current role workflows](../README.md#2-first-release-guidance).
 
 ### XR-005 Admin page set and route names
 
@@ -146,87 +152,41 @@ Source: ADM-D-008, archive/requirements.md, archive/domain-glossary.md
 
 ### XR-010 Default hours source
 
-Roles: Admin, Student
+Roles: OJT Adviser, Student
 
-Archive: The glossary says the program supplies the default OJT hours. The course record holds the default hours. The placement copies the course hours.
+Rule: Any adviser assigned to a program can set its school-approved hours target. The target applies to all students in that program who did not complete OJT.
 
-Gap: One number has three owners.
-
-Why it matters: A change in one place does not reach the other two.
-
-Status: Resolved. Decision: [ADM-D-037](../01-admin/decision-log-d-records-and-schedules.md#adm-d-037-one-ojt-course).
-
-Source: archive/domain-glossary.md, archive/database.dbml, archive/requirements.md
+Status: Resolved. Decision: [ADM-D-039](../01-admin/decision-log.md#adm-d-039-program-hours-target).
 
 ### XR-011 Hours across placements
 
-Roles: Student, OJT Adviser, Admin
+Roles: Student, OJT Adviser
 
-Archive: A student can end a placement and start a new one in the same term. Approved hours stay with the old placement. Completion checks the approved hours of the placement.
-
-Gap: No rule states whether the course total sums the placements in one term.
-
-Why it matters: The course total can fall short even when the student worked enough hours.
-
-Status: Resolved. Decision: [ADM-D-032](../01-admin/decision-log-d-records-and-schedules.md#adm-d-032-the-hours-across-placements).
-
-Source: archive/requirements.md
+Current rule: Sum recorded hours from signed WARs across the student’s placements in the same term. Keep the hours of completed placements. A replacement WAR does not count twice.
 
 ### XR-012 Weekly report order and employer comment
 
-Roles: Employer, OJT Adviser, Student
+Roles: OJT Adviser, Student
 
-Archive: The employer comments on the weekly report. The adviser approves the report after the comment.
-
-Gap: No rule states what happens when the employer does not comment.
-
-Why it matters: A silent employer blocks the adviser queue and the student completion.
-
-Status: Resolved. Decision: [ADV-D-003](../02-ojt-adviser/decision-log-a-setup.md#adv-d-003-weekly-report-order).
-
-Source: archive/requirements.md, archive/domain-glossary.md
+Current rule: The adviser records hours from signed WARs. A company supervisor signs the WAR outside Catalyst. Employer comments are not part of portal review.
 
 ### XR-013 Completion override scope
 
-Roles: Admin, Employer, OJT Adviser
+Roles: Admin, OJT Adviser
 
-Archive: Completion needs both evaluations. The admin override note needs one employer evaluation only.
-
-Gap: Two guards exist for one action.
-
-Why it matters: The weaker guard lets an incomplete record pass.
-
-Status: Resolved. Decision: [ADM-D-016](../01-admin/decision-log-b-academics-and-accounts.md#adm-d-016-override-scope).
-
-Source: archive/requirements.md, archive/admin-lanes/companies.md
+Current rule: Admin can assign a replacement adviser. Admin cannot clear the folder, record hours, or decide the final report. See [ADM-D-038](../01-admin/decision-log.md#adm-d-038-school-setup-and-access).
 
 ### XR-014 Term close and late completion
 
 Roles: Admin, Student, OJT Adviser
 
-Archive: A closed term blocks a new time entry. The records stay read-only. A student can reach the term end with short hours or with one missing evaluation.
-
-Gap: No rule states the recovery path.
-
-Why it matters: A student can lose a completion with no stated remedy.
-
-Status: Resolved. Decision: [ADM-D-009](../01-admin/decision-log-b-academics-and-accounts.md#adm-d-009-term-states).
-
-Source: archive/requirements.md, archive/admin-build-goal.md
+Current rule: The term close stops new work as set out in the [Admin workflows](../01-admin/03-workflows-and-status-flows.md). An active placement can still submit WARs and finish OJT.
 
 ### XR-015 Supervisor identity
 
-Roles: Employer, Student, Admin
+Roles: Employer, Student, OJT Adviser
 
-Archive: The placement holds a supervisor name as free text. The employer approves each time entry.
-
-Gap: No rule states whether the supervisor signs in.
-
-Why it matters: The person who approves hours may hold no account. The audit trail then names the employer only.
-
-Status: Resolved. Decision: [EMP-D-010](../04-employer/decision-log-b-applications-and-placement.md#emp-d-010-the-supervisor).
-
-Source: archive/requirements.md, archive/database.dbml
+Current rule: The company supervisor needs no Catalyst account to sign a WAR or to evaluate and sign the PEF. The adviser records hours and decides the Narrative Report.
 
 ### XR-016 Notification record and channel
 
@@ -262,19 +222,15 @@ Gap: ADM-D-019 gives the admin a deactivation with a reason. The plan does not s
 
 Why it matters: A deactivation can leave a placement with no actor.
 
-Status: Resolved. Decision: [ADM-D-031](../01-admin/decision-log-d-records-and-schedules.md#adm-d-031-the-deactivation-effects).
+Status: Resolved. Decisions: [ADM-D-031](../01-admin/decision-log-d-records-and-schedules.md#adm-d-031-the-deactivation-effects) and [EMP-D-016](../04-employer/decision-log.md#emp-d-016-one-company-queue). EMP-D-016 replaces the earlier rule for Employer accounts.
 
 ### XR-020 The student view of the evaluation
 
-Roles: Student, Employer, OJT Adviser
+Roles: Student, OJT Adviser
 
-Gap: The adviser sees the employer scores after the adviser submits (BR-046). The plan does not state when the student sees the two sets of scores.
+Current rule: The school uses one signed PEF. Catalyst does not release two evaluations or show the official grade.
 
-Why it matters: A student can finish a placement with no view of the scores.
-
-Status: Resolved. Decision: [ADM-D-034](../01-admin/decision-log-d-records-and-schedules.md#adm-d-034-the-student-evaluation-view).
-
-## 6. Unresolved hand-offs
+## 6. Earlier hand-off questions
 
 ### XR-017 Student account creation
 
@@ -288,8 +244,9 @@ Gap: Two account paths and one credential rule.
 
 Status: Resolved. Decision: [ADM-D-025](../01-admin/decision-log-d-records-and-schedules.md#adm-d-025-staged-student-accounts) and [STU-D-013](../03-student/decision-log-b-hours-and-records.md#stu-d-013-the-first-sign-in-credential).
 
-| Item | Hand-off | Target role |
+| Item | Current rule | Source |
 | --- | --- | --- |
-| ADM-OQ-004 | A re-import can move a student who holds a live placement | OJT Adviser |
-| ADM-OQ-006 | An employer switch can remove the reader of an old placement | Employer |
-| ADM-OQ-010 | A suspension can leave an open offer | Employer |
+| ADM-OQ-004 | Refuse the import row while the student has an active placement. | [ADM-D-029](../01-admin/decision-log-d-records-and-schedules.md#adm-d-029-the-re-import-with-a-live-placement) |
+| ADM-OQ-010 | Suspension cancels open applications and offers with a reason. Active placements continue. | [ADM-D-030](../01-admin/decision-log-d-records-and-schedules.md#adm-d-030-the-suspension-with-an-open-offer) |
+
+See [Employer workflows](../04-employer/03-workflows-and-status-flows.md) for loss of representative access. See [school pilot inputs](lcc-ojt-template-review.md#3-items-for-lcc-to-confirm-before-the-pilot) for open school questions.

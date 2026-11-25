@@ -2,7 +2,9 @@
 
 Role: Company Auditor
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+Use the [current Company Auditor workflows](../../05-auditor/03-workflows-and-status-flows.md). The first release uses separate company and representative Review Requests, not MOA or accreditation decisions.
 
 ## 1. How to read a workflow
 

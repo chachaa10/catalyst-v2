@@ -4,53 +4,55 @@ Role: shared (all roles)
 Last updated: 2026-11-18
 Status: Draft
 
+The [LCC workflow](lcc-ojt-workflow.md) governs these rules. The source lines preserve the history of older rule IDs. A rule marked Retired does not apply to the first release.
+
 ## 1. Placement and time rules
 
 ### BR-059 Time entry fields
 
-A time entry holds a date, a start time, an end time, a break, and a task, and it overlaps no other entry.
+Retired for the first release. Daily work belongs in a private journal or a WAR draft. Do not add separate time entries.
 
 Source: STU-D-009. Affects: STU-WF-002. Date: 2026-11-18.
 
 ### BR-060 Sixteen hours a day
 
-A time entry covers at most 16 hours in one day.
+Retired for the first release. Do not use this time-entry limit as a WAR rule.
 
 Source: STU-D-009. Affects: STU-WF-002. Date: 2026-11-18.
 
 ### BR-061 Upload window
 
-The weekly report upload opens on the Monday after the week and closes on the next Sunday, and a late upload shows as late.
+Revised. A student can submit signed WARs without a weekly deadline or late flag.
 
 Source: STU-D-010. Affects: STU-WF-002. Date: 2026-11-18.
 
 ### BR-079 Supervisor holds no account
 
-The supervisor holds no account, and the employer approves the hours.
+Revised. The supervisor needs no Catalyst account to sign the WAR. The adviser records hours from the signed copy.
 
 Source: EMP-D-010. Affects: XR-015. Date: 2026-11-18.
 
 ### BR-034 Employer comment is optional
 
-The employer comment is optional, and the adviser approves the weekly report after the week ends.
+Retired for the first release. Employer comments are not part of WAR review.
 
 Source: ADV-D-003. Affects: XR-012, ADV-WF-001. Date: 2026-11-18.
 
 ### BR-035 Rejection creates a revision
 
-An adviser rejection returns the week to the student as a new revision, and the old revision stays as history.
+Revised. The adviser returns the signed WAR with a reason. The student submits a corrected signed revision for the same week. Keep the previous revision and decision.
 
 Source: ADV-D-004. Affects: ADV-WF-001, ADV-EC-002. Date: 2026-11-18.
 
 ### BR-036 The week runs Monday to Sunday
 
-A week runs from Monday to Sunday, and the student uploads the report after Sunday.
+Revised. The WAR groups work by reporting week. See the [WAR design](../uiux/shared/war-workflow.md). There is no upload window.
 
 Source: ADV-D-005. Affects: ADV-WF-001. Date: 2026-11-18.
 
 ### BR-037 Late entry recomputes the hours
 
-A late time entry after approval creates a new revision, and the approved hours recompute.
+Retired for the first release. A journal or draft edit does not change hours from a signed WAR.
 
 Source: ADV-D-006. Affects: ADV-WF-001, ADV-EC-004. Date: 2026-11-18.
 
@@ -62,7 +64,7 @@ Source: ADV-D-007. Affects: ADV-EC-002. Date: 2026-11-18.
 
 ### BR-042 No report, no count
 
-The hours of a week without a report stay unapproved and do not count toward completion.
+Revised. Hours count only after the adviser records them from the signed WAR.
 
 Source: ADV-D-012. Affects: ADV-WF-001, ADV-EC-006. Date: 2026-11-18.
 
@@ -70,19 +72,19 @@ Source: ADV-D-012. Affects: ADV-WF-001, ADV-EC-006. Date: 2026-11-18.
 
 ### BR-040 Five criteria evaluation
 
-The evaluation holds five criteria on a 1 to 5 scale with equal weight.
+Retired for the first release. Use the school’s PEF. Do not add a portal scoring form.
 
 Source: ADV-D-009. Affects: ADV-WF-002. Date: 2026-11-18.
 
 ### BR-041 Employer confirms first
 
-The employer confirms completion first, the adviser confirms second, and the two confirmations are the signatures.
+Revised. The adviser signs the PEF first. The supervisor evaluates and signs it. Adviser acceptance of the Narrative Report completes OJT.
 
 Source: ADV-D-010. Affects: ADV-WF-002. Date: 2026-11-18.
 
 ### BR-046 Employer scores stay hidden
 
-The adviser sees the employer scores only after the adviser submits.
+Retired for the first release. There is no separate adviser evaluation or portal score release.
 
 Source: ADV-D-015. Affects: ADV-D-009. Date: 2026-11-18.
 
@@ -142,7 +144,7 @@ Source: STU-D-014. Affects: ADM-D-025, ADM-US-027. Date: 2026-11-18.
 
 ### BR-067 Employer owns the company work
 
-The employer owns the company record, the postings, the application review, and the hours approval for the own placements.
+Revised. An approved representative manages the company’s postings and applications. The supervisor signs the WAR and PEF outside Catalyst.
 
 Source: EMP-D-001. Affects: EMP-WF-002. Date: 2026-11-18.
 
@@ -164,21 +166,21 @@ Source: STU-D-012. Affects: STU-OQ-006. Date: 2026-11-18.
 
 ### BR-005 Five reports
 
-The system provides five reports: student progress, company engagement, adviser workload, accreditation and compliance, and admin global.
+Revised. Use the [role workflows](../README.md#2-first-release-guidance) for report scope. Do not create an accreditation report or give Admin individual OJT progress.
 
 Source: ADM-D-004. Affects: XR-004. Date: 2026-11-18.
 
 ### BR-027 Four admin notices
 
-The admin receives four notices by email: a company submission, a membership request, an expiry warning at 30 days, and a data request.
+The earlier four-notice list does not apply. Route company and representative reviews to the Company Auditor. Route privacy requests as the school directs.
 
-Source: ADM-D-021. Affects: ADM-D-001. Date: 2026-11-18.
+Source: ADM-D-038. Date: 2026-11-25.
 
 ### BR-028 Admin global report content
 
-The admin global report shows counts by program, term, company status, and placement status, a completion rate, and the open overrides.
+The Admin report shows totals by program, term, and OJT status. Do not include individual hours, student submissions, or individual progress.
 
-Source: ADM-D-022. Affects: BR-005. Date: 2026-11-18.
+Source: ADM-D-038. Date: 2026-11-25.
 
 ### BR-029 Audit row content
 
@@ -194,13 +196,13 @@ Source: ADM-D-023. Affects: ADM-OQ-012. Date: 2026-11-18.
 
 ### BR-031 School day clock
 
-The two-school-day clock counts school days only and pauses on weekends, holidays, and term breaks.
+Show the Admin request arrival date. There is no Admin timer or late flag. This does not change a school-day rule for Employer replies.
 
-Source: ADM-D-024. Affects: ADM-OQ-002, ADM-D-001. Date: 2026-11-18.
+Source: ADM-D-038. Date: 2026-11-25.
 
 ### BR-043 One school day calendar
 
-The adviser clock uses the school-day calendar of BR-031.
+There is no adviser review timer. See ADV-D-020.
 
 Source: ADV-D-011. Affects: ADV-D-001. Date: 2026-11-18.
 
@@ -212,7 +214,7 @@ Source: ADV-D-013. Affects: ADV-WF-001. Date: 2026-11-18.
 
 ### BR-045 Workload report columns
 
-The adviser workload report shows the adviser, the section course, and the students. It shows the pending reports, the oldest pending report, the pending evaluations, and the completed placements.
+Revised. Show assigned work that needs review and the arrival date. Do not add a review timer or a separate evaluation queue.
 
 Source: ADV-D-014. Affects: BR-005. Date: 2026-11-18.
 
@@ -224,18 +226,18 @@ Source: ADM-D-036. Affects: BR-030. Date: 2026-11-18.
 
 ### BR-105 Completion form
 
-The completion form holds the student, the company, the course, the approved hours, the two evaluation summaries, the adviser and the employer names, and the two confirmation dates.
+Retired for the first release. The Narrative Report and the adviser’s decision record completion. Catalyst does not create a separate completion form.
 
 Source: ADM-D-036. Affects: BR-041. Date: 2026-11-18.
 
 ### BR-106 Student notices
 
-The student receives six notices by email: an application change, an offer, an offer reminder, a time entry decision, a report decision, and a completion.
+Revised. Keep the applicable hiring and school notices. Do not send notices for daily time-entry approval or two-party completion.
 
 Source: ADM-D-035. Affects: BR-102. Date: 2026-11-18.
 
 ### BR-107 Employer notices
 
-The employer receives six notices by email: a new application, an offer answer, a time entry, a report, a completion, and an account decision.
+Revised. Keep the applicable hiring and recruitment notices. Do not send employer notices for student time entries, WARs, or Narrative Report decisions.
 
 Source: ADM-D-035. Affects: BR-102. Date: 2026-11-18.

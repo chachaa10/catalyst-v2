@@ -1,145 +1,75 @@
 # OJT Adviser Workflows and Status Flows
 
 Role: OJT Adviser
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
-## 1. How to read a workflow
+The [LCC OJT baseline](../shared/lcc-ojt-workflow.md) governs this role. The adviser works with assigned students. There is no adviser review timer.
 
-- A workflow holds a goal, an actor, a trigger, and numbered steps.
-- Each step names the actor that acts.
-- A status flow names each state and the event that moves the record.
-- A failure path names what can go wrong and who repairs it.
+## 1. Workflow index
 
-## 2. Workflow index
+| Workflow | Result |
+| --- | --- |
+| [ADV-WF-004](#adv-wf-004-orient-students-and-check-the-initial-folder) | The student knows what to submit and receives clearance to start. |
+| [ADV-WF-001](#adv-wf-001-weekly-report-review) | The adviser records hours from signed WARs. |
+| [ADV-WF-002](#adv-wf-002-evaluation-and-completion) | The adviser decides the finished Narrative Report. |
+| [ADV-WF-003](#adv-wf-003-announcement) | Assigned students see the adviser’s instructions. |
 
-| ID | Workflow | Status |
-| --- | --- | --- |
-| [ADV-WF-001](#adv-wf-001-weekly-report-review) | Weekly report review | Draft |
-| [ADV-WF-002](#adv-wf-002-evaluation-and-completion) | Evaluation and completion | Draft |
-| [ADV-WF-003](#adv-wf-003-announcement) | Announcement | Draft |
+## 2. Workflows
 
-## 3. Workflows
+### ADV-WF-004 Orient students and check the initial folder
+
+1. The adviser gives orientation and shares the seven school templates and their instructions.
+2. The student uses the adviser-signed endorsement, resume, and draft MOA to approach companies.
+3. The student brings the completed initial folder. The adviser checks the signed acceptance form and the sealed MOA and SCR.
+4. The adviser clears the student to start when the folder passes. If it does not pass, they name the problem and return the full set for correction.
+
+A portal application and a placement outside Catalyst lead to the same folder check. The Company Auditor does not approve a student’s start. Catalyst records the review without replacing the physical copies or seals.
 
 ### ADV-WF-001 Weekly report review
 
-Goal: Give each week of work one adviser decision.
+1. The adviser announces when they will check signed Weekly Accomplishment Reports (WARs).
+2. The student uploads the supervisor-signed WARs. Several weeks can arrive together. There is no weekly upload deadline.
+3. The adviser checks each signed WAR and records the hours that count. The adviser cannot read the student’s private journal.
+4. The student sees the recorded total. If a report needs correction, the adviser gives a reason and keeps the old decision in the history.
 
-Actor: OJT Adviser. Other actors: Student, Employer.
-
-Trigger: The student uploads the weekly report after the week ends.
-
-Steps:
-
-1. The student uploads the report for one week.
-2. The report enters the submitted state.
-3. The employer reads the report and can comment.
-4. The adviser reads the report and the comment.
-5. The adviser approves or rejects.
-6. A rejection returns the week to the student for a new revision (ADV-D-004).
-7. An approval closes the week. The approved hours count toward completion.
-
-Failure paths:
-
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| The employer does not comment | The adviser decides without a comment | The adviser approves and the report shows a note (ADV-D-003) |
-| The adviser rejects | The week returns to the student | The student uploads a new revision (ADV-D-004) |
-| The admin moves the placement | The old adviser loses access | The new adviser of record decides (ADV-D-002) |
-| A late time entry lands after approval | The approved hours change | A new revision recomputes the hours (ADV-D-006) |
+| Situation | What the adviser does |
+| --- | --- |
+| A report has no signature | Return it so the student can get the supervisor’s signature. Do not count its hours. |
+| Two uploads cover the same report | Count the report once. Review a replacement as a correction, not a second set of hours. |
+| The assigned adviser changes | The new adviser can review the submitted records. The old adviser loses access. |
 
 ### ADV-WF-002 Evaluation and completion
 
-Goal: Close a placement with two evaluations and two confirmations.
+1. The student reaches the program hours target. The PEF download opens at 430 recorded hours for BSIS.
+2. The adviser signs the PEF first. The supervisor evaluates the student and signs the same form.
+3. The student fills the Ledger and uploads the finished OJT Narrative Report with the school documents.
+4. The adviser accepts the report or returns it with a reason. Acceptance marks OJT complete. Catalyst does not issue the official grade.
 
-Actor: OJT Adviser. Other actors: Employer, Student, Admin.
-
-Trigger: The placement reaches the end date or the approved hours reach the course total.
-
-Steps:
-
-1. The employer submits one evaluation with five scores.
-2. The adviser submits one evaluation with five scores.
-3. The employer confirms completion.
-4. The adviser confirms completion.
-5. The system creates the completion form.
-
-Failure paths:
-
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| An evaluation is missing | The completion blocks | The missing role submits the evaluation |
-| The employer has not confirmed | The adviser cannot confirm | The employer confirms first (BR-041) |
-| A score is wrong after submission | The evaluation is locked | The admin reopens it with a reason (ADM-D-019) |
-| The adviser leaves before the confirmation | The placement holds an inactive adviser | The admin moves the placement (ADM-D-010) |
+The adviser accepts the report only if recorded hours meet the current program target. Keep any signed PEF if a target change blocks acceptance. Do not add a separate adviser evaluation.
 
 ### ADV-WF-003 Announcement
 
-Goal: Tell the assigned students one message and keep the record.
+1. The adviser posts instructions for the assigned students. The adviser can use the announcement for orientation or to tell students when to bring signed WARs for an hours check.
+2. The announcement stays on the board within its school scope. The adviser can edit or remove it. Record each change.
+3. An email notice can point to the announcement. Keep personal documents out of the message.
 
-Actor: OJT Adviser. Other actor: Student.
+## 3. Review outcomes
 
-Trigger: The adviser has a message for the assigned students.
+| Work item | Outcomes |
+| --- | --- |
+| Initial folder | Needs review, returned with reason, cleared to start. |
+| Signed WAR | Needs review, returned with reason, hours recorded. |
+| Narrative Report | Needs review, returned with reason, accepted. |
 
-Steps:
+## 4. Set the program hours target
 
-1. The adviser writes a title, a body, and an optional end date.
-2. The announcement goes to the board.
-3. The system sends one email to each student in the assigned section courses.
-4. A student reads the announcement on the board.
-5. The announcement stops showing at the end date or the placement end.
-6. The adviser edits or removes the announcement. Each change writes an audit row.
+Any adviser assigned to a program can enter the school’s target for it. It applies to all students in that program who did not complete OJT. The Admin does not enter or change the target.
 
-Failure paths:
+See [ADM-D-039](../01-admin/decision-log.md#adm-d-039-program-hours-target) for the result of a change.
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| The student email fails | The student misses the email | The board keeps the announcement |
-| The announcement has no end date | It stays until the placement end | The rule closes it at the placement end (BR-050) |
-| A wrong announcement goes out | Students read a wrong message | The adviser edits or removes it, and the audit row records the change |
+## 5. Open inputs
 
-## 4. Status sets and transitions
-
-### Weekly report
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| submitted | The adviser has the report | The student uploads the report |
-| approved | The week is closed | The adviser approves |
-| rejected | The student uploads a new revision | The adviser rejects |
-| superseded | The old revision stays as history | A new revision replaces it |
-
-The state names stay Draft.
-
-### Evaluation
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| draft | The evaluator prepares the scores | The evaluator starts |
-| submitted | The evaluation is locked | The evaluator submits |
-
-### Completion
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| pending | The employer has not confirmed | Both evaluations exist |
-| employer_confirmed | The adviser can confirm | The employer confirms |
-| completed | The form exists | The adviser confirms |
-
-### Announcement
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| posted | The assigned students see it | The adviser posts |
-| removed | The adviser removed it | The adviser removes it |
-| expired | The end date or the placement end passed | The system hides it |
-
-## 5. Failure paths per workflow
-
-- ADV-WF-001: see the failure table in section 3.
-- ADV-WF-002: see the failure table in section 3.
-- ADV-WF-003: see the failure table in section 3.
-
-## 6. Open questions
-
-- ADV-OQ-008: does an adviser rejection need a written reason?
+- Use the [template review](../shared/lcc-ojt-template-review.md). Confirm the official form versions and paper hand-offs with LCC.
+- Confirm the hours targets for programs other than BSIS.
+- Use the [privacy and Terms release checks](../shared/privacy-and-terms.md) for all submitted records.

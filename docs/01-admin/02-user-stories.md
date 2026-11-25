@@ -4,6 +4,8 @@ Role: Admin
 Last updated: 2026-11-18
 Status: Confirmed
 
+Use [ADM-D-038](decision-log.md#adm-d-038-school-setup-and-access) for the current Admin scope. The older company approval, verification reopen, evaluation reopen, and completion override stories do not apply to this release. The adviser owns the program hours target (ADM-D-039).
+
 ## 1. How to read a story
 
 - A story holds one aim, the acceptance checks, and the linked decisions.
@@ -207,7 +209,7 @@ Affects: ADM-D-023, BR-029.
 
 As an admin, I want to read and export a report, so that the school can review one term.
 
-Acceptance: the hub lists the five reports. Each report shows the row count and the last update time. The admin global report shows counts, a completion rate, and the open overrides. The export uses the current filter.
+Acceptance: show and export totals by program, term, and OJT status with the current filter. Do not show individual progress or student files.
 
 Affects: ADM-D-022, BR-005, BR-028.
 
@@ -247,7 +249,7 @@ Affects: ADM-D-025, STU-D-013, STU-D-014, BR-064, BR-065, BR-066. Status: Confir
 
 As an admin, I want to assign an auditor to a case, so that one person decides it.
 
-Acceptance: the list shows each submitted case and the assigned auditor. The admin assigns one auditor. The assignment writes an audit row. A reassignment needs a reason. The case closes unapproved when the term ends.
+Acceptance: the Admin assigns an unclaimed Review Request without deciding it. The first claim or assignment wins. A reassignment needs a reason. Catalyst logs each assignment.
 
 Affects: AUD-D-002, AUD-D-005, BR-085, BR-089, BR-090. Status: Confirmed.
 

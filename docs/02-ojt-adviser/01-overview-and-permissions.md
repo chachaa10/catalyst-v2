@@ -6,13 +6,13 @@ Status: Confirmed
 
 ## 1. Purpose
 
-The adviser owns student progress and the weekly report decisions for the assigned section courses (ADV-D-001).
+The adviser guides assigned students from orientation to acceptance of the OJT Narrative Report (ADV-D-020).
 
-The adviser checks that each week of work has a report and a decision.
 
 ## 2. Success for this role
 
-No weekly report waits more than three school days for an adviser decision (ADV-D-001).
+Students can see what needs review and what to correct. There is no adviser review timer.
+
 
 Every placement in the assigned section courses holds an adviser of record.
 
@@ -30,29 +30,25 @@ The placements where the adviser is the adviser of record (ADV-D-002).
 
 The weekly reports for those placements.
 
-The time entries, the weekly reports, and the evaluation for the assigned placements (ADV-D-008).
+The initial folders, signed WARs, hours records, and finished Narrative Reports for assigned students. The adviser does not read private journals or company registration evidence.
 
-The adviser does not read the company documents.
 
 ## 5. What they can create
 
-The adviser submits one evaluation for each placement (ADV-D-009).
+The adviser shares school templates and instructions and records review decisions. The adviser signs the PEF before the supervisor evaluates the student.
+
 
 The adviser posts an announcement for the assigned students (ADV-D-016).
 
 ## 6. What they can edit
 
-The adviser decision on a weekly report (ADV-D-003).
+The adviser can correct an hours decision with a reason and keep its history. The adviser can edit or remove an announcement.
 
-The adviser edits or removes an announcement (ADV-D-018).
-
-Open: the evaluation draft before submission.
 
 ## 7. What they can approve
 
-The weekly report for a placement in the assigned section courses (ADV-D-003).
+The adviser clears the initial folder, records hours from signed WARs, and accepts or returns the finished Narrative Report.
 
-The adviser confirms completion after the employer (ADV-D-010).
 
 ## 8. What they can delete or archive
 
@@ -62,9 +58,8 @@ The adviser removes an announcement from the board. The audit row stays.
 
 Never approve a placement where the adviser is not the adviser of record.
 
-Never edit the employer comment.
+Never change a signed document or read a private journal.
 
-Never edit a time entry.
 
 ## 10. Access checks and denial behaviour
 

@@ -1,7 +1,8 @@
 # Company Auditor Edge Cases
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
+
 Status: Confirmed
 
 ## 1. How to read an edge case
@@ -19,7 +20,8 @@ Status: Confirmed
 | [AUD-EC-002](#aud-ec-002-the-auditor-has-a-link-to-the-company) | The auditor has a link to the company | Covered |
 | [AUD-EC-003](#aud-ec-003-the-term-ends-before-the-decision) | The term ends before the decision | Covered |
 | [AUD-EC-004](#aud-ec-004-the-employer-corrects-the-evidence) | The employer corrects the evidence | Covered |
-| [AUD-EC-005](#aud-ec-005-the-evidence-file-fails-the-scan) | The evidence file fails the scan | Covered |
+| [AUD-EC-005](#aud-ec-005-the-evidence-file-fails-a-check) | The evidence file fails a check | Covered |
+
 | [AUD-EC-006](#aud-ec-006-the-admin-reassigns-the-case) | The admin reassigns the case | Covered |
 
 ## 3. Edge cases
@@ -30,7 +32,8 @@ Trigger: The employer submits a case and the admin assigns no auditor.
 
 Effect: The case waits with no decider.
 
-Rule: BR-089 gives a two-school-day limit and a claim path.
+Rule: BR-089 lets an authorized auditor claim an unassigned request at any time. No timer applies.
+
 
 Recovery: The admin assigns the case, or an auditor claims it.
 
@@ -46,7 +49,8 @@ Effect: The decision has a bias risk.
 
 Rule: BR-092 uses a declaration and a reassignment.
 
-Recovery: The auditor declares the link, and the admin reassigns the case.
+Recovery: The auditor declares the conflict and loses access. The Admin reassigns the request. The auditor cannot claim it again.
+
 
 Status: Covered.
 
@@ -54,7 +58,8 @@ Affects: BR-085.
 
 ### AUD-EC-003 The term ends before the decision
 
-Trigger: The term ends while the case waits.
+Trigger: The term ends while an accreditation request waits. Registration requests remain open.
+
 
 Effect: The approval has no valid term.
 
@@ -68,27 +73,27 @@ Affects: BR-088.
 
 ### AUD-EC-004 The employer corrects the evidence
 
-Trigger: The auditor rejects the case.
+Trigger: The auditor returns an unclear, incomplete, or expired document with a reason.
 
-Effect: No accreditation exists and the posting gate stays closed.
+Effect: The request needs correction. The company does not gain accreditation.
 
-Rule: ADM-D-019 reopens the case. EMP-D-012 lets the employer edit the evidence.
-
-Recovery: The admin reopens the case, and the auditor decides again.
+Recovery: The submitter replaces the named document in the same request. The Admin does not need to reopen it.
 
 Status: Covered.
 
-Affects: ADM-D-019, EMP-D-012.
+Affects: AUD-D-010.
 
-### AUD-EC-005 The evidence file fails the scan
 
-Trigger: The scan finds a problem in an uploaded file.
+### AUD-EC-005 The evidence file fails a check
 
-Effect: The auditor cannot read the file.
+Trigger: The file fails the type or size check.
 
-Rule: BR-076 blocks a download until the scan is clean.
+Effect: The system rejects the upload.
 
-Recovery: The employer uploads the file again.
+Rule: PCR-001 sets the file checks.
+
+Recovery: The submitter uploads an allowed file.
+
 
 Status: Covered.
 
@@ -110,8 +115,10 @@ Affects: AUD-D-002.
 
 ## 4. Coverage check against the workflows
 
-- AUD-WF-001 covers the missing assignment, the bias risk, the early term end, the correction, the failed scan, and the reassignment.
-- AUD-WF-001 does not cover a missing document or a lost decision record.
+- AUD-WF-001 covers term end, evidence correction, and rejection.
+- AUD-WF-002 covers a legal identity change.
+- AUD-WF-003 covers unassigned requests, conflicts, and reassignment.
+
 
 ## 5. Open questions
 

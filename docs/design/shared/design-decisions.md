@@ -1,7 +1,7 @@
 # Design Decisions
 
 Scope: shared (all parts)
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Draft
 
 ## 1. How to read a decision
@@ -51,6 +51,11 @@ Status: Draft
 | [SYS-DD-019](#sys-dd-019-discovery-not-allocation) | Discovery, not allocation | Confirmed |
 | [SYS-DD-020](#sys-dd-020-the-fixed-match-score) | The fixed match score | Confirmed |
 | [SYS-DD-021](#sys-dd-021-the-archive-row-and-the-audit-row) | The archive row and the audit row | Confirmed |
+| [SYS-DD-022](#sys-dd-022-placement-clearance-and-company-evidence) | Placement clearance and company evidence | Confirmed |
+| [SYS-DD-023](#sys-dd-023-company-registration-and-representative-access) | Company registration and representative access | Confirmed |
+| [SYS-DD-024](#sys-dd-024-recruitment-and-clearance-gates) | Recruitment and clearance gates | Revised |
+| [SYS-DD-025](#sys-dd-025-lcc-ojt-baseline) | LCC OJT baseline | Confirmed |
+| [SYS-DD-026](#sys-dd-026-admin-scope-and-program-hours) | Admin scope and program hours | Confirmed |
 
 ## 3. Decisions
 
@@ -852,6 +857,70 @@ Affects: A8, A9.
 Date: 2026-11-18
 
 Status: Confirmed.
+
+### SYS-DD-022 Placement clearance and company evidence
+
+Decision: An accepted offer or a signed company acceptance form does not start a placement. Both routes use one school clearance checklist before work can start.
+
+A company can host a student without an Employer account. The adviser records signed company decisions in that case. The record distinguishes the company signer from the adviser who enters it.
+
+Reason: Students can find companies outside the portal. The school applies the same start checks and keeps the same decision owners on both routes.
+
+Traces to: [STU-D-016](../../03-student/decision-log.md#stu-d-016-student-journey-and-placement-clearance).
+
+Affects: Offer acceptance, placement state, the adviser’s clearance work, and company evidence intake. The data model and permission changes wait for the role reviews.
+
+Date: 2026-11-25.
+
+Status: Confirmed.
+
+### SYS-DD-023 Company registration and representative access
+
+Decision: Check proof of registration at company creation. Keep that evidence decision separate from membership approval and program and term accreditation.
+
+A company’s work belongs to the company, not an individual representative. An active representative can act on company work. Losing representative access does not end a placement at a company that can still host.
+
+Reason: Registration can precede a MOA. A staff change must not remove a student’s placement or let a departed person see the company’s data.
+
+Traces to: [EMP-D-015 and EMP-D-016](../../04-employer/decision-log.md#4-employer-workflow-review).
+
+Affects: Company creation, auditor case review, employer access, hiring, and active placements.
+
+Date: 2026-11-25. Status: Confirmed.
+
+### SYS-DD-024 Recruitment and clearance gates
+
+Decision: Registration verification and representative access control recruitment. An authorized company can recruit conditionally where school policy allows it. A valid MOA, program and term accreditation, and student clearance still control when work can start.
+
+The student can respond to a conditional offer without withdrawing other applications. The student confirms after the company meets the conditions.
+
+Traces to: [AUD-D-011](../../05-auditor/decision-log.md#aud-d-011-conditional-recruitment).
+
+Affects: Posting eligibility, offer response, the Student progress view, and placement clearance. The implementation design must distinguish the conditional response from confirmation.
+
+Date: 2026-11-25. Status: Confirmed.
+
+### SYS-DD-025 LCC OJT baseline
+
+Decision: Match the [LCC workflow](../../shared/lcc-ojt-workflow.md). The Company Auditor decides company and representative access for recruitment. The adviser alone clears the student’s initial folder. This release does not use program and term accreditation or conditional offers based on MOA status.
+
+Use the adviser’s templates, a private journal, signed WARs for hours, one signed PEF, and an adviser decision on the uploaded Narrative Report. Do not add daily time approval, a second evaluation, or a weekly upload or review timer.
+
+Reason: The actual school process needs fewer steps than the earlier design. The portal should reduce repeated writing and make the next action clear.
+
+Revises: SYS-DD-022, SYS-DD-023, and SYS-DD-024 where they describe different decision owners, accreditation, or signed company evidence. Use the [first-release guide](../../README.md#2-first-release-guidance) to find current role workflows. Earlier designs do not set feature scope.
+
+Date: 2026-11-25. Status: Confirmed.
+
+### SYS-DD-026 Admin scope and program hours
+
+Decision: Separate roster and account support from student OJT review. Admin progress reports and exports show totals, not individual records. An Admin request shows its arrival date and has no review timer.
+
+Any adviser assigned to a program can set its school-approved OJT hours target. Changes apply to students who did not complete OJT. Evaluate PEF download and final acceptance against the current target without changing saved signed files.
+
+Sources: [ADM-D-038](../../01-admin/decision-log.md#adm-d-038-school-setup-and-access) and [ADM-D-039](../../01-admin/decision-log.md#adm-d-039-program-hours-target).
+
+Date: 2026-11-25. Status: Confirmed.
 
 ## 4. Revised decisions
 

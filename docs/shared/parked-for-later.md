@@ -2,7 +2,9 @@
 
 Role: shared (all roles)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+This list records questions from the earlier plan. Use the [current workflows](../README.md#2-first-release-guidance) and the [LCC pilot inputs](lcc-ojt-template-review.md#3-items-for-lcc-to-confirm-before-the-pilot) for release scope. The private daily journal is in scope.
 
 ## 1. How to use this file
 

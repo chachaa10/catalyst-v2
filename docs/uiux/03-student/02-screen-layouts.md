@@ -2,7 +2,9 @@
 
 Role: Student
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+Use these layouts as visual references only. See the [current Student status design](../../design/03-student/04-workflow-and-status-design.md) and [WAR design](../shared/war-workflow.md) for first-release behavior.
 
 ## 1. How to read a layout
 

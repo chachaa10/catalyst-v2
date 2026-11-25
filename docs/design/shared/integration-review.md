@@ -2,7 +2,9 @@
 
 Scope: shared (Part C)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+This review checks the earlier plan, not the LCC first release. Use the [LCC coverage check](../../shared/lcc-ojt-coverage.md) for the current walkthrough.
 
 ## 1. Purpose
 

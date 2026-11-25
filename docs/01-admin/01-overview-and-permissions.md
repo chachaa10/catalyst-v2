@@ -1,22 +1,22 @@
 # Admin Overview and Permissions
 
 Role: Admin
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
+
+Use the [LCC OJT baseline](../shared/lcc-ojt-workflow.md) and [ADM-D-038](decision-log.md#adm-d-038-school-setup-and-access).
+
 
 ## 1. Purpose
 
-The Admin role exists to set up the school data and to clear the records that no other role can clear.
 
-The admin owns the term calendar, the sections, the section courses, the accounts, the permission matrix, the overrides, the reports, and the audit trail.
+The Admin sets up the school roster and staff access. The Admin fixes account and adviser assignment problems without taking over a review.
 
-The admin does not decide an accreditation, a MOA, or a company document. The auditor owns those decisions (ADM-D-002).
 
 ## 2. Success for this role
 
-No record waits more than two school days for an admin decision (ADM-D-001).
+Show when each request arrived and what needs action. There is no Admin timer or late flag.
 
-The clock counts school days only. It pauses on weekends, holidays, and term breaks (ADM-D-024).
 
 Each override carries a reason and a named admin.
 
@@ -32,9 +32,10 @@ An admin account is personal. The school does not use a shared account.
 
 ## 4. What they can see
 
-All records in the institution.
+School roster and account data for setup and support. Reports show totals by program, term, and OJT status. They do not show individual OJT progress.
 
-A read needs no reason. The audit row records the actor, the target, and the time (ADM-D-028).
+The Admin does not open private journals or use the adviser’s OJT review workflow.
+
 
 ## 5. What they can create
 
@@ -60,25 +61,16 @@ Only one term is active at a time (ADM-D-013).
 
 The admin moves one placement to a new adviser with a reason (ADM-D-010).
 
-The admin does not edit a time entry, a weekly report, an evaluation score, or a verification decision.
+The Admin does not set the program hours target. An adviser assigned to the program sets it (ADM-D-039).
 
-## 7. What they can approve
+## 7. How they handle exceptions
 
-The admin approves or rejects a company account.
+The Admin fixes account and assignment problems. The adviser of record clears folders, records hours, and decides final reports.
 
-A rejected company can correct the data and submit again (ADM-D-014).
+The Company Auditor decides company and representative access. The Admin can assign a Review Request to an auditor without deciding it.
 
-The admin approves one active company membership for an employer (ADM-D-015).
+The Admin can suspend or reinstate company recruitment with a reason. Suspension stops new recruiting and cancels open applications and offers. Live placements continue (ADM-D-017, ADM-D-030).
 
-The admin suspends an approved company with a reason. A suspension stops a new posting, a new application, and a new offer. Live placements continue (ADM-D-017).
-
-The admin reinstates a suspended company.
-
-The admin approves or rejects a company membership.
-
-The admin reopens a rejected verification case.
-
-The admin does not approve a MOA, a company document, or an accreditation (ADM-D-002).
 
 ## 8. What they can delete or archive
 
@@ -90,7 +82,8 @@ The archive keeps the record and a reason. The admin does not restore a record f
 
 ## 9. What they must never do
 
-Never decide an accreditation, a MOA, or a company document.
+Never decide OJT progress or review company recruitment evidence.
+
 
 Never act on a record without an audit row.
 

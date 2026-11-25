@@ -1,18 +1,19 @@
 # Student Overview and Permissions
 
 Role: Student
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. Purpose
 
-The student owns the search, the application, and the hour record for one placement (STU-D-001).
+The student owns the search, the application or placement request, and the record of work. The journey ends at school-confirmed OJT completion (STU-D-016).
 
 The student reads the next step on one page and acts on it.
 
 ## 2. Success for this role
 
-A student who follows the steps reaches completion with no office visit (STU-D-001).
+A student can see the next document, the recorded hours, and the adviser’s result. Paper signatures and seals still follow the school process.
+
 
 Target: a student completes each step on a phone.
 
@@ -36,9 +37,12 @@ Open: the list filter.
 
 An application for one posting (STU-D-003).
 
-A time entry for the own placement.
+A placement request for a company the student found outside Catalyst (STU-D-016).
 
-A weekly report for one week.
+The student’s initial document submission for placement clearance.
+
+Private journal drafts, WAR drafts and signed copies, and the finished Narrative Report.
+
 
 A data subject request (STU-D-011).
 
@@ -46,9 +50,8 @@ A data subject request (STU-D-011).
 
 An application before the offer.
 
-A time entry before the employer decision.
+The student can edit a journal or WAR draft. A signed submission keeps its history.
 
-Open: the weekly report file after upload.
 
 ## 7. What they can approve
 
@@ -56,15 +59,17 @@ Nothing.
 
 ## 8. What they can delete or archive
 
-Nothing.
+The student can delete journal and WAR drafts, not the history of a signed submission.
 
-The student withdraws an application before acceptance (STU-D-003).
+
+The student withdraws an application before acceptance (STU-D-003). The student can cancel a company selection before clearance (STU-D-016).
 
 ## 9. What they must never do
 
 Never read another student record.
 
-Never edit an approved time entry.
+Never alter a signed copy in place.
+
 
 Never accept an offer for another student.
 

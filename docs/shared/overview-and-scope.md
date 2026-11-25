@@ -1,7 +1,7 @@
 # Overview and Scope
 
 Role: shared (all roles)
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Draft
 
 ## 1. Problem and purpose
@@ -10,34 +10,37 @@ The school runs the on-the-job training on paper forms, spreadsheets, and email.
 
 Each group keeps a copy, and the copies do not agree.
 
-The portal gives the five roles one working record for the whole journey.
+The portal gives the five roles one record from internship search to school-confirmed OJT completion. The [LCC OJT workflow](lcc-ojt-workflow.md) governs the current release.
 
 ## 2. Who uses the system
 
 | Role | Scope | Main work |
 | --- | --- | --- |
-| Admin | All records | Setup, accounts, terms, companies, overrides, reports, audit |
-| OJT Adviser | The assigned section courses | Weekly report decisions, evaluation, completion |
-| Student | Own records | Search, apply, hours, report, request |
-| Employer | Own company | Company record, postings, applications, hours, evaluation |
-| Company Auditor | Assigned cases | Case review and decision |
+| Admin | School setup and staff access | Academic records, staff accounts, operations, audit |
+| OJT Adviser | Assigned students | Orientation, templates, initial folders, WARs, hours, and final report decisions |
+| Student | Own records | Search, apply, submit documents, keep a journal, and finish the Narrative Report |
+| Employer | Own company | Postings, applications, offers, acceptance, and supervisor hand-offs |
+| Company Auditor | Company and representative review requests | Company registration and representative authority decisions |
 
 ## 3. Scope: included
 
 - One institution, five roles, one working record.
-- Company registration, evidence, and accreditation.
-- Postings, applications, interviews, and offers.
-- Placements, time entries, weekly reports, evaluations, and completion.
+- Company registration and Employer representative reviews for portal recruitment.
+- Postings, applications, interviews, and offers. Students can also find a company outside Catalyst.
+- One adviser folder check before OJT for both routes.
+- Orientation, school templates, a private journal, WAR drafts, signed WAR uploads, and adviser-recorded hours.
+- PEF download after the hours target, student-prepared Ledger, and final Narrative Report upload and review.
 - Announcements from the adviser.
 - Five reports, the audit trail, and the archive.
 - Email notices.
+- [Privacy Notice and Terms and Conditions](privacy-and-terms.md). Data Privacy Act compliance applies to all five roles and is a condition for release.
 
 ## 4. Scope: excluded
 
 | Item | Reason | Where it is tracked |
 | --- | --- | --- |
 | Official grade | The school system keeps the grade | [parked-for-later.md](parked-for-later.md) |
-| Journal entry | Out of the first release | [parked-for-later.md](parked-for-later.md) |
+| Separate accreditation, daily time approval, and a second evaluation | LCC uses the adviser folder check, signed WARs, and one PEF | [LCC OJT workflow](lcc-ojt-workflow.md#7-release-boundaries) |
 | MFA | A later release | [parked-for-later.md](parked-for-later.md) |
 | In-app inbox | The portal holds the announcement board only | [parked-for-later.md](parked-for-later.md) |
 | Program and course editing | The code holds the lists | [parked-for-later.md](parked-for-later.md) |
@@ -49,10 +52,10 @@ The portal gives the five roles one working record for the whole journey.
 | Measure | Target |
 | --- | --- |
 | Admin decision clock | Two school days |
-| Adviser decision clock | Three school days |
-| Auditor decision clock | Three school days |
+| Adviser review | Show which step needs review and who acts next. No timer. |
+| Auditor decision | One named decision owner and a reason. No review timer. |
 | Employer answer clock | Five school days |
-| Student journey | Completion with no office visit |
+| Student journey | Fewer returned folders, less WAR preparation time, and fewer questions about hours |
 | Pilot size | 500 students and 100 companies |
 | Page load | Under 2 seconds on the school network |
 

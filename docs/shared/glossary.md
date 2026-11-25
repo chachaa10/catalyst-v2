@@ -1,7 +1,7 @@
 # Glossary
 
 Role: shared (all roles)
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Draft
 
 ## 1. How to read this glossary
@@ -16,7 +16,7 @@ Status: Draft
 
 **Match score** A number from 0 to 100 that ranks one posting for one student. The score holds the reasons for the rank. The score does not promise a slot.
 
-**Active application** An application that is not rejected, withdrawn, or expired. The student holds a limited number of active applications.
+**Active application** An application that is not rejected, withdrawn, or expired.
 
 **Match label** A short word that shows the match band: "Strong match", "Good match", or "Possible match".
 
@@ -26,13 +26,26 @@ Status: Draft
 
 **Match feedback** The student signal on a posting: a view, an apply, or a dismissal with a reason. The admin reads the counts.
 
+**Placement request** A request for a placement at a company the student found outside Catalyst. It is not an application to a posting or a company acceptance.
+
+**Placement clearance** The school decision that lets a student start work at a specific company.
+
+**First useful response** The first employer response that gives the applicant a decision or a dated next step.
+
 ## 3. People and organisation terms
 
-**Admin** An institution user with global scope. The admin sets up school data and clears the exception path. The admin decides a company account, and does not decide a MOA, a company document, or an accreditation.
+**Admin** A school user who manages academic setup, staff access, and exceptions.
+
+
+**Employer representative** A person with an approved membership who acts for a company in Catalyst. This is not necessarily the student’s work supervisor.
 
 ## 4. Academic structure terms
 
-**Practicum course** The one OJT course for a program. It holds the default hours for the program.
+**Practicum course** The one OJT course for a program.
+
+**Program hours target** The school-approved OJT hours for a program. Any adviser assigned to that program can set it.
+
+**Statement of Co-Responsibility (SCR)** A document between the OJT Adviser and the student’s guardian. It records the guardian’s consent for the student to take part in OJT.
 
 **Section** A class group for one program. The section holds a code and a year level. The code holds the program code, the year level, and the section letter.
 
@@ -40,9 +53,26 @@ Status: Draft
 
 **Student ID** The school identifier for a student. The student signs in with the student ID.
 
-**Company document** An evidence file for a company. The auditor decides each company document inside the accreditation case.
+**Counted hours** Hours the adviser records from signed weekly reports for the student’s OJT course total.
 
-**MOA** An agreement file for a company. The auditor decides the MOA inside the accreditation case.
+**Self-journal** The student’s private daily work notes.
+
+**Weekly Accomplishment Report (WAR)** A summary of the student’s work for one week. The supervisor signs the finished report.
+
+**Ledger** The school’s summary of recorded OJT hours that the student submits after OJT.
+
+**Performance Evaluation Form (PEF)** The school form the supervisor uses to assess the student’s work.
+
+**OJT Narrative Report** The student’s final OJT report with the initial documents, Ledger, signed WARs, and PEF.
+
+**Company document** An evidence file for a company. The auditor checks company documents.
+
+**Proof of registration** A document from a registration authority that identifies the organization and shows its registration. It is not accreditation or proof of a person’s authority to act for the organization.
+
+**Review Request** A record of one company registration check or one Employer representative authority check.
+
+**MOA** The agreement between the school and the company that hosts the student.
+
 
 **Archive** A record state after the retention period. The record stays available to read.
 
@@ -65,8 +95,10 @@ Status: Draft
 - A strength raises the score. A gap lowers the score. A dismissal records a reason.
 - A match score is a number. A match label is a word. The label shows the band of the score.
 - A match score ranks a posting for a student. An allocation assigns a student to a placement. A match score does not promise a slot.
-- A company account is the employer record. A MOA is the agreement file. The admin decides the account. The auditor decides the MOA.
+- Company registration and representative authority are separate checks. Neither gives a student clearance to start.
 - A company document is a licence or a registration. A MOA is the agreement.
 - A student ID is a person identifier. A section code is a class identifier.
 
 ## 8. Retired terms
+
+**Conditional offer** Earlier term for an offer pending a company’s MOA or accreditation. The current release does not use it.

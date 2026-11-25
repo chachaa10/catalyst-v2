@@ -15,7 +15,7 @@ Status: Confirmed
 | ID | Topic | Status |
 | --- | --- | --- |
 | [ADM-OQ-001](#adm-oq-001-invited-admin-first-credential) | Invited admin first credential | Answered |
-| [ADM-OQ-002](#adm-oq-002-two-school-day-clock) | Two school day clock | Answered |
+| [ADM-OQ-002](#adm-oq-002-two-school-day-clock) | Two school day clock | Replaced |
 | [ADM-OQ-003](#adm-oq-003-reason-before-a-sensitive-record-opens) | Reason before a sensitive record opens | Answered |
 | [ADM-OQ-004](#adm-oq-004-re-import-with-a-live-placement) | Re-import with a live placement | Answered |
 | [ADM-OQ-005](#adm-oq-005-one-active-term) | One active term | Answered |
@@ -84,11 +84,11 @@ Date: 2026-11-18
 
 ### ADM-OQ-002 Two school day clock
 
-Answer: The clock counts school days only. It pauses on weekends, holidays, and term breaks. The school publishes the calendar.
+Answer: There is no Admin review timer. The request shows its arrival date.
 
-Decision: [ADM-D-024](./decision-log-c-companies-and-records.md#adm-d-024-two-school-day-clock)
+Decision: [ADM-D-038](decision-log.md#adm-d-038-school-setup-and-access)
 
-Date: 2026-11-18
+Date: 2026-11-25
 
 ### ADM-OQ-005 One active term
 

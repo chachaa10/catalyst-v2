@@ -1,7 +1,7 @@
 # Admin Data, Notifications, and Reports
 
 Role: Admin
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. Data this role enters
@@ -56,17 +56,15 @@ The list is fixed. A new program needs a code change.
 
 | Field | Needed | Note |
 | --- | --- | --- |
-| Override type | Yes | One of six (ADM-D-019) |
+| Exception type | Yes | An Admin action listed in ADM-D-038 |
 | Reason | Yes | The audit reads it (BR-022) |
 | Target record | Yes | The record that changes |
 
 ## 2. Data this role views
 
-All records of the institution.
+The Admin views roster and account records for school setup and support. The Admin can view the audit trail within that scope.
 
-The admin views the audit row for each state change and each override (BR-029).
-
-A read needs no reason. The audit row records the actor, the target, and the time (ADM-D-028).
+The adviser reviews OJT submissions. Do not put individual hours, WARs, or reports in an Admin progress view.
 
 ## 3. Field rules
 
@@ -74,38 +72,25 @@ A read needs no reason. The audit row records the actor, the target, and the tim
 - One active term (BR-019).
 - One active company membership for each employer (BR-021).
 - One OJT course belongs to each program. The program sets the OJT year (BR-011).
-- The practicum course holds the default hours (BR-012).
+- Advisers assigned to a program set its hours target. The Admin does not edit this value (ADM-D-039).
 - The section code holds the program code, the year level, and the section letter (BR-009).
 - A student stays in the section of the enrollment (BR-010).
 
 ## 4. Notifications
 
-The admin receives four notices by email (BR-027).
+Route company and Employer representative requests to the Company Auditor. Do not send accreditation expiry warnings for this release.
 
-| Notice | When |
-| --- | --- |
-| Company submission | The employer submits a company account |
-| Membership request | The employer asks to join a company |
-| Expiry warning | 30 days before a MOA or an accreditation end date |
-| Data request | The student submits a data subject request |
+Follow the [privacy process](../shared/privacy-and-terms.md) for a data subject request.
 
 An invited staff account receives one email with a one-time link (BR-018).
 
 ## 5. Reports and records
 
-The system provides five reports (BR-005).
-
-| Report | Content |
-| --- | --- |
-| Student progress | Student ID, name, program, section course, company, start, end, approved hours, course hours, remaining hours, evaluation summary, completion status |
-| Company engagement | Company, accreditation status, MOA end date, active postings, applications, offers, placements, completed students |
-| Adviser workload | Adviser, section course, students, pending reports, oldest pending report, pending evaluations, completed placements |
-| Accreditation and compliance | Company, program, term, case status, assigned auditor, MOA end date, accreditation end date, posting count |
-| Admin global | Counts by program, term, company status, and placement status. A completion rate and the open overrides (BR-028) |
+The Admin report shows totals by program, term, and OJT status. It does not show student names, individual hours, or OJT submissions.
 
 ## 6. Export and print
 
-Each report exports to CSV with the current filter.
+The CSV uses the current filter and the same totals as the Admin report. It does not add student rows.
 
 ## 7. Audit trail
 

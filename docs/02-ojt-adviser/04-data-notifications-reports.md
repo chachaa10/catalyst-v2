@@ -2,7 +2,9 @@
 
 Role: OJT Adviser
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+The fields and notice list below describe the earlier review process. Use the [current adviser workflows](03-workflows-and-status-flows.md) for initial folders, signed WARs, and Narrative Reports.
 
 ## 1. Data this role enters
 

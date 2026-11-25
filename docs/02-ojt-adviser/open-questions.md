@@ -2,7 +2,9 @@
 
 Role: OJT Adviser
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier questions with first-release references
+
+Use the [current adviser workflows](03-workflows-and-status-flows.md) for review, access, and hours rules. See the [school pilot inputs](../shared/lcc-ojt-template-review.md#3-items-for-lcc-to-confirm-before-the-pilot) for questions that still need LCC.
 
 ## 1. How to read a question
 
@@ -48,7 +50,7 @@ Date: 2026-11-18
 
 ### ADV-OQ-002 The three school day clock
 
-Answer: The adviser clock uses the school-day calendar of BR-031. Weekends, holidays, and term breaks stay outside the clock.
+Answer: No adviser review timer applies. Show the date an item arrived. See the [adviser workflows](03-workflows-and-status-flows.md).
 
 Decision: [ADV-D-011](./decision-log-b-placement.md#adv-d-011-the-adviser-clock-calendar)
 
@@ -72,7 +74,7 @@ Date: 2026-11-18
 
 ### ADV-OQ-005 The adviser read scope
 
-Answer: The adviser reads the time entries, the weekly reports, and the evaluation. The adviser does not read the company documents.
+Answer: The adviser reads submitted student OJT records in their scope. The student's journal and WAR drafts stay private.
 
 Decision: [ADV-D-008](./decision-log-a-setup.md#adv-d-008-the-adviser-read-scope)
 
@@ -108,4 +110,4 @@ Risk: The adviser holds many section courses. A wide queue can hide one late rep
 
 Risk: The employer stays silent. The adviser then decides with no employer input.
 
-Risk: A late time entry changes an approved week. The rule creates a new revision each time.
+Risk: A replacement signed WAR can count twice. Keep the revision history and count the signed hours only once.

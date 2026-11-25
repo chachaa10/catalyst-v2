@@ -2,7 +2,9 @@
 
 Scope: shared (Part A9)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+The report tables below describe an earlier release plan. Use the [current role workflows](../../README.md#2-first-release-guidance) and [permissions matrix](permissions-matrix.md). Admin OJT exports show totals only. The first release has no accreditation report.
 
 ## 1. Report list
 

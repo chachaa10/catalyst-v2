@@ -88,9 +88,9 @@ Date: 2026-11-18
 
 ### STU-OQ-007 The time entry and report fields
 
-Answer: A time entry holds a date, a start time, an end time, a break, and a task. The report is one file for one week.
+Answer: There is no separate time-entry workflow. Use the [WAR design](../uiux/shared/war-workflow.md) for daily draft fields and the signed weekly file.
 
-Decision: [STU-D-009](./decision-log-b-hours-and-records.md#stu-d-009-the-time-entry-fields)
+Decision: [LCC OJT baseline](../design/shared/design-decisions.md#sys-dd-025-lcc-ojt-baseline)
 
 Date: 2026-11-18
 

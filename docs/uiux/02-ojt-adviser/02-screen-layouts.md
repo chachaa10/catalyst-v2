@@ -1,128 +1,81 @@
 # OJT Adviser Screen Layouts
 
 Role: OJT Adviser
-Last updated: 2026-11-18
-Status: Confirmed
+
+Status: First-release design summary
+
+Use the [adviser workflows](../../02-ojt-adviser/03-workflows-and-status-flows.md) for the review rules. Use the [WAR design](../shared/war-workflow.md) for the weekly report review layout. These sketches do not set route names or confirm a shipped screen.
 
 ## 1. How to read a layout
 
-The 10 screens use five patterns.
-A pattern holds a desk wireframe and a phone wireframe.
-The table names each screen, the pattern, the columns or sections, the primary action, and the phone facts.
-The shell stays on every screen.
+Show the file and the next decision together on a wide screen. On a phone, show the record, download, history, and decision in that order.
 
 ## 2. Layouts
 
 ### P1 Home
 
 ```text
-+--------------------------------------------------+
-| Home                                             |
-| The queue and the next decision                  |
-+--------------------------------------------------+
-| +----------------------------------------------+ |
-| | 12 reports wait · oldest 6 days              | |
-| | Week 12 · Juan Dela Cruz · Revision 2        | |
-| | [Review the oldest]                          | |
-| +----------------------------------------------+ |
-| +---------------------+ +---------------------+  |
-| | Pending evaluations | | Placements          |  |
-| | 3                   | | 18                  |  |
-| +---------------------+ +---------------------+  |
-| [Announcements] [Workload report]                |
-+--------------------------------------------------+
++-----------------------------------------------+
+| OJT Adviser                                   |
+| Initial folders           3 to check          |
+| Signed WARs                8 to check          |
+| Narrative Reports          2 to check          |
+| [Open review queue]                            |
+| [Templates] [Announcements]                   |
++-----------------------------------------------+
 ```
 
-The phone holds the queue card, then one card per row.
+Show the date an item arrived. Do not show a deadline or late flag for adviser review.
 
 ### P2 List
 
-```text
-+--------------------------------------------------+
-| Weekly report queue                              |
-| 12 reports · oldest 6 days                       |
-+--------------------------------------------------+
-| [Search student] [Week v] [Clear all]            |
-+--------------------------------------------------+
-| Week  Student        Revision  Age               |
-| 12    Juan Dela Cruz 2         6 days            |
-| 11    Maria Santos   1         13 days           |
-+--------------------------------------------------+
-| Showing 1-20 of 12              < 1 >            |
-+--------------------------------------------------+
-```
-
-The phone holds the title, the search, a "Filters" button, the cards, and the pagination.
+Show the student, what needs review, and the date it arrived. For a WAR, show the reporting week and revision. Keep initial folders, WARs, and final reports easy to tell apart.
 
 ### P3 Report review
 
 ```text
-+--------------------------------------------------+
-| Queue > Week 12                                  |
-| Week 12 · Juan Dela Cruz · Revision 2            |
-| [Approve report] [Reject report]                 |
-+--------------------------------+-----------------+
-| File: week-12.pdf  1.2 MB      | Employer comment|
-| [Open] [Download]              | "Good work."    |
-|                                | History         |
-|                                | Rev 1 rejected  |
-+--------------------------------+-----------------+
++-----------------------------------------------+
+| Signed WAR · Week 12 · Revision 2             |
+| [Download signed PDF]                          |
+| History: Revision 1 returned                   |
+| Hours on signed WAR   [ Hours ] [ Minutes ]    |
+| [Record hours]    [Return for correction]      |
++-----------------------------------------------+
 ```
 
-The phone holds the file, the comment, the history, and the decision bar.
+Only the signed file and its review history appear here. The student's journal and draft stay private. If the signed total is wrong, return the WAR with a reason. Do not record a different total.
 
 ### P4 Form
 
-```text
-+--------------------------------------------------+
-| Evaluation · Juan Dela Cruz                      |
-| Five scores                                      |
-| 1. Professionalism  (1)(2)(3)(4)(5)              |
-| 2. Work quality     (1)(2)(3)(4)(5)              |
-| 3. Attendance       (1)(2)(3)(4)(5)              |
-| 4. Communication    (1)(2)(3)(4)(5)              |
-| 5. Initiative       (1)(2)(3)(4)(5)              |
-| Comment [__________________________]             |
-| [Save draft] [Submit evaluation]                 |
-+--------------------------------------------------+
-```
-
-The phone holds one column and a sticky bar.
+Use a single column for templates, announcements, and the program hours target. On the target form, name the program and show the current and proposed values before save. Explain that the change affects students who did not complete OJT.
 
 ### P5 Completion
 
 ```text
-+--------------------------------------------------+
-| Completion · Juan Dela Cruz                      |
-| Approved 486 h · Course 500 h                    |
-| Adviser evaluation: 4.2                          |
-| Employer evaluation: 4.5                         |
-| Note [__________________________]                |
-| [Confirm completion]                             |
-+--------------------------------------------------+
++-----------------------------------------------+
+| Narrative Report review                        |
+| Recorded hours: 430 h · BSIS target: 430 h    |
+| [Download Narrative Report]                    |
+| [Accept report]    [Return for correction]     |
++-----------------------------------------------+
 ```
 
-The phone holds the minutes, the summaries, and the confirm.
+If the hours target is unknown or unmet, explain why the adviser cannot accept the report. The school uses one signed PEF. There is no separate adviser evaluation screen.
 
 ## 3. The screens
 
-| ID | Screen | Pattern | Columns or sections | Primary action | Phone facts |
-| --- | --- | --- | --- | --- | --- |
-| ADV-SC-001 | Home | P1 | Queue card, evaluations, placements | Review the oldest | The queue and the count |
-| ADV-SC-002 | Placements | P2 | Student, Company, Dates, Minutes, State | None | Student, company, state |
-| ADV-SC-003 | Placement detail | P3 | Record, time entries, reports, evaluation | Open the evaluation | The tabs and the facts |
-| ADV-SC-004 | Weekly report queue | P2 | Week, Student, Revision, Age | None | Week, student, age |
-| ADV-SC-005 | Weekly report detail | P3 | File, comment, history, decision | Approve or reject | The file, the comment, the decision |
-| ADV-SC-006 | Evaluation form | P4 | Five scores, comment | Submit evaluation | The scores and the comment |
-| ADV-SC-007 | Completion confirm | P5 | Minutes, summaries, note | Confirm completion | The minutes and the confirm |
-| ADV-SC-008 | Announcements | P2 | Title, Section course, End date, State | Create | Title, end date, state |
-| ADV-SC-009 | Announcement form | P4 | Title, Body, End date | Save | The same fields |
-| ADV-SC-010 | Workload report | P2 | Adviser, Section course, Students, Pending | Export | The rows and the export |
+| Screen | Pattern | Main action |
+| --- | --- | --- |
+| Home and review queues | P1, P2 | Open a record that needs a decision |
+| Placement and initial folder | P3 | Clear the student to start or return the full folder |
+| Weekly report detail | P3 | Record hours from the signed WAR or return it with a reason |
+| Narrative Report review | P5 | Accept the finished report or return it with a reason |
+| Orientation and templates | P4 | Share the school forms and instructions |
+| Announcements | P2, P4 | Share an hours check or other instructions with assigned students |
+| Program hours target | P4 | Change the school-approved target for an assigned program |
 
 ## 4. Layout notes
 
-- The report review holds the file on the left and the comment on the right.
-- The decision bar sits at the bottom of the report review.
-- The evaluation locks after the submit.
-- The completion is disabled until the employer confirms.
-- The announcement form holds the audience preview.
+- Use download actions for submitted files. Do not display uploads inline.
+- Put the reason field in the return action. Show the saved reason in the student’s view.
+- Show the announcement audience before the adviser posts it.

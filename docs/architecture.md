@@ -1,6 +1,6 @@
 # Architecture
 
-catalyst-v2 is a modular monolith for an internship placement service. It serves five roles: student, employer, company auditor, admin, and OJT adviser. The product covers company verification, internship postings, applications, placements, hours, evaluations, and completion. Journals and in-app messages are out of scope for the first release.
+Catalyst is a modular monolith for internships and school OJT records. It serves five roles: Student, Employer, Company Auditor, Admin, and OJT Adviser. The [LCC OJT workflow](shared/lcc-ojt-workflow.md) defines first-release behavior. This document defines the system structure and design rules, not the list of features that exist in code.
 
 The system is one deployable. It uses Vertical Slice Architecture inside the business package. The presentation layer stays in the SvelteKit app. The database layer stays in the database package.
 
@@ -87,14 +87,14 @@ catalyst-v2/
 | Module | Owns | Main roles |
 | --- | --- | --- |
 | `identity` | Accounts, roles, permissions, invitations, sessions | All |
-| `academics` | Institutions, programs, practicum courses, terms, sections, section courses, enrollment, adviser assignments, adviser and auditor profiles | Admin, adviser |
+| `academics` | Institutions, programs, program hours targets, practicum courses, terms, sections, section courses, enrollment, adviser assignments, adviser and auditor profiles | Admin, adviser |
 | `students` | Student profile, section course, skills, eligibility | Student, adviser |
-| `organizations` | Company profile, employer members, supervisors, MOA | Employer, admin |
-| `verification` | Accreditation cases, documents, decisions, validity | Auditor, admin |
+| `organizations` | Company profiles, employer membership, and supervisor details | Employer, auditor, admin |
+| `verification` | Separate company and representative Review Requests, evidence, and decisions | Auditor, employer, admin |
 | `internships` | Postings, requirements, slots, deadlines | Employer, student |
 | `applications` | Applications, interviews, offers | Student, employer |
-| `placements` | Placement, hours, weekly reports, evaluations, completion | Student, adviser, employer |
-| `documents` | Upload, scan, signed access, retention | All |
+| `placements` | Placement clearance, private journals, signed WARs, recorded hours, and Narrative Report decisions | Student, adviser |
+| `documents` | Upload checks, private file access, and retention | Scoped by record |
 | `notifications` | Templates, email, preferences | All |
 | `audit` | Append-only trail and denied actions | Admin, auditor |
 | `reporting` | Read models and dashboards | Admin, adviser, auditor |
@@ -225,24 +225,25 @@ The schema files are `auth.prisma`, `identity.prisma`, `academics.prisma`, `stud
 - A section course holds one adviser.
 - A placement keeps the adviser of record. A later section course adviser change does not move it.
 - A suspended company cannot publish a posting or receive an application.
-- A new weekly report revision supersedes the old report. Both approvals repeat.
-- A reopened verification case returns to `submitted`.
+- One WAR record belongs to one placement and reporting week. Keep the signed revision history. A replacement must not add the same week's hours again.
+- A correction to company or representative evidence stays in the same Review Request. Only the assigned auditor decides.
 - One active application per `(posting_id, student_id)`.
 - Application status changes follow the transition table.
 - One open offer per application.
-- A posting is publishable only when the company holds a valid verification.
-- A posting is publishable only when the program MOA is valid.
+- A company and its representative both need Company Auditor approval before they recruit in Catalyst.
 - `filled_slots` never exceeds `slots`.
-- A time entry has a positive duration and a date inside the placement.
-- The employer approves each time entry. The adviser approves the weekly report.
-- Completion needs approved hours at least equal to the course hours.
-- Completion needs two evaluations and two confirmations.
-- A document is downloadable only after its scan is clean.
+- Only the OJT Adviser clears the student to start, after the initial folder check.
+- Only the student can read their journal or WAR draft. The adviser records hours from the signed WAR.
+- Keep PEF downloads and final report acceptance closed when the program target is unknown or the recorded hours fall short.
+- Only the adviser’s acceptance of the finished Narrative Report completes OJT.
+- Check file type, size, and access before a file can be downloaded. The first release does not scan for malware.
 - `audit_event` accepts inserts only.
 
 Prisma does not declare partial unique indexes and check constraints. Add them in SQL migrations.
 
 ### Indexes
+
+These examples describe the schema. Older tables and indexes do not set first-release behavior.
 
 - `application(posting_id, status)`
 - `application(student_id, status)`
@@ -265,10 +266,10 @@ Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 - Use password sign-in for each admin and auditor session in the first release. MFA comes later.
 - Use two named admin accounts. Do not use a shared role account. Use the one-time CLI bootstrap to create them.
 - Check active company membership for each employer query.
-- Check case assignment for each auditor query.
-- Check section course assignment for each adviser query.
-- Give admin global scope.
-- Record a reason for each admin override.
+- Let authorized auditors read unclaimed recruitment evidence. Log the read. Only the assigned auditor can decide.
+- Check the adviser of record for placement decisions. Check the assigned program for hours target changes.
+- Give Admin school setup and access scope, plus aggregate OJT reports. Do not give Admin routine student OJT file access or adviser decisions.
+- Record a reason for each Admin exception.
 - Check the role in the use case and in the repository query.
 
 ## Core flows
@@ -277,38 +278,37 @@ Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 
 1. The action parses the form and checks the student role.
 2. The eligibility port checks year level, enrollment, and active placement.
-3. The posting port checks status, deadline, slots, company verification, and MOA.
-4. The repository creates the application.
-5. The outbox emits `ApplicationSubmitted`.
-6. Notifications sends the employer email. Audit writes the row.
+3. The posting port checks status, deadline, slots, and recruitment approval.
+4. The student submits a resume and adviser-signed endorsement letter. Record consent before sharing the files.
+5. The repository writes the application and audit record. The outbox emits `ApplicationSubmitted` for the employer notice.
 
 ### Accept an offer
 
 1. The student accepts an open offer.
 2. Applications checks offer ownership and expiry.
-3. Placements creates the placement in the same transaction.
-4. Applications withdraws the other active applications.
-5. Internships increments `filled_slots`.
-6. The outbox notifies the student, the adviser, and the employer.
+3. Applications withdraws the other open applications. Acceptance does not start OJT.
+4. The company gives the student the signed acceptance form. The student continues to the initial folder check.
+
+### Clear a placement
+
+1. The student brings the initial folder for a Catalyst offer or a company they found outside Catalyst.
+2. The adviser checks the signed and sealed papers. The adviser clears the student or returns the full set with a reason.
+3. The student starts only after clearance. An outside company does not need a Catalyst account.
 
 ### Complete OJT
 
-1. The student submits a time entry.
-2. The employer approves each entry.
-3. The adviser approves the weekly report.
-4. Placements compares approved hours with the course hours.
-5. The employer submits the first evaluation and confirms completion.
-6. The adviser submits the second evaluation and confirms completion. The two confirmations are the signatures.
-7. The system creates the completion form.
-8. Reporting refreshes the section course view.
+1. The student submits supervisor-signed WARs. The adviser records the signed hours or returns a report with a reason.
+2. The student can download the PEF at the program’s confirmed hours target. The adviser signs, then the supervisor evaluates and signs the same form.
+3. The student uploads the finished Narrative Report. The adviser checks the report and the current hours target.
+4. Adviser acceptance completes OJT. The official grade stays outside Catalyst.
 
 ## Enterprise controls
 
 - Write one evlog wide event per action.
 - Include `requestId`, `module`, `useCase`, `actorId`, `role`, `outcome`, and `durationMs`.
 - Never log names, emails, or document contents.
-- Use short-lived signed URLs for documents.
-- Allowlist file types and scan each upload.
+- Check record access before giving a file download. Use short-lived links for private files. Do not display uploads inline.
+- Check the allowed file types and size limits. Follow the [file decision](design/shared/design-decisions.md#sys-dd-004-file-check-without-a-scan).
 - Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
 - Audit each account change, each permission change, and each override.
 - Audit each term state change, section course adviser change, company suspension, weekly report supersession, and verification reopen.
@@ -363,8 +363,8 @@ Ship one role journey per phase. Run the role end-to-end tests at each phase.
 - `packages/core` holds the shared actor, error type, database service, identity slice, and oRPC transport.
 - `packages/db` holds the domain schema files.
 - `apps/web` holds the runtime bridge, actor helpers, action result mapping, the root actor load, the role guard, the shared role shell, and the role dashboards.
-- The schema matches the section course, company suspension, weekly report revision, and archive decisions.
-- The five role dashboards are placeholders. They show cards and actions from the role matrix.
+- The schema includes records from earlier OJT designs. Their presence does not make them first-release features.
+- The role dashboards include placeholders. Check the route and use case before you treat a feature as available.
 
 Run these commands after a schema change.
 

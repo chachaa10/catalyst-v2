@@ -8,7 +8,7 @@ Status: Confirmed
 
 | Record | Content | Note |
 | --- | --- | --- |
-| Application | A resume and a cover letter | One for each posting (BR-053) |
+| Application | Adviser-signed endorsement letter and resume | One for each posting (BR-053) |
 | Time entry | A date, a start time, an end time, a break, and a task | BR-059 |
 | Weekly report | One PDF of at most 10 MB | The system scans it (BR-094) |
 | Data subject request | The request type and the details | Access, correction, or deletion (BR-062) |

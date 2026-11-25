@@ -2,7 +2,9 @@
 
 Scope: shared (Part A6)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+The notice IDs below belong to an earlier plan. Use the [current role workflows](../../README.md#2-first-release-guidance) for decision owners and hand-offs. Do not send notices for retired actions or review timers.
 
 ## 1. How to read a notice
 

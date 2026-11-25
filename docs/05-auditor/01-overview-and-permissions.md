@@ -1,32 +1,30 @@
 # Company Auditor Overview and Permissions
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
+
 Status: Confirmed
 
 ## 1. Purpose
 
-The auditor verifies a company and its evidence for one program and one term (AUD-D-001).
+The auditor checks company registration and the representative’s authority. These are separate decisions for recruitment in Catalyst.
 
-The auditor gives the school one decision for each case.
+
 
 ## 2. Success for this role
 
-No case waits more than three school days for an auditor decision (AUD-D-001).
+Each Review Request has a named decision owner and a reason. There is no assignment or review timer (AUD-D-009).
 
-Each decided case holds a reason and a named auditor.
 
 ## 3. Who holds this role
 
-An institution user with assigned cases.
+An institution user the Admin invites. The Admin can assign a Review Request, or an authorized auditor can claim it at any time.
 
-The admin invites the account and assigns the cases (AUD-D-002).
 
 ## 4. What they can see
 
-The assigned cases and their evidence (BR-085).
+The assigned requests, their company profile, and their evidence. An authorized auditor can also read evidence in an unclaimed request. Catalyst logs each document read.
 
-The company profile for the case.
 
 The auditor does not read student data or grades.
 
@@ -40,7 +38,8 @@ Nothing.
 
 ## 7. What they can approve
 
-The assigned case: approve or reject with a reason (AUD-D-004).
+The auditor can approve, return an item for correction, or reject an assigned request. Each result needs a reason (AUD-D-010).
+
 
 ## 8. What they can delete or archive
 
@@ -48,7 +47,8 @@ Nothing.
 
 ## 9. What they must never do
 
-Never decide a case that the admin did not assign.
+Never decide a request assigned to another auditor or a request no auditor owns.
+
 
 Never edit a company record or a document.
 
@@ -56,7 +56,8 @@ Never read student data or grades.
 
 ## 10. Access checks and denial behaviour
 
-The server checks the case assignment for each record.
+The server checks the auditor’s permission and the assignment on each request. Before claim, an auditor can read but cannot change a request.
+
 
 The screen hides a control when the permission is absent.
 

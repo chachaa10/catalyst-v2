@@ -2,7 +2,9 @@
 
 Role: Employer
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+Use these layouts as visual references only. Use the [current Employer workflows](../../04-employer/03-workflows-and-status-flows.md) for recruitment. Do not build the older hours review or completion screens.
 
 ## 1. How to read a layout
 

@@ -1,7 +1,7 @@
 # Student User Stories
 
 Role: Student
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read a story
@@ -20,6 +20,8 @@ Search and apply: STU-US-003 to STU-US-006.
 Hours: STU-US-007 to STU-US-009.
 
 Records: STU-US-010 to STU-US-012.
+
+Placement request, clearance, and completion: STU-US-013 to STU-US-017.
 
 ## 3. Stories
 
@@ -67,31 +69,42 @@ Affects: STU-D-003, STU-D-007, BR-053, BR-057. Status: Confirmed.
 
 As a student, I want to answer an offer, so that the placement can start.
 
-Acceptance: the student accepts or declines. Acceptance withdraws every other open application (BR-055). A decline frees the slot. The deadline sets the last day.
+Acceptance:
+- The student can respond before the offer deadline or decline the offer.
+- Accepting the offer withdraws other open applications (BR-055). The adviser still clears the initial folder before the student can start.
+
+- A decline frees the slot.
+
 
 Affects: STU-D-004, STU-D-005, BR-054, BR-055. Status: Confirmed.
 
-### STU-US-007 Log a time entry
+### STU-US-007 Keep a private journal
 
-As a student, I want to log a time entry, so that my hours reach the employer.
+As a student, I want to keep daily notes so I can draft a WAR from them.
 
-Acceptance: the entry holds a date, a start time, an end time, a break, and a task. No overlap exists. One day holds at most 16 hours (BR-060).
+Acceptance: only the student can read, edit, or delete their notes. The student can copy selected notes into a WAR draft. Notes do not count as hours.
 
-Affects: STU-D-009, BR-059, BR-060. Status: Confirmed.
+Affects: STU-WF-002. Status: Confirmed.
+
 
 ### STU-US-008 Upload the weekly report
 
 As a student, I want to upload the weekly report, so that the adviser can approve the week.
 
-Acceptance: the upload holds one file for one week. The window opens on Monday and closes on the next Sunday (BR-061). A late upload shows as late.
+Acceptance: the student downloads the WAR, gets the supervisor’s signature, and uploads the signed copy. Several weeks can arrive together. There is no weekly upload deadline.
 
-Affects: STU-D-010, BR-061, BR-035. Status: Confirmed.
+Affects: STU-WF-002, ADV-WF-001. Status: Confirmed.
+
 
 ### STU-US-009 Read the own progress
 
 As a student, I want to see my progress, so that I know the hours that remain.
 
-Acceptance: the page shows the approved hours, the course total, and the remaining hours. The page shows the own placement only.
+Acceptance:
+- The page shows counted hours, course hours, and hours still needed.
+- The student sees only their own records.
+- The week detail shows why submitted hours do not count and who acts next.
+
 
 Affects: BR-005, BR-042. Status: Confirmed.
 
@@ -119,9 +132,53 @@ Acceptance: the request states the new program. A live placement blocks the chan
 
 Affects: STU-D-012, BR-063. Status: Confirmed.
 
+### STU-US-013 Request a placement at a company I found
+
+As a student, I want to submit company details, so that the school can check a company I found outside Catalyst.
+
+Acceptance: the student brings the company details and signed acceptance form to the adviser. No Employer account or portal offer is necessary. The adviser checks the initial folder.
+
+
+Affects: STU-D-016, STU-WF-003. Status: Confirmed.
+
+### STU-US-014 Complete the placement clearance checklist
+
+As a student, I want to see which documents I still need, so that I know when I can start.
+
+Acceptance: both routes use the same folder check. The folder includes the sealed MOA and SCR and signed acceptance form. The adviser gives a reason when they return the full set. The student cannot start before adviser clearance.
+
+
+Affects: STU-D-016, STU-WF-003. Status: Confirmed.
+
+### STU-US-015 Cancel a company selection before clearance
+
+As a student, I want to cancel a selection before clearance, so that I can find another company if the first one cannot host me.
+
+Acceptance: the student can cancel without an override and resume the search. The old record stays. Any reserved slot becomes free. A placement that already started uses the formal end process instead.
+
+Affects: STU-D-016, STU-WF-003. Status: Confirmed.
+
+### STU-US-016 Use signed forms without an Employer account
+
+As a student, I want to use signed WARs and the PEF even if my supervisor has no account.
+
+Acceptance: the adviser checks signed WARs to record hours. After the hours target, the adviser signs the PEF first. The supervisor evaluates and signs it. The student includes it in the final report.
+
+Affects: STU-WF-002, STU-WF-004. Status: Confirmed.
+
+
+### STU-US-017 Check my OJT completion
+
+As a student, I want to see what still blocks completion, so that I know who acts next.
+
+Acceptance: the student sees recorded hours, hours still needed, and the Narrative Report status. OJT ends only when the adviser accepts the report. The official grade stays outside Catalyst.
+
+
+Affects: STU-D-016, STU-WF-004. Status: Confirmed.
+
 ## 4. Stories moved to another role or to shared
 
 ## 5. Coverage check against the archive
 
-- 12 stories cover the confirmed decisions.
-- All 12 stories carry the Confirmed status.
+- Stories 1 to 12 trace to the earlier decisions.
+- Stories 13 to 17 cover the Student workflow decisions in STU-D-016.

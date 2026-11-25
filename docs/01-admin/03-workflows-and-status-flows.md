@@ -1,110 +1,63 @@
 # Admin Workflows and Status Flows
 
 Role: Admin
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
-## 1. How to read a workflow
+See [ADM-D-038](decision-log.md#adm-d-038-school-setup-and-access) for the Admin scope. Use the [LCC OJT baseline](../shared/lcc-ojt-workflow.md) for student work.
 
-- A workflow holds a goal, an actor, a trigger, and numbered steps.
-- Each step names the actor that acts.
-- A status flow names each state and the event that moves the record.
-- A failure path names what can go wrong and who repairs it.
+## 1. Workflow index
 
-## 2. Workflow index
+| Workflow | Result |
+| --- | --- |
+| [ADM-WF-001](#adm-wf-001-term-setup-and-close) | The school sets up a term, rosters, and access. |
+| [ADM-WF-002](#adm-wf-002-manage-recruitment-exceptions) | The Admin handles recruitment exceptions without deciding approvals. |
+| [ADM-WF-003](#adm-wf-003-recover-staff-access-or-assignment) | A named staff member can act on the records assigned to them. |
+| [ADM-WF-004](#adm-wf-004-read-the-admin-report) | The school sees totals without individual OJT progress. |
 
-| ID | Workflow | Status |
-| --- | --- | --- |
-| [ADM-WF-001](#adm-wf-001-term-setup-and-close) | Term setup and close | Draft |
-| [ADM-WF-002](#adm-wf-002-company-account-review) | Company account review | Draft |
-
-## 3. Workflows
+## 2. Workflows
 
 ### ADM-WF-001 Term setup and close
 
-Goal: Prepare one term and take it from planned to closed without a lost student record.
+1. The Admin creates a planned term with its school dates.
+2. The Admin creates sections for the programs and assigns an adviser to each section course.
+3. The Admin imports the roster. A valid import creates student and enrollment records. It does not create accounts.
+4. The Admin selects the students who need accounts and starts the invitation process.
+5. The Admin activates the term. Catalyst blocks a second active term.
+6. The Admin closes the term at its end. New postings, applications, and placements stop. Students who started can still record hours through their adviser and finish OJT.
 
-Actor: Admin. Other actors: Student, OJT Adviser, Employer.
+A failed import row shows its reason without undoing the valid rows. A new import cannot move a student who has a live placement (ADM-D-029).
 
-Trigger: The school sets the calendar for a new term.
+The Admin does not enter a program hours target. See [ADM-D-039](decision-log.md#adm-d-039-program-hours-target).
 
-Steps:
+### ADM-WF-002 Manage recruitment exceptions
 
-1. The admin creates a term with a code, a name, a start date, and an end date. State: planned.
-2. The admin creates a section for one program and the term.
-3. The admin sets the section year level and the section code.
-4. The admin adds each section course with one practicum course and one adviser.
-5. The admin imports the students into the section courses.
-6. The admin sets the term to active. The system blocks a second active term.
-7. The active term accepts a posting, an application, and a new placement.
-8. The admin sets the term to closed at the term end.
-9. A placement that started in the term keeps hours, reports, evaluations, and completion.
+1. The Admin can assign an unclaimed Review Request to a Company Auditor. The auditor decides the request.
+2. The Admin can suspend recruitment and record a reason. New recruiting stops. Catalyst cancels open applications and offers and tells the student why.
+3. Live placements continue. An adviser can still review their OJT records.
+4. The Admin can reinstate recruitment with a reason. Reinstatement does not approve the company or its representatives.
 
-Failure paths:
+### ADM-WF-003 Recover staff access or assignment
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| A row carries a duplicate student ID | The row fails | The admin fixes the row and runs the import again (ADM-D-011) |
-| The term closes with a live placement | New records stop | The live placement keeps hours, reports, evaluations, and completion (ADM-D-009) |
-| An adviser leaves mid-term | The placement holds an inactive adviser | The admin moves the placement with a reason (ADM-D-010) |
-| Both admins lose access | No admin action is possible | The school runs the setup command (ADM-D-003) |
-| A second term is set to active | The system blocks the change | The admin closes the current term first (ADM-D-013) |
+1. The Admin invites or deactivates named staff accounts. Two active Admin accounts is the limit.
+2. If an adviser leaves, the Admin assigns a new adviser. Move a live placement with a reason. Keep its submitted records and decision history.
+3. The new adviser can continue the work. The old adviser loses access to the moved record.
+4. If both Admins lose access, the school uses the setup command to recover one named Admin.
 
-### ADM-WF-002 Company account review
+The Admin does not clear the student’s folder, record hours, or accept the final report while the adviser is absent.
 
-Goal: Bring a company account from submission to an approved account, and handle a rejection.
+### ADM-WF-004 Read the Admin report
 
-Actor: Admin. Other actor: Employer.
+1. The Admin selects a program, term, or OJT status.
+2. Catalyst shows totals for that filter. The CSV shows the same totals.
+3. The report does not show individual student progress or link to student files. The Admin uses the roster for account and enrollment work.
 
-Trigger: The employer submits a company account.
+## 3. Term states
 
-Steps:
+| State | Meaning |
+| --- | --- |
+| Planned | The Admin prepares sections, the roster, and adviser assignments. |
+| Active | The term accepts new postings, applications, and placements. |
+| Closed | New work stops. Students who started OJT can finish. |
 
-1. The employer submits the company data.
-2. The system sets the account to pending.
-3. The admin reads the company data.
-4. The admin approves or rejects the account with a reason.
-5. A rejected company corrects the data and submits again. The account returns to pending.
-6. The admin suspends an approved company with a reason. New postings, applications, and offers stop. Live placements continue.
-7. The admin reinstates the suspended company.
-
-Failure paths:
-
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| The admin rejects with no reason | The form blocks the save | The admin writes a reason |
-| The company submits again with the same data | The account returns to pending | The admin rejects again with a clear reason |
-| Two accounts name the same company | The system blocks the second account | The employer joins the existing company (ADM-D-018) |
-| A suspension covers a live placement | The placement continues | The student finishes the hours (ADM-D-017) |
-
-## 4. Status sets and transitions
-
-### Term
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| planned | The admin prepares the sections and the students | The admin creates the term |
-| active | The term accepts a posting, an application, and a new placement | The admin sets the term to active, when no other term is active |
-| closed | New records stop, and live placements finish | The admin sets the term to closed |
-
-The decision states no return path from closed.
-
-### Company account
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| pending | The admin reviews the account | The employer submits, or a rejected company submits again |
-| approved | The employer can act for the company | The admin approves, or reinstates a suspended account |
-| rejected | The employer corrects the data | The admin rejects with a reason |
-| suspended | New postings, applications, and offers stop, and live placements continue | The admin suspends with a reason |
-
-The state set holds no deleted state.
-
-## 5. Failure paths per workflow
-
-- ADM-WF-001: see the failure table in section 3.
-- ADM-WF-002: see the failure table in section 3.
-
-## 6. Open questions
-
-None.
+Admin requests show their arrival dates. There is no Admin timer or late flag.

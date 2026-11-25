@@ -2,7 +2,9 @@
 
 Role: Company Auditor
 Last updated: 2026-11-18
-Status: Confirmed
+Status: Earlier design for reference
+
+Use these layouts as visual references only. Use the [current Company Auditor workflows](../../05-auditor/03-workflows-and-status-flows.md) for Review Request scope, decisions, and timing.
 
 ## 1. How to read a layout
 

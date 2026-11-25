@@ -2,7 +2,9 @@
 
 Scope: shared (Part A1)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+This earlier overview describes a scan service, paper authority, and module scope that do not apply to the first release. Use [Architecture](../../architecture.md) and the [LCC workflow](../../shared/lcc-ojt-workflow.md).
 
 ## 1. Purpose and boundary
 

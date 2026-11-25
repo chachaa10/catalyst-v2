@@ -1,8 +1,10 @@
 # Employer Workflow and Status Design
 
 Role: Employer
-Last updated: 2026-11-18
-Status: Draft
+Last updated: 2026-11-25
+Status: Earlier design for reference
+
+Use the [current Employer workflows](../../04-employer/03-workflows-and-status-flows.md). Do not use the older company approval, posting gates, or employer OJT review steps below.
 
 ## 1. How to read a workflow
 

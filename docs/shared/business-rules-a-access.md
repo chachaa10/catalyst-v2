@@ -1,8 +1,10 @@
 # Business Rules, Part A
 
 Role: shared (all roles)
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Draft
+
+The [LCC workflow](lcc-ojt-workflow.md) and [permissions matrix](../design/shared/permissions-matrix.md) govern this release. A rule marked Retired does not apply.
 
 ## 1. Identity and access rules
 
@@ -44,15 +46,13 @@ Source: ADM-D-012. Affects: ADM-OQ-001. Date: 2026-11-18.
 
 ### BR-022 Override guard
 
-An admin override needs the same guard as the normal path, and a completion override needs both evaluations and the approved hours.
+The Admin records a reason for an exception. They cannot clear the initial folder, record hours, or decide the final report.
 
-Source: ADM-D-016. Affects: XR-013, ADM-OQ-007. Date: 2026-11-18.
+Source: ADM-D-038. Affects: XR-013. Date: 2026-11-25.
 
 ### BR-025 Six overrides
 
-The admin holds six overrides: completion, evaluation reopen, placement end, verification reopen, company suspension, and account deactivation.
-
-Source: ADM-D-019. Affects: ADM-OQ-007, BR-022. Date: 2026-11-18.
+The old list does not grant access to reopen a PEF or recruitment review, or to override completion. See ADM-D-038 for the current Admin scope.
 
 ### BR-032 Adviser owns the weekly decisions
 
@@ -68,25 +68,27 @@ Source: ADV-D-002. Affects: ADM-D-010. Date: 2026-11-18.
 
 ### BR-039 Adviser read scope
 
-The adviser reads the time entries, the weekly reports, and the evaluation, and does not read the company documents.
+Revised. The adviser reads submitted clearance, signed WAR, and Narrative Report records in their scope. The student’s journals and WAR drafts stay private.
 
 Source: ADV-D-008. Affects: ADV-OQ-005, ADM-D-002. Date: 2026-11-18.
 
 ### BR-080 Employer password
 
-The employer sets the password at registration, and the admin approves the account before the first use.
+The employer sets the password at registration. Company Auditor approval of the company and representative controls recruitment access.
 
 Source: EMP-D-011. Affects: EMP-OQ-006. Date: 2026-11-18.
 
 ### BR-084 Auditor verifies
 
-The auditor verifies a company and its evidence for one program and one term.
+Revised. The auditor makes separate recruitment decisions for the company and for each representative.
+
 
 Source: AUD-D-001. Affects: AUD-WF-001. Date: 2026-11-18.
 
 ### BR-085 Case assignment
 
-The admin assigns each case to one auditor, and the auditor sees the assigned cases only.
+Each Review Request has one assigned auditor. An authorized auditor can read evidence in an unclaimed request before claim (AUD-D-009).
+
 
 Source: AUD-D-002. Affects: ADM-D-019. Date: 2026-11-18.
 
@@ -94,31 +96,33 @@ Source: AUD-D-002. Affects: ADM-D-019. Date: 2026-11-18.
 
 ### BR-001 Auditor decides the evidence
 
-The company auditor decides the MOA and each company document inside the accreditation case.
+The Company Auditor decides proof of registration and representative authority for companies that recruit in Catalyst. The adviser checks the student’s sealed MOA in the initial folder (ADV-D-020).
+
 
 Source: ADM-D-002. Affects: XR-001, XR-002. Date: 2026-11-18.
 
-### BR-002 Admin decides the company account
+### BR-002 Auditor decides recruitment access
 
-The admin approves, rejects, suspends, or reinstates the company account, and does not decide a MOA or a document.
+The Company Auditor approves or rejects the company and the Employer representative. The Admin does not repeat the approval.
 
 Source: ADM-D-002. Affects: XR-001, XR-002. Date: 2026-11-18.
 
 ### BR-020 Company resubmission
 
-A rejected company can correct the data and submit again, and each submission writes an audit row.
+The submitter corrects returned evidence in the same Review Request. Log each submission. Reserve rejection for a request that does not meet school rules.
 
 Source: ADM-D-014. Affects: BR-002. Date: 2026-11-18.
 
 ### BR-068 Employer registration
 
-The employer registers one account with one email, then creates a company or asks to join one. The admin approves the account and the membership.
+The employer registers one account with one email, then creates a company or asks to join one. The Company Auditor decides company and representative access.
 
 Source: EMP-D-002. Affects: BR-021, ADM-D-014. Date: 2026-11-18.
 
 ### BR-069 Company evidence
 
-The employer uploads the licence, the registration, and the signed MOA, and the auditor decides each item inside the case.
+The employer submits proof of registration when they add a company. An MOA is not part of the recruitment approval check.
+
 
 Source: EMP-D-003. Affects: XR-001, XR-002. Date: 2026-11-18.
 
@@ -130,43 +134,48 @@ Source: EMP-D-009. Affects: ADM-OQ-006. Date: 2026-11-18.
 
 ### BR-081 Rejected case returns
 
-The admin reopens a rejected case, the employer edits the evidence, and the case returns to submitted.
+The submitter can replace a returned file in the same Review Request without an Admin action. Admin does not override the auditor’s decision.
+
 
 Source: EMP-D-012. Affects: EMP-OQ-007. Date: 2026-11-18.
 
 ### BR-086 Case evidence
 
-The case holds the business licence, the registration, the signed MOA, and the program and term data.
+Revised. Company registration supports company review. Representative authority needs its own evidence. Do not add a program and term accreditation request.
+
 
 Source: AUD-D-003. Affects: EMP-D-003. Date: 2026-11-18.
 
 ### BR-087 Decision with a reason
 
-The auditor approves or rejects with a reason, and a rejection names the failed item.
+The auditor records a reason for approval, correction, or rejection. A correction or rejection names the item or criterion that failed (AUD-D-010).
+
 
 Source: AUD-D-004. Affects: AUD-WF-001. Date: 2026-11-18.
 
 ### BR-088 Accreditation period
 
-The accreditation starts at approval and ends at the term end.
+Retired for the first release. The LCC workflow does not use program and term accreditation.
 
 Source: AUD-D-004. Affects: BR-070. Date: 2026-11-18.
 
-### BR-089 Assignment deadline
+### BR-089 Review Request claim
 
-The admin assigns a case within two school days, and after that any auditor can claim it.
+An authorized auditor can claim an unassigned Review Request at any time. No assignment or decision timer applies (AUD-D-009).
+
 
 Source: AUD-D-005. Affects: AUD-EC-001. Date: 2026-11-18.
 
 ### BR-090 Term end closes the case
 
-A case that passes the term end closes unapproved, and the employer opens a new case for the next term.
+Retired for the first release. Closing the term does not close company recruitment reviews.
+
 
 Source: AUD-D-006. Affects: AUD-EC-003. Date: 2026-11-18.
 
 ### BR-091 Three auditor notices
 
-The auditor receives three notices by email: a new assigned case, a reassigned case, and an expiry warning at 30 days.
+Use the [current auditor workflow](../05-auditor/03-workflows-and-status-flows.md) for assignment and reassignment. Do not send accreditation expiry notices.
 
 Source: AUD-D-007. Affects: AUD-OQ-003. Date: 2026-11-18.
 
@@ -184,7 +193,7 @@ Source: ADM-D-026. Affects: BR-007. Date: 2026-11-18.
 
 ### BR-094 Report file terms
 
-The weekly report is one PDF of at most 10 MB, and the system scans it.
+Use one signed PDF of at most 10 MB for a WAR submission. Check type, size, and access. Do not scan for malware or display the upload inline.
 
 Source: STU-D-015. Affects: BR-061. Date: 2026-11-18.
 
@@ -220,13 +229,13 @@ Source: ADM-D-030. Affects: BR-023. Date: 2026-11-18.
 
 ### BR-100 Deactivation effects
 
-A deactivation ends a live placement with a reason, withdraws open applications, and cancels an open offer.
+A deactivation ends a live placement with a reason, withdraws open applications, and cancels an open offer. Employer representative deactivation follows [EMP-D-016](../04-employer/decision-log.md#emp-d-016-one-company-queue) instead.
 
-Source: ADM-D-031. Affects: XR-019. Date: 2026-11-18.
+Source: ADM-D-031. Affects: XR-019. Date: 2026-11-18. Status: Revised for Employer accounts on 2026-11-25.
 
 ### BR-101 Hours sum across placements
 
-The course total sums the approved hours of every placement in the term.
+Revised. Sum the hours the adviser records from signed WARs across the student's placements in the term. A completed placement keeps its hours. Do not count a replacement WAR twice.
 
 Source: ADM-D-032. Affects: XR-011. Date: 2026-11-18.
 
@@ -238,7 +247,7 @@ Source: ADM-D-033. Affects: XR-016. Date: 2026-11-18.
 
 ### BR-103 Student evaluation view
 
-The student sees both evaluations after both submit, with the comments.
+Retired for the first release. The school uses one signed PEF. The official grade stays outside Catalyst.
 
 Source: ADM-D-034. Affects: XR-020. Date: 2026-11-18.
 

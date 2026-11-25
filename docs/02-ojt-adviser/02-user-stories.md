@@ -4,7 +4,20 @@ Role: OJT Adviser
 Last updated: 2026-11-18
 Status: Confirmed
 
-## 1. How to read a story
+The [LCC OJT workflow](../shared/lcc-ojt-workflow.md) governs new work. Use the current acceptance checks below where they differ from earlier stories.
+
+## Current Adviser stories
+
+| Story | Goal | Acceptance check |
+| --- | --- | --- |
+| ADV-US-014 | Share orientation and templates | The student sees the current instructions and templates. The PEF download opens at the course hours target. |
+| ADV-US-015 | Clear the initial folder | The adviser clears an assigned student or returns the full checklist with a reason. The same check applies to both placement routes. |
+| ADV-US-016 | Check signed WARs and record hours | The adviser can check several weeks in one session. Unsigned reports do not count. A report or replacement cannot count hours twice. |
+| ADV-US-017 | Sign the PEF and accept the final report | At 430 recorded hours for BSIS, the PEF opens. The adviser signs before the supervisor evaluates. The adviser accepts or returns the uploaded Narrative Report. |
+| ADV-US-018 | Tell students when to bring reports | The adviser can announce an hours check. The platform does not impose a weekly submission deadline or a review timer. |
+| ADV-US-019 | Set the school’s program hours target | An adviser can edit the target for an assigned program. Catalyst logs a change and applies it to students who did not complete OJT. |
+
+## 1. How to read the earlier stories
 
 - A story holds one aim, the acceptance checks, and the linked decisions.
 - The status is Confirmed or Tentative.

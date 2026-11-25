@@ -1,72 +1,40 @@
 # Company Auditor Workflows and Status Flows
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
-## 1. How to read a workflow
+The [LCC OJT baseline](../shared/lcc-ojt-workflow.md#2-roles-and-decisions) governs this role. The Company Auditor decides whether a company and its representatives can recruit in Catalyst. The auditor does not clear a student to start.
 
-- A workflow holds a goal, an actor, a trigger, and numbered steps.
-- Each step names the actor that acts.
-- A status flow names each state and the event that moves the record.
-- A failure path names what can go wrong and who repairs it.
+## 1. Workflows
 
-## 2. Workflow index
+### AUD-WF-002 Review proof of registration
 
-| ID | Workflow | Status |
-| --- | --- | --- |
-| [AUD-WF-001](#aud-wf-001-case-review) | Case review | Draft |
+1. A person submits a new company with its proof of registration.
+2. The auditor checks the document against the company’s legal details.
+3. The auditor approves, returns the proof for correction, or rejects with a reason. The company can correct a returned item without a second approval from the Admin.
+4. A legal identity change needs new proof review. A contact email or phone change does not.
 
-## 3. Workflows
+See [EMP-D-015](../04-employer/decision-log.md#emp-d-015-proof-of-registration) for examples of registration evidence. A verified company record does not prove that any particular person can act for it.
 
 ### AUD-WF-001 Case review
 
-Goal: Give each accreditation case one auditor decision.
+1. A person asks to act for a company in Catalyst.
+2. The auditor checks the person’s authority. A company email or confirmation from its official contact can help. Do not collect a personal ID by default.
+3. The auditor approves, returns the request for correction, or rejects with a reason. The Admin does not repeat this decision.
+4. A representative can recruit only when both the company and their access pass review.
 
-Actor: Company Auditor. Other actors: Employer, Admin.
+A student who finds a company outside Catalyst can bring their documents to the adviser. That company does not need a recruitment review for the student to start. This release has no program and term accreditation workflow.
 
-Trigger: The employer submits an accreditation case.
+### AUD-WF-003 Assign, claim, or reassign a request
 
-Steps:
+1. The Admin can assign an unclaimed Review Request. An authorized auditor can claim one at any time. The first assignment or claim wins.
+2. An authorized auditor can read company evidence before claim. Catalyst logs each file read. Only the assigned auditor can decide.
+3. An auditor who declares a conflict loses access and cannot claim the same request. The Admin can reassign it with a reason.
 
-1. The employer submits the case with the licence, the registration, and the MOA (BR-086).
-2. The admin assigns the case to one auditor (BR-085).
-3. The auditor reads the evidence and the program and term data.
-4. The auditor approves or rejects with a reason (BR-087).
-5. A rejection names the failed item.
-6. On approval, the accreditation starts and ends at the term end (BR-088).
+There is no review or assignment timer. The auditor does not read the student’s SCR, WAR, or Narrative Report.
 
-Failure paths:
+## 2. Related decisions
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| No auditor holds the case | The case waits | The admin assigns, or an auditor claims after two school days (BR-089) |
-| The evidence file fails the scan | The auditor cannot read it | The employer uploads the file again (EMP-D-007) |
-| The auditor rejects the case | No accreditation exists | The admin reopens the case (ADM-D-019), and the employer edits the evidence (EMP-D-012) |
-| The term ends before the decision | The case closes unapproved | The employer opens a new case (BR-090) |
-
-## 4. Status sets and transitions
-
-### Verification case
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| draft | The employer prepares the case | The employer opens it |
-| submitted | The auditor can decide | The employer submits |
-| approved | The accreditation starts | The auditor approves |
-| rejected | The employer corrects the evidence | The auditor rejects with a reason |
-
-### Accreditation
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| active | The posting gate opens | The auditor approves the case |
-| expired | The posting gate closes | The term end passes |
-
-## 5. Failure paths per workflow
-
-- AUD-WF-001: see the failure table in section 3.
-
-## 6. Open questions
-
-None.
+- [LCC OJT workflow](../shared/lcc-ojt-workflow.md).
+- [Privacy requirements](../shared/privacy-and-terms.md) for evidence access and audit.

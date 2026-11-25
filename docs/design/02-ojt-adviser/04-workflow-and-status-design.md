@@ -2,7 +2,9 @@
 
 Role: OJT Adviser
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+Use the [current adviser workflows](../../02-ojt-adviser/03-workflows-and-status-flows.md). Do not implement the older steps for separate time approval, evaluation, or completion.
 
 ## 1. How to read a workflow
 

@@ -8,7 +8,7 @@ Status: Confirmed
 
 | Field | Record | Note |
 | --- | --- | --- |
-| Decision | Verification case | Approve or reject |
+| Decision | Review Request | Approve, return for correction, or reject |
 | Reason | Verification case | BR-087 |
 | Failed item | Verification case | A rejection names it (BR-087) |
 
@@ -16,7 +16,7 @@ Status: Confirmed
 
 | Record | Content |
 | --- | --- |
-| Case | The company, the program, the term, and the evidence |
+| Review Request | The company and evidence. Accreditation requests also show the program and term. |
 | Company | The public company data |
 | Evidence | The licence, the registration, and the MOA |
 
@@ -24,7 +24,7 @@ The auditor does not read student data or grades (BR-084).
 
 ## 3. Field rules
 
-- The case holds one company, one program, and one term (BR-086).
+- Registration review covers one company. Accreditation review covers one company, program, and term (BR-086).
 - The auditor decides an assigned case only (BR-085).
 - The accreditation ends at the term end (BR-088).
 

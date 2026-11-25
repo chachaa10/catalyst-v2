@@ -1,134 +1,54 @@
 # Student Workflows and Status Flows
 
 Role: Student
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
-## 1. How to read a workflow
+The [LCC OJT baseline](../shared/lcc-ojt-workflow.md) governs this role.
 
-- A workflow holds a goal, an actor, a trigger, and numbered steps.
-- Each step names the actor that acts.
-- A status flow names each state and the event that moves the record.
-- A failure path names what can go wrong and who repairs it.
+## 1. Workflow index
 
-## 2. Workflow index
+| Workflow | Result |
+| --- | --- |
+| [STU-WF-001](#stu-wf-001-apply-and-answer-an-offer) | Find a company and get acceptance. |
+| [STU-WF-003](#stu-wf-003-request-a-placement-and-get-clearance) | Pass the adviser’s initial folder check before starting. |
+| [STU-WF-002](#stu-wf-002-log-hours-and-report-the-week) | Prepare signed WARs and see the hours the adviser records. |
+| [STU-WF-004](#stu-wf-004-finish-ojt) | Upload the finished OJT Narrative Report. |
 
-| ID | Workflow | Status |
-| --- | --- | --- |
-| [STU-WF-001](#stu-wf-001-apply-and-answer-an-offer) | Apply and answer an offer | Draft |
-| [STU-WF-002](#stu-wf-002-log-hours-and-report-the-week) | Log hours and report the week | Draft |
-
-## 3. Workflows
+## 2. Workflows
 
 ### STU-WF-001 Apply and answer an offer
 
-Goal: Move one student from a posting to a live placement.
+1. The student reads the adviser’s orientation and downloads the templates.
+2. The student uses the signed endorsement letter, resume, and draft MOA when approaching companies. A Catalyst posting asks for the endorsement and resume.
+3. The student can apply through Catalyst and answer the employer’s offer. The student can also find a company outside Catalyst.
+4. For either route, the company gives the student the signed company acceptance form. A portal offer is not clearance to start.
 
-Actor: Student. Other actors: Employer, Admin.
+If a company requests MOA changes that LCC will not accept, the student chooses another company. Catalyst does not add a negotiation process.
 
-Trigger: The student finds a published posting for the own program and the active term.
+### STU-WF-003 Request a placement and get clearance
 
-Steps:
-
-1. The student signs in with the student ID.
-2. The student reads the posting.
-3. The student uploads a resume and a cover letter.
-4. The system checks the four eligibility facts (BR-052).
-5. The application enters the submitted state.
-6. The employer moves the application through the review states.
-7. The employer sends an offer with a deadline.
-8. The student accepts or declines.
-9. Acceptance creates the placement. It also withdraws every other open application (BR-055).
-10. A decline frees the slot and closes the application.
-
-Failure paths:
-
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| An eligibility fact fails | The apply action is blocked | The screen names the failed fact |
-| The student holds a live placement | The apply action is blocked | The admin ends the placement first (ADM-D-019) |
-| The deadline passes | The offer expires | The application returns to the shortlist (BR-054) |
-| The student withdraws after acceptance | The withdrawal is blocked | The admin ends the placement with a reason (ADM-D-019) |
+1. The student fills the forms and follows the school’s signature, seal, and copy instructions.
+2. The student brings the completed initial documents to the OJT Adviser in the short white folder.
+3. The adviser checks the folder. If it needs correction, the student sees the reason and resubmits the full set.
+4. The student can start when the adviser clears the folder. A company found outside Catalyst does not need an account or a separate Auditor decision for this check.
 
 ### STU-WF-002 Log hours and report the week
 
-Goal: Turn worked hours into approved hours.
+1. The student keeps private daily notes.
+2. The student creates a Weekly Accomplishment Report (WAR) for the week. They can copy selected notes and edit or delete the draft.
+3. The student summarizes work in past tense and includes quantities. They enter daily net hours. Catalyst adds the weekly total. The student downloads the WAR, gets the supervisor’s signature, and uploads the signed copy. They can also upload a report that they filled and signed outside Catalyst.
+4. The adviser announces when they will check WARs. There is no weekly upload deadline. The student can submit several signed weeks at once.
+5. The adviser checks the signed reports and records the hours. The student sees the recorded total. The student can replace a returned report without deleting its history.
 
-Actor: Student. Other actors: Employer, Adviser.
+### STU-WF-004 Finish OJT
 
-Trigger: The student finishes a work day.
+1. The student reaches the hours target. For BSIS, the PEF download opens at 430 recorded hours.
+2. The student gets the adviser’s signature on the PEF. The supervisor then evaluates the student and signs it.
+3. The student fills the Ledger and assembles the OJT Narrative Report. It contains the initial documents, Ledger, signed WARs, and signed PEF.
+4. The student uploads the finished report. If the adviser returns it, the student corrects it and submits it again.
+5. The adviser accepts the report. Catalyst shows OJT complete. The school keeps the official grade outside Catalyst.
 
-Steps:
+A target change can pause new PEF downloads and report acceptance. Keep any signed PEF and see the [program hours rule](../shared/lcc-ojt-workflow.md#program-hours-target).
 
-1. The student logs a time entry with the five fields (BR-059).
-2. The system blocks an overlap and a day over 16 hours (BR-060).
-3. The entry waits for the employer decision.
-4. The employer approves or rejects the entry.
-5. The week ends on Sunday.
-6. The student uploads the weekly report from Monday to the next Sunday (BR-061).
-7. The adviser decides the report.
-8. The approved hours count toward the course total.
-
-Failure paths:
-
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| An entry overlaps another | The save is blocked | The student corrects the time |
-| A day passes 16 hours | The save is blocked | The student corrects the entry |
-| The employer rejects an entry | The entry returns to the student | The student corrects and resubmits |
-| The report arrives late | It shows as late | The adviser still decides (BR-061) |
-| A week has no report | The hours stay unapproved | The week stays missing (ADV-D-012) |
-
-## 4. Status sets and transitions
-
-### Application
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| submitted | The employer has the application | The student applies |
-| under_review | The employer reads it | The employer moves it |
-| shortlisted | The employer keeps it in view | The employer moves it |
-| interview | The employer schedules an interview | The employer moves it |
-| offered | The employer sends an offer | The employer sends the offer |
-| accepted | The student takes the offer | The student accepts, and the other open applications withdraw |
-| rejected | The employer rejects it | The employer moves it |
-| withdrawn | The student stops it | The student withdraws before acceptance |
-
-### Offer
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| open | The student has time to answer | The employer sends the offer |
-| accepted | The placement starts | The student accepts |
-| declined | The student refuses | The student declines |
-| expired | The deadline passed | The deadline passes |
-| withdrawn | The employer stops it | The employer withdraws with a reason |
-
-### Time entry
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| draft | The student prepares the entry | The student starts |
-| pending | The employer has the entry | The student submits |
-| approved | The hours count | The employer approves |
-| rejected | The student corrects it | The employer rejects |
-
-Draft: the state names follow the archive.
-
-### Weekly report
-
-| State | Meaning | Enter |
-| --- | --- | --- |
-| submitted | The adviser has the report | The student uploads |
-| approved | The week is closed | The adviser approves |
-| rejected | The student uploads a revision | The adviser rejects |
-| superseded | The old revision stays | A new revision replaces it |
-
-## 5. Failure paths per workflow
-
-- STU-WF-001: see the failure table in section 3.
-- STU-WF-002: see the failure table in section 3.
-
-## 6. Open questions
-
-None.
+See the [privacy requirements](../shared/privacy-and-terms.md) for the journal and submitted records.

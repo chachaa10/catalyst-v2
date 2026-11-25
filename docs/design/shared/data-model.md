@@ -2,7 +2,9 @@
 
 Scope: shared (Part A3)
 Last updated: 2026-11-18
-Status: Draft
+Status: Earlier design for reference
+
+This is an earlier record design, not a first-release schema plan. Start with the [LCC workflow](../../shared/lcc-ojt-workflow.md) and [Architecture](../../architecture.md) before you design or change records.
 
 ## 1. How to read this model
 

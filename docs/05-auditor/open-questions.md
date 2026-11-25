@@ -1,7 +1,7 @@
 # Company Auditor Open Questions
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read a question
@@ -21,29 +21,31 @@ Status: Confirmed
 
 ## 3. Open questions
 
-None.
+- Which host types outside the standard DTI and SEC paths does the school allow, and what proof does it accept?
+- Who submits company evidence when a company has no Employer account? Settle this in the Admin review.
+- What evidence does LCC accept to show that a representative can act for a company? Confirm the rule with the school before the recruitment pilot.
 
 ## 4. Answered questions
 
 ### AUD-OQ-001 No auditor holds the case
 
-Answer: The admin assigns a case within two school days. After that, any auditor can claim it.
+Answer: The Admin can assign the request, or an authorized auditor can claim it at any time. There is no timer.
 
-Decision: [AUD-D-005](./decision-log.md#aud-d-005-the-missing-assignment)
+Decision: [AUD-D-009](decision-log.md#aud-d-009-review-request-ownership)
 
 Date: 2026-11-18
 
 ### AUD-OQ-002 The term ends before the decision
 
-Answer: The case closes unapproved. The employer opens a new case for the next term.
+Answer: The end of a term does not close recruitment Review Requests. The first release has no term accreditation.
 
-Decision: [AUD-D-006](./decision-log.md#aud-d-006-the-term-end)
+Decision: [LCC OJT baseline](../design/shared/design-decisions.md#sys-dd-025-lcc-ojt-baseline)
 
 Date: 2026-11-18
 
 ### AUD-OQ-003 The auditor notices
 
-Answer: The auditor receives three notices: a new assigned case, a reassigned case, and an expiry warning at 30 days.
+Answer: The earlier accreditation expiry warning does not apply. Follow the [current auditor workflow](03-workflows-and-status-flows.md) for Review Request notices.
 
 Decision: [AUD-D-007](./decision-log.md#aud-d-007-the-auditor-notices)
 

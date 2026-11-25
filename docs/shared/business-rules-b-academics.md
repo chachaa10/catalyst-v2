@@ -24,11 +24,11 @@ One OJT course belongs to each program. The program sets the OJT year. BS Civil 
 
 Source: ADM-D-037. Affects: XR-009, ADM-US-002, ADM-US-003, ADM-US-004. Date: 2026-11-18.
 
-### BR-012 Course holds the hours
+### BR-012 Program hours target
 
-The practicum course holds the default hours, and the program holds no hour value.
+One school-approved hours target applies to each program. Any adviser assigned to that program can change it for students who did not complete OJT.
 
-Source: ADM-D-037. Affects: XR-010, ADM-US-005. Date: 2026-11-18.
+Source: [ADM-D-039](../01-admin/decision-log.md#adm-d-039-program-hours-target). Affects: XR-010, ADV-WF-002. Date: 2026-11-25.
 
 ### BR-013 Active term accepts new records
 
@@ -94,9 +94,9 @@ Source: STU-D-004. Affects: STU-EC-003. Date: 2026-11-18.
 
 ### BR-070 Posting gate
 
-A posting needs a valid MOA and a valid accreditation.
+A company and its representative need Company Auditor approval to recruit in Catalyst. Adviser placement clearance is a separate decision.
 
-Source: EMP-D-003. Affects: EMP-WF-002. Date: 2026-11-18.
+Source: [LCC OJT workflow](lcc-ojt-workflow.md). Affects: EMP-WF-002. Date: 2026-11-25.
 
 ### BR-071 Posting lifecycle
 
@@ -130,19 +130,19 @@ Source: EMP-D-006. Affects: EMP-OQ-002. Date: 2026-11-18.
 
 ### BR-076 Document terms
 
-A company document or a MOA is a PDF, JPG, or PNG of at most 10 MB, and the system scans it before a download.
+A company document or MOA file can be PDF, JPG, or PNG up to 10 MB. Check file type, size, and access before download. The first release does not scan for malware.
 
 Source: EMP-D-007. Affects: EMP-OQ-003. Date: 2026-11-18.
 
 ### BR-077 Applicant documents
 
-The employer reads the resume and the cover letter for the own postings only.
+The employer reads the resume and adviser-signed endorsement letter for its own postings only. A cover letter is not a condition to apply.
 
 Source: EMP-D-008. Affects: EMP-OQ-008. Date: 2026-11-18.
 
 ### BR-055 No application cap
 
-No cap applies to open applications, and acceptance of one offer withdraws every other open application.
+No cap applies to open applications. Acceptance of one offer withdraws the other open applications. Adviser clearance still controls the start.
 
 Source: STU-D-005. Affects: STU-EC-005. Date: 2026-11-18.
 

@@ -1,7 +1,7 @@
 # Company Auditor Decision Log
 
 Role: Company Auditor
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read a decision
@@ -20,6 +20,9 @@ Status: Confirmed
 | [AUD-D-002](#aud-d-002-the-case-assignment) | The case assignment | Confirmed |
 | [AUD-D-003](#aud-d-003-the-evidence-set) | The evidence set | Confirmed |
 | [AUD-D-004](#aud-d-004-the-decision) | The decision | Confirmed |
+| [AUD-D-009](#aud-d-009-review-request-ownership) | Review Request ownership | Confirmed |
+| [AUD-D-010](#aud-d-010-corrections-and-renewal) | Corrections and renewal | Confirmed |
+| [AUD-D-011](#aud-d-011-conditional-recruitment) | Conditional recruitment | Confirmed |
 
 ## 3. Decisions
 
@@ -198,5 +201,47 @@ Source: none
 Date: 2026-11-18
 
 Status: Confirmed
+
+### AUD-D-009 Review Request ownership
+
+Decision: Use **Review Request** in the app for one registration check or one accreditation decision. Registration review is company-wide. Accreditation review is for one program and term.
+
+The Admin can assign an owner. An authorized auditor can read company evidence in an unclaimed request and claim it at any time. No assignment or decision timer applies. The first assignment or claim wins.
+
+An auditor can read but cannot change an unclaimed request. Record each file read. Only the assigned auditor can decide. An auditor who declares a conflict loses access, cannot claim the same request, and sends it back to the Admin for reassignment.
+
+Reason: A review needs one accountable decision owner. The auditor can examine the company evidence before taking the work. The evidence does not include student records.
+
+Revises: AUD-D-001, AUD-D-002, and AUD-D-005. The earlier time targets and the two-day claim delay no longer apply.
+
+Date: 2026-11-25. Status: Confirmed.
+
+### AUD-D-010 Corrections and renewal
+
+Decision: Return an unclear, incomplete, or expired document with the item name and reason. The submitter replaces that item in the same request. Keep the old version and decision history. A correction does not need the Admin to reopen the request.
+
+Use rejection when the company does not meet the school’s criteria. Keep the existing Admin reopen process for a rejection. When a term ends, close any unfinished accreditation request for that term. Do not close a registration request just because the term ends.
+
+A new term needs a new accreditation decision. The company can reference unchanged evidence that is still valid. A change to the legal name or registration number needs new proof review. A contact email or phone change does not.
+
+Reason: Correctable files should not need a new request. Accreditation should not carry forward without a decision for the new term.
+
+Revises: AUD-D-003 and AUD-D-004 for evidence correction and renewal. The auditor still decides the evidence and accreditation.
+
+Date: 2026-11-25. Status: Confirmed.
+
+### AUD-D-011 Conditional recruitment
+
+Decision: A company with verified registration and an approved Employer representative can recruit where school policy allows it. Apply the usual account, membership, program, and term checks. A suspended company cannot recruit.
+
+An eligible company can publish, take applications, interview, and make conditional offers while the MOA or accreditation is missing, pending, expired, or rejected. A rejection does not itself suspend recruitment. Show the actual status for the program and term, but do not show private evidence or the auditor’s notes.
+
+A student can respond to a conditional offer and keep other applications open. The student can confirm the choice after the MOA and accreditation are valid. Confirmation withdraws the other open applications under BR-055. The student still needs all four placement clearance items and the adviser’s clearance to start.
+
+Reason: The company can recruit without a promise that the student can start. The student can keep looking when the company cannot yet host.
+
+Revises: BR-070 and the posting gate in EMP-D-003. Adds a conditional response before the confirmation in BR-055. It does not change the clearance gate in STU-D-016.
+
+Date: 2026-11-25. Status: Confirmed.
 
 ## 4. Revised and replaced decisions

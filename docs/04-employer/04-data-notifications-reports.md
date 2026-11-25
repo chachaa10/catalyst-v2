@@ -46,7 +46,7 @@ Status: Confirmed
 
 The own company, the memberships, the documents, the own postings, the applications, the placements, the time entries, and the evaluations of the own company.
 
-The resume and the cover letter of the own applicants (BR-077).
+The resume and signed endorsement letter of the company’s own applicants (BR-077).
 
 ## 3. Field rules
 
@@ -54,7 +54,7 @@ The resume and the cover letter of the own applicants (BR-077).
 
 - One active company membership for each employer (BR-021).
 - The system blocks a duplicate company name and address (BR-024).
-- A posting needs a valid MOA and a valid accreditation (BR-070).
+- Eligibility for conditional recruitment follows [BR-070](../shared/business-rules-b-academics.md#br-070-posting-gate). A valid MOA and accreditation still control clearance to start.
 - No edit after the first application (BR-071).
 
 ## 4. Notifications

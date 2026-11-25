@@ -1,7 +1,7 @@
 # Employer Edge Cases
 
 Role: Employer
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 Status: Confirmed
 
 ## 1. How to read an edge case
@@ -43,7 +43,7 @@ Affects: BR-024, EMP-WF-001.
 
 Trigger: The auditor rejects the accreditation case.
 
-Effect: No accreditation exists and the posting gate stays closed.
+Effect: No accreditation exists for the program and term. The school’s conditional recruitment policy determines whether recruiting can continue.
 
 Rule: ADM-D-019 gives the admin a reopen with a reason.
 
@@ -57,11 +57,11 @@ Affects: ADM-D-019, BR-070.
 
 Trigger: The employer publishes without a valid MOA or accreditation.
 
-Effect: The publish action is blocked.
+Effect: Eligible companies can publish conditionally if the school allows it. A student cannot start.
 
-Rule: BR-070 needs both records.
+Rule: BR-070 separates recruitment from clearance to start.
 
-Recovery: The employer completes the evidence and publishes again.
+Recovery: The employer completes or renews the evidence. The posting shows the actual status.
 
 Status: Covered.
 
@@ -87,13 +87,13 @@ Trigger: The admin revokes the membership of an employer with a live placement.
 
 Effect: The employer loses access to the placement.
 
-Rule: EMP-D-009 blocks the switch while a live placement exists.
+Rule: EMP-D-016 keeps the placement open if the company can still host the student.
 
-Recovery: The admin ends the placement, and the employer switches.
+Recovery: An active representative can act. If none remain, new hiring pauses and the adviser can record signed company decisions.
 
 Status: Covered.
 
-Affects: BR-021, ADM-OQ-006.
+Affects: EMP-D-016, EMP-WF-005.
 
 ### EMP-EC-006 The supervisor leaves
 
@@ -127,7 +127,8 @@ Affects: BR-020.
 
 - EMP-WF-001 covers the duplicate company, the rejected case, and the repeated submission.
 - EMP-WF-002 covers the missing evidence and the late edit.
-- EMP-WF-001 does not cover a failed file scan or a lost approval record.
+- EMP-WF-003 covers a late response, an expired offer, and an incomplete clearance.
+- EMP-WF-005 covers the loss of a company representative.
 
 ## 5. Open questions
 
