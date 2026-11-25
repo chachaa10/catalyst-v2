@@ -15,10 +15,11 @@ import type { PlacementStatus } from "../domain/placement-policy";
 
 interface PlacementJoin {
   adviserId: string;
-  company: { name: string };
-  companyId: string;
+  company: { name: string } | null;
+  companyId: string | null;
+  companyName: string;
   completion: { status: string } | null;
-  courseMinutes: number;
+  courseMinutes: number | null;
   endsAt: Date;
   evaluations: { evaluatorRole: string; id: string; status: string }[];
   id: string;
@@ -35,7 +36,7 @@ interface PlacementJoin {
 const toRow = (row: PlacementJoin, adviserName: string): PlacementRow => ({
   adviserId: row.adviserId,
   adviserName,
-  companyName: row.company.name,
+  companyName: row.company?.name ?? row.companyName,
   endsAt: row.endsAt.toISOString(),
   id: row.id,
   startsAt: row.startsAt.toISOString(),
@@ -47,27 +48,37 @@ const toDetail = (
   row: PlacementJoin,
   totals: { approvedMinutes: number },
   adviserName: string
-): PlacementDetail => ({
-  ...toRow(row, adviserName),
-  companyId: row.companyId,
-  completionStatus: row.completion?.status ?? "pending",
-  employerConfirmed:
-    row.completion !== null && row.completion.status !== "pending",
-  evaluations: row.evaluations.map((evaluation) => ({
-    evaluatorRole: evaluation.evaluatorRole,
-    id: evaluation.id,
-    status: evaluation.status,
-  })),
-  profileId: row.profileId,
-  programId: row.programId,
-  sectionCourseId: row.sectionCourseId,
-  supervisorName: row.supervisorName,
-  termId: row.termId,
-  totals: {
-    approvedMinutes: totals.approvedMinutes,
-    courseMinutes: row.courseMinutes,
-  },
-});
+): PlacementDetail => {
+  if (row.companyId === null || row.courseMinutes === null) {
+    throw databaseError(
+      "The earlier placement record has no company or course target."
+    );
+  }
+
+  return {
+    ...toRow(row, adviserName),
+    companyId: row.companyId,
+    completionStatus: row.completion?.status ?? "pending",
+    employerConfirmed:
+      row.completion !== null && row.completion.status !== "pending",
+    evaluations: row.evaluations.map((evaluation) => ({
+      evaluatorRole: evaluation.evaluatorRole,
+      id: evaluation.id,
+      status: evaluation.status,
+    })),
+    profileId: row.profileId,
+    programId: row.programId,
+    sectionCourseId: row.sectionCourseId,
+    supervisorName: row.supervisorName,
+    termId: row.termId,
+    totals: {
+      approvedMinutes: totals.approvedMinutes,
+      courseMinutes: row.courseMinutes,
+    },
+  };
+};
+
+const legacyPlacement = { clearanceId: null };
 
 const include = {
   company: { select: { name: true } },
@@ -130,7 +141,7 @@ export const createPrismaPlacementsRepository = (
         db.$transaction(async (tx) => {
           const current = await tx.placement.findUnique({
             include,
-            where: { id: input.placementId },
+            where: { AND: legacyPlacement, id: input.placementId },
           });
           if (!current) {
             throw notFoundError("Placement not found.");
@@ -176,7 +187,7 @@ export const createPrismaPlacementsRepository = (
         db.$transaction(async (tx) => {
           const row = await tx.placement.findUnique({
             include,
-            where: { id },
+            where: { AND: legacyPlacement, id },
           });
           if (!row) {
             return null;
@@ -200,6 +211,7 @@ export const createPrismaPlacementsRepository = (
           orderBy: { createdAt: "desc" },
           take: 100,
           where: {
+            ...legacyPlacement,
             ...(query.status ? { status: query.status } : {}),
             ...(query.search.trim()
               ? {
@@ -256,7 +268,7 @@ export const createPrismaPlacementsRepository = (
                 select: { evaluatorRole: true, status: true },
               },
             },
-            where: { id: input.placementId },
+            where: { AND: legacyPlacement, id: input.placementId },
           });
           if (!current) {
             throw notFoundError("Placement not found.");
@@ -338,7 +350,7 @@ export const createPrismaPlacementsRepository = (
       try: () =>
         db.$transaction(async (tx) => {
           const current = await tx.evaluation.findUnique({
-            where: { id: input.evaluationId },
+            where: { id: input.evaluationId, placement: legacyPlacement },
           });
           if (!current) {
             throw notFoundError("Evaluation not found.");

@@ -32,9 +32,10 @@ enum MOAStatus {
 
 /// The employer organization.
 model Company {
-  id      String @id @default(cuid())
-  name    String
-  address String
+  id                 String  @id @default(cuid())
+  name               String
+  address            String
+  registrationNumber String?
 
   contactName  String
   contactEmail String
@@ -56,12 +57,14 @@ model Company {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships       CompanyMembership[]
-  documents         CompanyDocument[]
-  moas              MOA[]
-  verificationCases VerificationCase[]
-  postings          Posting[]
-  placements        Placement[]
+  memberships               CompanyMembership[]
+  documents                 CompanyDocument[]
+  moas                      MOA[]
+  verificationCases         VerificationCase[]
+  recruitmentReviewRequests RecruitmentReviewRequest[]
+  placementClearances       PlacementClearance[]
+  postings                  Posting[]
+  placements                Placement[]
 
   @@index([status])
   @@index([name])
@@ -86,7 +89,10 @@ model CompanyMembership {
   /// The company that owns this membership.
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  reviewRequests RecruitmentReviewRequest[]
+
   @@unique([companyId, userId])
+  @@unique([id, companyId])
   @@index([userId, status])
   @@index([companyId, status])
   @@map("company_membership")

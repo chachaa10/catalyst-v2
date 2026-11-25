@@ -77,8 +77,21 @@ const addInvitations = (value: string): string => {
   );
 };
 
-const nextBlock = addInvitations(
-  addRoleAssignments(addStateFields(addMustChangePassword(block)))
+const addTermsAcceptances = (value: string): string => {
+  if (value.includes("termsAcceptances")) {
+    return value;
+  }
+
+  return value.replace(
+    /(?<line>\n\s*invitationsSent\s+Invitation\[\]\s+@relation\("InvitationSender"\))/u,
+    "$<line>\n  termsAcceptances   TermsAcceptance[]"
+  );
+};
+
+const nextBlock = addTermsAcceptances(
+  addInvitations(
+    addRoleAssignments(addStateFields(addMustChangePassword(block)))
+  )
 );
 if (!nextBlock.includes("mustChangePassword")) {
   fail("The emailVerified field is missing.");
@@ -94,6 +107,10 @@ if (!nextBlock.includes("roleAssignments")) {
 
 if (!nextBlock.includes("invitationsSent")) {
   fail("The roleAssignments field is missing.");
+}
+
+if (!nextBlock.includes("termsAcceptances")) {
+  fail("The termsAcceptances field is missing.");
 }
 
 if (nextBlock === block) {

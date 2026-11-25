@@ -32,13 +32,18 @@ model Application {
   status                ApplicationStatus @default(submitted)
   resumeDocumentId      String
   coverLetterDocumentId String?
+  endorsementDocumentId String?
   consentAt             DateTime
+  consentWithdrawnAt    DateTime?
   withdrawCount         Int               @default(0)
 
-  submittedAt     DateTime  @default(now())
-  decidedAt       DateTime?
-  withdrawnAt     DateTime?
-  rejectionReason String?
+  submittedAt           DateTime  @default(now())
+  firstUsefulResponseAt DateTime?
+  nextStepAt            DateTime?
+  nextStepNote          String?
+  decidedAt             DateTime?
+  withdrawnAt           DateTime?
+  rejectionReason       String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -49,15 +54,20 @@ model Application {
   profile             StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   /// The resume file.
   resumeDocument      Document       @relation("ApplicationResume", fields: [resumeDocumentId], references: [id])
-  /// The cover letter file.
+  /// A cover letter from the earlier design.
   coverLetterDocument Document?      @relation("ApplicationCoverLetter", fields: [coverLetterDocumentId], references: [id])
+  /// The adviser-signed endorsement for an LCC application.
+  endorsementDocument Document?      @relation("ApplicationEndorsement", fields: [endorsementDocumentId], references: [id], onDelete: Restrict)
 
-  interviews Interview[]
-  offers     Offer[]
-  placement  Placement?
+  interviews         Interview[]
+  offers             Offer[]
+  placement          Placement?
+  placementClearance PlacementClearance?
 
   @@index([postingId, status])
+  @@index([endorsementDocumentId])
   @@index([profileId, status])
+  @@index([status, firstUsefulResponseAt, submittedAt], map: "application_response_queue_idx")
   @@map("application")
 }
 

@@ -6,6 +6,12 @@ enum DocumentType {
   moa
   weekly_report
   completion_form
+  endorsement_letter
+  company_acceptance
+  statement_of_co_responsibility
+  ojt_template
+  narrative_report
+  representative_authority
   other
 }
 
@@ -16,7 +22,7 @@ enum ScanStatus {
   rejected
 }
 
-/// A stored file with an owner and a scan state.
+/// Private file metadata. The state records the file checks, not a malware scan.
 model Document {
   id           String       @id @default(cuid())
   ownerType    String
@@ -50,6 +56,13 @@ model Document {
   applicationCoverLetters   Application[]              @relation("ApplicationCoverLetter")
   /// Evidence files attached to verification cases.
   verificationCaseDocuments VerificationCaseDocument[]
+
+  applicationEndorsements Application[]         @relation("ApplicationEndorsement")
+  clearanceEvidence       ClearanceEvidence[]
+  ojtTemplates            OjtTemplate[]
+  warSubmission           WarSubmission?
+  narrativeSubmission     NarrativeSubmission?
+  recruitmentEvidence     RecruitmentEvidence[]
 
   @@index([ownerType, ownerId, type])
   @@index([uploadedById])

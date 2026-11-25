@@ -87,3 +87,88 @@ model Accreditation {
   @@index([status, endsAt])
   @@map("accreditation")
 }
+
+enum RecruitmentReviewKind {
+  company_registration
+  representative_authority
+}
+
+enum RecruitmentSubmissionStatus {
+  in_review
+  returned
+  approved
+  rejected
+}
+
+/// A recruitment check for a company or one of its representatives.
+model RecruitmentReviewRequest {
+  id           String                @id @default(cuid())
+  kind         RecruitmentReviewKind
+  companyId    String
+  membershipId String?
+  auditorId    String?
+  assignedAt   DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  company     Company                     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  membership  CompanyMembership?          @relation(fields: [membershipId, companyId], references: [id, companyId], onDelete: Restrict)
+  submissions RecruitmentSubmission[]
+  conflicts   RecruitmentReviewConflict[]
+
+  @@index([auditorId, closedAt, createdAt])
+  @@index([companyId, kind, closedAt])
+  @@index([membershipId, closedAt])
+  @@map("recruitment_review_request")
+}
+
+/// One set of evidence and its decision. A correction keeps the same request.
+model RecruitmentSubmission {
+  id            String   @id @default(cuid())
+  requestId     String
+  revision      Int
+  submittedById String
+  submittedAt   DateTime @default(now())
+
+  /// Legal identity at this revision. A contact edit does not change it.
+  companyName        String?
+  registrationNumber String?
+
+  status         RecruitmentSubmissionStatus @default(in_review)
+  decisionReason String?
+  decisionItem   String?
+  decidedAt      DateTime?
+  decidedById    String?
+
+  request  RecruitmentReviewRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  evidence RecruitmentEvidence[]
+
+  @@unique([requestId, revision])
+  @@index([status, submittedAt])
+  @@map("recruitment_submission")
+}
+
+model RecruitmentEvidence {
+  submissionId String
+  documentId   String
+
+  submission RecruitmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  document   Document              @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@id([submissionId, documentId])
+  @@index([documentId])
+  @@map("recruitment_evidence")
+}
+
+/// An auditor who declares a conflict cannot claim the same request again.
+model RecruitmentReviewConflict {
+  requestId  String
+  auditorId  String
+  declaredAt DateTime @default(now())
+
+  request RecruitmentReviewRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, auditorId])
+  @@map("recruitment_review_conflict")
+}

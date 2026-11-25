@@ -43,12 +43,13 @@ enum CompletionStatus {
   completed
 }
 
-/// An active internship relationship.
+/// A placement that started. LCC placements link to the clearance record.
 model Placement {
-  id            String @id @default(cuid())
-  applicationId String @unique
+  id            String  @id @default(cuid())
+  applicationId String? @unique
+  clearanceId   String? @unique
   profileId     String
-  companyId     String
+  companyId     String?
 
   programId       String
   sectionCourseId String
@@ -58,7 +59,8 @@ model Placement {
   supervisorName String
   startsAt       DateTime
   endsAt         DateTime
-  courseMinutes  Int
+  /// The earlier placement target. LCC reads the current program target.
+  courseMinutes  Int?
 
   /// Snapshot of the student name at the placement start (SYS-DD-005).
   studentName       String
@@ -75,12 +77,13 @@ model Placement {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  /// The accepted application.
-  application Application    @relation(fields: [applicationId], references: [id])
+  /// The accepted application link from the earlier design.
+  application Application?        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  clearance   PlacementClearance? @relation(fields: [clearanceId], references: [id], onDelete: Restrict)
   /// The student profile.
-  profile     StudentProfile @relation(fields: [profileId], references: [id])
+  profile     StudentProfile      @relation(fields: [profileId], references: [id])
   /// The company.
-  company     Company        @relation(fields: [companyId], references: [id])
+  company     Company?            @relation(fields: [companyId], references: [id], onDelete: Restrict)
 
   /// The program.
   program       Program       @relation(fields: [programId], references: [id])
@@ -89,10 +92,13 @@ model Placement {
   /// The academic term at placement creation.
   term          Term          @relation(fields: [termId], references: [id])
 
-  timeEntries   TimeEntry[]
-  weeklyReports WeeklyReport[]
-  evaluations   Evaluation[]
-  completion    Completion?
+  timeEntries          TimeEntry[]
+  weeklyReports        WeeklyReport[]
+  evaluations          Evaluation[]
+  completion           Completion?
+  journals             JournalEntry[]
+  wars                 WeeklyAccomplishmentReport[]
+  narrativeSubmissions NarrativeSubmission[]
 
   @@index([profileId, status])
   @@index([sectionCourseId, status])
@@ -275,4 +281,252 @@ model Announcement {
   @@index([sectionCourseId, status, postedAt])
   @@index([adviserId, status])
   @@map("announcement")
+}
+
+enum PlacementClearanceStatus {
+  pending
+  cleared
+  cancelled
+}
+
+enum PlacementClearanceDecision {
+  in_review
+  returned
+  cleared
+}
+
+enum ClearanceDocumentKind {
+  company_acceptance
+  memorandum_of_agreement
+  statement_of_co_responsibility
+}
+
+enum OjtTemplateKind {
+  endorsement_letter
+  company_acceptance
+  statement_of_co_responsibility
+  memorandum_of_agreement
+  apprentice_ledger
+  weekly_accomplishment_report
+  performance_evaluation_form
+}
+
+enum WarSubmissionStatus {
+  in_review
+  returned
+  recorded
+}
+
+enum NarrativeSubmissionStatus {
+  in_review
+  returned
+  accepted
+}
+
+/// The initial folder for a student. A portal offer is optional.
+model PlacementClearance {
+  id            String  @id @default(cuid())
+  enrollmentId  String
+  adviserId     String
+  applicationId String? @unique
+  companyId     String?
+
+  /// Use the paper host details when the outside host has no company record.
+  outsideCompanyName    String?
+  outsideCompanyAddress String?
+  status                PlacementClearanceStatus @default(pending)
+  cancelledAt           DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  enrollment  CourseEnrollment      @relation(fields: [enrollmentId], references: [id])
+  application Application?          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  company     Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  revisions   ClearanceSubmission[]
+  placement   Placement?
+
+  @@index([enrollmentId, status])
+  @@index([adviserId, status])
+  @@index([companyId])
+  @@map("placement_clearance")
+}
+
+/// Each delivery of the full folder keeps its own decision.
+model ClearanceSubmission {
+  id            String   @id @default(cuid())
+  clearanceId   String
+  revision      Int
+  submittedById String
+  submittedAt   DateTime @default(now())
+
+  decision     PlacementClearanceDecision @default(in_review)
+  decidedAt    DateTime?
+  decidedById  String?
+  returnReason String?
+
+  clearance PlacementClearance  @relation(fields: [clearanceId], references: [id], onDelete: Restrict)
+  evidence  ClearanceEvidence[]
+
+  @@unique([clearanceId, revision])
+  @@index([decision, submittedAt])
+  @@map("clearance_submission")
+}
+
+/// A portal copy of a paper item. The adviser can check a paper folder without a copy.
+model ClearanceEvidence {
+  submissionId String
+  kind         ClearanceDocumentKind
+  documentId   String
+
+  submission ClearanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  document   Document            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@id([submissionId, kind])
+  @@index([documentId])
+  @@map("clearance_evidence")
+}
+
+/// A version of one school form for a section course.
+model OjtTemplate {
+  id              String          @id @default(cuid())
+  sectionCourseId String
+  kind            OjtTemplateKind
+  version         Int
+  documentId      String
+  instructions    String
+  publishedById   String
+  publishedAt     DateTime        @default(now())
+  retiredAt       DateTime?
+
+  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id], onDelete: Restrict)
+  document      Document      @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([sectionCourseId, kind, version])
+  @@index([documentId])
+  @@map("ojt_template")
+}
+
+/// A private student note. A WAR copies text without a link to this record.
+model JournalEntry {
+  id          String   @id @default(cuid())
+  placementId String
+  entryDate   DateTime @db.Date
+  body        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Restrict)
+
+  @@index([placementId, entryDate])
+  @@map("journal_entry")
+}
+
+/// One WAR for a placement and reporting week.
+model WeeklyAccomplishmentReport {
+  id          String   @id @default(cuid())
+  placementId String
+  weekStart   DateTime @db.Date
+  weekEnd     DateTime @db.Date
+  weekNumber  Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  placement   Placement       @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  draft       WarDraft?
+  submissions WarSubmission[]
+
+  @@unique([placementId, weekStart])
+  @@unique([placementId, weekNumber])
+  @@map("weekly_accomplishment_report")
+}
+
+/// Private editable fields. A signed WAR can arrive without a draft.
+model WarDraft {
+  reportId          String   @id
+  department        String?
+  supervisorName    String?
+  supervisorContact String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  report WeeklyAccomplishmentReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  days   WarDraftDay[]
+
+  @@map("war_draft")
+}
+
+model WarDraftDay {
+  id              String   @id @default(cuid())
+  draftId         String
+  workDate        DateTime @db.Date
+  accomplishments String
+  netMinutes      Int
+
+  draft      WarDraft            @relation(fields: [draftId], references: [reportId], onDelete: Cascade)
+  timeRanges WarDraftTimeRange[]
+
+  @@unique([draftId, workDate])
+  @@map("war_draft_day")
+}
+
+/// Local time ranges on a WAR day. They do not set its net minutes.
+model WarDraftTimeRange {
+  id          String @id @default(cuid())
+  dayId       String
+  startMinute Int
+  endMinute   Int
+
+  day WarDraftDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+
+  @@unique([dayId, startMinute, endMinute])
+  @@map("war_draft_time_range")
+}
+
+/// A signed file and its adviser decision. Record the minutes on the signed copy.
+model WarSubmission {
+  id            String   @id @default(cuid())
+  reportId      String
+  revision      Int
+  documentId    String   @unique
+  contentSha256 String   @db.Char(64)
+  submittedById String
+  submittedAt   DateTime @default(now())
+
+  status          WarSubmissionStatus @default(in_review)
+  recordedMinutes Int?
+  returnReason    String?
+  decidedById     String?
+  decidedAt       DateTime?
+
+  report   WeeklyAccomplishmentReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  document Document                   @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, revision])
+  @@unique([reportId, contentSha256])
+  @@index([status, submittedAt])
+  @@map("war_submission")
+}
+
+/// One uploaded Narrative Report and its adviser decision.
+model NarrativeSubmission {
+  id            String   @id @default(cuid())
+  placementId   String
+  revision      Int
+  documentId    String   @unique
+  submittedById String
+  submittedAt   DateTime @default(now())
+
+  status          NarrativeSubmissionStatus @default(in_review)
+  returnReason    String?
+  decidedById     String?
+  decidedAt       DateTime?
+  recordedMinutes Int?
+  targetMinutes   Int?
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  document  Document  @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([placementId, revision])
+  @@index([status, submittedAt])
+  @@map("narrative_submission")
 }
