@@ -31,7 +31,8 @@ loadEnvFile(path.join(appRoot, ".env.local"));
 loadEnvFile(path.join(repositoryRoot, ".env"));
 
 /** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
-export const baseURL = "http://localhost:4173";
+export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
+export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */
 export const e2eDatabasePrefix = "catalyst_e2e_";

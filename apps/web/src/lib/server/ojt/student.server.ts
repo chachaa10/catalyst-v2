@@ -1,4 +1,3 @@
-import { listApplications } from "@catalyst-v2/core/applications";
 import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
@@ -612,7 +611,14 @@ export const getOwnClearance = async (
           {
             decidedAt: null,
             decision: toSubmissionDecision(row.latestDecision),
-            evidence: [],
+            evidence: row.evidence.map((item) => ({
+              file: {
+                fileName: item.fileName,
+                href: studentFileHref(item.documentId),
+                sizeBytes: item.sizeBytes,
+              },
+              kind: item.kind as ClearanceDocKind,
+            })),
             id: `${row.id}-${row.latestRevision}`,
             returnReason: row.returnReason,
             revision: row.latestRevision,
@@ -639,6 +645,7 @@ export const getOwnClearance = async (
  */
 export const submitClearance = async (input: {
   actor: Actor;
+  applicationId: string | null;
   companyAcceptance: UploadedFile;
   memorandum: UploadedFile;
   outsideCompanyAddress: string | null;
@@ -689,18 +696,10 @@ export const submitClearance = async (input: {
       : null;
 
   // A portal placement links the accepted offer. An outside host needs no offer.
-  const applications = outsideHost
-    ? null
-    : await runOjt(listApplications({ actor: input.actor, search: "" }));
-  const accepted =
-    applications?.ok === true
-      ? applications.value.find((row) => row.status === "accepted")
-      : undefined;
-
   const result = await runOjt(
     requestClearance({
       actor: input.actor,
-      applicationId: outsideHost ? null : (accepted?.applicationId ?? null),
+      applicationId: outsideHost ? null : (input.applicationId?.trim() ?? null),
       evidence: [
         { documentId: acceptance.value.documentId, kind: "company_acceptance" },
         {
