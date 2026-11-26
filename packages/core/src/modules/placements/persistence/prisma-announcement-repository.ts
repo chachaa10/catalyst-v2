@@ -210,6 +210,63 @@ export const createPrismaAnnouncementRepository = (
         }),
     }),
 
+  readAdviserAnnouncement: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the notice."),
+      try: async () => {
+        const record = await db.announcement.findFirst({
+          select: rowSelect,
+          where: { adviserId: input.adviserId, id: input.announcementId },
+        });
+        if (!record) {
+          return null;
+        }
+        const [row] = await toRows(db, [record]);
+        return row ?? null;
+      },
+    }),
+
+  updateAnnouncement: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the notice."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const current = await tx.announcement.findUnique({
+            select: { adviserId: true, id: true, status: true },
+            where: { id: input.announcementId },
+          });
+          if (!current || current.adviserId !== input.actorId) {
+            throw notFoundError("Notice not found.");
+          }
+          if (current.status !== "posted") {
+            throw conflictError("The notice is already closed.");
+          }
+          const updated = await tx.announcement.update({
+            data: {
+              body: input.body,
+              endsAt: input.endsAt,
+              title: input.title,
+            },
+            select: rowSelect,
+            where: { id: current.id },
+          });
+          await appendAuditRow(tx, {
+            action: "announcement.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              changed: [...input.changed],
+              previousTitle: input.previousTitle,
+            },
+            outcome: "done",
+            targetId: updated.id,
+            targetType: "announcement",
+          });
+          const [row] = await toRows(tx, [updated]);
+          return row as AnnouncementRow;
+        }),
+    }),
+
   removeAnnouncement: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not remove the notice."),

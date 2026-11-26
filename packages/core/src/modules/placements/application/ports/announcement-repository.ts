@@ -30,6 +30,26 @@ export interface AnnouncementRepositoryShape {
     sectionCourseId: string;
     title: string;
   }) => Effect.Effect<AnnouncementRow, AppError>;
+  /** The own notice, or `null` when the adviser does not hold it. */
+  readonly readAdviserAnnouncement: (input: {
+    adviserId: string;
+    announcementId: string;
+  }) => Effect.Effect<AnnouncementRow | null, AppError>;
+  /**
+   * Save an edit on the same row.
+   * The adapter rechecks the ownership and writes the audit row with the
+   * changed field names and the previous title.
+   */
+  readonly updateAnnouncement: (input: {
+    actorId: string;
+    actorRole: string;
+    announcementId: string;
+    body: string;
+    changed: readonly string[];
+    endsAt: Date | null;
+    previousTitle: string;
+    title: string;
+  }) => Effect.Effect<AnnouncementRow, AppError>;
   /** Close one notice. The row stays and the audit row holds the reason. */
   readonly removeAnnouncement: (input: {
     actorId: string;

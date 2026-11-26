@@ -33,6 +33,7 @@ export const loadOjtAggregate = Effect.fn("reporting.loadOjtAggregate")(
     const repository = yield* ReportingRepository;
     return (yield* repository.readOjtAggregate({
       programId: input.filter?.programId ?? null,
+      status: input.filter?.status ?? null,
       termId: input.filter?.termId ?? null,
     })) satisfies OjtAggregate;
   }
@@ -54,7 +55,9 @@ export const exportOjtAggregate = Effect.fn("reporting.exportOjtAggregate")(
       actor: input.actor,
       filter: input.filter,
     });
-    const csv = ojtAggregateCsv(aggregate, now);
+    const csv = ojtAggregateCsv(aggregate, now, {
+      status: input.filter?.status ?? null,
+    });
     yield* recordAuditEvent({
       action: "report.export",
       actorId: input.actor.userId,

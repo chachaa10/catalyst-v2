@@ -45,6 +45,13 @@ export const postAnnouncementSchema = z.object({
     .max(120),
 });
 
+export const updateAnnouncementSchema = z.object({
+  announcementId: z.string().trim().min(1),
+  body: z.string().trim().min(10).max(2000).optional(),
+  endsAt: z.string().trim().nullable().optional(),
+  title: z.string().trim().min(3).max(120).optional(),
+});
+
 export const removeAnnouncementSchema = z.object({
   announcementId: z.string().trim().min(1),
   reason: z
@@ -57,4 +64,7 @@ export const removeAnnouncementSchema = z.object({
 export type PostAnnouncementPayload = z.infer<typeof postAnnouncementSchema>;
 export type RemoveAnnouncementPayload = z.infer<
   typeof removeAnnouncementSchema
+>;
+export type UpdateAnnouncementPayload = z.infer<
+  typeof updateAnnouncementSchema
 >;
