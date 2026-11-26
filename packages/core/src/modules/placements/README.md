@@ -70,6 +70,53 @@ governs it.
   writes the completion record and sets the placement to completed. The official
   grade stays outside Catalyst.
 
+## Portal read side
+
+The read side answers the Student and Adviser screens with typed DTOs in
+`domain/placement-views.ts`. Each use case names its record scope, and the
+adapter query holds the scope id.
+
+| Use case | Guard | Role |
+| --- | --- | --- |
+| `readStudentPlacement` | `placement: read` | Student |
+| `readSectionContexts` | `section_course: read` | Student, adviser |
+| `listWarWeeks` | `weekly_report: read` | Student, adviser |
+| `readWarWeek` | `weekly_report: read` | Student, adviser |
+| `listNarrativeHistory` | `narrative_report: read` | Student, adviser |
+| `listAdviserPlacements` | `placement: read` | Adviser |
+| `readAdviserPlacement` | `placement: read` | Adviser |
+| `readAdviserQueue` | `weekly_report: read` and `narrative_report: read` | Adviser |
+
+- A WAR week carries the report id, so a screen links the detail without a scan.
+- The student reads the own draft text. Every other role receives
+  `draftDays: null` and the draft summary only. The redaction runs in the use
+  case, so the rule holds even when an adapter returns the days.
+- A student read of another student's placement answers not found. The student
+  scope comes from the signed-in user, never from a form.
+- The adviser read filters on `adviserId` in the query, and a placement outside
+  the assignment answers not found.
+
+## School templates
+
+`OjtTemplate` holds one current version for each kind and section course.
+
+| Use case | Guard | Role |
+| --- | --- | --- |
+| `listOjtTemplates` | `document: read` | Student, adviser |
+| `openOjtTemplate` | `document: download` | Student, adviser |
+| `publishOjtTemplate` | `document: upload` | Adviser |
+
+- A publish retires the previous current version in the same transaction and
+  writes the audit row.
+- A list and a download read the current version only. A retired version never
+  appears, so an old file does not leak.
+- The template document must belong to the section course, hold the
+  `ojt_template` type, and be ready.
+- The PEF download waits for the program target. The other templates open at any
+  time. The adviser reads the PEF without the gate.
+- A download returns the store key and the 300 second lifetime. The web layer
+  signs the short link.
+
 ## Known gaps
 
 - The PEF and the templates are files that the adviser publishes. The template
