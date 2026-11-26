@@ -3,11 +3,11 @@ import { fail } from "@sveltejs/kit";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   getOwnCompany,
-  ojtFailureStatus,
-  requestCompanyMembership,
   saveOwnCompany,
   uploadRegistrationEvidence,
-} from "#lib/server/ojt/gateway.server.js";
+  uploadRepresentativeEvidence,
+} from "#lib/server/ojt/employer.server.js";
+import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -45,16 +45,21 @@ export const actions = {
         "The evidence is with the Company Auditor. Recruitment opens when the company and your access both pass.",
     };
   },
-  join: async ({ locals, request }) => {
+  representative: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "employer");
     const body = await request.formData();
-    const companyName = String(body.get("companyName") ?? "").trim();
+    const upload = await readPdfFrom(body, "file");
 
-    if (companyName.length < 2) {
-      return fail(400, { message: "Enter the existing company name." });
+    if (!upload.ok) {
+      return fail(400, {
+        message: `Authority evidence: ${upload.message}`,
+      });
     }
 
-    const result = await requestCompanyMembership({ actor, companyName });
+    const result = await uploadRepresentativeEvidence({
+      actor,
+      file: upload.file,
+    });
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
@@ -63,7 +68,8 @@ export const actions = {
     }
 
     return {
-      notice: "The request to join the company is with the Company Auditor.",
+      notice:
+        "The authority evidence is with the Company Auditor. It is a second, separate check.",
     };
   },
   save: async ({ locals, request }) => {

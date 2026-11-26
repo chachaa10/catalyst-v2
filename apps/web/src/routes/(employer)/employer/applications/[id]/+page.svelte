@@ -60,12 +60,25 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-3 text-sm">
-      <p class="text-foreground">Resume attached</p>
-      {#if application.endorsementDocumentId}
-        <p class="text-foreground">Endorsement letter attached</p>
-      {/if}
+      <div class="grid gap-2">
+        <a
+          class="text-sm font-medium text-primary-ink underline underline-offset-2"
+          href={`/employer/files/${application.resumeDocumentId}`}
+        >
+          Download the resume
+        </a>
+        {#if application.endorsementDocumentId}
+          <a
+            class="text-sm font-medium text-primary-ink underline underline-offset-2"
+            href={`/employer/files/${application.endorsementDocumentId}`}
+          >
+            Download the endorsement letter
+          </a>
+        {/if}
+      </div>
       <p class="text-[13px] text-muted-foreground">
-        A download needs the audited private file route, so this screen shows no file link.
+        The student consents to this share when the application is sent. Every read is
+        recorded. Your company reads no other student file.
       </p>
       <p class="text-[13px] text-muted-foreground">
         Sent {formatManilaDateTime(application.submittedAt)}

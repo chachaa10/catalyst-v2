@@ -26,6 +26,7 @@
     },
     {
       items: [
+        { href: "/adviser/templates", label: "School forms" },
         { href: "/adviser/announcements", label: "Announcements" },
         { href: "/adviser/programs", label: "Program hours target" }
       ],

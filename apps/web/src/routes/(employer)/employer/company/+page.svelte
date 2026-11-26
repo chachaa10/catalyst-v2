@@ -5,7 +5,7 @@
     Banner,
     FileUpload,
     PageHeader,
-    StatusBadge
+    StatusBadge,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -13,21 +13,26 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import {
-    companyTone,
-    membershipTone,
-    statusLabel
-  } from "#lib/ojt/format.js";
+  import { membershipTone, statusLabel } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   const company = $derived(data.company.ok ? data.company.value : null);
+  const statusTone = $derived.by(() => {
+    if (company?.status === "verified") {
+      return "success" as const;
+    }
+    if (company?.status === "rejected" || company?.status === "suspended") {
+      return "danger" as const;
+    }
+    return company?.status === "pending" ? ("warning" as const) : ("neutral" as const);
+  });
 </script>
 
 <svelte:head>
@@ -36,17 +41,17 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="A registration document proves the organization. It does not prove that you act for it. The Company Auditor checks both."
+    description="Two separate checks decide whether this company can recruit in Catalyst. The company identity must pass, and the person who acts for it must pass."
     title="Company record"
   >
     {#snippet actions()}
       {#if company}
         <StatusBadge
-          label={statusLabel(company.status)}
-          tone={companyTone[company.status]}
+          label={`Company: ${statusLabel(company.status)}`}
+          tone={statusTone}
         />
         <StatusBadge
-          label={`Access: ${statusLabel(company.membershipStatus)}`}
+          label={`Your access: ${statusLabel(company.representativeStatus)}`}
           tone={membershipTone[company.membershipStatus]}
         />
       {/if}
@@ -59,122 +64,163 @@
   {#if form?.notice}
     <Banner description={form.notice} tone="success" />
   {/if}
+
   {#if !data.company.ok}
     <Banner
       description={data.company.failure.message}
-      title="The company record is not available"
-      tone="warning"
+      title="No company record yet"
+      tone="info"
     />
   {:else if company}
     {#if company.blockedReason}
-      <Banner description={company.blockedReason} tone="warning" />
+      <Banner
+        description={company.blockedReason}
+        title="Recruitment stays closed"
+        tone="warning"
+      />
+    {:else}
+      <Banner
+        description="Both checks passed. You can publish a posting for your program."
+        title="Recruitment is open"
+        tone="success"
+      />
     {/if}
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Company details</CardTitle>
-        <CardDescription>
-          Use the legal name and address that appear on the registration document.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form action="?/save" class="grid gap-4" method="POST" use:enhance>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="grid gap-1.5">
-              <Label for="company-name">Company name</Label>
-              <Input id="company-name" name="name" value={company.name} />
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="company-email">Official email</Label>
-              <Input
-                id="company-email"
-                name="contactEmail"
-                type="email"
-                value={company.contactEmail ?? ""}
-              />
-            </div>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="company-address">Address</Label>
-            <Input id="company-address" name="address" value={company.address} />
-          </div>
-          <div class="flex justify-end">
-            <Button type="submit">Save the company</Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Proof of registration</CardTitle>
-        <CardDescription>
-          One PDF. The auditor names any item to correct.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        {#if company.evidence.length > 0}
-          <ul class="grid gap-2">
-            {#each company.evidence as evidence (evidence.label)}
-              <li class="rounded-lg border border-border bg-card p-3 text-sm">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-medium text-foreground">{evidence.label}</span>
-                  <StatusBadge
-                    label={statusLabel(evidence.status)}
-                    tone={companyTone[evidence.status]}
-                  />
-                </div>
-                <p class="mt-1 text-[13px] text-muted-foreground">
-                  {evidence.file.fileName}
-                </p>
-                {#if evidence.returnReason}
-                  <p class="mt-1 text-[13px] leading-5 text-foreground">
-                    Reason: {evidence.returnReason}
-                  </p>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-
-        <form
-          action="?/evidence"
-          class="grid gap-4"
-          enctype="multipart/form-data"
-          method="POST"
-          use:enhance
-        >
-          <FileUpload
-            description="DTI or SEC document, or the evidence the auditor named. One PDF, up to 10 MB."
-            id="registration"
-            label="Registration document"
-            name="file"
-          />
-          <div class="flex justify-end">
-            <Button type="submit" variant="outline">Send the evidence</Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
-
-    {#if company.membershipStatus === "none"}
+    <div class="grid gap-4 sm:grid-cols-2">
       <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Join an existing company</CardTitle>
+        <CardHeader class="gap-1">
+          <CardTitle class="text-base font-semibold">
+            Check 1 · Company identity
+          </CardTitle>
           <CardDescription>
-            Request access to an existing record. The auditor checks that you act for the company.
+            The Company Auditor compares the registration document with the legal details.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form action="?/join" class="flex flex-wrap items-end gap-3" method="POST" use:enhance>
-            <div class="grid gap-1.5">
-              <Label for="join-name">Company name</Label>
-              <Input class="w-72" id="join-name" name="companyName" />
+        <CardContent class="space-y-3">
+          <StatusBadge
+            label={statusLabel(company.status)}
+            tone={statusTone}
+          />
+          <form
+            action="?/evidence"
+            class="grid gap-3"
+            enctype="multipart/form-data"
+            method="POST"
+            use:enhance
+          >
+            <FileUpload
+              description="DTI or SEC document. One PDF, up to 10 MB."
+              id="registration"
+              label="Proof of registration"
+              name="file"
+            />
+            <div class="flex justify-end">
+              <Button type="submit" variant="outline">Send the registration</Button>
             </div>
-            <Button type="submit" variant="outline">Request access</Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader class="gap-1">
+          <CardTitle class="text-base font-semibold">
+            Check 2 · Your authority
+          </CardTitle>
+          <CardDescription>
+            A registration document proves the organization, not your authority to act for it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-3">
+          <StatusBadge
+            label={statusLabel(company.representativeStatus)}
+            tone={membershipTone[company.membershipStatus]}
+          />
+          <form
+            action="?/representative"
+            class="grid gap-3"
+            enctype="multipart/form-data"
+            method="POST"
+            use:enhance
+          >
+            <FileUpload
+              description="A company email, a signed authority letter, or the confirmation that the auditor names. One PDF, up to 10 MB."
+              id="authority"
+              label="Authority evidence"
+              name="file"
+            />
+            <div class="flex justify-end">
+              <Button type="submit" variant="outline">Send the authority evidence</Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+
+    {#if company.evidence.length > 0}
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">Evidence on record</CardTitle>
+        </CardHeader>
+        <CardContent class="grid gap-2">
+          {#each company.evidence as evidence (evidence.label)}
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+              <span class="text-sm text-foreground">{evidence.label}</span>
+              <StatusBadge
+                label={statusLabel(evidence.status)}
+                tone="neutral"
+              />
+              {#if evidence.returnReason}
+                <p class="w-full text-[13px] text-foreground">
+                  Reason: {evidence.returnReason}
+                </p>
+              {/if}
+            </div>
+          {/each}
         </CardContent>
       </Card>
     {/if}
   {/if}
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Company details</CardTitle>
+      <CardDescription>
+        Use the legal name and address that appear on the registration document. A new
+        company waits for the Company Auditor.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      <form action="?/save" class="grid gap-4" method="POST" use:enhance>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="grid gap-1.5">
+            <Label for="company-name">Company name</Label>
+            <Input id="company-name" name="name" value={company?.name ?? ""} />
+          </div>
+          <div class="grid gap-1.5">
+            <Label for="company-email">Official email</Label>
+            <Input
+              id="company-email"
+              name="contactEmail"
+              type="email"
+              value={company?.contactEmail ?? ""}
+            />
+          </div>
+        </div>
+        <div class="grid gap-1.5">
+          <Label for="company-address">Address</Label>
+          <Input id="company-address" name="address" value={company?.address ?? ""} />
+        </div>
+        <div class="flex justify-end">
+          <Button type="submit" variant="outline">
+            {company ? "Save the details" : "Create the company"}
+          </Button>
+        </div>
+      </form>
+    </CardContent>
+  </Card>
+
+  <Banner
+    description="The school alone signs the MOA and clears a student to start OJT. This screen holds no school signature, no clearance, and no OJT decision."
+    tone="info"
+  />
 </div>

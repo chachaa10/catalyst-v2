@@ -45,7 +45,13 @@
   {#if form?.notice}
     <Banner description={form.notice} tone="success" />
   {/if}
-  {#if !data.placements.ok}
+  {#if !data.placements.ok && data.placements.failure.code === "UNAVAILABLE"}
+    <Banner
+      description="The server does not list the company placements yet. The adviser records the hours, so ask the school for the signed weekly reports meanwhile."
+      title="The hosted student list is not open yet"
+      tone="info"
+    />
+  {:else if !data.placements.ok}
     <Banner
       description={data.placements.failure.message}
       title="The placements are not available"

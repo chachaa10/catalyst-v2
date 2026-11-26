@@ -9,9 +9,12 @@ import {
   decideClearance as decideClearanceCore,
   decideNarrativeReport as decideNarrativeReportCore,
   decideWar,
+  isOjtTemplateKind,
   listAdviserPlacements as listAdviserPlacementsCore,
   listClearances,
+  listOjtTemplates,
   listWarQueue,
+  publishOjtTemplate as publishOjtTemplateCore,
   readAdviserPlacement,
   readAdviserQueue,
   readSectionContexts,
@@ -40,6 +43,7 @@ import type {
   NarrativeStatus,
   ProgramTargetRow,
   SectionCourseRow,
+  TemplateView,
   WarStatus,
   WarWeekDetail,
   WarWeekRow,
@@ -47,6 +51,7 @@ import type {
 
 import { runOjt, unwired } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
+import { storePrivateUpload } from "./store-upload.server.js";
 
 /* ------------------------------------------------------------------ *
  * Mapping helpers
@@ -609,6 +614,30 @@ export const setProgramHoursTarget = (input: {
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
+/** core: placements.listOjtTemplates({ actor }) for the own section courses. */
+export const listAdviserTemplates = (
+  input: ActorInput
+): Promise<OjtResult<TemplateView[]>> =>
+  runOjt(listOjtTemplates({ actor: input.actor })).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: result.value.map((row) => ({
+            file: {
+              fileName: row.document.fileName,
+              href: `/adviser/files/${row.document.documentId}`,
+              sizeBytes: row.document.sizeBytes,
+            },
+            instructions: row.instructions,
+            kind: row.kind,
+            label: row.label,
+            publishedAt: row.publishedAt,
+            version: row.version,
+          })),
+        }
+      : result
+  );
+
 /* ------------------------------------------------------------------ *
  * Still unwired
  * ------------------------------------------------------------------ */
@@ -635,16 +664,57 @@ export const removeAnnouncement = (_input: {
 }): Promise<OjtResult<null>> => unwired("announcement");
 
 /**
- * core: documents.authorizePrivateUpload({ ownerType: "section_course" }),
- * then placements.publishOjtTemplate({ actor, documentId, instructions, kind,
- * sectionCourseId }). The screen holds no section course picker yet.
+ * core: documents.authorizePrivateUpload({ ownerType: "section_course",
+ * type: "ojt_template", ownerId: sectionCourseId }), then
+ * placements.publishOjtTemplate({ actor, documentId, instructions, kind,
+ * sectionCourseId }).
+ *
+ * The adviser picks the section course. The previous current version of that
+ * kind retires in the same core transaction.
  */
-export const publishSectionTemplate = (_input: {
+export const publishSectionTemplate = async (input: {
   actor: Actor;
   file: UploadedFile;
   instructions: string;
   kind: string;
-}): Promise<OjtResult<null>> => unwired("school template");
+  sectionCourseId: string;
+}): Promise<OjtResult<null>> => {
+  if (!isOjtTemplateKind(input.kind)) {
+    return {
+      failure: {
+        code: "VALIDATION",
+        message: "Choose one of the seven school forms.",
+      },
+      ok: false,
+    };
+  }
+
+  const stored = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.file,
+      ownerId: input.sectionCourseId,
+      ownerType: "section_course",
+      type: "ojt_template",
+    })
+  );
+
+  if (!stored.ok) {
+    return stored;
+  }
+
+  const published = await runOjt(
+    publishOjtTemplateCore({
+      actor: input.actor,
+      documentId: stored.value.documentId,
+      instructions: input.instructions,
+      kind: input.kind,
+      sectionCourseId: input.sectionCourseId,
+    })
+  );
+
+  return published.ok ? { ok: true, value: null } : published;
+};
 
 /**
  * core: documents.openPrivateFile({ actor, documentId })
