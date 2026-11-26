@@ -289,6 +289,6 @@ test.describe("the adviser workspace", () => {
     await expect(
       page.getByText("Performance Evaluation Form (PEF)", { exact: true })
     ).toBeVisible();
-    await expect(page.getByText("Version 1")).toBeVisible();
+    await expect(page.getByText("Version 1").first()).toBeVisible();
   });
 });

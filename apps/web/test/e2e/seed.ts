@@ -120,6 +120,15 @@ const seed = async (): Promise<void> => {
     ricoNarrativeSubmission: newId(),
     pefTemplate: newId(),
     pefTemplateDocument: newId(),
+    acceptanceTemplate: newId(),
+    acceptanceTemplateDocument: newId(),
+    moaTemplate: newId(),
+    moaTemplateDocument: newId(),
+    scrTemplate: newId(),
+    scrTemplateDocument: newId(),
+    omar: newId(),
+    omarProfile: newId(),
+    omarEnrollment: newId(),
     adviser2: newId(),
     notice: newId(),
     reviewRequest: newId(),
@@ -488,6 +497,7 @@ const seed = async (): Promise<void> => {
     { email: "e2e.marco@lcc.edu.ph", id: ids.marco, name: "Marco Diaz" },
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
+    { email: "e2e.omar@lcc.edu.ph", id: ids.omar, name: "Omar Flores" },
     {
       email: "e2e.mark@lcc.edu.ph",
       id: ids.adviser2,
@@ -513,14 +523,16 @@ const seed = async (): Promise<void> => {
     })),
   });
   await db.userRoleAssignment.createMany({
-    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico].map((id) => ({
-      grantedBy: ids.admin,
-      id: newId(),
-      role: "STUDENT",
-      scopeId: ids.program,
-      scopeType: "PROGRAM",
-      userId: id,
-    })),
+    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico, ids.omar].map(
+      (id) => ({
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.program,
+        scopeType: "PROGRAM",
+        userId: id,
+      })
+    ),
   });
   await db.userRoleAssignment.create({
     data: {
@@ -631,7 +643,7 @@ const seed = async (): Promise<void> => {
         id: ids.ninaProfile,
         lastName: "Torres",
         programId: ids.program,
-        studentId: "20260007",
+        studentId: "20260009",
         userId: ids.nina,
         yearLevel: 4,
       },
@@ -641,7 +653,7 @@ const seed = async (): Promise<void> => {
         id: ids.noaProfile,
         lastName: "Lim",
         programId: ids.secondProgram,
-        studentId: "20260008",
+        studentId: "20260010",
         userId: ids.noa,
         yearLevel: 4,
       },
@@ -703,6 +715,15 @@ const seed = async (): Promise<void> => {
         userId: ids.rico,
         yearLevel: 4,
       },
+      {
+        email: "e2e.omar@lcc.edu.ph",
+        firstName: "Omar",
+        id: ids.omarProfile,
+        lastName: "Flores",
+        studentId: "20260007",
+        userId: ids.omar,
+        yearLevel: 4,
+      },
     ].map((row) => ({ ...row, programId: ids.program })),
   });
   await db.courseEnrollment.createMany({
@@ -712,6 +733,7 @@ const seed = async (): Promise<void> => {
       { id: ids.marcoEnrollment, profileId: ids.marcoProfile },
       { id: ids.joseEnrollment, profileId: ids.joseProfile },
       { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
+      { id: ids.omarEnrollment, profileId: ids.omarProfile },
     ].map((row) => ({
       id: row.id,
       profileId: row.profileId,
@@ -1244,6 +1266,60 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // The three initial folder templates, so the checklist links each rule.
+  const folderTemplates = [
+    {
+      documentId: ids.acceptanceTemplateDocument,
+      id: ids.acceptanceTemplate,
+      instructions: "The company representative signs the acceptance form.",
+      kind: "company_acceptance" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+    {
+      documentId: ids.moaTemplateDocument,
+      id: ids.moaTemplate,
+      instructions:
+        "The company and the school sign the draft MOA. A notary seals it.",
+      kind: "memorandum_of_agreement" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+    {
+      documentId: ids.scrTemplateDocument,
+      id: ids.scrTemplate,
+      instructions: "The student and the parent or guardian sign the SCR.",
+      kind: "statement_of_co_responsibility" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+  ];
+  await db.document.createMany({
+    data: folderTemplates.map((row) => ({
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      fileName: `${row.kind}-v1.pdf`,
+      id: row.documentId,
+      ownerId: ids.sectionCourse,
+      ownerType: "section_course",
+      scanResult: "No threats found.",
+      scanStatus: "ready",
+      sizeBytes: 70_000,
+      storageKey: row.storageKey,
+      type: "ojt_template",
+      uploadedById: ids.adviser,
+    })),
+  });
+  await db.ojtTemplate.createMany({
+    data: folderTemplates.map((row) => ({
+      documentId: row.documentId,
+      id: row.id,
+      instructions: row.instructions,
+      kind: row.kind,
+      publishedAt: addDays(now, -50),
+      publishedById: ids.adviser,
+      sectionCourseId: ids.sectionCourse,
+      version: 1,
+    })),
+  });
+
   // One open recruitment request waits for an auditor.
   await db.recruitmentReviewRequest.create({
     data: {
@@ -1324,6 +1400,7 @@ const seed = async (): Promise<void> => {
           ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },
           jose: { email: "e2e.jose@lcc.edu.ph", profileId: ids.joseProfile },
           lito: { email: "e2e.lito@lcc.edu.ph", profileId: ids.litoProfile },
+          omar: { email: "e2e.omar@lcc.edu.ph", profileId: ids.omarProfile },
           marco: {
             applicationId: ids.marcoApplication,
             email: "e2e.marco@lcc.edu.ph",

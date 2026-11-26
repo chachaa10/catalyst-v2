@@ -139,7 +139,13 @@ const clearanceSelect = {
     select: {
       decision: true,
       id: true,
-      evidence: { select: { documentId: true, kind: true } },
+      evidence: {
+        select: {
+          document: { select: { fileName: true, sizeBytes: true } },
+          documentId: true,
+          kind: true,
+        },
+      },
       returnReason: true,
       revision: true,
       submittedAt: true,
@@ -171,7 +177,11 @@ interface ClearanceRecord {
   status: string;
   revisions: {
     decision: string;
-    evidence: { documentId: string; kind: string }[];
+    evidence: {
+      document: { fileName: string; sizeBytes: number };
+      documentId: string;
+      kind: string;
+    }[];
     id: string;
     returnReason: string | null;
     revision: number;
@@ -202,6 +212,12 @@ const toClearanceRow = (
     companyId: record.companyId,
     companyName:
       record.company?.name ?? record.outsideCompanyName ?? "Outside company",
+    evidence: (latest?.evidence ?? []).map((row) => ({
+      documentId: row.documentId,
+      fileName: row.document.fileName,
+      kind: row.kind as ClearanceRow["evidence"][number]["kind"],
+      sizeBytes: row.document.sizeBytes,
+    })),
     id: record.id,
     latestDecision: (latest?.decision as ClearanceSubmissionDecision) ?? null,
     latestRevision: latest?.revision ?? null,
@@ -217,10 +233,6 @@ const toClearanceDetail = (
   adviserName: string | null
 ): ClearanceDetail => ({
   ...toClearanceRow(record, adviserName),
-  evidence: (record.revisions[0]?.evidence ?? []).map((row) => ({
-    documentId: row.documentId,
-    kind: row.kind as ClearanceDetail["evidence"][number]["kind"],
-  })),
   outsideCompanyAddress: record.outsideCompanyAddress,
   outsideCompanyName: record.outsideCompanyName,
   studentName:
@@ -239,6 +251,31 @@ const readClearance = async (
     throw notFoundError("Clearance folder not found.");
   }
   return record;
+};
+
+/**
+ * A repeat send while the adviser checks the folder returns the same receipt.
+ * A returned folder accepts the next full set. Any other waiting state is a
+ * conflict.
+ */
+const repeatClearanceReceipt = async (
+  client: TransactionClient,
+  pending: ClearanceRecord
+): Promise<ClearanceDetail | null> => {
+  const [waiting] = pending.revisions;
+  const decision = (waiting?.decision as ClearanceSubmissionDecision) ?? null;
+  if (decision === "in_review") {
+    return toClearanceDetail(
+      pending,
+      await adviserNameOf(client, pending.adviserId)
+    );
+  }
+  if (!acceptsClearanceSubmission(decision)) {
+    throw conflictError(
+      "The folder waits for the adviser check. A correction comes after a return."
+    );
+  }
+  return null;
 };
 
 const warSelect = {
@@ -1268,15 +1305,9 @@ export const createPrismaPlacementWorkflowRepository = (
             where: { enrollmentId: enrollment.id, status: "pending" },
           });
           if (pending) {
-            const [waiting] = pending.revisions as ClearanceRecord["revisions"];
-            if (
-              !acceptsClearanceSubmission(
-                (waiting?.decision as ClearanceSubmissionDecision) ?? null
-              )
-            ) {
-              throw conflictError(
-                "The folder waits for the adviser check. A correction comes after a return."
-              );
+            const receipt = await repeatClearanceReceipt(tx, pending);
+            if (receipt) {
+              return receipt;
             }
           }
           await requireClearanceEvidence(tx, {
