@@ -5,6 +5,24 @@ export { listAuditors } from "./application/list-auditors";
 export { listCases } from "./application/list-cases";
 export { reassignCase } from "./application/reassign-case";
 export { reopenCase } from "./application/reopen-case";
+export {
+  assignReviewRequest,
+  checkRecruitmentGate,
+  claimReviewRequest,
+  declareReviewConflict,
+  decideReviewRequest,
+  listReviewRequests,
+  readRecruitmentClearance,
+  submitCompanyRegistrationEvidence,
+  submitRepresentativeEvidence,
+} from "./application/recruitment-reviews";
+export { RecruitmentReviewRepository } from "./application/ports/recruitment-review-repository";
+export type {
+  RecruitmentClearance,
+  RecruitmentReviewRepositoryShape,
+  RecruitmentReviewRow,
+  SubmitEvidenceResult,
+} from "./application/ports/recruitment-review-repository";
 export type {
   AuditorOption,
   VerificationCaseDetail,
@@ -17,6 +35,33 @@ export {
   isUndecidedCase,
 } from "./domain/case-policy";
 export type { VerificationStatus } from "./domain/case-policy";
+export type {
+  RecruitmentDecision,
+  RecruitmentGate,
+  RecruitmentGateCode,
+  RecruitmentReviewKind,
+  RecruitmentSubmissionStatus,
+  ReviewRequestFacts,
+} from "./domain/recruitment-review";
+export {
+  canAssignRequest,
+  canClaimRequest,
+  canDecideRequest,
+  closesRequest,
+  evaluateRecruitmentGate,
+  isRecruitmentDecision,
+  isRecruitmentReviewKind,
+  recruitmentDecisions,
+  recruitmentEvidenceLimit,
+  recruitmentGateCodes,
+  recruitmentGateMessage,
+  recruitmentReasonMaxLength,
+  recruitmentReasonMinLength,
+  recruitmentReviewKindLabels,
+  recruitmentReviewKinds,
+  recruitmentSubmissionStatuses,
+  statusForDecision,
+} from "./domain/recruitment-review";
 export {
   assignCaseSchema,
   caseListQuerySchema,
@@ -26,7 +71,24 @@ export {
 } from "./verification.contract";
 export type {
   AssignCaseInput,
+  AssignReviewRequestPayload,
   CaseListQuery,
+  DecideReviewRequestPayload,
   ReassignCaseInput,
   ReopenCaseInput,
+  ReviewRequestQuery,
+  SubmitCompanyRegistrationPayload,
+  SubmitRepresentativeEvidencePayload,
+} from "./verification.contract";
+export {
+  assignReviewRequestSchema,
+  claimReviewRequestSchema,
+  declareReviewConflictSchema,
+  decideReviewRequestSchema,
+  recruitmentDecisionSchema,
+  recruitmentReviewKindSchema,
+  recruitmentSubmissionStatusSchema,
+  reviewRequestQuerySchema,
+  submitCompanyRegistrationSchema,
+  submitRepresentativeEvidenceSchema,
 } from "./verification.contract";
