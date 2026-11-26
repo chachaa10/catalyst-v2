@@ -54,6 +54,40 @@ const fullName = (name: {
     .filter(Boolean)
     .join(" ");
 
+/// A request holds a profile or an email. The email names the requester.
+const requestStudent = (request: {
+  profile: {
+    extensionName: string | null;
+    firstName: string;
+    lastName: string;
+    middleName: string | null;
+    studentId: string;
+  } | null;
+  requesterEmail: string | null;
+}): { studentId: string | null; studentName: string } =>
+  request.profile
+    ? {
+        studentId: request.profile.studentId,
+        studentName: fullName(request.profile),
+      }
+    : {
+        studentId: null,
+        studentName: request.requesterEmail ?? "Unknown requester",
+      };
+
+/// The snapshot name survives a missing company link.
+const companyNameFor = (placement: {
+  company: { name: string } | null;
+  companyName: string;
+}): string => placement.company?.name ?? placement.companyName;
+
+/// A clearance placement holds no target. The course default applies.
+const courseHoursFor = (placement: {
+  courseHours: number | null;
+  sectionCourse: { practicumCourse: { defaultHours: number } };
+}): number =>
+  placement.courseHours ?? placement.sectionCourse.practicumCourse.defaultHours;
+
 const startOfDay = (value: string | null | undefined): Date | undefined =>
   value ? new Date(`${value}T00:00:00.000Z`) : undefined;
 
@@ -215,6 +249,7 @@ export const createPrismaReportingRepository = (
             targetId: input.id,
             targetType: "data_request",
           });
+          const student = requestStudent(request);
           return {
             actionTaken: request.actionTaken,
             ageSchoolDays: 0,
@@ -227,8 +262,8 @@ export const createPrismaReportingRepository = (
             overdue: false,
             profileId: request.profileId,
             status: request.status,
-            studentId: request.profile.studentId,
-            studentName: fullName(request.profile),
+            studentId: student.studentId,
+            studentName: student.studentName,
             type: request.type,
           };
         }),
@@ -487,7 +522,7 @@ export const createPrismaReportingRepository = (
               archivedAt: placement.archivedAt?.toISOString() ?? "",
               href: `/admin/placements/${placement.id}`,
               id: placement.id,
-              subtitle: `${placement.profile.studentId} · ${placement.company.name}`,
+              subtitle: `${placement.profile.studentId} · ${companyNameFor(placement)}`,
               title: placement.studentName,
               type: "placement" as const,
             }))
@@ -630,6 +665,7 @@ export const createPrismaReportingRepository = (
         return requests.map((request) => {
           const ageEnd = request.decidedAt ?? input.now;
           const age = schoolDaysBetween(request.createdAt, ageEnd, holidays);
+          const student = requestStudent(request);
           return {
             actionTaken: request.actionTaken,
             ageSchoolDays: age,
@@ -645,8 +681,8 @@ export const createPrismaReportingRepository = (
               request.status === "submitted" && age > dataRequestSchoolDayLimit,
             profileId: request.profileId,
             status: request.status,
-            studentId: request.profile.studentId,
-            studentName: fullName(request.profile),
+            studentId: student.studentId,
+            studentName: student.studentName,
             type: request.type,
           };
         });
@@ -676,6 +712,7 @@ export const createPrismaReportingRepository = (
             request.decidedAt ?? input.now,
             holidays
           );
+          const student = requestStudent(request);
           return {
             actionTaken: request.actionTaken,
             ageSchoolDays: age,
@@ -689,8 +726,8 @@ export const createPrismaReportingRepository = (
               request.status === "submitted" && age > dataRequestSchoolDayLimit,
             profileId: request.profileId,
             status: request.status,
-            studentId: request.profile.studentId,
-            studentName: fullName(request.profile),
+            studentId: student.studentId,
+            studentName: student.studentName,
             type: request.type,
           };
         });
@@ -733,7 +770,7 @@ export const createPrismaReportingRepository = (
             program: { select: { code: true } },
             sectionCourse: {
               select: {
-                practicumCourse: { select: { code: true } },
+                practicumCourse: { select: { code: true, defaultHours: true } },
                 section: { select: { code: true } },
               },
             },
@@ -750,18 +787,19 @@ export const createPrismaReportingRepository = (
             (total, report) => total + report.approvedHours,
             0
           );
+          const courseHours = courseHoursFor(placement);
           const submitted = placement.evaluations.filter(
             (evaluation) => evaluation.status === "submitted"
           );
           return {
             approvedHours,
-            company: placement.company.name,
+            company: companyNameFor(placement),
             completionStatus: placement.completion?.status ?? "pending",
-            courseHours: placement.courseHours,
+            courseHours,
             endsAt: placement.endsAt.toISOString(),
             evaluationSummary: submitted.length >= 2 ? "Submitted" : "Pending",
             program: placement.program.code.toUpperCase(),
-            remainingHours: Math.max(placement.courseHours - approvedHours, 0),
+            remainingHours: Math.max(courseHours - approvedHours, 0),
             sectionCourse: `${placement.sectionCourse.section.code} ${placement.sectionCourse.practicumCourse.code}`,
             startsAt: placement.startsAt.toISOString(),
             studentId: placement.profile.studentId,
@@ -920,6 +958,11 @@ export const createPrismaReportingRepository = (
                 evaluations: { select: { id: true } },
                 profile: { select: { studentId: true } },
                 program: { select: { code: true } },
+                sectionCourse: {
+                  select: {
+                    practicumCourse: { select: { defaultHours: true } },
+                  },
+                },
                 term: { select: { code: true } },
                 weeklyReports: { select: { documentId: true, id: true } },
               },
@@ -948,7 +991,7 @@ export const createPrismaReportingRepository = (
               fields: [
                 { label: "Student", value: placement.studentName },
                 { label: "Student ID", value: placement.profile.studentId },
-                { label: "Company", value: placement.company.name },
+                { label: "Company", value: companyNameFor(placement) },
                 {
                   label: "Program",
                   value: placement.program.code.toUpperCase(),
@@ -958,11 +1001,14 @@ export const createPrismaReportingRepository = (
                   label: "Period",
                   value: `${isoDay(placement.startsAt)} to ${isoDay(placement.endsAt)}`,
                 },
-                { label: "Course hours", value: String(placement.courseHours) },
+                {
+                  label: "Course hours",
+                  value: String(courseHoursFor(placement)),
+                },
                 { label: "Status", value: capitalise(placement.status) },
               ],
               id: placement.id,
-              title: `${placement.studentName} at ${placement.company.name}`,
+              title: `${placement.studentName} at ${companyNameFor(placement)}`,
               type: "placement",
             };
           }

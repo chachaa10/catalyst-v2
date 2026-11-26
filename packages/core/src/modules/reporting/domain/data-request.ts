@@ -2,7 +2,15 @@
  * A student data subject request.
  * The admin decides within 10 school days with a reason and the action taken.
  */
-export const dataRequestTypes = ["access", "correction", "deletion"] as const;
+export const dataRequestTypes = [
+  "access",
+  "correction",
+  "deletion",
+  "objection",
+  "blocking",
+  "portability",
+  "complaint",
+] as const;
 
 export type DataRequestType = (typeof dataRequestTypes)[number];
 
@@ -32,9 +40,11 @@ export interface DataRequestRow {
   details: string;
   id: string;
   overdue: boolean;
-  profileId: string;
+  /// Empty when the request came by email with no student record.
+  profileId: string | null;
   status: DataRequestStatus;
-  studentId: string;
+  /// Empty when the request came by email with no student record.
+  studentId: string | null;
   studentName: string;
   type: DataRequestType;
 }
