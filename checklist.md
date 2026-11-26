@@ -111,3 +111,16 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
   3. The review decision read the auditor name through the outer client while its transaction held the connection.
 - Still outside the browser suite: a real file upload and a signed download, because both call the object store. The specs assert the link and never click it.
 - The enhanced form submit does not paint the Admin banner in the preview, so the two Admin write tests post the action form directly. The server action and the copy are proven. The banner paint stays open.
+
+### Notice email
+
+- The notification table held the rows and the dashboard card read them.
+- No code sent the rows. `recordNoticeDelivery` had no caller, so no email left the app.
+- `sendQueuedNotices` now sends each queued row through the `NoticeMailer` port.
+- It refuses a bad address without a send and records the reason on the row.
+- The web app provides the Gmail transport. Unconfigured SMTP records a real failure, not a false sent.
+- The Admin daily job drains the outbox, then sends, then reports sent and failed counts.
+- Five database tests cover the send, the refusal, the bad address, the queued filter, and the outbox drain.
+- `packages/core/test/notice-email.test.ts` passes, and the full suite passes 374 of 374 in 125 files.
+- The browser suite proves the in-app card on the student home.
+- Open: real Gmail needs `SMTP_USER` and `SMTP_PASSWORD` in `apps/web/.env.local`. Only the school holds them.

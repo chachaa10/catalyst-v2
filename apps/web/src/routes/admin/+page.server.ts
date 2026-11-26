@@ -1,6 +1,7 @@
 import { expireOffers } from "@catalyst-v2/core/applications";
 import {
   deliverNoticeOutbox,
+  sendQueuedNotices,
   retryNotice,
 } from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
@@ -74,14 +75,18 @@ export const actions = {
       targetType: "user",
     });
     const now = new Date();
+    // The outbox drain runs before the send, so a queued notice becomes an
+    // email in the same daily action.
     const sweep = await runServerEffect(
-      Effect.all(
-        [
-          expireOffers({ actor, now: now.toISOString() }),
-          deliverNoticeOutbox({ now }),
-        ],
-        { concurrency: "unbounded" }
-      )
+      Effect.gen(function* dailyJobs() {
+        const expired = yield* expireOffers({
+          actor,
+          now: now.toISOString(),
+        });
+        const notices = yield* deliverNoticeOutbox({ now });
+        const emails = yield* sendQueuedNotices({ now });
+        return { emails, expired, notices };
+      })
     );
     if (!sweep.ok) {
       return fail(appErrorStatus(sweep.error), {
@@ -94,13 +99,15 @@ export const actions = {
         ),
       });
     }
-    const [offers, notices] = sweep.value;
+    const { emails, expired, notices } = sweep.value;
     return {
       announce: feedback.runDailyJobs.announce,
       notice: notice(
         fill(feedback.runDailyJobs.success, {
+          emails: String(emails.sent),
+          failed: String(emails.failed),
           notices: String(notices.length),
-          offers: String(offers.expired),
+          offers: String(expired.expired),
         }),
         "success"
       ),

@@ -19,6 +19,10 @@ test.describe("the student workspace", () => {
     await page.goto("/student");
     await expectHeading(page, "Your OJT record");
     await expect(page.getByText(fixtures().company.name).first()).toBeVisible();
+    // The in-app notice card reads the delivered row.
+    await expect(
+      page.getByText("Your WAR for week 3 was recorded").first()
+    ).toBeVisible();
   });
 
   test("the journal keeps a note and deletes it", async ({ page }) => {

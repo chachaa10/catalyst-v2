@@ -7,6 +7,7 @@ export const errorCodes = [
   "NOT_FOUND",
   "CONFLICT",
   "DATABASE",
+  "UNAVAILABLE",
 ] as const;
 
 export type ErrorCode = (typeof errorCodes)[number];
@@ -34,3 +35,6 @@ export const conflictError = (message: string) =>
 
 export const databaseError = (message: string) =>
   new AppError({ code: "DATABASE", message });
+
+export const unavailableError = (message: string) =>
+  new AppError({ code: "UNAVAILABLE", message });

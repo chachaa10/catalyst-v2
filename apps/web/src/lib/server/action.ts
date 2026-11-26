@@ -7,6 +7,7 @@ const statusByCode = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   UNAUTHORIZED: 401,
+  UNAVAILABLE: 503,
   VALIDATION: 400,
 } as const;
 

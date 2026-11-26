@@ -54,6 +54,43 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Your WAR for week <week> needs a correction",
 };
 
+/** The plain-text body. It names the record and the next step only. */
+const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
+  [studentNoticeTemplates.clearanceCleared]:
+    "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
+  [studentNoticeTemplates.clearanceReturned]:
+    "Your initial folder needs a correction. Open Catalyst, read the reason, and submit the full corrected set.",
+  [studentNoticeTemplates.narrativeAccepted]:
+    "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
+  [studentNoticeTemplates.narrativeReturned]:
+    "Your Narrative Report needs a correction. Open Catalyst, read the reason, and submit the corrected report.",
+  [studentNoticeTemplates.offerExpired]:
+    "Your offer passed its answer deadline. Open Catalyst to read the application state.",
+  [studentNoticeTemplates.studentAnnouncement]:
+    "Your section has a new notice: <title>. Open Catalyst to read it.",
+  [studentNoticeTemplates.warRecorded]:
+    "Your signed weekly report for week <week> is recorded. The recorded hours count toward the program target.",
+  [studentNoticeTemplates.warReturned]:
+    "Your signed weekly report for week <week> needs a correction. Open Catalyst, read the reason, and upload a newly signed report.",
+};
+
+/** The plain-text body. It names the record and the next step only. */
+const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
+  [adminNoticeTemplates.companySubmission]:
+    "<company> sent a company registration. Open the review queue to read the evidence.",
+  [adminNoticeTemplates.dataRequest]:
+    "<studentId> sent a data request. Open Output to read and decide it.",
+  [adminNoticeTemplates.expiryWarning]:
+    "<company> holds a <document> that ends on <date>. Ask for the new file before the end date.",
+  [adminNoticeTemplates.membershipRequest]:
+    "<employer> asks to join <company>. Open the memberships screen to decide the request.",
+};
+
+const bodyShapes: Record<string, string> = {
+  ...studentNoticeBodies,
+  ...adminNoticeBodies,
+};
+
 const adminNoticeSubjects: Record<AdminNoticeTemplate, string> = {
   [adminNoticeTemplates.companySubmission]: "New company account: <company>",
   [adminNoticeTemplates.dataRequest]: "New data request: <studentId>",
@@ -68,23 +105,49 @@ const subjectShapes: Record<string, string> = {
   ...studentNoticeSubjects,
 };
 
+const fill = (shape: string, variables: Record<string, string>): string => {
+  let text = shape;
+  for (const [key, value] of Object.entries(variables)) {
+    text = text.replaceAll(`<${key}>`, value);
+  }
+  return text;
+};
+
+/**
+ * A stored template name can come from an older release, so an unknown name
+ * gets a plain fallback instead of a thrown error. A thrown error would break
+ * the whole notice list.
+ */
+const renderFrom = (
+  shapes: Record<string, string>,
+  template: string,
+  variables: Record<string, string>,
+  fallback: string
+): string => {
+  const shape = shapes[template];
+  return shape ? fill(shape, variables) : fallback;
+};
+
 export const renderNoticeSubject = (
   template: string,
   variables: Record<string, string>
-): string => {
-  const shape = subjectShapes[template];
-  if (!shape) {
-    return "Portal notice";
-  }
-  let subject = shape;
-  for (const [key, value] of Object.entries(variables)) {
-    subject = subject.replaceAll(`<${key}>`, value);
-  }
-  return subject;
-};
+): string => renderFrom(subjectShapes, template, variables, "Portal notice");
+
+export const renderNoticeBody = (
+  template: string,
+  variables: Record<string, string>
+): string =>
+  renderFrom(
+    bodyShapes,
+    template,
+    variables,
+    "Open Catalyst to read the notice."
+  );
 
 export interface NotificationRow {
   attempts: number;
+  /** The plain-text body, rendered from the template and the variables. */
+  body: string;
   createdAt: string;
   error: string | null;
   id: string;
@@ -164,6 +227,9 @@ export const noticeRetryDelaysMinutes = [1, 5, 15] as const;
 
 /** A bad address is not retried. The status is failed with this reason. */
 export const badAddressReason = "bad address";
+
+/** The shape that the mail transport accepts. */
+export const notificationAddressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 export const isNotificationStatus = (
   value: string

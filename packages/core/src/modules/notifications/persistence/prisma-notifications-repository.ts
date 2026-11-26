@@ -19,6 +19,7 @@ import type {
 } from "../domain/notification";
 import {
   notificationOutboxType,
+  renderNoticeBody,
   renderNoticeSubject,
 } from "../domain/notification";
 
@@ -53,6 +54,7 @@ const variablesOf = (payload: unknown): Record<string, string> => {
 
 const toRow = (row: NotificationRecord): NotificationRow => ({
   attempts: row.attempts,
+  body: renderNoticeBody(row.template, variablesOf(row.payload)),
   createdAt: row.createdAt.toISOString(),
   error: row.error,
   id: row.id,

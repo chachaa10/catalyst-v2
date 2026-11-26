@@ -27,7 +27,7 @@ export const feedback = {
     id: "ADM-AF-002",
     screen: "ADM-SC-001",
     success:
-      "Expired `<offers>` offers and delivered `<notices>` notices. The student boards now show them.",
+      "Expired `<offers>` offers and delivered `<notices>` notices. The student boards now show them. The email step sent `<emails>` and failed `<failed>`.",
   },
   resendFailedNotice: {
     action: "Resend a failed notice",

@@ -9,7 +9,7 @@ export const requireAdmin = async (headers: Headers) => {
 
 export const appErrorStatus = (
   cause: unknown
-): 400 | 401 | 403 | 404 | 409 | 500 => {
+): 400 | 401 | 403 | 404 | 409 | 500 | 503 => {
   if (isHttpError(cause) || isRedirect(cause)) {
     throw cause;
   }
@@ -29,6 +29,9 @@ export const appErrorStatus = (
     }
     case "CONFLICT": {
       return 409;
+    }
+    case "UNAVAILABLE": {
+      return 503;
     }
     default: {
       return 500;

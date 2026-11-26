@@ -15,8 +15,12 @@ import type { TermsRepository } from "./modules/identity/application/ports/terms
 import { IdentityLayer } from "./modules/identity/identity.layer";
 import type { InternshipsRepository } from "./modules/internships/application/ports/internships-repository";
 import { InternshipsLayer } from "./modules/internships/internships.layer";
+import type { NoticeMailer } from "./modules/notifications/application/ports/notice-mailer";
 import type { NotificationsRepository } from "./modules/notifications/application/ports/notifications-repository";
-import { NotificationsLayer } from "./modules/notifications/notifications.layer";
+import {
+  NotificationsLayer,
+  notificationsLayer,
+} from "./modules/notifications/notifications.layer";
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
 import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
 import type { AnnouncementRepository } from "./modules/placements/application/ports/announcement-repository";
@@ -34,18 +38,28 @@ import type { VerificationRepository } from "./modules/verification/application/
 import { VerificationLayer } from "./modules/verification/verification.layer";
 import { DatabaseService } from "./shared/database";
 
-export const createAppLayer = (database: Database) => {
+export interface AppLayerOptions {
+  /** The email transport. The default refuses every send. */
+  readonly noticeMailer?: Layer.Layer<NoticeMailer>;
+}
+
+export const createAppLayer = (
+  database: Database,
+  options: AppLayerOptions = {}
+) => {
   const databaseLayer = Layer.succeed(
     DatabaseService,
     DatabaseService.of({ db: database })
   );
 
   const appLayer = Layer.mergeAll(
+    options.noticeMailer
+      ? notificationsLayer(options.noticeMailer)
+      : NotificationsLayer,
     ApplicationsLayer,
     AuditLayer,
     DocumentsLayer,
     IdentityLayer,
-    NotificationsLayer,
     ReportingLayer,
     StudentsLayer,
     AcademicsLayer,
@@ -64,6 +78,7 @@ export type AppServices =
   | AuditRepository
   | DocumentsRepository
   | NotificationsRepository
+  | NoticeMailer
   | ReportingRepository
   | StudentsRepository
   | DenialAuditWriter

@@ -121,6 +121,7 @@ const seed = async (): Promise<void> => {
     pefTemplate: newId(),
     pefTemplateDocument: newId(),
     adviser2: newId(),
+    notice: newId(),
     reviewRequest: newId(),
     reviewSubmission: newId(),
     reviewEvidence: newId(),
@@ -979,6 +980,23 @@ const seed = async (): Promise<void> => {
     data: {
       documentId: ids.reviewEvidence,
       submissionId: ids.reviewSubmission,
+    },
+  });
+
+  // One delivered notice, so the dashboard card has a row to read.
+  await db.notification.create({
+    data: {
+      createdAt: addDays(now, -1),
+      id: ids.notice,
+      payload: { variables: { week: "3" } },
+      readAt: null,
+      recipientEmail: student.email,
+      relatedId: ids.placement,
+      relatedType: "war_submission",
+      sentAt: addDays(now, -1),
+      status: "sent",
+      template: "student_war_recorded",
+      userId: ids.studentUser,
     },
   });
 

@@ -3,6 +3,13 @@ export {
   queueAdminNotice,
   recordNoticeDelivery,
 } from "./application/admin-notices";
+export { sendQueuedNotices } from "./application/deliver-notices";
+export type { NoticeSendResult } from "./application/deliver-notices";
+export { NoticeMailer } from "./application/ports/notice-mailer";
+export type {
+  NoticeMailerShape,
+  NoticeMessage,
+} from "./application/ports/notice-mailer";
 export {
   listFailedNotices,
   listNoticesByStatus,
@@ -39,5 +46,6 @@ export {
   studentNoticeEvent,
   studentNoticeTemplates,
   noticeRetryDelaysMinutes,
+  renderNoticeBody,
   renderNoticeSubject,
 } from "./domain/notification";
