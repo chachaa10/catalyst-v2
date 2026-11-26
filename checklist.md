@@ -64,7 +64,9 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - A clearance folder needs the signed acceptance, the sealed MOA, and the sealed SCR. Each file must belong to the student, be ready, and hold the expected type (`3da0f5a`).
 - One journey test walks the portal route from apply to Narrative acceptance, and one correction test keeps the returned WAR history (`5859bfe`).
 - Open: the Admin live-placement handover and the signed WAR revision history read are in progress in the backend lane.
-- Open: `requestCompanyMembership`, `listCompanyPlacements`, `savePlacementSupervisor`, and `noteSupervisorEvaluation` still answer 503.
+- The Employer asks to join a company and reads the hosted students through nine narrow fields (`3a590a2`). The false supervisor-evaluation controls are gone.
+- The Admin placement list and detail reach every placement, including one that came from a clearance (`375bedf`). The Admin ends or hands over a live placement with a reason.
+- The older move action and its contract are gone, so one action moves a placement.
 
 - Vitest: 32 tests passed across the Terms policy and existing web unit tests. These tests did not use a database.
 - `bun run check` and `bun run check-types` passed with the Terms, privacy, and database changes. The native element check found no new sites across 78 Svelte files.
