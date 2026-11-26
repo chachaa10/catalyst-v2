@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getCompany,
+  getMoa,
   listCompanies,
   listMemberships,
   listMoas,
@@ -173,7 +174,41 @@ describe("the company reads", () => {
       expect(rows[0]?.companyName.length).toBeGreaterThan(0);
     }));
 
-  it("refuses the MOA list for a student", () =>
+  it("reads one MOA by id and refuses the adviser", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+      const company = await seedRecruitment(db);
+      const documentId = `document-${crypto.randomUUID()}`;
+      await db.document.create({
+        data: {
+          declaredType: "application/pdf",
+          fileName: "moa.pdf",
+          id: documentId,
+          ownerId: company.companyId,
+          ownerType: "company",
+          scanStatus: "ready",
+          sizeBytes: 1024,
+          storageKey: `files/2026/11/${crypto.randomUUID()}`,
+          type: "moa",
+          uploadedById: company.employerActor.userId,
+        },
+      });
+      const moaId = await seedMoa(db, {
+        companyId: company.companyId,
+        documentId,
+      });
+
+      const row = await run(getMoa({ actor: seed.adminActor, moaId }));
+      expect(row.id).toBe(moaId);
+      expect(row.companyId).toBe(company.companyId);
+
+      const outcome = await run(
+        getMoa({ actor: seed.adviserActor, moaId }).pipe(codeOf)
+      );
+      expect(outcome).toBe("FORBIDDEN");
+    }));
+
+  it("refuses the MOA list for an adviser, who holds no MOA grant", () =>
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
@@ -181,7 +216,7 @@ describe("the company reads", () => {
         listMoas({ actor: seed.adviserActor, search: "" }).pipe(codeOf)
       );
 
-      expect(["FORBIDDEN", "done"]).toContain(outcome);
+      expect(outcome).toBe("FORBIDDEN");
     }));
 });
 
@@ -374,8 +409,12 @@ describe("the recruitment review reads", () => {
         })
       );
 
-      expect(clearance.companyReview).toBeDefined();
-      expect(clearance.representativeReview).toBeDefined();
+      expect(clearance).toStrictEqual({
+        companyReview: null,
+        companySuspended: false,
+        membershipActive: true,
+        representativeReview: null,
+      });
     }));
 
   it("lists the auditors for the assignment", () =>
