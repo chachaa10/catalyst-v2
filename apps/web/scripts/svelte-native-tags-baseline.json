@@ -16,10 +16,6 @@
   "apps/web/src/routes/admin/audit/+page.svelte": ["label", "label"],
   "apps/web/src/routes/admin/courses/+page.svelte": ["label"],
   "apps/web/src/routes/admin/permissions/+page.svelte": ["label", "option"],
-  "apps/web/src/routes/admin/placements/[id]/move-placement-card.svelte": [
-    "option",
-    "option"
-  ],
   "apps/web/src/routes/admin/section-courses/+page.svelte": [
     "option",
     "option"

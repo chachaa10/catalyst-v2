@@ -152,10 +152,10 @@
       {#if history.length === 0}
         <Card>
           <CardHeader>
-            <CardTitle class="text-lg font-semibold">Earlier revisions</CardTitle>
+            <CardTitle class="text-lg font-semibold">Signed revisions</CardTitle>
             <CardDescription>
-              This week holds the latest revision only. A returned week shows the adviser
-              reason above, and the new upload replaces it.
+              A signed report shows here with its revision and the adviser decision.
+              Print the draft for the supervisor signature, then upload the signed copy.
             </CardDescription>
           </CardHeader>
         </Card>

@@ -58,8 +58,6 @@ export {
   readCompanyEvidence,
   readApplicantFile,
   listCompanyPlacements,
-  savePlacementSupervisor,
-  noteSupervisorEvaluation,
 } from "./employer.server.js";
 export {
   closeOwnPosting,
