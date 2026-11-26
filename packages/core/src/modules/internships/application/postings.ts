@@ -326,6 +326,20 @@ export const getPosting = Effect.fn("internships.getPosting")(
     ) {
       return yield* forbiddenError("The posting belongs to another company.");
     }
+    // A student reads only a published posting for the own program in the
+    // active term. The list applies that rule, so the id read reuses it
+    // instead of holding a second copy that can drift.
+    if (input.actor.role === "student") {
+      const visible = yield* repository.listPostings({
+        companyId: null,
+        role: "student",
+        search: "",
+        userId: input.actor.userId,
+      });
+      if (!visible.some((row) => row.id === input.postingId)) {
+        return yield* notFoundError("Posting not found.");
+      }
+    }
     return posting;
   }
 );
