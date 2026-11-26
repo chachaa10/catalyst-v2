@@ -53,7 +53,7 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - The Adviser recorded 40 h on a signed report. The Student total moved to 120 h of 430 h, and one `student_war_recorded` notice queued.
 - The Admin home runs one daily job action (`1f972e9`). It expires a past offer and delivers the queued notices. The app holds no timer, so an outside schedule calls that action once a day.
 - The browser run left two dev-only changes: placement `563efedf` handed to Elena Ramos, and 40 h recorded on Maria's week 7. `bun run db:seed` restores the seed rows.
-- Open: no screen reads the delivered notice rows yet. The last frontend pass adds a notice card to the Student, Adviser, and Employer dashboards.
+- The Student, Adviser, and Employer dashboards read the delivered notices through one card: the subject, the related record type, the time, and a mark-read control (`a68f144`). A browser check marked the recorded-hours notice as read.
 
 - Integrated `fff04fb` (portal reads and the template lifecycle), `55f54f5` (marketplace screens), and `41200e4` (verified upload, offer id, employer program choices) on `feat/lcc-five-role-release`. `bun run check` and `bun run check-types` passed, at 0 Svelte errors.
 - A private upload now checks the stored bytes and the session owner before the file becomes ready. A resume, an endorsement, a clearance file, a signed WAR, and a Narrative Report are stored through one helper.
