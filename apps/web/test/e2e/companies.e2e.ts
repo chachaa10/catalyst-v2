@@ -25,7 +25,7 @@ test.describe("companies screens", () => {
     await expectReasonDialog(page, "Suspend this company?", "Suspend");
   });
 
-  test("the membership screen asks for a reason before it revokes", async ({
+  test("the membership screen reads access and offers no decision", async ({
     page,
   }) => {
     await page.goto("/admin/memberships");
@@ -33,8 +33,12 @@ test.describe("companies screens", () => {
     await expectHeading(page, "Memberships");
     await expect(page.getByText("Roberto Cruz").first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Revoke" }).first().click();
-    await expectReasonDialog(page, "Revoke this membership?", "Revoke");
+    // The Company Auditor decides a person's access, so the Admin holds no
+    // decision control here.
+    await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+    await expect(
+      page.getByText("The Company Auditor decides", { exact: false })
+    ).toBeVisible();
   });
 
   test("the verification case waits for an auditor before it assigns", async ({

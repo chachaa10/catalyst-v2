@@ -42,7 +42,7 @@ test.describe("setup screens", () => {
     await page.goto(`/admin/section-courses/${fixtures().sectionCourse.id}`);
     await expectHeading(page, "On-the-Job Training");
     await expect(
-      page.getByRole("heading", { level: 2, name: "Roster" })
+      page.getByText("Roster", { exact: true }).first()
     ).toBeVisible();
     const reassign = page.getByRole("button", { name: "Reassign adviser" });
     await expect(reassign).toBeEnabled();

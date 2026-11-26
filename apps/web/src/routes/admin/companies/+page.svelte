@@ -37,14 +37,6 @@
   const columns = $derived<DataTableColumn<CompanyRow>[]>([
     { cell: nameCell, header: "Company", key: "name", sortable: true },
     { cell: statusCell, header: "Status", key: "status", sortable: true },
-    {
-      cell: accreditationCell,
-      header: "Accreditation",
-      key: "accreditation",
-      sortable: true,
-      filterable: true,
-      filterLabel: formatStatus,
-    },
     { cell: moaCell, header: "MOA end", key: "moaEndsAt", sortable: true },
     {
       align: "right",
@@ -71,12 +63,6 @@
     label={formatStatus(company.status)}
     tone={companyTone(company.status)}
   />
-{/snippet}
-
-{#snippet accreditationCell(company: CompanyRow)}
-  <span class="text-sm text-muted-foreground">
-    {company.accreditation ?? "Not set"}
-  </span>
 {/snippet}
 
 {#snippet moaCell(company: CompanyRow)}

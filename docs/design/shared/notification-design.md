@@ -100,6 +100,7 @@ The student invitation holds the link, the student ID, and the generated passwor
 - The channel is email.
 - The sender is `catalyst.jobportal@gmail.com`.
 - A state change sends within 1 minute through the outbox job.
+- The release runs the outbox drain and the send in one step, the Admin daily job.
 - An expiry warning sends at 07:00 school time, 30 days before the end date.
 - The offer reminder sends at 09:00 school time, one school day before the deadline.
 - A non-school day moves the send to the last school day before.
@@ -111,7 +112,8 @@ The student invitation holds the link, the student ID, and the generated passwor
 The row holds the recipient, the template, the status, the sent time, the related record, the tries, and the error.
 The status is queued, sent, or failed.
 The row holds no read time.
-The row holds no body.
+The row stores the template and the variables, not the body text.
+The read model renders the subject and the body from them.
 
 A failed notice shows as a count on the admin home.
 The admin can resend a failed notice.

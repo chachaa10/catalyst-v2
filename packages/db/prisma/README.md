@@ -14,6 +14,38 @@ Sources: [LCC workflow](../../../docs/shared/lcc-ojt-workflow.md), [role workflo
 | Completion | `NarrativeSubmission` keeps each submitted report and outcome. Acceptance saves the recorded hours and target at the time of the decision. |
 | Privacy | `TermsVersion` and `TermsAcceptance` are separate from application consent. A `DataSubjectRequest` can come from a person without an account. |
 
+## Release guards
+
+The [guard migration](migrations/20261126120000_lcc_release_guards/migration.sql) adds compatible constraints and query indexes. It keeps the existing rows and values.
+
+| Guard | Rule |
+| --- | --- |
+| Signed file copy | `WarSubmission.placementId` holds the placement of its report. The composite link keeps the report and the placement together. |
+| One signed file | `(placementId, contentSha256)` is unique. The same signed file does not count hours on a second week of one placement. |
+| One recorded week | `(reportId, revision)` stays unique. The earlier partial index still allows one open or recorded decision per week. |
+| Decision time | Every LCC decision comes at or after its own submission. |
+| Recorded length | A recorded week holds at most seven full days of minutes. |
+| Draft shifts | Draft time ranges on one day do not overlap. |
+| Auditor queue | An open-request index serves the company and representative queue by kind and arrival. |
+
+The backend must set `placementId` on each new WAR submission. The migration fills the value for existing rows from the report. The generated client adds the field, and no existing query changes.
+
+## Seed data
+
+The [seed](seed.ts) covers the five roles and both placement routes.
+
+| Record | Sample state |
+| --- | --- |
+| Clearance | A returned folder with a missing seal, a cleared folder, and one folder in review without a placement. |
+| Outside host | One placement with no application and no company account. The adviser clears the same folder check. |
+| WAR | A recorded week, a returned week with a signed revision, a week in review, and a draft with split shifts. |
+| Narrative report | One accepted report per route, one returned report with a newer revision in review, and one returned report below the target. |
+| Hours target | BSIS at 430 hours and BSBA at 300 hours. An unconfirmed program keeps the PEF download and the acceptance closed. |
+| Recruitment | An approved company, an approved representative, a returned request, and an open request with a declared conflict. |
+| Privacy | One Terms version with one account that did not accept it yet. |
+
+Run `bun run check:invariants` against a seeded local database. It writes a row that each guard must reject, then rolls the whole transaction back.
+
 ## Migration and cutover
 
 The [migration](migrations/20261125144500_lcc_ojt_first_release/migration.sql) adds the LCC records. It does not remove old columns, tables, or records. It preserves both earlier course entries where they exist. Do not choose an OJT course or copy hours targets from old course defaults without school confirmation.

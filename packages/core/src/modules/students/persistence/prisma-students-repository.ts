@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import {
   EnrollmentStatus,
   RoleScope,
@@ -13,6 +14,7 @@ import { Effect } from "effect";
 import { databaseError } from "../../../shared/errors";
 import type {
   CreateDataRequestInput,
+  StudentViewer,
   StudentsRepositoryShape,
 } from "../application/ports/students-repository";
 import type {
@@ -207,17 +209,60 @@ const profileData = (row: {
   yearLevel: row.yearLevel,
 });
 
+/**
+ * The student records that one role may read. An Admin reaches the roster.
+ * An adviser reaches the students of the own placements and clearance
+ * folders. A student reaches the own record. An employer reaches a student who
+ * applied to the own company.
+ */
+const studentScopeFor = (
+  viewer: StudentViewer
+): Prisma.StudentProfileWhereInput => {
+  if (viewer.role === "adviser") {
+    return {
+      OR: [
+        { placements: { some: { adviserId: viewer.userId } } },
+        {
+          enrollments: {
+            some: {
+              placementClearances: {
+                some: { adviserId: viewer.userId },
+              },
+            },
+          },
+        },
+      ],
+    };
+  }
+  if (viewer.role === "student") {
+    return { userId: viewer.userId };
+  }
+  if (viewer.role === "employer" && viewer.companyId) {
+    return {
+      OR: [
+        { placements: { some: { companyId: viewer.companyId } } },
+        {
+          applications: {
+            some: { posting: { companyId: viewer.companyId } },
+          },
+        },
+      ],
+    };
+  }
+  return {};
+};
+
 export const createPrismaStudentsRepository = (
   db: Database
 ): StudentsRepositoryShape => ({
-  listStudents: () =>
+  listStudents: (viewer) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the students."),
       try: async () => {
         const rows = await db.studentProfile.findMany({
           include: studentInclude,
           orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-          where: { state: StudentState.active },
+          where: { ...studentScopeFor(viewer), state: StudentState.active },
         });
         const users = await db.user.findMany({
           select: { deactivatedAt: true, email: true, id: true },
@@ -230,13 +275,13 @@ export const createPrismaStudentsRepository = (
       },
     }),
 
-  getStudent: (id) =>
+  getStudent: (id, viewer) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the student."),
       try: async () => {
-        const row = await db.studentProfile.findUnique({
+        const row = await db.studentProfile.findFirst({
           include: studentInclude,
-          where: { id },
+          where: { ...studentScopeFor(viewer), id },
         });
         if (!row) {
           return null;

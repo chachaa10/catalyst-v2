@@ -31,7 +31,8 @@ const termFixture = (now: Date): TermView => {
 export const seedAcademics = async (
   db: Database,
   people: SeedPeople,
-  now: Date
+  now: Date,
+  options: { syntheticTargets: boolean }
 ): Promise<Academics> => {
   const institutionId = newId();
 
@@ -46,6 +47,10 @@ export const seedAcademics = async (
   const programs = new Map<string, ProgramView>();
   const programRows = PROGRAMS.map((program) => {
     const id = newId();
+    const hasTarget =
+      (program.code === "bsis" || options.syntheticTargets) &&
+      "ojtTargetMinutes" in program;
+
     programs.set(program.code, { code: program.code, id, name: program.name });
 
     return {
@@ -54,6 +59,7 @@ export const seedAcademics = async (
       institutionId,
       name: program.name,
       ojtStartYear: program.ojtStartYear,
+      ojtTargetMinutes: hasTarget ? program.ojtTargetMinutes : null,
     };
   });
 

@@ -1,4 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { Effect } from "effect";
 
 import {
@@ -8,7 +9,13 @@ import {
   notFoundError,
 } from "../../../shared/errors";
 import { appendAuditRow } from "../../audit/audit.public";
+import {
+  adminNoticeEvent,
+  adminNoticeTemplates,
+  appendNoticeOutbox,
+} from "../../notifications/notifications.public";
 import type {
+  CompanyPlacementRow,
   CompanyAccreditation,
   CompanyDetail,
   CompanyProfileInput,
@@ -18,6 +25,7 @@ import type {
   MoaDetail,
   MoaRow,
   OrganizationsRepositoryShape,
+  CompanyViewer,
 } from "../application/ports/organizations-repository";
 import {
   companyTransition,
@@ -202,9 +210,271 @@ const auditActionFor = (decision: CompanyDecision): string =>
     ? `company.${decision}`
     : "company.decide";
 
+/**
+ * One membership row with its company name and user name.
+ * The caller writes the row inside the transaction, so the names travel back.
+ */
+const membershipRowFor = async (
+  client: Pick<Database, "user">,
+  row: {
+    decidedAt: Date | null;
+    id: string;
+    reason: string | null;
+    requestedAt: Date;
+    status: string;
+    userId: string;
+  },
+  companyName: string
+): Promise<MembershipRow> => {
+  const user = await client.user.findUnique({
+    select: { name: true },
+    where: { id: row.userId },
+  });
+  return toMembershipRow(row, companyName, user?.name ?? row.userId);
+};
+
+/**
+ * The companies that one role may read. A student and an adviser reach the
+ * company of their own placement. An employer reaches the own membership
+ * company. An auditor reaches a request that is open and unclaimed or assigned
+ * to the auditor, with no declared conflict.
+ */
+const companyScopeFor = (viewer: CompanyViewer): Prisma.CompanyWhereInput => {
+  if (viewer.role === "student") {
+    return {
+      placements: { some: { profile: { userId: viewer.userId } } },
+    };
+  }
+  if (viewer.role === "adviser") {
+    return { placements: { some: { adviserId: viewer.userId } } };
+  }
+  if (viewer.role === "employer") {
+    return {
+      memberships: {
+        some: { status: { in: ["active", "pending"] }, userId: viewer.userId },
+      },
+    };
+  }
+  if (viewer.role === "auditor") {
+    return {
+      recruitmentReviewRequests: {
+        some: {
+          conflicts: { none: { auditorId: viewer.userId } },
+          OR: [
+            { auditorId: viewer.userId },
+            { auditorId: null, closedAt: null },
+          ],
+        },
+      },
+    };
+  }
+  return {};
+};
+
 export const createPrismaOrganizationsRepository = (
   db: Database
 ): OrganizationsRepositoryShape => ({
+  actorIsActiveEmployer: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the account."),
+      try: async () => {
+        const assignment = await db.userRoleAssignment.findFirst({
+          select: { id: true },
+          where: {
+            revokedAt: null,
+            role: "EMPLOYER",
+            user: { deactivatedAt: null },
+            userId: input.userId,
+          },
+        });
+        return assignment !== null;
+      },
+    }),
+
+  listCompanyPlacements: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the placements."),
+      try: async () => {
+        const search = input.search.trim();
+        const rows = await db.placement.findMany({
+          orderBy: [{ startsAt: "desc" }],
+          select: {
+            companyName: true,
+            endsAt: true,
+            id: true,
+            program: { select: { code: true } },
+            profile: { select: { yearLevel: true } },
+            startsAt: true,
+            status: true,
+            studentName: true,
+            supervisorName: true,
+          },
+          take: 200,
+          where: {
+            companyId: input.companyId,
+            ...(search
+              ? { studentName: { contains: search, mode: "insensitive" } }
+              : {}),
+          },
+        });
+        return rows.map((row): CompanyPlacementRow => ({
+          companyName: row.companyName,
+          endsAt: row.endsAt.toISOString(),
+          id: row.id,
+          programCode: row.program.code,
+          startedAt: row.startsAt.toISOString(),
+          status: row.status,
+          studentName: row.studentName,
+          supervisorName: row.supervisorName,
+          yearLevel: row.profile.yearLevel,
+        }));
+      },
+    }),
+
+  listOwnMemberships: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the memberships."),
+      try: async () => {
+        const rows = await db.companyMembership.findMany({
+          include: { company: { select: { name: true } } },
+          orderBy: { requestedAt: "desc" },
+          where: { userId: input.userId },
+        });
+        return Promise.all(
+          rows.map((row) => membershipRowFor(db, row, row.company.name))
+        );
+      },
+    }),
+
+  membershipIsActive: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the membership."),
+      try: async () => {
+        const row = await db.companyMembership.findFirst({
+          select: { id: true },
+          where: {
+            companyId: input.companyId,
+            status: "active",
+            userId: input.userId,
+          },
+        });
+        return row !== null;
+      },
+    }),
+
+  requestMembership: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not request the membership."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const company = await tx.company.findUnique({
+            select: { id: true, name: true, status: true },
+            where: { id: input.companyId },
+          });
+          if (!company) {
+            throw notFoundError("Company not found.");
+          }
+          if (company.status === "suspended") {
+            throw conflictError(
+              "The school suspended this company. A membership waits until it returns."
+            );
+          }
+          const existing = await tx.companyMembership.findUnique({
+            select: {
+              decidedAt: true,
+              id: true,
+              reason: true,
+              requestedAt: true,
+              status: true,
+              userId: true,
+            },
+            where: {
+              companyId_userId: {
+                companyId: company.id,
+                userId: input.actorId,
+              },
+            },
+          });
+          if (existing?.status === "active") {
+            // The employer already acts for the company. Nothing is written.
+            return membershipRowFor(tx, existing, company.name);
+          }
+          if (existing?.status === "pending") {
+            throw conflictError(
+              "A membership request for this company already waits for the Admin."
+            );
+          }
+          const row = existing
+            ? await tx.companyMembership.update({
+                data: {
+                  decidedAt: null,
+                  decidedById: null,
+                  reason: null,
+                  requestedAt: input.now,
+                  status: "pending",
+                },
+                select: {
+                  decidedAt: true,
+                  id: true,
+                  reason: true,
+                  requestedAt: true,
+                  status: true,
+                  userId: true,
+                },
+                where: { id: existing.id },
+              })
+            : await tx.companyMembership.create({
+                data: {
+                  companyId: company.id,
+                  requestedAt: input.now,
+                  status: "pending",
+                  userId: input.actorId,
+                },
+                select: {
+                  decidedAt: true,
+                  id: true,
+                  reason: true,
+                  requestedAt: true,
+                  status: true,
+                  userId: true,
+                },
+              });
+          await appendAuditRow(tx, {
+            action: existing ? "membership.rerequest" : "membership.request",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { companyId: company.id },
+            outcome: "done",
+            targetId: row.id,
+            targetType: "membership",
+          });
+          // The Admin decides. The notice holds the names only.
+          const admins = await tx.userRoleAssignment.findMany({
+            select: { user: { select: { email: true, id: true } } },
+            where: { role: "ADMIN", status: "ACTIVE" },
+          });
+          await Promise.all(
+            admins.map((admin) => {
+              const event = adminNoticeEvent({
+                recipient: { email: admin.user.email, userId: admin.user.id },
+                relatedId: row.id,
+                relatedType: "membership",
+                template: adminNoticeTemplates.membershipRequest,
+                variables: {
+                  company: company.name,
+                  employer: input.actorName,
+                },
+              });
+              return appendNoticeOutbox(tx, {
+                availableAt: input.now,
+                payload: event.payload,
+              });
+            })
+          );
+          return membershipRowFor(tx, row, company.name);
+        }),
+    }),
+
   decideCompany: (input: {
     actorId: string;
     actorRole: string;
@@ -374,17 +644,17 @@ export const createPrismaOrganizationsRepository = (
         }),
     }),
 
-  getCompany: (id: string) =>
+  getCompany: (id: string, viewer: CompanyViewer) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the company."),
       try: () =>
-        db.company.findUnique({
+        db.company.findFirst({
           include: {
             _count: { select: companyCounts },
             moas: latestMoa,
             verificationCases: latestAccreditation,
           },
-          where: { id },
+          where: { ...companyScopeFor(viewer), id },
         }),
     }).pipe(Effect.map((row) => (row === null ? null : toCompanyDetail(row)))),
 

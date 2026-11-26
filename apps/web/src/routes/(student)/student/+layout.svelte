@@ -5,7 +5,7 @@
   let { data, children }: LayoutProps = $props();
 
   interface NavItem {
-    href?: string;
+    href: string;
     label: string;
   }
 
@@ -18,22 +18,19 @@
     { items: [{ href: "/student", label: "Dashboard" }], label: "Overview" },
     {
       items: [
-        { label: "Postings" },
-        { label: "Applications" },
-        { label: "Interviews" },
-        { label: "Offers" },
-        { label: "Placement" },
-        { label: "Time entries" },
-        { label: "Weekly reports" }
+        { href: "/student/postings", label: "Postings" },
+        { href: "/student/applications", label: "Applications" },
+        { href: "/student/placement", label: "Initial folder" },
+        { href: "/student/journal", label: "Journal" },
+        { href: "/student/war", label: "Weekly reports" },
+        { href: "/student/records", label: "OJT records" }
       ],
       label: "OJT"
     },
     {
       items: [
-        { label: "Profile" },
-        { label: "Evaluations" },
-        { label: "Progress report" },
-        { label: "Data requests" }
+        { href: "/student/templates", label: "Forms and instructions" },
+        { href: "/student/data-requests", label: "Data requests" }
       ],
       label: "Records"
     }

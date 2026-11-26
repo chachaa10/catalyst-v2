@@ -1,54 +1,86 @@
-import { listSections, listTerms } from "@catalyst-v2/core/academics";
-import { listCompanies, listMoas } from "@catalyst-v2/core/organizations";
-import { listPlacements } from "@catalyst-v2/core/placements";
-import { listCases } from "@catalyst-v2/core/verification";
+import { listPrograms, listTerms } from "@catalyst-v2/core/academics";
+import {
+  placementStatuses,
+  readOjtAggregate,
+} from "@catalyst-v2/core/reporting";
 import { error } from "@sveltejs/kit";
-import { Effect } from "effect";
 
-import { reports } from "../../../lib/admin/reports";
 import {
   appErrorMessage,
+  appErrorStatus,
   requireAdmin,
-} from "../../../lib/server/admin.server";
-import { runServerEffect } from "../../../lib/server/effect-result.server";
+} from "#lib/server/admin.server.js";
+import { runServerEffect } from "#lib/server/effect-result.server.js";
+
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ request }) => {
+/**
+ * ADM-WF-004. The Admin reads totals by program, term, and OJT status.
+ * The report holds no student row, no progress detail, and no file link.
+ */
+export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
-  const result = await runServerEffect(
-    Effect.all(
-      {
-        cases: listCases({ actor, search: "" }),
-        companies: listCompanies({ actor, search: "" }),
-        moas: listMoas({ actor, search: "" }),
-        placements: listPlacements({ actor, search: "" }),
-        sections: listSections({
-          actor,
-          programCode: "",
-          search: "",
-          termCode: "",
-        }),
-        terms: listTerms({ actor, search: "", state: "all" }),
-      },
-      { concurrency: "unbounded" }
-    )
-  );
-  if (!result.ok) {
-    error(500, appErrorMessage(result.error));
+  const rawProgram = (url.searchParams.get("program") ?? "").trim();
+  const rawTerm = (url.searchParams.get("term") ?? "").trim();
+  const rawStatus = (url.searchParams.get("status") ?? "").trim();
+  const status = placementStatuses.find((value) => value === rawStatus) ?? null;
+
+  const [programs, terms] = await Promise.all([
+    runServerEffect(listPrograms({ actor })),
+    runServerEffect(listTerms({ actor, search: "", state: "all" })),
+  ]);
+
+  if (!programs.ok) {
+    error(appErrorStatus(programs.error), appErrorMessage(programs.error));
   }
-  const { cases, companies, moas, placements, sections, terms } = result.value;
+  if (!terms.ok) {
+    error(appErrorStatus(terms.error), appErrorMessage(terms.error));
+  }
+
+  const programOptions = programs.value.map((row) => ({
+    label: `${row.code.toUpperCase()} · ${row.name}`,
+    value: row.id,
+  }));
+  const termOptions = terms.value.map((row) => ({
+    label: `${row.code.toUpperCase()} · ${row.name}`,
+    value: row.id,
+  }));
+
+  // A stale filter value is dropped before the read, so the screen and the CSV
+  // answer the same rows.
+  const program = programOptions.some((option) => option.value === rawProgram)
+    ? rawProgram
+    : "";
+  const term = termOptions.some((option) => option.value === rawTerm)
+    ? rawTerm
+    : "";
+
+  const aggregate = await runServerEffect(
+    readOjtAggregate({
+      actor,
+      filter: {
+        programId: program.length > 0 ? program : null,
+        status,
+        termId: term.length > 0 ? term : null,
+      },
+    })
+  );
+  if (!aggregate.ok) {
+    error(appErrorStatus(aggregate.error), appErrorMessage(aggregate.error));
+  }
+
   return {
-    actor,
-    counts: {
-      companies: companies.length,
-      moas: moas.length,
-      placements: placements.length,
-      sections: sections.length,
-      terms: terms.length,
-      verification: cases.length,
-    },
-    reports,
+    aggregate: aggregate.value,
+    program,
+    programOptions,
+    status: status ?? "",
+    statusOptions: placementStatuses.map((value) => ({
+      label: value.charAt(0).toUpperCase() + value.slice(1),
+      value,
+    })),
+    term,
+    termOptions,
     user,
   };
 }) satisfies PageServerLoad;

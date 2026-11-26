@@ -20,6 +20,15 @@ export interface FeedbackEntry {
 
 /** The register key for one action. */
 export const feedback = {
+  runDailyJobs: {
+    action: "Run the daily jobs",
+    announce: "Daily jobs done.",
+    failure: "The daily jobs did not finish. `<reason>` [Retry]",
+    id: "ADM-AF-002",
+    screen: "ADM-SC-001",
+    success:
+      "Expired `<offers>` offers and delivered `<notices>` notices. The student boards now show them. The email step sent `<emails>` and failed `<failed>`.",
+  },
   resendFailedNotice: {
     action: "Resend a failed notice",
     announce: "Notice sent.",
@@ -266,31 +275,6 @@ export const feedback = {
     screen: "ADM-SC-016",
     success: "The file opens in the viewer.",
   },
-  approveMembership: {
-    action: "Approve a membership",
-    announce: "Membership approved.",
-    failure:
-      "The membership was not approved. The employer holds an active membership. [View it]",
-    id: "ADM-AF-031",
-    screen: "ADM-SC-017",
-    success: "Membership approved. The employer is told.",
-  },
-  rejectMembership: {
-    action: "Reject a membership",
-    announce: "Membership rejected.",
-    failure: "The membership was not rejected. `<reason>`. [Retry]",
-    id: "ADM-AF-032",
-    screen: "ADM-SC-017",
-    success: "Membership rejected. The employer sees the reason.",
-  },
-  revokeMembership: {
-    action: "Revoke a membership",
-    announce: "Membership revoked.",
-    failure: "The membership was not revoked. `<reason>`. [Retry]",
-    id: "ADM-AF-033",
-    screen: "ADM-SC-017",
-    success: "Membership revoked. The employer is told.",
-  },
   assignAuditor: {
     action: "Assign an auditor",
     announce: "Case assigned.",
@@ -325,13 +309,12 @@ export const feedback = {
     success: "Placement ended. The student and the employer are told.",
   },
   movePlacement: {
-    action: "Move a placement",
-    announce: "Placement moved.",
-    failure:
-      "The placement was not moved. The new adviser is not active. [Choose another adviser]",
+    action: "Hand the placement to another adviser",
+    announce: "Placement handed over.",
+    failure: "The placement was not moved. `<reason>` [Choose another adviser]",
     id: "ADM-AF-038",
     screen: "ADM-SC-019",
-    success: "Placement moved to `<name>`.",
+    success: "Placement handed to `<name>`. The former adviser lost access.",
   },
   openEvaluationTab: {
     action: "Open the evaluation tab",
@@ -349,24 +332,6 @@ export const feedback = {
     screen: "ADM-SC-019",
     success: "The completion opens.",
   },
-  reopenEvaluation: {
-    action: "Reopen an evaluation",
-    announce: "Evaluation reopened.",
-    failure:
-      "The evaluation was not reopened. The evaluation is not submitted. [View it]",
-    id: "ADM-AF-041",
-    screen: "ADM-SC-019",
-    success: "Evaluation reopened. The adviser is told.",
-  },
-  overrideCompletion: {
-    action: "Override the completion",
-    announce: "Completion overridden.",
-    failure:
-      "The completion was not overridden. The approved hours are short. [View the hours]",
-    id: "ADM-AF-042",
-    screen: "ADM-SC-019",
-    success: "Completion overridden. The student is told.",
-  },
   filterAuditTrail: {
     action: "Filter the audit trail",
     announce: "12 rows match.",
@@ -374,38 +339,6 @@ export const feedback = {
     id: "ADM-AF-043",
     screen: "ADM-SC-020",
     success: "12 rows match.",
-  },
-  exportReport: {
-    action: "Export the report",
-    announce: "Export started.",
-    failure: "The export did not start. [Retry]",
-    id: "ADM-AF-044",
-    screen: "ADM-SC-021",
-    success: "The export started. [Download]",
-  },
-  filterReport: {
-    action: "Filter the report",
-    announce: "12 rows match.",
-    failure: "The filter did not apply. [Retry]",
-    id: "ADM-AF-045",
-    screen: "ADM-SC-022",
-    success: "12 rows match.",
-  },
-  sortReport: {
-    action: "Sort the report",
-    announce: "Sorted by `<column>`, `<direction>`.",
-    failure: "The sort did not apply. [Retry]",
-    id: "ADM-AF-046",
-    screen: "ADM-SC-022",
-    success: "Sorted by `<column>`, `<direction>`.",
-  },
-  exportReportDetail: {
-    action: "Export the report detail",
-    announce: "Export started.",
-    failure: "The export did not start. [Retry]",
-    id: "ADM-AF-047",
-    screen: "ADM-SC-022",
-    success: "The export started. [Download]",
   },
   filterArchive: {
     action: "Filter the archive",

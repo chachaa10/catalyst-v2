@@ -7,20 +7,14 @@ import { databaseError } from "../../../shared/errors";
 import type {
   AdviserOption,
   PlacementDetail,
+  PlacementEnd,
   PlacementRow,
   PlacementsRepositoryShape,
+  PlacementViewer,
   PlacementWrite,
 } from "../application/ports/placements-repository";
-import type {
-  CompletionGuardResult,
-  PlacementStatus,
-} from "../domain/placement-policy";
-import {
-  canCompletePlacement,
-  canEndPlacement,
-  canMovePlacement,
-  canReopenEvaluation,
-} from "../domain/placement-policy";
+import type { PlacementStatus } from "../domain/placement-policy";
+import { canEndPlacement } from "../domain/placement-policy";
 
 type PlacementTransaction = Parameters<
   Parameters<Database["$transaction"]>[0]
@@ -65,38 +59,28 @@ const toDetail = (
   row: PlacementJoin,
   totals: { approvedHours: number },
   adviserName: string
-): PlacementDetail => {
-  if (row.companyId === null || row.courseHours === null) {
-    throw databaseError(
-      "The earlier placement record has no company or course target."
-    );
-  }
-
-  return {
-    ...toRow(row, adviserName),
-    companyId: row.companyId,
-    completionId: row.completion?.id ?? null,
-    completionStatus: row.completion?.status ?? "pending",
-    employerConfirmed:
-      row.completion !== null && row.completion.employerConfirmedAt !== null,
-    evaluations: row.evaluations.map((evaluation) => ({
-      evaluatorRole: evaluation.evaluatorRole,
-      id: evaluation.id,
-      status: evaluation.status,
-    })),
-    profileId: row.profileId,
-    programId: row.programId,
-    sectionCourseId: row.sectionCourseId,
-    supervisorName: row.supervisorName,
-    termId: row.termId,
-    totals: {
-      approvedHours: totals.approvedHours,
-      courseHours: row.courseHours,
-    },
-  };
-};
-
-const legacyPlacement = { clearanceId: null };
+): PlacementDetail => ({
+  ...toRow(row, adviserName),
+  companyId: row.companyId,
+  completionId: row.completion?.id ?? null,
+  completionStatus: row.completion?.status ?? "pending",
+  employerConfirmed:
+    row.completion !== null && row.completion.employerConfirmedAt !== null,
+  evaluations: row.evaluations.map((evaluation) => ({
+    evaluatorRole: evaluation.evaluatorRole,
+    id: evaluation.id,
+    status: evaluation.status,
+  })),
+  profileId: row.profileId,
+  programId: row.programId,
+  sectionCourseId: row.sectionCourseId,
+  supervisorName: row.supervisorName,
+  termId: row.termId,
+  totals: {
+    approvedHours: totals.approvedHours,
+    courseHours: row.courseHours ?? 0,
+  },
+});
 
 const include = {
   company: { select: { name: true } },
@@ -142,6 +126,24 @@ const approvedHoursFor = async (
   return total._sum.approvedHours ?? 0;
 };
 
+/**
+ * The record scope of one role. A student reads the own placement, an adviser
+ * reads the placement of record, and an employer reads the own company. The
+ * Admin reads every placement.
+ */
+const scopeFor = (viewer: PlacementViewer) => {
+  if (viewer.role === "student") {
+    return { profile: { userId: viewer.userId } };
+  }
+  if (viewer.role === "adviser") {
+    return { adviserId: viewer.userId };
+  }
+  if (viewer.role === "employer") {
+    return { companyId: viewer.companyId ?? "__no_company__" };
+  }
+  return {};
+};
+
 const detailFor = async (
   tx: Pick<Database, "user" | "weeklyReport">,
   row: PlacementJoin
@@ -151,15 +153,6 @@ const detailFor = async (
     { approvedHours: await approvedHoursFor(tx, row.id) },
     await adviserNameFor(tx, row.adviserId)
   );
-
-const guardMetadata = (guard: CompletionGuardResult) => ({
-  adviserEvaluationId: guard.adviserEvaluationId,
-  approvedHours: guard.approvedHours,
-  courseHours: guard.courseHours,
-  employerEvaluationId: guard.employerEvaluationId,
-  hoursMet: guard.hoursMet,
-  passed: guard.passed,
-});
 
 export const createPrismaPlacementsRepository = (
   db: Database
@@ -179,11 +172,13 @@ export const createPrismaPlacementsRepository = (
     });
 
   return {
+    // The docs give the Admin a reasoned end for any live placement, so an LCC
+    // placement is not out of reach here.
     endPlacement: (input) =>
-      write<PlacementDetail>(async (tx) => {
+      write<PlacementEnd>(async (tx) => {
         const current = await tx.placement.findUnique({
           include,
-          where: { AND: legacyPlacement, id: input.placementId },
+          where: { id: input.placementId },
         });
         if (!current) {
           return { failure: "not_found" };
@@ -211,17 +206,26 @@ export const createPrismaPlacementsRepository = (
           targetId: input.placementId,
           targetType: "placement",
         });
-        return { value: await detailFor(tx, updated) };
+        return {
+          value: {
+            endedAt:
+              updated.endedAt?.toISOString() ??
+              input.effectiveDate.toISOString(),
+            endedReason: updated.endedReason ?? input.reason,
+            id: updated.id,
+            status: updated.status as PlacementStatus,
+          },
+        };
       }),
 
-    getPlacement: (id) =>
+    getPlacement: (id, viewer) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the placement."),
         try: () =>
           db.$transaction(async (tx) => {
-            const row = await tx.placement.findUnique({
+            const row = await tx.placement.findFirst({
               include,
-              where: { AND: legacyPlacement, id },
+              where: { ...scopeFor(viewer), id },
             });
             return row ? detailFor(tx, row) : null;
           }),
@@ -258,7 +262,7 @@ export const createPrismaPlacementsRepository = (
             orderBy: { createdAt: "desc" },
             take: 100,
             where: {
-              ...legacyPlacement,
+              ...scopeFor(query.viewer),
               ...(query.status ? { status: query.status } : {}),
               ...(query.search.trim()
                 ? {
@@ -292,122 +296,6 @@ export const createPrismaPlacementsRepository = (
             toRow(row, adviserNames.get(row.adviserId) ?? "Unknown adviser")
           );
         },
-      }),
-
-    movePlacement: (input) =>
-      write<PlacementDetail>(async (tx) => {
-        const current = await tx.placement.findUnique({
-          include,
-          where: { AND: legacyPlacement, id: input.placementId },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canMovePlacement(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const updated = await tx.placement.update({
-          data: { adviserId: input.adviserId },
-          include,
-          where: { id: input.placementId },
-        });
-        await appendAuditRow(tx, {
-          action: "placement.move",
-          actorId: input.actorId,
-          actorRole: "admin",
-          metadata: {
-            fromAdviserId: current.adviserId,
-            toAdviserId: input.adviserId,
-          },
-          outcome: "done",
-          reason: input.reason,
-          targetId: input.placementId,
-          targetType: "placement",
-        });
-        return { value: await detailFor(tx, updated) };
-      }),
-
-    overrideCompletion: (input) =>
-      write<PlacementDetail>(async (tx) => {
-        const current = await tx.placement.findUnique({
-          include,
-          where: { AND: legacyPlacement, id: input.placementId },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canCompletePlacement(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const confirmedAt = { approvedHours: input.guard.approvedHours };
-        const completion = current.completion
-          ? await tx.completion.update({
-              data: { ...confirmedAt, status: "completed" },
-              where: { placementId: input.placementId },
-            })
-          : await tx.completion.create({
-              data: {
-                ...confirmedAt,
-                placementId: input.placementId,
-                status: "completed",
-              },
-            });
-        await tx.placement.update({
-          data: { status: "completed" },
-          where: { id: input.placementId },
-        });
-        await appendAuditRow(tx, {
-          action: "completion.override",
-          actorId: input.actorId,
-          actorRole: "admin",
-          metadata: {
-            ...guardMetadata(input.guard),
-            placementId: input.placementId,
-          },
-          outcome: "done",
-          reason: input.reason,
-          targetId: completion.id,
-          targetType: "completion",
-        });
-        const updated = await tx.placement.findUnique({
-          include,
-          where: { id: input.placementId },
-        });
-        return updated
-          ? { value: await detailFor(tx, updated) }
-          : { failure: "not_found" };
-      }),
-
-    reopenEvaluation: (input) =>
-      write<{ evaluationId: string; status: string }>(async (tx) => {
-        const current = await tx.evaluation.findUnique({
-          where: { id: input.evaluationId, placement: legacyPlacement },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canReopenEvaluation(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const updated = await tx.evaluation.update({
-          data: {
-            reopenReason: input.reason,
-            reopenedAt: new Date(),
-            reopenedById: input.actorId,
-            status: "reopened",
-          },
-          where: { id: input.evaluationId },
-        });
-        await appendAuditRow(tx, {
-          action: "evaluation.reopen",
-          actorId: input.actorId,
-          actorRole: "admin",
-          outcome: "done",
-          reason: input.reason,
-          targetId: input.evaluationId,
-          targetType: "evaluation",
-        });
-        return { value: { evaluationId: updated.id, status: updated.status } };
       }),
   };
 };

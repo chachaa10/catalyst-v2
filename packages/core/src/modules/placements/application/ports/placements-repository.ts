@@ -2,10 +2,7 @@ import { Context } from "effect";
 import type { Effect } from "effect";
 
 import type { AppError } from "../../../../shared/errors";
-import type {
-  CompletionGuardResult,
-  PlacementStatus,
-} from "../../domain/placement-policy";
+import type { PlacementStatus } from "../../domain/placement-policy";
 
 export interface PlacementRow {
   adviserId: string;
@@ -20,6 +17,7 @@ export interface PlacementRow {
 
 export interface PlacementTimeTotals {
   approvedHours: number;
+  /** Zero when the placement has no course target, as an LCC placement. */
   courseHours: number;
 }
 
@@ -29,13 +27,21 @@ export interface EvaluationSummary {
   status: string;
 }
 
+/** The role and the scope that limit a placement read. */
+export interface PlacementViewer {
+  readonly companyId: string | null;
+  readonly role: string;
+  readonly userId: string;
+}
+
 export interface AdviserOption {
   id: string;
   name: string;
 }
 
 export interface PlacementDetail extends PlacementRow {
-  companyId: string;
+  /** `null` on a placement that came from an adviser clearance. */
+  companyId: string | null;
   completionId: string | null;
   completionStatus: string;
   employerConfirmed: boolean;
@@ -56,41 +62,31 @@ export type PlacementWrite<A> =
   | { failure: "not_found" | "state_blocked" }
   | { value: A };
 
+/** The result of an end, for both the earlier and the LCC placement. */
+export interface PlacementEnd {
+  endedAt: string;
+  endedReason: string;
+  id: string;
+  status: PlacementStatus;
+}
+
 export interface PlacementsRepositoryShape {
   readonly endPlacement: (input: {
     actorId: string;
     effectiveDate: Date;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
+  }) => Effect.Effect<PlacementWrite<PlacementEnd>, AppError>;
   readonly getPlacement: (
-    id: string
+    id: string,
+    viewer: PlacementViewer
   ) => Effect.Effect<PlacementDetail | null, AppError>;
   readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
   readonly listPlacements: (query: {
     search: string;
     status?: PlacementStatus;
+    viewer: PlacementViewer;
   }) => Effect.Effect<PlacementRow[], AppError>;
-  readonly movePlacement: (input: {
-    actorId: string;
-    adviserId: string;
-    placementId: string;
-    reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
-  readonly overrideCompletion: (input: {
-    actorId: string;
-    guard: CompletionGuardResult;
-    placementId: string;
-    reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
-  readonly reopenEvaluation: (input: {
-    actorId: string;
-    evaluationId: string;
-    reason: string;
-  }) => Effect.Effect<
-    PlacementWrite<{ evaluationId: string; status: string }>,
-    AppError
-  >;
 }
 
 export class PlacementsRepository extends Context.Service<

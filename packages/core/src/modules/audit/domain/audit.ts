@@ -65,6 +65,9 @@ export const auditSensitiveReads = [
   "moa",
   "evaluation",
   "report_export",
+  "clearance_folder",
+  "narrative_report",
+  "war_submission",
 ] as const;
 
 export type AuditSensitiveRead = (typeof auditSensitiveReads)[number];
@@ -89,8 +92,13 @@ export const auditTargetTypes = [
   "moa",
   "offer",
   "permission",
+  "clearance_submission",
+  "journal_entry",
+  "narrative_report",
   "placement",
   "posting",
+  "program",
+  "recruitment_review",
   "report",
   "section",
   "section_course",

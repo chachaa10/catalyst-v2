@@ -3,9 +3,7 @@ import {
   endPlacement,
   getPlacement,
   listAdvisers,
-  movePlacement,
-  overrideCompletion,
-  reopenEvaluation,
+  reassignPlacementAdviser,
 } from "@catalyst-v2/core/placements";
 import { error, fail } from "@sveltejs/kit";
 import { superValidate } from "sveltekit-superforms";
@@ -21,12 +19,7 @@ import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { loadCan, requirePermission } from "../../../../lib/server/permission";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
-import {
-  endPlacementSchema,
-  movePlacementSchema,
-  overrideCompletionSchema,
-  reopenEvaluationSchema,
-} from "./schema.js";
+import { endPlacementSchema, reassignPlacementSchema } from "./schema.js";
 
 type NoticeTone = "error" | "success";
 
@@ -59,40 +52,23 @@ export const load = (async ({ params, request }) => {
   if (!read.ok) {
     error(appErrorStatus(read.error), appErrorMessage(read.error));
   }
-  const [endForm, moveForm, overrideForm] = await Promise.all([
+  const [endForm, moveForm] = await Promise.all([
     superValidate(
       { effectiveDate: "", placementId: placement.id, reason: "" },
       zod4(endPlacementSchema)
     ),
     superValidate(
       { adviserId: "", placementId: placement.id, reason: "" },
-      zod4(movePlacementSchema)
-    ),
-    superValidate(
-      { placementId: placement.id, reason: "" },
-      zod4(overrideCompletionSchema)
+      zod4(reassignPlacementSchema)
     ),
   ]);
-  const reopenEntries = await Promise.all(
-    placement.evaluations.map(async (evaluation) => [
-      evaluation.id,
-      await superValidate(
-        { evaluationId: evaluation.id, reason: "" },
-        zod4(reopenEvaluationSchema)
-      ),
-    ])
-  );
   return {
     advisers,
     canEnd: can("placement", "end"),
     canMove: can("placement", "move"),
-    canOverride: can("completion", "override"),
-    canReopen: can("evaluation", "reopen"),
     endForm,
     moveForm,
-    overrideForm,
     placement,
-    reopenForms: Object.fromEntries(reopenEntries),
   };
 }) satisfies PageServerLoad;
 
@@ -128,14 +104,17 @@ export const actions = {
     };
   },
 
-  move: async ({ request }) => {
+  reassign: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const moveForm = await superValidate(request, zod4(movePlacementSchema));
+    const moveForm = await superValidate(
+      request,
+      zod4(reassignPlacementSchema)
+    );
     if (!moveForm.valid) {
       return fail(400, { moveForm, notice: null });
     }
     const result = await runServerEffect(
-      movePlacement({
+      reassignPlacementAdviser({
         actor,
         adviserId: moveForm.data.adviserId,
         placementId: moveForm.data.placementId,
@@ -145,7 +124,12 @@ export const actions = {
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         moveForm,
-        notice: notice(feedback.movePlacement.failure, "error"),
+        notice: notice(
+          fill(feedback.movePlacement.failure, {
+            reason: appErrorMessage(result.error),
+          }),
+          "error"
+        ),
       });
     }
     return {
@@ -156,62 +140,6 @@ export const actions = {
         }),
         "success"
       ),
-    };
-  },
-
-  override: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const overrideForm = await superValidate(
-      request,
-      zod4(overrideCompletionSchema)
-    );
-    if (!overrideForm.valid) {
-      return fail(400, { overrideForm, notice: null });
-    }
-    const result = await runServerEffect(
-      overrideCompletion({
-        actor,
-        placementId: overrideForm.data.placementId,
-        reason: overrideForm.data.reason,
-      })
-    );
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        overrideForm,
-        notice: notice(feedback.overrideCompletion.failure, "error"),
-      });
-    }
-    return {
-      overrideForm,
-      notice: notice(feedback.overrideCompletion.success, "success"),
-    };
-  },
-
-  reopen: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const reopenForm = await superValidate(
-      request,
-      zod4(reopenEvaluationSchema)
-    );
-    if (!reopenForm.valid) {
-      return fail(400, { reopenForm, notice: null });
-    }
-    const result = await runServerEffect(
-      reopenEvaluation({
-        actor,
-        evaluationId: reopenForm.data.evaluationId,
-        reason: reopenForm.data.reason,
-      })
-    );
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        reopenForm,
-        notice: notice(feedback.reopenEvaluation.failure, "error"),
-      });
-    }
-    return {
-      reopenForm,
-      notice: notice(feedback.reopenEvaluation.success, "success"),
     };
   },
 } satisfies Actions;

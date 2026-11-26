@@ -1,10 +1,229 @@
+export {
+  decideClearance,
+  listClearances,
+  requestClearance,
+} from "./application/clearance";
+export {
+  deleteJournalEntry,
+  listJournal,
+  saveJournalEntry,
+} from "./application/journal";
+export {
+  decideNarrativeReport,
+  listNarrativeQueue,
+  openPefForm,
+  readPlacementProgress,
+  submitNarrativeReport,
+} from "./application/narrative";
+export {
+  decideWar,
+  deleteWarDraft,
+  listWarQueue,
+  listWarReports,
+  saveWarDraft,
+  submitSignedWar,
+  warWeekEnd,
+} from "./application/war";
+export { reassignPlacementAdviser } from "./application/reassign-placement";
+export {
+  listAdviserAnnouncements,
+  listSectionAnnouncements,
+  postAnnouncement,
+  removeAnnouncement,
+  updateAnnouncement,
+} from "./application/announcements";
+export { AnnouncementRepository } from "./application/ports/announcement-repository";
+export type { AnnouncementRepositoryShape } from "./application/ports/announcement-repository";
+export type {
+  AnnouncementFields,
+  AnnouncementRow,
+  AnnouncementStatus,
+} from "./domain/announcement";
+export type { AnnouncementUpdateField } from "./domain/announcement";
+export {
+  announcementBodyMaxLength,
+  announcementEndsAtProblem,
+  announcementUpdateFields,
+  announcementBodyMinLength,
+  announcementIsVisible,
+  announcementProblems,
+  announcementReasonMaxLength,
+  announcementReasonMinLength,
+  announcementReasonProblem,
+  announcementStatuses,
+  announcementTitleMaxLength,
+  announcementTitleMinLength,
+} from "./domain/announcement";
+export {
+  listAdviserPlacements,
+  listNarrativeHistory,
+  listWarSubmissions,
+  listWarWeeks,
+  readAdviserPlacement,
+  readAdviserQueue,
+  readSectionContexts,
+  readStudentPlacement,
+  readWarWeek,
+} from "./application/placement-reads";
+export {
+  listOjtTemplates,
+  openOjtTemplate,
+  publishOjtTemplate,
+} from "./application/ojt-templates";
+export { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
+export type {
+  OjtTemplateFile,
+  OjtTemplateRepositoryShape,
+  OjtTemplateRow,
+  PublishTemplateInput,
+} from "./application/ports/ojt-template-repository";
+export { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
+export type {
+  AdviserQueueRead,
+  AdviserScopedRead,
+  PlacementReadsRepositoryShape,
+} from "./application/ports/placement-reads-repository";
+export type {
+  AdviserPlacementRow,
+  AdviserQueue,
+  AdviserQueueCounts,
+  FileRef,
+  NarrativeHistoryRow,
+  NarrativeQueueRow,
+  NarrativeStatusView,
+  PlacementHours,
+  PlacementOverview,
+  PlacementRoute,
+  PlacementStatusView,
+  SectionCourseContext,
+  StudentPlacementView,
+  WarDayView,
+  WarDraftSummary,
+  WarStatusView,
+  WarSubmissionHistoryRow,
+  WarSubmissionView,
+  WarTimeRangeView,
+  WarWeekView,
+} from "./domain/placement-views";
+export {
+  mayReadDraftText,
+  narrativeStatusOf,
+  redactDraftText,
+  redactWarWeeks,
+  warWeekStatus,
+} from "./domain/placement-views";
+export type { OjtTemplateKind } from "./domain/ojt-template";
+export {
+  isOjtTemplateKind,
+  nextTemplateVersion,
+  ojtTemplateKinds,
+  ojtTemplateLabels,
+  requiresHoursTarget,
+  templateInstructionsMaxLength,
+  templateInstructionsMinLength,
+  templateInstructionsProblem,
+} from "./domain/ojt-template";
+export {
+  ojtTemplateKindSchema,
+  openTemplateSchema,
+  postAnnouncementSchema,
+  reassignPlacementAdviserSchema,
+  removeAnnouncementSchema,
+  updateAnnouncementSchema,
+  placementIdQuerySchema,
+  publishTemplateSchema,
+  reportIdQuerySchema,
+  warSubmissionsQuerySchema,
+} from "./placement-reads.contract";
+export type {
+  OpenTemplatePayload,
+  PostAnnouncementPayload,
+  PublishTemplatePayload,
+  ReassignPlacementAdviserPayload,
+  RemoveAnnouncementPayload,
+  UpdateAnnouncementPayload,
+} from "./placement-reads.contract";
+export { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
+export type {
+  ClearanceDetail,
+  ClearanceEvidenceInput,
+  ClearanceRow,
+  JournalRow,
+  NarrativeRow,
+  OutsideHostInput,
+  PlacementProgress,
+  PlacementWorkflowRepositoryShape,
+  WarDayRow,
+  WarQueueRow,
+  WarReportRow,
+  WarSubmissionRow,
+} from "./application/ports/placement-workflow-repository";
+export type {
+  ClearanceDecision,
+  ClearanceEvidenceKind,
+  ClearanceStatus,
+  ClearanceSubmissionDecision,
+  GateResult,
+  HoursProgress,
+  NarrativeDecision,
+  NarrativeStatus,
+  WarDayInput,
+  WarDecision,
+  WarSubmissionStatus,
+} from "./domain/lcc-workflow";
+export {
+  clearanceDecisionIsComplete,
+  clearanceEvidenceKinds,
+  clearanceEvidenceLabels,
+  clearanceStatuses,
+  clearanceSubmissionDecisions,
+  contentHashPattern,
+  endOfWeek,
+  hoursGate,
+  journalBodyMaxLength,
+  journalProblems,
+  minutesLabel,
+  narrativeStatuses,
+  startOfWeek,
+  warDayMaxMinutes,
+  warDayProblems,
+  warSubmissionStatuses,
+  warWeekMaxMinutes,
+  weekMinutes,
+  weekNumberFor,
+} from "./domain/lcc-workflow";
+export {
+  clearanceDecisionSchema,
+  clearanceEvidenceKindSchema,
+  clearanceEvidenceSchema,
+  clearanceStatusSchema,
+  decideClearanceSchema,
+  decideNarrativeSchema,
+  decideWarSchema,
+  journalEntrySchema,
+  narrativeDecisionSchema,
+  placementProgressSchema,
+  requestClearanceSchema,
+  submitNarrativeSchema,
+  submitSignedWarSchema,
+  warDaySchema,
+  warDecisionSchema,
+  warDraftSchema,
+} from "./placement-workflow.contract";
+export type {
+  DecideClearancePayload,
+  DecideNarrativePayload,
+  DecideWarPayload,
+  JournalEntryPayload,
+  RequestClearancePayload,
+  SubmitNarrativePayload,
+  SubmitSignedWarPayload,
+  WarDraftPayload,
+} from "./placement-workflow.contract";
 export { endPlacement } from "./application/end-placement";
 export { getPlacement } from "./application/get-placement";
 export { listAdvisers } from "./application/list-advisers";
 export { listPlacements } from "./application/list-placements";
-export { movePlacement } from "./application/move-placement";
-export { overrideCompletion } from "./application/override-completion";
-export { reopenEvaluation } from "./application/reopen-evaluation";
 export type {
   AdviserOption,
   EvaluationSummary,
@@ -12,30 +231,17 @@ export type {
   PlacementRow,
   PlacementTimeTotals,
 } from "./application/ports/placements-repository";
-export {
-  canCompletePlacement,
-  canEndPlacement,
-  canMovePlacement,
-  canReopenEvaluation,
-  checkCompletionGuard,
-} from "./domain/placement-policy";
+export { canEndPlacement } from "./domain/placement-policy";
 export type {
-  CompletionGuardResult,
   EvaluationFacts,
   PlacementStatus,
 } from "./domain/placement-policy";
 export {
   endPlacementSchema,
-  movePlacementSchema,
-  overrideCompletionSchema,
   placementListQuerySchema,
   placementStatusSchema,
-  reopenEvaluationSchema,
 } from "./placements.contract";
 export type {
   EndPlacementInput,
-  MovePlacementInput,
-  OverrideCompletionInput,
   PlacementListQuery,
-  ReopenEvaluationInput,
 } from "./placements.contract";

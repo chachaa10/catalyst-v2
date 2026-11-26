@@ -6,7 +6,6 @@ import type {
   EvaluationStatus,
   InterviewMode,
   OfferStatus,
-  PlacementStatus,
   PostingStatus,
   WeeklyReportStatus,
   WorkMode,
@@ -16,13 +15,23 @@ export interface ProgramFixture {
   code: string;
   name: string;
   ojtStartYear: 3 | 4;
+  /**
+   * The target in minutes. Only the BSIS target comes from the school.
+   * The other target is for a synthetic placement.
+   */
+  ojtTargetMinutes?: number;
 }
 
 export const PROGRAMS = [
   { code: "bsa", name: "BS Accountancy", ojtStartYear: 4 },
   { code: "bsais", name: "BS Accounting Information System", ojtStartYear: 4 },
   { code: "bsat", name: "BS Accounting Technology", ojtStartYear: 4 },
-  { code: "bsba", name: "BS Business Administration", ojtStartYear: 4 },
+  {
+    code: "bsba",
+    name: "BS Business Administration",
+    ojtStartYear: 4,
+    ojtTargetMinutes: 18_000,
+  },
   { code: "bsce", name: "BS Civil Engineering", ojtStartYear: 3 },
   { code: "bscrim", name: "BS Criminology", ojtStartYear: 4 },
   { code: "bael", name: "BA English Language", ojtStartYear: 4 },
@@ -32,7 +41,12 @@ export const PROGRAMS = [
     ojtStartYear: 4,
   },
   { code: "bshm", name: "BS Hospitality Management", ojtStartYear: 4 },
-  { code: "bsis", name: "BS Information Systems", ojtStartYear: 4 },
+  {
+    code: "bsis",
+    name: "BS Information Systems",
+    ojtStartYear: 4,
+    ojtTargetMinutes: 25_800,
+  },
   { code: "bspsych", name: "BS Psychology", ojtStartYear: 4 },
   { code: "beed", name: "Bachelor of Elementary Education", ojtStartYear: 4 },
   { code: "bsed", name: "BS Education", ojtStartYear: 4 },
@@ -747,59 +761,6 @@ export const OFFERS: readonly OfferFixture[] = [
   },
 ] satisfies readonly OfferFixture[];
 
-export interface PlacementFixture {
-  applicationKey: string;
-  endsOffset: number;
-  startsOffset: number;
-  status: PlacementStatus;
-  supervisorName: string;
-}
-
-export const PLACEMENTS = [
-  {
-    applicationKey: "maria-northwind-support",
-    endsOffset: 30,
-    startsOffset: -60,
-    status: "active",
-    supervisorName: "Rafael Dizon",
-  },
-  {
-    applicationKey: "ana-northwind-data",
-    endsOffset: 30,
-    startsOffset: -58,
-    status: "active",
-    supervisorName: "Rafael Dizon",
-  },
-  {
-    applicationKey: "jose-bluehorizon-ops",
-    endsOffset: -5,
-    startsOffset: -95,
-    status: "completed",
-    supervisorName: "Marisol Bautista",
-  },
-  {
-    applicationKey: "paolo-summit-project",
-    endsOffset: 30,
-    startsOffset: -55,
-    status: "active",
-    supervisorName: "Manuel Roxas",
-  },
-  {
-    applicationKey: "sofia-metrocare-hr",
-    endsOffset: 30,
-    startsOffset: -56,
-    status: "active",
-    supervisorName: "Teresa Salazar",
-  },
-  {
-    applicationKey: "isabela-metrocare-patient",
-    endsOffset: 30,
-    startsOffset: -54,
-    status: "active",
-    supervisorName: "Teresa Salazar",
-  },
-] as const satisfies readonly PlacementFixture[];
-
 export interface WeeklyReportFixture {
   approvedHours: number;
   employerComment?: string;
@@ -855,13 +816,6 @@ export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
     placementKey: "sofia-metrocare-hr",
     revision: 1,
     status: "approved",
-    weekOffset: -14,
-  },
-  {
-    approvedHours: 0,
-    placementKey: "isabela-metrocare-patient",
-    revision: 1,
-    status: "submitted",
     weekOffset: -14,
   },
 ] satisfies readonly WeeklyReportFixture[];

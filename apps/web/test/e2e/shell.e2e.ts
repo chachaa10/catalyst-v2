@@ -146,14 +146,9 @@ const routes: RouteCheck[] = [
     path: () => "/admin/audit",
   },
   {
-    heading: () => "Reports",
-    label: "the reports hub",
+    heading: () => "OJT report",
+    label: "the OJT report",
     path: () => "/admin/reports",
-  },
-  {
-    heading: () => "Placements",
-    label: "one report",
-    path: () => "/admin/reports/placements",
   },
   {
     heading: () => "Archive",

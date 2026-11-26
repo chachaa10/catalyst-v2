@@ -113,6 +113,16 @@ export type BulkReassignAdvisersPayload = z.infer<
   typeof bulkReassignAdvisersSchema
 >;
 
+/** The adviser enters the school target in whole minutes. */
+export const setProgramHoursTargetSchema = z.object({
+  id: z.string().trim().min(1),
+  minutes: z.coerce
+    .number()
+    .int()
+    .min(1, "Enter the target in whole minutes.")
+    .max(100_000),
+});
+
 export const setProgramOjtStartSchema = z.object({
   ojtStartYear: z.coerce
     .number()
@@ -123,6 +133,10 @@ export const setProgramOjtStartSchema = z.object({
 
 export type SetProgramOjtStartPayload = z.infer<
   typeof setProgramOjtStartSchema
+>;
+
+export type SetProgramHoursTargetPayload = z.infer<
+  typeof setProgramHoursTargetSchema
 >;
 
 export const updateCourseHoursSchema = z.object({

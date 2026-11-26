@@ -1,10 +1,9 @@
 /**
- * The six admin overrides from ADM-D-019.
- * An override row that the retention job has not archived stays open.
+ * The reasoned Admin actions.
+ * A row that the retention job has not archived stays open. The release
+ * retired the completion override and the evaluation reopen.
  */
 export const overrideActionKeys = [
-  "completion.override",
-  "evaluation.reopen",
   "placement.end",
   "case.reopen",
   "company.suspend",

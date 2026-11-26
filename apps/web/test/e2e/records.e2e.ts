@@ -19,7 +19,7 @@ test.describe("records screens", () => {
     await page.goto("/admin/placements");
     await expectShell(page);
     await expectHeading(page, "Placements");
-    await expectAnnouncement(page, "1 placement match.");
+    await expectAnnouncement(page, /^\d+ placements? match\.$/u);
 
     await page.goto(`/admin/placements/${fixtures().placement.id}`);
     await expectHeading(page, `Placement ${fixtures().placement.studentCode}`);

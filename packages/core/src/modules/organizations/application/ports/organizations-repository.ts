@@ -14,6 +14,16 @@ import type {
 /** The current accreditation of a company, read from its latest case. */
 export type CompanyAccreditation = "active" | "expired" | "pending";
 
+/**
+ * The role and the scope that limit a company read. An Admin reads every
+ * company. A student, an adviser, an employer, and an auditor read only a
+ * company that their own records link to.
+ */
+export interface CompanyViewer {
+  readonly role: string;
+  readonly userId: string;
+}
+
 export interface CompanyRow {
   accreditation: CompanyAccreditation | null;
   activePlacements: number;
@@ -49,6 +59,19 @@ export interface MembershipRow {
   userId: string;
 }
 
+/** One student hosted at the employer company. Narrow fields only. */
+export interface CompanyPlacementRow {
+  companyName: string;
+  endsAt: string;
+  id: string;
+  programCode: string;
+  startedAt: string;
+  status: string;
+  studentName: string;
+  supervisorName: string | null;
+  yearLevel: number;
+}
+
 export interface MoaRow {
   companyName: string;
   endsAt: string;
@@ -80,6 +103,35 @@ export interface EmployerSignupResult {
 }
 
 export interface OrganizationsRepositoryShape {
+  /** False when the account is not an active employer account. */
+  readonly actorIsActiveEmployer: (input: {
+    userId: string;
+  }) => Effect.Effect<boolean, AppError>;
+  /** The placements of one company with the narrow student fields. */
+  readonly listCompanyPlacements: (input: {
+    companyId: string;
+    search: string;
+  }) => Effect.Effect<CompanyPlacementRow[], AppError>;
+  /** The memberships of one user across companies. */
+  readonly listOwnMemberships: (input: {
+    userId: string;
+  }) => Effect.Effect<MembershipRow[], AppError>;
+  /** True when the user holds an active membership for the company. */
+  readonly membershipIsActive: (input: {
+    companyId: string;
+    userId: string;
+  }) => Effect.Effect<boolean, AppError>;
+  /**
+   * Ask for membership in an existing company.
+   * A pending row answers its current state. An active row comes back as it is.
+   */
+  readonly requestMembership: (input: {
+    actorId: string;
+    actorName: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+  }) => Effect.Effect<MembershipRow, AppError>;
   readonly decideCompany: (input: {
     actorId: string;
     actorRole: string;
@@ -102,7 +154,8 @@ export interface OrganizationsRepositoryShape {
     reason: string;
   }) => Effect.Effect<MoaDetail, AppError>;
   readonly getCompany: (
-    id: string
+    id: string,
+    viewer: CompanyViewer
   ) => Effect.Effect<CompanyDetail | null, AppError>;
   readonly getMoa: (id: string) => Effect.Effect<MoaDetail | null, AppError>;
   readonly listCompanies: (query: {

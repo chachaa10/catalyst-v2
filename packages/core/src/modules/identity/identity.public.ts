@@ -11,6 +11,7 @@ export {
 export type { AssignRoleInput } from "./application/assign-role";
 export { assignRole } from "./application/assign-role";
 export { getActor } from "./application/get-actor";
+export { acceptTerms, getTermsStatus } from "./application/terms";
 export {
   listPermissionMatrix,
   savePermissionMatrix,

@@ -1,0 +1,123 @@
+<script lang="ts">
+  import {
+    Banner,
+    EmptyState,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { formatManilaDate } from "#lib/ojt/manila.js";
+
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
+
+  const placements = $derived(
+    data.placements.ok ? data.placements.value : []
+  );
+
+  const toneFor = (status: string): "success" | "active" | "neutral" => {
+    if (status === "active") {
+      return "success";
+    }
+    return status === "completed" ? "active" : "neutral";
+  };
+</script>
+
+<svelte:head>
+  <title>Hosted students · Catalyst</title>
+</svelte:head>
+
+<div class="space-y-6">
+  <PageHeader
+    description="The students the school placed at your company. Name, program, year level, and the placement dates only."
+    title="Hosted students"
+  />
+
+  <form class="flex flex-wrap items-end gap-3" method="get">
+    <div class="grid gap-1.5">
+      <Label for="hosted-search">Search</Label>
+      <Input
+        class="w-full sm:w-64"
+        id="hosted-search"
+        name="search"
+        placeholder="Student or program"
+        type="search"
+        value={data.search}
+      />
+    </div>
+    <Button type="submit" variant="outline">Search</Button>
+  </form>
+
+  {#if !data.placements.ok}
+    <Banner
+      description={data.placements.failure.message}
+      title="The hosted students are not available"
+      tone="warning"
+    />
+  {:else if placements.length === 0}
+    <EmptyState
+      description={data.search
+        ? "No student at your company matches this search."
+        : "A student appears here after the adviser clears the folder and the placement starts."}
+      title={data.search ? "No match" : "No student yet"}
+    />
+  {:else}
+    <div class="grid gap-3">
+      {#each placements as placement (placement.id)}
+        <Card>
+          <CardHeader class="gap-1">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <CardTitle class="text-base font-semibold">
+                  {placement.studentName}
+                </CardTitle>
+                <CardDescription>
+                  {placement.programCode.toUpperCase()} · year {placement.yearLevel}
+                </CardDescription>
+              </div>
+              <StatusBadge label={placement.status} tone={toneFor(placement.status)} />
+            </div>
+          </CardHeader>
+          <CardContent class="grid gap-1 text-[13px] text-muted-foreground">
+            <p>
+              {formatManilaDate(placement.startedAt)} to
+              {formatManilaDate(placement.endsAt)}
+            </p>
+            <p>
+              Supervisor:
+              {placement.supervisorName ?? "Not named yet"}
+            </p>
+            <p>{placement.companyName}</p>
+          </CardContent>
+        </Card>
+      {/each}
+    </div>
+  {/if}
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">The supervisor and the evaluation</CardTitle>
+      <CardDescription>
+        The supervisor signs each printed weekly report. After the adviser signs the PEF,
+        the supervisor evaluates the student and signs the same form on paper.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      <p class="text-[13px] leading-5 text-muted-foreground">
+        Catalyst holds no company evaluation of its own, and this screen shows no hours.
+        The adviser records the hours from the signed reports, and the school keeps the
+        signed evaluation.
+      </p>
+    </CardContent>
+  </Card>
+</div>

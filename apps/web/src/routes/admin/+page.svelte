@@ -61,7 +61,7 @@
   const cardHints: Record<AdminHomeCard["key"], string> = {
     "data-requests": "Due within 10 school days.",
     "failed-notices": "The email service refused the send.",
-    "open-overrides": "Completion overrides this term.",
+    "open-overrides": "Reasoned actions this term: end, reopen, suspend, deactivate.",
     "pending-companies": "Waiting for a decision.",
     "placements-near-end": "Ending in the next 14 days.",
     "verification-cases": "Submitted and waiting for an auditor.",
@@ -185,6 +185,22 @@
   {#if form?.notice}
     <Banner description={form.notice.text} tone={form.notice.tone} />
   {/if}
+
+  <Card>
+    <CardHeader class="gap-1">
+      <CardTitle>Daily jobs</CardTitle>
+      <p class="text-[13px] text-muted-foreground">
+        Expire an offer that passed its deadline and deliver the queued notices.
+        The screen holds no timer, so an outside schedule calls this action once
+        a day.
+      </p>
+    </CardHeader>
+    <CardContent>
+      <form action="?/runJobs" method="POST" use:enhance>
+        <Button type="submit" variant="outline">Run the daily jobs</Button>
+      </form>
+    </CardContent>
+  </Card>
 
   <Card>
     <CardHeader class="gap-1">

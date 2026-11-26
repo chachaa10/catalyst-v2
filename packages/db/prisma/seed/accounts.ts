@@ -135,6 +135,7 @@ export const seedStudentProfiles = async (
       `${sectionFixture.code}:${sectionFixture.courseCode}`
     );
     const profileId = newId();
+    const enrollmentId = newId();
 
     profileRows.push({
       email: student.fixture.email,
@@ -148,13 +149,14 @@ export const seedStudentProfiles = async (
       yearLevel: student.fixture.yearLevel,
     });
     enrollmentRows.push({
-      id: newId(),
+      id: enrollmentId,
       profileId,
       sectionCourseId: sectionCourse.id,
       status: EnrollmentStatus.active,
       termId: academics.term.id,
     });
     views.push({
+      enrollmentId,
       fixture: student.fixture,
       profileId,
       programId: program.id,

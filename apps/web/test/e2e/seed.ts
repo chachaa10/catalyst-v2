@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 
 import { createPrismaClient } from "@catalyst-v2/db";
 
+import type { DocumentType } from "../../../../packages/db/prisma/generated/enums";
 import {
   DEFAULT_PASSWORD,
   hashPassword,
@@ -70,6 +71,60 @@ const seed = async (): Promise<void> => {
     application: newId(),
     studentUser: newId(),
     term: newId(),
+    ana: newId(),
+    anaProfile: newId(),
+    anaEnrollment: newId(),
+    anaApplication: newId(),
+    anaClearance: newId(),
+    anaClearanceSubmission: newId(),
+    anaAcceptance: newId(),
+    anaMoa: newId(),
+    anaLetters: newId(),
+    jose: newId(),
+    joseProfile: newId(),
+    joseEnrollment: newId(),
+    joseApplication: newId(),
+    joseResume: newId(),
+    lito: newId(),
+    litoProfile: newId(),
+    litoEnrollment: newId(),
+    litoApplication: newId(),
+    litoResume: newId(),
+    litoPlacement: newId(),
+    marco: newId(),
+    marcoProfile: newId(),
+    marcoEnrollment: newId(),
+    marcoApplication: newId(),
+    marcoResume: newId(),
+    warDraftReport: newId(),
+    warDraft: newId(),
+    warDraftDay: newId(),
+    warSignedReport: newId(),
+    warSignedDocument: newId(),
+    warSignedSubmission: newId(),
+    warRecordedReport: newId(),
+    warRecordedDocument: newId(),
+    warRecordedSubmission: newId(),
+    narrativeDocument: newId(),
+    narrativeSubmission: newId(),
+    rico: newId(),
+    ricoProfile: newId(),
+    ricoEnrollment: newId(),
+    ricoApplication: newId(),
+    ricoResume: newId(),
+    ricoPlacement: newId(),
+    ricoWarReport: newId(),
+    ricoWarDocument: newId(),
+    ricoWarSubmission: newId(),
+    ricoNarrativeDocument: newId(),
+    ricoNarrativeSubmission: newId(),
+    pefTemplate: newId(),
+    pefTemplateDocument: newId(),
+    adviser2: newId(),
+    notice: newId(),
+    reviewRequest: newId(),
+    reviewSubmission: newId(),
+    reviewEvidence: newId(),
   };
 
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
@@ -146,6 +201,7 @@ const seed = async (): Promise<void> => {
       institutionId: ids.institution,
       name: "BS Computer Science",
       ojtStartYear: 4,
+      ojtTargetMinutes: 600,
     },
   });
 
@@ -373,6 +429,577 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // Role journey fixtures. Each student holds one concern, so a test that
+  // changes state cannot disturb another test.
+  const extraUsers = [
+    { email: "e2e.ana@lcc.edu.ph", id: ids.ana, name: "Ana Liza Reyes" },
+    { email: "e2e.lito@lcc.edu.ph", id: ids.lito, name: "Lito Mendoza" },
+    { email: "e2e.marco@lcc.edu.ph", id: ids.marco, name: "Marco Diaz" },
+    { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
+    { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
+    {
+      email: "e2e.mark@lcc.edu.ph",
+      id: ids.adviser2,
+      name: "Mark Villanueva",
+    },
+  ];
+  await db.user.createMany({
+    data: extraUsers.map((row) => ({
+      email: row.email,
+      emailVerified: true,
+      id: row.id,
+      name: row.name,
+      state: "active",
+    })),
+  });
+  await db.account.createMany({
+    data: extraUsers.map((row) => ({
+      accountId: row.id,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: row.id,
+    })),
+  });
+  await db.userRoleAssignment.createMany({
+    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico].map((id) => ({
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "STUDENT",
+      scopeId: ids.program,
+      scopeType: "PROGRAM",
+      userId: id,
+    })),
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "ADVISER",
+      scopeId: ids.section,
+      scopeType: "SECTION",
+      userId: ids.adviser2,
+    },
+  });
+  await db.studentProfile.createMany({
+    data: [
+      {
+        email: "e2e.ana@lcc.edu.ph",
+        firstName: "Ana Liza",
+        id: ids.anaProfile,
+        lastName: "Reyes",
+        studentId: "20260002",
+        userId: ids.ana,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.lito@lcc.edu.ph",
+        firstName: "Lito",
+        id: ids.litoProfile,
+        lastName: "Mendoza",
+        studentId: "20260003",
+        userId: ids.lito,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.marco@lcc.edu.ph",
+        firstName: "Marco",
+        id: ids.marcoProfile,
+        lastName: "Diaz",
+        studentId: "20260004",
+        userId: ids.marco,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.jose@lcc.edu.ph",
+        firstName: "Jose",
+        id: ids.joseProfile,
+        lastName: "Ramos",
+        studentId: "20260005",
+        userId: ids.jose,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.rico@lcc.edu.ph",
+        firstName: "Rico",
+        id: ids.ricoProfile,
+        lastName: "Bautista",
+        studentId: "20260006",
+        userId: ids.rico,
+        yearLevel: 4,
+      },
+    ].map((row) => ({ ...row, programId: ids.program })),
+  });
+  await db.courseEnrollment.createMany({
+    data: [
+      { id: ids.anaEnrollment, profileId: ids.anaProfile },
+      { id: ids.litoEnrollment, profileId: ids.litoProfile },
+      { id: ids.marcoEnrollment, profileId: ids.marcoProfile },
+      { id: ids.joseEnrollment, profileId: ids.joseProfile },
+      { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
+    ].map((row) => ({
+      id: row.id,
+      profileId: row.profileId,
+      sectionCourseId: ids.sectionCourse,
+      status: "active" as const,
+      termId: ids.term,
+    })),
+  });
+
+  const readyFile = (
+    ownerId: string,
+    type: DocumentType,
+    fileName: string
+  ) => ({
+    declaredType: "application/pdf",
+    detectedType: "application/pdf",
+    fileName,
+    ownerId,
+    ownerType: "student_profile",
+    scanResult: "No threats found.",
+    scanStatus: "ready" as const,
+    sizeBytes: 90_000,
+    storageKey: `files/2026/11/${newId()}`,
+    type,
+    uploadedById: ids.admin,
+  });
+  await db.document.createMany({
+    data: [
+      {
+        ...readyFile(ids.anaProfile, "company_acceptance", "acceptance.pdf"),
+        id: ids.anaAcceptance,
+      },
+      { ...readyFile(ids.anaProfile, "moa", "moa.pdf"), id: ids.anaMoa },
+      {
+        ...readyFile(
+          ids.anaProfile,
+          "statement_of_co_responsibility",
+          "scr.pdf"
+        ),
+        id: ids.anaLetters,
+      },
+      {
+        ...readyFile(ids.marcoProfile, "resume", "marco-resume.pdf"),
+        id: ids.marcoResume,
+      },
+      {
+        ...readyFile(ids.joseProfile, "resume", "jose-resume.pdf"),
+        id: ids.joseResume,
+      },
+      {
+        ...readyFile(ids.litoProfile, "resume", "lito-resume.pdf"),
+        id: ids.litoResume,
+      },
+      {
+        ...readyFile(ids.ricoProfile, "resume", "rico-resume.pdf"),
+        id: ids.ricoResume,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "rico-week.pdf",
+        id: ids.ricoWarDocument,
+        ownerId: ids.ricoPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 120_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "weekly_report",
+        uploadedById: ids.rico,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "rico-narrative.pdf",
+        id: ids.ricoNarrativeDocument,
+        ownerId: ids.ricoPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 200_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.rico,
+      },
+    ],
+  });
+
+  const accepted = (
+    id: string,
+    profileId: string,
+    resumeDocumentId: string
+  ) => ({
+    consentAt: addDays(now, -40),
+    decidedAt: addDays(now, -30),
+    id,
+    postingId: ids.posting,
+    profileId,
+    resumeDocumentId,
+    status: "accepted" as const,
+    submittedAt: addDays(now, -40),
+  });
+  await db.application.createMany({
+    data: [
+      accepted(ids.anaApplication, ids.anaProfile, ids.anaAcceptance),
+      accepted(ids.joseApplication, ids.joseProfile, ids.joseResume),
+      accepted(ids.litoApplication, ids.litoProfile, ids.litoResume),
+      accepted(ids.ricoApplication, ids.ricoProfile, ids.ricoResume),
+      {
+        consentAt: addDays(now, -6),
+        id: ids.marcoApplication,
+        postingId: ids.posting,
+        profileId: ids.marcoProfile,
+        resumeDocumentId: ids.marcoResume,
+        status: "under_review" as const,
+        submittedAt: addDays(now, -6),
+      },
+    ],
+  });
+
+  // Ana holds a complete folder that waits for the adviser decision.
+  await db.placementClearance.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.anaApplication,
+      companyId: ids.company,
+      enrollmentId: ids.anaEnrollment,
+      id: ids.anaClearance,
+      status: "pending",
+    },
+  });
+  await db.clearanceSubmission.create({
+    data: {
+      clearanceId: ids.anaClearance,
+      decision: "in_review",
+      id: ids.anaClearanceSubmission,
+      revision: 1,
+      submittedAt: addDays(now, -5),
+      submittedById: ids.ana,
+    },
+  });
+  await db.clearanceEvidence.createMany({
+    data: [
+      {
+        documentId: ids.anaAcceptance,
+        kind: "company_acceptance" as const,
+        submissionId: ids.anaClearanceSubmission,
+      },
+      {
+        documentId: ids.anaMoa,
+        kind: "memorandum_of_agreement" as const,
+        submissionId: ids.anaClearanceSubmission,
+      },
+      {
+        documentId: ids.anaLetters,
+        kind: "statement_of_co_responsibility" as const,
+        submissionId: ids.anaClearanceSubmission,
+      },
+    ],
+  });
+
+  // Lito holds a second live placement. The Admin ends or moves this one.
+  await db.placement.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.litoApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 28),
+      id: ids.litoPlacement,
+      profileId: ids.litoProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4A",
+      sectionCourseId: ids.sectionCourse,
+      startsAt: addDays(now, -32),
+      status: "active",
+      studentName: "Lito Mendoza",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+
+  // Maria holds three weeks: one draft, one signed and waiting, and one
+  // recorded at the program target. The recorded week opens the PEF gate.
+  const weekStart = (weeksAgo: number) => addDays(now, -7 * weeksAgo - 1);
+  const draftWeek = weekStart(1);
+  const signedWeek = weekStart(2);
+  const recordedWeek = weekStart(3);
+  await db.weeklyAccomplishmentReport.createMany({
+    data: [
+      {
+        id: ids.warDraftReport,
+        placementId: ids.placement,
+        weekEnd: addDays(draftWeek, 6),
+        weekNumber: 1,
+        weekStart: draftWeek,
+      },
+      {
+        id: ids.warSignedReport,
+        placementId: ids.placement,
+        weekEnd: addDays(signedWeek, 6),
+        weekNumber: 2,
+        weekStart: signedWeek,
+      },
+      {
+        id: ids.warRecordedReport,
+        placementId: ids.placement,
+        weekEnd: addDays(recordedWeek, 6),
+        weekNumber: 3,
+        weekStart: recordedWeek,
+      },
+    ],
+  });
+  await db.warDraft.create({
+    data: {
+      department: "Information technology",
+      reportId: ids.warDraftReport,
+      supervisorContact: "+63 2 8555 0101",
+      supervisorName: "Rafael Dizon",
+    },
+  });
+  await db.warDraftDay.create({
+    data: {
+      accomplishments: "Set up the work laptop and the account access.",
+      draftId: ids.warDraftReport,
+      id: ids.warDraftDay,
+      netMinutes: 240,
+      workDate: draftWeek,
+    },
+  });
+  await db.document.createMany({
+    data: [
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "signed-week.pdf",
+        id: ids.warSignedDocument,
+        ownerId: ids.placement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 120_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "weekly_report",
+        uploadedById: ids.studentUser,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "recorded-week.pdf",
+        id: ids.warRecordedDocument,
+        ownerId: ids.placement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 120_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "weekly_report",
+        uploadedById: ids.studentUser,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "narrative.pdf",
+        id: ids.narrativeDocument,
+        ownerId: ids.placement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 200_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.studentUser,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "registration.pdf",
+        id: ids.reviewEvidence,
+        ownerId: ids.company,
+        ownerType: "company",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 80_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "registration",
+        uploadedById: ids.employer,
+      },
+    ],
+  });
+  await db.warSubmission.createMany({
+    data: [
+      {
+        contentSha256: "a".repeat(64),
+        documentId: ids.warSignedDocument,
+        id: ids.warSignedSubmission,
+        placementId: ids.placement,
+        reportId: ids.warSignedReport,
+        revision: 1,
+        status: "in_review",
+        submittedAt: addDays(now, -13),
+        submittedById: ids.studentUser,
+      },
+      {
+        contentSha256: "b".repeat(64),
+        decidedAt: addDays(now, -20),
+        decidedById: ids.adviser,
+        documentId: ids.warRecordedDocument,
+        id: ids.warRecordedSubmission,
+        placementId: ids.placement,
+        recordedMinutes: 600,
+        reportId: ids.warRecordedReport,
+        revision: 1,
+        status: "recorded",
+        submittedAt: addDays(now, -21),
+        submittedById: ids.studentUser,
+      },
+    ],
+  });
+  await db.narrativeSubmission.create({
+    data: {
+      documentId: ids.narrativeDocument,
+      id: ids.narrativeSubmission,
+      placementId: ids.placement,
+      revision: 1,
+      status: "in_review",
+      submittedAt: addDays(now, -2),
+      submittedById: ids.studentUser,
+    },
+  });
+
+  // Rico holds a placement with one signed week and one Narrative in review.
+  // The adviser file acts on this student, so the student file keeps Maria.
+  await db.placement.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.ricoApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 26),
+      id: ids.ricoPlacement,
+      profileId: ids.ricoProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4A",
+      sectionCourseId: ids.sectionCourse,
+      startsAt: addDays(now, -34),
+      status: "active",
+      studentName: "Rico Bautista",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+  await db.weeklyAccomplishmentReport.create({
+    data: {
+      id: ids.ricoWarReport,
+      placementId: ids.ricoPlacement,
+      weekEnd: addDays(recordedWeek, 6),
+      weekNumber: 1,
+      weekStart: recordedWeek,
+    },
+  });
+  await db.warSubmission.create({
+    data: {
+      contentSha256: "c".repeat(64),
+      documentId: ids.ricoWarDocument,
+      id: ids.ricoWarSubmission,
+      placementId: ids.ricoPlacement,
+      reportId: ids.ricoWarReport,
+      revision: 1,
+      status: "in_review",
+      submittedAt: addDays(now, -3),
+      submittedById: ids.rico,
+    },
+  });
+  await db.narrativeSubmission.create({
+    data: {
+      documentId: ids.ricoNarrativeDocument,
+      id: ids.ricoNarrativeSubmission,
+      placementId: ids.ricoPlacement,
+      revision: 1,
+      status: "in_review",
+      submittedAt: addDays(now, -1),
+      submittedById: ids.rico,
+    },
+  });
+
+  // One published PEF for the section course, so the gate can hand out a link.
+  await db.document.create({
+    data: {
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      fileName: "pef-v1.pdf",
+      id: ids.pefTemplateDocument,
+      ownerId: ids.sectionCourse,
+      ownerType: "section_course",
+      scanResult: "No threats found.",
+      scanStatus: "ready",
+      sizeBytes: 70_000,
+      storageKey: `files/2026/11/${newId()}`,
+      type: "ojt_template",
+      uploadedById: ids.adviser,
+    },
+  });
+  await db.ojtTemplate.create({
+    data: {
+      documentId: ids.pefTemplateDocument,
+      id: ids.pefTemplate,
+      instructions:
+        "The adviser signs first. The supervisor evaluates and signs the same form.",
+      kind: "performance_evaluation_form",
+      publishedAt: addDays(now, -50),
+      publishedById: ids.adviser,
+      sectionCourseId: ids.sectionCourse,
+      version: 1,
+    },
+  });
+
+  // One open recruitment request waits for an auditor.
+  await db.recruitmentReviewRequest.create({
+    data: {
+      companyId: ids.company,
+      id: ids.reviewRequest,
+      kind: "company_registration",
+    },
+  });
+  await db.recruitmentSubmission.create({
+    data: {
+      companyName: company.name,
+      id: ids.reviewSubmission,
+      registrationNumber: "SEC-9001",
+      requestId: ids.reviewRequest,
+      revision: 1,
+      status: "in_review",
+      submittedAt: addDays(now, -4),
+      submittedById: ids.employer,
+    },
+  });
+  await db.recruitmentEvidence.create({
+    data: {
+      documentId: ids.reviewEvidence,
+      submissionId: ids.reviewSubmission,
+    },
+  });
+
+  // One delivered notice, so the dashboard card has a row to read.
+  await db.notification.create({
+    data: {
+      createdAt: addDays(now, -1),
+      id: ids.notice,
+      payload: { variables: { week: "3" } },
+      readAt: null,
+      recipientEmail: student.email,
+      relatedId: ids.placement,
+      relatedType: "war_submission",
+      sentAt: addDays(now, -1),
+      status: "sent",
+      template: "student_war_recorded",
+      userId: ids.studentUser,
+    },
+  });
+
   await db.dataSubjectRequest.create({
     data: {
       details: "Please provide a copy of my application records.",
@@ -391,7 +1018,35 @@ const seed = async (): Promise<void> => {
         admin: adminCredentials,
         company: { id: ids.company, name: company.name },
         dataRequest: { id: ids.request },
-        placement: { id: ids.placement, studentCode: student.studentId },
+        clearance: { id: ids.anaClearance },
+        litoPlacement: { id: ids.litoPlacement },
+        narrative: { submissionId: ids.narrativeSubmission },
+        placement: {
+          id: ids.placement,
+          recordedMinutes: 600,
+          studentCode: student.studentId,
+        },
+        review: { requestId: ids.reviewRequest },
+        rico: {
+          narrativeSubmissionId: ids.ricoNarrativeSubmission,
+          placementId: ids.ricoPlacement,
+          warSubmissionId: ids.ricoWarSubmission,
+        },
+        students: {
+          ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },
+          jose: { email: "e2e.jose@lcc.edu.ph", profileId: ids.joseProfile },
+          lito: { email: "e2e.lito@lcc.edu.ph", profileId: ids.litoProfile },
+          marco: {
+            applicationId: ids.marcoApplication,
+            email: "e2e.marco@lcc.edu.ph",
+            profileId: ids.marcoProfile,
+          },
+        },
+        war: {
+          draftReportId: ids.warDraftReport,
+          signedReportId: ids.warSignedReport,
+          signedSubmissionId: ids.warSignedSubmission,
+        },
         section: { code: "BSCS4A", id: ids.section },
         sectionCourse: { id: ids.sectionCourse },
         student: {

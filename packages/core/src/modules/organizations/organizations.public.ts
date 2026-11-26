@@ -4,6 +4,11 @@ export { decideMoa } from "./application/decide-moa";
 export { getCompany } from "./application/get-company";
 export { getMoa } from "./application/get-moa";
 export { listCompanies } from "./application/list-companies";
+export {
+  listCompanyPlacements,
+  listOwnMemberships,
+  requestMembership,
+} from "./application/membership-requests";
 export { listMemberships } from "./application/list-memberships";
 export { listMoas } from "./application/list-moas";
 export { resubmitCompany } from "./application/resubmit-company";
@@ -11,6 +16,7 @@ export { signupEmployer } from "./application/signup-employer";
 export type {
   CompanyAccreditation,
   CompanyDetail,
+  CompanyPlacementRow,
   CompanyProfileInput,
   CompanyRow,
   EmployerSignupResult,
@@ -43,6 +49,7 @@ export {
   decideMoaSchema,
   membershipDecisionSchema,
   membershipListQuerySchema,
+  requestMembershipSchema,
   membershipStatusSchema,
   moaDecisionSchema,
   moaListQuerySchema,
@@ -57,6 +64,7 @@ export type {
   DecideMembershipInput,
   DecideMoaInput,
   MembershipListQuery,
+  RequestMembershipInput,
   MoaListQuery,
   ResubmitCompanyInput,
   SignupEmployerInput,

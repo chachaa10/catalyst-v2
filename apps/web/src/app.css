@@ -419,3 +419,24 @@ body {
     transform: translateY(0);
   }
 }
+
+/*
+ * DESIGN.md asks for a 44px touch target and a 48px form control.
+ * A coarse pointer is a phone or a tablet, where the whole control must carry
+ * the target. A mouse keeps the compact control, so no desktop surface moves.
+ */
+@media (pointer: coarse) {
+  button,
+  [data-slot="button"],
+  [role="button"],
+  [role="tab"],
+  summary {
+    min-height: 2.75rem;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 3rem;
+  }
+}

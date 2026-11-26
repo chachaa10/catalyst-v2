@@ -16,6 +16,7 @@ import {
 } from "./lib/rate-limit.server";
 import { runServerEffect } from "./lib/server/effect-result.server";
 import { runtime } from "./lib/server/runtime.server";
+import { termsGate } from "./lib/server/terms-gate.server";
 import "./lib/orpc.server";
 import { auth, db } from "./services";
 
@@ -116,6 +117,7 @@ export const handle = sequence(
   evlogHandle,
   evlogAuthHandle,
   authHandle,
-  rateLimitHandle
+  rateLimitHandle,
+  termsGate
 );
 export { handleError };

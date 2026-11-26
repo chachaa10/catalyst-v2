@@ -3,7 +3,7 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { ManagedRuntime } from "effect";
 import type { Effect } from "effect";
 
-import type { AppServices } from "../../src/layers";
+import type { AppLayerOptions, AppServices } from "../../src/layers";
 import { createAppLayer } from "../../src/layers";
 import { testDatabaseUrl } from "./env";
 
@@ -69,7 +69,8 @@ const client = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
 
 const attemptTest = async (
   body: (suite: TestSuite) => Promise<void>,
-  attempt: number
+  attempt: number,
+  options: AppLayerOptions
 ): Promise<void> => {
   let bodyStarted = false;
   try {
@@ -80,7 +81,7 @@ const attemptTest = async (
       await (tx as Database).$queryRaw`SELECT 1`;
       bodyStarted = true;
       const db = asDatabase(tx as Database);
-      const runtime = ManagedRuntime.make(createAppLayer(db));
+      const runtime = ManagedRuntime.make(createAppLayer(db, options));
       try {
         await body({
           db,
@@ -104,7 +105,7 @@ const attemptTest = async (
         { cause: error }
       );
     }
-    return attemptTest(body, attempt + 1);
+    return attemptTest(body, attempt + 1, options);
   }
 };
 
@@ -113,8 +114,9 @@ const attemptTest = async (
  * Each test sees a clean database.
  */
 export const withTestDatabase = (
-  body: (suite: TestSuite) => Promise<void>
-): Promise<void> => attemptTest(body, 1);
+  body: (suite: TestSuite) => Promise<void>,
+  options: AppLayerOptions = {}
+): Promise<void> => attemptTest(body, 1, options);
 
 export const closeTestDatabase = async (): Promise<void> => {
   await client.$disconnect();

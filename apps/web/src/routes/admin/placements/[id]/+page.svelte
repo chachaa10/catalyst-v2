@@ -23,9 +23,7 @@
   import { formatDate, formatStatus } from "#lib/admin/format.ts"
 
   import EndPlacementCard from "./end-placement-card.svelte"
-  import MovePlacementCard from "./move-placement-card.svelte"
-  import OverrideCompletionCard from "./override-completion-card.svelte"
-  import ReopenEvaluationCard from "./reopen-evaluation-card.svelte"
+  import HandoverPlacementCard from "./handover-placement-card.svelte"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -156,7 +154,7 @@
       {/if}
 
       {#if placement.status === "active" && data.canMove}
-        <MovePlacementCard
+        <HandoverPlacementCard
           advisers={data.advisers}
           currentAdviser={placement.adviserName}
           form={data.moveForm}
@@ -172,21 +170,16 @@
         />
       {:else}
         {#each placement.evaluations as evaluation (evaluation.id)}
-          {#if evaluation.status === "submitted" && data.canReopen}
-            <ReopenEvaluationCard
-              form={data.reopenForms[evaluation.id]}
-              role={evaluation.evaluatorRole}
-              status={evaluation.status}
-            />
-          {:else}
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-              <p class="text-sm font-medium text-foreground">
-                {formatStatus(evaluation.evaluatorRole)} evaluation
-              </p>
-              <StatusBadge label={formatStatus(evaluation.status)} tone="neutral" />
-            </div>
-          {/if}
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+            <p class="text-sm font-medium text-foreground">
+              {formatStatus(evaluation.evaluatorRole)} evaluation
+            </p>
+            <StatusBadge label={formatStatus(evaluation.status)} tone="neutral" />
+          </div>
         {/each}
+        <p class="text-[13px] text-muted-foreground">
+          The OJT Adviser owns the evaluation and the completion decision.
+        </p>
       {/if}
     </TabsContent>
 
@@ -218,13 +211,9 @@
         </CardContent>
       </Card>
 
-      {#if placement.status === "active" && data.canOverride}
-        <OverrideCompletionCard
-          approvedHours={placement.totals.approvedHours}
-          courseHours={placement.totals.courseHours}
-          form={data.overrideForm}
-        />
-      {/if}
+      <p class="text-[13px] text-muted-foreground">
+        The OJT Adviser decides completion. An Admin does not override an adviser decision.
+      </p>
     </TabsContent>
   </Tabs>
 </div>
