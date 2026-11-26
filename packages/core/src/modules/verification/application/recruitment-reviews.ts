@@ -15,7 +15,11 @@ import { RecruitmentReviewRepository } from "./ports/recruitment-review-reposito
 
 /** The acting employer holds the company scope. Never read it from a form. */
 const companyScopeOf = (actor: Actor) => {
-  if (actor.scopeType !== "company" || !actor.scopeId) {
+  if (
+    actor.role !== "employer" ||
+    actor.scopeType !== "company" ||
+    !actor.scopeId
+  ) {
     return null;
   }
   return { id: actor.scopeId, type: "company" as const };
@@ -121,6 +125,11 @@ export const submitRepresentativeEvidence = Effect.fn(
 /** An auditor claims an unclaimed request. The first claim wins. */
 export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
   function* claimReviewRequest(input: { actor: Actor; requestId: string }) {
+    if (input.actor.role !== "auditor") {
+      return yield* forbiddenError(
+        "Only a Company Auditor can claim a request."
+      );
+    }
     yield* authorize({
       action: "assign",
       actor: input.actor,
@@ -144,6 +153,9 @@ export const assignReviewRequest = Effect.fn(
   auditorId: string;
   requestId: string;
 }) {
+  if (input.actor.role !== "admin") {
+    return yield* forbiddenError("Only an Admin can assign a request.");
+  }
   yield* authorize({
     action: "assign",
     actor: input.actor,
@@ -170,6 +182,11 @@ export const decideReviewRequest = Effect.fn(
   reason: string;
   requestId: string;
 }) {
+  if (input.actor.role !== "auditor") {
+    return yield* forbiddenError(
+      "Only a Company Auditor can decide a request."
+    );
+  }
   yield* authorize({
     action: "decide",
     actor: input.actor,
@@ -178,7 +195,9 @@ export const decideReviewRequest = Effect.fn(
     targetType: "recruitment_review",
   });
   const reason = cleanReason(input.reason);
-  if (!reason) {
+  const needsReason =
+    input.decision !== "approve" || input.reason.trim() !== "";
+  if (needsReason && !reason) {
     return yield* validationError(
       `Write a reason with ${recruitmentReasonMinLength} characters or more.`
     );
@@ -199,6 +218,11 @@ export const decideReviewRequest = Effect.fn(
 export const declareReviewConflict = Effect.fn(
   "verification.declareReviewConflict"
 )(function* declareReviewConflict(input: { actor: Actor; requestId: string }) {
+  if (input.actor.role !== "auditor") {
+    return yield* forbiddenError(
+      "Only a Company Auditor can declare a conflict."
+    );
+  }
   yield* authorize({
     action: "assign",
     actor: input.actor,

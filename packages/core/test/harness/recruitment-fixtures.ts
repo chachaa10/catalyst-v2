@@ -64,6 +64,8 @@ export const seedCompanyDocument = (
   db.document.create({
     data: {
       declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      scanStatus: "ready",
       fileName: `${input.type}.pdf`,
       ownerId: input.companyId,
       ownerType: "company",
@@ -183,6 +185,7 @@ export const approveRecruitment = async (
       requestId: registration.id,
       revision: 1,
       status: "approved",
+      submittedAt: decidedAt,
       submittedById: seed.employerActor.userId,
     },
   });
@@ -205,6 +208,7 @@ export const approveRecruitment = async (
       requestId: representative.id,
       revision: 1,
       status: "approved",
+      submittedAt: decidedAt,
       submittedById: seed.employerActor.userId,
     },
   });

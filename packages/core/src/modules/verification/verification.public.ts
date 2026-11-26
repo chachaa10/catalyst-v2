@@ -1,4 +1,8 @@
 export { assignCase } from "./application/assign-case";
+export {
+  readAuditorReviewDetail,
+  readAuditorReviewEvidence,
+} from "./application/auditor-review-reads";
 export { closeCasesForTerm } from "./application/close-cases-for-term";
 export { getCase } from "./application/get-case";
 export { listAuditors } from "./application/list-auditors";
@@ -18,7 +22,9 @@ export {
 } from "./application/recruitment-reviews";
 export { RecruitmentReviewRepository } from "./application/ports/recruitment-review-repository";
 export type {
+  AuditorReviewDetail,
   RecruitmentClearance,
+  RecruitmentEvidenceDownload,
   RecruitmentReviewRepositoryShape,
   RecruitmentReviewRow,
   SubmitEvidenceResult,

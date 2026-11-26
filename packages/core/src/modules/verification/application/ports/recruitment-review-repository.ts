@@ -28,6 +28,35 @@ export interface RecruitmentReviewRow {
   submittedAt: string | null;
 }
 
+export interface RecruitmentEvidenceView {
+  readonly id: string;
+  readonly fileName: string;
+  readonly sizeBytes: number;
+  readonly revision: number;
+  readonly status: RecruitmentSubmissionStatus;
+}
+
+export interface AuditorReviewDetail {
+  readonly row: RecruitmentReviewRow;
+  readonly legalName: string;
+  readonly representativeName: string | null;
+  readonly representativeEmail: string | null;
+  readonly evidence: RecruitmentEvidenceView[];
+  readonly history: {
+    action: "submitted" | "approved" | "returned" | "rejected";
+    actorName: string | null;
+    at: string;
+    id: string;
+    reason: string | null;
+  }[];
+}
+
+export interface RecruitmentEvidenceDownload {
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly storageKey: string;
+}
+
 /** The evidence facts that the gates read. No personal data leaves here. */
 export interface RecruitmentClearance {
   companyReview: RecruitmentSubmissionStatus | null;
@@ -63,7 +92,7 @@ export interface DecideRequestInput {
   auditorId: string;
   decision: RecruitmentDecision;
   decisionItem: string | null;
-  reason: string;
+  reason: string | null;
   requestId: string;
 }
 
@@ -94,6 +123,15 @@ export interface RecruitmentReviewRepositoryShape {
     companyId?: string | null;
     openOnly: boolean;
   }) => Effect.Effect<RecruitmentReviewRow[], AppError>;
+  readonly readAuditorDetail: (input: {
+    auditorId: string;
+    requestId: string;
+  }) => Effect.Effect<AuditorReviewDetail | null, AppError>;
+  readonly readAuditorEvidence: (input: {
+    auditorId: string;
+    documentId: string;
+    requestId: string;
+  }) => Effect.Effect<RecruitmentEvidenceDownload | null, AppError>;
   /**
    * The gate read for another module. It holds no names and no file data.
    * A missing representative check reads as `null`.

@@ -91,6 +91,21 @@ export const checkUpload = (facts: UploadFacts): UploadCheck => {
   return { allowed: problems.length === 0, problems };
 };
 
+const fileHeaders = [
+  { bytes: [0x25, 0x50, 0x44, 0x46, 0x2d], type: "application/pdf" },
+  { bytes: [0xff, 0xd8, 0xff], type: "image/jpeg" },
+  {
+    bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    type: "image/png",
+  },
+] as const;
+
+/** Check the stored format. This check does not scan for malware. */
+export const detectFileType = (body: Uint8Array) =>
+  fileHeaders.find(({ bytes }) =>
+    bytes.every((value, index) => body[index] === value)
+  )?.type ?? null;
+
 /** A download waits for the ready state. */
 export const canDownloadFile = (scanStatus: ScanStatus): boolean =>
   scanStatus === "ready";

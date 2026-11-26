@@ -17,9 +17,11 @@ import type { DocumentType } from "../domain/file-policy";
 import {
   canDownloadFile,
   checkUpload,
+  detectFileType,
   signedLinkSeconds,
 } from "../domain/file-policy";
 import { DocumentsRepository } from "./ports/documents-repository";
+import type { DocumentOwnerQuery } from "./ports/documents-repository";
 
 export interface RecordUploadInput {
   actor: Actor;
@@ -32,49 +34,78 @@ export interface RecordUploadInput {
   type: DocumentType;
 }
 
-/**
- * Record one uploaded file.
- * The browser already wrote the body to the store. This command checks the
- * declared type, the size, and the record owner, then writes the metadata.
- */
-export const recordUpload = Effect.fn("documents.recordUpload")(
-  function* recordUpload(input: RecordUploadInput) {
-    yield* authorize({
-      action: "upload",
-      actor: input.actor,
-      resource: "document",
-      targetId: input.ownerId,
-      targetType: "document",
-    });
-    const check = checkUpload(input);
-    const [firstProblem] = check.problems;
-    if (firstProblem) {
-      return yield* validationError(firstProblem);
+export const authorizePrivateUpload = Effect.fn(
+  "documents.authorizePrivateUpload"
+)(function* authorizePrivateUpload(input: DocumentOwnerQuery) {
+  yield* authorize({
+    action: "upload",
+    actor: input.actor,
+    resource: "document",
+    targetId: input.ownerId,
+    targetType: "document",
+  });
+  const repository = yield* DocumentsRepository;
+  const ownerId = yield* repository.resolveUploadOwner(input);
+  if (!ownerId) {
+    return yield* forbiddenError("You cannot upload files for this record.");
+  }
+  return ownerId;
+});
+
+const pathSeparator = /[/\\]/u;
+const unsafeName = /[\p{Cc}\p{Cf}]/gu;
+const storedFileKey = /^files\/\d{4}\/\d{2}\/[0-9a-f-]{36}$/u;
+
+const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
+  input: RecordUploadInput,
+  detectedType: string | null
+) {
+  yield* authorizePrivateUpload(input);
+  const [firstProblem] = checkUpload(input).problems;
+  if (firstProblem) {
+    return yield* validationError(firstProblem);
+  }
+  if (!storedFileKey.test(input.storageKey)) {
+    return yield* validationError("The upload does not hold a valid file key.");
+  }
+  const fileName = input.fileName
+    .split(pathSeparator)
+    .at(-1)
+    ?.replaceAll(unsafeName, "")
+    .trim()
+    .slice(0, 200);
+  if (!fileName) {
+    return yield* validationError("The upload does not hold a file name.");
+  }
+  const repository = yield* DocumentsRepository;
+  return yield* repository.createDocument({
+    ...input,
+    declaredType: input.declaredType.toLowerCase(),
+    detectedType,
+    fileName,
+  });
+});
+
+/** Record a file that still needs a type check. */
+export const recordUpload = (input: RecordUploadInput) =>
+  saveUpload(input, null);
+
+/** Record a stored file after the server checks its bytes. */
+export const recordCheckedUpload = Effect.fn("documents.recordCheckedUpload")(
+  function* recordCheckedUpload(
+    input: RecordUploadInput & { bytes: Uint8Array }
+  ) {
+    const type = detectFileType(input.bytes);
+    if (
+      type === null ||
+      type !== input.declaredType.toLowerCase() ||
+      input.sizeBytes !== input.bytes.byteLength
+    ) {
+      return yield* validationError(
+        "The file bytes do not match the declared type or size."
+      );
     }
-    if (input.storageKey.trim().length === 0) {
-      return yield* validationError("The upload holds no stored file.");
-    }
-    const repository = yield* DocumentsRepository;
-    const created = yield* repository.createDocument({
-      actorId: input.actor.userId,
-      declaredType: input.declaredType.toLowerCase(),
-      fileName: input.fileName.trim().slice(0, 200),
-      ownerId: input.ownerId,
-      ownerType: input.ownerType,
-      sizeBytes: input.sizeBytes,
-      storageKey: input.storageKey.trim(),
-      type: input.type,
-    });
-    yield* recordAuditEvent({
-      action: "document.upload",
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      metadata: { sizeBytes: input.sizeBytes, type: input.type },
-      outcome: "done",
-      targetId: created.id,
-      targetType: "document",
-    });
-    return created;
+    return yield* saveUpload(input, type);
   }
 );
 

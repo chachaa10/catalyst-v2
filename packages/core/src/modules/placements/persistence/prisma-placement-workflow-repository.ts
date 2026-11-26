@@ -277,11 +277,11 @@ const warTotals = async (
   client: TransactionClient,
   placementId: string
 ): Promise<number> => {
-  const rows = await client.warSubmission.findMany({
-    select: { recordedMinutes: true },
-    where: { report: { placementId }, status: "recorded" },
+  const total = await client.warSubmission.aggregate({
+    _sum: { recordedMinutes: true },
+    where: { placementId, status: "recorded" },
   });
-  return rows.reduce((total, row) => total + (row.recordedMinutes ?? 0), 0);
+  return total._sum.recordedMinutes ?? 0;
 };
 
 const targetMinutesFor = async (
@@ -840,10 +840,10 @@ export const createPrismaPlacementWorkflowRepository = (
       catch: (cause) => asAppError(cause, "Could not read the signed reports."),
       try: async () => {
         const adviserScope = {
-          report: { placement: { adviserId: input.actor.userId } },
+          placement: { adviserId: input.actor.userId },
         };
         const studentScope = {
-          report: { placement: { profile: { userId: input.actor.userId } } },
+          placement: { profile: { userId: input.actor.userId } },
         };
         let scope: Record<string, unknown> = {};
         if (input.actor.role === "adviser") {
@@ -1232,11 +1232,13 @@ export const createPrismaPlacementWorkflowRepository = (
             select: { startsAt: true },
             where: { id: placementId },
           });
-          const duplicate = await tx.warSubmission.findFirst({
+          const duplicate = await tx.warSubmission.findUnique({
             select: { id: true },
             where: {
-              contentSha256: input.contentSha256,
-              report: { placementId },
+              placementId_contentSha256: {
+                contentSha256: input.contentSha256,
+                placementId,
+              },
             },
           });
           if (duplicate) {
@@ -1293,6 +1295,7 @@ export const createPrismaPlacementWorkflowRepository = (
             data: {
               contentSha256: input.contentSha256,
               documentId: input.documentId,
+              placementId,
               reportId: report.id,
               revision: (current?.revision ?? 0) + 1,
               submittedById: input.actorId,

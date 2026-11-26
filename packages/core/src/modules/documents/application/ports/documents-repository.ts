@@ -30,9 +30,16 @@ export interface FileAccess {
   scope: string;
 }
 
-export interface DocumentUploadInput {
-  actorId: string;
+export interface DocumentOwnerQuery {
+  actor: Actor;
+  ownerId?: string | null;
+  ownerType: string;
+  type: DocumentType;
+}
+
+export interface DocumentUploadInput extends DocumentOwnerQuery {
   declaredType: string;
+  detectedType: string | null;
   fileName: string;
   ownerId: string;
   ownerType: string;
@@ -48,6 +55,9 @@ export interface DocumentsRepositoryShape {
   readonly findFile: (
     id: string
   ) => Effect.Effect<PrivateFile | null, AppError>;
+  readonly resolveUploadOwner: (
+    input: DocumentOwnerQuery
+  ) => Effect.Effect<string | null, AppError>;
   /** The record scope for the actor. It joins the record that owns the file. */
   readonly resolveAccess: (input: {
     actor: Actor;

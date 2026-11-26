@@ -81,6 +81,7 @@ export const formatCount = (
 const labels: Record<string, string> = {
   accepted: "Accepted",
   active: "Active",
+  approved: "Approved",
   cleared: "Cleared to start",
   closed: "Closed",
   closed_unapproved: "Closed",
@@ -183,10 +184,10 @@ export const membershipTone: Record<MembershipStatus, StatusTone> = {
 
 export const reviewTone: Record<ReviewRequestStatus, StatusTone> = {
   approved: "success",
-  closed_unapproved: "neutral",
   draft: "neutral",
+  in_review: "warning",
   rejected: "danger",
-  submitted: "warning",
+  returned: "attention",
 };
 
 /** A week number that the student can change while the week has no hours. */

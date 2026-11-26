@@ -1,4 +1,4 @@
-import { fail } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
@@ -21,12 +21,8 @@ export const load = (async ({ parent, params }) => {
   };
 }) satisfies PageServerLoad;
 
-const readDecision = (raw: string): "approved" | "rejected" | "returned" => {
-  if (raw === "rejected" || raw === "returned") {
-    return raw;
-  }
-  return "approved";
-};
+const readDecision = (raw: string) =>
+  raw === "approved" || raw === "rejected" || raw === "returned" ? raw : null;
 
 const decisionNotice = (decision: "approved" | "rejected" | "returned") => {
   if (decision === "approved") {
@@ -51,22 +47,9 @@ export const actions = {
 
     return { notice: "You hold the request. Only you can decide it now." };
   },
-  conflict: async ({ locals, params, request }) => {
+  conflict: async ({ locals, params }) => {
     const actor = await actorForRequest(locals.session, "auditor");
-    const body = await request.formData();
-    const reason = String(body.get("reason") ?? "").trim();
-
-    if (reason.length < 5) {
-      return fail(400, {
-        message: "State the conflict in 5 characters or more.",
-      });
-    }
-
-    const result = await declareConflict({
-      actor,
-      caseId: params.id,
-      reason,
-    });
+    const result = await declareConflict({ actor, caseId: params.id });
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
@@ -74,17 +57,17 @@ export const actions = {
       });
     }
 
-    return {
-      notice:
-        "The request is back in the queue. You cannot claim it again. The Admin can reassign it.",
-    };
+    redirect(303, "/auditor/queue?conflict=1");
   },
   decide: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "auditor");
     const body = await request.formData();
     const decision = readDecision(String(body.get("decision") ?? ""));
-    const reason = String(body.get("reason") ?? "").trim();
+    if (decision === null) {
+      return fail(400, { message: "Choose a review decision." });
+    }
 
+    const reason = String(body.get("reason") ?? "").trim();
     if (decision !== "approved" && reason.length < 10) {
       return fail(400, {
         message: "Name the item to correct in 10 characters or more.",

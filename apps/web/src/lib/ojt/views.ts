@@ -56,10 +56,10 @@ export type WorkMode = "hybrid" | "onsite" | "remote";
 
 export type ReviewRequestStatus =
   | "draft"
-  | "submitted"
+  | "in_review"
   | "approved"
   | "rejected"
-  | "closed_unapproved";
+  | "returned";
 
 /** A time range on one WAR day. The range does not set the net minutes. */
 export interface WarTimeRange {
@@ -290,13 +290,11 @@ export interface CompanyView {
 }
 
 export interface ReviewRequestRow {
-  ageDays: number;
   auditorName: string | null;
   claimedByMe: boolean;
   companyName: string;
   id: string;
   kind: "company" | "representative";
-  requesterName: string;
   status: ReviewRequestStatus;
   submittedAt: string;
 }
@@ -304,11 +302,13 @@ export interface ReviewRequestRow {
 export interface ReviewRequestDetail extends ReviewRequestRow {
   canClaim: boolean;
   canDecide: boolean;
+  canDeclareConflict: boolean;
   evidence: CompanyEvidenceRow[];
   history: {
     action: string;
     actorName: string;
     at: string;
+    id: string;
     reason: string | null;
   }[];
   legalName: string;

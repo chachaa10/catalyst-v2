@@ -29,6 +29,10 @@
     title="Review queue"
   />
 
+  {#if data.conflictDeclared}
+    <Banner description="You can no longer open that request. The Admin can assign another auditor." tone="success" />
+  {/if}
+
   <form class="flex flex-wrap items-end gap-3" method="get">
     <div class="grid gap-1.5">
       <Label for="queue-search">Search by company</Label>
@@ -66,10 +70,7 @@
                 <p class="text-sm font-semibold text-foreground">{row.companyName}</p>
                 <p class="text-[13px] text-muted-foreground">
                   {row.kind === "company" ? "Company registration" : "Representative access"} ·
-                  {row.requesterName}
-                </p>
-                <p class="text-[13px] text-muted-foreground">
-                  Sent {formatDate(row.submittedAt)} · {row.ageDays} day{#if row.ageDays === 1}{:else}s{/if} waiting
+                  Received {formatDate(row.submittedAt)}
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">

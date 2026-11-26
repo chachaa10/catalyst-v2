@@ -4,8 +4,9 @@ import { Effect } from "effect";
 import {
   AppError,
   databaseError,
-  validationError,
+  forbiddenError,
 } from "../../../shared/errors";
+import { appendAuditRow } from "../../audit/audit.public";
 import type {
   DocumentUploadInput,
   DocumentsRepositoryShape,
@@ -13,6 +14,7 @@ import type {
   PrivateFile,
 } from "../application/ports/documents-repository";
 import type { DocumentType, ScanStatus } from "../domain/file-policy";
+import { getUploadOwner } from "./prisma-upload-owner";
 
 const fileSelect = {
   declaredType: true,
@@ -135,6 +137,7 @@ const accessFor = async (
     const application = await db.application.findFirst({
       select: { id: true },
       where: {
+        consentWithdrawnAt: null,
         OR: [
           { endorsementDocumentId: documentId },
           { resumeDocumentId: documentId },
@@ -144,46 +147,25 @@ const accessFor = async (
     });
     return { allowed: application !== null, file, scope };
   }
-  if (input.role === "auditor") {
+  if (input.role === "auditor" && file.ownerType === "company") {
     const evidence = await db.recruitmentEvidence.findFirst({
-      select: {
+      select: { documentId: true },
+      where: {
+        documentId,
         submission: {
-          select: { request: { select: { conflicts: true, id: true } } },
+          request: {
+            conflicts: { none: { auditorId: input.actorId } },
+            OR: [
+              { auditorId: input.actorId },
+              { auditorId: null, closedAt: null },
+            ],
+          },
         },
       },
-      where: { documentId },
     });
-    const request = evidence?.submission.request;
-    const conflicted = request?.conflicts.some(
-      (row) => row.auditorId === input.actorId
-    );
-    return { allowed: Boolean(request) && !conflicted, file, scope };
-  }
-  if (input.role === "admin") {
-    return { allowed: file.ownerType === "company", file, scope };
+    return { allowed: evidence !== null, file, scope };
   }
   return denied;
-};
-
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
-
-/** The record that owns the file must exist. */
-const ownerExists = async (
-  client: TransactionClient,
-  ownerId: string,
-  ownerType: string
-): Promise<boolean> => {
-  const where = { id: ownerId };
-  if (ownerType === "student_profile") {
-    return (await client.studentProfile.count({ where })) > 0;
-  }
-  if (ownerType === "company") {
-    return (await client.company.count({ where })) > 0;
-  }
-  if (ownerType === "placement") {
-    return (await client.placement.count({ where })) > 0;
-  }
-  return false;
 };
 
 export const createPrismaDocumentsRepository = (
@@ -194,21 +176,33 @@ export const createPrismaDocumentsRepository = (
       catch: (cause) => asAppError(cause, "Could not record the file."),
       try: () =>
         db.$transaction(async (tx) => {
-          if (!(await ownerExists(tx, input.ownerId, input.ownerType))) {
-            throw validationError("The file record is unknown.");
+          const ownerId = await getUploadOwner(tx, input);
+          if (ownerId !== input.ownerId) {
+            throw forbiddenError("You cannot upload files for this record.");
           }
           const created = await tx.document.create({
             data: {
               declaredType: input.declaredType,
+              detectedType: input.detectedType,
               fileName: input.fileName,
               ownerId: input.ownerId,
               ownerType: input.ownerType,
+              scanStatus: input.detectedType ? "ready" : "uploaded",
               sizeBytes: input.sizeBytes,
               storageKey: input.storageKey,
               type: input.type,
-              uploadedById: input.actorId,
+              uploadedById: input.actor.userId,
             },
             select: { id: true, scanStatus: true },
+          });
+          await appendAuditRow(tx, {
+            action: "document.upload",
+            actorId: input.actor.userId,
+            actorRole: input.actor.role,
+            metadata: { sizeBytes: input.sizeBytes, type: input.type },
+            outcome: "done",
+            targetId: created.id,
+            targetType: "document",
           });
           return {
             id: created.id,
@@ -229,13 +223,19 @@ export const createPrismaDocumentsRepository = (
       },
     }),
 
+  resolveUploadOwner: (input) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not check the upload scope."),
+      try: () => getUploadOwner(db, input),
+    }),
+
   resolveAccess: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not check the file."),
       try: async () => {
         const record = await db.document.findUnique({
           select: fileSelect,
-          where: { id: input.documentId },
+          where: { archivedAt: null, id: input.documentId },
         });
         if (!record) {
           return { allowed: false, file: null, scope: "none" };

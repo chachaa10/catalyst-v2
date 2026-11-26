@@ -94,7 +94,7 @@ export const createPrismaTermsRepository = (
                 action: "identity.terms.accept",
                 actorId: userId,
                 metadata: { version },
-                outcome: "success",
+                outcome: "done",
                 targetId: userId,
                 targetType: "user",
               },

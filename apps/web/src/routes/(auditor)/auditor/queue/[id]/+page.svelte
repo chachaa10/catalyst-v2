@@ -85,7 +85,7 @@
           <Banner description="Catalyst holds no evidence file for this request." tone="warning" />
         {:else}
           <ul class="grid gap-2">
-            {#each request.evidence as evidence (evidence.label)}
+            {#each request.evidence as evidence (`${evidence.label}-${evidence.file.href}`)}
               <li class="rounded-lg border border-border bg-card p-3 text-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-medium text-foreground">{evidence.label}</span>
@@ -115,7 +115,7 @@
           <div>
             <h3 class="text-sm font-semibold text-foreground">History</h3>
             <ul class="mt-2 grid gap-1 text-[13px] text-muted-foreground">
-              {#each request.history as entry (entry.at)}
+              {#each request.history as entry (entry.id)}
                 <li>
                   {formatDate(entry.at)} · {entry.actorName} · {entry.action}
                   {#if entry.reason}
@@ -185,18 +185,16 @@
           />
         {/if}
 
-        <form action="?/conflict" class="grid gap-3 border-t border-border pt-4" method="POST" use:enhance>
-          <div class="grid gap-1.5">
-            <Label for="conflict-reason">Declare a conflict</Label>
-            <Input id="conflict-reason" name="reason" />
-            <p class="text-[13px] text-muted-foreground">
-              You lose access to the request and cannot claim it again.
+        {#if request.canDeclareConflict}
+          <form action="?/conflict" class="grid gap-3 border-t border-border pt-4" method="POST" use:enhance>
+            <p id="conflict-help" class="text-muted-foreground">
+              If you declare a conflict, you lose access to this request and cannot claim it again.
             </p>
-          </div>
-          <div class="flex justify-end">
-            <Button type="submit" variant="ghost">Declare the conflict</Button>
-          </div>
-        </form>
+            <Button aria-describedby="conflict-help" class="justify-self-start" type="submit" variant="outline">
+              Declare a conflict
+            </Button>
+          </form>
+        {/if}
       </CardContent>
     </Card>
   </div>

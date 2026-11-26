@@ -27,6 +27,8 @@ import {
   closesRequest,
   statusForDecision,
 } from "../domain/recruitment-review";
+import { auditorReviewReads } from "./prisma-auditor-review-reads";
+import { attachAuditor, holdReview } from "./prisma-recruitment-review-guards";
 
 const submissionSummary = {
   orderBy: { revision: "desc" },
@@ -152,6 +154,7 @@ const readRequest = async (
 export const createPrismaRecruitmentReviewRepository = (
   db: Database
 ): RecruitmentReviewRepositoryShape => ({
+  ...auditorReviewReads(db),
   assignRequest: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not assign the request."),
@@ -173,11 +176,8 @@ export const createPrismaRecruitmentReviewRepository = (
           if (!auditor) {
             throw validationError("Choose an auditor.");
           }
-          const updated = await tx.recruitmentReviewRequest.update({
-            data: { assignedAt: new Date(), auditorId: input.auditorId },
-            select: requestSelect,
-            where: { id: input.requestId },
-          });
+          await attachAuditor(tx, input);
+          const updated = await readRequest(tx, input.requestId);
           await appendAuditRow(tx, {
             action: "recruitment.assign",
             actorId: input.actorId,
@@ -210,11 +210,8 @@ export const createPrismaRecruitmentReviewRepository = (
           if (!canClaimRequest(facts, input.auditorId)) {
             throw conflictError("The request already holds an auditor.");
           }
-          const updated = await tx.recruitmentReviewRequest.update({
-            data: { assignedAt: new Date(), auditorId: input.auditorId },
-            select: requestSelect,
-            where: { id: input.requestId },
-          });
+          await attachAuditor(tx, input);
+          const updated = await readRequest(tx, input.requestId);
           await appendAuditRow(tx, {
             action: "recruitment.claim",
             actorId: input.auditorId,
@@ -237,6 +234,7 @@ export const createPrismaRecruitmentReviewRepository = (
       catch: (cause) => asAppError(cause, "Could not decide the request."),
       try: () =>
         db.$transaction(async (tx) => {
+          await holdReview(tx, { ...input, unclaimed: false });
           const current = await readRequest(tx, input.requestId);
           const facts = factsFor(current, input.auditorId);
           if (!canDecideRequest(facts, input.auditorId)) {
@@ -300,6 +298,7 @@ export const createPrismaRecruitmentReviewRepository = (
       catch: (cause) => asAppError(cause, "Could not declare the conflict."),
       try: () =>
         db.$transaction(async (tx) => {
+          await holdReview(tx, { ...input, unclaimed: true });
           const current = await readRequest(tx, input.requestId);
           await tx.recruitmentReviewConflict.upsert({
             create: { auditorId: input.auditorId, requestId: input.requestId },
@@ -461,8 +460,18 @@ export const createPrismaRecruitmentReviewRepository = (
               throw conflictError("The request covers another representative.");
             }
             const documents = await tx.document.findMany({
-              select: { id: true, ownerId: true, ownerType: true, type: true },
-              where: { id: { in: [...input.documentIds] } },
+              select: {
+                id: true,
+                ownerId: true,
+                ownerType: true,
+                type: true,
+                uploadedById: true,
+              },
+              where: {
+                archivedAt: null,
+                id: { in: [...input.documentIds] },
+                scanStatus: "ready",
+              },
             });
             if (documents.length !== input.documentIds.length) {
               throw validationError("Choose the evidence files again.");
@@ -478,7 +487,8 @@ export const createPrismaRecruitmentReviewRepository = (
               }
               const allowed =
                 input.kind === "representative_authority"
-                  ? document.type === "representative_authority"
+                  ? document.type === "representative_authority" &&
+                    document.uploadedById === input.actorId
                   : document.type === "registration" ||
                     document.type === "business_license";
               if (!allowed) {

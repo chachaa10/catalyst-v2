@@ -1,7 +1,13 @@
-export { openPrivateFile, recordUpload } from "./application/files";
+export {
+  authorizePrivateUpload,
+  openPrivateFile,
+  recordCheckedUpload,
+  recordUpload,
+} from "./application/files";
 export type { PrivateFileGrant, RecordUploadInput } from "./application/files";
 export { DocumentsRepository } from "./application/ports/documents-repository";
 export type {
+  DocumentOwnerQuery,
   DocumentUploadInput,
   DocumentsRepositoryShape,
   FileAccess,
@@ -15,6 +21,7 @@ export type {
 export {
   canDownloadFile,
   checkUpload,
+  detectFileType,
   documentTypes,
   fileTypesFor,
   isFileBlocked,
