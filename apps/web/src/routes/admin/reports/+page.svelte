@@ -1,66 +1,210 @@
 <script lang="ts">
-  import { PageHeader } from "#lib/components/app/index.js";
+  import DownloadIcon from "@lucide/svelte/icons/download";
+
+  import {
+    Banner,
+    EmptyState,
+    PageHeader,
+    SummaryCard,
+  } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
-    CardAction,
     CardContent,
     CardDescription,
     CardHeader,
     CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import {
+    NativeSelect,
+    NativeSelectOption,
+  } from "#lib/components/ui/native-select/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { formatCount, formatDuration, formatHoursTarget } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  const descriptions: Record<string, string> = {
-    companies: "Company accounts with industry and placement counts.",
-    moas: "Agreements with their active period and decision status.",
-    placements: "Placement records with company, period, and status.",
-    sections: "Sections with their course and student counts.",
-    verification: "Cases with program, term, and decision status.",
-  };
-
-  const counts = $derived<Record<string, number>>({
-    companies: data.counts.companies,
-    moas: data.counts.moas,
-    placements: data.counts.placements,
-    sections: data.counts.sections,
-    verification: data.counts.verification,
-  });
+  const totals = $derived(data.aggregate.totals);
+  const csvHref = $derived(
+    `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}`
+  );
+  const filtered = $derived(Boolean(data.program) || Boolean(data.term));
 </script>
+
+<svelte:head>
+  <title>OJT report · Catalyst</title>
+</svelte:head>
 
 <div class="space-y-6">
   <PageHeader
-    description="Review record sets and export the current view."
-    title="Reports"
+    description="Totals by program and term. This report holds no student row, no progress detail, and no file."
+    title="OJT report"
+  >
+    {#snippet actions()}
+      <Button href={csvHref}>
+        <DownloadIcon class="size-4" aria-hidden="true" />
+        Download the CSV
+      </Button>
+    {/snippet}
+  </PageHeader>
+
+  <Banner
+    description="Use the roster for account and enrollment work. The Admin does not review OJT work and does not repeat a company approval."
+    tone="info"
   />
 
-  <div class="grid gap-4 md:grid-cols-2">
-    {#each data.reports as report (report.slug)}
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">{report.title}</CardTitle>
-          <CardDescription class="max-w-[46ch] leading-6">
-            {descriptions[report.slug] ?? "Records for this report."}
-          </CardDescription>
-          <CardAction>
-            <span
-              class="text-3xl leading-none font-semibold tabular-nums text-foreground"
-            >
-              {counts[report.slug] ?? 0}
-            </span>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <a
-            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
-            href={`/admin/reports/${report.slug}`}
-          >
-            Open report
-          </a>
-        </CardContent>
-      </Card>
-    {/each}
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Filter</CardTitle>
+      <CardDescription>
+        The screen and the CSV read the same totals for the same filter.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      <form class="flex flex-wrap items-end gap-3" method="get">
+        <div class="grid gap-1.5">
+          <Label for="report-program">Program</Label>
+          <NativeSelect class="w-64" id="report-program" name="program" value={data.program}>
+            <NativeSelectOption value="">All programs</NativeSelectOption>
+            {#each data.programOptions as option (option.value)}
+              <NativeSelectOption value={option.value}>
+                {option.label}
+              </NativeSelectOption>
+            {/each}
+          </NativeSelect>
+        </div>
+        <div class="grid gap-1.5">
+          <Label for="report-term">Term</Label>
+          <NativeSelect class="w-64" id="report-term" name="term" value={data.term}>
+            <NativeSelectOption value="">All terms</NativeSelectOption>
+            {#each data.termOptions as option (option.value)}
+              <NativeSelectOption value={option.value}>
+                {option.label}
+              </NativeSelectOption>
+            {/each}
+          </NativeSelect>
+        </div>
+        <Button type="submit" variant="outline">Apply</Button>
+        {#if filtered}
+          <Button href="/admin/reports" variant="ghost">Clear</Button>
+        {/if}
+      </form>
+    </CardContent>
+  </Card>
+
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <SummaryCard
+      hint="Placements in this filter."
+      label="Placements"
+      value={String(totals.placements)}
+    />
+    <SummaryCard hint="Started and still live." label="Active" value={String(totals.active)} />
+    <SummaryCard
+      hint="The adviser accepted the report."
+      label="Completed"
+      value={String(totals.completed)}
+    />
+    <SummaryCard
+      hint="Recorded from the signed reports."
+      label="Recorded hours"
+      value={formatDuration(totals.recordedMinutes)}
+    />
   </div>
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">By program</CardTitle>
+      <CardDescription>
+        One row for each program. The target comes from the program record.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      {#if data.aggregate.byProgram.length === 0}
+        <EmptyState
+          description="No placement matches this filter."
+          title="No total yet"
+        />
+      {:else}
+        <div class="grid gap-2">
+          {#each data.aggregate.byProgram as row (row.programId)}
+            <div class="rounded-lg border border-border p-3">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <p class="text-sm font-semibold uppercase text-foreground">
+                  {row.programCode}
+                </p>
+                <p class="text-[13px] text-muted-foreground">
+                  Target {formatHoursTarget(row.targetMinutes)}
+                </p>
+              </div>
+              <dl class="mt-2 grid gap-1 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+                <div class="flex gap-1">
+                  <dt>Placements</dt>
+                  <dd class="tabular-nums text-foreground">{row.placements}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Active</dt>
+                  <dd class="tabular-nums text-foreground">{row.active}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Completed</dt>
+                  <dd class="tabular-nums text-foreground">{row.completed}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Recorded</dt>
+                  <dd class="tabular-nums text-foreground">
+                    {formatDuration(row.recordedMinutes)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">By term</CardTitle>
+      <CardDescription>One row for each term.</CardDescription>
+    </CardHeader>
+    <CardContent>
+      {#if data.aggregate.byTerm.length === 0}
+        <EmptyState description="No placement matches this filter." title="No total yet" />
+      {:else}
+        <div class="grid gap-2">
+          {#each data.aggregate.byTerm as row (row.termId)}
+            <div class="rounded-lg border border-border p-3">
+              <p class="text-sm font-semibold uppercase text-foreground">{row.termCode}</p>
+              <dl class="mt-2 grid gap-1 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+                <div class="flex gap-1">
+                  <dt>Placements</dt>
+                  <dd class="tabular-nums text-foreground">{row.placements}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Active</dt>
+                  <dd class="tabular-nums text-foreground">{row.active}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Completed</dt>
+                  <dd class="tabular-nums text-foreground">{row.completed}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt>Ended</dt>
+                  <dd class="tabular-nums text-foreground">{row.ended}</dd>
+                </div>
+              </dl>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </CardContent>
+  </Card>
+
+  <p class="text-[13px] text-muted-foreground">
+    {formatCount(data.aggregate.byProgram.length, "program")} and
+    {formatCount(data.aggregate.byTerm.length, "term")} in this filter.
+  </p>
 </div>

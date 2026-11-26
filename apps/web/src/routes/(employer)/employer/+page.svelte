@@ -59,7 +59,14 @@
     {/snippet}
   </PageHeader>
 
-  {#if !data.company.ok}
+  {#if !data.company.ok && data.company.failure.code === "VALIDATION"}
+    <Banner
+      description="Add the company details once. The Company Auditor then checks the registration and your authority."
+      title="No company record yet"
+      tone="info"
+    />
+    <Button href="/employer/company">Add the company</Button>
+  {:else if !data.company.ok}
     <Banner
       description={data.company.failure.message}
       title="The company record is not available"
