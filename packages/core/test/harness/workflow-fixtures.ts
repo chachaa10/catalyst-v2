@@ -163,17 +163,16 @@ export const seedLivePlacement = async (
   options: { targetMinutes?: number } = {}
 ): Promise<WorkflowSeed & { placementId: string }> => {
   const seed = await seedWorkflow(db, options);
+  const enrollment = await db.courseEnrollment.findFirstOrThrow({
+    select: { id: true },
+    where: { profileId: seed.profileId },
+  });
   const clearance = await db.placementClearance.create({
     data: {
       adviserId: seed.adviserActor.userId,
       applicationId: seed.applicationId,
       companyId: seed.companyId,
-      enrollmentId: (
-        await db.courseEnrollment.findFirstOrThrow({
-          select: { id: true },
-          where: { profileId: seed.profileId },
-        })
-      ).id,
+      enrollmentId: enrollment.id,
       status: "cleared",
     },
     select: { id: true },
