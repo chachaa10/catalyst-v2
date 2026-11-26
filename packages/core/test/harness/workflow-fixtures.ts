@@ -84,12 +84,14 @@ export const seedWorkflow = async (
     scopeId: school.programId,
     scopeType: RoleScope.PROGRAM,
   });
+  const studentId = String(Math.trunc(Math.random() * 90_000_000) + 10_000_000);
   const profile = await db.studentProfile.create({
     data: {
+      email: `student-${studentId}@test.local`,
       firstName: "Sam",
       lastName: "Student",
       programId: school.programId,
-      studentId: String(Math.trunc(Math.random() * 90_000_000) + 10_000_000),
+      studentId,
       userId: student.userId,
       yearLevel: 4,
     },

@@ -9,6 +9,11 @@ import {
   validationError,
 } from "../../../shared/errors";
 import { appendAuditRow } from "../../audit/audit.public";
+import {
+  appendNoticeOutbox,
+  studentNoticeEvent,
+  studentNoticeTemplates,
+} from "../../notifications/notifications.public";
 import type {
   ClearanceDetail,
   ClearanceRow,
@@ -59,6 +64,38 @@ const profileIdFor = async (
     throw validationError("The student record is missing.");
   }
   return profile.id;
+};
+
+/**
+ * Queue one student notice inside the current transaction.
+ * A student record with no account holds no notice. The variables hold the
+ * week or the status and the reason, and never a file or an ID number.
+ */
+const queueStudentNotice = async (
+  client: TransactionClient,
+  input: {
+    profileId: string;
+    relatedId: string;
+    relatedType: string;
+    template: (typeof studentNoticeTemplates)[keyof typeof studentNoticeTemplates];
+    variables: Record<string, string>;
+  }
+): Promise<void> => {
+  const profile = await client.studentProfile.findUnique({
+    select: { email: true, userId: true },
+    where: { id: input.profileId },
+  });
+  if (!profile?.userId) {
+    return;
+  }
+  const event = studentNoticeEvent({
+    recipient: { email: profile.email ?? "", userId: profile.userId },
+    relatedId: input.relatedId,
+    relatedType: input.relatedType,
+    template: input.template,
+    variables: input.variables,
+  });
+  await appendNoticeOutbox(client, { payload: event.payload });
 };
 
 const clearanceSelect = {
@@ -189,8 +226,10 @@ const warSelect = {
           adviserId: true,
           id: true,
           profile: { select: { firstName: true, lastName: true } },
+          profileId: true,
         },
       },
+      weekNumber: true,
       weekStart: true,
     },
   },
@@ -212,7 +251,9 @@ interface WarRecord {
       adviserId: string;
       id: string;
       profile: { firstName: string; lastName: string };
+      profileId: string;
     };
+    weekNumber: number;
     weekStart: Date;
   };
   returnReason: string | null;
@@ -382,6 +423,13 @@ export const createPrismaPlacementWorkflowRepository = (
               targetId: clearance.id,
               targetType: "clearance_submission",
             });
+            await queueStudentNotice(tx, {
+              profileId: clearance.enrollment.profileId,
+              relatedId: clearance.id,
+              relatedType: "clearance_submission",
+              template: studentNoticeTemplates.clearanceReturned,
+              variables: { reason: input.reason, status: "returned" },
+            });
             return toClearanceDetail(await readClearance(tx, clearance.id));
           }
 
@@ -433,6 +481,13 @@ export const createPrismaPlacementWorkflowRepository = (
             targetId: clearance.id,
             targetType: "clearance_submission",
           });
+          await queueStudentNotice(tx, {
+            profileId: clearance.enrollment.profileId,
+            relatedId: clearance.id,
+            relatedType: "clearance_submission",
+            template: studentNoticeTemplates.clearanceCleared,
+            variables: { status: "cleared" },
+          });
           return toClearanceDetail(await readClearance(tx, clearance.id));
         }),
     }),
@@ -454,6 +509,7 @@ export const createPrismaPlacementWorkflowRepository = (
                   adviserId: true,
                   companyName: true,
                   profile: { select: { firstName: true, lastName: true } },
+                  profileId: true,
                   status: true,
                   studentName: true,
                 },
@@ -492,6 +548,13 @@ export const createPrismaPlacementWorkflowRepository = (
               reason: input.reason,
               targetId: submission.id,
               targetType: "narrative_report",
+            });
+            await queueStudentNotice(tx, {
+              profileId: submission.placement.profileId,
+              relatedId: submission.id,
+              relatedType: "narrative_report",
+              template: studentNoticeTemplates.narrativeReturned,
+              variables: { reason: input.reason, status: "returned" },
             });
             return toNarrativeRow(
               await tx.narrativeSubmission.findUniqueOrThrow({
@@ -558,6 +621,14 @@ export const createPrismaPlacementWorkflowRepository = (
             targetId: submission.id,
             targetType: "narrative_report",
           });
+          // An acceptance holds no reason. The notice names the state only.
+          await queueStudentNotice(tx, {
+            profileId: submission.placement.profileId,
+            relatedId: submission.id,
+            relatedType: "narrative_report",
+            template: studentNoticeTemplates.narrativeAccepted,
+            variables: { status: "accepted" },
+          });
           return toNarrativeRow(
             await tx.narrativeSubmission.findUniqueOrThrow({
               select: narrativeSelect,
@@ -610,6 +681,17 @@ export const createPrismaPlacementWorkflowRepository = (
               targetId: submission.id,
               targetType: "war_submission",
             });
+            await queueStudentNotice(tx, {
+              profileId: submission.report.placement.profileId,
+              relatedId: submission.id,
+              relatedType: "war_submission",
+              template: studentNoticeTemplates.warReturned,
+              variables: {
+                reason: input.reason,
+                status: "returned",
+                week: String(submission.report.weekNumber),
+              },
+            });
           } else {
             if (submission.status === "recorded") {
               throw conflictError("The report already counts.");
@@ -636,6 +718,17 @@ export const createPrismaPlacementWorkflowRepository = (
               outcome: "done",
               targetId: submission.id,
               targetType: "war_submission",
+            });
+            await queueStudentNotice(tx, {
+              profileId: submission.report.placement.profileId,
+              relatedId: submission.id,
+              relatedType: "war_submission",
+              template: studentNoticeTemplates.warRecorded,
+              variables: {
+                minutes: String(input.recordedMinutes ?? 0),
+                status: "recorded",
+                week: String(submission.report.weekNumber),
+              },
             });
           }
           return toWarRow(

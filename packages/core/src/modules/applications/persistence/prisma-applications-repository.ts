@@ -10,6 +10,11 @@ import {
   validationError,
 } from "../../../shared/errors";
 import { appendAuditRow } from "../../audit/audit.public";
+import {
+  appendNoticeOutbox,
+  studentNoticeEvent,
+  studentNoticeTemplates,
+} from "../../notifications/notifications.public";
 import type {
   ApplicationsRepositoryShape,
   ApplicationsQuery,
@@ -225,7 +230,14 @@ export const createPrismaApplicationsRepository = (
           const due = await tx.offer.findMany({
             orderBy: { responseDeadline: "asc" },
             select: {
-              application: { select: { id: true, status: true } },
+              application: {
+                select: {
+                  id: true,
+                  profile: { select: { email: true, userId: true } },
+                  profileId: true,
+                  status: true,
+                },
+              },
               id: true,
               responseDeadline: true,
             },
@@ -249,6 +261,25 @@ export const createPrismaApplicationsRepository = (
             data: { nextStepAt: null, nextStepNote: null, status: nextStatus },
             where: { id: { in: applicationIds }, status: "offered" },
           });
+          // The notice tells the student that the answer window closed.
+          await Promise.all(
+            due.map(async (row) => {
+              if (!row.application.profile.userId) {
+                return;
+              }
+              const event = studentNoticeEvent({
+                recipient: {
+                  email: row.application.profile.email ?? "",
+                  userId: row.application.profile.userId,
+                },
+                relatedId: row.id,
+                relatedType: "offer",
+                template: studentNoticeTemplates.offerExpired,
+                variables: { status: "expired" },
+              });
+              await appendNoticeOutbox(tx, { payload: event.payload });
+            })
+          );
           await Promise.all(
             due.map((row) =>
               appendAuditRow(tx, {
