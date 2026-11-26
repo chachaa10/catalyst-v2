@@ -305,15 +305,15 @@ describe("staff accounts", () => {
 });
 
 describe("permission matrix", () => {
-  it("lists the full 30 resource vocabulary for 5 roles and 25 actions", () =>
+  it("lists the full 34 resource vocabulary for 5 roles and 25 actions", () =>
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const rows = await run(listPermissionMatrix({ actor: seed.adminActor }));
 
-      expect(permissionResources).toHaveLength(30);
+      expect(permissionResources).toHaveLength(34);
       expect(permissionActions).toHaveLength(25);
-      expect(rows).toHaveLength(roles.length * 30 * 25);
+      expect(rows).toHaveLength(roles.length * 34 * 25);
       expect(cell(rows, "admin", "account", "read")?.allowed).toBe(true);
       expect(cell(rows, "admin", "permission", "update")?.allowed).toBe(true);
       expect(cell(rows, "student", "account", "create")?.allowed).toBe(false);

@@ -19,6 +19,7 @@ import type { ReportingRepository } from "./modules/reporting/application/ports/
 import { ReportingLayer } from "./modules/reporting/reporting.layer";
 import type { StudentsRepository } from "./modules/students/application/ports/students-repository";
 import { StudentsLayer } from "./modules/students/students.layer";
+import type { RecruitmentReviewRepository } from "./modules/verification/application/ports/recruitment-review-repository";
 import type { VerificationRepository } from "./modules/verification/application/ports/verification-repository";
 import { VerificationLayer } from "./modules/verification/verification.layer";
 import { DatabaseService } from "./shared/database";
@@ -56,4 +57,5 @@ export type AppServices =
   | AcademicsRepository
   | OrganizationsRepository
   | PlacementsRepository
+  | RecruitmentReviewRepository
   | VerificationRepository;
