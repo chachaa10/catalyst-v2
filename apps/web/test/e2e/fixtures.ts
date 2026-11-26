@@ -26,6 +26,22 @@ export interface E2eFixtures {
     lito: { email: string; profileId: string };
     marco: { applicationId: string; email: string; profileId: string };
   };
+  studentOffers: {
+    nina: {
+      applyPostingId: string;
+      email: string;
+      offerApplicationId: string;
+      offerId: string;
+      offerPostingId: string;
+      profileId: string;
+    };
+    noa: {
+      email: string;
+      offerApplicationId: string;
+      offerId: string;
+      profileId: string;
+    };
+  };
   term: { code: string; id: string; name: string };
   verificationCase: { id: string };
   war: {
