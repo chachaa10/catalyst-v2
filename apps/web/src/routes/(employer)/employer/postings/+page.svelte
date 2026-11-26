@@ -1,7 +1,13 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
 
-  import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
+  import {
+    Banner,
+    EmptyState,
+    FormActions,
+    PageHeader,
+    StatusBadge
+  } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -17,13 +23,16 @@
     NativeSelectOption
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { formatDate, postingTone, statusLabel } from "#lib/ojt/format.js";
+  import { postingTone, statusLabel } from "#lib/ojt/format.js";
+  import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   const postings = $derived(data.postings.ok ? data.postings.value : []);
+  const programs = $derived(data.programs.ok ? data.programs.value : []);
+  const canChooseProgram = $derived(data.programs.ok && programs.length > 0);
 </script>
 
 <svelte:head>
@@ -34,14 +43,16 @@
   <PageHeader
     description="A posting is visible after you publish it. Edit it before the first application, or close it and open a new one."
     title="Postings"
-  />
+  >
+    {#snippet actions()}
+      <Button href="/employer/applications" variant="outline">Application queue</Button>
+    {/snippet}
+  </PageHeader>
 
   {#if form?.message}
     <Banner description={form.message} tone="error" />
   {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
-  {/if}
+
   {#if !data.postings.ok}
     <Banner
       description={data.postings.failure.message}
@@ -50,7 +61,7 @@
     />
   {:else if postings.length === 0}
     <EmptyState
-      description="Create the first posting below. The company must pass the recruitment checks before it can publish."
+      description="Create the first posting below. A draft publishes after the company and the representative pass review."
       title="No posting yet"
     />
   {:else}
@@ -65,10 +76,11 @@
               <div class="min-w-0">
                 <p class="text-sm font-semibold text-foreground">{posting.title}</p>
                 <p class="text-[13px] text-muted-foreground">
-                  {posting.location} · {posting.workMode} · {posting.slots} slot{#if posting.slots === 1}{:else}s{/if}
+                  {posting.programCode.toUpperCase()} · {posting.workMode} · {posting.filledSlots} of
+                  {posting.slots} filled · {posting.applicationCount} application{#if posting.applicationCount === 1}{:else}s{/if}
                 </p>
                 <p class="text-[13px] text-muted-foreground">
-                  Apply by {formatDate(posting.applicationDeadline)}
+                  Apply by {formatManilaDate(posting.applicationDeadline)}
                 </p>
               </div>
               <StatusBadge label={statusLabel(posting.status)} tone={postingTone[posting.status]} />
@@ -77,18 +89,6 @@
               <Button href={`/employer/postings/${posting.id}`} size="sm" variant="outline">
                 Open the posting
               </Button>
-              {#if posting.status === "draft"}
-                <form action="?/publish" method="POST" use:enhance>
-                  <input name="postingId" type="hidden" value={posting.id} />
-                  <Button type="submit" size="sm">Publish</Button>
-                </form>
-              {/if}
-              {#if posting.status === "closed"}
-                <form action="?/reopen" method="POST" use:enhance>
-                  <input name="postingId" type="hidden" value={posting.id} />
-                  <Button type="submit" size="sm" variant="outline">Reopen</Button>
-                </form>
-              {/if}
               {#if posting.status === "published"}
                 <form action="?/close" class="flex flex-wrap items-end gap-2" method="POST" use:enhance>
                   <input name="postingId" type="hidden" value={posting.id} />
@@ -96,7 +96,7 @@
                     <Label for={`close-${posting.id}`}>Close reason</Label>
                     <Input class="w-56" id={`close-${posting.id}`} name="reason" />
                   </div>
-                  <Button type="submit" size="sm" variant="outline">Close</Button>
+                  <Button size="sm" type="submit" variant="outline">Close</Button>
                 </form>
               {/if}
             </div>
@@ -110,20 +110,51 @@
     <CardHeader>
       <CardTitle class="text-lg font-semibold">Create a posting</CardTitle>
       <CardDescription>
-        The posting uses your program and the active term. Check the dates before you publish.
+        The dates use Philippine time. A draft does not reach a student.
       </CardDescription>
     </CardHeader>
     <CardContent>
+      {#if !data.programs.ok}
+        <Banner
+          description={data.programs.failure.message}
+          title="The program list is not available"
+          tone="warning"
+        />
+      {:else if !canChooseProgram}
+        <Banner
+          description="Your account holds no program to post for. The Admin sets the program and the section course first."
+          title="No program"
+          tone="warning"
+        />
+      {/if}
+
       <form action="?/create" class="grid gap-4" method="POST" use:enhance>
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="grid gap-1.5">
-            <Label for="posting-title">Title</Label>
-            <Input id="posting-title" name="title" />
+            <Label for="posting-program">Program</Label>
+            <NativeSelect
+              class="w-full"
+              disabled={!canChooseProgram}
+              id="posting-program"
+              name="programId"
+            >
+              <NativeSelectOption value="">Select the program</NativeSelectOption>
+              {#each programs as program (program.id)}
+                <NativeSelectOption value={program.id}>
+                  {program.code.toUpperCase()} · {program.name}
+                </NativeSelectOption>
+              {/each}
+            </NativeSelect>
           </div>
           <div class="grid gap-1.5">
             <Label for="posting-location">Place</Label>
             <Input id="posting-location" name="location" />
           </div>
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="posting-title">Title</Label>
+          <Input id="posting-title" name="title" />
         </div>
         <div class="grid gap-1.5">
           <Label for="posting-description">Description</Label>
@@ -133,6 +164,7 @@
           <Label for="posting-conditions">Conditions</Label>
           <Input id="posting-conditions" name="conditions" />
         </div>
+
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div class="grid gap-1.5">
             <Label for="posting-mode">Work mode</Label>
@@ -148,20 +180,27 @@
           </div>
           <div class="grid gap-1.5">
             <Label for="posting-start">Starts</Label>
-            <Input id="posting-start" name="startsAt" type="date" />
+            <Input id="posting-start" min={data.today} name="startsAt" type="date" />
           </div>
           <div class="grid gap-1.5">
             <Label for="posting-end">Ends</Label>
-            <Input id="posting-end" name="endsAt" type="date" />
+            <Input id="posting-end" min={data.today} name="endsAt" type="date" />
           </div>
         </div>
+
         <div class="grid gap-1.5 sm:max-w-56">
           <Label for="posting-deadline">Application deadline</Label>
-          <Input id="posting-deadline" name="applicationDeadline" type="date" />
+          <Input
+            id="posting-deadline"
+            min={data.today}
+            name="applicationDeadline"
+            type="date"
+          />
         </div>
-        <div class="flex justify-end">
-          <Button type="submit">Save the draft</Button>
-        </div>
+
+        <FormActions>
+          <Button disabled={!canChooseProgram} type="submit">Create the draft</Button>
+        </FormActions>
       </form>
     </CardContent>
   </Card>

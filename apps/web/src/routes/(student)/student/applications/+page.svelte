@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    Banner,
-    EmptyState,
-    PageHeader,
-    StatusBadge
-  } from "#lib/components/app/index.js";
+  import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -13,12 +8,10 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
-  import {
-    applicationTone,
-    formatDate,
-    offerTone,
-    statusLabel
-  } from "#lib/ojt/format.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
+  import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
@@ -43,6 +36,21 @@
     {/snippet}
   </PageHeader>
 
+  <form class="flex flex-wrap items-end gap-3" method="get">
+    <div class="grid gap-1.5">
+      <Label for="application-search">Search</Label>
+      <Input
+        class="w-64"
+        id="application-search"
+        name="search"
+        placeholder="Posting or company"
+        type="search"
+        value={data.search}
+      />
+    </div>
+    <Button type="submit" variant="outline">Search</Button>
+  </form>
+
   {#if !data.applications.ok}
     <Banner
       description={data.applications.failure.message}
@@ -56,7 +64,7 @@
     />
   {:else}
     <div class="grid gap-3">
-      {#each applications as application (application.id)}
+      {#each applications as application (application.applicationId)}
         <Card>
           <CardHeader class="gap-1">
             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -64,7 +72,9 @@
                 <CardTitle class="text-base font-semibold">
                   {application.postingTitle}
                 </CardTitle>
-                <CardDescription>{application.companyName}</CardDescription>
+                <CardDescription>
+                  {application.companyName} · {application.programCode.toUpperCase()}
+                </CardDescription>
               </div>
               <StatusBadge
                 label={statusLabel(application.status)}
@@ -74,11 +84,16 @@
           </CardHeader>
           <CardContent class="space-y-3">
             <p class="text-[13px] text-muted-foreground">
-              Sent {formatDate(application.submittedAt)}
+              Sent {formatManilaDateTime(application.submittedAt)}
               {#if application.nextStepAt}
-                · next step {formatDate(application.nextStepAt)}
+                · next step {formatManilaDateTime(application.nextStepAt)}
               {/if}
             </p>
+            {#if application.nextStepNote}
+              <p class="text-[13px] leading-5 text-foreground">
+                {application.nextStepNote}
+              </p>
+            {/if}
             {#if application.offerStatus}
               <div class="flex flex-wrap items-center gap-2">
                 <StatusBadge
@@ -87,12 +102,15 @@
                 />
                 {#if application.offerDeadline}
                   <span class="text-[13px] text-muted-foreground">
-                    Answer by {formatDate(application.offerDeadline)}
+                    Answer by {formatManilaDate(application.offerDeadline)}
                   </span>
                 {/if}
               </div>
             {/if}
-            <Button href={`/student/applications/${application.id}`} variant="outline">
+            <Button
+              href={`/student/applications/${application.applicationId}`}
+              variant="outline"
+            >
               Open the application
             </Button>
           </CardContent>

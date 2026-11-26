@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Banner, EmptyState, PageHeader } from "#lib/components/app/index.js";
+  import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -10,7 +10,8 @@
   } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { formatDate } from "#lib/ojt/format.js";
+  import { formatManilaDate } from "#lib/ojt/manila.js";
+  import { postingTone, statusLabel } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
 
@@ -25,7 +26,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="Published postings for your program and term. A Catalyst offer is not clearance to start OJT."
+    description="Published postings for your program and the active term. A Catalyst offer is not clearance to start OJT."
     title="Find a company"
   >
     {#snippet actions()}
@@ -40,7 +41,7 @@
         class="w-64"
         id="posting-search"
         name="search"
-        placeholder="Title, company, or place"
+        placeholder="Posting title"
         type="search"
         value={data.search}
       />
@@ -64,15 +65,23 @@
       {#each postings as posting (posting.id)}
         <Card>
           <CardHeader class="gap-1">
-            <CardTitle class="text-base font-semibold">{posting.title}</CardTitle>
-            <CardDescription>
-              {posting.companyName} · {posting.location} · {posting.workMode}
-            </CardDescription>
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <CardTitle class="text-base font-semibold">{posting.title}</CardTitle>
+                <CardDescription>
+                  {posting.companyName} · {posting.programCode.toUpperCase()} · {posting.workMode}
+                </CardDescription>
+              </div>
+              <StatusBadge
+                label={statusLabel(posting.status)}
+                tone={postingTone[posting.status]}
+              />
+            </div>
           </CardHeader>
           <CardContent class="space-y-3">
             <p class="text-[13px] text-muted-foreground">
-              {posting.slots} slot{#if posting.slots === 1}{:else}s{/if} ·
-              {posting.filledSlots} filled · apply by {formatDate(posting.applicationDeadline)}
+              {posting.slots - posting.filledSlots} of {posting.slots} slot{#if posting.slots === 1}{:else}s{/if}
+              free · apply by {formatManilaDate(posting.applicationDeadline)}
             </p>
             <Button href={`/student/postings/${posting.id}`} variant="outline">
               Open the posting

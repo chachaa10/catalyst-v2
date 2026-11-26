@@ -1,11 +1,7 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
 
-  import {
-    Banner,
-    PageHeader,
-    StatusBadge
-  } from "#lib/components/app/index.js";
+  import { Banner, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -16,12 +12,8 @@
   } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import {
-    applicationTone,
-    formatDate,
-    offerTone,
-    statusLabel
-  } from "#lib/ojt/format.js";
+  import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
+  import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
@@ -40,7 +32,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description={`${application.companyName} · sent ${formatDate(application.submittedAt)}`}
+    description={`${application.companyName} · sent ${formatManilaDateTime(application.submittedAt)}`}
     title={application.postingTitle}
   >
     {#snippet actions()}
@@ -54,9 +46,6 @@
 
   {#if form?.message}
     <Banner description={form.message} tone="error" />
-  {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
   {/if}
 
   <Card>
@@ -72,27 +61,35 @@
           <StatusBadge label="Offer open" tone="warning" />
           {#if application.offerDeadline}
             <span class="text-[13px] text-muted-foreground">
-              Answer by {formatDate(application.offerDeadline)}
+              Answer by {formatManilaDate(application.offerDeadline)}
             </span>
           {/if}
         </div>
-        <div class="flex flex-wrap gap-2">
-          <form action="?/respond" method="POST" use:enhance>
-            <input name="decision" type="hidden" value="accept" />
-            <Button type="submit">Accept the offer</Button>
-          </form>
-          <form action="?/respond" method="POST" use:enhance>
-            <input name="decision" type="hidden" value="decline" />
-            <Button type="submit" variant="outline">Decline the offer</Button>
-          </form>
-        </div>
-      {:else if application.offerStatus}
-        <div class="flex flex-wrap items-center gap-2">
-          <StatusBadge
-            label={`Offer ${statusLabel(application.offerStatus)}`}
-            tone={offerTone[application.offerStatus]}
+        {#if data.offerId}
+          <div class="flex flex-wrap gap-2">
+            <form action="?/respond" method="POST" use:enhance>
+              <input name="offerId" type="hidden" value={data.offerId} />
+              <input name="response" type="hidden" value="accept" />
+              <Button type="submit">Accept the offer</Button>
+            </form>
+            <form action="?/respond" method="POST" use:enhance>
+              <input name="offerId" type="hidden" value={data.offerId} />
+              <input name="response" type="hidden" value="decline" />
+              <Button type="submit" variant="outline">Decline the offer</Button>
+            </form>
+          </div>
+        {:else}
+          <Banner
+            description="The server does not publish the offer id on this application yet, so Catalyst cannot record an answer. Nothing changed. Ask your adviser which step comes next."
+            title="The offer answer is not open yet"
+            tone="warning"
           />
-        </div>
+        {/if}
+      {:else if application.offerStatus}
+        <StatusBadge
+          label={`Offer ${statusLabel(application.offerStatus)}`}
+          tone={offerTone[application.offerStatus]}
+        />
         {#if application.status === "accepted"}
           <Banner
             description="Ask the company for the signed acceptance form. Then send the initial folder to your adviser."
@@ -110,11 +107,12 @@
         <div class="rounded-lg border border-border bg-muted/50 p-3 text-sm">
           <p class="font-semibold text-foreground">Interview</p>
           <p class="text-muted-foreground">
-            {formatDate(application.interview.scheduledAt)} · {application.interview.mode}
-            {#if application.interview.location}
-              · {application.interview.location}
-            {/if}
+            {formatManilaDateTime(application.interview.scheduledAt)} ·
+            {application.interview.mode}
           </p>
+          {#if application.interview.notes}
+            <p class="text-muted-foreground">{application.interview.notes}</p>
+          {/if}
         </div>
       {/if}
 
@@ -135,13 +133,15 @@
         The company reads the resume and the endorsement letter. It never reads your folder or your journal.
       </CardDescription>
     </CardHeader>
-    <CardContent class="space-y-2">
-      <p class="text-sm text-foreground">Resume: {application.files.resume.fileName}</p>
-      {#if application.files.endorsement}
-        <p class="text-sm text-foreground">
-          Endorsement: {application.files.endorsement.fileName}
-        </p>
+    <CardContent class="grid gap-2 text-sm">
+      <p class="text-foreground">Resume attached</p>
+      {#if application.endorsementDocumentId}
+        <p class="text-foreground">Endorsement letter attached</p>
       {/if}
+      <p class="text-[13px] text-muted-foreground">
+        Consent recorded {formatManilaDateTime(application.consentAt)}. A download needs the
+        audited private file route, so this screen shows no file link.
+      </p>
     </CardContent>
   </Card>
 

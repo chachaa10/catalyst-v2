@@ -1,9 +1,11 @@
 import {
   getOwnCompany,
-  listCompanyApplications,
   listCompanyPlacements,
-  listOwnPostings,
 } from "#lib/server/ojt/gateway.server.js";
+import {
+  listCompanyApplications,
+  listOwnPostings,
+} from "#lib/server/ojt/marketplace.server.js";
 
 import type { PageServerLoad } from "./$types";
 
@@ -12,8 +14,8 @@ export const load = (async ({ parent }) => {
 
   const [company, postings, applications, placements] = await Promise.all([
     getOwnCompany({ actor }),
-    listOwnPostings({ actor }),
-    listCompanyApplications({ actor }),
+    listOwnPostings({ actor, search: "" }),
+    listCompanyApplications({ actor, search: "" }),
     listCompanyPlacements({ actor }),
   ]);
 

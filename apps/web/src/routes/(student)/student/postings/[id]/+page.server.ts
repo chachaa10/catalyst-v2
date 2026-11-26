@@ -1,61 +1,29 @@
-import { fail, redirect } from "@sveltejs/kit";
-
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
-  applyToPosting,
   getOpenPosting,
-  ojtFailureStatus,
+  listOwnApplications,
   requireOjt,
-} from "#lib/server/ojt/gateway.server.js";
-import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
+} from "#lib/server/ojt/marketplace.server.js";
 
-import type { Actions, PageServerLoad } from "./$types";
+import type { PageServerLoad } from "./$types";
 
+/**
+ * The posting and the student record of an earlier application to it.
+ * The core holds no applicant file route yet, so the screen offers no upload.
+ */
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const posting = requireOjt(
+    await getOpenPosting({ actor, postingId: params.id })
+  );
+  const applications = await listOwnApplications({ actor, search: "" });
+
+  const mine = applications.ok
+    ? applications.value.find((row) => row.postingId === posting.id)
+    : undefined;
+
   return {
-    posting: requireOjt(await getOpenPosting({ actor, postingId: params.id })),
+    myApplicationId: mine?.applicationId ?? null,
+    posting,
   };
 }) satisfies PageServerLoad;
-
-export const actions = {
-  apply: async ({ locals, params, request }) => {
-    const actor = await actorForRequest(locals.session, "student");
-    const body = await request.formData();
-
-    if (body.get("consent") !== "on") {
-      return fail(400, {
-        message:
-          "Share your resume and endorsement with this company before you apply.",
-      });
-    }
-
-    const resume = await readPdfFrom(body, "resume");
-    if (!resume.ok) {
-      return fail(400, { message: `Resume: ${resume.message}` });
-    }
-
-    const endorsement = await readPdfFrom(body, "endorsement");
-    if (!endorsement.ok) {
-      return fail(400, {
-        message: `Endorsement letter: ${endorsement.message}`,
-      });
-    }
-
-    const result = await applyToPosting({
-      actor,
-      endorsement: endorsement.file,
-      postingId: params.id,
-      resume: resume.file,
-    });
-
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
-      });
-    }
-
-    redirect(303, `/student/applications/${result.value.applicationId}`);
-  },
-} satisfies Actions;
