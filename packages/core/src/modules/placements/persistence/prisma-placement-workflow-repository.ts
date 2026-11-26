@@ -1023,6 +1023,9 @@ export const createPrismaPlacementWorkflowRepository = (
               "A signed copy is on file. The draft stays in the history."
             );
           }
+          // The draft holds the day rows, and the report refuses a delete
+          // while a draft points at it. Remove the draft first.
+          await tx.warDraft.deleteMany({ where: { reportId: report.id } });
           await tx.weeklyAccomplishmentReport.delete({
             where: { id: report.id },
           });

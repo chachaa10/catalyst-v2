@@ -49,7 +49,7 @@ The [LCC OJT workflow](../../shared/lcc-ojt-workflow.md) governs the first relea
 | offer | read | — | read, respond (own) | read, create, withdraw (own) | — |
 | placement | read, end, move | read (adviser of record) | read (own) | read (own company) | — |
 | journal | — | — | read, create, update, delete (own) | — | — |
-| weekly_report | — | read, decide (adviser of record) | read, create (own) | — | — |
+| weekly_report | — | read, decide (adviser of record) | read, create, delete draft (own) | — | — |
 | narrative_report | — | read, decide (adviser of record) | read, create (own) | — | — |
 | announcement | read | read, create, update, delete (own section courses) | read (own) | — | — |
 | document | — | read, download (assigned OJT submissions) | read, download (own files) | read, download (own files and allowed applicant files) | read, download (recruitment evidence) |

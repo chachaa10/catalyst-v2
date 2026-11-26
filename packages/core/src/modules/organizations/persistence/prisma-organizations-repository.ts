@@ -1,4 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { Effect } from "effect";
 
 import {
@@ -24,6 +25,7 @@ import type {
   MoaDetail,
   MoaRow,
   OrganizationsRepositoryShape,
+  CompanyViewer,
 } from "../application/ports/organizations-repository";
 import {
   companyTransition,
@@ -229,6 +231,44 @@ const membershipRowFor = async (
     where: { id: row.userId },
   });
   return toMembershipRow(row, companyName, user?.name ?? row.userId);
+};
+
+/**
+ * The companies that one role may read. A student and an adviser reach the
+ * company of their own placement. An employer reaches the own membership
+ * company. An auditor reaches a request that is open and unclaimed or assigned
+ * to the auditor, with no declared conflict.
+ */
+const companyScopeFor = (viewer: CompanyViewer): Prisma.CompanyWhereInput => {
+  if (viewer.role === "student") {
+    return {
+      placements: { some: { profile: { userId: viewer.userId } } },
+    };
+  }
+  if (viewer.role === "adviser") {
+    return { placements: { some: { adviserId: viewer.userId } } };
+  }
+  if (viewer.role === "employer") {
+    return {
+      memberships: {
+        some: { status: { in: ["active", "pending"] }, userId: viewer.userId },
+      },
+    };
+  }
+  if (viewer.role === "auditor") {
+    return {
+      recruitmentReviewRequests: {
+        some: {
+          conflicts: { none: { auditorId: viewer.userId } },
+          OR: [
+            { auditorId: viewer.userId },
+            { auditorId: null, closedAt: null },
+          ],
+        },
+      },
+    };
+  }
+  return {};
 };
 
 export const createPrismaOrganizationsRepository = (
@@ -604,17 +644,17 @@ export const createPrismaOrganizationsRepository = (
         }),
     }),
 
-  getCompany: (id: string) =>
+  getCompany: (id: string, viewer: CompanyViewer) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not read the company."),
       try: () =>
-        db.company.findUnique({
+        db.company.findFirst({
           include: {
             _count: { select: companyCounts },
             moas: latestMoa,
             verificationCases: latestAccreditation,
           },
-          where: { id },
+          where: { ...companyScopeFor(viewer), id },
         }),
     }).pipe(Effect.map((row) => (row === null ? null : toCompanyDetail(row)))),
 

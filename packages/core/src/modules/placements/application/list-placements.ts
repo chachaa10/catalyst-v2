@@ -22,6 +22,12 @@ export const listPlacements = Effect.fn("placements.listPlacements")(
     return yield* repository.listPlacements({
       search: input.search,
       status: input.status,
+      viewer: {
+        companyId:
+          input.actor.scopeType === "company" ? input.actor.scopeId : null,
+        role: input.actor.role,
+        userId: input.actor.userId,
+      },
     });
   }
 );

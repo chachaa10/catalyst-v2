@@ -27,6 +27,13 @@ export interface EvaluationSummary {
   status: string;
 }
 
+/** The role and the scope that limit a placement read. */
+export interface PlacementViewer {
+  readonly companyId: string | null;
+  readonly role: string;
+  readonly userId: string;
+}
+
 export interface AdviserOption {
   id: string;
   name: string;
@@ -71,12 +78,14 @@ export interface PlacementsRepositoryShape {
     reason: string;
   }) => Effect.Effect<PlacementWrite<PlacementEnd>, AppError>;
   readonly getPlacement: (
-    id: string
+    id: string,
+    viewer: PlacementViewer
   ) => Effect.Effect<PlacementDetail | null, AppError>;
   readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
   readonly listPlacements: (query: {
     search: string;
     status?: PlacementStatus;
+    viewer: PlacementViewer;
   }) => Effect.Effect<PlacementRow[], AppError>;
 }
 

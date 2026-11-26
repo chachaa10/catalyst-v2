@@ -15,7 +15,10 @@ export const getCompany = Effect.fn("organizations.getCompany")(
       targetType: "company",
     });
     const repository = yield* OrganizationsRepository;
-    const row = yield* repository.getCompany(input.companyId);
+    const row = yield* repository.getCompany(input.companyId, {
+      role: input.actor.role,
+      userId: input.actor.userId,
+    });
     if (row === null) {
       return yield* notFoundError("Company not found.");
     }

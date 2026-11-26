@@ -175,7 +175,7 @@ const matrix: Record<
     narrative_report: ["read", "create"],
     document: ["read", "download", "upload"],
     time_entry: ["read", "create", "update"],
-    weekly_report: ["read", "create"],
+    weekly_report: ["read", "create", "delete"],
     evaluation: readOnly,
     completion: readOnly,
     announcement: readOnly,

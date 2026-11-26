@@ -14,6 +14,16 @@ import type {
 /** The current accreditation of a company, read from its latest case. */
 export type CompanyAccreditation = "active" | "expired" | "pending";
 
+/**
+ * The role and the scope that limit a company read. An Admin reads every
+ * company. A student, an adviser, an employer, and an auditor read only a
+ * company that their own records link to.
+ */
+export interface CompanyViewer {
+  readonly role: string;
+  readonly userId: string;
+}
+
 export interface CompanyRow {
   accreditation: CompanyAccreditation | null;
   activePlacements: number;
@@ -144,7 +154,8 @@ export interface OrganizationsRepositoryShape {
     reason: string;
   }) => Effect.Effect<MoaDetail, AppError>;
   readonly getCompany: (
-    id: string
+    id: string,
+    viewer: CompanyViewer
   ) => Effect.Effect<CompanyDetail | null, AppError>;
   readonly getMoa: (id: string) => Effect.Effect<MoaDetail | null, AppError>;
   readonly listCompanies: (query: {

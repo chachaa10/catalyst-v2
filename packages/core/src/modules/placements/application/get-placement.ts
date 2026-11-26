@@ -15,7 +15,12 @@ export const getPlacement = Effect.fn("placements.getPlacement")(
       targetType: "placement",
     });
     const repository = yield* PlacementsRepository;
-    const row = yield* repository.getPlacement(input.placementId);
+    const row = yield* repository.getPlacement(input.placementId, {
+      companyId:
+        input.actor.scopeType === "company" ? input.actor.scopeId : null,
+      role: input.actor.role,
+      userId: input.actor.userId,
+    });
     if (row === null) {
       return yield* notFoundError("Placement not found.");
     }

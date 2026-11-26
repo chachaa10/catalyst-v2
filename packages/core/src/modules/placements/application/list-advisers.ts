@@ -7,8 +7,9 @@ import { PlacementsRepository } from "./ports/placements-repository";
 /** The active advisers that a placement can move to. */
 export const listAdvisers = Effect.fn("placements.listAdvisers")(
   function* listAdvisers(input: { actor: Actor }) {
+    // The list serves the Admin handover, so it needs the move grant.
     yield* authorize({
-      action: "read",
+      action: "move",
       actor: input.actor,
       resource: "placement",
       targetId: null,

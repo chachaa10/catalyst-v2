@@ -10,6 +10,7 @@ import type {
   PlacementEnd,
   PlacementRow,
   PlacementsRepositoryShape,
+  PlacementViewer,
   PlacementWrite,
 } from "../application/ports/placements-repository";
 import type { PlacementStatus } from "../domain/placement-policy";
@@ -125,6 +126,24 @@ const approvedHoursFor = async (
   return total._sum.approvedHours ?? 0;
 };
 
+/**
+ * The record scope of one role. A student reads the own placement, an adviser
+ * reads the placement of record, and an employer reads the own company. The
+ * Admin reads every placement.
+ */
+const scopeFor = (viewer: PlacementViewer) => {
+  if (viewer.role === "student") {
+    return { profile: { userId: viewer.userId } };
+  }
+  if (viewer.role === "adviser") {
+    return { adviserId: viewer.userId };
+  }
+  if (viewer.role === "employer") {
+    return { companyId: viewer.companyId ?? "__no_company__" };
+  }
+  return {};
+};
+
 const detailFor = async (
   tx: Pick<Database, "user" | "weeklyReport">,
   row: PlacementJoin
@@ -199,14 +218,14 @@ export const createPrismaPlacementsRepository = (
         };
       }),
 
-    getPlacement: (id) =>
+    getPlacement: (id, viewer) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the placement."),
         try: () =>
           db.$transaction(async (tx) => {
-            const row = await tx.placement.findUnique({
+            const row = await tx.placement.findFirst({
               include,
-              where: { id },
+              where: { ...scopeFor(viewer), id },
             });
             return row ? detailFor(tx, row) : null;
           }),
@@ -243,6 +262,7 @@ export const createPrismaPlacementsRepository = (
             orderBy: { createdAt: "desc" },
             take: 100,
             where: {
+              ...scopeFor(query.viewer),
               ...(query.status ? { status: query.status } : {}),
               ...(query.search.trim()
                 ? {
