@@ -1,0 +1,10 @@
+import { listOpenPostings } from "#lib/server/ojt/gateway.server.js";
+
+import type { PageServerLoad } from "./$types";
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+  const search = (url.searchParams.get("search") ?? "").trim();
+
+  return { postings: await listOpenPostings({ actor, search }), search };
+}) satisfies PageServerLoad;

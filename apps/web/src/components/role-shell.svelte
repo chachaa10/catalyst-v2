@@ -2,10 +2,12 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { authClient } from '#lib/auth-client.ts';
+  import { Badge } from '#lib/components/ui/badge/index.js';
+  import { cn } from '#lib/utils.js';
   import type { Snippet } from 'svelte';
 
   interface NavItem {
-    href?: string;
+    href: string;
     label: string;
   }
 
@@ -32,12 +34,23 @@
 
   const initials = $derived.by(() => {
     const parts = displayName.split(/\s+/u).slice(0, 2);
-    return parts.map((part) => part[0]?.toUpperCase() ?? '').join('');
+    return parts.map((part) => part.charAt(0).toUpperCase()).join('');
   });
+
+  /** A role item stays active on its own child routes. */
+  const isActive = (href: string, pathname: string) => {
+    const home = href.split('/').filter(Boolean).length === 1;
+    if (home) {
+      return pathname === href;
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   const currentLabel = $derived.by(() => {
     const items = navGroups.flatMap((group) => group.items);
-    const active = items.find((item) => item.href === page.url.pathname);
+    const [active] = items
+      .filter((item) => isActive(item.href, page.url.pathname))
+      .toSorted((left, right) => right.href.length - left.href.length);
     return active?.label ?? 'Overview';
   });
 
@@ -51,32 +64,26 @@
 </script>
 
 {#snippet navigation()}
-  {#each navGroups as group}
+  {#each navGroups as group (group.label)}
     <div class="mb-6">
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-lcc-stone">
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
         {group.label}
       </p>
       <ul class="mt-2 space-y-1">
-        {#each group.items as item}
+        {#each group.items as item (item.href)}
+          {@const active = isActive(item.href, page.url.pathname)}
           <li>
-            {#if item.href}
-              <a
-                href={item.href}
-                class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-lcc-ink transition hover:bg-lcc-chalk hover:text-lcc-cobalt-deep"
-                class:bg-lcc-cobalt-soft={item.href === page.url.pathname}
-                class:text-lcc-cobalt-deep={item.href === page.url.pathname}
-                onclick={() => (drawerOpen = false)}
-              >
-                <span>{item.label}</span>
-              </a>
-            {:else}
-              <span class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-lcc-stone">
-                <span>{item.label}</span>
-                <span class="rounded-full bg-lcc-chalk px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-lcc-stone">
-                  Soon
-                </span>
-              </span>
-            {/if}
+            <a
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              class={cn(
+                'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                active && 'bg-primary-soft text-primary-ink'
+              )}
+              onclick={() => (drawerOpen = false)}
+            >
+              <span>{item.label}</span>
+            </a>
           </li>
         {/each}
       </ul>
@@ -84,38 +91,42 @@
   {/each}
 {/snippet}
 
-<div class="flex h-svh bg-lcc-chalk text-lcc-ink">
-  <aside class="hidden w-72 shrink-0 border-r border-lcc-line bg-lcc-paper lg:flex lg:flex-col">
-    <div class="border-b border-lcc-line px-6 py-6">
+<div class="flex h-svh bg-background text-foreground">
+  <aside class="hidden w-72 shrink-0 border-r border-border bg-card lg:flex lg:flex-col">
+    <div class="border-b border-border px-6 py-6">
       <a href="/" class="flex items-center gap-3">
-        <span class="grid h-10 w-10 place-items-center rounded-lg bg-lcc-cobalt text-xs font-bold tracking-tight text-white">
+        <span
+          class="grid size-10 place-items-center rounded-lg bg-primary text-xs font-bold tracking-tight text-primary-foreground"
+        >
           LCC
         </span>
         <span>
-          <span class="block text-sm font-semibold tracking-tight text-lcc-ink">Catalyst</span>
-          <span class="block text-[11px] text-lcc-stone">Record system</span>
+          <span class="block text-sm font-semibold tracking-tight text-foreground">Catalyst</span>
+          <span class="block text-[11px] text-muted-foreground">Record system</span>
         </span>
       </a>
-      <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-lcc-cobalt">
+      <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-ink">
         {roleLabel} workspace
       </p>
     </div>
     <nav class="flex-1 overflow-y-auto px-4 py-6" aria-label={`${roleLabel} navigation`}>
       {@render navigation()}
     </nav>
-    <div class="border-t border-lcc-line p-4">
-      <div class="flex items-center gap-3 rounded-xl bg-lcc-chalk p-3">
-        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lcc-cobalt-soft text-xs font-bold text-lcc-cobalt-deep">
+    <div class="border-t border-border p-4">
+      <div class="flex items-center gap-3 rounded-xl bg-muted p-3">
+        <span
+          class="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary-ink"
+        >
           {initials}
         </span>
         <div class="min-w-0">
-          <p class="truncate text-sm font-semibold text-lcc-ink">{displayName}</p>
-          <p class="truncate text-xs text-lcc-stone">{user.email}</p>
+          <p class="truncate text-sm font-semibold text-foreground">{displayName}</p>
+          <p class="truncate text-xs text-muted-foreground">{user.email}</p>
         </div>
       </div>
       <button
         type="button"
-        class="mt-3 w-full rounded-lg border border-lcc-line px-3 py-2 text-sm font-semibold text-lcc-ink transition hover:border-lcc-cobalt hover:text-lcc-cobalt"
+        class="mt-3 w-full rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:border-primary hover:text-primary-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         onclick={signOut}
       >
         Sign out
@@ -124,26 +135,30 @@
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-16 shrink-0 items-center gap-4 border-b border-lcc-line bg-lcc-paper px-4 sm:px-6">
+    <header
+      class="flex h-16 shrink-0 items-center gap-4 border-b border-border bg-card px-4 sm:px-6"
+    >
       <button
         type="button"
-        class="grid h-9 w-9 place-items-center rounded-lg border border-lcc-line text-lcc-ink lg:hidden"
+        class="grid size-9 place-items-center rounded-lg border border-border text-foreground lg:hidden"
         aria-label="Open navigation"
         onclick={() => (drawerOpen = true)}
       >
         <span class="text-lg leading-none">≡</span>
       </button>
       <div class="min-w-0">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-lcc-stone">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
           {roleLabel} workspace
         </p>
-        <p class="truncate text-sm font-semibold text-lcc-ink">{currentLabel}</p>
+        <p class="truncate text-sm font-semibold text-foreground">{currentLabel}</p>
       </div>
       <div class="ml-auto flex items-center gap-3">
-        <span class="hidden text-xs text-lcc-stone sm:block">{displayName}</span>
+        <Badge variant="secondary" class="hidden h-6 px-2 font-medium sm:inline-flex">
+          {roleLabel}
+        </Badge>
         <button
           type="button"
-          class="rounded-lg border border-lcc-line px-3 py-2 text-xs font-semibold text-lcc-ink transition hover:border-lcc-cobalt hover:text-lcc-cobalt lg:hidden"
+          class="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground lg:hidden"
           onclick={signOut}
         >
           Sign out
@@ -151,7 +166,7 @@
       </div>
     </header>
     <main class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
         {@render children()}
         <footer class="mt-8 border-t border-border pt-4">
           <a class="inline-flex min-h-11 items-center text-foreground underline underline-offset-4" href="/terms-and-conditions">
@@ -167,16 +182,18 @@
   <div class="fixed inset-0 z-50 lg:hidden">
     <button
       type="button"
-      class="absolute inset-0 bg-lcc-ink/40"
+      class="absolute inset-0 bg-foreground/40"
       aria-label="Close navigation"
       onclick={() => (drawerOpen = false)}
     ></button>
-    <aside class="relative flex h-full w-[min(20rem,85vw)] flex-col border-r border-lcc-line bg-lcc-paper shadow-xl">
-      <div class="flex items-center justify-between border-b border-lcc-line px-4 py-4">
-        <span class="text-sm font-semibold text-lcc-ink">{roleLabel} workspace</span>
+    <aside
+      class="relative flex h-full w-[min(20rem,85vw)] flex-col border-r border-border bg-card shadow-xl"
+    >
+      <div class="flex items-center justify-between border-b border-border px-4 py-4">
+        <span class="text-sm font-semibold text-foreground">{roleLabel} workspace</span>
         <button
           type="button"
-          class="rounded-lg border border-lcc-line px-3 py-1.5 text-xs font-semibold text-lcc-ink"
+          class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground"
           onclick={() => (drawerOpen = false)}
         >
           Close
@@ -185,10 +202,10 @@
       <nav class="flex-1 overflow-y-auto px-4 py-4" aria-label={`${roleLabel} navigation`}>
         {@render navigation()}
       </nav>
-      <div class="border-t border-lcc-line p-4">
+      <div class="border-t border-border p-4">
         <button
           type="button"
-          class="w-full rounded-lg border border-lcc-line px-3 py-2 text-sm font-semibold text-lcc-ink"
+          class="w-full rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground"
           onclick={signOut}
         >
           Sign out

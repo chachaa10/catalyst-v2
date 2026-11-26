@@ -5,7 +5,7 @@
   let { data, children }: LayoutProps = $props();
 
   interface NavItem {
-    href?: string;
+    href: string;
     label: string;
   }
 
@@ -17,38 +17,26 @@
   const navGroups: NavGroup[] = [
     { items: [{ href: "/employer", label: "Dashboard" }], label: "Overview" },
     {
-      items: [
-        { label: "Company profile" },
-        { label: "Membership" },
-        { label: "Verification documents" }
-      ],
+      items: [{ href: "/employer/company", label: "Company record" }],
       label: "Company"
     },
     {
       items: [
-        { label: "Postings" },
-        { label: "Applications" },
-        { label: "Interviews" },
-        { label: "Offers" }
+        { href: "/employer/postings", label: "Postings" },
+        { href: "/employer/applications", label: "Applications" }
       ],
-      label: "Internships"
+      label: "Recruitment"
     },
     {
-      items: [
-        { label: "Placements" },
-        { label: "Time entries" },
-        { label: "Weekly reports" },
-        { label: "Evaluations" },
-        { label: "Completion" }
-      ],
+      items: [{ href: "/employer/placements", label: "Hosted students" }],
       label: "Placements"
-    },
-    {
-      items: [{ label: "Company engagement" }],
-      label: "Reports"
     }
   ];
 </script>
+
+<svelte:head>
+  <title>Employer · Catalyst</title>
+</svelte:head>
 
 <RoleShell roleLabel="Employer" user={data.user} {navGroups}>
   {@render children()}
