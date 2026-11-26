@@ -4,7 +4,10 @@
 	import SignInForm from '../../components/sign-in-form.svelte';
 	import SignUpForm from '../../components/sign-up-form.svelte';
 
-	let showSignIn = $state(true);
+	let forcedView = $state<boolean | null>(null);
+	const showSignIn = $derived(
+		forcedView ?? page.url.searchParams.get('mode') !== 'signup'
+	);
 	const verify = $derived(page.url.searchParams.get('verify'));
 
 	const copy = $derived(
@@ -38,9 +41,9 @@
 		</div>
 	{/if}
 	{#if showSignIn}
-		<SignInForm switchToSignUp={() => (showSignIn = false)} />
+		<SignInForm switchToSignUp={() => (forcedView = false)} />
 	{:else}
-		<SignUpForm switchToSignIn={() => (showSignIn = true)} />
+		<SignUpForm switchToSignIn={() => (forcedView = true)} />
 	{/if}
 	<nav aria-label="Policies" class="mt-6 flex flex-wrap gap-x-4">
 		<a class="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/privacy">
