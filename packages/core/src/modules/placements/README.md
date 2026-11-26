@@ -126,3 +126,26 @@ adapter query holds the scope id.
   `reopenEvaluation` use cases stay for the existing admin screens. The LCC
   baseline has no adviser evaluation and no admin completion override, so those
   three must go with the admin placement detail screen.
+
+## Announcements
+
+An adviser posts a notice to one own section course. The assigned students read it.
+
+| Use case | Guard | Role |
+| --- | --- | --- |
+| `postAnnouncement` | `announcement: create` on the own section course | Adviser |
+| `listAdviserAnnouncements` | `announcement: read` | Adviser |
+| `listSectionAnnouncements` | `announcement: read` | Student |
+| `removeAnnouncement` | `announcement: delete`, a reason | Adviser |
+
+- The title needs 3 characters and the body 10. The domain holds the lengths.
+- A section course outside the assignment answers forbidden and writes an
+  `announcement.create` denial row with the reason `out of scope`. The refusal is
+  never a silent empty list.
+- A removal sets `status: removed` and `removedAt`, and the audit row holds the
+  actor, the reason, and the time. No row is deleted.
+- The student board holds the posted notices of the own section courses whose end
+  time has not passed.
+- A post queues one outbox notice for each active student account of the section.
+  The notice holds the title and the section code only, and the send job owns the
+  delivery.

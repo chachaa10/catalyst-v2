@@ -29,3 +29,32 @@ export const publishTemplateSchema = z.object({
 
 export type OpenTemplatePayload = z.infer<typeof openTemplateSchema>;
 export type PublishTemplatePayload = z.infer<typeof publishTemplateSchema>;
+
+export const postAnnouncementSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(10, "Write the notice with 10 characters or more.")
+    .max(2000),
+  endsAt: z.string().trim().optional(),
+  sectionCourseId: z.string().trim().min(1),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Write a title with 3 characters or more.")
+    .max(120),
+});
+
+export const removeAnnouncementSchema = z.object({
+  announcementId: z.string().trim().min(1),
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Write a reason with 5 characters or more.")
+    .max(500),
+});
+
+export type PostAnnouncementPayload = z.infer<typeof postAnnouncementSchema>;
+export type RemoveAnnouncementPayload = z.infer<
+  typeof removeAnnouncementSchema
+>;
