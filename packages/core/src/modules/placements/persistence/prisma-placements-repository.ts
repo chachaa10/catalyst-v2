@@ -11,16 +11,8 @@ import type {
   PlacementsRepositoryShape,
   PlacementWrite,
 } from "../application/ports/placements-repository";
-import type {
-  CompletionGuardResult,
-  PlacementStatus,
-} from "../domain/placement-policy";
-import {
-  canCompletePlacement,
-  canEndPlacement,
-  canMovePlacement,
-  canReopenEvaluation,
-} from "../domain/placement-policy";
+import type { PlacementStatus } from "../domain/placement-policy";
+import { canEndPlacement, canMovePlacement } from "../domain/placement-policy";
 
 type PlacementTransaction = Parameters<
   Parameters<Database["$transaction"]>[0]
@@ -151,15 +143,6 @@ const detailFor = async (
     { approvedHours: await approvedHoursFor(tx, row.id) },
     await adviserNameFor(tx, row.adviserId)
   );
-
-const guardMetadata = (guard: CompletionGuardResult) => ({
-  adviserEvaluationId: guard.adviserEvaluationId,
-  approvedHours: guard.approvedHours,
-  courseHours: guard.courseHours,
-  employerEvaluationId: guard.employerEvaluationId,
-  hoursMet: guard.hoursMet,
-  passed: guard.passed,
-});
 
 export const createPrismaPlacementsRepository = (
   db: Database
@@ -325,89 +308,6 @@ export const createPrismaPlacementsRepository = (
           targetType: "placement",
         });
         return { value: await detailFor(tx, updated) };
-      }),
-
-    overrideCompletion: (input) =>
-      write<PlacementDetail>(async (tx) => {
-        const current = await tx.placement.findUnique({
-          include,
-          where: { AND: legacyPlacement, id: input.placementId },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canCompletePlacement(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const confirmedAt = { approvedHours: input.guard.approvedHours };
-        const completion = current.completion
-          ? await tx.completion.update({
-              data: { ...confirmedAt, status: "completed" },
-              where: { placementId: input.placementId },
-            })
-          : await tx.completion.create({
-              data: {
-                ...confirmedAt,
-                placementId: input.placementId,
-                status: "completed",
-              },
-            });
-        await tx.placement.update({
-          data: { status: "completed" },
-          where: { id: input.placementId },
-        });
-        await appendAuditRow(tx, {
-          action: "completion.override",
-          actorId: input.actorId,
-          actorRole: "admin",
-          metadata: {
-            ...guardMetadata(input.guard),
-            placementId: input.placementId,
-          },
-          outcome: "done",
-          reason: input.reason,
-          targetId: completion.id,
-          targetType: "completion",
-        });
-        const updated = await tx.placement.findUnique({
-          include,
-          where: { id: input.placementId },
-        });
-        return updated
-          ? { value: await detailFor(tx, updated) }
-          : { failure: "not_found" };
-      }),
-
-    reopenEvaluation: (input) =>
-      write<{ evaluationId: string; status: string }>(async (tx) => {
-        const current = await tx.evaluation.findUnique({
-          where: { id: input.evaluationId, placement: legacyPlacement },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canReopenEvaluation(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const updated = await tx.evaluation.update({
-          data: {
-            reopenReason: input.reason,
-            reopenedAt: new Date(),
-            reopenedById: input.actorId,
-            status: "reopened",
-          },
-          where: { id: input.evaluationId },
-        });
-        await appendAuditRow(tx, {
-          action: "evaluation.reopen",
-          actorId: input.actorId,
-          actorRole: "admin",
-          outcome: "done",
-          reason: input.reason,
-          targetId: input.evaluationId,
-          targetType: "evaluation",
-        });
-        return { value: { evaluationId: updated.id, status: updated.status } };
       }),
   };
 };

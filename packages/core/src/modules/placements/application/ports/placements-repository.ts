@@ -2,10 +2,7 @@ import { Context } from "effect";
 import type { Effect } from "effect";
 
 import type { AppError } from "../../../../shared/errors";
-import type {
-  CompletionGuardResult,
-  PlacementStatus,
-} from "../../domain/placement-policy";
+import type { PlacementStatus } from "../../domain/placement-policy";
 
 export interface PlacementRow {
   adviserId: string;
@@ -77,20 +74,6 @@ export interface PlacementsRepositoryShape {
     placementId: string;
     reason: string;
   }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
-  readonly overrideCompletion: (input: {
-    actorId: string;
-    guard: CompletionGuardResult;
-    placementId: string;
-    reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
-  readonly reopenEvaluation: (input: {
-    actorId: string;
-    evaluationId: string;
-    reason: string;
-  }) => Effect.Effect<
-    PlacementWrite<{ evaluationId: string; status: string }>,
-    AppError
-  >;
 }
 
 export class PlacementsRepository extends Context.Service<
