@@ -138,6 +138,7 @@ describe("clearance notices", () => {
           actor: seed.adviserActor,
           clearanceId: folder.id,
           decision: "return",
+          expectedRevision: 1,
           reason: "The MOA holds no attorney seal.",
         })
       );
@@ -171,6 +172,7 @@ describe("clearance notices", () => {
           clearanceId: folder.id,
           decision: "clear",
           endsAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+          expectedRevision: 1,
           startsAt: new Date().toISOString(),
           supervisorName: "Robin Supervisor",
         })

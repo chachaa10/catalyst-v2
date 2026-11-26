@@ -803,12 +803,9 @@ export const createPrismaPlacementWorkflowRepository = (
               "The folder holds no copy that waits for a check."
             );
           }
-          // The adviser decides the copy that the screen shows. A newer copy
-          // needs a fresh read, so a stale screen never clears a student.
-          if (
-            input.expectedRevision !== null &&
-            input.expectedRevision !== latest.revision
-          ) {
+          // The adviser decides the copy that the screen shows. The call
+          // already holds a valid revision, so a newer copy needs a fresh read.
+          if (input.expectedRevision !== latest.revision) {
             throw conflictError(
               `A newer copy arrived. Revision ${latest.revision} waits for a check.`
             );

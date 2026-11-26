@@ -263,6 +263,7 @@ describe("the initial folder draft", () => {
           actor: seed.adviserActor,
           clearanceId: clearance.id,
           decision: "return",
+          expectedRevision: 1,
           reason: "The MOA page 2 is missing the seal.",
         })
       );

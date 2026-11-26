@@ -3,7 +3,7 @@ import { fail } from "@sveltejs/kit";
 import {
   checkClearanceDecision,
   clearanceDecisionNotice,
-  expectedRevisionOf,
+  missingRevisionMessage,
 } from "#lib/ojt/clearance-decision.js";
 import { manilaDateToIso } from "#lib/ojt/manila.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
@@ -34,15 +34,31 @@ export const actions = {
     const check = checkClearanceDecision({
       decision: body.get("decision"),
       endsAt: body.get("endsAt"),
+      expectedRevision: body.get("expectedRevision"),
       reason: body.get("reason"),
       startsAt: body.get("startsAt"),
       supervisorName: body.get("supervisorName"),
     });
 
     if (!check.ok) {
+      const { fieldErrors } = check;
       return fail(400, {
-        fieldErrors: check.fieldErrors,
-        message: "Check the marked fields. The folder keeps its state.",
+        fieldErrors,
+        // A decision without a copy names the reload, not a field.
+        message:
+          fieldErrors.expectedRevision ??
+          "Check the marked fields. The folder keeps its state.",
+        values: check.values,
+      });
+    }
+
+    // The copy check above already refuses a missing revision. This guard keeps
+    // the type honest, and it never sends a decision without a copy.
+    const { expectedRevision } = check.values;
+    if (expectedRevision === null) {
+      return fail(400, {
+        fieldErrors: { expectedRevision: missingRevisionMessage },
+        message: missingRevisionMessage,
         values: check.values,
       });
     }
@@ -53,7 +69,7 @@ export const actions = {
       clearanceId: params.id,
       decision: check.values.decision,
       endsAt: manilaDateToIso(check.values.endsAt),
-      expectedRevision: expectedRevisionOf(body.get("expectedRevision")),
+      expectedRevision,
       reason: check.values.reason,
       startsAt: manilaDateToIso(check.values.startsAt),
       supervisorName: check.values.supervisorName,

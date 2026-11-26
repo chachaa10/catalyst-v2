@@ -11,6 +11,7 @@ import {
 const cleared = () => ({
   decision: "cleared",
   endsAt: "2027-03-01",
+  expectedRevision: "1",
   reason: "",
   startsAt: "2026-12-01",
   supervisorName: "Rafael Dizon",
@@ -19,6 +20,7 @@ const cleared = () => ({
 const returned = () => ({
   decision: "returned",
   endsAt: "",
+  expectedRevision: "1",
   reason: "The MOA holds no attorney seal.",
   startsAt: "",
   supervisorName: "",
@@ -99,12 +101,64 @@ describe("the clearance decision check", () => {
     expect(check.values.decision).toBe("returned");
   });
 
+  it("refuses a decision that carries no copy revision", () => {
+    const missing = checkClearanceDecision({
+      ...cleared(),
+      expectedRevision: undefined,
+    });
+
+    expect(missing.ok).toBe(false);
+    expect(missing.fieldErrors.expectedRevision).toBe(
+      "Reload the folder. The decision needs the copy that waits for a check."
+    );
+
+    const blank = checkClearanceDecision({
+      ...cleared(),
+      expectedRevision: "  ",
+    });
+    expect(blank.ok).toBe(false);
+    expect(blank.fieldErrors.expectedRevision).toBe(
+      "Reload the folder. The decision needs the copy that waits for a check."
+    );
+  });
+
+  it("refuses a revision that is not a count", () => {
+    for (const expectedRevision of ["one", "0", "-1", "1.5"]) {
+      const check = checkClearanceDecision({ ...cleared(), expectedRevision });
+
+      expect(check.ok, `revision ${expectedRevision}`).toBe(false);
+      expect(check.fieldErrors.expectedRevision).toBe(
+        "Reload the folder. The decision needs the copy that waits for a check."
+      );
+    }
+  });
+
+  it("keeps the revision on the valid path, for a clear and a return", () => {
+    expect(checkClearanceDecision(cleared()).values.expectedRevision).toBe(1);
+    expect(checkClearanceDecision(returned()).values.expectedRevision).toBe(1);
+
+    const second = checkClearanceDecision({
+      ...cleared(),
+      expectedRevision: "2",
+    });
+    expect(second.ok).toBe(true);
+    expect(second.values.expectedRevision).toBe(2);
+  });
+
   it("reads the posted revision, and ignores a value that is not a count", () => {
     expect(expectedRevisionOf("3")).toBe(3);
     expect(expectedRevisionOf("")).toBeNull();
     expect(expectedRevisionOf("one")).toBeNull();
     expect(expectedRevisionOf(undefined)).toBeNull();
     expect(expectedRevisionOf("-1")).toBeNull();
+  });
+
+  it("reads the revision number that the screen already holds", () => {
+    expect(expectedRevisionOf(2)).toBe(2);
+    expect(expectedRevisionOf(0)).toBeNull();
+    expect(expectedRevisionOf(-3)).toBeNull();
+    expect(expectedRevisionOf(1.5)).toBeNull();
+    expect(expectedRevisionOf(Number.NaN)).toBeNull();
   });
 });
 

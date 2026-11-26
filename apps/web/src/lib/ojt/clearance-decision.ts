@@ -10,9 +10,15 @@ export type ClearanceDecision = "cleared" | "returned";
 
 export const returnReasonMinLength = 10;
 
+/** A revision is a positive whole count. */
+const isCount = (revision: number): boolean =>
+  Number.isSafeInteger(revision) && revision > 0;
+
 export interface ClearanceDecisionValues {
   decision: ClearanceDecision;
   endsAt: string;
+  /** The revision that the screen read. A decision needs it. */
+  expectedRevision: number | null;
   reason: string;
   startsAt: string;
   supervisorName: string;
@@ -27,6 +33,7 @@ export interface ClearanceDecisionCheck {
 export interface ClearanceDecisionInput {
   decision: unknown;
   endsAt: unknown;
+  expectedRevision: unknown;
   reason: unknown;
   startsAt: unknown;
   supervisorName: unknown;
@@ -49,9 +56,14 @@ const calendarDay = (value: string): string | null => {
   return isDay ? value : null;
 };
 
+/** The message that names the one fix for a decision with no copy. */
+export const missingRevisionMessage =
+  "Reload the folder. The decision needs the copy that waits for a check.";
+
 /**
  * Check one decision. An unknown decision reads as a return, so a broken form
- * never clears a student by accident.
+ * never clears a student by accident. A decision without a revision names no
+ * copy, so it never reaches the server as a decision.
  */
 export const checkClearanceDecision = (
   input: ClearanceDecisionInput
@@ -59,10 +71,15 @@ export const checkClearanceDecision = (
   const fieldErrors: Record<string, string> = {};
   const decision: ClearanceDecision =
     input.decision === "cleared" ? "cleared" : "returned";
+  const expectedRevision = expectedRevisionOf(input.expectedRevision);
   const reason = textOf(input.reason);
   const supervisorName = textOf(input.supervisorName);
   const startsAt = calendarDay(textOf(input.startsAt)) ?? "";
   const endsAt = calendarDay(textOf(input.endsAt)) ?? "";
+
+  if (expectedRevision === null) {
+    fieldErrors.expectedRevision = missingRevisionMessage;
+  }
 
   if (decision === "returned") {
     if (reason.length < returnReasonMinLength) {
@@ -71,7 +88,14 @@ export const checkClearanceDecision = (
     return {
       fieldErrors,
       ok: Object.keys(fieldErrors).length === 0,
-      values: { decision, endsAt, reason, startsAt, supervisorName },
+      values: {
+        decision,
+        endsAt,
+        expectedRevision,
+        reason,
+        startsAt,
+        supervisorName,
+      },
     };
   }
 
@@ -90,18 +114,31 @@ export const checkClearanceDecision = (
   return {
     fieldErrors,
     ok: Object.keys(fieldErrors).length === 0,
-    values: { decision, endsAt, reason, startsAt, supervisorName },
+    values: {
+      decision,
+      endsAt,
+      expectedRevision,
+      reason,
+      startsAt,
+      supervisorName,
+    },
   };
 };
 
-/** The revision that the screen read. A blank or odd value checks no copy. */
+/**
+ * The revision that the screen read. The screen holds a number, and the form
+ * posts it as text. A blank or odd value names no copy.
+ */
 export const expectedRevisionOf = (value: unknown): number | null => {
+  if (typeof value === "number") {
+    return isCount(value) ? value : null;
+  }
   const raw = textOf(value);
   if (!/^\d+$/u.test(raw)) {
     return null;
   }
   const revision = Number(raw);
-  return Number.isSafeInteger(revision) && revision > 0 ? revision : null;
+  return isCount(revision) ? revision : null;
 };
 
 /**

@@ -548,7 +548,7 @@ export const decideClearance = (input: {
   clearanceId: string;
   decision: "cleared" | "returned";
   endsAt?: string | null;
-  expectedRevision: number | null;
+  expectedRevision: number;
   reason: string;
   startsAt?: string | null;
   supervisorName?: string | null;

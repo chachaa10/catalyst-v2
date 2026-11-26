@@ -263,7 +263,7 @@ export interface PlacementWorkflowRepositoryShape {
     clearanceId: string;
     decision: ClearanceDecision;
     endsAt: string | null;
-    expectedRevision: number | null;
+    expectedRevision: number;
     reason: string;
     startsAt: string | null;
     supervisorName: string;

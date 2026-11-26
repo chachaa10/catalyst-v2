@@ -9,6 +9,10 @@ import type {
 } from "./ports/placement-workflow-repository";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
 
+/** A revision is a positive whole count. A caller can leave it out. */
+const isRevisionCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value > 0;
+
 /**
  * The student asks for the initial folder check.
  * A portal offer and an outside company lead to the same check.
@@ -62,14 +66,21 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
   }
 );
 
-/** The adviser clears the student to start, or returns the full folder. */
+/**
+ * The adviser clears the student to start, or returns the full folder.
+ * The decision names the copy that the screen read. A decision that carries no
+ * revision names no copy, so it is refused before any state changes.
+ */
 export const decideClearance = Effect.fn("placements.decideClearance")(
   function* decideClearance(input: {
     actor: Actor;
     clearanceId: string;
     decision: "clear" | "return";
     endsAt?: string | null;
-    /** The revision that the adviser read. A newer copy refuses the decision. */
+    /**
+     * The revision that the adviser read. A form or a screen can leave it out,
+     * so the value is checked here, and the repository only sees a whole count.
+     */
     expectedRevision?: number | null;
     reason?: string | null;
     startsAt?: string | null;
@@ -82,13 +93,18 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
       targetId: input.clearanceId,
       targetType: "clearance_submission",
     });
+    if (!isRevisionCount(input.expectedRevision)) {
+      return yield* validationError(
+        "Reload the folder. The decision needs the copy that waits for a check."
+      );
+    }
     const repository = yield* PlacementWorkflowRepository;
     return yield* repository.decideClearance({
       actor: input.actor,
       clearanceId: input.clearanceId,
       decision: input.decision,
       endsAt: input.endsAt?.trim() || null,
-      expectedRevision: input.expectedRevision ?? null,
+      expectedRevision: input.expectedRevision,
       reason: input.reason?.trim() ?? "",
       startsAt: input.startsAt?.trim() || null,
       supervisorName: input.supervisorName?.trim() ?? "",

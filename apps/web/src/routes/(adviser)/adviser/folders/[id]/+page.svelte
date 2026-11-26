@@ -70,6 +70,8 @@
     const check = checkClearanceDecision({
       decision: "cleared",
       endsAt,
+      // The screen names the copy that waits. The hidden field posts the same.
+      expectedRevision: folder.revision,
       reason,
       startsAt,
       supervisorName

@@ -301,25 +301,79 @@ test("the adviser refuses a stale copy, confirms the record, and clears once", a
   await studentContext.close();
 });
 
-test("the cleared folder keeps one decision and refuses a repeat", async ({
-  page,
-}) => {
-  await actAs(page, adviserEmail);
-  expect(folderPath).not.toBe("");
-
-  const repeat = await page.request.post(`${baseURL}${folderPath}?/decide`, {
-    form: {
-      decision: "returned",
-      expectedRevision: "2",
-      reason: "The MOA has no seal at all.",
-    },
+/** Post the decision form the way a browser posts it, and read the answer. */
+const postDecision = async (
+  page: Page,
+  form: Record<string, string>
+): Promise<string> => {
+  const answer = await page.request.post(`${baseURL}${folderPath}?/decide`, {
+    form,
     headers: {
       accept: "application/json",
       origin: baseURL,
       "x-sveltekit-action": "true",
     },
   });
-  const body = await repeat.text();
-  expect(body).toContain('"type":"failure"');
-  expect(body).toContain("already holds a decision");
+  return answer.text();
+};
+
+const reloadMessage =
+  "Reload the folder. The decision needs the copy that waits for a check.";
+
+test("the decision needs the copy that the screen read", async ({ page }) => {
+  await actAs(page, adviserEmail);
+  expect(folderPath).not.toBe("");
+
+  // A submit without the revision names no copy, so the server refuses it.
+  const omitted = await postDecision(page, {
+    decision: "returned",
+    reason: "The MOA has no seal at all.",
+  });
+  expect(omitted).toContain('"type":"failure"');
+  expect(omitted).toContain(reloadMessage);
+
+  // A revision that is not a count is refused the same way.
+  const invalid = await Promise.all(
+    ["", "one", "0"].map((expectedRevision) =>
+      postDecision(page, {
+        decision: "cleared",
+        endsAt: "2027-03-01",
+        expectedRevision,
+        startsAt: "2026-12-01",
+        supervisorName: "Rafael Dizon",
+      })
+    )
+  );
+  expect(invalid).toHaveLength(3);
+  for (const body of invalid) {
+    expect(body).toContain('"type":"failure"');
+    expect(body).toContain(reloadMessage);
+  }
+
+  // The refused submits changed no copy. The one decision still stands.
+  await page.goto(folderPath);
+  await expectHeading(page, "Initial folder check");
+  await expect(
+    page.getByText(
+      "The folder is cleared. The student can record the OJT weeks."
+    )
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review the clearance" })
+  ).toHaveCount(0);
+});
+
+test("the cleared folder keeps one decision and refuses a repeat", async ({
+  page,
+}) => {
+  await actAs(page, adviserEmail);
+  expect(folderPath).not.toBe("");
+
+  const repeat = await postDecision(page, {
+    decision: "returned",
+    expectedRevision: "2",
+    reason: "The MOA has no seal at all.",
+  });
+  expect(repeat).toContain('"type":"failure"');
+  expect(repeat).toContain("already holds a decision");
 });
