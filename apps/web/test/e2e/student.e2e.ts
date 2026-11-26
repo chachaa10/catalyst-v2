@@ -83,7 +83,7 @@ test.describe("the student workspace", () => {
     await expectHeading(page, "Finish OJT");
 
     await expect(
-      page.getByText(/Recorded 10 h of 10 h/u).first()
+      page.getByText("Recorded 10 h. Program target 10 h.").first()
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Download the PEF" })

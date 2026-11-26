@@ -118,6 +118,16 @@ const seed = async (): Promise<void> => {
     ricoWarSubmission: newId(),
     ricoNarrativeDocument: newId(),
     ricoNarrativeSubmission: newId(),
+    nina: newId(),
+    ninaProfile: newId(),
+    ninaEnrollment: newId(),
+    ninaApplication: newId(),
+    ninaResume: newId(),
+    ninaPlacement: newId(),
+    ninaNarrativeDocument: newId(),
+    ninaNarrativeReturnedDocument: newId(),
+    ninaNarrativeReturnedSubmission: newId(),
+    ninaNarrativeSubmission: newId(),
     pefTemplate: newId(),
     pefTemplateDocument: newId(),
     adviser2: newId(),
@@ -437,6 +447,7 @@ const seed = async (): Promise<void> => {
     { email: "e2e.marco@lcc.edu.ph", id: ids.marco, name: "Marco Diaz" },
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
+    { email: "e2e.nina@lcc.edu.ph", id: ids.nina, name: "Nina Lopez" },
     {
       email: "e2e.mark@lcc.edu.ph",
       id: ids.adviser2,
@@ -462,14 +473,16 @@ const seed = async (): Promise<void> => {
     })),
   });
   await db.userRoleAssignment.createMany({
-    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico].map((id) => ({
-      grantedBy: ids.admin,
-      id: newId(),
-      role: "STUDENT",
-      scopeId: ids.program,
-      scopeType: "PROGRAM",
-      userId: id,
-    })),
+    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico, ids.nina].map(
+      (id) => ({
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.program,
+        scopeType: "PROGRAM",
+        userId: id,
+      })
+    ),
   });
   await db.userRoleAssignment.create({
     data: {
@@ -528,6 +541,15 @@ const seed = async (): Promise<void> => {
         userId: ids.rico,
         yearLevel: 4,
       },
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        firstName: "Nina",
+        id: ids.ninaProfile,
+        lastName: "Lopez",
+        studentId: "20260007",
+        userId: ids.nina,
+        yearLevel: 4,
+      },
     ].map((row) => ({ ...row, programId: ids.program })),
   });
   await db.courseEnrollment.createMany({
@@ -537,6 +559,7 @@ const seed = async (): Promise<void> => {
       { id: ids.marcoEnrollment, profileId: ids.marcoProfile },
       { id: ids.joseEnrollment, profileId: ids.joseProfile },
       { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
+      { id: ids.ninaEnrollment, profileId: ids.ninaProfile },
     ].map((row) => ({
       id: row.id,
       profileId: row.profileId,
@@ -595,6 +618,10 @@ const seed = async (): Promise<void> => {
         id: ids.ricoResume,
       },
       {
+        ...readyFile(ids.ninaProfile, "resume", "nina-resume.pdf"),
+        id: ids.ninaResume,
+      },
+      {
         declaredType: "application/pdf",
         detectedType: "application/pdf",
         fileName: "rico-week.pdf",
@@ -622,6 +649,34 @@ const seed = async (): Promise<void> => {
         type: "narrative_report",
         uploadedById: ids.rico,
       },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "nina-narrative.pdf",
+        id: ids.ninaNarrativeDocument,
+        ownerId: ids.ninaPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 210_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.nina,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "nina-narrative-r1.pdf",
+        id: ids.ninaNarrativeReturnedDocument,
+        ownerId: ids.ninaPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 190_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.nina,
+      },
     ],
   });
 
@@ -645,6 +700,7 @@ const seed = async (): Promise<void> => {
       accepted(ids.joseApplication, ids.joseProfile, ids.joseResume),
       accepted(ids.litoApplication, ids.litoProfile, ids.litoResume),
       accepted(ids.ricoApplication, ids.ricoProfile, ids.ricoResume),
+      accepted(ids.ninaApplication, ids.ninaProfile, ids.ninaResume),
       {
         consentAt: addDays(now, -6),
         id: ids.marcoApplication,
@@ -925,6 +981,56 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // Nina holds the finish-OJT journey. No signed week is recorded, so the PEF
+  // stays closed. Her first report came back with a reason, and the corrected
+  // revision waits for the adviser.
+  await db.placement.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.ninaApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 24),
+      id: ids.ninaPlacement,
+      profileId: ids.ninaProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4A",
+      sectionCourseId: ids.sectionCourse,
+      startsAt: addDays(now, -36),
+      status: "active",
+      studentName: "Nina Lopez",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+  await db.narrativeSubmission.createMany({
+    data: [
+      {
+        decidedAt: addDays(now, -5),
+        decidedById: ids.adviser,
+        documentId: ids.ninaNarrativeReturnedDocument,
+        id: ids.ninaNarrativeReturnedSubmission,
+        placementId: ids.ninaPlacement,
+        returnReason:
+          "The signed PEF is missing from the folder. Add the signed copy.",
+        revision: 1,
+        status: "returned",
+        submittedAt: addDays(now, -7),
+        submittedById: ids.nina,
+      },
+      {
+        documentId: ids.ninaNarrativeDocument,
+        id: ids.ninaNarrativeSubmission,
+        placementId: ids.ninaPlacement,
+        revision: 2,
+        status: "in_review",
+        submittedAt: addDays(now, -1),
+        submittedById: ids.nina,
+      },
+    ],
+  });
+
   // One published PEF for the section course, so the gate can hand out a link.
   await db.document.create({
     data: {
@@ -1031,6 +1137,11 @@ const seed = async (): Promise<void> => {
           narrativeSubmissionId: ids.ricoNarrativeSubmission,
           placementId: ids.ricoPlacement,
           warSubmissionId: ids.ricoWarSubmission,
+        },
+        nina: {
+          email: "e2e.nina@lcc.edu.ph",
+          narrativeSubmissionId: ids.ninaNarrativeSubmission,
+          placementId: ids.ninaPlacement,
         },
         students: {
           ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },

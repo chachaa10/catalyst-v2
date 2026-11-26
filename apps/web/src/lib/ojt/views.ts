@@ -200,6 +200,8 @@ export interface NarrativeRow {
   revision: number;
   status: NarrativeStatus;
   submittedAt: string;
+  /** The target that the adviser decided under. `null` means no decision yet. */
+  targetMinutes: number | null;
 }
 
 export interface RecordsView {
@@ -409,6 +411,8 @@ export interface AdviserPlacementRow {
 
 export interface AdviserPlacementDetail extends AdviserPlacementRow {
   clearance: ClearanceView | null;
+  /** The Narrative decision gate. It names why an acceptance waits. */
+  narrativeGate: { open: boolean; reason: string | null };
   narratives: AdviserNarrativeRow[];
   supervisorName: string | null;
   warWeeks: WarWeekRow[];

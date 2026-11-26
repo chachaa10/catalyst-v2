@@ -186,6 +186,7 @@ const toNarrativeRow = (row: {
   signedFile: CoreFileRef;
   status: NarrativeStatus;
   submittedAt: string;
+  targetMinutes: number | null;
 }): NarrativeRow => ({
   decidedAt: row.decidedAt,
   file: {
@@ -199,6 +200,7 @@ const toNarrativeRow = (row: {
   revision: row.revision,
   status: row.status,
   submittedAt: row.submittedAt,
+  targetMinutes: row.targetMinutes,
 });
 
 const toHistoryRow = (row: {
@@ -894,6 +896,7 @@ export const submitNarrativeReport = async (input: {
       revision: row.revision,
       status: row.status,
       submittedAt: row.submittedAt,
+      targetMinutes: row.targetMinutes,
     },
   };
 };

@@ -10,6 +10,11 @@ export interface E2eFixtures {
   dataRequest: { id: string };
   litoPlacement: { id: string };
   narrative: { submissionId: string };
+  nina: {
+    email: string;
+    narrativeSubmissionId: string;
+    placementId: string;
+  };
   placement: { id: string; recordedMinutes: number; studentCode: string };
   review: { requestId: string };
   rico: {

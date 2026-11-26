@@ -69,6 +69,10 @@ governs it.
 - Only the adviser of record accepts the finished Narrative Report. The acceptance
   writes the completion record and sets the placement to completed. The official
   grade stays outside Catalyst.
+- The accepted report keeps the target of its decision, and the completion record
+  holds the same snapshot. A later target change never rewrites that evidence.
+- `readAdviserPlacement` answers `narrativeGate`. The adviser screen names the
+  reason that an acceptance waits, so it never offers a refused action.
 
 ## Portal read side
 

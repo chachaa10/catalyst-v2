@@ -500,6 +500,7 @@ export const getAdviserPlacement = async (input: {
     value: {
       ...toPlacementRow(detail.value.placement),
       clearance: folder ? toClearanceView(folder) : null,
+      narrativeGate: detail.value.narrativeGate,
       narratives: detail.value.narratives.map((row) =>
         toHistoryRow(
           row,
