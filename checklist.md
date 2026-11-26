@@ -6,7 +6,7 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 
 - Base: `c356299e9c05cd041a08e3a744257bd212d71d2f`
 - Integration branch: `feat/lcc-five-role-release`
-- Orchestration, decisions, and UI/UX: `openai/gpt-6.2-sol`
+- Orchestration, decisions, and UI/UX: `openai/gpt-6.2-sol`. While Sol is away, the UI/UX calls go to the Pi Durable lane (`opencode-go/deepseek-v4.1-flash`).
 - Implementation lanes: three Pi Durable worktrees. The Pi Durable default routes to `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1017).
 - Mark a box only after the code and its check pass. Record missing evidence here.
 - Isolated work: frontend routes and forms, backend use cases and scope checks, and database constraints and synthetic fixtures.
@@ -44,6 +44,14 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - Scope every file operation to its application record. Do not offer direct access by storage key.
 
 ## Verification record
+
+- Integrated `fff04fb` (portal reads and the template lifecycle), `55f54f5` (marketplace screens), and `41200e4` (verified upload, offer id, employer program choices) on `feat/lcc-five-role-release`. `bun run check` and `bun run check-types` passed, at 0 Svelte errors.
+- A private upload now checks the stored bytes and the session owner before the file becomes ready. A resume, an endorsement, a clearance file, a signed WAR, and a Narrative Report are stored through one helper.
+- The marketplace apply flow, the offer answer, and the offer withdrawal are wired end to end in code. Browser checks are still open.
+- Retired the Admin completion override and the evaluation reopen (`ccefa60`). The Employer grants for the weekly report, the Narrative Report, the completion decision, MOA, accreditation, and time entry are gone (`aec9ba8`).
+- A fresh database applies all 12 migrations. The old checkout test database `catalyst_test_24ae423a` holds a failed migration and needs a drop before it can run again. That drop needs approval. The suite runs as `catalyst_test_release1` until then.
+- Open: the Admin reports screen still shows legacy record counts. It must use `reporting.readOjtAggregate` with a program, term, or OJT status filter, and the same totals in the screen and the CSV, with no student progress and no file links.
+- Open: the Employer company profile, registration evidence, and applicant file reads still answer 503 from the adapter.
 
 - Vitest: 32 tests passed across the Terms policy and existing web unit tests. These tests did not use a database.
 - `bun run check` and `bun run check-types` passed with the Terms, privacy, and database changes. The native element check found no new sites across 78 Svelte files.
