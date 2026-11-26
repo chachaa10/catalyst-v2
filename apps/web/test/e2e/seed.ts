@@ -129,16 +129,35 @@ const seed = async (): Promise<void> => {
     omar: newId(),
     omarProfile: newId(),
     omarEnrollment: newId(),
-    nina: newId(),
-    ninaProfile: newId(),
-    ninaEnrollment: newId(),
-    ninaApplication: newId(),
-    ninaResume: newId(),
+    perla: newId(),
+    perlaProfile: newId(),
+    perlaEnrollment: newId(),
+    perlaApplication: newId(),
+    perlaResume: newId(),
     adviser2: newId(),
     notice: newId(),
     reviewRequest: newId(),
     reviewSubmission: newId(),
     reviewEvidence: newId(),
+    secondProgram: newId(),
+    secondCompany: newId(),
+    secondEmployer: newId(),
+    secondMembership: newId(),
+    nina: newId(),
+    ninaProfile: newId(),
+    ninaEnrollment: newId(),
+    ninaResume: newId(),
+    ninaEndorsement: newId(),
+    ninaApplyPosting: newId(),
+    ninaOfferPosting: newId(),
+    ninaOfferApplication: newId(),
+    ninaOffer: newId(),
+    noa: newId(),
+    noaProfile: newId(),
+    noaOfferApplication: newId(),
+    noaOffer: newId(),
+    noaResume: newId(),
+    noaEndorsement: newId(),
   };
 
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
@@ -214,6 +233,18 @@ const seed = async (): Promise<void> => {
       id: ids.program,
       institutionId: ids.institution,
       name: "BS Computer Science",
+      ojtStartYear: 4,
+      ojtTargetMinutes: 600,
+    },
+  });
+
+  // A second program holds no posting. It proves the empty posting state.
+  await db.program.create({
+    data: {
+      code: "bsis",
+      id: ids.secondProgram,
+      institutionId: ids.institution,
+      name: "BS Information Systems",
       ojtStartYear: 4,
       ojtTargetMinutes: 600,
     },
@@ -360,6 +391,26 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // A second company holds the issue 35 postings, so the first company queue
+  // stays the same for the employer journey.
+  await db.company.create({
+    data: {
+      address: "8F Horizon Tower, Makati City",
+      approvedAt: addDays(now, -90),
+      approvedById: ids.admin,
+      contactEmail: "e2e.employer2@horizonlabs.test",
+      contactName: "Bea Navarro",
+      createdById: ids.admin,
+      description:
+        "Horizon Labs builds analytics and quality tools for retail teams.",
+      id: ids.secondCompany,
+      industry: "Information technology",
+      name: "Horizon Labs",
+      status: "approved",
+      website: "https://horizonlabs.test",
+    },
+  });
+
   await db.verificationCase.create({
     data: {
       companyId: ids.company,
@@ -452,9 +503,9 @@ const seed = async (): Promise<void> => {
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
     { email: "e2e.omar@lcc.edu.ph", id: ids.omar, name: "Omar Flores" },
-    // Nina holds an accepted offer and no folder, so the decision journey
+    // Perla holds an accepted offer and no folder, so the decision journey
     // sends, returns, and clears a folder without touching another student.
-    { email: "e2e.nina@lcc.edu.ph", id: ids.nina, name: "Nina Vidal" },
+    { email: "e2e.perla@lcc.edu.ph", id: ids.perla, name: "Perla Ocampo" },
     {
       email: "e2e.mark@lcc.edu.ph",
       id: ids.adviser2,
@@ -487,7 +538,7 @@ const seed = async (): Promise<void> => {
       ids.jose,
       ids.rico,
       ids.omar,
-      ids.nina,
+      ids.perla,
     ].map((id) => ({
       grantedBy: ids.admin,
       id: newId(),
@@ -505,6 +556,130 @@ const seed = async (): Promise<void> => {
       scopeId: ids.section,
       scopeType: "SECTION",
       userId: ids.adviser2,
+    },
+  });
+
+  // The second employer owns the issue 35 company and its postings.
+  await db.user.create({
+    data: {
+      email: "e2e.employer2@horizonlabs.test",
+      emailVerified: true,
+      id: ids.secondEmployer,
+      name: "Bea Navarro",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.secondEmployer,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.secondEmployer,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "EMPLOYER",
+      scopeId: ids.secondCompany,
+      scopeType: "COMPANY",
+      userId: ids.secondEmployer,
+    },
+  });
+  await db.companyMembership.create({
+    data: {
+      companyId: ids.secondCompany,
+      decidedAt: addDays(now, -88),
+      decidedById: ids.admin,
+      id: ids.secondMembership,
+      requestedAt: addDays(now, -90),
+      status: "active",
+      userId: ids.secondEmployer,
+    },
+  });
+
+  // Nina holds one open offer and no application to the apply posting. Noa
+  // studies in the program that holds no posting.
+  await db.user.createMany({
+    data: [
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        emailVerified: true,
+        id: ids.nina,
+        name: "Nina Torres",
+        state: "active",
+      },
+      {
+        email: "e2e.noa@lcc.edu.ph",
+        emailVerified: true,
+        id: ids.noa,
+        name: "Noa Lim",
+        state: "active",
+      },
+    ],
+  });
+  await db.account.createMany({
+    data: [ids.nina, ids.noa].map((id) => ({
+      accountId: id,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: id,
+    })),
+  });
+  await db.userRoleAssignment.createMany({
+    data: [
+      {
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.program,
+        scopeType: "PROGRAM",
+        userId: ids.nina,
+      },
+      {
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.secondProgram,
+        scopeType: "PROGRAM",
+        userId: ids.noa,
+      },
+    ],
+  });
+  await db.studentProfile.createMany({
+    data: [
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        firstName: "Nina",
+        id: ids.ninaProfile,
+        lastName: "Torres",
+        programId: ids.program,
+        studentId: "20260009",
+        userId: ids.nina,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.noa@lcc.edu.ph",
+        firstName: "Noa",
+        id: ids.noaProfile,
+        lastName: "Lim",
+        programId: ids.secondProgram,
+        studentId: "20260010",
+        userId: ids.noa,
+        yearLevel: 4,
+      },
+    ],
+  });
+  await db.courseEnrollment.create({
+    data: {
+      id: ids.ninaEnrollment,
+      profileId: ids.ninaProfile,
+      sectionCourseId: ids.sectionCourse,
+      status: "active",
+      termId: ids.term,
     },
   });
   await db.studentProfile.createMany({
@@ -564,12 +739,12 @@ const seed = async (): Promise<void> => {
         yearLevel: 4,
       },
       {
-        email: "e2e.nina@lcc.edu.ph",
-        firstName: "Nina",
-        id: ids.ninaProfile,
-        lastName: "Vidal",
-        studentId: "20260008",
-        userId: ids.nina,
+        email: "e2e.perla@lcc.edu.ph",
+        firstName: "Perla",
+        id: ids.perlaProfile,
+        lastName: "Ocampo",
+        studentId: "20260011",
+        userId: ids.perla,
         yearLevel: 4,
       },
     ].map((row) => ({ ...row, programId: ids.program })),
@@ -582,7 +757,7 @@ const seed = async (): Promise<void> => {
       { id: ids.joseEnrollment, profileId: ids.joseProfile },
       { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
       { id: ids.omarEnrollment, profileId: ids.omarProfile },
-      { id: ids.ninaEnrollment, profileId: ids.ninaProfile },
+      { id: ids.perlaEnrollment, profileId: ids.perlaProfile },
     ].map((row) => ({
       id: row.id,
       profileId: row.profileId,
@@ -641,8 +816,8 @@ const seed = async (): Promise<void> => {
         id: ids.ricoResume,
       },
       {
-        ...readyFile(ids.ninaProfile, "resume", "nina-resume.pdf"),
-        id: ids.ninaResume,
+        ...readyFile(ids.perlaProfile, "resume", "perla-resume.pdf"),
+        id: ids.perlaResume,
       },
       {
         declaredType: "application/pdf",
@@ -672,7 +847,120 @@ const seed = async (): Promise<void> => {
         type: "narrative_report",
         uploadedById: ids.rico,
       },
+      {
+        ...readyFile(ids.ninaProfile, "resume", "nina-resume.pdf"),
+        id: ids.ninaResume,
+      },
+      {
+        ...readyFile(
+          ids.ninaProfile,
+          "endorsement_letter",
+          "nina-endorsement.pdf"
+        ),
+        id: ids.ninaEndorsement,
+      },
+      {
+        ...readyFile(ids.noaProfile, "resume", "noa-resume.pdf"),
+        id: ids.noaResume,
+      },
+      {
+        ...readyFile(
+          ids.noaProfile,
+          "endorsement_letter",
+          "noa-endorsement.pdf"
+        ),
+        id: ids.noaEndorsement,
+      },
     ],
+  });
+
+  await db.posting.createMany({
+    data: [
+      {
+        applicationDeadline: addDays(now, 24),
+        companyId: ids.secondCompany,
+        createdById: ids.secondEmployer,
+        description:
+          "Clean the sales data and build the weekly dashboard for the buying team.",
+        endsAt: addDays(now, 80),
+        id: ids.ninaApplyPosting,
+        location: "Makati City",
+        programId: ids.program,
+        publishedAt: addDays(now, -3),
+        slots: 2,
+        startsAt: addDays(now, 30),
+        status: "published",
+        termId: ids.term,
+        title: "Data Analyst Intern",
+        workMode: "hybrid",
+      },
+      {
+        applicationDeadline: addDays(now, 25),
+        companyId: ids.secondCompany,
+        createdById: ids.secondEmployer,
+        description:
+          "Check the release builds and write the test notes for each change.",
+        endsAt: addDays(now, 85),
+        id: ids.ninaOfferPosting,
+        location: "Pasig City",
+        programId: ids.program,
+        publishedAt: addDays(now, -5),
+        slots: 1,
+        startsAt: addDays(now, 32),
+        status: "published",
+        termId: ids.term,
+        title: "QA Tester Intern",
+        workMode: "onsite",
+      },
+    ],
+  });
+
+  // Nina holds one open offer. The student file answers this offer.
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -5),
+      endorsementDocumentId: ids.ninaEndorsement,
+      id: ids.ninaOfferApplication,
+      nextStepAt: addDays(now, 5),
+      nextStepNote: "Answer the offer",
+      postingId: ids.ninaOfferPosting,
+      profileId: ids.ninaProfile,
+      resumeDocumentId: ids.ninaResume,
+      status: "offered",
+      submittedAt: addDays(now, -5),
+    },
+  });
+  await db.offer.create({
+    data: {
+      applicationId: ids.ninaOfferApplication,
+      createdById: ids.secondEmployer,
+      id: ids.ninaOffer,
+      responseDeadline: addDays(now, 5),
+      status: "open",
+    },
+  });
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -6),
+      endorsementDocumentId: ids.noaEndorsement,
+      id: ids.noaOfferApplication,
+      nextStepAt: addDays(now, 6),
+      nextStepNote: "Answer the offer",
+      postingId: ids.ninaOfferPosting,
+      profileId: ids.noaProfile,
+      resumeDocumentId: ids.noaResume,
+      status: "offered",
+      submittedAt: addDays(now, -6),
+    },
+  });
+  await db.offer.create({
+    data: {
+      applicationId: ids.noaOfferApplication,
+      createdById: ids.secondEmployer,
+      id: ids.noaOffer,
+      responseDeadline: addDays(now, 6),
+      status: "open",
+    },
   });
 
   const accepted = (
@@ -695,7 +983,7 @@ const seed = async (): Promise<void> => {
       accepted(ids.joseApplication, ids.joseProfile, ids.joseResume),
       accepted(ids.litoApplication, ids.litoProfile, ids.litoResume),
       accepted(ids.ricoApplication, ids.ricoProfile, ids.ricoResume),
-      accepted(ids.ninaApplication, ids.ninaProfile, ids.ninaResume),
+      accepted(ids.perlaApplication, ids.perlaProfile, ids.perlaResume),
       {
         consentAt: addDays(now, -6),
         id: ids.marcoApplication,
@@ -1141,12 +1429,31 @@ const seed = async (): Promise<void> => {
           ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },
           jose: { email: "e2e.jose@lcc.edu.ph", profileId: ids.joseProfile },
           lito: { email: "e2e.lito@lcc.edu.ph", profileId: ids.litoProfile },
-          nina: { email: "e2e.nina@lcc.edu.ph", profileId: ids.ninaProfile },
+          perla: {
+            email: "e2e.perla@lcc.edu.ph",
+            profileId: ids.perlaProfile,
+          },
           omar: { email: "e2e.omar@lcc.edu.ph", profileId: ids.omarProfile },
           marco: {
             applicationId: ids.marcoApplication,
             email: "e2e.marco@lcc.edu.ph",
             profileId: ids.marcoProfile,
+          },
+        },
+        studentOffers: {
+          nina: {
+            applyPostingId: ids.ninaApplyPosting,
+            email: "e2e.nina@lcc.edu.ph",
+            offerApplicationId: ids.ninaOfferApplication,
+            offerId: ids.ninaOffer,
+            offerPostingId: ids.ninaOfferPosting,
+            profileId: ids.ninaProfile,
+          },
+          noa: {
+            email: "e2e.noa@lcc.edu.ph",
+            offerApplicationId: ids.noaOfferApplication,
+            offerId: ids.noaOffer,
+            profileId: ids.noaProfile,
           },
         },
         war: {

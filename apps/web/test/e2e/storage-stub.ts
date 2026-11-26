@@ -18,9 +18,7 @@ export const startStorageStub = async (): Promise<Server> => {
     request.resume();
     request.on("end", () => {
       if (request.method === "PUT") {
-        response.writeHead(200, {
-          ETag: '"e2e-storage-stub"',
-        });
+        response.writeHead(200, { ETag: '"e2e-storage-stub"' });
         response.end();
         return;
       }
@@ -32,9 +30,7 @@ export const startStorageStub = async (): Promise<Server> => {
         response.end();
         return;
       }
-      response.writeHead(200, {
-        "Content-Length": "0",
-      });
+      response.writeHead(200, { "Content-Length": "0" });
       response.end();
     });
   });

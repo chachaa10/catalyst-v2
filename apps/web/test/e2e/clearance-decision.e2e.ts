@@ -4,7 +4,7 @@
  * the full corrected set. The three tests are serial, because each one builds
  * the state of the next one.
  *
- * Nina holds one accepted offer and no folder. No other journey touches her.
+ * Perla holds one accepted offer and no folder. No other journey touches her.
  */
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -24,10 +24,10 @@ const returnReason = "The MOA has no attorney seal. Send the sealed copy.";
 const staleNotice = "A newer copy arrived";
 const effectLine = "The student can start OJT.";
 
-/** The folder of Nina, once the adviser opens it from the queue. */
+/** The folder of Perla, once the adviser opens it from the queue. */
 let folderPath = "";
 
-const ninaEmail = () => fixtures().students.nina.email;
+const perlaEmail = () => fixtures().students.perla.email;
 
 /** The WCAG contrast ratio of an element's text against its nearest ground. */
 const contrastRatio = (locator: Locator): Promise<number> =>
@@ -85,10 +85,10 @@ const uploadFullSet = async (page: Page, suffix = "") => {
     .setInputFiles(pdf(`scr${suffix}.pdf`));
 };
 
-const openNinaFolder = async (page: Page) => {
+const openPerlaFolder = async (page: Page) => {
   await page.goto("/adviser/placements");
   await expectHeading(page, "Students and folders");
-  const row = page.getByRole("listitem").filter({ hasText: "Nina Vidal" });
+  const row = page.getByRole("listitem").filter({ hasText: "Perla Ocampo" });
   await row.getByRole("link", { name: "Open the folder" }).click();
   await expectHeading(page, "Initial folder check");
   folderPath = new URL(page.url()).pathname;
@@ -106,12 +106,12 @@ const fillClear = async (page: Page) => {
 test("the student sends the initial folder for the accepted offer", async ({
   page,
 }) => {
-  await actAs(page, ninaEmail());
+  await actAs(page, perlaEmail());
   await page.setViewportSize(phone);
   await page.goto("/student/placement");
   await expectHeading(page, "Initial folder");
 
-  // Nina holds one accepted offer, so the Catalyst route is the open choice.
+  // Perla holds one accepted offer, so the Catalyst route is the open choice.
   await expect(
     page.getByRole("radio", { name: /Catalyst offer/u })
   ).toBeChecked();
@@ -139,11 +139,11 @@ test("the adviser refuses a stale copy, confirms the record, and clears once", a
 }) => {
   await actAs(page, adviserEmail);
   await page.setViewportSize(desktop);
-  await openNinaFolder(page);
+  await openPerlaFolder(page);
   expect(folderPath).not.toBe("");
 
   // The screen names the student, the company, and the three signed files.
-  await expect(page.getByText("Nina Vidal").first()).toBeVisible();
+  await expect(page.getByText("Perla Ocampo").first()).toBeVisible();
   await expect(
     page.getByText(fixtures().company.name, { exact: true }).first()
   ).toBeVisible();
@@ -156,7 +156,7 @@ test("the adviser refuses a stale copy, confirms the record, and clears once", a
   await page.getByRole("button", { name: "Review the clearance" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Nina Vidal");
+  await expect(dialog).toContainText("Perla Ocampo");
   await expect(dialog).toContainText(fixtures().company.name);
   await expect(dialog).toContainText("Dec 1, 2026");
   await expect(dialog).toContainText("Mar 1, 2027");
@@ -200,7 +200,7 @@ test("the adviser refuses a stale copy, confirms the record, and clears once", a
   // The student reads the reason beside the checklist and the earlier version.
   const studentContext = await browser.newContext({ baseURL });
   const studentPage = await studentContext.newPage();
-  await actAs(studentPage, ninaEmail());
+  await actAs(studentPage, perlaEmail());
   await studentPage.setViewportSize(phone);
   await studentPage.goto("/student/placement");
   await expectHeading(studentPage, "Initial folder");
@@ -260,7 +260,7 @@ test("the adviser refuses a stale copy, confirms the record, and clears once", a
   await page.getByRole("button", { name: "Review the clearance" }).click();
   const staleDialog = page.getByRole("alertdialog");
   await expect(staleDialog).toBeVisible();
-  await expect(staleDialog).toContainText("Nina Vidal");
+  await expect(staleDialog).toContainText("Perla Ocampo");
   await staleDialog
     .getByRole("button", { name: "Clear the student to start" })
     .click();

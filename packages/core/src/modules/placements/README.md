@@ -12,6 +12,7 @@ governs it.
 | Domain | `domain/lcc-workflow.ts` | Clearance, journal, WAR, and Narrative rules. All hours are integer minutes. |
 | Domain | `domain/placement-policy.ts` | The earlier placement move and end rules |
 | Application | `application/clearance.ts` | The folder request and the adviser decision |
+| Application | `application/folder-draft.ts` | The private draft of the folder and its status check |
 | Application | `application/journal.ts` | The private student note |
 | Application | `application/war.ts` | The WAR draft, the signed upload, and the hours decision |
 | Application | `application/narrative.ts` | The recorded total, the PEF gate, and the report decision |
@@ -35,6 +36,20 @@ governs it.
 - A clear writes the placement in the same transaction. The placement keeps the
   adviser of record and the name snapshots.
 - A portal offer does not clear a student to start. Only this decision does.
+
+## Initial folder draft
+
+- The draft holds the route, the outside host fields, and one ready student
+  document for each folder item. It sits on the student profile.
+- A draft is private work. It holds no revision, no decision, and no audit row.
+  Only the own student reads or saves it.
+- `saveFolderDraft` refuses a file that belongs to another record or holds a
+  wrong type. A slot with a null value holds no file.
+- `readFolderDraft` answers `open: false` while a clearance is in review or
+  cleared. The student screen then keeps the draft away from the folder editor.
+  A returned folder answers `open: true` again.
+- The Student screen shows "Draft saved" only after the save action answers. A
+  sent folder removes the draft, so a later visit cannot send it again.
 
 ## Journal
 
