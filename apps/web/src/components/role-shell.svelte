@@ -153,6 +153,11 @@
     <main class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {@render children()}
+        <footer class="mt-8 border-t border-border pt-4">
+          <a class="inline-flex min-h-11 items-center text-foreground underline underline-offset-4" href="/terms-and-conditions">
+            Terms and Conditions
+          </a>
+        </footer>
       </div>
     </main>
   </div>

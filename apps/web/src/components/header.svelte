@@ -10,6 +10,7 @@
 			<a href="/" class="hover:text-neutral-400 transition-colors">Home</a>
 			<a href="/dashboard" class="hover:text-neutral-400 transition-colors">Dashboard</a>
 			<a href="/ai" class="hover:text-neutral-400 transition-colors">AI Chat</a>
+			<a href="/terms-and-conditions" class="hover:text-muted-foreground transition-colors">Terms</a>
 		</nav>
 		<div class="flex items-center gap-2">
             <UserMenu />

@@ -14,8 +14,8 @@
 					title: 'Sign in to your record.'
 				}
 			: {
-					lead: 'For employers only. The OJT office reviews every company before it can post.',
-					title: 'Create a company account.'
+					lead: 'The Company Auditor checks the company and your authority to act for it.',
+					title: 'Create an Employer account.'
 				}
 	);
 </script>
@@ -42,4 +42,12 @@
 	{:else}
 		<SignUpForm switchToSignIn={() => (showSignIn = true)} />
 	{/if}
+	<nav aria-label="Policies" class="mt-6 flex flex-wrap gap-x-4">
+		<a class="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/privacy">
+			Privacy and data rights
+		</a>
+		<a class="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/terms-and-conditions">
+			Terms and Conditions
+		</a>
+	</nav>
 </AuthShell>

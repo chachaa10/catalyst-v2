@@ -7,6 +7,7 @@ import type { AuditRepository } from "./modules/audit/application/ports/audit-re
 import { AuditLayer } from "./modules/audit/audit.layer";
 import type { DenialAuditWriter } from "./modules/identity/application/ports/denial-audit-writer";
 import type { IdentityRepository } from "./modules/identity/application/ports/identity-repository";
+import type { TermsRepository } from "./modules/identity/application/ports/terms-repository";
 import { IdentityLayer } from "./modules/identity/identity.layer";
 import type { NotificationsRepository } from "./modules/notifications/application/ports/notifications-repository";
 import { NotificationsLayer } from "./modules/notifications/notifications.layer";
@@ -51,6 +52,7 @@ export type AppServices =
   | StudentsRepository
   | DenialAuditWriter
   | IdentityRepository
+  | TermsRepository
   | AcademicsRepository
   | OrganizationsRepository
   | PlacementsRepository

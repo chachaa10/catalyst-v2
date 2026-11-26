@@ -187,6 +187,9 @@
                 <DropdownMenuItem onclick={() => goto("/admin/settings/security")}>
                   Security
                 </DropdownMenuItem>
+                <DropdownMenuItem onclick={() => goto("/terms-and-conditions")}>
+                  Terms and Conditions
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuItem class="gap-2" onclick={signOut}>
