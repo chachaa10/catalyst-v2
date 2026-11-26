@@ -54,7 +54,12 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - Retired the Admin completion override and the evaluation reopen (`ccefa60`). The Employer grants for the weekly report, the Narrative Report, the completion decision, MOA, accreditation, and time entry are gone (`aec9ba8`).
 - A fresh database applies all 12 migrations. The old checkout test database `catalyst_test_24ae423a` holds a failed migration and needs a drop before it can run again. That drop needs approval. The suite runs as `catalyst_test_release1` until then.
 - Open: the Admin reports screen still shows legacy record counts. It must use `reporting.readOjtAggregate` with a program, term, or OJT status filter, and the same totals in the screen and the CSV, with no student progress and no file links.
-- Open: the Employer company profile, registration evidence, and applicant file reads still answer 503 from the adapter.
+- The Employer company profile, the two evidence uploads, and the audited applicant file reads are wired (`57e7d75`, `c8cb7dd`).
+- The Admin report uses `readOjtAggregate` with the program, term, and OJT status filters, and the CSV calls `exportOjtAggregate` with the same filter (`beb10d4`, `c8cb7dd`). The legacy report pages are gone.
+- A clearance folder needs the signed acceptance, the sealed MOA, and the sealed SCR. Each file must belong to the student, be ready, and hold the expected type (`3da0f5a`).
+- One journey test walks the portal route from apply to Narrative acceptance, and one correction test keeps the returned WAR history (`5859bfe`).
+- Open: the Admin live-placement handover and the signed WAR revision history read are in progress in the backend lane.
+- Open: `requestCompanyMembership`, `listCompanyPlacements`, `savePlacementSupervisor`, and `noteSupervisorEvaluation` still answer 503.
 
 - Vitest: 32 tests passed across the Terms policy and existing web unit tests. These tests did not use a database.
 - `bun run check` and `bun run check-types` passed with the Terms, privacy, and database changes. The native element check found no new sites across 78 Svelte files.
