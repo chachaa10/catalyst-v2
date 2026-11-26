@@ -34,7 +34,25 @@ export interface ApplicationsQuery {
   status?: ApplicationStatus;
 }
 
+/** One offer that the sweep expired, with the application that moved. */
+export interface ExpiredOfferResult {
+  applicationId: string;
+  applicationStatus: ApplicationStatus;
+  offerId: string;
+  responseDeadline: string;
+}
+
 export interface ApplicationsRepositoryShape {
+  /**
+   * Expire each open offer whose deadline passed.
+   * One transaction writes the offer state, the application state, and one
+   * audit row for each offer.
+   */
+  readonly expireOffers: (input: {
+    actorId: string;
+    actorRole: string;
+    now: Date;
+  }) => Effect.Effect<ExpiredOfferResult[], AppError>;
   /** The employer sends the first useful response. */
   readonly addInterview: (input: {
     actor: Actor;

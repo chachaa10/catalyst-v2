@@ -13,6 +13,7 @@ import { appendAuditRow } from "../../audit/audit.public";
 import type {
   ApplicationsRepositoryShape,
   ApplicationsQuery,
+  ExpiredOfferResult,
 } from "../application/ports/applications-repository";
 import type {
   ApplicationDetail,
@@ -28,6 +29,7 @@ import {
   activeApplicationStatuses,
   canTransition,
   eligibilityProblems,
+  statusAfterExpiry,
 } from "../domain/application-policy";
 
 const applicationSelect = {
@@ -215,6 +217,63 @@ const scopeWhere = async (
 export const createPrismaApplicationsRepository = (
   db: Database
 ): ApplicationsRepositoryShape => ({
+  expireOffers: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not expire the offers."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const due = await tx.offer.findMany({
+            orderBy: { responseDeadline: "asc" },
+            select: {
+              application: { select: { id: true, status: true } },
+              id: true,
+              responseDeadline: true,
+            },
+            where: {
+              application: { status: "offered" },
+              responseDeadline: { lt: input.now },
+              status: "open",
+            },
+          });
+          if (due.length === 0) {
+            return [];
+          }
+          const offerIds = due.map((row) => row.id);
+          const applicationIds = due.map((row) => row.application.id);
+          const nextStatus = statusAfterExpiry("offered");
+          await tx.offer.updateMany({
+            data: { status: "expired" },
+            where: { id: { in: offerIds } },
+          });
+          await tx.application.updateMany({
+            data: { nextStepAt: null, nextStepNote: null, status: nextStatus },
+            where: { id: { in: applicationIds }, status: "offered" },
+          });
+          await Promise.all(
+            due.map((row) =>
+              appendAuditRow(tx, {
+                action: "offer.expire",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: {
+                  applicationId: row.application.id,
+                  responseDeadline: row.responseDeadline.toISOString(),
+                },
+                outcome: "done",
+                targetId: row.id,
+                targetType: "offer",
+              })
+            )
+          );
+          return due.map((row): ExpiredOfferResult => ({
+            applicationId: row.application.id,
+            applicationStatus: nextStatus,
+            offerId: row.id,
+            responseDeadline: row.responseDeadline.toISOString(),
+          }));
+        }),
+    }),
+
   addInterview: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not record the interview."),
