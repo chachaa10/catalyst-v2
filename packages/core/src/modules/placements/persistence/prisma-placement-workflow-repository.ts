@@ -18,6 +18,9 @@ import {
 import type {
   ClearanceDetail,
   ClearanceRow,
+  FolderDraftFileRow,
+  FolderDraftFiles,
+  FolderDraftRow,
   JournalRow,
   NarrativeRow,
   PlacementProgress,
@@ -408,6 +411,126 @@ const clearanceDocumentType: Record<string, DocumentType> = {
   company_acceptance: "company_acceptance",
   memorandum_of_agreement: "moa",
   statement_of_co_responsibility: "statement_of_co_responsibility",
+};
+
+/** The draft holds one slot for each folder item. A null slot holds no file. */
+const draftSlots = [
+  {
+    column: "companyAcceptanceDocumentId",
+    fileKey: "companyAcceptance",
+    kind: "company_acceptance",
+  },
+  {
+    column: "memorandumDocumentId",
+    fileKey: "memorandum",
+    kind: "memorandum_of_agreement",
+  },
+  {
+    column: "statementOfCoResponsibilityDocumentId",
+    fileKey: "statementOfCoResponsibility",
+    kind: "statement_of_co_responsibility",
+  },
+] as const;
+
+const folderDraftSelect = {
+  companyAcceptanceDocumentId: true,
+  memorandumDocumentId: true,
+  outsideCompanyAddress: true,
+  outsideCompanyName: true,
+  route: true,
+  statementOfCoResponsibilityDocumentId: true,
+  updatedAt: true,
+} as const;
+
+interface FolderDraftRecord {
+  companyAcceptanceDocumentId: string | null;
+  memorandumDocumentId: string | null;
+  outsideCompanyAddress: string | null;
+  outsideCompanyName: string | null;
+  route: string | null;
+  statementOfCoResponsibilityDocumentId: string | null;
+  updatedAt: Date;
+}
+
+/** The draft view. A file whose record is gone drops out of the list. */
+const toFolderDraftRow = async (
+  client: TransactionClient,
+  record: FolderDraftRecord
+): Promise<FolderDraftRow> => {
+  const slots = draftSlots.flatMap((slot) => {
+    const documentId = record[slot.column];
+    return documentId === null ? [] : [{ ...slot, documentId }];
+  });
+  const documents =
+    slots.length === 0
+      ? []
+      : await client.document.findMany({
+          select: { fileName: true, id: true, sizeBytes: true },
+          where: { id: { in: slots.map((slot) => slot.documentId) } },
+        });
+  const files = slots.flatMap((slot): FolderDraftFileRow[] => {
+    const document = documents.find((row) => row.id === slot.documentId);
+    if (!document) {
+      return [];
+    }
+    return [
+      {
+        documentId: document.id,
+        fileName: document.fileName,
+        kind: slot.kind,
+        sizeBytes: document.sizeBytes,
+      },
+    ];
+  });
+  return {
+    files,
+    outsideCompanyAddress: record.outsideCompanyAddress,
+    outsideCompanyName: record.outsideCompanyName,
+    route:
+      record.route === "portal" || record.route === "outside"
+        ? record.route
+        : null,
+    savedAt: record.updatedAt.toISOString(),
+  };
+};
+
+/** An empty draft is no draft, so a read returns nothing to restore. */
+const isEmptyDraft = (row: FolderDraftRow): boolean =>
+  row.route === null &&
+  row.outsideCompanyName === null &&
+  row.outsideCompanyAddress === null &&
+  row.files.length === 0;
+
+/** Each saved file must belong to the student and hold the expected type. */
+const requireDraftDocuments = async (
+  client: TransactionClient,
+  input: { files: FolderDraftFiles; profileId: string }
+): Promise<void> => {
+  const checks = draftSlots.flatMap((slot) => {
+    const documentId = input.files[slot.fileKey];
+    if (documentId === null) {
+      return [];
+    }
+    return [
+      client.document.findFirst({
+        select: { id: true },
+        where: {
+          archivedAt: null,
+          id: documentId,
+          ownerId: input.profileId,
+          ownerType: "student_profile",
+          scanStatus: "ready",
+          type: clearanceDocumentType[slot.kind],
+        },
+      }),
+    ];
+  });
+  const found = await Promise.all(checks);
+  if (found.some((row) => row === null)) {
+    throw validationError(
+      "Each saved file must belong to you and hold the expected type."
+    );
+  }
 };
 
 /**
@@ -1128,6 +1251,64 @@ export const createPrismaPlacementWorkflowRepository = (
         };
         return progress;
       },
+    }),
+
+  deleteFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not remove the draft."),
+      try: async () => {
+        const profileId = await profileIdFor(db, input.actorId);
+        const removed = await db.folderDraft.deleteMany({
+          where: { profileId },
+        });
+        return { removed: removed.count > 0 };
+      },
+    }),
+
+  readFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the draft."),
+      try: async () => {
+        const profileId = await profileIdFor(db, input.actorId);
+        const record = await db.folderDraft.findUnique({
+          select: folderDraftSelect,
+          where: { profileId },
+        });
+        if (!record) {
+          return null;
+        }
+        const row = await toFolderDraftRow(db, record);
+        return isEmptyDraft(row) ? null : row;
+      },
+    }),
+
+  saveFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the draft."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const profileId = await profileIdFor(tx, input.actorId);
+          await requireDraftDocuments(tx, {
+            files: input.files,
+            profileId,
+          });
+          const fields = {
+            companyAcceptanceDocumentId: input.files.companyAcceptance,
+            memorandumDocumentId: input.files.memorandum,
+            outsideCompanyAddress: input.outsideCompanyAddress,
+            outsideCompanyName: input.outsideCompanyName,
+            route: input.route,
+            statementOfCoResponsibilityDocumentId:
+              input.files.statementOfCoResponsibility,
+          };
+          const saved = await tx.folderDraft.upsert({
+            create: { ...fields, profileId },
+            select: folderDraftSelect,
+            update: fields,
+            where: { profileId },
+          });
+          return toFolderDraftRow(tx, saved);
+        }),
     }),
 
   listClearances: (input) =>

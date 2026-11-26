@@ -168,6 +168,35 @@ export interface ClearanceView {
   submissions: ClearanceSubmissionRow[];
 }
 
+/** One ready file that waits in the folder draft. The screen holds no PDF. */
+export interface FolderDraftFileView {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceDocKind;
+  sizeBytes: number;
+}
+
+/** The private draft of the initial folder. It holds no submission. */
+export interface FolderDraftView {
+  files: FolderDraftFileView[];
+  outsideCompanyAddress: string;
+  outsideCompanyName: string;
+  route: PlacementRoute | null;
+  savedAt: string;
+}
+
+/** Why a draft stays away from the folder editor. */
+export type FolderDraftHeldReason = "cleared" | "in_review";
+
+export interface FolderDraftRead {
+  draft: FolderDraftView | null;
+  heldReason: FolderDraftHeldReason | null;
+  /** True when the folder editor is open, so a draft may change. */
+  open: boolean;
+  /** True when the screen may fill the editor from the draft. */
+  restore: boolean;
+}
+
 export interface TemplateView {
   file: FileRef;
   instructions: string;

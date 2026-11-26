@@ -45,23 +45,44 @@ export const clearanceDocumentRules: ClearanceDocumentRule[] = [
 
 export const maxFolderFileBytes = 10 * 1024 * 1024;
 
+/** The hidden field that marks a folder slot as kept by the saved draft. */
+export const folderSlotMarkers = [
+  { field: "companyAcceptance", marker: "savedCompanyAcceptance" },
+  { field: "memorandum", marker: "savedMemorandum" },
+  {
+    field: "statementOfCoResponsibility",
+    marker: "savedStatementOfCoResponsibility",
+  },
+] as const satisfies readonly { field: FolderSlotKey; marker: string }[];
+
+/** The document kind that each folder slot holds. */
+export const folderSlotKinds: Record<FolderSlotKey, ClearanceDocKind> = {
+  companyAcceptance: "company_acceptance",
+  memorandum: "memorandum_of_agreement",
+  statementOfCoResponsibility: "statement_of_co_responsibility",
+};
+
 export interface FolderValues {
   outsideCompanyAddress: string;
   outsideCompanyName: string;
   route: FolderRoute | "";
 }
 
-export interface FolderFiles {
-  companyAcceptance: File;
-  memorandum: File;
-  statementOfCoResponsibility: File;
-}
+/** One folder item. The student adds a file, or keeps the saved draft file. */
+export type FolderSlotKey =
+  | "companyAcceptance"
+  | "memorandum"
+  | "statementOfCoResponsibility";
+
+/** The new files that the browser holds. A kept slot holds no new file. */
+export type FolderFiles = Record<FolderSlotKey, File | null>;
 
 export type FolderFieldErrors = Record<string, string>;
 
 export interface FolderCheck {
   fieldErrors: FolderFieldErrors;
-  files: FolderFiles | null;
+  /** The new files. A kept slot is null, because the draft holds the file. */
+  files: FolderFiles;
   ok: boolean;
   values: FolderValues;
 }
@@ -96,13 +117,26 @@ const fileProblem = (file: File | null, missing: string): string | null => {
 const routeOf = (value: unknown): FolderRoute | "" =>
   value === "outside" || value === "portal" ? value : "";
 
+export const folderFileProblem = (
+  value: unknown,
+  field: FolderSlotKey
+): string | null => {
+  const rule = clearanceDocumentRules.find((row) => row.field === field);
+  if (!rule) {
+    return "Choose a known folder item.";
+  }
+  return fileProblem(fileOf(value), rule.missing);
+};
+
 /**
  * Check the route, the outside host fields, and the three files in one pass.
  * The caller gets every error at once, and the entered values to put back.
+ * A slot in `kept` already holds a file on the saved draft, so it needs no
+ * new file. The caller passes only the slots that the draft truly holds.
  */
 export const checkFolderInput = (
   input: FolderInput,
-  options: { hasAcceptedOffer: boolean }
+  options: { hasAcceptedOffer: boolean; kept?: readonly FolderSlotKey[] }
 ): FolderCheck => {
   const fieldErrors: FolderFieldErrors = {};
   const route = routeOf(input.route);
@@ -123,34 +157,27 @@ export const checkFolderInput = (
     }
   }
 
-  const fileValues = {
+  const files: FolderFiles = {
     companyAcceptance: fileOf(input.companyAcceptance),
     memorandum: fileOf(input.memorandum),
     statementOfCoResponsibility: fileOf(input.statementOfCoResponsibility),
   };
+  const kept = new Set(options.kept);
 
   for (const rule of clearanceDocumentRules) {
-    const problem = fileProblem(fileValues[rule.field], rule.missing);
+    if (kept.has(rule.field) && files[rule.field] === null) {
+      continue;
+    }
+    const problem = fileProblem(files[rule.field], rule.missing);
     if (problem) {
       fieldErrors[rule.field] = problem;
     }
   }
 
-  const files =
-    fileValues.companyAcceptance &&
-    fileValues.memorandum &&
-    fileValues.statementOfCoResponsibility
-      ? {
-          companyAcceptance: fileValues.companyAcceptance,
-          memorandum: fileValues.memorandum,
-          statementOfCoResponsibility: fileValues.statementOfCoResponsibility,
-        }
-      : null;
-
   return {
     fieldErrors,
     files,
-    ok: Object.keys(fieldErrors).length === 0 && files !== null,
+    ok: Object.keys(fieldErrors).length === 0,
     values: {
       outsideCompanyAddress,
       outsideCompanyName,

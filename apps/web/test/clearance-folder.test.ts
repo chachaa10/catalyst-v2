@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   clearanceDocumentRules,
   checkFolderInput,
+  folderFileProblem,
 } from "../src/lib/ojt/clearance";
 
 const pdf = (name: string, size = 2048): File =>
@@ -95,7 +96,7 @@ describe("the initial folder check", () => {
     const portal = checkFolderInput(complete(), { hasAcceptedOffer: true });
     expect(portal.ok).toBe(true);
     expect(portal.fieldErrors).toEqual({});
-    expect(portal.files?.companyAcceptance.name).toBe("acceptance.pdf");
+    expect(portal.files.companyAcceptance?.name).toBe("acceptance.pdf");
 
     const outside = checkFolderInput(
       {
@@ -108,5 +109,71 @@ describe("the initial folder check", () => {
     );
     expect(outside.ok).toBe(true);
     expect(outside.values.route).toBe("outside");
+  });
+
+  it("needs no new file for a slot that the saved draft holds", () => {
+    const result = checkFolderInput(
+      {
+        companyAcceptance: null,
+        memorandum: null,
+        outsideCompanyAddress: "9 Mabini Street, Cebu City",
+        outsideCompanyName: "Mabini Trading",
+        route: "outside",
+        statementOfCoResponsibility: null,
+      },
+      {
+        hasAcceptedOffer: false,
+        kept: [
+          "companyAcceptance",
+          "memorandum",
+          "statementOfCoResponsibility",
+        ],
+      }
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.fieldErrors).toEqual({});
+    expect(result.files).toEqual({
+      companyAcceptance: null,
+      memorandum: null,
+      statementOfCoResponsibility: null,
+    });
+  });
+
+  it("asks for a file in each slot that the saved draft does not hold", () => {
+    const result = checkFolderInput(
+      {
+        companyAcceptance: null,
+        memorandum: null,
+        outsideCompanyAddress: "",
+        outsideCompanyName: "",
+        route: "portal",
+        statementOfCoResponsibility: null,
+      },
+      {
+        hasAcceptedOffer: true,
+        kept: ["companyAcceptance"],
+      }
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.fieldErrors.companyAcceptance).toBeUndefined();
+    expect(result.fieldErrors.memorandum).toBe("Choose the sealed MOA.");
+    expect(result.fieldErrors.statementOfCoResponsibility).toBe(
+      "Choose the sealed SCR."
+    );
+  });
+
+  it("names the problem of one chosen file on its own slot", () => {
+    expect(
+      folderFileProblem(
+        new File([new Uint8Array(2048)], "moa.png", { type: "image/png" }),
+        "memorandum"
+      )
+    ).toBe("Choose a PDF file.");
+    expect(folderFileProblem(null, "memorandum")).toBe(
+      "Choose the sealed MOA."
+    );
+    expect(folderFileProblem(pdf("moa.pdf"), "memorandum")).toBeNull();
   });
 });
