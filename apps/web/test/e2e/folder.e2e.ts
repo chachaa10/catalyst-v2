@@ -28,7 +28,7 @@ const uploadFolder = async (page: Page) => {
     .setInputFiles(pdf("scr.pdf"));
 };
 
-test("the checklist puts each error beside its field on a phone", async ({
+test("the outside checklist keeps valid work and sends one receipt on a phone", async ({
   page,
 }) => {
   await actAs(page, fixtures().students.omar.email);
@@ -85,6 +85,26 @@ test("the checklist puts each error beside its field on a phone", async ({
   await expect(page.getByLabel("Outside company name")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Outside company address")).toBeFocused();
+
+  // The valid file stays. Complete the outside folder and send it once.
+  await page
+    .getByLabel("Outside company address")
+    .fill("9 Mabini Street, Cebu City");
+  await page.locator('input[name="memorandum"]').setInputFiles(pdf("moa.pdf"));
+  await page
+    .locator('input[name="statementOfCoResponsibility"]')
+    .setInputFiles(pdf("scr.pdf"));
+  await page.getByRole("button", { name: "Send the full folder" }).click();
+
+  await expect(page.getByText("Send receipt", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mabini Trading", { exact: true })).toBeVisible();
+  await expect(page.getByText("acceptance.pdf")).toBeVisible();
+  await expect(page.getByText("moa.pdf")).toBeVisible();
+  await expect(page.getByText("scr.pdf")).toBeVisible();
+  await expect(page.getByText("Elena Ramos")).toBeVisible();
+  await expect(
+    page.getByText("Do not start OJT yet", { exact: true })
+  ).toBeVisible();
 });
 
 test("a lost reply waits for a check, and a repeat send keeps the receipt", async ({

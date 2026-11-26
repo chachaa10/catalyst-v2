@@ -263,6 +263,10 @@
 
         <dl class="grid gap-2 text-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Company</dt>
+            <dd class="font-medium text-foreground">{clearance?.hostName}</dd>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <dt class="text-muted-foreground">Received</dt>
             <dd class="font-medium text-foreground">
               {formatManilaDateTime(receipt.submittedAt)}
