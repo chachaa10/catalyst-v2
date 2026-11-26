@@ -11,17 +11,22 @@ import {
 
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
   const application = requireOjt(
     await getOwnApplication({ actor, applicationId: params.id })
   );
 
-  return { application, offerId: application.offerId };
+  return {
+    application,
+    offerId: application.offerId,
+    receipt: url.searchParams.get("receipt") === "1",
+    search: (url.searchParams.get("search") ?? "").trim(),
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  respond: async ({ locals, request }) => {
+  respond: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
     const response = body.get("response") === "decline" ? "decline" : "accept";
@@ -34,6 +39,24 @@ export const actions = {
       });
     }
 
+    // Recheck the page record before the commit. A stale tab can hold an old
+    // offer id after the company withdraws the offer or the student answers.
+    const current = await getOwnApplication({
+      actor,
+      applicationId: params.id,
+    });
+    if (!current.ok) {
+      return fail(ojtFailureStatus(current.failure), {
+        message: current.failure.message,
+      });
+    }
+    if (current.value.offerId !== offerId) {
+      return fail(409, {
+        message:
+          "The offer changed since this page opened. Reload the page to read the current state.",
+      });
+    }
+
     const result = await respondToOwnOffer({ actor, offerId, response });
 
     if (!result.ok) {
@@ -43,9 +66,9 @@ export const actions = {
     }
 
     return {
-      message:
+      notice:
         response === "accept"
-          ? "You accepted the offer. The company gives you the signed acceptance form. The adviser checks the folder next."
+          ? "You accepted the offer. Your OJT Adviser checks the initial folder next. This acceptance is not clearance to start OJT."
           : "You declined the offer. The company sees the answer.",
     };
   },
@@ -72,6 +95,9 @@ export const actions = {
       });
     }
 
-    return { message: "You withdrew the application." };
+    return {
+      notice:
+        "You withdrew the application. The company sees that you withdrew.",
+    };
   },
 } satisfies Actions;

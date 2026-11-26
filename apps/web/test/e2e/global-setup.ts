@@ -15,6 +15,7 @@ import {
   e2eDatabaseUrl,
   storageStatePath,
 } from "./env";
+import { startStorageStub, stopStorageStub } from "./storage-stub";
 
 /** Sign in through the password route and keep the cookie as a storage state. */
 const signIn = async (): Promise<void> => {
@@ -37,10 +38,14 @@ const signIn = async (): Promise<void> => {
   await context.dispose();
 };
 
-export default async function globalSetup(): Promise<void> {
+export default async function globalSetup(): Promise<() => Promise<void>> {
   prepareE2eDatabase();
   await signIn();
+  const storage = await startStorageStub();
   process.stdout.write(
     `The e2e database ${databaseNameOf(e2eDatabaseUrl())} is ready.\n`
   );
+  return async () => {
+    await stopStorageStub(storage);
+  };
 }

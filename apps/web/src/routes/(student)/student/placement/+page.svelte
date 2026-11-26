@@ -1,12 +1,22 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
+  import type { SubmitFunction } from "$app/forms";
+  import DownloadIcon from "@lucide/svelte/icons/download";
+  import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FolderUpIcon from "@lucide/svelte/icons/folder-up";
+  import SaveIcon from "@lucide/svelte/icons/save";
+  import XIcon from "@lucide/svelte/icons/x";
+  import { onDestroy, untrack } from "svelte";
 
   import {
     Banner,
     FileUpload,
+    FormActions,
+    LiveRegion,
+    LoadingButton,
     PageHeader,
-    StatusBadge
+    StatusBadge,
+    UndoBar
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -16,41 +26,324 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import {
+    RadioGroup,
+    RadioGroupItem
+  } from "#lib/components/ui/radio-group/index.js";
+  import {
+    checkFolderInput,
+    clearanceDocumentRules,
+    folderSlotKinds,
+    folderSlotMarkers
+  } from "#lib/ojt/clearance.js";
+  import type { FolderRoute, FolderSlotKey } from "#lib/ojt/clearance.js";
   import {
     clearanceTone,
     formatDate,
     statusLabel
   } from "#lib/ojt/format.js";
+  import { formatManilaDateTime } from "#lib/ojt/manila.js";
+  import type { FolderDraftFileView, FolderDraftView } from "#lib/ojt/views.js";
+  import { cn } from "#lib/utils.js";
 
   import type { PageProps } from "./$types";
 
+  interface FolderValuesView {
+    outsideCompanyAddress?: string;
+    outsideCompanyName?: string;
+    route?: string;
+  }
+
+  interface FolderFormResult {
+    draftError?: string;
+    draftFieldErrors?: Record<string, string>;
+    draftSaved?: FolderDraftView;
+    fieldErrors?: Record<string, string>;
+    message?: string;
+    notice?: string;
+    values?: FolderValuesView;
+  }
+
+  /** One folder item in the editor. A slot holds a new file or a saved file. */
+  interface SlotState {
+    file: File | null;
+    pickerOpen: boolean;
+    saved: FolderDraftFileView | null;
+  }
+
   let { data, form }: PageProps = $props();
 
+  const actionForm = $derived(form as FolderFormResult | null);
+  const fieldErrors = $derived({
+    ...actionForm?.draftFieldErrors,
+    ...actionForm?.fieldErrors
+  });
   const clearance = $derived(data.clearance.ok ? data.clearance.value : null);
   const placement = $derived(data.placement.ok ? data.placement.value : null);
-
-  const canSubmit = $derived(
-    clearance === null ||
-      clearance.state === "none" ||
-      clearance.state === "returned"
+  const acceptedOffer = $derived(data.acceptedOffer);
+  const templates = $derived(data.templates.ok ? data.templates.value : []);
+  const latest = $derived(clearance?.submissions.at(-1) ?? null);
+  const receipt = $derived(
+    clearance?.state === "needs_review" ? latest : null
   );
 
-  const latest = $derived(clearance?.submissions.at(-1) ?? null);
+  const canSubmit = $derived(
+    data.clearance.ok &&
+      (clearance === null ||
+        clearance.state === "none" ||
+        clearance.state === "returned")
+  );
+
+  /**
+   * The draft that the last load restored. It comes from the server, so the
+   * screen never fills the editor from browser storage.
+   */
+  const restoredDraft: FolderDraftView | null = untrack(() =>
+    data.draft.ok && data.draft.value.restore ? data.draft.value.draft : null
+  );
+
+  const initialRoute = (): FolderRoute => {
+    const saved = actionForm?.values?.route;
+    if (saved === "outside" || saved === "portal") {
+      return saved;
+    }
+    if (restoredDraft?.route) {
+      return restoredDraft.route;
+    }
+    return acceptedOffer ? "portal" : "outside";
+  };
+
+  let route = $state<string>(untrack(initialRoute));
+  let outsideCompanyName = $state(
+    untrack(
+      () =>
+        actionForm?.values?.outsideCompanyName ??
+        restoredDraft?.outsideCompanyName ??
+        ""
+    )
+  );
+  let outsideCompanyAddress = $state(
+    untrack(
+      () =>
+        actionForm?.values?.outsideCompanyAddress ??
+        restoredDraft?.outsideCompanyAddress ??
+        ""
+    )
+  );
+
+  const savedFileFor = (key: FolderSlotKey): FolderDraftFileView | null =>
+    restoredDraft?.files.find((file) => file.kind === folderSlotKinds[key]) ??
+    null;
+
+  let slots = $state<Record<FolderSlotKey, SlotState>>({
+    companyAcceptance: {
+      file: null,
+      pickerOpen: false,
+      saved: savedFileFor("companyAcceptance")
+    },
+    memorandum: {
+      file: null,
+      pickerOpen: false,
+      saved: savedFileFor("memorandum")
+    },
+    statementOfCoResponsibility: {
+      file: null,
+      pickerOpen: false,
+      saved: savedFileFor("statementOfCoResponsibility")
+    }
+  });
+  let lastChosen = $state<Record<FolderSlotKey, File | null>>({
+    companyAcceptance: null,
+    memorandum: null,
+    statementOfCoResponsibility: null
+  });
+
+  let sending = $state(false);
+  let savingDraft = $state(false);
+  let unknown = $state(false);
+  let slow = $state(false);
+  let draftOutage = $state(false);
+  let savedAt = $state(restoredDraft?.savedAt ?? "");
+  let undo = $state<{
+    fileName: string;
+    previous: SlotState;
+    slot: FolderSlotKey;
+  } | null>(null);
+  let undoOpen = $state(false);
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onDestroy(() => clearTimeout(slowTimer));
+
+  const templateFor = (kind: string) =>
+    templates.find((row) => row.kind === kind) ?? null;
+
+  const errorFor = (field: string) => fieldErrors[field] ?? "";
+
+  /** The tone of one folder copy. A copy in review waits for the adviser. */
+  const submissionTone = (decision: "cleared" | "in_review" | "returned") =>
+    clearanceTone[decision === "in_review" ? "needs_review" : decision];
+
+  const slotSavedFile = (key: FolderSlotKey) => slots[key].saved;
+
+  const slotFileName = (key: FolderSlotKey) =>
+    slots[key].file?.name ?? slots[key].saved?.fileName ?? "";
+
+  const formatSize = (size: number): string => {
+    const mb = size / (1024 * 1024);
+    return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`;
+  };
+
+  /** Show the picker so the student can replace a saved draft file. */
+  const openSlotPicker = (key: FolderSlotKey) => {
+    slots[key] = { ...slots[key], pickerOpen: true };
+  };
+
+  const offerUndo = (slot: FolderSlotKey, previous: SlotState) => {
+    const fileName = previous.file?.name ?? previous.saved?.fileName ?? "";
+    if (!fileName) {
+      return;
+    }
+    undo = { fileName, previous, slot };
+    undoOpen = true;
+  };
+
+  /**
+   * The file control asks for a removal. Unsent work leaves the form only, so
+   * the same bar offers Undo for the last removal.
+   */
+  const onSlotSelect = (key: FolderSlotKey, file: File | null) => {
+    if (file) {
+      lastChosen[key] = file;
+      undo = null;
+      undoOpen = false;
+      return;
+    }
+    const previous: SlotState = {
+      file: lastChosen[key],
+      pickerOpen: false,
+      saved: slots[key].saved
+    };
+    slots[key] = { file: null, pickerOpen: false, saved: null };
+    lastChosen[key] = null;
+    offerUndo(key, previous);
+  };
+
+  /** Remove a file that the saved draft holds. Undo puts it back. */
+  const removeSavedFile = (key: FolderSlotKey) => {
+    const previous = slots[key];
+    slots[key] = { file: null, pickerOpen: false, saved: null };
+    offerUndo(key, previous);
+  };
+
+  const undoRemoval = () => {
+    if (!undo) {
+      return;
+    }
+    slots[undo.slot] = undo.previous;
+    lastChosen[undo.slot] = undo.previous.file;
+    undo = null;
+    undoOpen = false;
+  };
+
+  /** Copy the confirmed draft into the editor. The server answered first. */
+  const applySavedDraft = (draft: FolderDraftView) => {
+    const { files, savedAt: savedTime } = draft;
+    savedAt = savedTime;
+    for (const row of folderSlotMarkers) {
+      slots[row.field] = {
+        file: null,
+        pickerOpen: false,
+        saved: files.find((file) => file.kind === folderSlotKinds[row.field]) ?? null
+      };
+      lastChosen[row.field] = null;
+    }
+    undo = null;
+    undoOpen = false;
+  };
+
+  const enhanceSubmit: SubmitFunction = ({ submitter }) => {
+    const draftAction = submitter?.getAttribute("formaction") ?? "";
+    const savesDraft = draftAction === "?/saveDraft";
+    const removesDraft = draftAction === "?/removeDraft";
+
+    if (savesDraft || removesDraft) {
+      savingDraft = true;
+      draftOutage = false;
+    } else {
+      sending = true;
+      unknown = false;
+      slow = false;
+      clearTimeout(slowTimer);
+      slowTimer = setTimeout(() => {
+        if (sending) {
+          slow = true;
+        }
+      }, 8000);
+    }
+
+    return async ({ result, update }) => {
+      if (savesDraft || removesDraft) {
+        savingDraft = false;
+        if (result.type === "error") {
+          // The draft did not reach the server. The tab still holds the work.
+          draftOutage = true;
+          return;
+        }
+        if (result.type === "failure") {
+          draftOutage = false;
+          await update({ reset: false });
+          return;
+        }
+        if (result.type === "success") {
+          const saved = (result.data as FolderFormResult | null)?.draftSaved;
+          if (saved) {
+            applySavedDraft(saved);
+          } else if (removesDraft) {
+            applySavedDraft({
+              files: [],
+              outsideCompanyAddress: "",
+              outsideCompanyName: "",
+              route: null,
+              savedAt: ""
+            });
+          }
+          await update({ reset: false });
+        }
+        return;
+      }
+
+      clearTimeout(slowTimer);
+      sending = false;
+      slow = false;
+      if (result.type === "error") {
+        // The server may have saved the folder. Check before a retry.
+        unknown = true;
+        return;
+      }
+      if (result.type === "failure") {
+        await update({ reset: false });
+        return;
+      }
+      savedAt = "";
+      await update();
+    };
+  };
 </script>
 
 <svelte:head>
   <title>Initial folder · Catalyst</title>
   <meta
     name="description"
-    content="Your initial folder for the adviser check before OJT starts."
+    content="Send the signed initial folder to your OJT Adviser."
   />
 </svelte:head>
 
 <div class="space-y-6">
   <PageHeader
-    description="The adviser checks the signed acceptance form and the sealed MOA and SCR. You can start only after the adviser clears the folder."
+    description="Send the company acceptance form, the MOA, and the SCR in one folder. Your adviser checks the folder. Receipt is not permission to start."
     title="Initial folder"
   >
     {#snippet actions()}
@@ -64,17 +357,70 @@
     {/snippet}
   </PageHeader>
 
-  {#if form?.message}
-    <Banner description={form.message} title="The folder was not sent" tone="error" />
+  <LiveRegion
+    message={sending
+      ? "Sending the folder."
+      : savingDraft
+        ? "Saving the draft."
+        : unknown
+          ? "The send result is unknown. Check the send before you try again."
+          : (actionForm?.notice ?? "")}
+  />
+
+  {#if actionForm?.message}
+    <Banner
+      description={actionForm.message}
+      title="The folder was not sent"
+      tone="error"
+    />
   {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
+  {#if actionForm?.notice}
+    <Banner description={actionForm.notice} tone="success" />
+  {/if}
+  {#if unknown}
+    <Banner
+      description="The connection failed before the receipt arrived. Check the send before you try again. The receipt shows here if the adviser has the folder."
+      title="The send result is unknown"
+      tone="warning"
+    >
+      {#snippet action()}
+        <Button href="/student/placement" variant="outline">
+          Check the send
+        </Button>
+      {/snippet}
+    </Banner>
+  {:else if slow && sending}
+    <Banner
+      description="The connection is slow. Keep this page open. If the connection fails, check the send before you try again."
+      title="The send is still in progress"
+      tone="info"
+    />
+  {/if}
+  {#if draftOutage}
+    <Banner
+      description="Your entries stay in this tab until you close it. Save the draft again when the connection returns. Nothing was sent."
+      title="The draft is not saved"
+      tone="warning"
+    />
+  {:else if actionForm?.draftError}
+    <Banner
+      description={actionForm.draftError}
+      title="The draft was not saved"
+      tone="error"
+    />
   {/if}
   {#if !data.clearance.ok}
     <Banner
       description={data.clearance.failure.message}
       title="The folder record is not available"
       tone="warning"
+    />
+  {/if}
+  {#if restoredDraft && canSubmit}
+    <Banner
+      description={`Your saved work from ${formatManilaDateTime(restoredDraft.savedAt)} is below. Add the missing papers, then send one folder. A draft is not a submission.`}
+      title="Draft restored"
+      tone="info"
     />
   {/if}
 
@@ -86,7 +432,7 @@
     />
   {:else if clearance?.state === "returned"}
     <Banner
-      description={latest?.returnReason ?? "The adviser named an item to correct."}
+      description="Read the reason beside the checklist. Then send the full corrected set. Earlier versions stay in the folder history."
       title="The adviser returned the folder"
       tone="error"
     />
@@ -103,84 +449,85 @@
       <CardHeader>
         <CardTitle class="text-lg font-semibold">Placement on record</CardTitle>
         <CardDescription>
-          {placement.companyName} · {placement.programCode} · started {formatDate(placement.startedAt)}
+          {placement.companyName} · {placement.programCode} · started {formatDate(
+            placement.startedAt
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent class="text-sm text-muted-foreground">
-        Adviser {placement.adviserName} · Supervisor {placement.supervisorName ?? "not named"}
+        Adviser {placement.adviserName} · Supervisor {placement.supervisorName ??
+          "not named"}
       </CardContent>
     </Card>
   {/if}
 
-  {#if canSubmit}
+  {#if receipt}
     <Card>
       <CardHeader>
-        <CardTitle class="text-lg font-semibold">Send the full set</CardTitle>
+        <CardTitle class="text-lg font-semibold">Send receipt</CardTitle>
         <CardDescription>
-          Send all three items in one submission. Keep the paper copies with you, the company, and the adviser.
+          The adviser holds this folder. A repeat send returns this same
+          receipt.
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <form
-          action="?/submit"
-          class="grid gap-4"
-          enctype="multipart/form-data"
-          method="POST"
-          use:enhance
-        >
-          <FileUpload
-            description="Signed by the company. One PDF, up to 10 MB."
-            id="company-acceptance"
-            label="Company acceptance form"
-            name="companyAcceptance"
-          />
-          <FileUpload
-            description="Carries the attorney seal. One PDF, up to 10 MB."
-            id="moa"
-            label="Memorandum of Agreement"
-            name="memorandum"
-          />
-          <FileUpload
-            description="Carries the attorney seal and the guardian permission. One PDF, up to 10 MB."
-            id="scr"
-            label="Statement of Co-Responsibility"
-            name="statementOfCoResponsibility"
-          />
+      <CardContent class="space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <StatusBadge label="Waiting for the adviser" tone="warning" />
+          <span class="text-sm text-muted-foreground">
+            Revision {receipt.revision}
+          </span>
+        </div>
 
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="grid gap-1.5">
-              <Label for="outside-name">Outside company name</Label>
-              <Input id="outside-name" name="outsideCompanyName" />
-              <p class="text-[13px] text-muted-foreground">
-                Fill these two fields only when the company has no Catalyst posting.
-              </p>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="outside-address">Outside company address</Label>
-              <Input id="outside-address" name="outsideCompanyAddress" />
-            </div>
+        <dl class="grid gap-2 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Company</dt>
+            <dd class="font-medium text-foreground">{clearance?.hostName}</dd>
           </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Received</dt>
+            <dd class="font-medium text-foreground">
+              {formatManilaDateTime(receipt.submittedAt)}
+            </dd>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Next actor</dt>
+            <dd class="font-medium text-foreground">
+              {clearance?.adviserName ?? "Your OJT Adviser"}
+            </dd>
+          </div>
+        </dl>
 
-          <div class="flex justify-end">
-            <Button type="submit">
-              <FolderUpIcon class="size-4" aria-hidden="true" />
-              Submit the full set
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
-  {:else if clearance?.state === "cleared"}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Next step</CardTitle>
-        <CardDescription>
-          Keep private notes during the week, then report each week for the supervisor signature.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="flex flex-wrap gap-2">
-        <Button href="/student/war">Open weekly reports</Button>
-        <Button href="/student/journal" variant="outline">Open the journal</Button>
+        <ul class="grid gap-2">
+          {#each receipt.evidence as evidence (evidence.kind)}
+            <li
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3"
+            >
+              <div class="flex min-w-0 items-center gap-2">
+                <FileTextIcon
+                  class="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-foreground">
+                    {evidence.file.fileName}
+                  </p>
+                  <p class="text-[13px] text-muted-foreground">
+                    {statusLabel(evidence.kind)}
+                  </p>
+                </div>
+              </div>
+              <Button href={evidence.file.href} size="sm" variant="ghost">
+                Download
+              </Button>
+            </li>
+          {/each}
+        </ul>
+
+        <Banner
+          description="The adviser must clear the folder before OJT starts. A receipt or an accepted offer is not permission to start."
+          title="Do not start OJT yet"
+          tone="warning"
+        />
       </CardContent>
     </Card>
   {/if}
@@ -190,40 +537,410 @@
       <CardHeader>
         <CardTitle class="text-lg font-semibold">Folder history</CardTitle>
         <CardDescription>
-          A returned folder does not start OJT. Send the corrected full set.
+          Every copy stays in the record. The adviser reads the newest copy, and
+          an earlier version keeps its reason and its files.
         </CardDescription>
       </CardHeader>
-      <CardContent class="grid gap-3">
-        {#each clearance.submissions as submission (submission.id)}
-          <div class="rounded-lg border border-border bg-card p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-sm font-semibold text-foreground">
-                Submission {submission.revision}
+      <CardContent>
+        <ul class="grid gap-3">
+          {#each [...clearance.submissions].reverse() as copy (copy.id)}
+            <li class="rounded-lg border border-border bg-card p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold text-foreground">Revision {copy.revision}</p>
+                <StatusBadge
+                  label={statusLabel(copy.decision)}
+                  tone={submissionTone(copy.decision)}
+                />
+              </div>
+              <p class="text-[13px] text-muted-foreground">
+                Sent {formatManilaDateTime(copy.submittedAt)}
               </p>
-              <StatusBadge
-                label={statusLabel(submission.decision)}
-                tone={clearanceTone[submission.decision === "cleared" ? "cleared" : submission.decision === "returned" ? "returned" : "needs_review"]}
-              />
-            </div>
-            <p class="mt-1 text-[13px] text-muted-foreground">
-              Sent {formatDate(submission.submittedAt)}
-              {#if submission.decidedAt}
-                · decided {formatDate(submission.decidedAt)}
+              {#if copy.returnReason}
+                <p class="mt-1 text-sm text-foreground">{copy.returnReason}</p>
               {/if}
-            </p>
-            <ul class="mt-2 grid gap-1 text-[13px] text-muted-foreground">
-              {#each submission.evidence as evidence (evidence.kind)}
-                <li>{evidence.file.fileName} · {statusLabel(evidence.kind)}</li>
-              {/each}
-            </ul>
-            {#if submission.returnReason}
-              <p class="mt-2 text-[13px] leading-5 text-foreground">
-                Reason: {submission.returnReason}
+              <ul class="mt-2 grid gap-1">
+                {#each copy.evidence as evidence (evidence.kind)}
+                  <li class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <span class="truncate text-foreground">{evidence.file.fileName}</span>
+                    <Button href={evidence.file.href} size="sm" variant="ghost">
+                      Download
+                    </Button>
+                  </li>
+                {/each}
+              </ul>
+            </li>
+          {/each}
+        </ul>
+      </CardContent>
+    </Card>
+  {/if}
+
+  {#if canSubmit}
+    <form
+      action="?/submit"
+      class="grid gap-6"
+      enctype="multipart/form-data"
+      method="POST"
+      use:enhance={enhanceSubmit}
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">1. Choose the company</CardTitle>
+          <CardDescription>
+            Use a Catalyst offer when you accepted one. Use the outside company
+            fields only when the company has no Catalyst posting.
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          <Field.Set>
+            <Field.Legend>Placement route</Field.Legend>
+            <RadioGroup
+              bind:value={route}
+              class="grid gap-3 sm:grid-cols-2"
+              name="route"
+            >
+              <Label
+                class={cn(
+                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
+                  route === "portal" && "border-primary bg-primary-soft",
+                  !acceptedOffer && "cursor-not-allowed opacity-60"
+                )}
+                for="route-portal"
+              >
+                <RadioGroupItem
+                  class="mt-1"
+                  disabled={!acceptedOffer}
+                  id="route-portal"
+                  value="portal"
+                />
+                <span class="grid gap-0.5">
+                  <span class="text-sm font-semibold text-foreground">
+                    Catalyst offer
+                  </span>
+                  <span class="text-[13px] leading-5 text-muted-foreground">
+                    {#if acceptedOffer}
+                      {acceptedOffer.companyName} · {acceptedOffer.postingTitle}
+                    {:else}
+                      No accepted offer yet. Accept an offer first, or choose an
+                      outside company.
+                    {/if}
+                  </span>
+                </span>
+              </Label>
+
+              <Label
+                class={cn(
+                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
+                  route === "outside" && "border-primary bg-primary-soft"
+                )}
+                for="route-outside"
+              >
+                <RadioGroupItem
+                  class="mt-1"
+                  id="route-outside"
+                  value="outside"
+                />
+                <span class="grid gap-0.5">
+                  <span class="text-sm font-semibold text-foreground">
+                    Outside company
+                  </span>
+                  <span class="text-[13px] leading-5 text-muted-foreground">
+                    The company needs no Catalyst account. Enter its name and
+                    address.
+                  </span>
+                </span>
+              </Label>
+            </RadioGroup>
+            {#if errorFor("route")}
+              <Field.Error>{errorFor("route")}</Field.Error>
+            {/if}
+          </Field.Set>
+
+          {#if route === "outside"}
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-1.5">
+                <Label for="outside-name">Outside company name</Label>
+                <Input
+                  aria-describedby={errorFor("outsideCompanyName")
+                    ? "outside-name-error"
+                    : undefined}
+                  aria-invalid={errorFor("outsideCompanyName")
+                    ? "true"
+                    : undefined}
+                  bind:value={outsideCompanyName}
+                  id="outside-name"
+                  name="outsideCompanyName"
+                />
+                {#if errorFor("outsideCompanyName")}
+                  <p
+                    class="text-[13px] font-medium text-destructive"
+                    id="outside-name-error"
+                    role="alert"
+                  >
+                    {errorFor("outsideCompanyName")}
+                  </p>
+                {/if}
+              </div>
+              <div class="grid gap-1.5">
+                <Label for="outside-address">Outside company address</Label>
+                <Input
+                  aria-describedby={errorFor("outsideCompanyAddress")
+                    ? "outside-address-error"
+                    : undefined}
+                  aria-invalid={errorFor("outsideCompanyAddress")
+                    ? "true"
+                    : undefined}
+                  bind:value={outsideCompanyAddress}
+                  id="outside-address"
+                  name="outsideCompanyAddress"
+                />
+                {#if errorFor("outsideCompanyAddress")}
+                  <p
+                    class="text-[13px] font-medium text-destructive"
+                    id="outside-address-error"
+                    role="alert"
+                  >
+                    {errorFor("outsideCompanyAddress")}
+                  </p>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </CardContent>
+      </Card>
+
+      <section aria-label="The three items">
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">2. Add the three items</CardTitle>
+            <CardDescription>
+              One file for each item. Save the draft to add the other papers on
+              another day. The school keeps the signed and sealed paper copies. A
+              download or a template is not a signature.
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="grid gap-6">
+            {#if clearance?.state === "returned"}
+              <Banner
+                description={latest?.returnReason ?? "The adviser named an item to correct."}
+                title="The adviser returned this copy"
+                tone="error"
+              />
+            {/if}
+            {#each folderSlotMarkers as row (row.field)}
+              {@const rule = clearanceDocumentRules.find(
+                (item) => item.field === row.field
+              )}
+              {@const template = rule ? templateFor(rule.templateKind) : null}
+              {#if rule}
+                <div class="grid gap-3 border-b border-border pb-6 last:border-0 last:pb-0">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="grid gap-0.5">
+                      <p class="text-sm font-semibold text-foreground">
+                        {rule.label}
+                      </p>
+                      <p class="text-[13px] leading-5 text-muted-foreground">
+                        {rule.rule}
+                      </p>
+                    </div>
+                    {#if template}
+                      <Button
+                        href={template.file.href}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <DownloadIcon class="size-4" aria-hidden="true" />
+                        Open the template
+                      </Button>
+                    {:else}
+                      <Button href="/student/templates" size="sm" variant="outline">
+                        Read the forms
+                      </Button>
+                    {/if}
+                  </div>
+
+                  {#if slotSavedFile(row.field) && !slots[row.field].pickerOpen}
+                    {@const saved = slots[row.field].saved}
+                    <div
+                      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3"
+                    >
+                      <div class="flex min-w-0 items-center gap-2">
+                        <FileTextIcon
+                          class="size-4 shrink-0 text-success"
+                          aria-hidden="true"
+                        />
+                        <div class="min-w-0">
+                          <p class="truncate text-sm font-medium text-foreground">
+                            {saved?.fileName}
+                          </p>
+                          <p class="text-[13px] text-muted-foreground">
+                            Saved in your draft
+                            {#if saved}
+                              · {formatSize(saved.sizeBytes)}
+                            {/if}
+                          </p>
+                        </div>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onclick={() => openSlotPicker(row.field)}
+                        >
+                          Replace
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove ${slotFileName(row.field)}`}
+                          onclick={() => removeSavedFile(row.field)}
+                        >
+                          <XIcon class="size-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  {:else}
+                    {#if slotSavedFile(row.field)}
+                      <p class="text-[13px] text-muted-foreground">
+                        The saved file stays until you choose a new one.
+                      </p>
+                    {/if}
+                    {#if row.field === "companyAcceptance"}
+                      <FileUpload
+                        bind:value={slots[row.field].file}
+                        description="One PDF, up to 10 MB. The company representative signs this form."
+                        error={errorFor(row.field)}
+                        id="company-acceptance"
+                        label="Company acceptance form file"
+                        name="companyAcceptance"
+                        onSelect={(file) => onSlotSelect(row.field, file)}
+                      />
+                    {:else if row.field === "memorandum"}
+                      <FileUpload
+                        bind:value={slots[row.field].file}
+                        description="One PDF, up to 10 MB. The signed MOA carries the attorney seal."
+                        error={errorFor(row.field)}
+                        id="moa"
+                        label="MOA file"
+                        name="memorandum"
+                        onSelect={(file) => onSlotSelect(row.field, file)}
+                      />
+                    {:else}
+                      <FileUpload
+                        bind:value={slots[row.field].file}
+                        description="One PDF, up to 10 MB. The signed SCR carries the attorney seal and the guardian permission."
+                        error={errorFor(row.field)}
+                        id="scr"
+                        label="SCR file"
+                        name="statementOfCoResponsibility"
+                        onSelect={(file) => onSlotSelect(row.field, file)}
+                      />
+                    {/if}
+                  {/if}
+
+                  {#if !slots[row.field].file && slotSavedFile(row.field)}
+                    <input name={row.marker} type="hidden" value="draft" />
+                  {/if}
+                </div>
+              {/if}
+            {/each}
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">3. Save the draft</CardTitle>
+          <CardDescription>
+            Keep the papers you hold now. Add the rest on another day. A draft
+            is not a submission, and it never sends on its own.
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-wrap items-center justify-between gap-3">
+          <div class="grid gap-1">
+            {#if savedAt}
+              <p
+                class="text-sm font-medium text-success"
+                data-testid="draft-status"
+              >
+                Draft saved · {formatManilaDateTime(savedAt)}
+              </p>
+              <p class="text-[13px] leading-5 text-muted-foreground">
+                The files kept in your draft stay on your account.
+              </p>
+            {:else}
+              <p class="text-sm font-medium text-muted-foreground">
+                No draft is saved yet.
+              </p>
+              <p class="text-[13px] leading-5 text-muted-foreground">
+                A save answers here only after the school record holds it.
               </p>
             {/if}
           </div>
-        {/each}
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              disabled={sending || savingDraft}
+              formaction="?/saveDraft"
+              type="submit"
+              variant="outline"
+            >
+              <SaveIcon class="size-4" aria-hidden="true" />
+              {savingDraft ? "Saving the draft..." : "Save draft"}
+            </Button>
+            {#if savedAt}
+              <Button
+                disabled={sending || savingDraft}
+                formaction="?/removeDraft"
+                type="submit"
+                variant="ghost"
+              >
+                Remove the saved draft
+              </Button>
+            {/if}
+          </div>
+        </CardContent>
+      </Card>
+
+      <FormActions>
+        <p class="text-[13px] leading-5 text-muted-foreground sm:mr-auto sm:max-w-md">
+          One send covers all three items. Valid files stay here if one file
+          needs a correction.
+        </p>
+        <LoadingButton
+          disabled={sending || savingDraft || unknown}
+          loading={sending}
+          loadingLabel="Sending the folder..."
+          type="submit"
+        >
+          <FolderUpIcon class="size-4" aria-hidden="true" />
+          Send the full folder
+        </LoadingButton>
+      </FormActions>
+    </form>
+  {:else if clearance?.state === "cleared"}
+    <Card>
+      <CardHeader>
+        <CardTitle class="text-lg font-semibold">Next step</CardTitle>
+        <CardDescription>
+          Keep private notes during the week, then report each week for the
+          supervisor signature.
+        </CardDescription>
+      </CardHeader>
+      <CardContent class="flex flex-wrap gap-2">
+        <Button href="/student/war">Open weekly reports</Button>
+        <Button href="/student/journal" variant="outline">Open the journal</Button>
       </CardContent>
     </Card>
   {/if}
 </div>
+
+<UndoBar
+  bind:open={undoOpen}
+  message={undo ? `${undo.fileName} removed. It is not sent.` : ""}
+  onUndo={undoRemoval}
+  onDismiss={() => {
+    undo = null;
+  }}
+/>

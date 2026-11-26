@@ -13,7 +13,11 @@ import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 import { actAs, adviserEmail, studentEmail } from "./session";
 
-const pendingStudentEmail = "e2e.nina@lcc.edu.ph";
+const pdf = Buffer.from(
+  "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
+);
+
+const pendingStudentEmail = "e2e.bea@lcc.edu.ph";
 const secondAdviserEmail = "e2e.mark@lcc.edu.ph";
 
 /** The WCAG contrast ratio of an element's text against its nearest ground. */
@@ -141,6 +145,57 @@ test.describe("the student finishes OJT", () => {
     ).toHaveCount(2);
   });
 
+  test("the student sends the report once and keeps one receipt", async ({
+    page,
+  }) => {
+    await actAs(page, fixtures().finishOjtSend.email);
+    await page.goto("/student/records");
+    await page.waitForLoadState("networkidle");
+    await expectHeading(page, "Finish OJT");
+
+    // The send is open, and no receipt shows before the send.
+    const submit = page.getByRole("button", {
+      name: "Submit the finished report",
+    });
+    await expect(submit).toBeVisible();
+    await expect(
+      page.getByText("Receipt: the adviser holds your report")
+    ).toHaveCount(0);
+
+    await page.getByLabel("Finished OJT Narrative Report").setInputFiles({
+      buffer: pdf,
+      mimeType: "application/pdf",
+      name: "cleo-narrative.pdf",
+    });
+    await page.getByLabel(/The report holds the initial documents/u).check();
+    await submit.click();
+
+    // The receipt names the file, the next actor, and the limit of a receipt.
+    const receipt = page.getByRole("status").filter({
+      hasText: "Receipt: the adviser holds your report",
+    });
+    await expect(receipt).toContainText("Received cleo-narrative.pdf");
+    await expect(receipt).toContainText("Next: your adviser decides.");
+    await expect(receipt).toContainText("A receipt is not an acceptance.");
+
+    // One send means one revision, and the send does not open again.
+    await expect(page.getByText("Revision 1")).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: "Submit the finished report",
+      })
+    ).toHaveCount(0);
+
+    // The receipt stays after a reload, because it reads the record.
+    await page.reload();
+    await expect(
+      page.getByRole("status").filter({
+        hasText: "Receipt: the adviser holds your report",
+      })
+    ).toContainText("Received cleo-narrative.pdf");
+    await expect(page.getByText("Revision 1")).toBeVisible();
+  });
+
   test("the records screen fits a phone and keeps the keyboard and contrast rules", async ({
     page,
   }) => {
@@ -207,8 +262,8 @@ test.describe("the adviser decides the Narrative Report", () => {
   });
 
   test("the closed gate names why the acceptance waits", async ({ page }) => {
-    await page.goto(`/adviser/placements/${fixtures().nina.placementId}`);
-    await expectHeading(page, "Nina Lopez");
+    await page.goto(`/adviser/placements/${fixtures().finishOjt.placementId}`);
+    await expectHeading(page, "Bea Navarro");
 
     await expect(
       page.getByText("Recorded 0 min. Program target 10 h.")
@@ -263,7 +318,7 @@ test.describe("the adviser decides the Narrative Report", () => {
     // The second adviser holds the section, but not this student.
     await actAs(page, secondAdviserEmail);
     const response = await page.goto(
-      `/adviser/placements/${fixtures().nina.placementId}`
+      `/adviser/placements/${fixtures().finishOjt.placementId}`
     );
     expect(response?.status()).toBe(404);
   });

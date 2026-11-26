@@ -9,6 +9,8 @@ export interface PostingRow {
   applicationDeadline: string;
   filledSlots: number;
   id: string;
+  location: string;
+  ojtStartYear: number;
   programCode: string;
   slots: number;
   status: PostingStatus;

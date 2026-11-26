@@ -39,7 +39,7 @@ const postingSelect = {
   filledSlots: true,
   id: true,
   location: true,
-  program: { select: { code: true } },
+  program: { select: { code: true, ojtStartYear: true } },
   programId: true,
   publishedAt: true,
   slots: true,
@@ -63,7 +63,7 @@ interface PostingRecord {
   filledSlots: number;
   id: string;
   location: string;
-  program: { code: string };
+  program: { code: string; ojtStartYear: number };
   programId: string;
   publishedAt: Date | null;
   slots: number;
@@ -82,6 +82,8 @@ const toRow = (record: PostingRecord): PostingRow => ({
   companyName: record.company.name,
   filledSlots: record.filledSlots,
   id: record.id,
+  location: record.location,
+  ojtStartYear: record.program.ojtStartYear,
   programCode: record.program.code,
   slots: record.slots,
   status: record.status as PostingStatus,

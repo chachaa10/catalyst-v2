@@ -1,8 +1,8 @@
-import { listApplications } from "@catalyst-v2/core/applications";
 import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   clearanceEvidenceKinds,
+  deleteFolderDraft as deleteFolderDraftCore,
   deleteJournalEntry as deleteJournalEntryCore,
   deleteWarDraft as deleteWarDraftCore,
   listClearances,
@@ -13,9 +13,11 @@ import {
   listWarSubmissions,
   listWarWeeks,
   openOjtTemplate,
+  readFolderDraft as readFolderDraftCore,
   readStudentPlacement,
   readWarWeek,
   requestClearance,
+  saveFolderDraft as saveFolderDraftCore,
   saveJournalEntry as saveJournalEntryCore,
   saveWarDraft as saveWarDraftCore,
   submitNarrativeReport as submitNarrativeReportCore,
@@ -36,6 +38,9 @@ import type {
   ClearanceSubmissionRow,
   ClearanceView,
   FileRef,
+  FolderDraftFileView,
+  FolderDraftRead,
+  FolderDraftView,
   HoursProgress,
   JournalEntry,
   NarrativeRow,
@@ -607,20 +612,26 @@ export const getOwnClearance = async (
   }
 
   const state = toClearanceState(row);
-  const submissions: ClearanceSubmissionRow[] =
-    row.latestRevision === null
-      ? []
-      : [
-          {
-            decidedAt: null,
-            decision: toSubmissionDecision(row.latestDecision),
-            evidence: [],
-            id: `${row.id}-${row.latestRevision}`,
-            returnReason: row.returnReason,
-            revision: row.latestRevision,
-            submittedAt: row.submittedAt ?? "",
-          },
-        ];
+  // Every copy of the folder stays readable, oldest first. A returned copy
+  // holds the adviser reason, so the student can compare the corrected set.
+  const submissions: ClearanceSubmissionRow[] = row.revisions.map(
+    (revision) => ({
+      decidedAt: revision.decidedAt,
+      decision: toSubmissionDecision(revision.decision),
+      evidence: revision.evidence.map((item) => ({
+        file: {
+          fileName: item.fileName,
+          href: studentFileHref(item.documentId),
+          sizeBytes: item.sizeBytes,
+        },
+        kind: item.kind as ClearanceDocKind,
+      })),
+      id: revision.id,
+      returnReason: revision.returnReason,
+      revision: revision.revision,
+      submittedAt: revision.submittedAt,
+    })
+  );
 
   return {
     ok: true,
@@ -638,46 +649,79 @@ export const getOwnClearance = async (
 /**
  * core: documents.authorizePrivateUpload for each item, then
  * placements.requestClearance with the document ids.
+ * A slot holds either a new upload or the id of a file that the own draft
+ * already keeps. The id never comes from the browser.
  */
+export type FolderSlot =
+  | "companyAcceptance"
+  | "memorandum"
+  | "statementOfCoResponsibility";
+
+export interface FolderSavedSlot {
+  documentId: string;
+}
+
+export type FolderSlotInput = FolderSavedSlot | UploadedFile;
+
+const folderDocumentTypes = {
+  companyAcceptance: "company_acceptance",
+  memorandum: "moa",
+  statementOfCoResponsibility: "statement_of_co_responsibility",
+} as const;
+
+/** Store a new file, or keep the file that the own draft holds. */
+const folderDocumentFor = async (
+  actor: Actor,
+  slot: FolderSlot,
+  input: FolderSlotInput
+): Promise<OjtResult<FolderSavedSlot>> => {
+  if ("documentId" in input) {
+    return { ok: true, value: { documentId: input.documentId } };
+  }
+  const stored = await runOjt(
+    storePrivateUpload({
+      actor,
+      file: input,
+      ownerType: "student_profile",
+      type: folderDocumentTypes[slot],
+    })
+  );
+  return stored.ok
+    ? { ok: true, value: { documentId: stored.value.documentId } }
+    : stored;
+};
+
 export const submitClearance = async (input: {
   actor: Actor;
-  companyAcceptance: UploadedFile;
-  memorandum: UploadedFile;
+  applicationId: string | null;
+  companyAcceptance: FolderSlotInput;
+  memorandum: FolderSlotInput;
   outsideCompanyAddress: string | null;
   outsideCompanyName: string | null;
-  statementOfCoResponsibility: UploadedFile;
+  statementOfCoResponsibility: FolderSlotInput;
 }): Promise<OjtResult<null>> => {
-  const acceptance = await runOjt(
-    storePrivateUpload({
-      actor: input.actor,
-      file: input.companyAcceptance,
-      ownerType: "student_profile",
-      type: "company_acceptance",
-    })
+  const acceptance = await folderDocumentFor(
+    input.actor,
+    "companyAcceptance",
+    input.companyAcceptance
   );
   if (!acceptance.ok) {
     return acceptance;
   }
 
-  const memorandum = await runOjt(
-    storePrivateUpload({
-      actor: input.actor,
-      file: input.memorandum,
-      ownerType: "student_profile",
-      type: "moa",
-    })
+  const memorandum = await folderDocumentFor(
+    input.actor,
+    "memorandum",
+    input.memorandum
   );
   if (!memorandum.ok) {
     return memorandum;
   }
 
-  const statement = await runOjt(
-    storePrivateUpload({
-      actor: input.actor,
-      file: input.statementOfCoResponsibility,
-      ownerType: "student_profile",
-      type: "statement_of_co_responsibility",
-    })
+  const statement = await folderDocumentFor(
+    input.actor,
+    "statementOfCoResponsibility",
+    input.statementOfCoResponsibility
   );
   if (!statement.ok) {
     return statement;
@@ -691,18 +735,10 @@ export const submitClearance = async (input: {
       : null;
 
   // A portal placement links the accepted offer. An outside host needs no offer.
-  const applications = outsideHost
-    ? null
-    : await runOjt(listApplications({ actor: input.actor, search: "" }));
-  const accepted =
-    applications?.ok === true
-      ? applications.value.find((row) => row.status === "accepted")
-      : undefined;
-
   const result = await runOjt(
     requestClearance({
       actor: input.actor,
-      applicationId: outsideHost ? null : (accepted?.applicationId ?? null),
+      applicationId: outsideHost ? null : (input.applicationId?.trim() ?? null),
       evidence: [
         { documentId: acceptance.value.documentId, kind: "company_acceptance" },
         {
@@ -720,6 +756,126 @@ export const submitClearance = async (input: {
 
   return result.ok ? { ok: true, value: null } : result;
 };
+
+const toFolderDraftView = (row: {
+  files: readonly {
+    documentId: string;
+    fileName: string;
+    kind: string;
+    sizeBytes: number;
+  }[];
+  outsideCompanyAddress: string | null;
+  outsideCompanyName: string | null;
+  route: "outside" | "portal" | null;
+  savedAt: string;
+}): FolderDraftView => ({
+  files: row.files.map((file): FolderDraftFileView => ({
+    documentId: file.documentId,
+    fileName: file.fileName,
+    kind: file.kind as ClearanceDocKind,
+    sizeBytes: file.sizeBytes,
+  })),
+  outsideCompanyAddress: row.outsideCompanyAddress ?? "",
+  outsideCompanyName: row.outsideCompanyName ?? "",
+  route: row.route,
+  savedAt: row.savedAt,
+});
+
+/** core: placements.readFolderDraft({ actor }) */
+export const getOwnFolderDraft = (
+  input: ActorInput
+): Promise<OjtResult<FolderDraftRead>> =>
+  runOjt(readFolderDraftCore({ actor: input.actor })).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: {
+            draft:
+              result.value.draft === null
+                ? null
+                : toFolderDraftView(result.value.draft),
+            heldReason: result.value.heldReason,
+            open: result.value.open,
+            restore: result.value.restore,
+          },
+        }
+      : result
+  );
+
+/**
+ * core: documents.authorizePrivateUpload for each new file, then
+ * placements.saveFolderDraft with the document ids.
+ * A slot holds a new upload, the kept draft file, or nothing.
+ */
+export const saveOwnFolderDraft = async (input: {
+  actor: Actor;
+  companyAcceptance: FolderSlotInput | null;
+  memorandum: FolderSlotInput | null;
+  outsideCompanyAddress: string;
+  outsideCompanyName: string;
+  route: string;
+  statementOfCoResponsibility: FolderSlotInput | null;
+}): Promise<OjtResult<FolderDraftView>> => {
+  const saved: Record<FolderSlot, string | null> = {
+    companyAcceptance: null,
+    memorandum: null,
+    statementOfCoResponsibility: null,
+  };
+  const slots: { slot: FolderSlot; input: FolderSlotInput }[] = [];
+  if (input.companyAcceptance !== null) {
+    slots.push({ input: input.companyAcceptance, slot: "companyAcceptance" });
+  }
+  if (input.memorandum !== null) {
+    slots.push({ input: input.memorandum, slot: "memorandum" });
+  }
+  if (input.statementOfCoResponsibility !== null) {
+    slots.push({
+      input: input.statementOfCoResponsibility,
+      slot: "statementOfCoResponsibility",
+    });
+  }
+  const resolved = await Promise.all(
+    slots.map(async (row) => ({
+      document: await folderDocumentFor(input.actor, row.slot, row.input),
+      slot: row.slot,
+    }))
+  );
+  const failed = resolved.find((row) => !row.document.ok);
+  if (failed && !failed.document.ok) {
+    return failed.document;
+  }
+  for (const row of resolved) {
+    if (row.document.ok) {
+      saved[row.slot] = row.document.value.documentId;
+    }
+  }
+
+  const result = await runOjt(
+    saveFolderDraftCore({
+      actor: input.actor,
+      files: {
+        companyAcceptance: saved.companyAcceptance,
+        memorandum: saved.memorandum,
+        statementOfCoResponsibility: saved.statementOfCoResponsibility,
+      },
+      outsideCompanyAddress: input.outsideCompanyAddress,
+      outsideCompanyName: input.outsideCompanyName,
+      route: input.route,
+    })
+  );
+
+  return result.ok
+    ? { ok: true, value: toFolderDraftView(result.value) }
+    : result;
+};
+
+/** core: placements.deleteFolderDraft({ actor }) */
+export const deleteOwnFolderDraft = (
+  input: ActorInput
+): Promise<OjtResult<null>> =>
+  runOjt(deleteFolderDraftCore({ actor: input.actor })).then((result) =>
+    result.ok ? { ok: true, value: null } : result
+  );
 
 /* ------------------------------------------------------------------ *
  * Templates and records

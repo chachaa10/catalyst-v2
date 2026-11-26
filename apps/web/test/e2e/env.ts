@@ -30,12 +30,8 @@ const loadEnvFile = (file: string): void => {
 loadEnvFile(path.join(appRoot, ".env.local"));
 loadEnvFile(path.join(repositoryRoot, ".env"));
 
-/**
- * The preview server. `localhost` is a trusted origin, so the cookie sticks.
- * Each checkout can take its own port, so two suites never share a server.
- */
-export const e2ePort = Number(process.env["E2E_PORT"] ?? 4173);
-
+/** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
+export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
 export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */

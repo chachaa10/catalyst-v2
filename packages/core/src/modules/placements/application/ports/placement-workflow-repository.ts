@@ -28,22 +28,74 @@ export interface OutsideHostInput {
   name: string;
 }
 
+export const folderDraftRoutes = ["portal", "outside"] as const;
+
+export type FolderDraftRoute = (typeof folderDraftRoutes)[number];
+
+/** One ready student file that waits in the draft. No file body passes here. */
+export interface FolderDraftFileRow {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceEvidenceKind;
+  sizeBytes: number;
+}
+
+/** The private partial work for one folder. It holds no decision. */
+export interface FolderDraftRow {
+  files: FolderDraftFileRow[];
+  outsideCompanyAddress: string | null;
+  outsideCompanyName: string | null;
+  route: FolderDraftRoute | null;
+  savedAt: string;
+}
+
+/** The file slots of a draft. A null slot holds no file. */
+export interface FolderDraftFiles {
+  companyAcceptance: string | null;
+  memorandum: string | null;
+  statementOfCoResponsibility: string | null;
+}
+
+export interface ClearanceEvidenceRow {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceEvidenceKind;
+  sizeBytes: number;
+}
+
 export interface ClearanceRow {
   adviserName: string | null;
   applicationId: string | null;
   companyId: string | null;
   companyName: string;
+  evidence: ClearanceEvidenceRow[];
   id: string;
   latestDecision: ClearanceSubmissionDecision | null;
   latestRevision: number | null;
   placementId: string | null;
+  programCode: string | null;
   returnReason: string | null;
+  /**
+   * Every copy of the folder, oldest first. A returned folder keeps the copy
+   * that holds the reason, so the student can read the earlier version.
+   */
+  revisions: ClearanceRevisionRow[];
   status: ClearanceStatus;
+  studentName: string;
   submittedAt: string | null;
 }
 
+export interface ClearanceRevisionRow {
+  decidedAt: string | null;
+  decision: ClearanceSubmissionDecision;
+  evidence: ClearanceEvidenceRow[];
+  id: string;
+  returnReason: string | null;
+  revision: number;
+  submittedAt: string;
+}
+
 export interface ClearanceDetail extends ClearanceRow {
-  evidence: { documentId: string; kind: ClearanceEvidenceKind }[];
   outsideCompanyAddress: string | null;
   outsideCompanyName: string | null;
   studentName: string;
@@ -115,6 +167,19 @@ export interface PlacementWorkflowRepositoryShape {
     reason: string;
     submissionId: string;
   }) => Effect.Effect<NarrativeRow, AppError>;
+  readonly deleteFolderDraft: (input: {
+    actorId: string;
+  }) => Effect.Effect<{ removed: boolean }, AppError>;
+  readonly readFolderDraft: (input: {
+    actorId: string;
+  }) => Effect.Effect<FolderDraftRow | null, AppError>;
+  readonly saveFolderDraft: (input: {
+    actorId: string;
+    files: FolderDraftFiles;
+    outsideCompanyAddress: string | null;
+    outsideCompanyName: string | null;
+    route: FolderDraftRoute | null;
+  }) => Effect.Effect<FolderDraftRow, AppError>;
   readonly decideWar: (input: {
     actor: Actor;
     decision: WarDecision;
@@ -198,6 +263,7 @@ export interface PlacementWorkflowRepositoryShape {
     clearanceId: string;
     decision: ClearanceDecision;
     endsAt: string | null;
+    expectedRevision: number;
     reason: string;
     startsAt: string | null;
     supervisorName: string;

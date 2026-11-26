@@ -294,6 +294,34 @@ enum PlacementClearanceStatus {
   cancelled
 }
 
+enum FolderDraftRoute {
+  portal
+  outside
+}
+
+/// Private partial work for the initial folder. A draft is not a submission,
+/// so it holds no decision, no revision, and no audit row.
+model FolderDraft {
+  id        String  @id @default(cuid())
+  profileId String  @unique
+
+  route                 FolderDraftRoute?
+  outsideCompanyName    String?
+  outsideCompanyAddress String?
+
+  /// One ready student document for each item of the folder.
+  companyAcceptanceDocumentId            String?
+  memorandumDocumentId                   String?
+  statementOfCoResponsibilityDocumentId  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("folder_draft")
+}
+
 enum PlacementClearanceDecision {
   in_review
   returned
