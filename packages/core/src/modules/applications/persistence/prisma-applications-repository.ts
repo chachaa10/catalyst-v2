@@ -111,6 +111,7 @@ const toRow = (record: ApplicationRecord): ApplicationRow => {
 
 const toDetail = (record: ApplicationRecord): ApplicationDetail => ({
   ...toRow(record),
+  offerId: record.offers[0]?.id ?? null,
   consentAt: record.consentAt.toISOString(),
   endorsementDocumentId: record.endorsementDocumentId,
   interview: record.interviews[0]

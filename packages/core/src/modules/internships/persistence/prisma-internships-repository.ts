@@ -267,6 +267,18 @@ export const createPrismaInternshipsRepository = (
       },
     }),
 
+  listProgramOptions: () =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the programs."),
+      try: async () => {
+        const records = await db.program.findMany({
+          orderBy: { code: "asc" },
+          select: { code: true, id: true, name: true },
+        });
+        return records;
+      },
+    }),
+
   listPostings: (query: PostingsQuery) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the postings."),

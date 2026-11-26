@@ -27,6 +27,8 @@ export interface ApplicationRow {
 }
 
 export interface ApplicationDetail extends ApplicationRow {
+  /** The current offer, when one exists. A response names this id. */
+  offerId: string | null;
   consentAt: string;
   endorsementDocumentId: string | null;
   interview: {

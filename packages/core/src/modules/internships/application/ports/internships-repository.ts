@@ -17,6 +17,12 @@ export interface PostingWriteInput {
   programId: string;
 }
 
+export interface ProgramOption {
+  code: string;
+  id: string;
+  name: string;
+}
+
 export interface PostingsQuery {
   /** The employer company. The read covers these postings only. */
   companyId?: string | null;
@@ -45,6 +51,8 @@ export interface InternshipsRepositoryShape {
   readonly getPosting: (
     id: string
   ) => Effect.Effect<PostingDetail | null, AppError>;
+  /** The program choices for a posting form. It holds no hours target. */
+  readonly listProgramOptions: () => Effect.Effect<ProgramOption[], AppError>;
   readonly listPostings: (
     query: PostingsQuery
   ) => Effect.Effect<PostingRow[], AppError>;

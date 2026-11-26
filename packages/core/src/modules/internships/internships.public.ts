@@ -2,6 +2,7 @@ export {
   closePosting,
   createPosting,
   getPosting,
+  listPostingPrograms,
   listPostings,
   publishPosting,
   reopenPosting,
@@ -12,6 +13,7 @@ export type {
   InternshipsRepositoryShape,
   PostingWriteInput,
   PostingsQuery,
+  ProgramOption,
 } from "./application/ports/internships-repository";
 export type { PostingDetail, PostingInput, PostingRow } from "./domain/posting";
 export type {

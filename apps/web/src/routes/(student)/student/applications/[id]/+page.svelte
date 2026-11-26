@@ -80,8 +80,8 @@
           </div>
         {:else}
           <Banner
-            description="The server does not publish the offer id on this application yet, so Catalyst cannot record an answer. Nothing changed. Ask your adviser which step comes next."
-            title="The offer answer is not open yet"
+            description="Catalyst cannot find the offer record for this application. Ask the company to send the offer again."
+            title="The offer record is missing"
             tone="warning"
           />
         {/if}

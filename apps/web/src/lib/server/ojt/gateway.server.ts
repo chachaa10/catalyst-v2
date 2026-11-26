@@ -19,14 +19,18 @@ export {
   submitNarrativeReport,
   readNarrativeFile,
   readTemplateFile,
-  listOpenPostings,
-  getOpenPosting,
+} from "./student.server.js";
+
+// The marketplace screens and the student posting screens share one adapter.
+export {
   applyToPosting,
-  listOwnApplications,
+  getOpenPosting,
   getOwnApplication,
+  listOpenPostings,
+  listOwnApplications,
   respondToOwnOffer,
   withdrawOwnApplication,
-} from "./student.server.js";
+} from "./marketplace.server.js";
 export {
   readAdviserDashboard,
   listAdviserWarQueue,
@@ -55,23 +59,26 @@ export {
   requestCompanyMembership,
   uploadRegistrationEvidence,
   readCompanyEvidence,
-  listOwnPostings,
-  getOwnPosting,
-  saveOwnPosting,
-  publishOwnPosting,
-  closeOwnPosting,
-  reopenOwnPosting,
-  listCompanyApplications,
-  getCompanyApplication,
   readApplicantFile,
-  scheduleInterview,
-  sendOffer,
-  rejectCompanyApplication,
-  withdrawCompanyOffer,
   listCompanyPlacements,
   savePlacementSupervisor,
   noteSupervisorEvaluation,
 } from "./employer.server.js";
+export {
+  closeOwnPosting,
+  getCompanyApplication,
+  getOwnPosting,
+  listCompanyApplications,
+  listOwnPostings,
+  listPrograms,
+  publishOwnPosting,
+  reopenOwnPosting,
+  reviewCompanyApplication,
+  saveOwnPosting,
+  scheduleInterview,
+  sendOffer,
+  withdrawCompanyOffer,
+} from "./marketplace.server.js";
 export {
   listAuditorQueue,
   getReviewRequest,

@@ -1,6 +1,5 @@
-import { listPrograms as listAcademicPrograms } from "@catalyst-v2/core/academics";
-import type { ProgramRow } from "@catalyst-v2/core/academics";
 import {
+  applyToPosting as coreApplyToPosting,
   getApplication,
   listApplications,
   respondToOffer,
@@ -21,6 +20,7 @@ import {
   closePosting,
   createPosting,
   getPosting,
+  listPostingPrograms,
   listPostings,
   publishPosting,
   reopenPosting,
@@ -30,20 +30,15 @@ import type {
   PostingDetail,
   PostingInput,
   PostingRow,
+  ProgramOption,
   WorkMode,
 } from "@catalyst-v2/core/internships";
 
-import { runOjt } from "./gateway.server.js";
-import type { OjtResult } from "./gateway.server.js";
+import { runOjt } from "./result.server.js";
+import type { OjtResult, UploadedFile } from "./result.server.js";
+import { storePrivateUpload } from "./store-upload.server.js";
 
-/**
- * The shared result helpers.
- *
- * `runOjt` and these two helpers belong in `result.server.ts`. Until the parent
- * publishes that file, this module re-exports them from the old gateway. Switch
- * the three imports to `./result.server.js` when it lands.
- */
-export { ojtFailureStatus, requireOjt } from "./gateway.server.js";
+export { ojtFailureStatus, requireOjt } from "./result.server.js";
 
 /**
  * The marketplace adapter for the Student and Employer posting and application
@@ -60,10 +55,6 @@ export { ojtFailureStatus, requireOjt } from "./gateway.server.js";
  * scoped read. The parent owns that transport. `applyToPosting` fails closed
  * until the upload helper exists, and this module never builds a file URL.
  */
-
-/** A write that needs the private file transport. It never fakes a record. */
-const unavailable = <T>(message: string): Promise<OjtResult<T>> =>
-  Promise.resolve({ failure: { code: "UNAVAILABLE", message }, ok: false });
 
 export interface PostingFields {
   applicationDeadline: string;
@@ -84,12 +75,12 @@ export interface PostingFields {
 
 /**
  * The programs that the posting form offers.
- * The core denies the read for an employer today. The screen shows the reason
- * and keeps the form closed, so it never invents a program id.
+ * The read uses the `posting:create` grant that an employer already holds. It
+ * returns the code, the name, and the id only, with no hours target.
  */
 export const listPrograms = (input: {
   actor: Actor;
-}): Promise<OjtResult<ProgramRow[]>> => runOjt(listAcademicPrograms(input));
+}): Promise<OjtResult<ProgramOption[]>> => runOjt(listPostingPrograms(input));
 
 /* ------------------------------------------------------------------ *
  * Student
@@ -114,19 +105,49 @@ export const getOpenPosting = (input: {
 }): Promise<OjtResult<PostingDetail>> => runOjt(getPosting(input));
 
 /**
- * The student applies with the resume and endorsement that the private upload
- * already stored. It fails closed until the parent ships that upload helper.
+ * The student applies with a resume and an endorsement letter.
+ * Each file is checked against the stored bytes, stored privately, and recorded
+ * as a document before the application names it. A failed check writes nothing.
  */
-export const applyToPosting = (_input: {
+export const applyToPosting = async (input: {
   actor: Actor;
   consent: boolean;
-  endorsementDocumentId: string;
+  endorsement: UploadedFile;
   postingId: string;
-  resumeDocumentId: string;
-}): Promise<OjtResult<ApplicationRow>> =>
-  unavailable(
-    "The private upload for the resume and the endorsement letter is not live yet. Nothing was sent."
+  resume: UploadedFile;
+}): Promise<OjtResult<ApplicationRow>> => {
+  const resume = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.resume,
+      ownerType: "student_profile",
+      type: "resume",
+    })
   );
+  if (!resume.ok) {
+    return resume;
+  }
+  const endorsement = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.endorsement,
+      ownerType: "student_profile",
+      type: "endorsement_letter",
+    })
+  );
+  if (!endorsement.ok) {
+    return endorsement;
+  }
+  return runOjt(
+    coreApplyToPosting({
+      actor: input.actor,
+      consent: input.consent,
+      endorsementDocumentId: endorsement.value.documentId,
+      postingId: input.postingId,
+      resumeDocumentId: resume.value.documentId,
+    })
+  );
+};
 
 export const listOwnApplications = (input: {
   actor: Actor;

@@ -20,6 +20,24 @@ import {
 } from "../domain/posting-policy";
 import { InternshipsRepository } from "./ports/internships-repository";
 
+/**
+ * The program choices for the posting form.
+ * An employer holds `posting:create`, so the read uses that grant. It returns
+ * the code, the name, and the id only. The hours target stays school-internal.
+ */
+export const listPostingPrograms = Effect.fn("internships.listPostingPrograms")(
+  function* listPostingPrograms(input: { actor: Actor }) {
+    yield* authorize({
+      action: "create",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const repository = yield* InternshipsRepository;
+    return yield* repository.listProgramOptions();
+  }
+);
+
 const companyScopeOf = (actor: Actor) =>
   actor.scopeType === "company" && actor.scopeId
     ? { id: actor.scopeId, type: "company" as const }

@@ -21,17 +21,11 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
+  const application = requireOjt(
+    await getCompanyApplication({ actor, applicationId: params.id })
+  );
 
-  return {
-    application: requireOjt(
-      await getCompanyApplication({ actor, applicationId: params.id })
-    ),
-    /**
-     * The core `ApplicationDetail` holds the offer state and no offer id, and
-     * `withdrawOffer` needs that id. The screen states the gap.
-     */
-    offerId: null as string | null,
-  };
+  return { application, offerId: application.offerId };
 }) satisfies PageServerLoad;
 
 export const actions = {

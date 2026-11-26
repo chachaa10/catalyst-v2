@@ -13,18 +13,11 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
+  const application = requireOjt(
+    await getOwnApplication({ actor, applicationId: params.id })
+  );
 
-  return {
-    application: requireOjt(
-      await getOwnApplication({ actor, applicationId: params.id })
-    ),
-    /**
-     * The core `ApplicationDetail` holds the offer state, the deadline, and no
-     * offer id. `respondToOffer` needs that id, so the screen states the gap
-     * instead of offering a control that cannot work.
-     */
-    offerId: null as string | null,
-  };
+  return { application, offerId: application.offerId };
 }) satisfies PageServerLoad;
 
 export const actions = {

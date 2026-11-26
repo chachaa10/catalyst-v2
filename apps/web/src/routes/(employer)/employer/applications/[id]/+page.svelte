@@ -191,8 +191,8 @@
                 </form>
               {:else}
                 <Banner
-                  description="The server does not publish the offer id on this application yet, so Catalyst cannot withdraw the offer. Nothing changed."
-                  title="Withdraw is not open yet"
+                  description="Catalyst cannot find the offer record for this application. Reload the page before you withdraw."
+                  title="The offer record is missing"
                   tone="warning"
                 />
               {/if}
