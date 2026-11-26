@@ -18,13 +18,18 @@ test.describe("output screens", () => {
     await expect(page.getByRole("button", { name: "Resend" })).toBeHidden();
   });
 
-  test("the reports hub opens one report", async ({ page }) => {
+  test("the OJT report shows totals and offers the CSV", async ({ page }) => {
     await page.goto("/admin/reports");
     await expectShell(page);
-    await expectHeading(page, "Reports");
+    await expectHeading(page, "OJT report");
 
-    await page.goto("/admin/reports/placements");
-    await expectHeading(page, "Placements");
+    // The screen says what it does not hold, and the export is one link.
+    await expect(
+      page.getByText("This report holds no student row", { exact: false })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Download the CSV" })
+    ).toBeVisible();
   });
 
   test("the archive announces the row count and offers no restore control", async ({
