@@ -24,6 +24,83 @@ export {
   submitSignedWar,
   warWeekEnd,
 } from "./application/war";
+export {
+  listAdviserPlacements,
+  listNarrativeHistory,
+  listWarWeeks,
+  readAdviserPlacement,
+  readAdviserQueue,
+  readSectionContexts,
+  readStudentPlacement,
+  readWarWeek,
+} from "./application/placement-reads";
+export {
+  listOjtTemplates,
+  openOjtTemplate,
+  publishOjtTemplate,
+} from "./application/ojt-templates";
+export { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
+export type {
+  OjtTemplateFile,
+  OjtTemplateRepositoryShape,
+  OjtTemplateRow,
+  PublishTemplateInput,
+} from "./application/ports/ojt-template-repository";
+export { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
+export type {
+  AdviserQueueRead,
+  AdviserScopedRead,
+  PlacementReadsRepositoryShape,
+} from "./application/ports/placement-reads-repository";
+export type {
+  AdviserPlacementRow,
+  AdviserQueue,
+  AdviserQueueCounts,
+  FileRef,
+  NarrativeHistoryRow,
+  NarrativeQueueRow,
+  NarrativeStatusView,
+  PlacementHours,
+  PlacementRoute,
+  PlacementStatusView,
+  SectionCourseContext,
+  StudentPlacementView,
+  WarDayView,
+  WarDraftSummary,
+  WarStatusView,
+  WarSubmissionView,
+  WarTimeRangeView,
+  WarWeekView,
+} from "./domain/placement-views";
+export {
+  mayReadDraftText,
+  narrativeStatusOf,
+  redactDraftText,
+  redactWarWeeks,
+  warWeekStatus,
+} from "./domain/placement-views";
+export type { OjtTemplateKind } from "./domain/ojt-template";
+export {
+  isOjtTemplateKind,
+  nextTemplateVersion,
+  ojtTemplateKinds,
+  ojtTemplateLabels,
+  requiresHoursTarget,
+  templateInstructionsMaxLength,
+  templateInstructionsMinLength,
+  templateInstructionsProblem,
+} from "./domain/ojt-template";
+export {
+  ojtTemplateKindSchema,
+  openTemplateSchema,
+  placementIdQuerySchema,
+  publishTemplateSchema,
+  reportIdQuerySchema,
+} from "./placement-reads.contract";
+export type {
+  OpenTemplatePayload,
+  PublishTemplatePayload,
+} from "./placement-reads.contract";
 export { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
 export type {
   ClearanceDetail,
