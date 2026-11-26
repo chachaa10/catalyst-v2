@@ -21,8 +21,8 @@
   } from "#lib/components/ui/native-select/index.js";
   import { fieldErrors } from "#lib/form-errors.ts";
 
-  import type { MovePlacementForm } from "./schema.js";
-  import { movePlacementSchema } from "./schema.js";
+  import type { ReassignPlacementForm } from "./schema.js";
+  import { reassignPlacementSchema } from "./schema.js";
 
   let {
     advisers,
@@ -31,11 +31,11 @@
   }: {
     advisers: AdviserOption[];
     currentAdviser: string;
-    form: SuperValidated<MovePlacementForm>;
+    form: SuperValidated<ReassignPlacementForm>;
   } = $props();
 
   const { form: formData, errors, submit } = untrack(() =>
-    superForm(form, { validators: zod4Client(movePlacementSchema) })
+    superForm(form, { validators: zod4Client(reassignPlacementSchema) })
   );
 
   let open = $state(false);

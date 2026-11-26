@@ -221,7 +221,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Adviser</span>
-              <span class="font-medium text-foreground">{clearance.adviserName ?? "Adviser not named"}</span>
+              <span class="font-medium text-foreground">{clearance.adviserName ?? "—"}</span>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Route</span>

@@ -300,6 +300,29 @@ export interface CompanyView {
   status: CompanyStatus;
 }
 
+/** One hosted student at the own company. Nine narrow fields, no file. */
+export interface CompanyPlacementView {
+  companyName: string;
+  endsAt: string;
+  id: string;
+  programCode: string;
+  startedAt: string;
+  status: string;
+  studentName: string;
+  supervisorName: string | null;
+  yearLevel: number;
+}
+
+/** The own membership request of an employer account. */
+export interface OwnMembershipView {
+  companyName: string;
+  decidedAt: string | null;
+  id: string;
+  reason: string | null;
+  requestedAt: string;
+  status: "pending" | "active" | "revoked";
+}
+
 export interface ReviewRequestRow {
   auditorName: string | null;
   claimedByMe: boolean;

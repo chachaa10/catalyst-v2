@@ -19,7 +19,7 @@ import { runServerEffect } from "../../../../lib/server/effect-result.server";
 import { loadCan, requirePermission } from "../../../../lib/server/permission";
 import { runtime } from "../../../../lib/server/runtime.server";
 import type { Actions, PageServerLoad } from "./$types";
-import { endPlacementSchema, movePlacementSchema } from "./schema.js";
+import { endPlacementSchema, reassignPlacementSchema } from "./schema.js";
 
 type NoticeTone = "error" | "success";
 
@@ -59,7 +59,7 @@ export const load = (async ({ params, request }) => {
     ),
     superValidate(
       { adviserId: "", placementId: placement.id, reason: "" },
-      zod4(movePlacementSchema)
+      zod4(reassignPlacementSchema)
     ),
   ]);
   return {
@@ -106,7 +106,10 @@ export const actions = {
 
   reassign: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const moveForm = await superValidate(request, zod4(movePlacementSchema));
+    const moveForm = await superValidate(
+      request,
+      zod4(reassignPlacementSchema)
+    );
     if (!moveForm.valid) {
       return fail(400, { moveForm, notice: null });
     }

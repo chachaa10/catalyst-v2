@@ -13,7 +13,7 @@ export const endPlacementSchema = z.object({
 });
 
 /** The handover needs a reason of 5 characters or more, and an adviser. */
-export const movePlacementSchema = z.object({
+export const reassignPlacementSchema = z.object({
   adviserId: z.string().trim().min(1, "Choose the new adviser."),
   placementId: z.string().min(1),
   reason: z
@@ -23,17 +23,5 @@ export const movePlacementSchema = z.object({
     .max(500, "The reason must not exceed 500 characters."),
 });
 
-export const overrideCompletionSchema = z.object({
-  placementId: z.string().min(1),
-  reason,
-});
-
-export const reopenEvaluationSchema = z.object({
-  evaluationId: z.string().min(1),
-  reason,
-});
-
 export type EndPlacementForm = z.infer<typeof endPlacementSchema>;
-export type MovePlacementForm = z.infer<typeof movePlacementSchema>;
-export type OverrideCompletionForm = z.infer<typeof overrideCompletionSchema>;
-export type ReopenEvaluationForm = z.infer<typeof reopenEvaluationSchema>;
+export type ReassignPlacementForm = z.infer<typeof reassignPlacementSchema>;

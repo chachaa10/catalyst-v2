@@ -61,7 +61,7 @@
   const cardHints: Record<AdminHomeCard["key"], string> = {
     "data-requests": "Due within 10 school days.",
     "failed-notices": "The email service refused the send.",
-    "open-overrides": "Completion overrides this term.",
+    "open-overrides": "Reasoned actions this term: end, reopen, suspend, deactivate.",
     "pending-companies": "Waiting for a decision.",
     "placements-near-end": "Ending in the next 14 days.",
     "verification-cases": "Submitted and waiting for an auditor.",

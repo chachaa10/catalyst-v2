@@ -18,6 +18,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { membershipTone, statusLabel } from "#lib/ojt/format.js";
+  import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
@@ -213,6 +214,71 @@
         <div class="flex justify-end">
           <Button type="submit" variant="outline">
             {company ? "Save the details" : "Create the company"}
+          </Button>
+        </div>
+      </form>
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Your company access</CardTitle>
+      <CardDescription>
+        An Admin decides each request. A request grants nothing on its own, so publishing
+        still waits for the decision.
+      </CardDescription>
+    </CardHeader>
+    <CardContent class="grid gap-4">
+      {#if !data.memberships.ok}
+        <Banner description={data.memberships.failure.message} tone="warning" />
+      {:else if data.memberships.value.length > 0}
+        <div class="grid gap-2">
+          {#each data.memberships.value as request (request.id)}
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-foreground">
+                  {request.companyName}
+                </p>
+                <p class="text-[13px] text-muted-foreground">
+                  Asked {formatManilaDate(request.requestedAt)}
+                  {#if request.decidedAt}
+                    · decided {formatManilaDate(request.decidedAt)}
+                  {/if}
+                </p>
+              </div>
+              <StatusBadge label={statusLabel(request.status)} tone={membershipTone[request.status]} />
+            </div>
+            {#if request.reason}
+              <p class="text-[13px] leading-5 text-muted-foreground">
+                {request.reason}
+              </p>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+
+      <form action="?/join" class="grid gap-3 border-t border-border pt-4" method="POST" use:enhance>
+        <input name="actorName" type="hidden" value={data.accountName} />
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="grid gap-1.5">
+            <Label for="join-company">Company name</Label>
+            <Input
+              id="join-company"
+              name="companyName"
+              placeholder={data.accountName || "Your company"}
+            />
+          </div>
+          <div class="grid gap-1.5">
+            <Label for="join-account">Your account</Label>
+            <Input disabled id="join-account" value={data.accountName} />
+            <p class="text-[13px] text-muted-foreground">
+              The Admin sees this name with the request.
+            </p>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <Button class="w-full sm:w-auto" type="submit" variant="outline">
+            Ask to join the company
           </Button>
         </div>
       </form>
