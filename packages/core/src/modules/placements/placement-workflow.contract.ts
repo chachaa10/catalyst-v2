@@ -29,6 +29,8 @@ export const decideClearanceSchema = z.object({
   clearanceId: z.string().trim().min(1),
   decision: clearanceDecisionSchema,
   endsAt: z.string().trim().optional(),
+  /** The revision that the adviser read on the screen. */
+  expectedRevision: z.coerce.number().int().min(1).optional(),
   reason: z.string().trim().max(2000).optional(),
   startsAt: z.string().trim().optional(),
   supervisorName: z.string().trim().max(160).optional(),

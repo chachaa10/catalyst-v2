@@ -108,6 +108,10 @@
 
   const errorFor = (field: string) => fieldErrors[field] ?? "";
 
+  /** The tone of one folder copy. A copy in review waits for the adviser. */
+  const submissionTone = (decision: "cleared" | "in_review" | "returned") =>
+    clearanceTone[decision === "in_review" ? "needs_review" : decision];
+
   const enhanceSubmit: SubmitFunction = () => {
     sending = true;
     unknown = false;
@@ -214,8 +218,7 @@
     />
   {:else if clearance?.state === "returned"}
     <Banner
-      description={latest?.returnReason ??
-        "The adviser named an item to correct."}
+      description="Read the reason beside the checklist. Then send the full corrected set. Earlier versions stay in the folder history."
       title="The adviser returned the folder"
       tone="error"
     />
@@ -311,6 +314,49 @@
           title="Do not start OJT yet"
           tone="warning"
         />
+      </CardContent>
+    </Card>
+  {/if}
+
+  {#if clearance && clearance.submissions.length > 0}
+    <Card>
+      <CardHeader>
+        <CardTitle class="text-lg font-semibold">Folder history</CardTitle>
+        <CardDescription>
+          Every copy stays in the record. The adviser reads the newest copy, and
+          an earlier version keeps its reason and its files.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul class="grid gap-3">
+          {#each [...clearance.submissions].reverse() as copy (copy.id)}
+            <li class="rounded-lg border border-border bg-card p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold text-foreground">Revision {copy.revision}</p>
+                <StatusBadge
+                  label={statusLabel(copy.decision)}
+                  tone={submissionTone(copy.decision)}
+                />
+              </div>
+              <p class="text-[13px] text-muted-foreground">
+                Sent {formatManilaDateTime(copy.submittedAt)}
+              </p>
+              {#if copy.returnReason}
+                <p class="mt-1 text-sm text-foreground">{copy.returnReason}</p>
+              {/if}
+              <ul class="mt-2 grid gap-1">
+                {#each copy.evidence as evidence (evidence.kind)}
+                  <li class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <span class="truncate text-foreground">{evidence.file.fileName}</span>
+                    <Button href={evidence.file.href} size="sm" variant="ghost">
+                      Download
+                    </Button>
+                  </li>
+                {/each}
+              </ul>
+            </li>
+          {/each}
+        </ul>
       </CardContent>
     </Card>
   {/if}
@@ -449,71 +495,80 @@
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">2. Add the three items</CardTitle>
-          <CardDescription>
-            One file for each item. The school keeps the signed and sealed paper
-            copies. A download or a template is not a signature.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="grid gap-6">
-          {#each clearanceDocumentRules as rule (rule.kind)}
-            {@const template = templateFor(rule.templateKind)}
-            <div class="grid gap-3 border-b border-border pb-6 last:border-0 last:pb-0">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="grid gap-0.5">
-                  <p class="text-sm font-semibold text-foreground">
-                    {rule.label}
-                  </p>
-                  <p class="text-[13px] leading-5 text-muted-foreground">
-                    {rule.rule}
-                  </p>
+      <section aria-label="The three items">
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">2. Add the three items</CardTitle>
+            <CardDescription>
+              One file for each item. The school keeps the signed and sealed paper
+              copies. A download or a template is not a signature.
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="grid gap-6">
+            {#if clearance?.state === "returned"}
+              <Banner
+                description={latest?.returnReason ?? "The adviser named an item to correct."}
+                title="The adviser returned this copy"
+                tone="error"
+              />
+            {/if}
+            {#each clearanceDocumentRules as rule (rule.kind)}
+              {@const template = templateFor(rule.templateKind)}
+              <div class="grid gap-3 border-b border-border pb-6 last:border-0 last:pb-0">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="grid gap-0.5">
+                    <p class="text-sm font-semibold text-foreground">
+                      {rule.label}
+                    </p>
+                    <p class="text-[13px] leading-5 text-muted-foreground">
+                      {rule.rule}
+                    </p>
+                  </div>
+                  {#if template}
+                    <Button href={template.file.href} size="sm" variant="outline">
+                      <DownloadIcon class="size-4" aria-hidden="true" />
+                      Open the template
+                    </Button>
+                  {:else}
+                    <Button href="/student/templates" size="sm" variant="outline">
+                      Read the forms
+                    </Button>
+                  {/if}
                 </div>
-                {#if template}
-                  <Button href={template.file.href} size="sm" variant="outline">
-                    <DownloadIcon class="size-4" aria-hidden="true" />
-                    Open the template
-                  </Button>
+
+                {#if rule.field === "companyAcceptance"}
+                  <FileUpload
+                    bind:value={companyAcceptance}
+                    description="One PDF, up to 10 MB. The company representative signs this form."
+                    error={errorFor("companyAcceptance")}
+                    id="company-acceptance"
+                    label="Company acceptance form file"
+                    name="companyAcceptance"
+                  />
+                {:else if rule.field === "memorandum"}
+                  <FileUpload
+                    bind:value={memorandum}
+                    description="One PDF, up to 10 MB. The signed MOA carries the attorney seal."
+                    error={errorFor("memorandum")}
+                    id="moa"
+                    label="MOA file"
+                    name="memorandum"
+                  />
                 {:else}
-                  <Button href="/student/templates" size="sm" variant="outline">
-                    Read the forms
-                  </Button>
+                  <FileUpload
+                    bind:value={statementOfCoResponsibility}
+                    description="One PDF, up to 10 MB. The signed SCR carries the attorney seal and the guardian permission."
+                    error={errorFor("statementOfCoResponsibility")}
+                    id="scr"
+                    label="SCR file"
+                    name="statementOfCoResponsibility"
+                  />
                 {/if}
               </div>
-
-              {#if rule.field === "companyAcceptance"}
-                <FileUpload
-                  bind:value={companyAcceptance}
-                  description="One PDF, up to 10 MB. The company representative signs this form."
-                  error={errorFor("companyAcceptance")}
-                  id="company-acceptance"
-                  label="Company acceptance form file"
-                  name="companyAcceptance"
-                />
-              {:else if rule.field === "memorandum"}
-                <FileUpload
-                  bind:value={memorandum}
-                  description="One PDF, up to 10 MB. The signed MOA carries the attorney seal."
-                  error={errorFor("memorandum")}
-                  id="moa"
-                  label="MOA file"
-                  name="memorandum"
-                />
-              {:else}
-                <FileUpload
-                  bind:value={statementOfCoResponsibility}
-                  description="One PDF, up to 10 MB. The signed SCR carries the attorney seal and the guardian permission."
-                  error={errorFor("statementOfCoResponsibility")}
-                  id="scr"
-                  label="SCR file"
-                  name="statementOfCoResponsibility"
-                />
-              {/if}
-            </div>
-          {/each}
-        </CardContent>
-      </Card>
+            {/each}
+          </CardContent>
+        </Card>
+      </section>
 
       <FormActions>
         <p class="text-[13px] leading-5 text-muted-foreground sm:mr-auto sm:max-w-md">

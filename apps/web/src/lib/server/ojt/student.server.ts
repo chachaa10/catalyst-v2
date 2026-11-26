@@ -604,27 +604,26 @@ export const getOwnClearance = async (
   }
 
   const state = toClearanceState(row);
-  const submissions: ClearanceSubmissionRow[] =
-    row.latestRevision === null
-      ? []
-      : [
-          {
-            decidedAt: null,
-            decision: toSubmissionDecision(row.latestDecision),
-            evidence: row.evidence.map((item) => ({
-              file: {
-                fileName: item.fileName,
-                href: studentFileHref(item.documentId),
-                sizeBytes: item.sizeBytes,
-              },
-              kind: item.kind as ClearanceDocKind,
-            })),
-            id: `${row.id}-${row.latestRevision}`,
-            returnReason: row.returnReason,
-            revision: row.latestRevision,
-            submittedAt: row.submittedAt ?? "",
-          },
-        ];
+  // Every copy of the folder stays readable, oldest first. A returned copy
+  // holds the adviser reason, so the student can compare the corrected set.
+  const submissions: ClearanceSubmissionRow[] = row.revisions.map(
+    (revision) => ({
+      decidedAt: revision.decidedAt,
+      decision: toSubmissionDecision(revision.decision),
+      evidence: revision.evidence.map((item) => ({
+        file: {
+          fileName: item.fileName,
+          href: studentFileHref(item.documentId),
+          sizeBytes: item.sizeBytes,
+        },
+        kind: item.kind as ClearanceDocKind,
+      })),
+      id: revision.id,
+      returnReason: revision.returnReason,
+      revision: revision.revision,
+      submittedAt: revision.submittedAt,
+    })
+  );
 
   return {
     ok: true,

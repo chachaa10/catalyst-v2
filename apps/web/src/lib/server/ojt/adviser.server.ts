@@ -27,6 +27,7 @@ import {
 } from "@catalyst-v2/core/placements";
 import type {
   AdviserPlacementRow as CoreAdviserPlacementRow,
+  ClearanceRow as CoreClearanceRow,
   FileRef as CoreFileRef,
   NarrativeQueueRow,
   WarWeekView,
@@ -163,74 +164,46 @@ const toClearanceState = (row: {
   return "none";
 };
 
-const toClearanceRow = (row: {
-  companyId: string | null;
-  companyName: string;
-  id: string;
-  returnReason: string | null;
-  submittedAt: string | null;
-  status: string;
-  latestDecision: string | null;
-  latestRevision: number | null;
-}): AdviserClearanceRow => ({
+/** Every copy of the folder, oldest first, with the signed files of each. */
+const toClearanceSubmissions = (
+  row: CoreClearanceRow
+): ClearanceSubmissionRow[] =>
+  row.revisions.map((revision) => ({
+    decidedAt: revision.decidedAt,
+    decision: toSubmissionDecision(revision.decision),
+    evidence: revision.evidence.map((item) => ({
+      file: {
+        fileName: item.fileName,
+        href: adviserFileHref(item.documentId),
+        sizeBytes: item.sizeBytes,
+      },
+      kind: item.kind as ClearanceSubmissionRow["evidence"][number]["kind"],
+    })),
+    id: revision.id,
+    returnReason: revision.returnReason,
+    revision: revision.revision,
+    submittedAt: revision.submittedAt,
+  }));
+
+const toClearanceRow = (row: CoreClearanceRow): AdviserClearanceRow => ({
   companyName: row.companyName,
   id: row.id,
   returnReason: row.returnReason,
   revision: row.latestRevision ?? 0,
   route: row.companyId === null ? "outside" : "portal",
   state: toClearanceState(row),
-  studentName: null,
+  studentName: row.studentName,
   submittedAt: row.submittedAt ?? "",
 });
 
-const toClearanceView = (row: {
-  adviserName: string | null;
-  companyId: string | null;
-  companyName: string;
-  evidence: {
-    documentId: string;
-    fileName: string;
-    kind: string;
-    sizeBytes: number;
-  }[];
-  id: string;
-  latestDecision: string | null;
-  latestRevision: number | null;
-  returnReason: string | null;
-  status: string;
-  submittedAt: string | null;
-}): ClearanceView => {
-  const submissions: ClearanceSubmissionRow[] =
-    row.latestRevision === null
-      ? []
-      : [
-          {
-            decidedAt: null,
-            decision: toSubmissionDecision(row.latestDecision),
-            evidence: row.evidence.map((item) => ({
-              file: {
-                fileName: item.fileName,
-                href: adviserFileHref(item.documentId),
-                sizeBytes: item.sizeBytes,
-              },
-              kind: item.kind as ClearanceSubmissionRow["evidence"][number]["kind"],
-            })),
-            id: `${row.id}-${row.latestRevision}`,
-            returnReason: row.returnReason,
-            revision: row.latestRevision,
-            submittedAt: row.submittedAt ?? "",
-          },
-        ];
-
-  return {
-    adviserName: row.adviserName,
-    hostName: row.companyName,
-    requiredKinds: [...clearanceEvidenceKinds],
-    route: row.companyId === null ? "outside" : "portal",
-    state: toClearanceState(row),
-    submissions,
-  };
-};
+const toClearanceView = (row: CoreClearanceRow): ClearanceView => ({
+  adviserName: row.adviserName,
+  hostName: row.companyName,
+  requiredKinds: [...clearanceEvidenceKinds],
+  route: row.companyId === null ? "outside" : "portal",
+  state: toClearanceState(row),
+  submissions: toClearanceSubmissions(row),
+});
 
 const toNarrativeRow = (row: NarrativeQueueRow): AdviserNarrativeRow => ({
   companyName: row.companyName,
@@ -560,7 +533,7 @@ export const getAdviserClearance = async (input: {
     value: {
       ...toClearanceRow(row),
       clearance: toClearanceView(row),
-      programCode: null,
+      programCode: row.programCode,
     },
   };
 };
@@ -568,12 +541,14 @@ export const getAdviserClearance = async (input: {
 /**
  * core: placements.decideClearance({ actor, clearanceId, decision, ... })
  * A clear decision needs the start date, the end date, and the supervisor.
+ * The expected revision refuses a decision from a screen that read an old copy.
  */
 export const decideClearance = (input: {
   actor: Actor;
   clearanceId: string;
   decision: "cleared" | "returned";
   endsAt?: string | null;
+  expectedRevision: number | null;
   reason: string;
   startsAt?: string | null;
   supervisorName?: string | null;
@@ -584,6 +559,7 @@ export const decideClearance = (input: {
       clearanceId: input.clearanceId,
       decision: input.decision === "cleared" ? "clear" : "return",
       endsAt: input.endsAt ?? null,
+      expectedRevision: input.expectedRevision,
       reason: input.reason,
       startsAt: input.startsAt ?? null,
       supervisorName: input.supervisorName ?? null,

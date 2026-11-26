@@ -60,25 +60,27 @@
           title="No folder waits"
         />
       {:else}
-        {#each clearances as folder (folder.id)}
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
-            <div class="min-w-0">
-              <p class="text-sm font-semibold text-foreground">{folder.studentName ?? "Student not named"}</p>
-              <p class="text-[13px] text-muted-foreground">
-                {folder.companyName} · revision {folder.revision} · sent {formatDate(folder.submittedAt)}
-              </p>
-            </div>
-            <div class="flex items-center gap-2">
-              <StatusBadge
-                label={statusLabel(folder.state)}
-                tone={clearanceTone[folder.state]}
-              />
-              <Button href={`/adviser/folders/${folder.id}`} size="sm" variant="outline">
-                Open the folder
-              </Button>
-            </div>
-          </div>
-        {/each}
+        <ul class="grid gap-3">
+          {#each clearances as folder (folder.id)}
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-foreground">{folder.studentName}</p>
+                <p class="text-[13px] text-muted-foreground">
+                  {folder.companyName} · revision {folder.revision} · sent {formatDate(folder.submittedAt)}
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <StatusBadge
+                  label={statusLabel(folder.state)}
+                  tone={clearanceTone[folder.state]}
+                />
+                <Button href={`/adviser/folders/${folder.id}`} size="sm" variant="outline">
+                  Open the folder
+                </Button>
+              </div>
+            </li>
+          {/each}
+        </ul>
       {/if}
     </CardContent>
   </Card>

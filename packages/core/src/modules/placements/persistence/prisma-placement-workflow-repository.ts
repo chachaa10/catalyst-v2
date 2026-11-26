@@ -122,7 +122,13 @@ const clearanceSelect = {
       sectionCourse: {
         select: {
           adviserId: true,
-          section: { select: { code: true, programId: true } },
+          section: {
+            select: {
+              code: true,
+              program: { select: { code: true } },
+              programId: true,
+            },
+          },
         },
       },
       sectionCourseId: true,
@@ -137,6 +143,7 @@ const clearanceSelect = {
   revisions: {
     orderBy: { revision: "desc" },
     select: {
+      decidedAt: true,
       decision: true,
       id: true,
       evidence: {
@@ -150,7 +157,6 @@ const clearanceSelect = {
       revision: true,
       submittedAt: true,
     },
-    take: 1,
   },
 } as const;
 
@@ -165,7 +171,11 @@ interface ClearanceRecord {
     profileId: string;
     sectionCourse: {
       adviserId: string;
-      section: { code: string; programId: string };
+      section: {
+        code: string;
+        program: { code: string };
+        programId: string;
+      };
     };
     sectionCourseId: string;
     termId: string;
@@ -176,6 +186,7 @@ interface ClearanceRecord {
   placement: { id: string } | null;
   status: string;
   revisions: {
+    decidedAt: Date | null;
     decision: string;
     evidence: {
       document: { fileName: string; sizeBytes: number };
@@ -222,8 +233,27 @@ const toClearanceRow = (
     latestDecision: (latest?.decision as ClearanceSubmissionDecision) ?? null,
     latestRevision: latest?.revision ?? null,
     placementId: record.placement?.id ?? null,
+    programCode: record.enrollment.sectionCourse.section.program.code,
     returnReason: latest?.returnReason ?? null,
+    revisions: record.revisions
+      .map((revision) => ({
+        decidedAt: revision.decidedAt?.toISOString() ?? null,
+        decision: revision.decision as ClearanceSubmissionDecision,
+        evidence: revision.evidence.map((row) => ({
+          documentId: row.documentId,
+          fileName: row.document.fileName,
+          kind: row.kind as ClearanceRow["evidence"][number]["kind"],
+          sizeBytes: row.document.sizeBytes,
+        })),
+        id: revision.id,
+        returnReason: revision.returnReason,
+        revision: revision.revision,
+        submittedAt: revision.submittedAt.toISOString(),
+      }))
+      .toSorted((left, right) => left.revision - right.revision),
     status: record.status as ClearanceStatus,
+    studentName:
+      `${record.enrollment.profile.firstName} ${record.enrollment.profile.lastName}`.trim(),
     submittedAt: latest?.submittedAt.toISOString() ?? null,
   };
 };
@@ -235,8 +265,6 @@ const toClearanceDetail = (
   ...toClearanceRow(record, adviserName),
   outsideCompanyAddress: record.outsideCompanyAddress,
   outsideCompanyName: record.outsideCompanyName,
-  studentName:
-    `${record.enrollment.profile.firstName} ${record.enrollment.profile.lastName}`.trim(),
 });
 
 const readClearance = async (
@@ -650,6 +678,16 @@ export const createPrismaPlacementWorkflowRepository = (
           if (!latest || latest.decision !== "in_review") {
             throw conflictError(
               "The folder holds no copy that waits for a check."
+            );
+          }
+          // The adviser decides the copy that the screen shows. A newer copy
+          // needs a fresh read, so a stale screen never clears a student.
+          if (
+            input.expectedRevision !== null &&
+            input.expectedRevision !== latest.revision
+          ) {
+            throw conflictError(
+              `A newer copy arrived. Revision ${latest.revision} waits for a check.`
             );
           }
           const startsAt = input.startsAt ? new Date(input.startsAt) : null;

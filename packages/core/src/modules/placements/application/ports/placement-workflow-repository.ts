@@ -45,9 +45,26 @@ export interface ClearanceRow {
   latestDecision: ClearanceSubmissionDecision | null;
   latestRevision: number | null;
   placementId: string | null;
+  programCode: string | null;
   returnReason: string | null;
+  /**
+   * Every copy of the folder, oldest first. A returned folder keeps the copy
+   * that holds the reason, so the student can read the earlier version.
+   */
+  revisions: ClearanceRevisionRow[];
   status: ClearanceStatus;
+  studentName: string;
   submittedAt: string | null;
+}
+
+export interface ClearanceRevisionRow {
+  decidedAt: string | null;
+  decision: ClearanceSubmissionDecision;
+  evidence: ClearanceEvidenceRow[];
+  id: string;
+  returnReason: string | null;
+  revision: number;
+  submittedAt: string;
 }
 
 export interface ClearanceDetail extends ClearanceRow {
@@ -205,6 +222,7 @@ export interface PlacementWorkflowRepositoryShape {
     clearanceId: string;
     decision: ClearanceDecision;
     endsAt: string | null;
+    expectedRevision: number | null;
     reason: string;
     startsAt: string | null;
     supervisorName: string;

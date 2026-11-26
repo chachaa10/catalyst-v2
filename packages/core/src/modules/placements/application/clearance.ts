@@ -69,6 +69,8 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
     clearanceId: string;
     decision: "clear" | "return";
     endsAt?: string | null;
+    /** The revision that the adviser read. A newer copy refuses the decision. */
+    expectedRevision?: number | null;
     reason?: string | null;
     startsAt?: string | null;
     supervisorName?: string | null;
@@ -86,6 +88,7 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
       clearanceId: input.clearanceId,
       decision: input.decision,
       endsAt: input.endsAt?.trim() || null,
+      expectedRevision: input.expectedRevision ?? null,
       reason: input.reason?.trim() ?? "",
       startsAt: input.startsAt?.trim() || null,
       supervisorName: input.supervisorName?.trim() ?? "",
