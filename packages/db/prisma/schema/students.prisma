@@ -33,6 +33,7 @@ model StudentProfile {
 
   program             Program              @relation(fields: [programId], references: [id], onDelete: Restrict)
   enrollments         CourseEnrollment[]
+  folderDraft         FolderDraft?
   applications        Application[]
   placements          Placement[]
   dataSubjectRequests DataSubjectRequest[]

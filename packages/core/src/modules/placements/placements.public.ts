@@ -4,6 +4,15 @@ export {
   requestClearance,
 } from "./application/clearance";
 export {
+  deleteFolderDraft,
+  readFolderDraft,
+  saveFolderDraft,
+} from "./application/folder-draft";
+export type {
+  FolderDraftHeldReason,
+  FolderDraftRead,
+} from "./application/folder-draft";
+export {
   deleteJournalEntry,
   listJournal,
   saveJournalEntry,
@@ -148,6 +157,10 @@ export type {
   ClearanceDetail,
   ClearanceEvidenceInput,
   ClearanceRow,
+  FolderDraftFileRow,
+  FolderDraftFiles,
+  FolderDraftRoute,
+  FolderDraftRow,
   JournalRow,
   NarrativeRow,
   OutsideHostInput,
@@ -158,6 +171,7 @@ export type {
   WarReportRow,
   WarSubmissionRow,
 } from "./application/ports/placement-workflow-repository";
+export { folderDraftRoutes } from "./application/ports/placement-workflow-repository";
 export type {
   ClearanceDecision,
   ClearanceEvidenceKind,

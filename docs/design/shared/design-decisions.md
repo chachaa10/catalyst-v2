@@ -922,6 +922,19 @@ Sources: [ADM-D-038](../../01-admin/decision-log.md#adm-d-038-school-setup-and-a
 
 Date: 2026-11-25. Status: Confirmed.
 
+### SYS-DD-027 The initial folder draft
+
+Decision: The placements module owns the initial folder draft. The draft holds one route, the outside host fields, and one ready student document for each folder item. It sits on the student profile, so only the own student reads it.
+
+A draft is not a submission. It holds no revision, no decision, and no audit row. The module refuses a draft file that belongs to another record. The screen fills the editor from the server draft only while no clearance is in review and no clearance is cleared. A returned folder opens the editor again.
+
+The file lives in the documents store with the `student_profile` owner. No signed PDF enters shared browser storage. A successful send removes the draft, so a later visit cannot send the folder again.
+
+Affects: The placements module, the documents store, and the Student initial
+folder screen.
+
+Date: 2026-11-26. Status: Confirmed.
+
 ## 4. Revised decisions
 
 None.

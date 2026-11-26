@@ -1,16 +1,26 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import { fail } from "@sveltejs/kit";
 
-import { checkFolderInput } from "#lib/ojt/clearance.js";
+import {
+  checkFolderInput,
+  folderFileProblem,
+  folderSlotKinds,
+  folderSlotMarkers,
+} from "#lib/ojt/clearance.js";
+import type { FolderSlotKey } from "#lib/ojt/clearance.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
+  deleteOwnFolderDraft,
   getOwnClearance,
+  getOwnFolderDraft,
   getOwnPlacement,
   listOwnApplications,
   listSectionTemplates,
   ojtFailureStatus,
+  saveOwnFolderDraft,
   submitClearance,
 } from "#lib/server/ojt/gateway.server.js";
+import type { FolderSlotInput } from "#lib/server/ojt/gateway.server.js";
 import type { UploadedFile } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
@@ -28,55 +38,125 @@ const acceptedOfferFor = async (actor: Actor) => {
   return applications.ok ? applications.value[0] : undefined;
 };
 
-type FolderFiles =
-  | {
-      files: {
-        companyAcceptance: UploadedFile;
-        memorandum: UploadedFile;
-        statementOfCoResponsibility: UploadedFile;
-      };
-      ok: true;
+/** The saved draft files, by slot. The ids never come from the browser. */
+type HeldDraft = Partial<Record<FolderSlotKey, string>>;
+
+const heldDraftOf = async (actor: Actor): Promise<HeldDraft> => {
+  const result = await getOwnFolderDraft({ actor });
+  if (!result.ok || result.value.draft === null) {
+    return {};
+  }
+  const held: HeldDraft = {};
+  for (const file of result.value.draft.files) {
+    const slot = folderSlotMarkers.find(
+      (row) => folderSlotKinds[row.field] === file.kind
+    );
+    if (slot) {
+      held[slot.field] = file.documentId;
     }
-  | { fieldErrors: Record<string, string>; ok: false };
+  }
+  return held;
+};
 
-const readFolderFiles = async (body: FormData): Promise<FolderFiles> => {
-  const acceptance = await readPdfFrom(body, "companyAcceptance");
-  const memorandum = await readPdfFrom(body, "memorandum");
-  const statement = await readPdfFrom(body, "statementOfCoResponsibility");
+/**
+ * The slots that the form marks as kept, but only when the saved draft holds
+ * a file for them. A marker without a held file needs a new file.
+ */
+const keptSlots = (body: FormData, held: HeldDraft): FolderSlotKey[] =>
+  folderSlotMarkers
+    .filter(
+      (row) => body.get(row.marker) === "draft" && held[row.field] !== undefined
+    )
+    .map((row) => row.field);
 
-  if (acceptance.ok && memorandum.ok && statement.ok) {
-    return {
-      files: {
-        companyAcceptance: acceptance.file,
-        memorandum: memorandum.file,
-        statementOfCoResponsibility: statement.file,
-      },
-      ok: true,
-    };
+/** The new files that the form posts. A slot with no file stays null. */
+const postedFiles = async (
+  body: FormData
+): Promise<
+  | { ok: true; files: Partial<Record<FolderSlotKey, UploadedFile>> }
+  | { fieldErrors: Record<string, string>; ok: false }
+> => {
+  const posted = folderSlotMarkers.flatMap((row) => {
+    const value = body.get(row.field);
+    if (!(value instanceof File) || value.size === 0) {
+      return [];
+    }
+    const problem = folderFileProblem(value, row.field);
+    return [{ field: row.field, problem }];
+  });
+  const broken = posted.filter((row) => row.problem !== null);
+  if (broken.length > 0) {
+    const fieldErrors: Record<string, string> = {};
+    for (const row of broken) {
+      fieldErrors[row.field] = row.problem ?? "Choose a PDF file.";
+    }
+    return { fieldErrors, ok: false };
   }
 
-  return {
-    fieldErrors: {
-      ...(acceptance.ok ? {} : { companyAcceptance: acceptance.message }),
-      ...(memorandum.ok ? {} : { memorandum: memorandum.message }),
-      ...(statement.ok
-        ? {}
-        : { statementOfCoResponsibility: statement.message }),
-    },
-    ok: false,
+  const reads = await Promise.all(
+    posted.map(async (row) => ({
+      field: row.field,
+      read: await readPdfFrom(body, row.field),
+    }))
+  );
+  const files: Partial<Record<FolderSlotKey, UploadedFile>> = {};
+  const fieldErrors: Record<string, string> = {};
+  for (const row of reads) {
+    if (row.read.ok) {
+      files[row.field] = row.read.file;
+    } else {
+      fieldErrors[row.field] = row.read.message;
+    }
+  }
+  return Object.keys(fieldErrors).length > 0
+    ? { fieldErrors, ok: false }
+    : { files, ok: true };
+};
+
+/** One folder slot for the send: the new file, the kept file, or nothing. */
+interface SendFiles {
+  companyAcceptance: FolderSlotInput;
+  memorandum: FolderSlotInput;
+  statementOfCoResponsibility: FolderSlotInput;
+}
+
+const sendFilesOf = (
+  files: Partial<Record<FolderSlotKey, UploadedFile>>,
+  kept: readonly FolderSlotKey[],
+  held: HeldDraft
+): SendFiles | null => {
+  const slot = (key: FolderSlotKey): FolderSlotInput | null => {
+    const file = files[key];
+    if (file) {
+      return file;
+    }
+    const documentId = held[key];
+    if (kept.includes(key) && documentId) {
+      return { documentId };
+    }
+    return null;
   };
+  const companyAcceptance = slot("companyAcceptance");
+  const memorandum = slot("memorandum");
+  const statementOfCoResponsibility = slot("statementOfCoResponsibility");
+  if (!companyAcceptance || !memorandum || !statementOfCoResponsibility) {
+    return null;
+  }
+  return { companyAcceptance, memorandum, statementOfCoResponsibility };
 };
 
 /** STU-WF-003. The adviser alone clears the student to start. */
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const [clearance, placement, applications, templates] = await Promise.all([
-    getOwnClearance({ actor }),
-    getOwnPlacement({ actor }),
-    listOwnApplications({ actor, search: "", status: "accepted" }),
-    listSectionTemplates({ actor }),
-  ]);
+  const [clearance, draft, placement, applications, templates] =
+    await Promise.all([
+      getOwnClearance({ actor }),
+      getOwnFolderDraft({ actor }),
+      getOwnPlacement({ actor }),
+      listOwnApplications({ actor, search: "", status: "accepted" }),
+      listSectionTemplates({ actor }),
+    ]);
 
   const first = applications.ok ? applications.value[0] : undefined;
   const acceptedOffer = first
@@ -87,10 +167,89 @@ export const load = (async ({ parent }) => {
       }
     : null;
 
-  return { acceptedOffer, clearance, placement, templates };
+  return { acceptedOffer, clearance, draft, placement, templates };
 }) satisfies PageServerLoad;
 
 export const actions = {
+  /**
+   * Save the partial work on the student account. The screen shows "Draft
+   * saved" only after this action answers. The draft is not a submission.
+   */
+  saveDraft: async ({ locals, request }) => {
+    const actor = await actorForRequest(locals.session, "student");
+    const body = await request.formData();
+
+    // The current status decides whether the draft may change at all.
+    const held = await getOwnFolderDraft({ actor });
+    if (!held.ok) {
+      return fail(ojtFailureStatus(held.failure), {
+        draftError: held.failure.message,
+      });
+    }
+    if (!held.value.open) {
+      return fail(409, {
+        draftError:
+          "The adviser holds this folder, so the draft stays closed. You can change the folder after the adviser returns it.",
+      });
+    }
+
+    const savedDraft = await heldDraftOf(actor);
+    const kept = keptSlots(body, savedDraft);
+    const uploads = await postedFiles(body);
+    if (!uploads.ok) {
+      return fail(400, { draftFieldErrors: uploads.fieldErrors });
+    }
+
+    const values = {
+      outsideCompanyAddress: String(body.get("outsideCompanyAddress") ?? ""),
+      outsideCompanyName: String(body.get("outsideCompanyName") ?? ""),
+      route: String(body.get("route") ?? ""),
+    };
+    const saved = await saveOwnFolderDraft({
+      actor,
+      companyAcceptance:
+        uploads.files.companyAcceptance ??
+        (kept.includes("companyAcceptance") &&
+        savedDraft.companyAcceptance !== undefined
+          ? { documentId: savedDraft.companyAcceptance }
+          : null),
+      memorandum:
+        uploads.files.memorandum ??
+        (kept.includes("memorandum") && savedDraft.memorandum !== undefined
+          ? { documentId: savedDraft.memorandum }
+          : null),
+      outsideCompanyAddress: values.outsideCompanyAddress,
+      outsideCompanyName: values.outsideCompanyName,
+      route: values.route,
+      statementOfCoResponsibility:
+        uploads.files.statementOfCoResponsibility ??
+        (kept.includes("statementOfCoResponsibility") &&
+        savedDraft.statementOfCoResponsibility !== undefined
+          ? { documentId: savedDraft.statementOfCoResponsibility }
+          : null),
+    });
+
+    if (!saved.ok) {
+      return fail(ojtFailureStatus(saved.failure), {
+        draftError: saved.failure.message,
+        values,
+      });
+    }
+
+    return { values, draftSaved: saved.value };
+  },
+
+  /** Remove the own draft. It holds no file and no field after this action. */
+  removeDraft: async ({ locals }) => {
+    const actor = await actorForRequest(locals.session, "student");
+    const removed = await deleteOwnFolderDraft({ actor });
+    return removed.ok
+      ? { draftRemoved: true }
+      : fail(ojtFailureStatus(removed.failure), {
+          draftError: removed.failure.message,
+        });
+  },
+
   submit: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "student");
 
@@ -104,6 +263,8 @@ export const actions = {
     }
 
     const body = await request.formData();
+    const held = await heldDraftOf(actor);
+    const kept = keptSlots(body, held);
     const acceptedOffer = await acceptedOfferFor(actor);
     const check = checkFolderInput(
       {
@@ -114,10 +275,10 @@ export const actions = {
         route: body.get("route"),
         statementOfCoResponsibility: body.get("statementOfCoResponsibility"),
       },
-      { hasAcceptedOffer: acceptedOffer !== undefined }
+      { hasAcceptedOffer: acceptedOffer !== undefined, kept }
     );
 
-    if (!check.ok || check.files === null) {
+    if (!check.ok) {
       return fail(400, {
         fieldErrors: check.fieldErrors,
         message: "Check the marked fields. Your other entries stay.",
@@ -125,7 +286,7 @@ export const actions = {
       });
     }
 
-    const uploads = await readFolderFiles(body);
+    const uploads = await postedFiles(body);
     if (!uploads.ok) {
       return fail(400, {
         fieldErrors: uploads.fieldErrors,
@@ -134,15 +295,24 @@ export const actions = {
       });
     }
 
+    const files = sendFilesOf(uploads.files, kept, held);
+    if (files === null) {
+      return fail(400, {
+        fieldErrors: {},
+        message: "Choose the three folder files and send them again.",
+        values: check.values,
+      });
+    }
+
     const portal = check.values.route === "portal";
     const result = await submitClearance({
       actor,
       applicationId: portal ? (acceptedOffer?.applicationId ?? null) : null,
-      companyAcceptance: uploads.files.companyAcceptance,
-      memorandum: uploads.files.memorandum,
+      companyAcceptance: files.companyAcceptance,
+      memorandum: files.memorandum,
       outsideCompanyAddress: portal ? null : check.values.outsideCompanyAddress,
       outsideCompanyName: portal ? null : check.values.outsideCompanyName,
-      statementOfCoResponsibility: uploads.files.statementOfCoResponsibility,
+      statementOfCoResponsibility: files.statementOfCoResponsibility,
     });
 
     if (!result.ok) {
@@ -152,6 +322,9 @@ export const actions = {
         values: check.values,
       });
     }
+
+    // The folder is with the adviser, so the private draft has no further use.
+    await deleteOwnFolderDraft({ actor });
 
     return { notice: receiptNotice };
   },
