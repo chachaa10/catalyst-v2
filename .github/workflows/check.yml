@@ -9,6 +9,13 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+# The two database jobs hold their own Postgres. Every value is a local
+# placeholder, so a CI run never reaches Neon and never sends an email.
+env:
+  PGPASSWORD: postgres
+  TEST_DATABASE_NAME: catalyst_test_ci
+  E2E_DATABASE_NAME: catalyst_e2e_ci
+
 jobs:
   check:
     name: Lint, format, and types
@@ -37,9 +44,17 @@ jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-24.04
-    env:
-      NODE_ENV: test
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -55,10 +70,72 @@ jobs:
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
 
-      - name: Report a missing test database
-        if: env.TEST_DATABASE_URL == ''
-        run: echo "::warning::The TEST_DATABASE_URL secret is not set. Skip the unit tests."
+      - name: Create the test database
+        run: |
+          psql -h localhost -U postgres -d postgres \
+            -v ON_ERROR_STOP=1 \
+            -c "CREATE DATABASE \"$TEST_DATABASE_NAME\""
 
-      - name: Run the unit tests
-        if: env.TEST_DATABASE_URL != ''
+      - name: Migrate the test database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/${{ env.TEST_DATABASE_NAME }}
+          DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/${{ env.TEST_DATABASE_NAME }}
+        run: bunx prisma migrate deploy
+        working-directory: packages/db
+
+      # The suite connects to the database named by TEST_DATABASE_NAME, so a
+      # local secret is not needed and no run is skipped.
+      - name: Run the unit and integration tests
+        env:
+          NODE_ENV: test
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: bun run test:unit -- --run
+
+  e2e:
+    name: Browser journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Write the placeholder environment
+        run: cp .github/ci.env apps/web/.env.local
+
+      - name: Install the browser
+        run: bunx playwright install --with-deps chromium
+
+      # The suite creates and migrates its own database, so this job only
+      # supplies the server and the database name.
+      - name: Run the browser journeys
+        env:
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: bunx playwright test
+
+      - name: Keep the failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
