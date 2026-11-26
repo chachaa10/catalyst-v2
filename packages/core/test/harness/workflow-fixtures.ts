@@ -13,6 +13,17 @@ export interface WorkflowSeed extends MinimumSeed {
   readonly student: Actor;
 }
 
+/** One applicant with the posting and the two ready files. No application yet. */
+export interface ApplicantSeed extends MinimumSeed {
+  readonly companyId: string;
+  readonly endorsementDocumentId: string;
+  readonly postingId: string;
+  readonly profileId: string;
+  readonly resumeDocumentId: string;
+  readonly student: Actor;
+  readonly studentId: string;
+}
+
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -52,10 +63,10 @@ export const seedDocument = (
  * One student with a live enrollment, an accepted application, and a company.
  * The program target stays empty unless the caller sets it.
  */
-export const seedWorkflow = async (
+export const seedApplicant = async (
   db: Database,
   options: { targetMinutes?: number } = {}
-): Promise<WorkflowSeed> => {
+): Promise<ApplicantSeed> => {
   const school = await seedMinimum(db);
   if (options.targetMinutes !== undefined) {
     await db.program.update({
@@ -138,24 +149,41 @@ export const seedWorkflow = async (
     },
     select: { id: true },
   });
+  return {
+    ...school,
+    companyId: company.id,
+    endorsementDocumentId: endorsement.id,
+    postingId: posting.id,
+    profileId: profile.id,
+    resumeDocumentId: resume.id,
+    student,
+    studentId,
+  };
+};
+
+/**
+ * The same applicant with an accepted application.
+ * The journey test starts from the apply command instead.
+ */
+export const seedWorkflow = async (
+  db: Database,
+  options: { targetMinutes?: number } = {}
+): Promise<WorkflowSeed> => {
+  const applicant = await seedApplicant(db, options);
   const application = await db.application.create({
     data: {
       consentAt: new Date(),
-      endorsementDocumentId: endorsement.id,
-      postingId: posting.id,
-      profileId: profile.id,
-      resumeDocumentId: resume.id,
+      endorsementDocumentId: applicant.endorsementDocumentId,
+      postingId: applicant.postingId,
+      profileId: applicant.profileId,
+      resumeDocumentId: applicant.resumeDocumentId,
       status: "accepted",
     },
     select: { id: true },
   });
-
   return {
-    ...school,
+    ...applicant,
     applicationId: application.id,
-    companyId: company.id,
-    profileId: profile.id,
-    student,
   };
 };
 

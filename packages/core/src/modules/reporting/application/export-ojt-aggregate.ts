@@ -1,10 +1,11 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
+import { forbiddenError, validationError } from "../../../shared/errors";
 import { recordAuditEvent } from "../../audit/audit.public";
 import { authorize } from "../../identity/identity.public";
 import type { OjtAggregate, OjtAggregateFilter } from "../domain/ojt-aggregate";
+import { isPlacementStatus } from "../domain/ojt-aggregate";
 import { ojtAggregateCsv } from "../domain/ojt-aggregate-csv";
 import { ReportingRepository } from "./ports/reporting-repository";
 
@@ -30,10 +31,16 @@ export const loadOjtAggregate = Effect.fn("reporting.loadOjtAggregate")(
         "The OJT totals belong to the Admin report."
       );
     }
+    const status = input.filter?.status ?? null;
+    if (status !== null && !isPlacementStatus(status)) {
+      return yield* validationError(
+        `Choose one of the placement states: ${["active", "completed", "ended"].join(", ")}.`
+      );
+    }
     const repository = yield* ReportingRepository;
     return (yield* repository.readOjtAggregate({
       programId: input.filter?.programId ?? null,
-      status: input.filter?.status ?? null,
+      status,
       termId: input.filter?.termId ?? null,
     })) satisfies OjtAggregate;
   }
