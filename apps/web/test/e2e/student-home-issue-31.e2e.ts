@@ -336,4 +336,31 @@ test.describe("the Home states for the pull request", () => {
       });
     });
   }
+
+  test("the due state on a desktop screen", async ({ page }) => {
+    await actAs(page, emailFor("due"));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/student");
+    await expect(nextAction(page)).toBeVisible();
+    await page.screenshot({
+      fullPage: true,
+      path: path.join(artifactsDir, "student-home", "due-desktop.png"),
+    });
+  });
+
+  test("the failed status read", async ({ page }) => {
+    await actAs(page, emailFor("due"));
+    await page.setViewportSize({ width: 390, height: 844 });
+    hideClearanceStatus();
+    try {
+      await page.goto("/student");
+      await expect(nextAction(page)).toBeVisible();
+      await page.screenshot({
+        fullPage: true,
+        path: path.join(artifactsDir, "student-home", "status-failed.png"),
+      });
+    } finally {
+      showClearanceStatus();
+    }
+  });
 });

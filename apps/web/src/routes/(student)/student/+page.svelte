@@ -24,7 +24,6 @@
     CardTitle
   } from "#lib/components/ui/card/index.js";
   import {
-    clearanceTone,
     formatDate,
     formatDuration,
     formatHoursTarget,
@@ -218,16 +217,14 @@
           </p>
         {:else if clearance === null}
           <p class="text-sm text-muted-foreground">
-            No folder record waits for the adviser yet.
+            No folder record shows here yet. A live placement means the adviser
+            cleared the folder before the start.
           </p>
         {:else}
           <div class="grid gap-2 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Folder state</span>
-              <StatusBadge
-                label={statusLabel(clearance.state)}
-                tone={clearanceTone[clearance.state]}
-              />
+              <span class="text-muted-foreground">Status</span>
+              <StatusBadge label={nextAction.label} tone={nextAction.tone} />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Host</span>
