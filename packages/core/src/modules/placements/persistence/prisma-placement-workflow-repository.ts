@@ -9,6 +9,7 @@ import {
   validationError,
 } from "../../../shared/errors";
 import { appendAuditRow } from "../../audit/audit.public";
+import type { DocumentType } from "../../documents/documents.public";
 import {
   appendNoticeOutbox,
   studentNoticeEvent,
@@ -34,6 +35,7 @@ import type {
 import {
   acceptsClearanceSubmission,
   clearanceDecisionIsComplete,
+  clearanceEvidenceKinds,
   endOfWeek,
   hoursGate,
   narrativeStatuses,
@@ -345,6 +347,55 @@ const targetMinutesFor = async (
 };
 
 /** The file must belong to the record, hold the type, and be ready. */
+/** The document type that each clearance evidence kind expects. */
+const clearanceDocumentType: Record<string, DocumentType> = {
+  company_acceptance: "company_acceptance",
+  memorandum_of_agreement: "moa",
+  statement_of_co_responsibility: "statement_of_co_responsibility",
+};
+
+/**
+ * The folder holds the signed acceptance, the sealed MOA, and the sealed SCR.
+ * Each file must belong to the student profile and hold the expected type.
+ */
+const requireClearanceEvidence = async (
+  client: TransactionClient,
+  input: {
+    evidence: readonly { documentId: string; kind: string }[];
+    profileId: string;
+  }
+): Promise<void> => {
+  const kinds = new Set(input.evidence.map((row) => row.kind));
+  for (const kind of clearanceEvidenceKinds) {
+    if (!kinds.has(kind)) {
+      throw validationError(`Attach the ${kind.replaceAll("_", " ")} file.`);
+    }
+  }
+  const types = input.evidence.map((row) => {
+    const type = clearanceDocumentType[row.kind];
+    if (!type) {
+      throw validationError("Choose a known folder file kind.");
+    }
+    return type;
+  });
+  const found = await client.document.findMany({
+    select: { id: true },
+    where: {
+      archivedAt: null,
+      id: { in: input.evidence.map((row) => row.documentId) },
+      ownerId: input.profileId,
+      ownerType: "student_profile",
+      scanStatus: "ready",
+      type: { in: types },
+    },
+  });
+  if (found.length !== input.evidence.length) {
+    throw validationError(
+      "Each folder file must belong to you, be ready, and hold the expected type."
+    );
+  }
+};
+
 const requireRecordFile = async (
   client: TransactionClient,
   input: {
@@ -1042,6 +1093,10 @@ export const createPrismaPlacementWorkflowRepository = (
               );
             }
           }
+          await requireClearanceEvidence(tx, {
+            evidence: input.evidence,
+            profileId,
+          });
           const created = pending
             ? null
             : await tx.placementClearance.create({

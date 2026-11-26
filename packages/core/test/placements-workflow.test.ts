@@ -47,6 +47,42 @@ const messageOf = <A, E extends { message: string }, R>(
 
 const weekStart = "2026-11-02T00:00:00.000Z";
 
+/** The three sealed files that a complete initial folder holds. */
+const seedFolder = async (
+  suite: TestSuite,
+  seed: Awaited<ReturnType<typeof seedWorkflow>>
+) => {
+  const owner = { ownerId: seed.profileId, ownerType: "student_profile" };
+  const [acceptance, memorandum, statement] = await Promise.all([
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "acceptance.pdf",
+      type: "company_acceptance",
+      uploadedById: seed.student.userId,
+    }),
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "moa.pdf",
+      type: "moa",
+      uploadedById: seed.student.userId,
+    }),
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "scr.pdf",
+      type: "statement_of_co_responsibility",
+      uploadedById: seed.student.userId,
+    }),
+  ]);
+  return [
+    { documentId: acceptance.id, kind: "company_acceptance" as const },
+    { documentId: memorandum.id, kind: "memorandum_of_agreement" as const },
+    {
+      documentId: statement.id,
+      kind: "statement_of_co_responsibility" as const,
+    },
+  ];
+};
+
 const clearFolder = async (
   suite: TestSuite,
   seed: Awaited<ReturnType<typeof seedWorkflow>>
@@ -55,7 +91,7 @@ const clearFolder = async (
     requestClearance({
       actor: seed.student,
       applicationId: seed.applicationId,
-      evidence: [],
+      evidence: await seedFolder(suite, seed),
     })
   );
   await suite.run(
@@ -146,7 +182,7 @@ describe("clearance", () => {
       const submitted = await run(
         requestClearance({
           actor: seed.student,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
           outsideHost: {
             address: "9 Mabini Street, Cebu City",
             name: "Outside Trading",
@@ -180,7 +216,7 @@ describe("clearance", () => {
         requestClearance({
           actor: seed.student,
           applicationId: seed.applicationId,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
         })
       );
 
@@ -208,7 +244,7 @@ describe("clearance", () => {
         requestClearance({
           actor: seed.student,
           applicationId: seed.applicationId,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
         })
       );
 
@@ -222,6 +258,68 @@ describe("clearance", () => {
       expect(await db.placement.count()).toBe(0);
     }));
 
+  it("refuses an incomplete folder, a wrong file type, or a file that is not ready", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const folder = await seedFolder(suite, seed);
+      const [first] = folder;
+      if (!first) {
+        throw new Error("The folder seed produced no file.");
+      }
+      const wrong = await seedDocument(db, {
+        fileName: "resume.pdf",
+        ownerId: seed.profileId,
+        ownerType: "student_profile",
+        type: "resume",
+        uploadedById: seed.student.userId,
+      });
+
+      expect(
+        await run(
+          codeOf(
+            requestClearance({
+              actor: seed.student,
+              applicationId: seed.applicationId,
+              evidence: folder.slice(0, 2),
+            })
+          )
+        )
+      ).toBe("VALIDATION");
+
+      expect(
+        await run(
+          codeOf(
+            requestClearance({
+              actor: seed.student,
+              applicationId: seed.applicationId,
+              evidence: [
+                { documentId: wrong.id, kind: "company_acceptance" },
+                ...folder.slice(1),
+              ],
+            })
+          )
+        )
+      ).toBe("VALIDATION");
+
+      await db.document.update({
+        data: { scanStatus: "uploaded" },
+        where: { id: first.documentId },
+      });
+      expect(
+        await run(
+          codeOf(
+            requestClearance({
+              actor: seed.student,
+              applicationId: seed.applicationId,
+              evidence: folder,
+            })
+          )
+        )
+      ).toBe("VALIDATION");
+      expect(await db.placementClearance.count()).toBe(0);
+    }));
+
   it("keeps another adviser out of the folder", () =>
     withTestDatabase(async (suite) => {
       const { db, run } = suite;
@@ -230,7 +328,7 @@ describe("clearance", () => {
         requestClearance({
           actor: seed.student,
           applicationId: seed.applicationId,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
         })
       );
       const stranger = await createActor(db, {
