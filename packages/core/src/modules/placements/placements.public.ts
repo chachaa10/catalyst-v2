@@ -25,6 +25,31 @@ export {
   warWeekEnd,
 } from "./application/war";
 export {
+  listAdviserAnnouncements,
+  listSectionAnnouncements,
+  postAnnouncement,
+  removeAnnouncement,
+} from "./application/announcements";
+export { AnnouncementRepository } from "./application/ports/announcement-repository";
+export type { AnnouncementRepositoryShape } from "./application/ports/announcement-repository";
+export type {
+  AnnouncementFields,
+  AnnouncementRow,
+  AnnouncementStatus,
+} from "./domain/announcement";
+export {
+  announcementBodyMaxLength,
+  announcementBodyMinLength,
+  announcementIsVisible,
+  announcementProblems,
+  announcementReasonMaxLength,
+  announcementReasonMinLength,
+  announcementReasonProblem,
+  announcementStatuses,
+  announcementTitleMaxLength,
+  announcementTitleMinLength,
+} from "./domain/announcement";
+export {
   listAdviserPlacements,
   listNarrativeHistory,
   listWarWeeks,
@@ -93,13 +118,17 @@ export {
 export {
   ojtTemplateKindSchema,
   openTemplateSchema,
+  postAnnouncementSchema,
+  removeAnnouncementSchema,
   placementIdQuerySchema,
   publishTemplateSchema,
   reportIdQuerySchema,
 } from "./placement-reads.contract";
 export type {
   OpenTemplatePayload,
+  PostAnnouncementPayload,
   PublishTemplatePayload,
+  RemoveAnnouncementPayload,
 } from "./placement-reads.contract";
 export { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
 export type {

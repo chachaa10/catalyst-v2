@@ -26,6 +26,7 @@ export type AdminNoticeTemplate =
  */
 export const studentNoticeTemplates = {
   clearanceCleared: "student_clearance_cleared",
+  studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
@@ -39,6 +40,8 @@ export type StudentNoticeTemplate =
 
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.clearanceCleared]: "You are cleared to start OJT",
+  [studentNoticeTemplates.studentAnnouncement]:
+    "New notice for <sectionCode>: <title>",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction",
   [studentNoticeTemplates.narrativeAccepted]:
