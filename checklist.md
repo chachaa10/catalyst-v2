@@ -48,6 +48,11 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 
 ## Verification record
 
+- The development database now runs all 12 migrations after a reset and a reseed. The old checkout test database was dropped. The suite runs on fresh names.
+- Browser checks passed on real seeded rows: the Student dashboard, the Student records PEF gate, the Adviser weekly report queue, the Employer company checks, the Auditor queue, the Admin report and its CSV, and the Admin placement handover.
+- The Adviser recorded 40 h on a signed report. The Student total moved to 120 h of 430 h, and one `student_war_recorded` notice queued.
+- Open: nothing calls the offer expiry sweep or the notice delivery job, so a queued notice does not reach the in-app list yet.
+
 - Integrated `fff04fb` (portal reads and the template lifecycle), `55f54f5` (marketplace screens), and `41200e4` (verified upload, offer id, employer program choices) on `feat/lcc-five-role-release`. `bun run check` and `bun run check-types` passed, at 0 Svelte errors.
 - A private upload now checks the stored bytes and the session owner before the file becomes ready. A resume, an endorsement, a clearance file, a signed WAR, and a Narrative Report are stored through one helper.
 - The marketplace apply flow, the offer answer, and the offer withdrawal are wired end to end in code. Browser checks are still open.
