@@ -42,6 +42,9 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - Keep sample Terms and unconfirmed program targets out of the production seed.
 - On first sign-in, use the current effective Terms. Later nonmaterial updates do not need a new acceptance. An outstanding material change still needs acceptance of the current text.
 - Scope every file operation to its application record. Do not offer direct access by storage key.
+- Gap answer, employer program list: the posting form reads `internships.listPostingPrograms` under the `posting:create` grant. It returns the code, the name, and the id only. The hours target stays school-internal, so the permissions matrix needs no new row.
+- Gap answer, auditor history: an open unclaimed request is readable by an authorised auditor with a logged read. A closed request is readable by its assigned auditor only. A conflicting auditor reads neither.
+- Gap answer, admin OJT status filter: the docs ask for a program, term, or OJT status filter. `OjtAggregateFilter` carries the program and the term only, so a status filter is still open.
 
 ## Verification record
 
