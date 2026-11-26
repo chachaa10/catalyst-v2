@@ -1,89 +1,70 @@
+import { postingFormSchema } from "@catalyst-v2/core/internships/contract";
 import { fail, redirect } from "@sveltejs/kit";
 
+import { manilaDateToIso, todayManilaDate } from "#lib/ojt/manila.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   closeOwnPosting,
   listOwnPostings,
+  listPrograms,
   ojtFailureStatus,
   publishOwnPosting,
   reopenOwnPosting,
   saveOwnPosting,
-} from "#lib/server/ojt/gateway.server.js";
+} from "#lib/server/ojt/marketplace.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-/** EMP-WF-002. A posting needs a verified company and an approved representative. */
-export const load = (async ({ parent }) => {
-  const { actor } = await parent();
+/** The form fields that a posting write reads. */
+const readPosting = (body: FormData) => {
+  const startsAt = manilaDateToIso(String(body.get("startsAt") ?? ""));
+  const endsAt = manilaDateToIso(String(body.get("endsAt") ?? ""));
+  const applicationDeadline = manilaDateToIso(
+    String(body.get("applicationDeadline") ?? "")
+  );
 
-  return { postings: await listOwnPostings({ actor }) };
-}) satisfies PageServerLoad;
-
-interface PostingFields {
-  applicationDeadline: string;
-  conditions: string;
-  description: string;
-  endsAt: string;
-  location: string;
-  slots: number;
-  startsAt: string;
-  title: string;
-  workMode: "hybrid" | "onsite" | "remote";
-}
-
-type PostingRead =
-  | { readonly message: string; readonly ok: false }
-  | { readonly ok: true; readonly value: PostingFields };
-
-/** Read and check the posting fields before the server call. */
-const readPosting = (body: FormData): PostingRead => {
-  const title = String(body.get("title") ?? "").trim();
-  const description = String(body.get("description") ?? "").trim();
-  const location = String(body.get("location") ?? "").trim();
-  const startsAt = String(body.get("startsAt") ?? "");
-  const endsAt = String(body.get("endsAt") ?? "");
-  const applicationDeadline = String(body.get("applicationDeadline") ?? "");
-  const slots = Math.trunc(Number(body.get("slots") ?? "1"));
-  const rawMode = String(body.get("workMode") ?? "onsite");
-
-  if (title.length < 3 || description.length < 20 || location.length < 2) {
+  if (!startsAt || !endsAt || !applicationDeadline) {
     return {
-      message: "Complete the title, the description, and the place.",
-      ok: false,
+      message: "Enter the start date, the end date, and the deadline.",
+      ok: false as const,
     };
   }
 
-  if (!Number.isFinite(slots) || slots < 1) {
-    return { message: "Enter at least one slot.", ok: false };
-  }
-
-  if (
-    startsAt.length === 0 ||
-    endsAt.length === 0 ||
-    applicationDeadline.length === 0
-  ) {
-    return {
-      message: "Add the start date, the end date, and the deadline.",
-      ok: false,
-    };
-  }
+  const conditions = String(body.get("conditions") ?? "").trim();
 
   return {
-    ok: true,
+    ok: true as const,
     value: {
       applicationDeadline,
-      conditions: String(body.get("conditions") ?? "").trim(),
-      description,
+      conditions: conditions.length > 0 ? conditions : null,
+      description: String(body.get("description") ?? ""),
       endsAt,
-      location,
-      slots,
+      location: String(body.get("location") ?? ""),
+      programId: String(body.get("programId") ?? ""),
+      slots: Number(body.get("slots") ?? "1"),
       startsAt,
-      title,
-      workMode:
-        rawMode === "remote" || rawMode === "hybrid" ? rawMode : "onsite",
+      title: String(body.get("title") ?? ""),
+      workMode: String(body.get("workMode") ?? "onsite"),
     },
   };
 };
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+  const search = (url.searchParams.get("search") ?? "").trim();
+
+  const [postings, programs] = await Promise.all([
+    listOwnPostings({ actor, search }),
+    listPrograms({ actor }),
+  ]);
+
+  return {
+    postings,
+    programs,
+    search,
+    today: todayManilaDate(),
+  };
+}) satisfies PageServerLoad;
 
 export const actions = {
   close: async ({ locals, request }) => {
@@ -106,20 +87,26 @@ export const actions = {
       });
     }
 
-    return { notice: "The posting is closed. No new application arrives." };
+    return { message: "The posting is closed. No new application arrives." };
   },
   create: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "employer");
-    const body = await request.formData();
-    const posting = readPosting(body);
+    const posted = readPosting(await request.formData());
 
-    if (!posting.ok) {
-      return fail(400, { message: posting.message });
+    if (!posted.ok) {
+      return fail(400, { message: posted.message });
+    }
+
+    const parsed = postingFormSchema.safeParse(posted.value);
+    if (!parsed.success) {
+      return fail(400, {
+        message: parsed.error.issues[0]?.message ?? "Check the posting fields.",
+      });
     }
 
     const result = await saveOwnPosting({
       actor,
-      ...posting.value,
+      fields: parsed.data,
       postingId: null,
     });
 
@@ -145,7 +132,7 @@ export const actions = {
     }
 
     return {
-      notice: "The posting is published. Students see it in their program.",
+      message: "The posting is published. Students see it in their program.",
     };
   },
   reopen: async ({ locals, request }) => {
@@ -161,6 +148,6 @@ export const actions = {
       });
     }
 
-    return { notice: "The posting is open again. Check the deadline." };
+    return { message: "The posting is open again. Check the deadline." };
   },
 } satisfies Actions;

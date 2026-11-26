@@ -1,4 +1,4 @@
-import { listOpenPostings } from "#lib/server/ojt/gateway.server.js";
+import { listOpenPostings } from "#lib/server/ojt/marketplace.server.js";
 
 import type { PageServerLoad } from "./$types";
 

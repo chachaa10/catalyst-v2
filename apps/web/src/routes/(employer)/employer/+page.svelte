@@ -131,14 +131,14 @@
       {:else if applications.length === 0}
         <p class="text-sm text-muted-foreground">No application yet.</p>
       {:else}
-        {#each applications.slice(0, 5) as application (application.id)}
+        {#each applications.slice(0, 5) as application (application.applicationId)}
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
             <div class="min-w-0">
               <p class="text-sm font-semibold text-foreground">
                 {application.studentName}
               </p>
               <p class="text-[13px] text-muted-foreground">
-                {application.postingTitle} · {application.programCode}
+                {application.postingTitle} · {application.programCode.toUpperCase()}
               </p>
             </div>
             <div class="flex items-center gap-2">
@@ -147,7 +147,7 @@
                 tone={applicationTone[application.status]}
               />
               <Button
-                href={`/employer/applications/${application.id}`}
+                href={`/employer/applications/${application.applicationId}`}
                 size="sm"
                 variant="outline"
               >
