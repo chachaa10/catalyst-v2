@@ -7,6 +7,7 @@ import {
   listSectionAnnouncements,
   postAnnouncement,
   removeAnnouncement,
+  updateAnnouncement,
 } from "../src/modules/placements/placements.public";
 import { withTestDatabase } from "./harness/database";
 import { createActor } from "./harness/recruitment-fixtures";
@@ -18,6 +19,16 @@ const codeOf = <A, E extends { code: string }, R>(
   effect.pipe(
     Effect.match({
       onFailure: (error) => error.code,
+      onSuccess: () => "done",
+    })
+  );
+
+const messageOf = <A, E extends { message: string }, R>(
+  effect: Effect.Effect<A, E, R>
+) =>
+  effect.pipe(
+    Effect.match({
+      onFailure: (error) => error.message,
       onSuccess: () => "done",
     })
   );
@@ -223,5 +234,121 @@ describe("announcements", () => {
       expect(blankTitle).toBe("VALIDATION");
       expect(blankBody).toBe("VALIDATION");
       expect(await db.announcement.count()).toBe(0);
+    }));
+});
+
+describe("announcement edits", () => {
+  it("records the previous title and keeps the row id", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const posted = await run(
+        postAnnouncement({
+          actor: seed.adviserActor,
+          ...notice(),
+          sectionCourseId: seed.sectionCourseId,
+        })
+      );
+
+      const edited = await run(
+        updateAnnouncement({
+          actor: seed.adviserActor,
+          announcementId: posted.id,
+          body: "Bring the signed WAR on Thursday. The room changed to Lab 2.",
+          title: "Hours check on Thursday",
+        })
+      );
+
+      expect(edited.id).toBe(posted.id);
+      expect(edited.title).toBe("Hours check on Thursday");
+      expect(edited.body).toContain("Lab 2");
+      const rows = await db.announcement.count();
+      expect(rows).toBe(1);
+      const audits = await db.auditEvent.findMany({
+        select: { metadata: true, outcome: true },
+        where: { action: "announcement.update", targetId: posted.id },
+      });
+      expect(audits).toEqual([
+        {
+          metadata: {
+            changed: ["title", "body"],
+            previousTitle: "Hours check on Friday",
+          },
+          outcome: "done",
+        },
+      ]);
+      // The edit sends nothing. Only the post queued one notice per student.
+      expect(await db.outboxEvent.count()).toBe(1);
+      const studentRows = await run(
+        listSectionAnnouncements({ actor: seed.student })
+      );
+      expect(studentRows[0]?.title).toBe("Hours check on Thursday");
+    }));
+
+  it("refuses an edit with no change and keeps another adviser out", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const posted = await run(
+        postAnnouncement({
+          actor: seed.adviserActor,
+          ...notice(),
+          sectionCourseId: seed.sectionCourseId,
+        })
+      );
+      const stranger = await createActor(db, {
+        name: "Nina Next",
+        role: UserRole.ADVISER,
+        scopeId: seed.sectionId,
+        scopeType: RoleScope.SECTION,
+      });
+
+      const unchanged = await run(
+        codeOf(
+          updateAnnouncement({
+            actor: seed.adviserActor,
+            announcementId: posted.id,
+            title: posted.title,
+          })
+        )
+      );
+      const foreign = await run(
+        codeOf(
+          updateAnnouncement({
+            actor: stranger,
+            announcementId: posted.id,
+            title: "Another title",
+          })
+        )
+      );
+
+      expect(unchanged).toBe("VALIDATION");
+      expect(foreign).toBe("NOT_FOUND");
+      const row = await db.announcement.findUniqueOrThrow({
+        select: { title: true },
+        where: { id: posted.id },
+      });
+      expect(row.title).toBe(posted.title);
+    }));
+});
+
+describe("announcement end time", () => {
+  it("refuses an end time before the posting time and writes no row", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const past = new Date(Date.now() - 86_400_000).toISOString();
+
+      const outcome = await run(
+        messageOf(
+          postAnnouncement({
+            actor: seed.adviserActor,
+            ...notice(),
+            endsAt: past,
+            sectionCourseId: seed.sectionCourseId,
+          })
+        )
+      );
+
+      expect(outcome).toBe("Enter an end time after the posting time.");
+      expect(await db.announcement.count()).toBe(0);
+      expect(await db.outboxEvent.count()).toBe(0);
     }));
 });

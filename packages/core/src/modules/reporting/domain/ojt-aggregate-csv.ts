@@ -1,4 +1,8 @@
-import type { OjtAggregate, OjtStatusTotals } from "./ojt-aggregate";
+import type {
+  OjtAggregate,
+  OjtStatusTotals,
+  PlacementStatus,
+} from "./ojt-aggregate";
 
 /**
  * The CSV for the Admin OJT totals.
@@ -34,9 +38,14 @@ export interface OjtAggregateCsv {
   filename: string;
 }
 
+/**
+ * The filter shapes the file name only. Every count and minute in the rows
+ * already comes from the filtered aggregate, so the file and the screen match.
+ */
 export const ojtAggregateCsv = (
   aggregate: OjtAggregate,
-  now: Date
+  now: Date,
+  filter?: { status?: PlacementStatus | null }
 ): OjtAggregateCsv => {
   const programRows = aggregate.byProgram.map((row) => [
     "Program",
@@ -56,8 +65,9 @@ export const ojtAggregateCsv = (
     ...totalsCells(aggregate.totals),
     "",
   ];
+  const suffix = filter?.status ? `-${filter.status}` : "";
   return {
-    filename: `ojt-aggregate-${now.toISOString().slice(0, 10)}.csv`,
+    filename: `ojt-aggregate-${now.toISOString().slice(0, 10)}${suffix}.csv`,
     header: [...ojtAggregateHeader],
     rows: [...programRows, ...termRows, totalRow],
   };

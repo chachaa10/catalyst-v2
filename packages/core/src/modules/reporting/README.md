@@ -22,5 +22,8 @@ pure function over the same value.
 
 - The CSV holds one row for each program, one row for each term, then the total row.
 - The cells hold whole counts and integer minutes. No student row, name, or file link.
+- The filter holds a program, a term, and an OJT status. A null status means every
+  placement. The status limits every count and every minute total.
+- A filtered export adds the status to the file name, so two files never look alike.
 - The Admin role holds both calls. Every other role answers forbidden.
 - Each export writes one `report.export` audit row.

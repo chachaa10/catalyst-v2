@@ -45,7 +45,9 @@ export type {
   OjtProgramRow,
   OjtStatusTotals,
   OjtTermRow,
+  PlacementStatus,
 } from "./domain/ojt-aggregate";
+export { isPlacementStatus, placementStatuses } from "./domain/ojt-aggregate";
 export type {
   ArchiveField,
   ArchiveFilter,

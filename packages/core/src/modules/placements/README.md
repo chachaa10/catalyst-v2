@@ -136,6 +136,7 @@ An adviser posts a notice to one own section course. The assigned students read 
 | `postAnnouncement` | `announcement: create` on the own section course | Adviser |
 | `listAdviserAnnouncements` | `announcement: read` | Adviser |
 | `listSectionAnnouncements` | `announcement: read` | Student |
+| `updateAnnouncement` | `announcement: update` on the own section course | Adviser |
 | `removeAnnouncement` | `announcement: delete`, a reason | Adviser |
 
 - The title needs 3 characters and the body 10. The domain holds the lengths.
@@ -148,4 +149,9 @@ An adviser posts a notice to one own section course. The assigned students read 
   time has not passed.
 - A post queues one outbox notice for each active student account of the section.
   The notice holds the title and the section code only, and the send job owns the
-  delivery.
+  delivery. An edit sends nothing.
+- An end time at or before the posting time is a validation error. The read
+  filter stays the rule for a notice that runs out. No job flips a notice to
+  `expired`.
+- An edit keeps the row id and writes an `announcement.update` audit row with the
+  changed field names and the previous title.

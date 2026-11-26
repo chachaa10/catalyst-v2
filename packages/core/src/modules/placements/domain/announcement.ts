@@ -20,8 +20,25 @@ export interface AnnouncementFields {
   title: string;
 }
 
-/** The field errors for a post. The first one is the message. */
-export const announcementProblems = (input: AnnouncementFields): string[] => {
+/** The end time must follow the posting time. */
+export const announcementEndsAtProblem = (
+  endsAt: Date | null,
+  now: Date
+): string | null =>
+  endsAt !== null && endsAt.getTime() <= now.getTime()
+    ? "Enter an end time after the posting time."
+    : null;
+
+/** The field names that an edit can change. */
+export const announcementUpdateFields = ["title", "body", "endsAt"] as const;
+
+export type AnnouncementUpdateField = (typeof announcementUpdateFields)[number];
+
+/** The field errors for a post or an edit. The first one is the message. */
+export const announcementProblems = (
+  input: AnnouncementFields,
+  now: Date = new Date()
+): string[] => {
   const problems: string[] = [];
   const title = input.title.trim();
   const body = input.body.trim();
@@ -47,6 +64,10 @@ export const announcementProblems = (input: AnnouncementFields): string[] => {
   }
   if (input.endsAt && Number.isNaN(input.endsAt.getTime())) {
     problems.push("Enter a valid end date.");
+  }
+  const endsAtProblem = announcementEndsAtProblem(input.endsAt, now);
+  if (endsAtProblem) {
+    problems.push(endsAtProblem);
   }
   return problems;
 };

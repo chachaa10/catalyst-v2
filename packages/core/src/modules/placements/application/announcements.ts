@@ -84,6 +84,77 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
   }
 );
 
+/**
+ * The adviser edits one own notice.
+ * The row keeps its id, and the audit row holds the changed fields and the
+ * previous title. The edit sends no notice.
+ */
+export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
+  function* updateAnnouncement(input: {
+    actor: Actor;
+    announcementId: string;
+    body?: string;
+    endsAt?: string | null;
+    title?: string;
+  }) {
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "announcement",
+      targetId: input.announcementId,
+      targetType: "announcement",
+    });
+    yield* requireAdviser(input.actor);
+    const repository = yield* AnnouncementRepository;
+    const current = yield* repository.readAdviserAnnouncement({
+      adviserId: input.actor.userId,
+      announcementId: input.announcementId,
+    });
+    if (!current) {
+      return yield* notFoundError("Notice not found.");
+    }
+    const title = (input.title ?? current.title).trim();
+    const body = (input.body ?? current.body).trim();
+    const currentEndsAt = current.endsAt ? new Date(current.endsAt) : null;
+    let endsAt = currentEndsAt;
+    if (input.endsAt === null) {
+      endsAt = null;
+    } else if (input.endsAt !== undefined) {
+      endsAt = new Date(input.endsAt);
+    }
+    const changed: string[] = [];
+    if (input.title !== undefined && title !== current.title) {
+      changed.push("title");
+    }
+    if (input.body !== undefined && body !== current.body) {
+      changed.push("body");
+    }
+    if (
+      input.endsAt !== undefined &&
+      (endsAt?.toISOString() ?? null) !== current.endsAt
+    ) {
+      changed.push("endsAt");
+    }
+    if (changed.length === 0) {
+      return yield* validationError("Change at least one field.");
+    }
+    const [firstProblem] = announcementProblems({ body, endsAt, title });
+    if (firstProblem) {
+      return yield* validationError(firstProblem);
+    }
+    return yield* repository.updateAnnouncement({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      announcementId: input.announcementId,
+      body,
+      changed,
+      endsAt,
+      previousTitle: current.title,
+      title,
+    });
+  }
+);
+
 /** The notices of the own section courses. A removed notice stays out. */
 export const listAdviserAnnouncements = Effect.fn(
   "placements.listAdviserAnnouncements"

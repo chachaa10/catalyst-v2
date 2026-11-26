@@ -29,6 +29,7 @@ export {
   listSectionAnnouncements,
   postAnnouncement,
   removeAnnouncement,
+  updateAnnouncement,
 } from "./application/announcements";
 export { AnnouncementRepository } from "./application/ports/announcement-repository";
 export type { AnnouncementRepositoryShape } from "./application/ports/announcement-repository";
@@ -37,8 +38,11 @@ export type {
   AnnouncementRow,
   AnnouncementStatus,
 } from "./domain/announcement";
+export type { AnnouncementUpdateField } from "./domain/announcement";
 export {
   announcementBodyMaxLength,
+  announcementEndsAtProblem,
+  announcementUpdateFields,
   announcementBodyMinLength,
   announcementIsVisible,
   announcementProblems,
@@ -120,6 +124,7 @@ export {
   openTemplateSchema,
   postAnnouncementSchema,
   removeAnnouncementSchema,
+  updateAnnouncementSchema,
   placementIdQuerySchema,
   publishTemplateSchema,
   reportIdQuerySchema,
@@ -129,6 +134,7 @@ export type {
   PostAnnouncementPayload,
   PublishTemplatePayload,
   RemoveAnnouncementPayload,
+  UpdateAnnouncementPayload,
 } from "./placement-reads.contract";
 export { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
 export type {

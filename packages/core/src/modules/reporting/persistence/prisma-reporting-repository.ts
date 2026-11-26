@@ -39,6 +39,7 @@ import type {
   OjtProgramRow,
   OjtStatusTotals,
   OjtTermRow,
+  PlacementStatus,
 } from "../domain/ojt-aggregate";
 import { overrideActionKeys } from "../domain/overrides";
 
@@ -187,7 +188,11 @@ const emptyTotals = (): OjtStatusTotals => ({
 /** The Admin totals. It reads no student row and no file. */
 const readOjtAggregate = async (
   db: Db,
-  filter: { programId: string | null; termId: string | null }
+  filter: {
+    programId: string | null;
+    status: PlacementStatus | null;
+    termId: string | null;
+  }
 ): Promise<OjtAggregate> => {
   const placements = await db.placement.findMany({
     select: {
@@ -205,6 +210,7 @@ const readOjtAggregate = async (
     },
     where: {
       ...(filter.programId ? { programId: filter.programId } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
       ...(filter.termId ? { termId: filter.termId } : {}),
     },
   });

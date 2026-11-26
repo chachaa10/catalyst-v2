@@ -108,3 +108,94 @@ describe("admin OJT CSV", () => {
       ).toBe(0);
     }));
 });
+
+describe("admin OJT status filter", () => {
+  it("filters the counts and the minutes, and the CSV matches the read", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const signed = await seedDocument(db, {
+        fileName: "war-filter.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const war = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "8".repeat(64),
+          documentId: signed.id,
+          weekStart: "2026-10-05T00:00:00.000Z",
+        })
+      );
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 600,
+          submissionId: war.id,
+        })
+      );
+      await db.placement.update({
+        data: { status: "completed" },
+        where: { id: seed.placementId },
+      });
+
+      const all = await run(readOjtAggregate({ actor: seed.adminActor }));
+      const completed = await run(
+        readOjtAggregate({
+          actor: seed.adminActor,
+          filter: { status: "completed" },
+        })
+      );
+      const active = await run(
+        readOjtAggregate({
+          actor: seed.adminActor,
+          filter: { status: "active" },
+        })
+      );
+
+      expect(all.totals).toEqual({
+        active: 0,
+        completed: 1,
+        ended: 0,
+        placements: 1,
+        recordedMinutes: 600,
+      });
+      expect(completed.totals).toEqual(all.totals);
+      expect(active.totals).toEqual({
+        active: 0,
+        completed: 0,
+        ended: 0,
+        placements: 0,
+        recordedMinutes: 0,
+      });
+
+      const csv = await run(
+        exportOjtAggregate({
+          actor: seed.adminActor,
+          filter: { status: "completed" },
+          now,
+        })
+      );
+      expect(csv.filename).toBe("ojt-aggregate-2026-11-26-completed.csv");
+      const programRow = csv.rows[0] ?? [];
+      expect(programRow.slice(2, 7)).toEqual(totalsCells(completed.totals));
+      const totalRow = csv.rows.at(-1) ?? [];
+      expect(totalRow.slice(2, 7)).toEqual(totalsCells(completed.totals));
+      const emptyActive = await run(
+        exportOjtAggregate({
+          actor: seed.adminActor,
+          filter: { status: "active" },
+          now,
+        })
+      );
+      expect((emptyActive.rows.at(-1) ?? []).slice(2, 7)).toEqual([
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+      ]);
+    }));
+});
