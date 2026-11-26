@@ -1,0 +1,60 @@
+import { fail } from "@sveltejs/kit";
+
+import { actorForRequest } from "#lib/server/ojt/actor.server.js";
+import {
+  decideNarrativeReport,
+  getAdviserPlacement,
+  ojtFailureStatus,
+  requireOjt,
+} from "#lib/server/ojt/gateway.server.js";
+
+import type { Actions, PageServerLoad } from "./$types";
+
+/** ADV-WF-002. Adviser acceptance completes OJT. */
+export const load = (async ({ parent, params }) => {
+  const { actor } = await parent();
+
+  return {
+    placement: requireOjt(
+      await getAdviserPlacement({ actor, placementId: params.id })
+    ),
+  };
+}) satisfies PageServerLoad;
+
+export const actions = {
+  decideNarrative: async ({ locals, request }) => {
+    const actor = await actorForRequest(locals.session, "adviser");
+    const body = await request.formData();
+    const submissionId = String(body.get("submissionId") ?? "");
+    const decision =
+      body.get("decision") === "returned" ? "returned" : "accepted";
+    const reason = String(body.get("reason") ?? "").trim();
+
+    if (decision === "returned" && reason.length < 10) {
+      return fail(400, {
+        message:
+          "Name the problem in 10 characters or more. The student reads it.",
+      });
+    }
+
+    const result = await decideNarrativeReport({
+      actor,
+      decision,
+      reason,
+      submissionId,
+    });
+
+    if (!result.ok) {
+      return fail(ojtFailureStatus(result.failure), {
+        message: result.failure.message,
+      });
+    }
+
+    return {
+      notice:
+        decision === "accepted"
+          ? "The finished report is accepted. OJT is complete. The official grade stays with the school."
+          : "The report is back with the student. OJT stays open.",
+    };
+  },
+} satisfies Actions;

@@ -1,13 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { superForm } from "sveltekit-superforms";
-  import { zod4Client } from "sveltekit-superforms/adapters";
-
   import type { MembershipRow } from "@catalyst-v2/core/organizations";
 
   import {
     Banner,
-    ConfirmDialog,
     DataTable,
     EmptyState,
     FilterBar,
@@ -22,25 +17,10 @@
   import { buildOptions } from "#lib/admin/filter-options.ts";
   import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
 
-  import type { MembershipDecisionOption } from "./schema.js";
-  import { decideMembershipSchema, membershipDecisionOptions } from "./schema.js";
   import { membershipTone } from "./status-tone.js";
   import type { PageProps } from "./$types";
 
-  let { data, form }: PageProps = $props();
-
-  const superform = untrack(() =>
-    superForm(data.decideForm, {
-      validators: zod4Client(decideMembershipSchema),
-    })
-  );
-  const { form: formData, enhance, message, submit } = superform;
-
-  let dialogOpen = $state(false);
-  let pending = $state<{
-    membership: MembershipRow;
-    option: MembershipDecisionOption;
-  } | null>(null);
+  let { data }: PageProps = $props();
 
   const filtered = $derived(Boolean(data.search) || Boolean(data.status));
 
@@ -54,33 +34,22 @@
     [data.search, data.status].filter(Boolean).length
   );
 
-  const optionsFor = (membership: MembershipRow): MembershipDecisionOption[] =>
-    data.canDecide ? membershipDecisionOptions(membership.status) : [];
-
-  const openDialog = (
-    membership: MembershipRow,
-    option: MembershipDecisionOption
-  ) => {
-    pending = { membership, option };
-    dialogOpen = true;
-  };
-
-  const confirmDecision = (reason: string) => {
-    if (!pending) {
-      return;
-    }
-    $formData.membershipId = pending.membership.id;
-    $formData.decision = pending.option.decision;
-    $formData.reason = reason;
-    submit();
-  };
-
   const columns = $derived<DataTableColumn<MembershipRow>[]>([
     { cell: employerCell, header: "Employer", key: "userName", sortable: true },
-    { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
+    {
+      cell: companyCell,
+      header: "Company",
+      key: "companyName",
+      sortable: true,
+      filterable: true,
+    },
     { cell: statusCell, header: "Status", key: "status", sortable: true },
-    { cell: requestedCell, header: "Requested", key: "requestedAt", sortable: true },
-    { align: "right", cell: actionCell, header: "Decision", key: "decision" },
+    {
+      cell: requestedCell,
+      header: "Requested",
+      key: "requestedAt",
+      sortable: true,
+    },
   ]);
 </script>
 
@@ -115,25 +84,6 @@
   </div>
 {/snippet}
 
-{#snippet actionCell(membership: MembershipRow)}
-  {@const options = optionsFor(membership)}
-  {#if options.length === 0}
-    <span class="text-[13px] text-muted-foreground">No decision</span>
-  {:else}
-    <div class="flex flex-wrap justify-end gap-2">
-      {#each options as option (option.decision)}
-        <Button
-          onclick={() => openDialog(membership, option)}
-          size="sm"
-          variant={option.danger ? "outline" : "default"}
-        >
-          {option.label}
-        </Button>
-      {/each}
-    </div>
-  {/if}
-{/snippet}
-
 {#snippet mobileCard(membership: MembershipRow)}
   <div class="grid gap-3">
     <div class="flex items-start justify-between gap-3">
@@ -158,17 +108,6 @@
         {membership.reason}
       </p>
     {/if}
-    <div class="flex flex-wrap gap-2">
-      {#each optionsFor(membership) as option (option.decision)}
-        <Button
-          onclick={() => openDialog(membership, option)}
-          size="sm"
-          variant={option.danger ? "outline" : "default"}
-        >
-          {option.label}
-        </Button>
-      {/each}
-    </div>
   </div>
 {/snippet}
 
@@ -183,19 +122,14 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="Review the employer requests for company access and decide each one."
+    description="Read the company access of each employer. The Company Auditor decides the access of a person to a company."
     title="Memberships"
   />
 
-  <p class="sr-only" role="status">{form?.announce ?? ""}</p>
-
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
-  {/if}
-
-  {#if $message}
-    <Banner description={$message} tone="error" />
-  {/if}
+  <Banner
+    description="The Company Auditor checks each person who acts for a company. The Admin reads this list and does not repeat the decision."
+    tone="info"
+  />
 
   <FilterBar activeCount={activeFilters}>
     {#snippet children()}
@@ -226,32 +160,15 @@
     {/snippet}
   </FilterBar>
 
-  <form action="?/decide" method="post" use:enhance>
-    <input type="hidden" name="membershipId" bind:value={$formData.membershipId} />
-    <input type="hidden" name="decision" bind:value={$formData.decision} />
-    <input type="hidden" name="reason" bind:value={$formData.reason} />
-    <DataTable
-      columns={columns}
-      empty={emptyState}
-      getRowId={(membership) => membership.id}
-      mobileCard={mobileCard}
-      rows={data.memberships}
-    />
-  </form>
+  <DataTable
+    columns={columns}
+    empty={emptyState}
+    getRowId={(membership) => membership.id}
+    mobileCard={mobileCard}
+    rows={data.memberships}
+  />
 
   <p class="text-[13px] text-muted-foreground">
     {formatCount(data.memberships.length, "membership")}
   </p>
 </div>
-
-<ConfirmDialog
-  bind:open={dialogOpen}
-  confirmLabel={pending?.option.label ?? "Confirm"}
-  danger={pending?.option.danger}
-  description={pending?.option.reason === "required"
-    ? "Write the reason. The employer sees the reason."
-    : "The membership changes to approved and the employer is told."}
-  onConfirm={confirmDecision}
-  reason={pending?.option.reason ?? "none"}
-  title={`${pending?.option.label ?? "Decide"} this membership?`}
-/>

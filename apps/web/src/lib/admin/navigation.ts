@@ -84,7 +84,7 @@ export const adminGroups: AdminNavGroup[] = [
       {
         href: "/admin/verification",
         icon: "badge-check",
-        label: "Verification cases",
+        label: "Review requests",
       },
     ],
     label: "Companies",

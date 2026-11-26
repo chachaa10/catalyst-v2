@@ -17,24 +17,15 @@ import type { Actions, PageServerLoad } from "./$types";
 import type { DecisionOption } from "./schema.js";
 import { companyDecisionFormSchema } from "./schema.js";
 
-/** The decision list for one status. A rejected company waits for the employer. */
+/**
+ * The decision list for one status.
+ *
+ * The Company Auditor approves or rejects a company registration. The Admin
+ * does not repeat that decision, so a pending company shows no control here.
+ * The Admin keeps the recruitment exception: suspend and reinstate.
+ * See AUD-WF-002 in docs/05-auditor/03-workflows-and-status-flows.md.
+ */
 const optionsFor = (status: CompanyStatus): DecisionOption[] => {
-  if (status === "pending") {
-    return [
-      {
-        action: "decide",
-        decision: "approve",
-        label: "Approve",
-        reason: "none",
-      },
-      {
-        action: "decide",
-        decision: "reject",
-        label: "Reject",
-        reason: "required",
-      },
-    ];
-  }
   if (status === "approved") {
     return [
       {

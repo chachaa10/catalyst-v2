@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+import { isValidIsoDate } from "./week.js";
+
+/**
+ * One day row of a WAR draft. The row carries its own text, so a later journal
+ * edit does not change it. The time range is a record of the day and it never
+ * sets the net minutes.
+ */
+export const warDaySchema = z.object({
+  accomplishments: z
+    .string()
+    .trim()
+    .max(2000, "Keep the task under 2000 characters."),
+  hours: z.coerce
+    .number()
+    .int("Use whole hours.")
+    .min(0, "Hours cannot be negative.")
+    .max(24, "A day cannot hold more than 24 hours."),
+  minutes: z.coerce
+    .number()
+    .int("Use whole minutes.")
+    .min(0, "Minutes cannot be negative.")
+    .max(59, "Use 0 to 59 minutes."),
+  timeIn: z.string().trim().max(5, "Use the time field."),
+  timeOut: z.string().trim().max(5, "Use the time field."),
+});
+
+export type WarDayInput = z.infer<typeof warDaySchema>;
+
+const netMinutesOf = (day: WarDayInput) => day.hours * 60 + day.minutes;
+
+export const warDraftSchema = z
+  .object({
+    department: z
+      .string()
+      .trim()
+      .max(120, "Keep the department under 120 characters."),
+    days: z.array(warDaySchema).min(1).max(7),
+    reportId: z.string().trim().default(""),
+    supervisorContact: z
+      .string()
+      .trim()
+      .max(160, "Keep the contact under 160 characters."),
+    supervisorName: z
+      .string()
+      .trim()
+      .min(1, "Add the supervisor name.")
+      .max(160, "Keep the name under 160 characters."),
+    weekEnd: z.string().trim().refine(isValidIsoDate, "Pick the week end."),
+    weekNumber: z.coerce
+      .number()
+      .int("Use a whole week number.")
+      .min(1, "Start at week 1.")
+      .max(52, "A term holds 52 weeks at most."),
+    weekStart: z.string().trim().refine(isValidIsoDate, "Pick the week start."),
+  })
+  .superRefine((value, context) => {
+    const filled = value.days.filter((day) => netMinutesOf(day) > 0);
+    if (filled.length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: "Add the net hours for at least one day.",
+        path: ["days"],
+      });
+      return;
+    }
+    const missingText = value.days.find(
+      (day) => netMinutesOf(day) > 0 && day.accomplishments.length === 0
+    );
+    if (missingText) {
+      context.addIssue({
+        code: "custom",
+        message: "Describe the work for each day that has hours.",
+        path: ["days"],
+      });
+    }
+  });
+
+export type WarDraftForm = typeof warDraftSchema;
+
+/** A signed report. The student picks the covered week and one PDF. */
+export const signedWarSchema = z.object({
+  reportId: z.string().trim().default(""),
+  weekEnd: z.string().trim().refine(isValidIsoDate, "Pick the week end."),
+  weekNumber: z.coerce
+    .number()
+    .int("Use a whole week number.")
+    .min(1, "Start at week 1.")
+    .max(52, "A term holds 52 weeks at most."),
+  weekStart: z.string().trim().refine(isValidIsoDate, "Pick the week start."),
+});
+
+export type SignedWarForm = typeof signedWarSchema;
+
+export const narrativeSchema = z.object({
+  acknowledged: z
+    .boolean()
+    .refine(
+      (value) => value,
+      "Confirm that the report holds every attachment."
+    ),
+});
+
+export type NarrativeForm = typeof narrativeSchema;

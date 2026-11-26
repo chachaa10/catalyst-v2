@@ -1,31 +1,43 @@
-<!-- ste-disable-next-line paragraph-length -->
 <script lang="ts">
-  import RoleShell from "../../../components/role-shell.svelte"
-  import type { LayoutProps } from "./$types"
+  import RoleShell from "../../../components/role-shell.svelte";
+  import type { LayoutProps } from "./$types";
 
-  let { data, children }: LayoutProps = $props()
+  let { data, children }: LayoutProps = $props();
 
   interface NavItem {
-    href?: string
-    label: string
+    href: string;
+    label: string;
   }
 
   interface NavGroup {
-    items: NavItem[]
-    label: string
+    items: NavItem[];
+    label: string;
   }
 
   const navGroups: NavGroup[] = [
     { items: [{ href: "/adviser", label: "Dashboard" }], label: "Overview" },
-
-    { items: [{ label: "Section courses" }, { label: "Students" }], label: "Sections" },
-
-    { items: [{ label: "Placements" }, { label: "Weekly reports" }], label: "Placements" },
-
-    { items: [{ label: "Workload report" }, { label: "Completion report" }], label: "Reports" },
-  ]
+    {
+      items: [
+        { href: "/adviser/placements", label: "Students and folders" },
+        { href: "/adviser/war", label: "Weekly reports" },
+        { href: "/adviser/sections", label: "Section courses" }
+      ],
+      label: "Review queues"
+    },
+    {
+      items: [
+        { href: "/adviser/announcements", label: "Announcements" },
+        { href: "/adviser/programs", label: "Program hours target" }
+      ],
+      label: "School setup"
+    }
+  ];
 </script>
 
-<RoleShell navGroups={navGroups} roleLabel="Adviser" user={data.user}>
+<svelte:head>
+  <title>OJT Adviser · Catalyst</title>
+</svelte:head>
+
+<RoleShell {navGroups} roleLabel="OJT Adviser" user={data.user}>
   {@render children()}
 </RoleShell>
