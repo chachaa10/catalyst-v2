@@ -85,3 +85,16 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - The browser suite covers the Admin screens and the five role guards. Each seeded role reaches its own workspace, each role gets 403 on another workspace, and an anonymous visit lands on the login page.
 - Stale specs were repaired in `ee2c97d`: the navigation landmark name, the OJT report route, the membership screen that holds no decision, and the section-course roster card. The role guards were added in `a6673a8`.
 - No test covers these paths, so a release claim must not rest on the suite for them: the object store upload and download, the email transport, the SvelteKit `load` and `action` functions as units, and the oRPC client.
+
+### Module coverage audit
+
+- Every actor-driven use case in the twelve modules now holds a database-backed test. The count went from 104 of 161 to 161 of 161.
+- The audit found six scope and state defects, and each one is fixed:
+  1. A student read another program's posting by id, and a draft posting of the own program. `getPosting` now reuses the list rule.
+  2. The Student held no delete grant for a weekly report, so the draft delete action could never run.
+  3. The draft delete removed the report before the draft, so the database key rule refused it.
+  4. The placement reads ignored the record scope, so a student read another placement by id.
+  5. The company read ignored the record scope, so any role read any company by id.
+  6. The student record reads ignored the role scope, so an adviser and a student read the whole active roster.
+- The permissions matrix now names the draft delete for the Student weekly report. It already named the rest of the rules.
+- New test files: `documents-access`, `posting-read`, `own-notices`, `placements-reads-and-deletes`, `academics-structure`, `organizations-verification-reads`, `students-identity-reporting-applications`.
