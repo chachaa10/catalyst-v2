@@ -42,6 +42,7 @@ import {
   weekMinutes,
   weekNumberFor,
 } from "../domain/lcc-workflow";
+import type { PlacementOverview } from "../domain/placement-views";
 
 type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
@@ -426,9 +427,114 @@ const requireRecordFile = async (
   }
 };
 
+/** The adviser name, or an empty label when the account is gone. */
+const adviserNameFor = async (
+  client: TransactionClient,
+  adviserId: string
+): Promise<string> => {
+  const row = await client.user.findUnique({
+    select: { name: true },
+    where: { id: adviserId },
+  });
+  return row?.name ?? "";
+};
+
 export const createPrismaPlacementWorkflowRepository = (
   db: Database
 ): PlacementWorkflowRepositoryShape => ({
+  reassignAdviser: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not reassign the adviser."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const placement = await tx.placement.findUnique({
+            select: {
+              adviserId: true,
+              companyName: true,
+              id: true,
+              program: { select: { code: true, institutionId: true } },
+              sectionCourseCode: true,
+              sectionCourseId: true,
+              startsAt: true,
+              status: true,
+              studentName: true,
+            },
+            where: { id: input.placementId },
+          });
+          if (!placement) {
+            throw notFoundError("Placement not found.");
+          }
+          if (placement.status !== "active") {
+            throw conflictError("Only an active placement moves.");
+          }
+          if (placement.adviserId === input.adviserId) {
+            throw conflictError("The placement already holds this adviser.");
+          }
+          // The new adviser must hold an active adviser role for this school.
+          const assignment = await tx.userRoleAssignment.findFirst({
+            select: { id: true },
+            where: {
+              revokedAt: null,
+              role: "ADVISER",
+              user: { deactivatedAt: null },
+              userId: input.adviserId,
+              OR: [
+                {
+                  scopeId: placement.program.institutionId,
+                  scopeType: "INSTITUTION",
+                },
+                {
+                  scopeId: placement.sectionCourseId,
+                  scopeType: "SECTION",
+                },
+              ],
+            },
+          });
+          if (!assignment) {
+            throw validationError("Choose an adviser of this school.");
+          }
+          await tx.placement.update({
+            data: { adviserId: input.adviserId },
+            where: { id: placement.id },
+          });
+          await appendAuditRow(tx, {
+            action: "placement.reassign",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              fromAdviserId: placement.adviserId,
+              toAdviserId: input.adviserId,
+            },
+            outcome: "done",
+            reason: input.reason,
+            targetId: placement.id,
+            targetType: "placement",
+          });
+          const recorded = await tx.warSubmission.findMany({
+            select: { recordedMinutes: true },
+            where: { placementId: placement.id, status: "recorded" },
+          });
+          return {
+            adviserId: input.adviserId,
+            adviserName: await adviserNameFor(tx, input.adviserId),
+            companyName: placement.companyName,
+            hours: {
+              recordedMinutes: recorded.reduce(
+                (total, row) => total + (row.recordedMinutes ?? 0),
+                0
+              ),
+              targetMinutes: await targetMinutesFor(tx, placement.id),
+            },
+            id: placement.id,
+            programCode: placement.program.code,
+            sectionCourseCode: placement.sectionCourseCode,
+            startedAt: placement.startsAt.toISOString(),
+            status: placement.status,
+            studentName: placement.studentName,
+          } satisfies PlacementOverview;
+        }),
+    }),
+
   decideClearance: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not save the folder check."),

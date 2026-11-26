@@ -86,6 +86,8 @@ adapter query holds the scope id.
 | `listAdviserPlacements` | `placement: read` | Adviser |
 | `readAdviserPlacement` | `placement: read` | Adviser |
 | `readAdviserQueue` | `weekly_report: read` and `narrative_report: read` | Adviser |
+| `listWarSubmissions` | `weekly_report: read`, own report or assigned placement | Student, adviser |
+| `reassignPlacementAdviser` | `placement: move`, a reason | Admin |
 
 - A WAR week carries the report id, so a screen links the detail without a scan.
 - The student reads the own draft text. Every other role receives
@@ -95,6 +97,27 @@ adapter query holds the scope id.
   scope comes from the signed-in user, never from a form.
 - The adviser read filters on `adviserId` in the query, and a placement outside
   the assignment answers not found.
+
+## Reviewer handover
+
+`reassignPlacementAdviser` moves the adviser of record on a live placement.
+
+- The placement keeps its id and its status. Only `adviserId` changes.
+- The new adviser must hold an active adviser role for the placement school: the
+  institution scope, or the section course scope.
+- One `placement.reassign` audit row holds both adviser ids and the reason.
+- The former adviser loses every read at once, because each adviser query filters
+  on `adviserId`. The new adviser reads the placement, the WAR week, and the
+  recorded minutes.
+- This path does not use `movePlacement`, which reads the application origin
+  only (`clearanceId: null`) and cannot reach a clearance placement.
+
+## Signed revision history
+
+`listWarSubmissions({ actor, reportId })` returns the signed revisions newest
+first with the file reference, the status, the recorded minutes, and the return
+reason. The student reads the own report and the adviser reads the assigned
+placement. The auditor and the employer are refused. The rows hold no draft text.
 
 ## School templates
 
