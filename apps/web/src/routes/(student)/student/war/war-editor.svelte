@@ -27,6 +27,7 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { fieldErrors } from "#lib/form-errors.js";
   import { formatDate, formatDuration } from "#lib/ojt/format.js";
+  import { maxRangesPerDay } from "#lib/ojt/war-ranges.js";
   import type { WarDraftForm } from "#lib/ojt/war-schema.js";
   import { warDraftSchema } from "#lib/ojt/war-schema.js";
   import { weekDays } from "#lib/ojt/week.js";
@@ -64,12 +65,7 @@
     )
   );
 
-  type DayErrorKeys =
-    | "accomplishments"
-    | "hours"
-    | "minutes"
-    | "timeIn"
-    | "timeOut";
+  type DayErrorKeys = "accomplishments" | "hours" | "minutes" | "timeRanges";
 
   const dayErrors = (index: number): Partial<Record<DayErrorKeys, unknown>> => {
     const days = $errors.days as unknown;
@@ -77,6 +73,26 @@
       return {};
     }
     return (days[index] ?? {}) as Partial<Record<DayErrorKeys, unknown>>;
+  };
+
+  /** Add one empty range after the ranges that the day already holds. */
+  const addRange = (dayIndex: number) => {
+    const day = $formData.days[dayIndex];
+    if (!day || day.timeRanges.length >= maxRangesPerDay) {
+      return;
+    }
+    day.timeRanges = [...day.timeRanges, { end: "", start: "" }];
+  };
+
+  /** Remove one range and keep the remaining ranges in their order. */
+  const removeRange = (dayIndex: number, rangeIndex: number) => {
+    const day = $formData.days[dayIndex];
+    if (!day || day.timeRanges.length <= 1) {
+      return;
+    }
+    day.timeRanges = day.timeRanges.filter(
+      (_, index) => index !== rangeIndex
+    );
   };
 
   let noteId = $state("");
@@ -209,42 +225,105 @@
             {rows[index]?.label ?? "Day"} · {formatDate(rows[index]?.date ?? "")}
           </CardTitle>
           <CardDescription>
-            Enter the net time after breaks. Catalyst adds the weekly total.
+            Add the time ranges, then the net time after breaks. Catalyst adds the
+            weekly total.
           </CardDescription>
         </CardHeader>
-        <CardContent class="grid gap-4">
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="grid gap-1.5">
-              <Label for={`time-in-${index}`}>Time in</Label>
-              <Input id={`time-in-${index}`} type="time" bind:value={day.timeIn} />
-              <Field.Error errors={fieldErrors(dayErrors(index).timeIn)} />
+        <CardContent class="grid gap-5">
+          <div class="grid gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm font-semibold text-foreground">Time worked</p>
+              <Button
+                disabled={day.timeRanges.length >= maxRangesPerDay}
+                onclick={() => addRange(index)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Add a time range
+              </Button>
             </div>
-            <div class="grid gap-1.5">
-              <Label for={`time-out-${index}`}>Time out</Label>
-              <Input id={`time-out-${index}`} type="time" bind:value={day.timeOut} />
-              <Field.Error errors={fieldErrors(dayErrors(index).timeOut)} />
-            </div>
-            <div class="grid gap-1.5">
-              <Label for={`hours-${index}`}>Net hours</Label>
-              <Input
-                id={`hours-${index}`}
-                max={24}
-                min={0}
-                type="number"
-                bind:value={day.hours}
-              />
-              <Field.Error errors={fieldErrors(dayErrors(index).hours)} />
-            </div>
-            <div class="grid gap-1.5">
-              <Label for={`minutes-${index}`}>Net minutes</Label>
-              <Input
-                id={`minutes-${index}`}
-                max={59}
-                min={0}
-                type="number"
-                bind:value={day.minutes}
-              />
-              <Field.Error errors={fieldErrors(dayErrors(index).minutes)} />
+
+            <ul class="grid gap-3">
+              {#each day.timeRanges as range, rangeIndex (`${index}-${rangeIndex}`)}
+                <li class="rounded-lg border border-border bg-muted/40 p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-[13px] font-semibold text-foreground">
+                      Range {rangeIndex + 1}
+                    </p>
+                    {#if day.timeRanges.length > 1}
+                      <Button
+                        aria-label={`Remove range ${rangeIndex + 1} of ${rows[index]?.label ?? "this day"}`}
+                        onclick={() => removeRange(index, rangeIndex)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Remove
+                      </Button>
+                    {/if}
+                  </div>
+
+                  <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                    <div class="grid gap-1.5">
+                      <Label for={`time-start-${index}-${rangeIndex}`}>
+                        Range {rangeIndex + 1} time in
+                      </Label>
+                      <Input
+                        id={`time-start-${index}-${rangeIndex}`}
+                        type="time"
+                        bind:value={range.start}
+                      />
+                    </div>
+                    <div class="grid gap-1.5">
+                      <Label for={`time-end-${index}-${rangeIndex}`}>
+                        Range {rangeIndex + 1} time out
+                      </Label>
+                      <Input
+                        id={`time-end-${index}-${rangeIndex}`}
+                        type="time"
+                        bind:value={range.end}
+                      />
+                    </div>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+
+            <p class="text-[13px] leading-5 text-muted-foreground">
+              Add one range for a split shift. Leave a range empty when you did not
+              work it. The ranges never set the net time below.
+            </p>
+            <Field.Error errors={fieldErrors(dayErrors(index).timeRanges)} />
+          </div>
+
+          <div class="grid gap-3">
+            <p class="text-sm font-semibold text-foreground">
+              Net time after breaks
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-1.5">
+                <Label for={`hours-${index}`}>Net hours</Label>
+                <Input
+                  id={`hours-${index}`}
+                  max={24}
+                  min={0}
+                  type="number"
+                  bind:value={day.hours}
+                />
+                <Field.Error errors={fieldErrors(dayErrors(index).hours)} />
+              </div>
+              <div class="grid gap-1.5">
+                <Label for={`minutes-${index}`}>Net minutes</Label>
+                <Input
+                  id={`minutes-${index}`}
+                  max={59}
+                  min={0}
+                  type="number"
+                  bind:value={day.minutes}
+                />
+                <Field.Error errors={fieldErrors(dayErrors(index).minutes)} />
+              </div>
             </div>
           </div>
 

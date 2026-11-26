@@ -21,8 +21,7 @@ const emptyDays = (weekStart: string) =>
     accomplishments: "",
     hours: 0,
     minutes: 0,
-    timeIn: "",
-    timeOut: "",
+    timeRanges: [{ end: "", start: "" }],
   }));
 
 export const load = (async ({ parent }) => {
