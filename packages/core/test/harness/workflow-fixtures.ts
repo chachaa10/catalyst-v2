@@ -6,11 +6,8 @@ import type { MinimumSeed } from "./fixtures";
 import { seedMinimum } from "./fixtures";
 import { createActor } from "./recruitment-fixtures";
 
-export interface WorkflowSeed extends MinimumSeed {
+export interface WorkflowSeed extends ApplicantSeed {
   readonly applicationId: string;
-  readonly companyId: string;
-  readonly profileId: string;
-  readonly student: Actor;
 }
 
 /** One applicant with the posting and the two ready files. No application yet. */
