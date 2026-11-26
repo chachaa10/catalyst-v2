@@ -15,7 +15,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "varlock run --path ../../apps/web/.env.local --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev",
     "db:seed:prod": "varlock run --path ../../apps/web/.env --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --prod",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "check:invariants": "bun scripts/check-db-invariants.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

@@ -46,6 +46,9 @@ export const seedAcademics = async (
   const programs = new Map<string, ProgramView>();
   const programRows = PROGRAMS.map((program) => {
     const id = newId();
+    const target =
+      "ojtTargetMinutes" in program ? program.ojtTargetMinutes : undefined;
+
     programs.set(program.code, { code: program.code, id, name: program.name });
 
     return {
@@ -54,6 +57,7 @@ export const seedAcademics = async (
       institutionId,
       name: program.name,
       ojtStartYear: program.ojtStartYear,
+      ojtTargetMinutes: target ?? null,
     };
   });
 

@@ -9,6 +9,7 @@ import {
 } from "./seed/accounts";
 import { seedCompanies } from "./seed/companies";
 import { seedEngagement } from "./seed/engagement";
+import { seedOjt } from "./seed/ojt";
 import { seedOrganizations } from "./seed/organizations";
 import { seedPlacements } from "./seed/placements";
 import { seedPlatform } from "./seed/platform";
@@ -20,6 +21,8 @@ const TRUNCATE_SQL = `
     "announcement",
     "application",
     "audit_event",
+    "clearance_evidence",
+    "clearance_submission",
     "company",
     "company_document",
     "company_membership",
@@ -33,20 +36,28 @@ const TRUNCATE_SQL = `
     "institution",
     "interview",
     "invitation",
+    "journal_entry",
     "match_feedback",
     "match_setting",
     "moa",
+    "narrative_submission",
     "notification",
     "offer",
+    "ojt_template",
     "outbox_event",
     "permission",
     "placement",
+    "placement_clearance",
     "posting",
     "posting_skill",
     "practicum_course",
     "program",
     "rate_limit",
     "realtime_ping",
+    "recruitment_evidence",
+    "recruitment_review_conflict",
+    "recruitment_review_request",
+    "recruitment_submission",
     "role_permission",
     "section",
     "section_course",
@@ -55,12 +66,19 @@ const TRUNCATE_SQL = `
     "student_profile",
     "student_skill",
     "term",
+    "terms_acceptance",
+    "terms_version",
     "time_entry",
     "user",
     "user_role_assignment",
     "verification",
     "verification_case",
     "verification_case_document",
+    "war_draft",
+    "war_draft_day",
+    "war_draft_time_range",
+    "war_submission",
+    "weekly_accomplishment_report",
     "weekly_report"
   RESTART IDENTITY CASCADE
 `;
@@ -120,7 +138,20 @@ const main = async (): Promise<void> => {
     now
   );
 
-  await seedPlacements(db, engagement.applications, companies, now);
+  const placements = await seedPlacements(
+    db,
+    engagement.applications,
+    companies,
+    students,
+    now
+  );
+
+  await seedOjt(
+    db,
+    { academics, companies, employers, people, placements },
+    now
+  );
+
   await seedPlatform(db, people, students, engagement.applications, now);
 };
 

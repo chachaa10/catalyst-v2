@@ -1,34 +1,46 @@
 import type { Database } from "../../src/index";
 import type { Prisma } from "../generated/client";
 import {
+  ClearanceDocumentKind,
   CompletionStatus,
   DocumentType,
   EvaluationRole,
-  PlacementStatus,
+  PlacementClearanceDecision,
   ScanStatus,
   TimeEntryStatus,
   WeeklyReportStatus,
 } from "../generated/client";
-import {
-  DEFAULT_OJT_HOURS,
-  EVALUATIONS,
-  PLACEMENTS,
-  WEEKLY_REPORTS,
-} from "./fixtures";
-import type { ApplicationView, CompanyView } from "./types";
+import { EVALUATIONS, WEEKLY_REPORTS } from "./fixtures";
+import { CLEARANCES } from "./ojt-fixtures";
+import type { ClearanceFixture } from "./ojt-fixtures";
+import type {
+  ApplicationView,
+  CompanyView,
+  PlacementView,
+  StudentView,
+} from "./types";
 import { addDays, getOrThrow, newId, startOfUtcWeek } from "./utils";
 
-interface PlacementSeed {
-  application: ApplicationView;
-  company: CompanyView;
-  id: string;
-}
+export type PlacementMap = Map<string, PlacementView>;
+
+const evidenceType: Record<ClearanceDocumentKind, DocumentType> = {
+  [ClearanceDocumentKind.company_acceptance]: DocumentType.company_acceptance,
+  [ClearanceDocumentKind.memorandum_of_agreement]: DocumentType.moa,
+  [ClearanceDocumentKind.statement_of_co_responsibility]:
+    DocumentType.statement_of_co_responsibility,
+};
 
 const timeEntryRowsFor = (
-  placement: PlacementSeed,
+  placement: PlacementView,
   now: Date
 ): Prisma.TimeEntryCreateManyInput[] => {
   const rows: Prisma.TimeEntryCreateManyInput[] = [];
+  const employerId = placement.company?.employer.id;
+
+  if (employerId === undefined) {
+    // An outside host has no Catalyst account, so it has no earlier daily entries.
+    return rows;
+  }
 
   for (let offset = -20; offset <= 0; offset += 1) {
     const entryDate = addDays(now, offset);
@@ -51,7 +63,7 @@ const timeEntryRowsFor = (
     rows.push({
       breakMinutes: 60,
       decidedAt: endsAt,
-      decidedById: placement.company.employer.id,
+      decidedById: employerId,
       endsAt,
       entryDate,
       id: newId(),
@@ -70,7 +82,7 @@ const timeEntryRowsFor = (
 
 const seedReports = async (
   db: Database,
-  placements: Map<string, PlacementSeed>,
+  placements: PlacementMap,
   now: Date
 ): Promise<void> => {
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
@@ -78,6 +90,14 @@ const seedReports = async (
 
   for (const fixture of WEEKLY_REPORTS) {
     const placement = getOrThrow(placements, fixture.placementKey);
+    const employerId = placement.company?.employer.id;
+
+    if (employerId === undefined) {
+      throw new Error(
+        `An earlier weekly report needs a company: ${fixture.placementKey}`
+      );
+    }
+
     const weekStart = startOfUtcWeek(addDays(now, fixture.weekOffset));
     const weekEnd = addDays(weekStart, 6);
     const documentId = newId();
@@ -91,25 +111,23 @@ const seedReports = async (
       detectedType: "application/pdf",
       fileName: `weekly-${fixture.placementKey}-${week}-r${fixture.revision}.pdf`,
       id: documentId,
-      ownerId: placement.application.student.user.id,
+      ownerId: placement.student.user.id,
       ownerType: "user",
       scanResult: "No threats found.",
       scanStatus: ScanStatus.ready,
       sizeBytes: 112_000,
       storageKey: `seed/placements/${fixture.placementKey}/weekly-${week}-r${fixture.revision}.pdf`,
       type: DocumentType.weekly_report,
-      uploadedById: placement.application.student.user.id,
+      uploadedById: placement.student.user.id,
     });
     reportRows.push({
       approvedHours: fixture.approvedHours,
       decidedAt: decided ? addDays(weekEnd, 2) : null,
-      decidedById: decided ? placement.company.employer.id : null,
+      decidedById: decided ? employerId : null,
       documentId,
       employerComment: fixture.employerComment ?? null,
       employerCommentedAt: fixture.employerComment ? addDays(weekEnd, 2) : null,
-      employerCommentedById: fixture.employerComment
-        ? placement.company.employer.id
-        : null,
+      employerCommentedById: fixture.employerComment ? employerId : null,
       id: newId(),
       placementId: placement.id,
       rejectionReason: fixture.rejectionReason ?? null,
@@ -127,7 +145,7 @@ const seedReports = async (
 
 const seedEvaluations = async (
   db: Database,
-  placements: Map<string, PlacementSeed>,
+  placements: PlacementMap,
   now: Date
 ): Promise<void> => {
   const evaluationRows: Prisma.EvaluationCreateManyInput[] = [];
@@ -137,12 +155,19 @@ const seedEvaluations = async (
     const placement = getOrThrow(placements, fixture.placementKey);
     const evaluationId = newId();
     const employer = fixture.evaluatorRole === EvaluationRole.employer;
+    const employerId = placement.company?.employer.id;
+
+    if (employer && employerId === undefined) {
+      throw new Error(
+        `An employer evaluation needs a company: ${fixture.placementKey}`
+      );
+    }
 
     evaluationRows.push({
       comments: fixture.comments,
       evaluatorId: employer
-        ? placement.company.employer.id
-        : placement.application.student.sectionCourse.adviserId,
+        ? (employerId ?? "")
+        : placement.student.sectionCourse.adviserId,
       evaluatorRole: fixture.evaluatorRole,
       id: evaluationId,
       placementId: placement.id,
@@ -173,19 +198,17 @@ const seedEvaluations = async (
 
 const seedCompletions = async (
   db: Database,
-  placements: Map<string, PlacementSeed>,
+  placements: PlacementMap,
   now: Date
 ): Promise<void> => {
-  const completedFixture = PLACEMENTS.find(
-    (fixture) => fixture.status === PlacementStatus.completed
-  );
+  const completed = getOrThrow(placements, "jose-bluehorizon-ops");
+  const employerId = completed.company?.employer.id;
 
-  if (!completedFixture) {
-    throw new Error("Seed needs one completed placement");
+  if (employerId === undefined) {
+    throw new Error("The earlier completion record needs a company");
   }
 
-  const completed = getOrThrow(placements, completedFixture.applicationKey);
-  const { student } = completed.application;
+  const { student } = completed;
   const formDocumentId = newId();
   const pending = getOrThrow(placements, "maria-northwind-support");
 
@@ -200,7 +223,7 @@ const seedCompletions = async (
       scanResult: "No threats found.",
       scanStatus: ScanStatus.ready,
       sizeBytes: 130_000,
-      storageKey: `seed/placements/${completedFixture.applicationKey}/completion.pdf`,
+      storageKey: `seed/placements/jose-bluehorizon-ops/completion.pdf`,
       type: DocumentType.completion_form,
       uploadedById: student.user.id,
     },
@@ -212,7 +235,7 @@ const seedCompletions = async (
         adviserConfirmedAt: addDays(now, -5),
         adviserConfirmedById: student.sectionCourse.adviserId,
         employerConfirmedAt: addDays(now, -6),
-        employerConfirmedById: completed.company.employer.id,
+        employerConfirmedById: employerId,
         formDocumentId,
         id: newId(),
         placementId: completed.id,
@@ -232,57 +255,204 @@ const seedCompletions = async (
   });
 };
 
+const revisionRowsFor = (
+  fixture: ClearanceFixture,
+  student: StudentView,
+  clearanceId: string,
+  now: Date
+) => {
+  const documents: Prisma.DocumentCreateManyInput[] = [];
+  const evidence: Prisma.ClearanceEvidenceCreateManyInput[] = [];
+  const submissions: Prisma.ClearanceSubmissionCreateManyInput[] = [];
+
+  for (const [index, revision] of fixture.revisions.entries()) {
+    const submissionId = newId();
+    const submittedAt = addDays(now, -revision.submittedDaysAgo);
+    const decided = revision.decision !== PlacementClearanceDecision.in_review;
+    const revisionNumber = index + 1;
+
+    submissions.push({
+      clearanceId,
+      decidedAt: decided ? addDays(submittedAt, 1) : null,
+      decidedById: decided ? student.sectionCourse.adviserId : null,
+      decision: revision.decision,
+      id: submissionId,
+      returnReason: revision.returnReason ?? null,
+      revision: revisionNumber,
+      submittedAt,
+      submittedById: student.user.id,
+    });
+
+    for (const kind of revision.evidence) {
+      const documentId = newId();
+      const fileName = `clearance-${fixture.key}-r${revisionNumber}-${kind}.pdf`;
+
+      documents.push({
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName,
+        id: documentId,
+        ownerId: student.user.id,
+        ownerType: "user",
+        scanResult: "No threats found.",
+        scanStatus: ScanStatus.ready,
+        sizeBytes: 88_000,
+        storageKey: `seed/clearances/${fixture.key}/${fileName}`,
+        type: evidenceType[kind],
+        uploadedById: student.user.id,
+      });
+      evidence.push({ documentId, kind, submissionId });
+    }
+  }
+
+  return { documents, evidence, submissions };
+};
+
+const placementRowFor = (
+  fixture: ClearanceFixture,
+  student: StudentView,
+  company: CompanyView | null,
+  clearanceId: string,
+  placementId: string,
+  now: Date
+): Prisma.PlacementCreateManyInput | null => {
+  const { placement } = fixture;
+
+  if (placement === undefined) {
+    return null;
+  }
+
+  const completed = placement.status === "completed";
+
+  return {
+    adviserId: student.sectionCourse.adviserId,
+    applicationId: null,
+    clearanceId,
+    companyId: company?.id ?? null,
+    companyName: company?.fixture.name ?? fixture.outsideCompanyName ?? "",
+    courseHours: null,
+    endedAt: completed ? addDays(now, placement.endsOffset) : null,
+    endedById: completed ? student.sectionCourse.adviserId : null,
+    endedReason: completed ? (placement.endedReason ?? null) : null,
+    endsAt: addDays(now, placement.endsOffset),
+    id: placementId,
+    profileId: student.profileId,
+    programId: student.programId,
+    sectionCourseCode: student.section.code,
+    sectionCourseId: student.sectionCourse.id,
+    startsAt: addDays(now, placement.startsOffset),
+    status: placement.status,
+    studentName: student.fixture.name,
+    supervisorName: placement.supervisorName,
+    termId: student.section.termId,
+  };
+};
+
+const buildClearanceRows = (
+  students: Map<string, StudentView>,
+  applications: Map<string, ApplicationView>,
+  companies: Map<string, CompanyView>,
+  now: Date
+) => {
+  const documentRows: Prisma.DocumentCreateManyInput[] = [];
+  const clearanceRows: Prisma.PlacementClearanceCreateManyInput[] = [];
+  const submissionRows: Prisma.ClearanceSubmissionCreateManyInput[] = [];
+  const evidenceRows: Prisma.ClearanceEvidenceCreateManyInput[] = [];
+  const placements: PlacementMap = new Map();
+  const placementRows: Prisma.PlacementCreateManyInput[] = [];
+
+  for (const fixture of CLEARANCES) {
+    const student = getOrThrow(students, fixture.studentKey);
+    const application =
+      fixture.applicationKey === undefined
+        ? null
+        : getOrThrow(applications, fixture.applicationKey);
+    const company =
+      fixture.companyKey === undefined
+        ? null
+        : getOrThrow(companies, fixture.companyKey);
+    const clearanceId = newId();
+
+    clearanceRows.push({
+      adviserId: student.sectionCourse.adviserId,
+      applicationId: application?.id ?? null,
+      cancelledAt: null,
+      companyId: company?.id ?? null,
+      createdAt: addDays(now, -110),
+      enrollmentId: student.enrollmentId,
+      id: clearanceId,
+      outsideCompanyAddress: fixture.outsideCompanyAddress ?? null,
+      outsideCompanyName: fixture.outsideCompanyName ?? null,
+      status: fixture.status,
+      updatedAt: addDays(now, -60),
+    });
+
+    const revisions = revisionRowsFor(fixture, student, clearanceId, now);
+    documentRows.push(...revisions.documents);
+    submissionRows.push(...revisions.submissions);
+    evidenceRows.push(...revisions.evidence);
+
+    const placementId = newId();
+    const placementRow = placementRowFor(
+      fixture,
+      student,
+      company,
+      clearanceId,
+      placementId,
+      now
+    );
+
+    if (placementRow === null) {
+      continue;
+    }
+
+    placements.set(fixture.key, {
+      clearanceId,
+      company,
+      id: placementId,
+      student,
+      supervisorName: placementRow.supervisorName,
+    });
+    placementRows.push(placementRow);
+  }
+
+  return {
+    clearanceRows,
+    documentRows,
+    evidenceRows,
+    placementRows,
+    placements,
+    submissionRows,
+  };
+};
+
 export const seedPlacements = async (
   db: Database,
   applications: Map<string, ApplicationView>,
   companies: Map<string, CompanyView>,
+  students: StudentView[],
   now: Date
-): Promise<void> => {
-  const placements = new Map<string, PlacementSeed>();
-  const placementRows: Prisma.PlacementCreateManyInput[] = [];
+): Promise<PlacementMap> => {
+  const studentMap = new Map(
+    students.map((student) => [student.fixture.key, student])
+  );
+  const built = buildClearanceRows(studentMap, applications, companies, now);
 
-  for (const fixture of PLACEMENTS) {
-    const application = getOrThrow(applications, fixture.applicationKey);
-    const company = getOrThrow(
-      companies,
-      application.posting.fixture.companyKey
-    );
-    const id = newId();
-    const completed = fixture.status === PlacementStatus.completed;
-
-    placements.set(fixture.applicationKey, { application, company, id });
-    placementRows.push({
-      adviserId: application.student.sectionCourse.adviserId,
-      applicationId: application.id,
-      companyId: company.id,
-      companyName: company.fixture.name,
-      courseHours: DEFAULT_OJT_HOURS,
-      endedAt: completed ? addDays(now, -5) : null,
-      endedById: completed ? company.employer.id : null,
-      endedReason: completed ? "Required hours completed." : null,
-      endsAt: addDays(now, fixture.endsOffset),
-      id,
-      profileId: application.student.profileId,
-      programId: application.posting.programId,
-      sectionCourseCode: application.student.section.code,
-      sectionCourseId: application.student.sectionCourse.id,
-      startsAt: addDays(now, fixture.startsOffset),
-      status: fixture.status,
-      studentName: application.student.fixture.name,
-      supervisorName: fixture.supervisorName,
-      termId: application.student.section.termId,
-    });
-  }
-
-  await db.placement.createMany({ data: placementRows });
+  await db.placementClearance.createMany({ data: built.clearanceRows });
+  await db.clearanceSubmission.createMany({ data: built.submissionRows });
+  await db.document.createMany({ data: built.documentRows });
+  await db.clearanceEvidence.createMany({ data: built.evidenceRows });
+  await db.placement.createMany({ data: built.placementRows });
 
   await db.timeEntry.createMany({
-    data: [...placements.values()].flatMap((placement) =>
+    data: [...built.placements.values()].flatMap((placement) =>
       timeEntryRowsFor(placement, now)
     ),
   });
 
-  await seedReports(db, placements, now);
-  await seedEvaluations(db, placements, now);
-  await seedCompletions(db, placements, now);
+  await seedReports(db, built.placements, now);
+  await seedEvaluations(db, built.placements, now);
+  await seedCompletions(db, built.placements, now);
+
+  return built.placements;
 };

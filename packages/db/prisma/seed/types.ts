@@ -49,6 +49,7 @@ export interface SectionCourseView {
 }
 
 export interface StudentView {
+  enrollmentId: string;
   fixture: StudentFixture;
   profileId: string;
   programId: string;
@@ -85,6 +86,15 @@ export interface EmployerView {
   fixture: EmployerFixture;
   membershipId: string;
   user: AccountView;
+}
+
+/** A placement that the seed created, with its clearance and route. */
+export interface PlacementView {
+  clearanceId: string;
+  company: CompanyView | null;
+  id: string;
+  student: StudentView;
+  supervisorName: string;
 }
 
 export interface SeedPeople {

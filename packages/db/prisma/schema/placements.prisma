@@ -101,6 +101,7 @@ model Placement {
   completion           Completion?
   journals             JournalEntry[]
   wars                 WeeklyAccomplishmentReport[]
+  warSubmissions       WarSubmission[]
   narrativeSubmissions NarrativeSubmission[]
 
   @@index([profileId, status])
@@ -441,6 +442,8 @@ model WeeklyAccomplishmentReport {
 
   @@unique([placementId, weekStart])
   @@unique([placementId, weekNumber])
+  /// Lets a submission carry the placement of its report.
+  @@unique([id, placementId])
   @@map("weekly_accomplishment_report")
 }
 
@@ -487,9 +490,11 @@ model WarDraftTimeRange {
 }
 
 /// A signed file and its adviser decision. Record the minutes on the signed copy.
+/// The placement copy keeps one signed file from counting hours twice.
 model WarSubmission {
   id            String   @id @default(cuid())
   reportId      String
+  placementId   String
   revision      Int
   documentId    String   @unique
   contentSha256 String   @db.Char(64)
@@ -502,12 +507,14 @@ model WarSubmission {
   decidedById     String?
   decidedAt       DateTime?
 
-  report   WeeklyAccomplishmentReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
-  document Document                   @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  report    WeeklyAccomplishmentReport @relation(fields: [reportId, placementId], references: [id, placementId], onDelete: Restrict)
+  placement Placement                  @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  document  Document                   @relation(fields: [documentId], references: [id], onDelete: Restrict)
 
   @@unique([reportId, revision])
-  @@unique([reportId, contentSha256])
+  @@unique([placementId, contentSha256])
   @@index([status, submittedAt])
+  @@index([placementId, status])
   @@map("war_submission")
 }
 
