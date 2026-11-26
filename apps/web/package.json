@@ -13,6 +13,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "check-types": "bunx tsc -b ../../packages/core && svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "check:svelte-tags": "bun scripts/check-svelte-tags.ts",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "env:generate": "varlock codegen",
     "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes && bun ../../scripts/patch-auth-schema.ts"
@@ -38,6 +39,7 @@
     "@prisma/client": "catalog:",
     "@tanstack/svelte-form": "^1.33.5",
     "@tanstack/svelte-query": "^6.4.1",
+    "@tanstack/svelte-table": "^9",
     "@varlock/vite-integration": "1.5.6",
     "ai": "^7.0.173",
     "better-auth": "catalog:",

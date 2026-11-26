@@ -4,21 +4,48 @@ description: The OJT working record for La Concepcion College, built as a calm s
 colors:
   primary: "#0070C0"
   primary-hover: "#005A9E"
+  primary-soft: "#E0F0FD"
+  primary-ink: "#005A9E"
   secondary: "#FF6600"
   secondary-hover: "#E65C00"
   ink: "#1E293B"
-  ink-muted: "#64748B"
+  ink-muted: "#5E6E84"
   line: "#CBD5E1"
+  canvas: "#F1F4F9"
   surface: "#FFFFFF"
-  surface-subtle: "#F8FAFC"
+  surface-subtle: "#EEF2F8"
+  table-head: "#E6ECF5"
+  table-head-ink: "#55647A"
   success: "#2F6B4F"
+  success-soft: "#E6F2EC"
+  success-ink: "#2F6B4F"
   warning: "#8A5A12"
+  warning-soft: "#FBF0DA"
+  warning-ink: "#8A5A12"
   danger: "#A33A2B"
-  dark-background: "#0F172A"
-  dark-surface: "#1E293B"
-  dark-ink-muted: "#94A3B8"
+  danger-soft: "#F8E6E1"
+  danger-ink: "#A33A2B"
+  attention: "#FF6600"
+  attention-soft: "#FFEDE0"
+  attention-ink: "#B34700"
+  group-home: "#0070C0"
+  group-home-soft: "#E7F2FB"
+  group-setup: "#0F766E"
+  group-setup-soft: "#E4F2F0"
+  group-people: "#6D28D9"
+  group-people-soft: "#EEEAFE"
+  group-companies: "#15803D"
+  group-companies-soft: "#E9F5EE"
+  group-records: "#A16207"
+  group-records-soft: "#FBF4E4"
+  group-output: "#BE123C"
+  group-output-soft: "#FDE9EF"
+  dark-background: "#0B1220"
+  dark-surface: "#151F2E"
+  dark-table-head: "#1B2536"
+  dark-ink-muted: "#9FB0C6"
   dark-line: "#334155"
-  dark-ink: "#F8FAFC"
+  dark-ink: "#F1F5F9"
 typography:
   display:
     fontFamily: "Libre Franklin, ui-sans-serif, system-ui, sans-serif"
@@ -107,11 +134,19 @@ components:
     height: "48px"
     padding: "0 14px"
   nav-item-active:
-    backgroundColor: "{colors.surface-subtle}"
-    textColor: "{colors.primary}"
+    backgroundColor: "{colors.group-home-soft}"
+    textColor: "{colors.primary-ink}"
     rounded: "{rounded.md}"
     height: "40px"
     padding: "0 12px"
+  table-header:
+    backgroundColor: "{colors.table-head}"
+    textColor: "{colors.table-head-ink}"
+    height: "40px"
+  table-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    height: "48px"
   badge-neutral:
     backgroundColor: "{colors.surface-subtle}"
     textColor: "{colors.ink-muted}"
@@ -161,15 +196,18 @@ The palette is two brand colors on a cool slate neutral family. Blue is the dail
 ### Neutral
 
 - **Ink** (`#1E293B`): all primary text, table values, and headings.
-- **Muted Ink** (`#64748B`): labels, helper text, timestamps, and empty-state prose. Keep 4.5:1 contrast against white.
+- **Muted Ink** (`#5E6E84`): labels, helper text, timestamps, and empty-state prose. It keeps 4.5:1 on the canvas.
 - **Line** (`#CBD5E1`): borders on inputs, cards, table rows, and dividers. One weight only, 1px.
+- **Canvas** (`#F1F4F9`): the page ground behind the content panel.
 - **Surface** (`#FFFFFF`): cards, forms, dialogs, and the main content panel.
-- **Subtle Surface** (`#F8FAFC`): the page ground behind the content panel, table header rows, and quiet inset areas.
-- **Dark ground** (`#0F172A`): the dark theme page ground.
-- **Dark surface** (`#1E293B`): the dark theme content panel.
+- **Subtle Surface** (`#EEF2F8`): quiet inset areas and the segmented control ground.
+- **Table head** (`#E6ECF5`): the table header row. The text uses `#55647A` so it passes 4.5:1.
+- **Dark ground** (`#0B1220`): the dark theme page ground.
+- **Dark surface** (`#151F2E`): the dark theme content panel.
+- **Dark table head** (`#1B2536`): the dark theme header row.
 - **Dark line** (`#334155`): the dark theme border.
-- **Dark muted ink** (`#94A3B8`): the dark theme secondary text.
-- **Dark ink** (`#F8FAFC`): the dark theme primary text. Keep the same blue in both themes.
+- **Dark muted ink** (`#9FB0C6`): the dark theme secondary text.
+- **Dark ink** (`#F1F5F9`): the dark theme primary text. Keep the same blue in both themes.
 
 ### Semantic
 
@@ -180,6 +218,21 @@ The palette is two brand colors on a cool slate neutral family. Blue is the dail
 **The One Action Rule.** A view has one primary blue button. A second action is secondary, a text link, or a row action. If two actions compete, one of them is wrong.
 
 **The Orange Means Attention Rule.** Orange is a signal, not decoration. Use it on two percent of a screen at most. Never use it for a normal button, a heading, or a large surface.
+
+### Section hues
+
+The admin workspace has six nav groups. Each group carries one hue. The hue marks the place. It never marks an action.
+
+- **Home** (`#0070C0`): the blue of the action color.
+- **Setup** (`#0F766E`): terms, sections, and courses.
+- **People** (`#6D28D9`): students, staff, and permissions.
+- **Companies** (`#15803D`): companies, memberships, and verification.
+- **Records** (`#A16207`): placements and the audit trail.
+- **Output** (`#BE123C`): reports, archive, and data requests.
+
+Each hue has a soft fill for the active nav item. Each hue has a text-safe ink for that fill. Both pass 4.5:1.
+
+**The Section Hue Rule.** A hue shows the current section. It appears on the nav icon, the group dot, the active nav item, the breadcrumb group, and the band behind the page title. Do not use a section hue for a button, a link, or a status.
 
 ## Typography
 
@@ -213,6 +266,8 @@ Every page follows the same four bands:
 2. **Context band.** A short description, a filter row, or a summary of four values. This band is optional.
 3. **Content.** A table, a card list, a form, or a set of tabs.
 4. **Feedback.** The toast region at the bottom right, and the empty state inside the content band. Do not add a second feedback area.
+
+A soft band of the section hue sits behind the header. It fades into the canvas by 220px. The band marks the section. It never carries a status.
 
 Spacing follows a 4px base: 4, 8, 12, 16, 24, 32, 48, 64. Use 24px between sections. Use 32px above a section heading and 12px below it. Group fields with 16px. Separate field groups with 32px.
 
@@ -261,21 +316,36 @@ The product mark is the only illustrated form in the system. Do not add a decora
 
 ### Tables and lists
 
-- **Header:** subtle surface, 14px weight 600 muted ink, 12px vertical padding.
-- **Row:** 1px bottom line, 48px minimum height, ink text at 16px. Hover uses the subtle surface.
+One component draws every table. `DataTable` owns the frame, the selection bar, the sort, and the mobile card list. It reads its row and header style from the table primitives, so one edit changes every page.
+
+- **Frame:** a 16px radius card with a 1px line. The frame wraps the desktop table only. A table inside a card passes `frame={false}`.
+- **Header:** the table head fill, 14px weight 600 table-head ink, 40px height.
+- **Row:** 1px bottom line, 48px minimum height, ink text at 16px. Hover uses the muted surface.
+- **Selected row:** the primary soft fill. The count bar sits above the table.
 - **Numeric cells:** right-aligned with tabular numerals.
 - **Row action:** at the end of the row, ghost style, icon plus label below 1280px.
 - **Empty:** a short sentence, one line of guidance, and the primary action when the user can create the first record.
-- **Mobile:** below 768px each row becomes a card with a label and value pair per field.
+- **Mobile:** below 768px each row becomes a card with a label and value pair per field. The frame does not wrap the card list.
+- **Pagination:** a second card below the table. The current page uses the primary soft fill.
 
 ### Status badges
 
-- **Shape:** full radius, 2px by 10px padding, 13px label at weight 600.
-- **Neutral:** subtle surface and muted ink.
-- **Success:** success ink on a tinted success surface.
-- **Attention:** warning ink on a tinted warning surface, or orange for an overdue item.
-- **Danger:** danger ink on a tinted danger surface.
-- **Rule:** a status always includes text. Color never carries the meaning alone.
+- **Shape:** full radius, 1px inset ring, 2px by 10px padding, 13px label at weight 600.
+- **Dot:** a 6px dot in the mark color, unless the badge carries an icon.
+- **Neutral:** muted surface and muted ink.
+- **Active:** primary soft fill with primary ink.
+- **Success:** success soft fill with success ink.
+- **Warning and attention:** the soft fill with the matching ink. The dot keeps the orange signal.
+- **Danger:** danger soft fill with danger ink.
+- **Rule:** a status always includes text and a dot or icon. Color never carries the meaning alone.
+
+### Summary cards
+
+- **Shape:** 16px radius, 1px line, white fill, 20px padding.
+- **Icon tile:** a 32px rounded square in a tone soft fill, with the tone ink icon.
+- **Label:** muted ink at 13px. **Value:** ink at 24px with tabular numerals. **Hint:** muted ink at 13px.
+- **Tone:** the tile colour names the queue concern. Danger for a failed send. Attention for a case that waits for a person. Warning for a decision or a deadline. Active for a live count. Neutral for a plain count.
+- **Edge:** a warning, attention, or danger card gets a matching 1px border. A hover raises the border to the primary tint.
 
 ### Panels and cards
 
@@ -286,10 +356,10 @@ The product mark is the only illustrated form in the system. Do not add a decora
 
 ### Navigation
 
-- **Sidebar:** 264px, white fill, 1px right line. Group labels at 13px weight 600 muted ink. Each item is 40px high with an icon at 20px.
-- **Active item:** subtle surface fill, blue icon and label, and a 3px blue bar at the left inset.
+- **Sidebar:** 264px, white fill, 1px right line. Group labels at 13px weight 600 muted ink, with a 6px dot in the group hue. Each item is 40px high with an icon at 20px in the group hue.
+- **Active item:** the group soft fill, the group icon, and the group ink label at weight 600. Do not add a side bar or an inset stripe.
 - **Top bar:** 64px, white fill, a 1px bottom line, the product mark at the left, and the user menu at the right.
-- **Breadcrumb:** 14px muted ink with a slash separator. The current page is ink, not a link.
+- **Breadcrumb:** 14px with a slash separator. The group crumb carries the group hue. The current page is ink, not a link.
 
 ### Feedback
 
@@ -312,6 +382,7 @@ The product mark is the only illustrated form in the system. Do not add a decora
 - **Do** keep touch targets at 44px or more, and form inputs at 48px.
 - **Do** use the product mark from `public/catalyst-logo.png` on a light ground and `public/catalyst-logo-dark.png` on a dark ground. Keep clear space of half the mark width.
 - **Do** set the text selection color, the caret, the scrollbar, and the focus ring from this palette.
+- **Do** draw every record list with `DataTable`, so one edit changes every table.
 - **Do** respect `prefers-reduced-motion`. Keep opacity changes and remove transforms.
 
 ### Do Not:

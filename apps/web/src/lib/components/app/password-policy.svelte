@@ -29,7 +29,7 @@
       <li
         class={cn(
           "text-[13px] leading-5",
-          requirement.met ? "text-lcc-moss" : "text-muted-foreground"
+          requirement.met ? "text-success" : "text-muted-foreground"
         )}
       >
         {requirement.label}

@@ -35,7 +35,7 @@ export interface StudentRow {
   sectionCourseId: string;
   studentId: string;
   surname: string;
-  userId: string;
+  userId: string | null;
   term: string;
   yearLevel: string;
   yearLevelNumber: number;

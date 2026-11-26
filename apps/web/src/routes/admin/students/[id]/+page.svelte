@@ -1,348 +1,241 @@
 <script lang="ts">
-  import { enhance } from "$app/forms"
-  import { formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
+  import { studentFormSchema, studentYearLevels } from "@catalyst-v2/core/students/contract"
+  import { untrack } from "svelte"
+  import { superForm } from "sveltekit-superforms"
+  import { zod4Client } from "sveltekit-superforms/adapters"
 
-  import { selectClass } from "#lib/ui/controls.ts"
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Notice from "#lib/ui/notice.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-
-  import Panel from "#lib/ui/panel.svelte"
-  import RecordChain from "#lib/ui/record-chain.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import SummaryBand from "#lib/ui/summary-band.svelte"
-
-  import Tabs from "#lib/ui/tabs.svelte"
+  import { formatStatus } from "#lib/admin/format.ts"
+  import {
+    Banner,
+    FormActions,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
+  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
+  import { fieldErrors } from "#lib/form-errors.ts"
+  import { feedback } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
-  import { assignmentFor, studentView } from "./helpers.js"
-  import Editor from "./editor.svelte"
 
   let { data, form }: PageProps = $props()
+
   const student = $derived(data.student)
-  const view = $derived(studentView(data.student, form))
-  const assignment = $derived(assignmentFor(form))
+
+  const superform = untrack(() =>
+    superForm(data.form, { validators: zod4Client(studentFormSchema) })
+  )
+  const { form: fields, enhance, message, errors, submitting } = superform
+
+  const notice = $derived(form && "notice" in form ? form.notice : null)
+  const announce = $derived(form && "announce" in form ? form.announce : null)
+
+  const announcement = $derived($message ?? notice ?? announce ?? "")
+
+  const sections = $derived(
+    data.options.sectionCourses.filter(
+      (course) => course.programId === $fields.programId
+    )
+  )
+
+  const suffixes: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" }
+
+  const yearLabel = (year: number) => `${year}${suffixes[year] ?? "th"} Year`
+
+  const programLabel = (programId: string) => {
+    const program = data.options.programs.find((row) => row.id === programId)
+    return program ? `${program.code.toUpperCase()} · ${program.name}` : programId
+  }
+
+  const accountTone = (state: string) => {
+    if (state === "active") {
+      return "success" as const
+    }
+    if (state === "deactivated") {
+      return "danger" as const
+    }
+    return "attention" as const
+  }
+
+  const accountLabel = $derived(
+    student.accountState === "none"
+      ? "No account"
+      : formatStatus(student.accountState)
+  )
 </script>
 
 <div class="space-y-6">
-  {#snippet overview()}
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <Panel>
-        <h2 class="text-xl font-semibold tracking-[-0.01em]">Record chain</h2>
-
-        <p class="mt-1 text-sm leading-6 text-lcc-stone">
-          The student record moves from identity to completion.
-        </p>
-
-        <div class="mt-6">
-          <RecordChain steps={view.steps} />
-        </div>
-      </Panel>
-
-      <div class="space-y-6">
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Account</h2>
-
-          <div class="mt-4 flex items-center gap-2">
-            <StatusDot
-              label={formatStatus(student.accountStatus)}
-              tone={statusTone(student.accountStatus)}
-            />
-
-            <span class="text-sm text-lcc-stone">Student account</span>
-          </div>
-
-          <dl class="mt-4 divide-y divide-lcc-line border-t border-lcc-line">
-            {#each view.accountRows as row (row.label)}
-              <div class="flex items-start justify-between gap-4 py-3">
-                <dt class="text-sm text-lcc-stone">{row.label}</dt>
-
-                <dd class="max-w-[60%] text-right text-sm font-medium text-lcc-ink">
-                  {row.value}
-                </dd>
-              </div>
-            {/each}
-          </dl>
-        </Panel>
-
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Edit record</h2>
-
-          <Editor
-            programs={data.options.programs}
-            updateForm={data.updateForm}
-          />
-        </Panel>
-
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">Account access</h2>
-
-          <p class="mt-2 text-sm leading-6 text-lcc-stone">
-            {student.accountStatus === "active" ? "Deactivation blocks sign-in and ends active sessions." : "This account cannot sign in until it is reactivated."}
-          </p>
-
-          {#if student.accountStatus === "active"}
-            <form novalidate
-              method="post"
-              action="?/deactivate"
-              class="mt-4"
-              use:enhance
-              onsubmit={(event) => {
-                if (!window.confirm("Deactivate this account and revoke access?")) {
-                  event.preventDefault()
-                }
-              }}
-            >
-              <Button type="submit" variant="danger" size="sm">Deactivate account</Button>
-            </form>
-          {:else}
-            <form novalidate method="post" action="?/reactivate" class="mt-4" use:enhance>
-              <Button type="submit" variant="secondary" size="sm">Reactivate account</Button>
-            </form>
-          {/if}
-        </Panel>
-
-        <Panel>
-          <h2 class="text-xl font-semibold tracking-[-0.01em]">
-            Related records
-          </h2>
-
-          <ul class="mt-3 divide-y divide-lcc-line">
-            <li>
-              <a
-                href="/admin/placements"
-                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-lcc-ink hover:text-lcc-cobalt-deep"
-              >
-                Placements
-                <span class="text-lcc-stone">Open list</span>
-              </a>
-            </li>
-
-            <li>
-              <a
-                href="/admin/verification"
-                class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-lcc-ink hover:text-lcc-cobalt-deep"
-              >
-                Verification cases
-                <span class="text-lcc-stone">Open list</span>
-              </a>
-            </li>
-          </ul>
-        </Panel>
-      </div>
-    </div>
-  {/snippet}
-
-  {#snippet enrollment()}
-    <div class="space-y-6">
-      <Panel>
-        <h2 class="text-xl font-semibold tracking-[-0.01em]">Enrollment</h2>
-
-        <dl class="mt-4 grid gap-x-8 gap-y-4 border-t border-lcc-line pt-4 sm:grid-cols-2">
-          <div>
-            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-              Program
-            </dt>
-
-            <dd class="mt-1 text-sm font-medium">{student.program}</dd>
-          </div>
-
-          <div>
-            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-              Section
-            </dt>
-
-            <dd class="mt-1 text-sm font-medium">{student.section}</dd>
-          </div>
-
-          <div>
-            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-              Section course
-            </dt>
-
-            <dd class="mt-1 text-sm font-medium">{student.sectionCourse}</dd>
-          </div>
-
-          <div>
-            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-              Year level
-            </dt>
-
-            <dd class="mt-1 text-sm font-medium">{student.yearLevel}</dd>
-          </div>
-
-          <div class="sm:col-span-2">
-            <dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-stone">
-              Term
-            </dt>
-
-            <dd class="mt-1 text-sm font-medium">{student.term}</dd>
-          </div>
-        </dl>
-      </Panel>
-
-      <Panel>
-        <h2 class="text-xl font-semibold tracking-[-0.01em]">Section assignment</h2>
-
-        <p class="mt-1 text-sm leading-6 text-lcc-stone">
-          Assign one section course in the active term. A new assignment withdraws the previous enrollment.
-        </p>
-
-        {#if assignment.saved}
-          <div class="mt-4">
-            <Notice tone="success">The section assignment is saved.</Notice>
-          </div>
-        {/if}
-
-        {#if assignment.message}
-          <div class="mt-4">
-            <Notice tone="error">{assignment.message}</Notice>
-          </div>
-        {/if}
-
-        {#if student.placementStatus === "active"}
-          <p class="mt-4 text-sm leading-6 text-lcc-stone">
-            End the active placement before you change the section.
-          </p>
-        {:else if data.sectionOptions.length === 0}
-          <p class="mt-4 text-sm leading-6 text-lcc-stone">
-            No section course for {student.yearLevel} is open in the active term for {student.program}.
-          </p>
-        {:else}
-          <form
-            method="post"
-            action="?/assignSection"
-            class="mt-4 space-y-4"
-            use:enhance
-          >
-            <label class="block">
-              <span class="text-sm font-medium text-lcc-ink">Section course</span>
-
-              <select
-                class="{selectClass} mt-1"
-                name="sectionCourseId"
-                value={student.sectionCourseId}
-                required
-              >
-                <option value="">Select a section course</option>
-                {#each data.sectionOptions as option (option.id)}
-                  <option value={option.id}>
-                    {option.label} ({option.adviserName})
-                  </option>
-                {/each}
-              </select>
-            </label>
-
-            <Button type="submit" size="sm">Save section</Button>
-          </form>
-        {/if}
-      </Panel>
-    </div>
-  {/snippet}
-
-  {#snippet placement()}
-    {#if student.placementStatus === "none"}
-      <Panel>
-        <EmptyState
-          title="No placement yet."
-          description="This student awaits company placement."
-        >
-          <Button href="/admin/placements" variant="secondary">
-            Open placements
-          </Button>
-        </EmptyState>
-      </Panel>
-    {:else}
-      <Panel>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-xl font-semibold tracking-[-0.01em]">Placement</h2>
-
-            <p class="mt-1 text-sm text-lcc-stone">
-              Placement records live in the placements workspace.
-            </p>
-          </div>
-
-          <StatusDot
-            label={formatStatus(student.placementStatus)}
-            tone={statusTone(student.placementStatus)}
-          />
-        </div>
-
-        <p class="mt-4 text-sm leading-6 text-lcc-stone">
-          Open the placements list to review hours, evaluations, and completion.
-        </p>
-
-        <div class="mt-4">
-          <Button href="/admin/placements" variant="secondary">
-            Open placements
-          </Button>
-        </div>
-      </Panel>
-    {/if}
-  {/snippet}
-
-  {#snippet documents()}
-    <Panel>
-      <EmptyState
-        title="No documents."
-        description="Documents appear here after upload."
-      />
-    </Panel>
-  {/snippet}
-
-  {#snippet audit()}
-    <Panel>
-      <EmptyState
-        title="No audit entries."
-        description="Audit entries appear here after the first change."
-      />
-    </Panel>
-  {/snippet}
-
   <PageHeader
-    icon="user"
-    accent="plum"
-    title={student.fullName}
-    description={`${student.studentId} / ${student.program}`}
+    title={student.name}
+    description={`${student.studentId} / ${student.programCode}. The nine fields write the record and the enrollment.`}
   >
-    <StatusDot
-      label={formatStatus(student.accountStatus)}
-      tone={statusTone(student.accountStatus)}
-    />
-
-    <Button href="/admin/students" variant="secondary">Back to students</Button>
+    {#snippet actions()}
+      <StatusBadge
+        label={accountLabel}
+        tone={accountTone(student.accountState)}
+      />
+      <Button href="/admin/students" variant="outline">Back to students</Button>
+    {/snippet}
   </PageHeader>
 
-  {#if view.message}
-    <Notice tone="error">{view.message}</Notice>
+  <p role="status" class="sr-only">{announcement}</p>
+
+  {#if notice}
+    <Banner description={notice} tone="success" />
   {/if}
 
-  <SummaryBand
-    items={[
-      { label: "Program", value: student.program },
+  {#if $message}
+    <Banner description={$message} tone="error" />
+  {/if}
 
-      { label: "Section", value: student.section },
+  {#if !data.canUpdate}
+    <Banner
+      description="You cannot change this record. Ask an admin for the student update grant."
+      tone="info"
+    />
+  {:else}
+    <form
+      novalidate
+      method="post"
+      use:enhance
+      class="max-w-[840px] space-y-6 rounded-xl border border-border bg-card p-6"
+    >
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Field.Field data-invalid={$errors.studentId ? true : undefined}>
+          <Field.Label for="studentId">Student ID</Field.Label>
+          <Input
+            id="studentId"
+            name="studentId"
+            inputmode="numeric"
+            aria-invalid={$errors.studentId ? true : undefined}
+            bind:value={$fields.studentId}
+            autocomplete="off"
+          />
+          <Field.Description>Eight digits from the registrar list.</Field.Description>
+          <Field.Error errors={fieldErrors($errors.studentId)} />
+        </Field.Field>
 
-      { label: "Section course", value: student.sectionCourse },
+        <Field.Field data-invalid={$errors.email ? true : undefined}>
+          <Field.Label for="email">Email</Field.Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            aria-invalid={$errors.email ? true : undefined}
+            bind:value={$fields.email}
+            autocomplete="email"
+          />
+          <Field.Error errors={fieldErrors($errors.email)} />
+        </Field.Field>
 
-      { label: "Year level", value: student.yearLevel },
-    ]}
-  />
+        <Field.Field data-invalid={$errors.firstName ? true : undefined}>
+          <Field.Label for="firstName">First name</Field.Label>
+          <Input
+            id="firstName"
+            name="firstName"
+            aria-invalid={$errors.firstName ? true : undefined}
+            bind:value={$fields.firstName}
+            autocomplete="given-name"
+          />
+          <Field.Error errors={fieldErrors($errors.firstName)} />
+        </Field.Field>
 
-  <Tabs
-    label="Student record"
-    name="student"
-    tabs={[
-      { id: "overview", label: "Overview", accent: "blue", icon: "layout-dashboard", panel: overview },
+        <Field.Field>
+          <Field.Label for="middleName">Middle name</Field.Label>
+          <Input
+            id="middleName"
+            name="middleName"
+            bind:value={$fields.middleName}
+            autocomplete="additional-name"
+          />
+          <Field.Error errors={fieldErrors($errors.middleName)} />
+        </Field.Field>
 
-      { id: "enrollment", label: "Enrollment", accent: "green", icon: "book-open", panel: enrollment },
+        <Field.Field data-invalid={$errors.surname ? true : undefined}>
+          <Field.Label for="surname">Surname</Field.Label>
+          <Input
+            id="surname"
+            name="surname"
+            aria-invalid={$errors.surname ? true : undefined}
+            bind:value={$fields.surname}
+            autocomplete="family-name"
+          />
+          <Field.Error errors={fieldErrors($errors.surname)} />
+        </Field.Field>
 
-      { id: "placement", label: "Placement", accent: "amber", icon: "building", panel: placement },
+        <Field.Field>
+          <Field.Label for="extensionName">Name extension</Field.Label>
+          <Input
+            id="extensionName"
+            name="extensionName"
+            bind:value={$fields.extensionName}
+            autocomplete="honorific-suffix"
+          />
+          <Field.Description>For example Jr., or III.</Field.Description>
+          <Field.Error errors={fieldErrors($errors.extensionName)} />
+        </Field.Field>
 
-      { id: "documents", label: "Documents", accent: "plum", icon: "folder", panel: documents },
+        <Field.Field data-invalid={$errors.yearLevel ? true : undefined}>
+          <Field.Label for="yearLevel">Year level</Field.Label>
+          <NativeSelect
+            id="yearLevel"
+            name="yearLevel"
+            aria-invalid={$errors.yearLevel ? true : undefined}
+            bind:value={$fields.yearLevel}
+          >
+            {#each studentYearLevels as year (year)}
+              <option value={year}>{yearLabel(year)}</option>
+            {/each}
+          </NativeSelect>
+          <Field.Description>The year must match the program OJT year.</Field.Description>
+          <Field.Error errors={fieldErrors($errors.yearLevel)} />
+        </Field.Field>
 
-      { id: "audit", label: "Audit", accent: "stone", icon: "history", panel: audit },
-    ]}
-  />
+        <Field.Field data-invalid={$errors.programId ? true : undefined}>
+          <Field.Label for="programId">Program</Field.Label>
+          <NativeSelect
+            id="programId"
+            name="programId"
+            aria-invalid={$errors.programId ? true : undefined}
+            bind:value={$fields.programId}
+          >
+            <option value="">Choose the program</option>
+            {#each data.options.programs as program (program.id)}
+              <option value={program.id}>{programLabel(program.id)}</option>
+            {/each}
+          </NativeSelect>
+          <Field.Error errors={fieldErrors($errors.programId)} />
+        </Field.Field>
+
+        <Field.Field data-invalid={$errors.sectionCourseId ? true : undefined}>
+          <Field.Label for="sectionCourseId">Section course</Field.Label>
+          <NativeSelect
+            id="sectionCourseId"
+            name="sectionCourseId"
+            aria-invalid={$errors.sectionCourseId ? true : undefined}
+            bind:value={$fields.sectionCourseId}
+          >
+            <option value="">Choose the section course</option>
+            {#each sections as course (course.id)}
+              <option value={course.id}>
+                {course.sectionCode} {course.courseCode} · {yearLabel(course.yearLevel)}
+              </option>
+            {/each}
+          </NativeSelect>
+          <Field.Description>
+            The save writes the enrollment for this section course.
+          </Field.Description>
+          <Field.Error errors={fieldErrors($errors.sectionCourseId)} />
+        </Field.Field>
+      </div>
+
+      <FormActions>
+        <Button href="/admin/students" variant="secondary">Cancel</Button>
+        <Button type="submit" disabled={$submitting}>
+          {$submitting ? "Saving..." : feedback.saveStudent.action}
+        </Button>
+      </FormActions>
+    </form>
+  {/if}
 </div>

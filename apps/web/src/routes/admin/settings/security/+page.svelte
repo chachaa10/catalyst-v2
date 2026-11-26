@@ -1,13 +1,28 @@
 <script lang="ts">
-  import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy"
+  import {
+    isPasswordValid,
+    PASSWORD_POLICY_MESSAGE,
+  } from "@catalyst-v2/auth/password-policy";
 
   import { authClient } from "#lib/auth-client.ts";
-  import Button from "#lib/ui/button.svelte";
-  import { inputClass } from "#lib/ui/controls.ts";
-  import Notice from "#lib/ui/notice.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
-  import PasswordPolicy from "#lib/ui/password-policy.svelte";
+  import {
+    Banner,
+    FormActions,
+    LiveRegion,
+    LoadingButton,
+    PageHeader,
+    PasswordPolicy,
+  } from "#lib/components/app/index.js";
+  import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+
   import { settle } from "../../../../lib/settle.ts";
 
   let currentPassword = $state("");
@@ -70,90 +85,119 @@
     }
     revoking = false;
   };
+
+  const announcement = $derived(
+    errorMessage ?? successMessage ?? revokeMessage ?? ""
+  );
 </script>
 
 <svelte:head>
   <title>Security · Admin · Catalyst</title>
-  <meta name="description" content="Admin security with password change and sessions." />
+  <meta
+    name="description"
+    content="Admin security with password change and sessions."
+  />
 </svelte:head>
 
-<div class="max-w-[720px] space-y-8">
+<div class="max-w-[720px] space-y-6">
   <PageHeader
-    icon="settings"
-    accent="stone"
-    title="Security"
     description="Change the password and manage sessions. MFA is not available yet."
+    title="Security"
   />
 
+  <LiveRegion message={announcement} />
+
   {#if errorMessage}
-    <Notice tone="error">{errorMessage}</Notice>
+    <Banner description={errorMessage} tone="error" />
   {/if}
+
   {#if successMessage}
-    <Notice tone="success">{successMessage}</Notice>
+    <Banner description={successMessage} tone="success" />
   {/if}
 
-  <Panel padding="lg">
-    <h2 class="text-xl font-semibold">Change password</h2>
-    <p class="mt-1 max-w-[60ch] text-sm leading-6 text-lcc-stone">
-      Use at least 8 characters with one number and one symbol. The change signs out other sessions.
-    </p>
-    <form novalidate class="mt-5 space-y-5" onsubmit={changePassword}>
-      <label class="block">
-        <span class="mb-1.5 block text-sm font-semibold">Current password</span>
-        <input
-          class={inputClass}
-          id="current-password"
-          name="currentPassword"
-          type="password"
-          autocomplete="current-password"
-          bind:value={currentPassword}
-        />
-      </label>
-      <label class="block">
-        <span class="mb-1.5 block text-sm font-semibold">New password</span>
-        <input
-          class={inputClass}
-          id="new-password"
-          name="newPassword"
-          type="password"
-          autocomplete="new-password"
-          bind:value={newPassword}
-        />
-        <PasswordPolicy value={newPassword} class="mt-3" />
-      </label>
-      <label class="block">
-        <span class="mb-1.5 block text-sm font-semibold">Confirm new password</span>
-        <input
-          class={inputClass}
-          id="confirm-password"
-          name="confirmPassword"
-          type="password"
-          autocomplete="new-password"
-          bind:value={confirmPassword}
-        />
-      </label>
-      <div class="border-t border-lcc-line pt-5">
-        <Button type="submit" disabled={saving}>
-          {saving ? "Changing..." : "Change password"}
-        </Button>
-      </div>
-    </form>
-  </Panel>
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Change password</CardTitle>
+      <CardDescription class="max-w-[60ch] leading-6">
+        Use at least 8 characters with one number and one symbol. The change
+        signs out other sessions.
+      </CardDescription>
+    </CardHeader>
 
-  <Panel padding="lg">
-    <h2 class="text-xl font-semibold">Active sessions</h2>
-    <p class="mt-1 max-w-[60ch] text-sm leading-6 text-lcc-stone">
-      A password change already signs out other sessions. Use this action to sign them out at any time.
-    </p>
-    {#if revokeMessage}
-      <div class="mt-4">
-        <Notice tone="success">{revokeMessage}</Notice>
+    <CardContent>
+      <form class="grid gap-5" novalidate onsubmit={changePassword}>
+        <Field.Field>
+          <Field.Label for="current-password">Current password</Field.Label>
+          <Input
+            autocomplete="current-password"
+            bind:value={currentPassword}
+            id="current-password"
+            name="currentPassword"
+            type="password"
+          />
+        </Field.Field>
+
+        <Field.Field>
+          <Field.Label for="new-password">New password</Field.Label>
+          <Input
+            autocomplete="new-password"
+            bind:value={newPassword}
+            id="new-password"
+            name="newPassword"
+            type="password"
+          />
+          <PasswordPolicy class="mt-1" password={newPassword} />
+        </Field.Field>
+
+        <Field.Field>
+          <Field.Label for="confirm-password">Confirm new password</Field.Label>
+          <Input
+            autocomplete="new-password"
+            bind:value={confirmPassword}
+            id="confirm-password"
+            name="confirmPassword"
+            type="password"
+          />
+        </Field.Field>
+
+        <FormActions>
+          <LoadingButton
+            loading={saving}
+            loadingLabel="Changing..."
+            type="submit"
+          >
+            Change password
+          </LoadingButton>
+        </FormActions>
+      </form>
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Active sessions</CardTitle>
+      <CardDescription class="max-w-[60ch] leading-6">
+        A password change already signs out other sessions. Use this action to
+        sign them out at any time.
+      </CardDescription>
+    </CardHeader>
+
+    <CardContent class="grid gap-4">
+      {#if revokeMessage}
+        <Banner description={revokeMessage} tone="success" />
+      {/if}
+
+      <div>
+        <LoadingButton
+          loading={revoking}
+          loadingLabel="Signing out..."
+          onclick={revokeOthers}
+          type="button"
+          variant="destructive"
+        >
+          Sign out other sessions
+        </LoadingButton>
       </div>
-    {/if}
-    <div class="mt-5">
-      <Button type="button" variant="danger" onclick={revokeOthers} disabled={revoking}>
-        {revoking ? "Signing out..." : "Sign out other sessions"}
-      </Button>
-    </div>
-  </Panel>
+    </CardContent>
+  </Card>
 </div>

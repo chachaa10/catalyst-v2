@@ -1,7 +1,7 @@
 import type { Database } from "../../src/index";
 import {
   COURSE_CODES,
-  DEFAULT_OJT_MINUTES,
+  DEFAULT_OJT_HOURS,
   INSTITUTION_NAME,
   PROGRAMS,
   SECTIONS,
@@ -74,9 +74,9 @@ export const seedAcademics = async (
       });
       courseRows.push({
         code,
-        defaultMinutes: DEFAULT_OJT_MINUTES,
+        defaultHours: DEFAULT_OJT_HOURS,
         id,
-        name: `On-the-Job Training ${code === "OJT1" ? 1 : 2}`,
+        name: "On-the-Job Training",
         programId: programView.id,
       });
     }

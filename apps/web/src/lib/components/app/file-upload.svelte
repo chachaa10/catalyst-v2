@@ -142,7 +142,7 @@
       class="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3"
     >
       <div class="flex min-w-0 items-center gap-2">
-        <CircleCheckIcon class="size-4 shrink-0 text-lcc-moss" aria-hidden="true" />
+        <CircleCheckIcon class="size-4 shrink-0 text-success" aria-hidden="true" />
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-foreground">{fileName}</p>
           <p class="text-[13px] text-muted-foreground">{formatSize(value.size)}</p>
@@ -181,7 +181,7 @@
       class={cn(
         "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors hover:border-primary/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
         dragging && "border-primary bg-primary-soft",
-        errorText && "border-lcc-error",
+        errorText && "border-danger",
         disabled && "cursor-not-allowed opacity-50"
       )}
       onclick={choose}
@@ -211,6 +211,6 @@
   {/if}
 
   {#if errorText}
-    <p class="text-[13px] font-medium text-lcc-error" role="alert">{errorText}</p>
+    <p class="text-[13px] font-medium text-danger" role="alert">{errorText}</p>
   {/if}
 </div>

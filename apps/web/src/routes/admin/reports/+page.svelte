@@ -1,8 +1,17 @@
 <script lang="ts">
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
+  import { PageHeader } from "#lib/components/app/index.js";
+  import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
 
-  const { data } = $props();
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
 
   const descriptions: Record<string, string> = {
     companies: "Company accounts with industry and placement counts.",
@@ -19,38 +28,39 @@
     sections: data.counts.sections,
     verification: data.counts.verification,
   });
-
 </script>
 
-<div class="space-y-8">
+<div class="space-y-6">
   <PageHeader
-    icon="bar-chart"
-    accent="plum"
-    title="Reports"
     description="Review record sets and export the current view."
+    title="Reports"
   />
 
-  <div class="grid gap-6 md:grid-cols-2">
+  <div class="grid gap-4 md:grid-cols-2">
     {#each data.reports as report (report.slug)}
-      <Panel padding="lg">
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h2 class="text-xl font-semibold">{report.title}</h2>
-            <p class="mt-2 max-w-[46ch] text-sm leading-6 text-lcc-stone">
-              {descriptions[report.slug] ?? "Records for this report."}
-            </p>
-          </div>
-          <span class="font-display text-3xl leading-none text-lcc-cobalt">
-            {counts[report.slug] ?? 0}
-          </span>
-        </div>
-        <a
-          class="mt-5 inline-flex text-sm font-semibold text-lcc-cobalt-deep underline underline-offset-4 hover:text-lcc-cobalt"
-          href="/admin/reports/{report.slug}"
-        >
-          Open report
-        </a>
-      </Panel>
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-lg font-semibold">{report.title}</CardTitle>
+          <CardDescription class="max-w-[46ch] leading-6">
+            {descriptions[report.slug] ?? "Records for this report."}
+          </CardDescription>
+          <CardAction>
+            <span
+              class="text-3xl leading-none font-semibold tabular-nums text-foreground"
+            >
+              {counts[report.slug] ?? 0}
+            </span>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <a
+            class="text-sm font-semibold text-link underline-offset-4 hover:underline"
+            href={`/admin/reports/${report.slug}`}
+          >
+            Open report
+          </a>
+        </CardContent>
+      </Card>
     {/each}
   </div>
 </div>

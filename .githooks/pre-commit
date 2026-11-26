@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run the repository checks before every commit.
+# The checks are Oxlint, Oxfmt, the native element check, and the TypeScript and Svelte checks.
+set -eu
+
+if ! command -v bun >/dev/null 2>&1; then
+  echo "pre-commit: bun is not on PATH. Skip the checks." >&2
+  exit 0
+fi
+
+echo "pre-commit: bun run check"
+bun run check
+
+echo "pre-commit: bun run check-types"
+bun run check-types

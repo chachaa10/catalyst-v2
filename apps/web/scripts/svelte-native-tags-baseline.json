@@ -1,0 +1,67 @@
+{
+  "apps/web/src/lib/components/app/banner.svelte": ["button"],
+  "apps/web/src/lib/components/app/confirm-dialog.svelte": ["label"],
+  "apps/web/src/lib/components/app/data-table/data-table-pagination.svelte": [
+    "label",
+    "option",
+    "select"
+  ],
+  "apps/web/src/lib/components/app/data-table/data-table-sort-header.svelte": [
+    "button"
+  ],
+  "apps/web/src/lib/components/app/file-upload.svelte": ["input"],
+  "apps/web/src/lib/components/app/filter-bar.svelte": ["button"],
+  "apps/web/src/lib/components/app/search-input.svelte": ["button", "label"],
+  "apps/web/src/routes/admin/archive/+page.svelte": ["label", "label", "label"],
+  "apps/web/src/routes/admin/audit/+page.svelte": ["label", "label"],
+  "apps/web/src/routes/admin/courses/+page.svelte": ["label"],
+  "apps/web/src/routes/admin/permissions/+page.svelte": ["label", "option"],
+  "apps/web/src/routes/admin/placements/[id]/move-placement-card.svelte": [
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/section-courses/+page.svelte": [
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/section-courses/[id]/+page.svelte": [
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/section-courses/new/+page.svelte": [
+    "optgroup",
+    "option",
+    "option",
+    "option",
+    "option",
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/sections/new/+page.svelte": [
+    "option",
+    "option",
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/staff/invite/+page.svelte": ["option"],
+  "apps/web/src/routes/admin/students/[id]/+page.svelte": [
+    "option",
+    "option",
+    "option",
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/students/new/+page.svelte": [
+    "option",
+    "option",
+    "option",
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/admin/verification/[id]/+page.svelte": [
+    "option",
+    "option"
+  ],
+  "apps/web/src/routes/ai/+page.svelte": ["button", "button", "input"],
+  "apps/web/src/routes/dashboard/+page.svelte": ["button"]
+}

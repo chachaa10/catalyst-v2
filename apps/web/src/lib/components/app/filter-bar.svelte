@@ -86,13 +86,13 @@
     <div class="flex flex-wrap items-center gap-1.5">
       {#each chips as chip (chip.id)}
         <span
-          class="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-1 text-xs font-medium text-secondary-foreground"
+          class="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-1 text-xs font-medium text-primary-ink ring-1 ring-primary/20 ring-inset"
         >
           {chip.label}
           {#if onRemoveChip}
             <button
               type="button"
-              class="grid size-4 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              class="grid size-4 place-items-center rounded-full text-primary-ink/70 transition-colors hover:bg-primary/15 hover:text-primary-ink focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
               aria-label={`Remove ${chip.label} filter`}
               onclick={() => onRemoveChip(chip.id)}
             >

@@ -1,126 +1,136 @@
 <script lang="ts">
-  import { formatCount, formatDate, formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/ui/button.svelte"
-  import { inputClass, selectClass } from "#lib/ui/controls.ts"
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import { applyFilters } from "#lib/filter-form.ts"
+  import { goto } from "$app/navigation"
+  import {
+    DataTable,
+    EmptyState,
+    FilterBar,
+    FilterSelect,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js"
+  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
+  import { Input } from "#lib/components/ui/input/index.js"
+  import { buildOptions } from "#lib/admin/filter-options.ts"
+  import { formatDate, formatStatus } from "#lib/admin/format.ts"
+
+  import type { PlacementRow } from "@catalyst-v2/core/placements"
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
 
-  const count = $derived(formatCount(data.placements.length, "placement"))
+  const statusTones: Record<string, StatusTone> = {
+    active: "success",
+    completed: "active",
+    ended: "neutral",
+  }
+  const toneFor = (status: string) => statusTones[status] ?? "neutral"
+
+  const count = $derived(
+    `${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"} match.`
+  )
+
+  const columns = (): DataTableColumn<PlacementRow>[] => [
+    { cell: studentCell, header: "Student", key: "studentCode", sortable: true },
+    { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
+    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true, filterable: true },
+    { cell: periodCell, header: "Period", key: "endsAt", sortable: true },
+    { cell: statusCell, header: "State", key: "status", sortable: true },
+  ]
+
+  const isFiltered = $derived(data.search !== "" || data.status !== "")
+
+  const statusOptions = buildOptions("All states", [
+    "active",
+    "completed",
+    "ended",
+  ])
 </script>
 
-<div class="space-y-8">
+{#snippet studentCell(row: PlacementRow)}
+  <a
+    class="font-medium text-link underline-offset-4 hover:underline"
+    href={`/admin/placements/${row.id}`}
+  >
+    {row.studentCode}
+  </a>
+{/snippet}
+
+{#snippet companyCell(row: PlacementRow)}
+  <span class="text-foreground">{row.companyName}</span>
+{/snippet}
+
+{#snippet adviserCell(row: PlacementRow)}
+  <span class="text-muted-foreground">{row.adviserName}</span>
+{/snippet}
+
+{#snippet periodCell(row: PlacementRow)}
+  <span class="text-muted-foreground tabular-nums">
+    {formatDate(row.startsAt)} to {formatDate(row.endsAt)}
+  </span>
+{/snippet}
+
+{#snippet statusCell(row: PlacementRow)}
+  <StatusBadge label={formatStatus(row.status)} tone={toneFor(row.status)} />
+{/snippet}
+
+<div class="grid gap-6">
   <PageHeader
-    icon="building"
-    accent="amber"
     title="Placements"
-    description="Track active, completed, and ended student placements."
+    description="Read one placement and end it or move it to a new adviser. A change needs a reason."
   />
 
-  <Panel padding="sm">
-    <form novalidate method="get" onsubmit={applyFilters} class="flex flex-wrap items-end gap-3">
-      <label class="min-w-56 flex-1">
-        <span class="text-sm font-semibold">Search</span>
-        <input
-          class={`${inputClass} mt-2`}
-          name="search"
-          value={data.search}
-          placeholder="Student ID or company"
-        />
-      </label>
-      <label class="w-full sm:w-56">
-        <span class="text-sm font-semibold">Status</span>
-        <select class={`${selectClass} mt-2`} name="status" value={data.status}>
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="completed">Completed</option>
-          <option value="ended">Ended</option>
-        </select>
-      </label>
-      <Button type="submit" variant="secondary" size="sm">Apply</Button>
-      <Button href="/admin/placements" variant="ghost" size="sm">Reset</Button>
-    </form>
-  </Panel>
+  <form method="get" class="grid gap-3">
+    <FilterBar
+      activeCount={Number(data.search !== "") + Number(data.status !== "")}
+      chips={[
+        ...(data.search
+          ? [{ id: "search", label: `Search: ${data.search}` }]
+          : []),
+        ...(data.status
+          ? [{ id: "status", label: `State: ${formatStatus(data.status)}` }]
+          : []),
+      ]}
+    >
+      <Input
+        aria-label="Search by student ID or company"
+        class="h-10 w-full sm:w-64"
+        name="search"
+        placeholder="Student ID or company"
+        value={data.search}
+      />
+      <FilterSelect
+        class="w-full sm:w-44"
+        label="Filter by state"
+        name="status"
+        options={statusOptions}
+        value={data.status}
+      />
+      <div class="flex items-center gap-2">
+        <Button type="submit" variant="outline">Apply</Button>
+        {#if isFiltered}
+          <Button href="/admin/placements" variant="ghost">Clear all</Button>
+        {/if}
+      </div>
+    </FilterBar>
+  </form>
+
+  <p class="sr-only" role="status">{count}</p>
 
   {#if data.placements.length === 0}
     <EmptyState
+      description={isFiltered
+        ? "No placement matches this filter. Clear the filter to read every placement."
+        : "A placement appears here after a company accepts a student."}
       title="No placements found"
-      description={data.search || data.status
-        ? "No placement matches these filters. Reset the filters to see all placements."
-        : "Placements appear here after a company accepts a student."}
     />
   {:else}
-    <Panel padding="none">
-      <div class="hidden overflow-x-auto md:block">
-        <table class="w-full border-collapse text-left tabular-nums">
-          <thead class="bg-lcc-chalk">
-            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-              <th class="px-5 py-3">Student</th>
-              <th class="px-5 py-3">Company</th>
-              <th class="px-5 py-3">Period</th>
-              <th class="px-5 py-3">Status</th>
-              <th class="px-5 py-3">Adviser</th>
-              <th class="px-5 py-3 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each data.placements as placement (placement.id)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                <td class="px-5 py-4 text-sm font-semibold">{placement.studentCode}</td>
-                <td class="px-5 py-4 text-sm">{placement.companyName}</td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">
-                  {formatDate(placement.startsAt)} to {formatDate(placement.endsAt)}
-                </td>
-                <td class="px-5 py-4">
-                  <StatusDot label={formatStatus(placement.status)} tone={statusTone(placement.status)} />
-                </td>
-                <td class="px-5 py-4 text-sm text-lcc-stone">{placement.adviserName}</td>
-                <td class="px-5 py-4 text-right">
-                  <a
-                    class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                    href={`/admin/placements/${placement.id}`}
-                  >
-                    View
-                  </a>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-
-      <ul class="divide-y divide-lcc-line md:hidden">
-        {#each data.placements as placement (placement.id)}
-          <li class="p-4">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="font-semibold">{placement.studentCode}</p>
-                <p class="mt-1 text-sm text-lcc-stone">{placement.companyName}</p>
-                <p class="mt-2 text-xs text-lcc-stone">Adviser: {placement.adviserName}</p>
-              </div>
-              <a
-                class="text-sm font-semibold text-lcc-cobalt-deep underline-offset-4 hover:underline"
-                href={`/admin/placements/${placement.id}`}
-              >
-                View
-              </a>
-            </div>
-            <div class="mt-3 flex items-center justify-between gap-3">
-              <StatusDot label={formatStatus(placement.status)} tone={statusTone(placement.status)} />
-              <p class="text-xs text-lcc-stone">
-                {formatDate(placement.startsAt)} to {formatDate(placement.endsAt)}
-              </p>
-            </div>
-          </li>
-        {/each}
-      </ul>
-
-      <p class="border-t border-lcc-line px-5 py-4 text-sm text-lcc-stone">{count}</p>
-    </Panel>
+    <DataTable
+      caption={count}
+      columns={columns()}
+      getRowId={(row) => row.id}
+      onRowClick={(row) => void goto(`/admin/placements/${row.id}`)}
+      rows={data.placements}
+    />
   {/if}
 </div>

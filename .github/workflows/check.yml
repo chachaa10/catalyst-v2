@@ -1,0 +1,64 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, format, and types
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Write the placeholder environment
+        run: cp .github/ci.env apps/web/.env.local
+
+      - name: Run Oxlint and Oxfmt
+        run: bun run check
+
+      - name: Run TypeScript and Svelte checks
+        run: bun run check-types
+
+  test:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Write the placeholder environment
+        run: cp .github/ci.env apps/web/.env.local
+
+      - name: Report a missing test database
+        if: env.TEST_DATABASE_URL == ''
+        run: echo "::warning::The TEST_DATABASE_URL secret is not set. Skip the unit tests."
+
+      - name: Run the unit tests
+        if: env.TEST_DATABASE_URL != ''
+        run: bun run test:unit -- --run

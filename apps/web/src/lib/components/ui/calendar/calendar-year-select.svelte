@@ -1,47 +1,64 @@
 <script lang="ts">
-	import { Calendar as CalendarPrimitive } from "bits-ui";
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import {
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger,
+		SelectValue,
+	} from "#lib/components/ui/select/index.js";
+	import { cn } from "#lib/utils.js";
 
 	let {
-		ref = $bindable(null),
 		class: className,
+		years,
+		yearFormat = "numeric",
 		value,
-		...restProps
-	}: WithoutChildrenOrChild<CalendarPrimitive.YearSelectProps> = $props();
+		onchange,
+	}: {
+		class?: string;
+		years?: number[];
+		yearFormat?: Intl.DateTimeFormatOptions["year"] | ((year: number) => string);
+		value: number;
+		onchange?: (year: number) => void;
+	} = $props();
+
+	const yearLabel = (year: number) => {
+		if (typeof yearFormat === "function") return yearFormat(year);
+		return new Intl.DateTimeFormat("en-US", { year: yearFormat, timeZone: "UTC" }).format(
+			new Date(Date.UTC(year, 0, 1))
+		);
+	};
+
+	/** The list stays stable, so a pick cannot remove the other years. */
+	const anchorYear = new Date().getFullYear();
+
+	const yearItems = $derived(
+		(years ?? Array.from({ length: 111 }, (_, index) => anchorYear - 100 + index)).map(
+			(year) => ({ label: yearLabel(year), value: String(year) })
+		)
+	);
 </script>
 
-<span
-	class={cn(
-		"relative flex rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50",
-		className
-	)}
+<Select
+	type="single"
+	items={yearItems}
+	value={String(value)}
+	onValueChange={(next) => onchange?.(Number(next))}
 >
-	<CalendarPrimitive.YearSelect
-		bind:ref
-		class="absolute inset-0 opacity-0 dark:bg-popover dark:text-popover-foreground"
-		{...restProps}
+	<SelectTrigger
+		aria-label="Select a year"
+		class={cn(
+			"data-[size=default]:h-(--cell-size) rounded-md px-2 text-sm font-medium shadow-xs [&>svg]:hidden",
+			className
+		)}
 	>
-		{#snippet child({ props, yearItems, selectedYearItem })}
-			<select {...props} {value}>
-				{#each yearItems as yearItem (yearItem.value)}
-					<option
-						value={yearItem.value}
-						selected={value !== undefined
-							? yearItem.value === value
-							: yearItem.value === selectedYearItem?.value}
-					>
-						{yearItem.label}
-					</option>
-				{/each}
-			</select>
-			<span
-				class="flex h-(--cell-size) items-center gap-1 rounded-md ps-2 pe-1 text-sm font-medium select-none [&>svg]:size-3.5 [&>svg]:text-muted-foreground"
-				aria-hidden="true"
-			>
-				{yearItems.find((item) => item.value === value)?.label || selectedYearItem?.label || value}
-				<ChevronDownIcon class={cn("size-4", className)} />
-			</span>
-		{/snippet}
-	</CalendarPrimitive.YearSelect>
-</span>
+		<SelectValue />
+	</SelectTrigger>
+	<SelectContent class="max-h-72 min-w-24">
+		{#each yearItems as item (item.value)}
+			<SelectItem class="py-1 pr-6 pl-2" label={item.label} value={item.value}>
+				{item.label}
+			</SelectItem>
+		{/each}
+	</SelectContent>
+</Select>

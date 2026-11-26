@@ -32,6 +32,7 @@ enum RoleAssignmentStatus {
 model Invitation {
   id        String    @id @default(cuid())
   email     String
+  name      String?
   username  String?
   role      UserRole
   tokenHash String    @unique

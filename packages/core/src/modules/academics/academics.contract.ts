@@ -113,30 +113,6 @@ export type BulkReassignAdvisersPayload = z.infer<
   typeof bulkReassignAdvisersSchema
 >;
 
-export const permissionCatalog = {
-  actions: ["read", "write"],
-  resources: ["terms", "sections", "section-courses", "catalog", "permissions"],
-} as const;
-
-export type PermissionResource = (typeof permissionCatalog.resources)[number];
-export type PermissionAction = (typeof permissionCatalog.actions)[number];
-
-export const savePermissionsSchema = z.object({
-  grants: z
-    .array(
-      z.object({
-        action: z.string().trim().min(1),
-        allowed: z.boolean(),
-        resource: z.string().trim().min(1),
-        role: z.string().trim().min(1),
-      })
-    )
-    .min(1, "Provide at least one grant.")
-    .max(200),
-});
-
-export type SavePermissionsPayload = z.infer<typeof savePermissionsSchema>;
-
 export const setProgramOjtStartSchema = z.object({
   ojtStartYear: z.coerce
     .number()
@@ -148,3 +124,33 @@ export const setProgramOjtStartSchema = z.object({
 export type SetProgramOjtStartPayload = z.infer<
   typeof setProgramOjtStartSchema
 >;
+
+export const updateCourseHoursSchema = z.object({
+  hours: z.coerce
+    .number()
+    .min(1, "Enter the hours.")
+    .max(1000, "Keep the hours at 1000 or fewer.")
+    .refine((value) => Number.isInteger(value), {
+      message: "The hours must be a whole number.",
+    }),
+});
+
+export type UpdateCourseHoursPayload = z.infer<typeof updateCourseHoursSchema>;
+
+export const addHolidaySchema = z.object({
+  date: z.string().min(1, "Enter a date."),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter the holiday name.")
+    .max(120, "Keep the name under 120 characters."),
+  termId: z.string().trim().min(1, "Select a term."),
+});
+
+export type AddHolidayPayload = z.infer<typeof addHolidaySchema>;
+
+export const removeHolidaySchema = z.object({
+  id: z.string().trim().min(1, "Select a holiday."),
+});
+
+export type RemoveHolidayPayload = z.infer<typeof removeHolidaySchema>;

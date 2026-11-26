@@ -1,90 +1,120 @@
 <script lang="ts">
   import CalendarIcon from "@lucide/svelte/icons/calendar";
+  import {
+    CalendarDate,
+    DateFormatter,
+    getLocalTimeZone,
+    today,
+  } from "@internationalized/date";
   import type { DateValue } from "@internationalized/date";
 
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Calendar } from "#lib/components/ui/calendar/index.js";
-  import { Popover, PopoverContent, PopoverTrigger } from "#lib/components/ui/popover/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import { cn } from "#lib/utils.js";
 
   let {
-    value = $bindable<DateValue | undefined>(undefined),
+    value = $bindable(""),
     id,
     name,
-    label,
-    placeholder = "DD MMM YYYY",
-    error = "",
+    placeholder = "Pick a date",
     disabled = false,
-    minValue,
-    maxValue,
+    invalid = false,
+    min,
+    max,
+    captionLayout = "dropdown",
     class: className,
   }: {
-    value?: DateValue;
+    value?: string;
     id: string;
     name: string;
-    label: string;
     placeholder?: string;
-    error?: string;
     disabled?: boolean;
-    minValue?: DateValue;
-    maxValue?: DateValue;
+    invalid?: boolean;
+    min?: string;
+    max?: string;
+    captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
     class?: string;
   } = $props();
 
-  let open = $state(false);
+  const isoDay = /^\d{4}-\d{2}-\d{2}$/u;
+  const formatter = new DateFormatter("en-PH", { dateStyle: "long" });
 
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    timeZone: "Asia/Manila",
-    year: "numeric",
+  /** Reads a form day as a calendar value. An empty or bad day gives none. */
+  const toDay = (text: string | undefined): DateValue | undefined => {
+    if (!text || !isoDay.test(text)) {
+      return undefined;
+    }
+    const [year, month, day] = text.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (month < 1 || month > 12 || day < 1 || day > lastDay) {
+      return undefined;
+    }
+    return new CalendarDate(year, month, day);
+  };
+
+  const selected = $derived(toDay(value));
+  const minDay = $derived(toDay(min));
+  const maxDay = $derived(toDay(max));
+
+  const display = $derived(
+    selected ? formatter.format(selected.toDate(getLocalTimeZone())) : ""
+  );
+
+  /** The open calendar shows the picked day, or the day nearest to today. */
+  const firstView = $derived.by(() => {
+    if (selected) {
+      return selected;
+    }
+    const current = today(getLocalTimeZone());
+    if (minDay && current.compare(minDay) < 0) {
+      return minDay;
+    }
+    if (maxDay && current.compare(maxDay) > 0) {
+      return maxDay;
+    }
+    return current;
   });
 
-  const display = $derived(value ? formatter.format(value.toDate("Asia/Manila")) : "");
-  const inputValue = $derived(value ? value.toString().slice(0, 10) : "");
+  let open = $state(false);
 </script>
 
-<div class={cn("grid gap-1.5", className)}>
-  <label for={id} class="text-sm font-semibold text-foreground">{label}</label>
+<input name={name} type="hidden" value={value} />
 
-  <input type="hidden" {name} value={inputValue} />
+<Popover.Root bind:open>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <Button
+        {...props}
+        {id}
+        {disabled}
+        aria-invalid={invalid ? true : undefined}
+        class={cn(
+          "w-full justify-start text-start font-normal",
+          !display && "text-muted-foreground",
+          className
+        )}
+        type="button"
+        variant="outline"
+      >
+        <CalendarIcon data-icon="inline-start" />
+        {display || placeholder}
+      </Button>
+    {/snippet}
+  </Popover.Trigger>
 
-  <Popover bind:open>
-    <PopoverTrigger>
-      {#snippet child({ props })}
-        <button
-          {...props}
-          {id}
-          type="button"
-          class={cn(
-            "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 py-2 text-left text-base transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-            error && "border-destructive",
-            !display && "text-muted-foreground"
-          )}
-          {disabled}
-          aria-describedby={error ? `${id}-error` : undefined}
-        >
-          <span>{display || placeholder}</span>
-          <CalendarIcon class="size-4 text-muted-foreground" aria-hidden="true" />
-        </button>
-      {/snippet}
-    </PopoverTrigger>
-
-    <PopoverContent class="w-auto p-0" align="start">
-      <Calendar
-        type="single"
-        bind:value
-        {minValue}
-        {maxValue}
-        onValueChange={() => {
-          open = false;
-        }}
-      />
-    </PopoverContent>
-  </Popover>
-
-  {#if error}
-    <p id={`${id}-error`} class="text-[13px] font-medium text-lcc-error" role="alert">
-      {error}
-    </p>
-  {/if}
-</div>
+  <Popover.Content align="start" class="w-auto overflow-hidden p-0">
+    <Calendar
+      {captionLayout}
+      minValue={minDay}
+      maxValue={maxDay}
+      onValueChange={(next) => {
+        value = next ? next.toString().slice(0, 10) : "";
+        open = false;
+      }}
+      placeholder={firstView}
+      type="single"
+      value={selected}
+    />
+  </Popover.Content>
+</Popover.Root>

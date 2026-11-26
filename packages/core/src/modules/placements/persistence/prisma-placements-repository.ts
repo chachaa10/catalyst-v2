@@ -1,25 +1,42 @@
+import { appendAuditRow } from "@catalyst-v2/core/audit";
 import type { Database } from "@catalyst-v2/db";
+import { UserRole } from "@catalyst-v2/db/generated";
 import { Effect } from "effect";
 
-import {
-  conflictError,
-  databaseError,
-  notFoundError,
-} from "../../../shared/errors";
+import { databaseError } from "../../../shared/errors";
 import type {
+  AdviserOption,
   PlacementDetail,
   PlacementRow,
   PlacementsRepositoryShape,
+  PlacementWrite,
 } from "../application/ports/placements-repository";
-import type { PlacementStatus } from "../domain/placement-policy";
+import type {
+  CompletionGuardResult,
+  PlacementStatus,
+} from "../domain/placement-policy";
+import {
+  canCompletePlacement,
+  canEndPlacement,
+  canMovePlacement,
+  canReopenEvaluation,
+} from "../domain/placement-policy";
+
+type PlacementTransaction = Parameters<
+  Parameters<Database["$transaction"]>[0]
+>[0];
 
 interface PlacementJoin {
   adviserId: string;
   company: { name: string } | null;
   companyId: string | null;
   companyName: string;
-  completion: { status: string } | null;
-  courseMinutes: number | null;
+  completion: {
+    employerConfirmedAt: Date | null;
+    id: string;
+    status: string;
+  } | null;
+  courseHours: number | null;
   endsAt: Date;
   evaluations: { evaluatorRole: string; id: string; status: string }[];
   id: string;
@@ -46,10 +63,10 @@ const toRow = (row: PlacementJoin, adviserName: string): PlacementRow => ({
 
 const toDetail = (
   row: PlacementJoin,
-  totals: { approvedMinutes: number },
+  totals: { approvedHours: number },
   adviserName: string
 ): PlacementDetail => {
-  if (row.companyId === null || row.courseMinutes === null) {
+  if (row.companyId === null || row.courseHours === null) {
     throw databaseError(
       "The earlier placement record has no company or course target."
     );
@@ -58,9 +75,10 @@ const toDetail = (
   return {
     ...toRow(row, adviserName),
     companyId: row.companyId,
+    completionId: row.completion?.id ?? null,
     completionStatus: row.completion?.status ?? "pending",
     employerConfirmed:
-      row.completion !== null && row.completion.status !== "pending",
+      row.completion !== null && row.completion.employerConfirmedAt !== null,
     evaluations: row.evaluations.map((evaluation) => ({
       evaluatorRole: evaluation.evaluatorRole,
       id: evaluation.id,
@@ -72,8 +90,8 @@ const toDetail = (
     supervisorName: row.supervisorName,
     termId: row.termId,
     totals: {
-      approvedMinutes: totals.approvedMinutes,
-      courseMinutes: row.courseMinutes,
+      approvedHours: totals.approvedHours,
+      courseHours: row.courseHours,
     },
   };
 };
@@ -82,7 +100,9 @@ const legacyPlacement = { clearanceId: null };
 
 const include = {
   company: { select: { name: true } },
-  completion: { select: { status: true } },
+  completion: {
+    select: { employerConfirmedAt: true, id: true, status: true },
+  },
   evaluations: {
     select: { evaluatorRole: true, id: true, status: true },
   },
@@ -111,274 +131,283 @@ const adviserNamesFor = async (
   return new Map(advisers.map((adviser) => [adviser.id, adviser.name]));
 };
 
-const approvedMinutesFor = async (
+const approvedHoursFor = async (
   tx: Pick<Database, "weeklyReport">,
   placementId: string
 ): Promise<number> => {
   const total = await tx.weeklyReport.aggregate({
-    _sum: { approvedMinutes: true },
+    _sum: { approvedHours: true },
     where: { placementId, status: "approved" },
   });
-  return total._sum.approvedMinutes ?? 0;
+  return total._sum.approvedHours ?? 0;
 };
+
+const detailFor = async (
+  tx: Pick<Database, "user" | "weeklyReport">,
+  row: PlacementJoin
+): Promise<PlacementDetail> =>
+  toDetail(
+    row,
+    { approvedHours: await approvedHoursFor(tx, row.id) },
+    await adviserNameFor(tx, row.adviserId)
+  );
+
+const guardMetadata = (guard: CompletionGuardResult) => ({
+  adviserEvaluationId: guard.adviserEvaluationId,
+  approvedHours: guard.approvedHours,
+  courseHours: guard.courseHours,
+  employerEvaluationId: guard.employerEvaluationId,
+  hoursMet: guard.hoursMet,
+  passed: guard.passed,
+});
 
 export const createPrismaPlacementsRepository = (
   db: Database
-): PlacementsRepositoryShape => ({
-  endPlacement: (input: {
-    actorId: string;
-    placementId: string;
-    reason: string;
-  }) =>
+): PlacementsRepositoryShape => {
+  /** The transaction body returns a tag. The tag becomes the module error. */
+  const write = <A>(
+    run: (tx: PlacementTransaction) => Promise<PlacementWrite<A>>
+  ): Effect.Effect<PlacementWrite<A>, ReturnType<typeof databaseError>> =>
     Effect.tryPromise({
       catch: (cause) => {
         if (cause instanceof Error && cause.name === "AppError") {
           throw cause;
         }
-        return databaseError("Could not end the placement.");
+        return databaseError("Could not write the placement.");
       },
-      try: () =>
-        db.$transaction(async (tx) => {
-          const current = await tx.placement.findUnique({
-            include,
-            where: { AND: legacyPlacement, id: input.placementId },
-          });
-          if (!current) {
-            throw notFoundError("Placement not found.");
-          }
-          if (current.status !== "active") {
-            throw conflictError("Only an active placement can end.");
-          }
-          const updated = await tx.placement.update({
-            data: {
-              endReason: input.reason,
-              endedAt: new Date(),
-              endedById: input.actorId,
-              status: "ended",
-            },
-            include,
-            where: { id: input.placementId },
-          });
-          await tx.auditEvent.create({
-            data: {
-              action: "placement.ended",
-              actorId: input.actorId,
-              actorRole: "admin",
-              outcome: "success",
-              reason: input.reason,
-              targetId: input.placementId,
-              targetType: "placement",
-            },
-          });
-          return toDetail(
-            updated,
-            {
-              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
-            },
-            await adviserNameFor(tx, updated.adviserId)
-          );
-        }),
-    }),
+      try: () => db.$transaction(run),
+    });
 
-  getPlacement: (id: string) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the placement."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const row = await tx.placement.findUnique({
-            include,
-            where: { AND: legacyPlacement, id },
-          });
-          if (!row) {
-            return null;
-          }
-          return toDetail(
-            row,
-            {
-              approvedMinutes: await approvedMinutesFor(tx, id),
-            },
-            await adviserNameFor(tx, row.adviserId)
-          );
-        }),
-    }),
-
-  listPlacements: (query: { search: string; status?: PlacementStatus }) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read placements."),
-      try: async () => {
-        const rows = await db.placement.findMany({
+  return {
+    endPlacement: (input) =>
+      write<PlacementDetail>(async (tx) => {
+        const current = await tx.placement.findUnique({
           include,
-          orderBy: { createdAt: "desc" },
-          take: 100,
-          where: {
-            ...legacyPlacement,
-            ...(query.status ? { status: query.status } : {}),
-            ...(query.search.trim()
-              ? {
-                  OR: [
-                    {
-                      company: {
-                        name: {
-                          contains: query.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                    {
-                      profile: {
-                        studentId: {
-                          contains: query.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                  ],
-                }
-              : {}),
-          },
+          where: { AND: legacyPlacement, id: input.placementId },
         });
-        const adviserNames = await adviserNamesFor(
-          db,
-          rows.map((row) => row.adviserId)
-        );
-        return rows.map((row) =>
-          toRow(row, adviserNames.get(row.adviserId) ?? "Unknown adviser")
-        );
-      },
-    }),
-
-  overrideCompletion: (input: {
-    actorId: string;
-    placementId: string;
-    reason: string;
-  }) =>
-    Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "AppError") {
-          throw cause;
+        if (!current) {
+          return { failure: "not_found" };
         }
-        return databaseError("Could not override completion.");
-      },
-      try: () =>
-        db.$transaction(async (tx) => {
-          const current = await tx.placement.findUnique({
-            include: {
-              completion: true,
-              evaluations: {
-                select: { evaluatorRole: true, status: true },
-              },
+        if (!canEndPlacement(current.status)) {
+          return { failure: "state_blocked" };
+        }
+        const updated = await tx.placement.update({
+          data: {
+            endedAt: input.effectiveDate,
+            endedById: input.actorId,
+            endedReason: input.reason,
+            status: "ended",
+          },
+          include,
+          where: { id: input.placementId },
+        });
+        await appendAuditRow(tx, {
+          action: "placement.end",
+          actorId: input.actorId,
+          actorRole: "admin",
+          metadata: { effectiveDate: input.effectiveDate.toISOString() },
+          outcome: "done",
+          reason: input.reason,
+          targetId: input.placementId,
+          targetType: "placement",
+        });
+        return { value: await detailFor(tx, updated) };
+      }),
+
+    getPlacement: (id) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the placement."),
+        try: () =>
+          db.$transaction(async (tx) => {
+            const row = await tx.placement.findUnique({
+              include,
+              where: { AND: legacyPlacement, id },
+            });
+            return row ? detailFor(tx, row) : null;
+          }),
+      }),
+
+    listAdvisers: () =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the advisers."),
+        try: async () => {
+          const rows = await db.userRoleAssignment.findMany({
+            orderBy: { grantedAt: "desc" },
+            select: { user: { select: { id: true, name: true } } },
+            where: {
+              revokedAt: null,
+              role: UserRole.ADVISER,
+              user: { deactivatedAt: null },
             },
-            where: { AND: legacyPlacement, id: input.placementId },
           });
-          if (!current) {
-            throw notFoundError("Placement not found.");
-          }
-          const employerDone = current.evaluations.some(
-            (evaluation) =>
-              evaluation.evaluatorRole === "employer" &&
-              evaluation.status === "submitted"
+          const byId = new Map<string, AdviserOption>(
+            rows.map((row) => [row.user.id, row.user])
           );
-          if (!employerDone) {
-            throw conflictError(
-              "Completion needs an employer evaluation first."
-            );
-          }
-          const { completion } = current;
-          await (completion
-            ? tx.completion.update({
-                data: {
-                  adviserConfirmedAt: new Date(),
-                  adviserConfirmedById: input.actorId,
-                  status: "completed",
-                },
-                where: { placementId: input.placementId },
-              })
-            : tx.completion.create({
-                data: {
-                  adviserConfirmedAt: new Date(),
-                  adviserConfirmedById: input.actorId,
-                  employerConfirmedAt: new Date(),
-                  employerConfirmedById: input.actorId,
-                  placementId: input.placementId,
-                  status: "completed",
-                },
-              }));
-          await tx.placement.update({
-            data: { status: "completed" },
-            where: { id: input.placementId },
-          });
-          await tx.auditEvent.create({
-            data: {
-              action: "placement.completion_overridden",
-              actorId: input.actorId,
-              actorRole: "admin",
-              outcome: "success",
-              reason: input.reason,
-              targetId: input.placementId,
-              targetType: "placement",
-            },
-          });
-          const updated = await tx.placement.findUnique({
+          return [...byId.values()].toSorted((left, right) =>
+            left.name.localeCompare(right.name)
+          );
+        },
+      }),
+
+    listPlacements: (query) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read placements."),
+        try: async () => {
+          const rows = await db.placement.findMany({
             include,
-            where: { id: input.placementId },
-          });
-          if (!updated) {
-            throw notFoundError("Placement not found.");
-          }
-          return toDetail(
-            updated,
-            {
-              approvedMinutes: await approvedMinutesFor(tx, input.placementId),
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            where: {
+              ...legacyPlacement,
+              ...(query.status ? { status: query.status } : {}),
+              ...(query.search.trim()
+                ? {
+                    OR: [
+                      {
+                        company: {
+                          name: {
+                            contains: query.search.trim(),
+                            mode: "insensitive",
+                          },
+                        },
+                      },
+                      {
+                        profile: {
+                          studentId: {
+                            contains: query.search.trim(),
+                            mode: "insensitive",
+                          },
+                        },
+                      },
+                    ],
+                  }
+                : {}),
             },
-            await adviserNameFor(tx, updated.adviserId)
+          });
+          const adviserNames = await adviserNamesFor(
+            db,
+            rows.map((row) => row.adviserId)
           );
-        }),
-    }),
+          return rows.map((row) =>
+            toRow(row, adviserNames.get(row.adviserId) ?? "Unknown adviser")
+          );
+        },
+      }),
 
-  reopenEvaluation: (input: {
-    actorId: string;
-    evaluationId: string;
-    reason: string;
-  }) =>
-    Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "AppError") {
-          throw cause;
+    movePlacement: (input) =>
+      write<PlacementDetail>(async (tx) => {
+        const current = await tx.placement.findUnique({
+          include,
+          where: { AND: legacyPlacement, id: input.placementId },
+        });
+        if (!current) {
+          return { failure: "not_found" };
         }
-        return databaseError("Could not reopen the evaluation.");
-      },
-      try: () =>
-        db.$transaction(async (tx) => {
-          const current = await tx.evaluation.findUnique({
-            where: { id: input.evaluationId, placement: legacyPlacement },
-          });
-          if (!current) {
-            throw notFoundError("Evaluation not found.");
-          }
-          if (current.status !== "submitted") {
-            throw conflictError("Only a submitted evaluation can reopen.");
-          }
-          const updated = await tx.evaluation.update({
-            data: {
-              reopenReason: input.reason,
-              reopenedAt: new Date(),
-              reopenedById: input.actorId,
-              status: "reopened",
-            },
-            where: { id: input.evaluationId },
-          });
-          await tx.auditEvent.create({
-            data: {
-              action: "placement.evaluation_reopened",
-              actorId: input.actorId,
-              actorRole: "admin",
-              outcome: "success",
-              reason: input.reason,
-              targetId: input.evaluationId,
-              targetType: "evaluation",
-            },
-          });
-          return { evaluationId: updated.id, status: updated.status };
-        }),
-    }),
-});
+        if (!canMovePlacement(current.status)) {
+          return { failure: "state_blocked" };
+        }
+        const updated = await tx.placement.update({
+          data: { adviserId: input.adviserId },
+          include,
+          where: { id: input.placementId },
+        });
+        await appendAuditRow(tx, {
+          action: "placement.move",
+          actorId: input.actorId,
+          actorRole: "admin",
+          metadata: {
+            fromAdviserId: current.adviserId,
+            toAdviserId: input.adviserId,
+          },
+          outcome: "done",
+          reason: input.reason,
+          targetId: input.placementId,
+          targetType: "placement",
+        });
+        return { value: await detailFor(tx, updated) };
+      }),
+
+    overrideCompletion: (input) =>
+      write<PlacementDetail>(async (tx) => {
+        const current = await tx.placement.findUnique({
+          include,
+          where: { AND: legacyPlacement, id: input.placementId },
+        });
+        if (!current) {
+          return { failure: "not_found" };
+        }
+        if (!canCompletePlacement(current.status)) {
+          return { failure: "state_blocked" };
+        }
+        const confirmedAt = { approvedHours: input.guard.approvedHours };
+        const completion = current.completion
+          ? await tx.completion.update({
+              data: { ...confirmedAt, status: "completed" },
+              where: { placementId: input.placementId },
+            })
+          : await tx.completion.create({
+              data: {
+                ...confirmedAt,
+                placementId: input.placementId,
+                status: "completed",
+              },
+            });
+        await tx.placement.update({
+          data: { status: "completed" },
+          where: { id: input.placementId },
+        });
+        await appendAuditRow(tx, {
+          action: "completion.override",
+          actorId: input.actorId,
+          actorRole: "admin",
+          metadata: {
+            ...guardMetadata(input.guard),
+            placementId: input.placementId,
+          },
+          outcome: "done",
+          reason: input.reason,
+          targetId: completion.id,
+          targetType: "completion",
+        });
+        const updated = await tx.placement.findUnique({
+          include,
+          where: { id: input.placementId },
+        });
+        return updated
+          ? { value: await detailFor(tx, updated) }
+          : { failure: "not_found" };
+      }),
+
+    reopenEvaluation: (input) =>
+      write<{ evaluationId: string; status: string }>(async (tx) => {
+        const current = await tx.evaluation.findUnique({
+          where: { id: input.evaluationId, placement: legacyPlacement },
+        });
+        if (!current) {
+          return { failure: "not_found" };
+        }
+        if (!canReopenEvaluation(current.status)) {
+          return { failure: "state_blocked" };
+        }
+        const updated = await tx.evaluation.update({
+          data: {
+            reopenReason: input.reason,
+            reopenedAt: new Date(),
+            reopenedById: input.actorId,
+            status: "reopened",
+          },
+          where: { id: input.evaluationId },
+        });
+        await appendAuditRow(tx, {
+          action: "evaluation.reopen",
+          actorId: input.actorId,
+          actorRole: "admin",
+          outcome: "done",
+          reason: input.reason,
+          targetId: input.evaluationId,
+          targetType: "evaluation",
+        });
+        return { value: { evaluationId: updated.id, status: updated.status } };
+      }),
+  };
+};

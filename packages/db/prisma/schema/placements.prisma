@@ -59,8 +59,8 @@ model Placement {
   supervisorName String
   startsAt       DateTime
   endsAt         DateTime
-  /// The earlier placement target. LCC reads the current program target.
-  courseMinutes  Int?
+  /// The earlier placement target in hours. LCC reads the current program target.
+  courseHours    Int?
 
   /// Snapshot of the student name at the placement start (SYS-DD-005).
   studentName       String
@@ -73,6 +73,9 @@ model Placement {
   endedAt     DateTime?
   endedById   String?
   endedReason String?
+
+  /// Set when the retention job moves the placement to the archive state.
+  archivedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -105,6 +108,7 @@ model Placement {
   @@index([adviserId, status])
   @@index([companyId, status])
   @@index([termId, status])
+  @@index([archivedAt])
   @@map("placement")
 }
 
@@ -146,7 +150,7 @@ model WeeklyReport {
   revision    Int      @default(1)
   documentId  String   @unique
 
-  approvedMinutes Int                @default(0)
+  approvedHours   Int                @default(0)
   status          WeeklyReportStatus @default(submitted)
   isLate          Boolean            @default(false)
 
@@ -227,7 +231,7 @@ model Completion {
   status      CompletionStatus @default(pending)
 
   /// Snapshot of the facts at the adviser confirmation (SYS-DD-005).
-  approvedMinutes           Int?
+  approvedHours             Int?
   employerEvaluationSummary String?
   adviserEvaluationSummary  String?
   studentName               String?

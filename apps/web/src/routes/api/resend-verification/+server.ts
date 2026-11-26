@@ -69,7 +69,7 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
     const user = await db.user
       .findUnique({
         select: { email: true },
-        where: { id: profile.userId },
+        where: { id: profile.userId ?? "" },
       })
       .catch(() => null);
 

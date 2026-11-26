@@ -21,10 +21,11 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "bun run db:up && turbo run dev",
     "build": "turbo run build",
     "check-types": "turbo run check-types",
     "dev:web": "turbo run dev -F web --",
+    "durable": "bun scripts/pi-durable.ts",
     "db:studio": "turbo run db:studio -F @catalyst-v2/db --",
     "db:generate": "turbo run db:generate -F @catalyst-v2/db --",
     "db:up": "docker compose up -d --wait",
@@ -43,13 +44,19 @@
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "auth:generate": "cd apps/web && bun run auth:generate",
-    "check": "ultracite check",
+    "check": "ultracite check && bun run check:svelte-tags",
+    "check:svelte-tags": "bun run --cwd apps/web check:svelte-tags",
     "fix": "ultracite fix",
+    "hooks:install": "bun scripts/install-git-hooks.ts",
+    "prepare": "bun scripts/install-git-hooks.ts",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",
     "test:e2e": "playwright install && playwright test"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.5.2",
+    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-durable": "1.5.2",
     "@neon/config": "^1.14.1",
     "@neon/env": "^2.1.4",
     "zod": "catalog:"

@@ -4,9 +4,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./academics": "./src/modules/academics/academics.public.ts",
+    "./audit": "./src/modules/audit/audit.public.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
+    "./identity/contract": "./src/modules/identity/identity.contract.ts",
+    "./notifications": "./src/modules/notifications/notifications.public.ts",
     "./organizations": "./src/modules/organizations/organizations.public.ts",
     "./placements": "./src/modules/placements/placements.public.ts",
+    "./reporting": "./src/modules/reporting/reporting.public.ts",
+    "./students": "./src/modules/students/students.public.ts",
+    "./students/contract": "./src/modules/students/students.contract.ts",
     "./verification": "./src/modules/verification/verification.public.ts",
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
@@ -15,7 +21,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "check-types": "tsc -b"
+    "check-types": "tsc -b && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",

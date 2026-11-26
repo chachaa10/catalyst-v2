@@ -1,10 +1,21 @@
 <script lang="ts">
   import { authClient } from "#lib/auth-client.ts";
-  import Button from "#lib/ui/button.svelte";
-  import { inputClass } from "#lib/ui/controls.ts";
-  import Notice from "#lib/ui/notice.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
+  import {
+    Banner,
+    FormActions,
+    LiveRegion,
+    LoadingButton,
+    PageHeader,
+  } from "#lib/components/app/index.js";
+  import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+
   import { settle } from "../../../../lib/settle.ts";
   import type { PageProps } from "./$types";
 
@@ -20,7 +31,7 @@
   });
 
   const staticClass =
-    "rounded-control border border-lcc-line bg-lcc-chalk px-4 py-3 text-sm text-lcc-stone";
+    "rounded-lg border border-border bg-muted px-4 py-3 text-sm text-muted-foreground";
 
   const saveName = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -32,9 +43,7 @@
       return;
     }
     saving = true;
-    const result = await settle(() =>
-      authClient.updateUser({ name: next })
-    );
+    const result = await settle(() => authClient.updateUser({ name: next }));
     if (!result.ok) {
       errorMessage = "The service is unavailable. Try again.";
     } else if (result.value.error) {
@@ -51,54 +60,65 @@
   <meta name="description" content="Admin profile with name, email, and role." />
 </svelte:head>
 
-<div class="max-w-[720px] space-y-8">
+<div class="max-w-[720px] space-y-6">
   <PageHeader
-    icon="user"
-    accent="stone"
-    title="Profile"
     description="The admin name, email, and role. The email stays read-only."
+    title="Profile"
   />
 
+  <LiveRegion message={errorMessage ?? successMessage ?? ""} />
+
   {#if errorMessage}
-    <Notice tone="error">{errorMessage}</Notice>
+    <Banner description={errorMessage} tone="error" />
   {/if}
+
   {#if successMessage}
-    <Notice tone="success">{successMessage}</Notice>
+    <Banner description={successMessage} tone="success" />
   {/if}
 
-  <Panel padding="lg">
-    <h2 class="text-xl font-semibold">Account details</h2>
-    <form novalidate class="mt-5 space-y-5" onsubmit={saveName}>
-      <label class="block">
-        <span class="mb-1.5 block text-sm font-semibold">Display name</span>
-        <input
-          class={inputClass}
-          id="profile-name"
-          name="name"
-          type="text"
-          autocomplete="name"
-          bind:value={name}
-        />
-      </label>
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-lg font-semibold">Account details</CardTitle>
+    </CardHeader>
 
-      <div>
-        <span class="mb-1.5 block text-sm font-semibold">Email</span>
-        <p class={staticClass} id="profile-email">{data.user.email}</p>
-        <p class="mt-1.5 text-xs leading-5 text-lcc-stone">
-          The email is the signed-in admin email. It stays read-only.
-        </p>
-      </div>
+    <CardContent>
+      <form class="grid gap-5" novalidate onsubmit={saveName}>
+        <Field.Field>
+          <Field.Label for="profile-name">Display name</Field.Label>
+          <Input
+            autocomplete="name"
+            bind:value={name}
+            id="profile-name"
+            name="name"
+            type="text"
+          />
+        </Field.Field>
 
-      <div>
-        <span class="mb-1.5 block text-sm font-semibold">Role</span>
-        <p class="{staticClass} capitalize" id="profile-role">{data.actor.role}</p>
-      </div>
+        <div class="grid gap-1.5">
+          <span class="text-sm font-semibold text-foreground">Email</span>
+          <p class={staticClass} id="profile-email">{data.user.email}</p>
+          <p class="text-xs leading-5 text-muted-foreground">
+            The email is the signed-in admin email. It stays read-only.
+          </p>
+        </div>
 
-      <div class="border-t border-lcc-line pt-5">
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving..." : "Save name"}
-        </Button>
-      </div>
-    </form>
-  </Panel>
+        <div class="grid gap-1.5">
+          <span class="text-sm font-semibold text-foreground">Role</span>
+          <p class="{staticClass} capitalize" id="profile-role">
+            {data.actor.role}
+          </p>
+        </div>
+
+        <FormActions>
+          <LoadingButton
+            loading={saving}
+            loadingLabel="Saving..."
+            type="submit"
+          >
+            Save name
+          </LoadingButton>
+        </FormActions>
+      </form>
+    </CardContent>
+  </Card>
 </div>

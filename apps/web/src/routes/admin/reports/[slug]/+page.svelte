@@ -1,24 +1,63 @@
 <script lang="ts">
-  import Button from "#lib/ui/button.svelte";
-  import { inputClass, selectClass } from "#lib/ui/controls.ts";
-  import EmptyState from "#lib/ui/empty-state.svelte";
-  import PageHeader from "#lib/ui/page-header.svelte";
-  import Panel from "#lib/ui/panel.svelte";
-  import StatusDot from "#lib/ui/status-dot.svelte";
-  import { applyFilters } from "#lib/filter-form.ts";
+  import {
+    DataTable,
+    EmptyState,
+    FilterBar,
+    FilterSelect,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
+  import type {
+    DataTableColumn,
+    StatusTone,
+  } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import {
     formatCount,
     formatDate,
     formatStatus,
-    statusTone,
   } from "#lib/admin/format.ts";
 
-  const { data } = $props();
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
 
   const report = $derived(data.report);
-  const rows = $derived(data.rows as Record<string, unknown>[]);
   const hasStatuses = $derived(report.statuses.length > 0);
+  const statusOptions = $derived(
+    buildOptions("All statuses", report.statuses, "all")
+  );
   const dateKeys = new Set(["startsAt", "endsAt"]);
+
+  const statusTones: Record<string, StatusTone> = {
+    active: "success",
+    approved: "success",
+    completed: "active",
+    draft: "attention",
+    ended: "neutral",
+    expired: "danger",
+    submitted: "attention",
+    pending: "warning",
+    rejected: "danger",
+    suspended: "danger",
+  };
+
+  const toneFor = (status: string): StatusTone =>
+    statusTones[status] ?? "neutral";
+
+  type ReportCell =
+    | { kind: "status"; label: string; tone: StatusTone }
+    | { kind: "text"; text: string };
+
+  interface ReportRow {
+    cells: ReportCell[];
+    id: string;
+    /** The raw row values. The table sorts them by the column key. */
+    [key: string]: unknown;
+  }
 
   const exportHref = $derived.by(() => {
     const params = new URLSearchParams();
@@ -45,112 +84,163 @@
     }
     return String(value);
   };
+
+  const toCell = (row: Record<string, unknown>, key: string): ReportCell => {
+    if (key === "status") {
+      const status = String(row[key] ?? "closed");
+      return { kind: "status", label: formatStatus(status), tone: toneFor(status) };
+    }
+    return { kind: "text", text: valueFor(row, key) };
+  };
+
+  const rows = $derived<ReportRow[]>(
+    (data.rows as Record<string, unknown>[]).map((row, index) => ({
+      ...row,
+      cells: report.columns.map((column) => toCell(row, column.key)),
+      id: String(index),
+    }))
+  );
+
+  const columnCells = [cell0, cell1, cell2, cell3, cell4];
+
+  /** The report fields that hold a small set of values. */
+  const filterableKeys = new Set([
+    "code",
+    "companyName",
+    "industry",
+    "programCode",
+    "programName",
+    "termCode",
+  ]);
+  const upperKeys = new Set(["code", "programCode", "termCode"]);
+
+  const columns = $derived<DataTableColumn<ReportRow>[]>(
+    report.columns.map((column, index) => ({
+      cell: columnCells[index],
+      header: column.label,
+      key: column.key,
+      sortable: true,
+      filterable: filterableKeys.has(column.key),
+      filterLabel: upperKeys.has(column.key)
+        ? (value: string) => value.toUpperCase()
+        : undefined,
+    }))
+  );
+
+  const activeFilters = $derived(
+    (data.search ? 1 : 0) + (data.status === "all" ? 0 : 1)
+  );
+
+  const announcement = $derived(`${formatCount(rows.length, "row")} match.`);
 </script>
 
-<div class="space-y-8">
+{#snippet cellValue(cell: ReportCell | undefined)}
+  {#if cell?.kind === "status"}
+    <StatusBadge label={cell.label} tone={cell.tone} />
+  {:else if cell?.kind === "text"}
+    <span class="text-sm text-muted-foreground">{cell.text}</span>
+  {/if}
+{/snippet}
+
+{#snippet cell0(row: ReportRow)}
+  {@render cellValue(row.cells[0])}
+{/snippet}
+
+{#snippet cell1(row: ReportRow)}
+  {@render cellValue(row.cells[1])}
+{/snippet}
+
+{#snippet cell2(row: ReportRow)}
+  {@render cellValue(row.cells[2])}
+{/snippet}
+
+{#snippet cell3(row: ReportRow)}
+  {@render cellValue(row.cells[3])}
+{/snippet}
+
+{#snippet cell4(row: ReportRow)}
+  {@render cellValue(row.cells[4])}
+{/snippet}
+
+{#snippet mobileCard(row: ReportRow)}
+  <div class="grid gap-2">
+    {#each report.columns as column, index (column.key)}
+      <div class="flex items-start justify-between gap-3">
+        <span class="text-xs text-muted-foreground">{column.label}</span>
+        <span class="text-right">{@render cellValue(row.cells[index])}</span>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet emptyState()}
+  <EmptyState
+    description="Clear the filters or export the full record set."
+    title="No records match this view."
+  />
+{/snippet}
+
+<div class="space-y-6">
   <PageHeader
-    icon="bar-chart"
-    accent="plum"
-    title={report.title}
     description="Filter this record set and export the same view as CSV."
+    title={report.title}
   >
-    <Button href="/admin/reports" variant="secondary">Back to reports</Button>
-    <Button href={exportHref} variant="primary">Export CSV</Button>
+    {#snippet actions()}
+      <Button href="/admin/reports" variant="outline">Back to reports</Button>
+      <Button href={exportHref}>Export CSV</Button>
+    {/snippet}
   </PageHeader>
 
-  <Panel padding="sm">
-    <form novalidate method="get" onsubmit={applyFilters} class="grid gap-4 {hasStatuses ? "md:grid-cols-[minmax(0,1fr)_220px_auto]" : "md:grid-cols-[minmax(0,1fr)_auto]"} md:items-end">
-      <label class="block">
-        <span class="mb-1.5 block text-sm font-semibold">Search</span>
-        <input
-          class={inputClass}
-          type="search"
-          name="search"
-          value={data.search}
-          placeholder="Search this report"
-        />
-      </label>
-      {#if hasStatuses}
-        <label class="block">
-          <span class="mb-1.5 block text-sm font-semibold">Status</span>
-          <select class={selectClass} name="status" value={data.status}>
-            <option value="all">All statuses</option>
-            {#each report.statuses as status (status)}
-              <option value={status}>{formatStatus(status)}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-      <div class="flex items-end gap-3">
-        <Button type="submit" variant="secondary" size="sm">Apply</Button>
-        <Button href="/admin/reports/{report.slug}" variant="ghost" size="sm">Reset</Button>
-      </div>
-    </form>
-  </Panel>
+  <p class="sr-only" role="status">{announcement}</p>
 
-  {#if rows.length === 0}
-    <Panel>
-      <EmptyState
-        title="No records match this view."
-        description="Clear the filters or export the full record set."
-      />
-    </Panel>
-  {:else}
-    <Panel padding="none">
-      <div class="hidden overflow-x-auto md:block">
-        <table class="w-full text-left border-collapse tabular-nums">
-          <thead class="bg-lcc-chalk">
-            <tr class="border-b border-lcc-line text-[11px] font-semibold uppercase tracking-[0.08em] text-lcc-ink/70">
-              {#each report.columns as column (column.key)}
-                <th class="px-5 py-3">
-                  {column.label}
-                </th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each rows as row, index (`${index}`)}
-              <tr class="border-b border-lcc-line/60 last:border-0 transition-colors hover:bg-lcc-chalk/50">
-                {#each report.columns as column (column.key)}
-                  <td class="px-5 py-4 text-sm">
-                    {#if column.key === "status"}
-                      <StatusDot
-                        label={formatStatus(String(row[column.key] ?? "closed"))}
-                        tone={statusTone(String(row[column.key] ?? "closed"))}
-                      />
-                    {:else}
-                      {valueFor(row, column.key)}
-                    {/if}
-                  </td>
-                {/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+  <FilterBar activeCount={activeFilters}>
+    {#snippet children()}
+      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
+        <div class="grid gap-1.5">
+          <Label for="report-search">Search</Label>
+          <Input
+            class="w-64"
+            id="report-search"
+            name="search"
+            placeholder="Search this report"
+            type="search"
+            value={data.search}
+          />
+        </div>
 
-      <ul class="divide-y divide-lcc-line md:hidden">
-        {#each rows as row, index (`${index}`)}
-          <li class="space-y-2 p-4">
-            {#each report.columns as column (column.key)}
-              <div class="flex items-center justify-between gap-3">
-                <span class="text-xs text-lcc-stone">{column.label}</span>
-                {#if column.key === "status"}
-                  <StatusDot
-                    label={formatStatus(String(row[column.key] ?? "closed"))}
-                    tone={statusTone(String(row[column.key] ?? "closed"))}
-                  />
-                {:else}
-                  <span class="text-right text-sm">{valueFor(row, column.key)}</span>
-                {/if}
-              </div>
-            {/each}
-          </li>
-        {/each}
-      </ul>
-    </Panel>
+        {#if hasStatuses}
+          <div class="grid gap-1.5">
+            <Label for="report-status">Status</Label>
+            <FilterSelect
+              class="w-44"
+              id="report-status"
+              name="status"
+              options={statusOptions}
+              value={data.status}
+            />
+          </div>
+        {/if}
 
-    <p class="text-sm text-lcc-stone">
+        <div class="flex items-center gap-2">
+          <Button type="submit" variant="outline">Apply</Button>
+          <Button href={`/admin/reports/${report.slug}`} variant="ghost">
+            Reset
+          </Button>
+        </div>
+      </form>
+    {/snippet}
+  </FilterBar>
+
+  <DataTable
+    columns={columns}
+    empty={emptyState}
+    getRowId={(row) => row.id}
+    mobileCard={mobileCard}
+    {rows}
+  />
+
+  {#if rows.length > 0}
+    <p class="text-sm text-muted-foreground">
       {formatCount(rows.length, "record")}
     </p>
   {/if}

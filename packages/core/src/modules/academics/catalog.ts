@@ -8,10 +8,13 @@ export interface CatalogCourse {
   code: string;
   name: string;
   programCode: string;
-  defaultMinutes: number;
+  defaultHours: number;
 }
 
-export const DEFAULT_OJT_MINUTES = 18_000;
+/// The school requirement in whole hours. The admin edits it.
+export const DEFAULT_OJT_HOURS = 300;
+export const OJT_COURSE_CODE = "OJT";
+export const OJT_COURSE_NAME = "On-the-Job Training";
 
 export const PROGRAMS: readonly CatalogProgram[] = [
   { code: "bsa", name: "BS Accountancy", ojtStartYear: 4 },
@@ -34,19 +37,13 @@ export const PROGRAMS: readonly CatalogProgram[] = [
   { code: "bped", name: "BS Physical Education", ojtStartYear: 4 },
 ] as const;
 
-const COURSE_NAMES: Record<string, string> = {
-  OJT1: "On-the-Job Training 1",
-  OJT2: "On-the-Job Training 2",
-};
-
-export const PRACTICUM_COURSES: readonly CatalogCourse[] = PROGRAMS.flatMap(
-  (program) =>
-    ["OJT1", "OJT2"].map((code) => ({
-      code,
-      defaultMinutes: DEFAULT_OJT_MINUTES,
-      name: COURSE_NAMES[code] ?? code,
-      programCode: program.code,
-    }))
+export const PRACTICUM_COURSES: readonly CatalogCourse[] = PROGRAMS.map(
+  (program) => ({
+    code: OJT_COURSE_CODE,
+    defaultHours: DEFAULT_OJT_HOURS,
+    name: OJT_COURSE_NAME,
+    programCode: program.code,
+  })
 );
 
 export const findProgram = (code: string): CatalogProgram | null => {

@@ -59,7 +59,12 @@ temp
 .neon
 
 .pi/tasks
+
+# Durable agent harness storage
+.pi-durable
+
 # Playwright
 test-results
 
-.pi-durable
+# The durable agent harness keeps its session database here.
+.pi-durable/

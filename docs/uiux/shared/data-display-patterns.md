@@ -31,6 +31,8 @@ A role list links here and does not restate a pattern.
 ## 4. Filters
 
 - The desk holds a filter bar under the page header.
+- Every control in the filter bar has one height: the input, the select, and the button. The row aligns on the top edge, so the labels sit on one line.
+- A filter select opens the styled list. It does not open the browser list. The list shows a check mark on the chosen value.
 - The phone holds a "Filters" button that opens a bottom sheet.
 - An applied filter shows as a chip.
 - The chip holds an "x" to remove it.

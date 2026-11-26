@@ -102,7 +102,7 @@ get along, so we shut typescript up by casting `value` to `never`.
 								{/each}
 							</CalendarGridRow>
 						</CalendarGridHead>
-						<CalendarGridBody>
+						<CalendarGridBody class="min-h-[calc(6*var(--cell-size)+3rem)]">
 							{#each month.weeks as weekDates (weekDates)}
 								<CalendarGridRow class="mt-2 w-full">
 									{#each weekDates as date (date)}

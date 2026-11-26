@@ -7,14 +7,18 @@ import {
   notFoundError,
   validationError,
 } from "../../../shared/errors";
+import { appendAuditRow } from "../../audit/audit.public";
 import type { AcademicsRepositoryShape } from "../application/ports/academics-repository";
 import { PRACTICUM_COURSES, PROGRAMS } from "../catalog";
 import { normalizeSectionCode, sectionYearLevel } from "../domain/academics";
 import type {
+  CourseRow,
+  HolidayRow,
   SectionCourseDetail,
   SectionDetail,
   TermDetail,
 } from "../domain/academics";
+import { schoolDayKey } from "../domain/school-days";
 
 const INSTITUTION_NAME = "La Concepcion College";
 
@@ -70,12 +74,12 @@ const ensurePrograms = async (
           db.practicumCourse.upsert({
             create: {
               code: course.code,
-              defaultMinutes: course.defaultMinutes,
+              defaultHours: course.defaultHours,
               name: course.name,
               programId: row.id,
             },
             update: {
-              defaultMinutes: course.defaultMinutes,
+              defaultHours: course.defaultHours,
               name: course.name,
             },
             where: {
@@ -90,8 +94,53 @@ const ensurePrograms = async (
 
 const allowedTransitions: Record<string, readonly string[]> = {
   active: ["closed"],
-  closed: ["active"],
+  closed: [],
   planned: ["active", "closed"],
+};
+
+const toCalendarDate = (date: Date): Date =>
+  new Date(`${schoolDayKey(date)}T00:00:00.000Z`);
+
+const readCourseRow = async (db: Database, id: string): Promise<CourseRow> => {
+  const row = await db.practicumCourse.findUniqueOrThrow({
+    include: {
+      _count: {
+        select: {
+          sectionCourses: {
+            where: { placements: { some: { status: "active" } } },
+          },
+        },
+      },
+      program: true,
+    },
+    where: { id },
+  });
+  return {
+    code: row.code,
+    defaultHours: row.defaultHours,
+    id: row.id,
+    livePlacementCount: row._count.sectionCourses,
+    name: row.name,
+    programCode: row.program.code,
+    programName: row.program.name,
+  };
+};
+
+const readHolidayRow = async (
+  db: Database,
+  id: string
+): Promise<HolidayRow> => {
+  const row = await db.holiday.findUniqueOrThrow({
+    include: { term: true },
+    where: { id },
+  });
+  return {
+    date: row.date,
+    id: row.id,
+    name: row.name,
+    termCode: row.term.code,
+    termId: row.termId,
+  };
 };
 
 const archivedWhere = (
@@ -308,6 +357,59 @@ const loadSectionCourseDetail = (db: Database, id: string) =>
 export const createPrismaAcademicsRepository = (
   db: Database
 ): AcademicsRepositoryShape => ({
+  addHoliday: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (
+          cause instanceof Error &&
+          cause.message.includes("Unique constraint")
+        ) {
+          return conflictError("The date is already a holiday.");
+        }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("outside the term")
+        ) {
+          return validationError("The date is outside the term.");
+        }
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        return databaseError("Could not add the holiday.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const term = await tx.term.findUnique({
+            where: { id: input.termId },
+          });
+          if (!term || term.archivedAt) {
+            throw new Error("Unknown term.");
+          }
+          const date = toCalendarDate(input.date);
+          if (
+            date < toCalendarDate(term.startsAt) ||
+            date > toCalendarDate(term.endsAt)
+          ) {
+            throw new Error("The date is outside the term.");
+          }
+          const holiday = await tx.holiday.create({
+            data: { date, name: input.name.trim(), termId: term.id },
+          });
+          await appendAuditRow(tx, {
+            action: "holiday.add",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { date: schoolDayKey(date), name: holiday.name },
+            outcome: "done",
+            targetId: holiday.id,
+            targetType: "holiday",
+          });
+          return holiday.id;
+        }),
+    }).pipe(
+      Effect.flatMap((id) => Effect.promise(() => readHolidayRow(db, id)))
+    ),
+
   archiveSection: (input) =>
     Effect.tryPromise({
       catch: (cause) => {
@@ -668,6 +770,12 @@ export const createPrismaAcademicsRepository = (
         ) {
           return conflictError("A section with this code already exists.");
         }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("program OJT year")
+        ) {
+          return validationError(cause.message);
+        }
         return databaseError("Could not create the section.");
       },
       try: () =>
@@ -698,6 +806,11 @@ export const createPrismaAcademicsRepository = (
           if (yearLevel === null) {
             throw new Error("The section code holds no year level.");
           }
+          if (yearLevel !== program.ojtStartYear) {
+            throw new Error(
+              "The section year must match the program OJT year."
+            );
+          }
           const section = await tx.section.create({
             data: {
               code: sectionCode,
@@ -706,15 +819,13 @@ export const createPrismaAcademicsRepository = (
               yearLevel,
             },
           });
-          await tx.auditEvent.create({
-            data: {
-              action: "section.created",
-              actorId: input.actorId,
-              actorRole: "admin",
-              outcome: "success",
-              targetId: section.id,
-              targetType: "section",
-            },
+          await appendAuditRow(tx, {
+            action: "section.create",
+            actorId: input.actorId,
+            actorRole: "admin",
+            outcome: "done",
+            targetId: section.id,
+            targetType: "section",
           });
           return section.id;
         }),
@@ -911,15 +1022,13 @@ export const createPrismaAcademicsRepository = (
               state: toTermState(input.state),
             },
           });
-          await tx.auditEvent.create({
-            data: {
-              action: "term.created",
-              actorId: input.actorId,
-              actorRole: "admin",
-              outcome: "success",
-              targetId: term.id,
-              targetType: "term",
-            },
+          await appendAuditRow(tx, {
+            action: "term.create",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: term.id,
+            targetType: "term",
           });
           return term.id;
         }),
@@ -1202,71 +1311,54 @@ export const createPrismaAcademicsRepository = (
       },
     }),
 
-  listPermissions: () =>
+  listCourses: () =>
     Effect.tryPromise({
-      catch: () => databaseError("Could not read the permissions."),
+      catch: () => databaseError("Could not list the courses."),
       try: () =>
-        db.$transaction(async (tx) => {
-          const resources = [
-            "terms",
-            "sections",
-            "section-courses",
-            "catalog",
-            "permissions",
-          ];
-          const actions = ["read", "write"];
-          await Promise.all(
-            resources.flatMap((resource) =>
-              actions.map((action) =>
-                tx.permission.upsert({
-                  create: {
-                    action,
-                    description: `Admin ${action} on ${resource}.`,
-                    resource,
-                  },
-                  update: {},
-                  where: { resource_action: { action, resource } },
-                })
-              )
-            )
-          );
-          const permissions = await tx.permission.findMany({
-            orderBy: [{ resource: "asc" }, { action: "asc" }],
-          });
-          await Promise.all(
-            permissions.map((permission) =>
-              tx.rolePermission.upsert({
-                create: {
-                  allowed: true,
-                  permissionId: permission.id,
-                  role: "ADMIN",
+        db.practicumCourse.findMany({
+          include: {
+            _count: {
+              select: {
+                sectionCourses: {
+                  where: { placements: { some: { status: "active" } } },
                 },
-                update: {},
-                where: {
-                  role_permissionId: {
-                    permissionId: permission.id,
-                    role: "ADMIN",
-                  },
-                },
-              })
-            )
-          );
-          return tx.rolePermission.findMany({
-            include: { permission: true },
-            orderBy: [
-              { role: "asc" },
-              { permission: { resource: "asc" } },
-              { permission: { action: "asc" } },
-            ],
-          });
+              },
+            },
+            program: true,
+          },
+          orderBy: [{ program: { code: "asc" } }, { code: "asc" }],
         }),
     }).pipe(
       Effect.map((rows) =>
         rows.map((row) => ({
-          action: row.permission.action,
-          allowed: row.allowed,
-          resource: row.permission.resource,
-          role: row.role,
+          code: row.code,
+          defaultHours: row.defaultHours,
+          id: row.id,
+          livePlacementCount: row._count.sectionCourses,
+          name: row.name,
+          programCode: row.program.code,
+          programName: row.program.name,
+        }))
+      )
+    ),
+
+  listHolidays: (termId) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not list the holidays."),
+      try: () =>
+        db.holiday.findMany({
+          include: { term: true },
+          orderBy: { date: "asc" },
+          where: { termId },
+        }),
+    }).pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          date: row.date,
+          id: row.id,
+          name: row.name,
+          termCode: row.term.code,
+          termId: row.termId,
         }))
       )
     ),
@@ -1554,6 +1646,24 @@ export const createPrismaAcademicsRepository = (
       )
     ),
 
+  readSchoolCalendar: () =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read the school calendar."),
+      try: async () => {
+        const [terms, holidays] = await Promise.all([
+          db.term.findMany({ select: { endsAt: true, startsAt: true } }),
+          db.holiday.findMany({ select: { date: true } }),
+        ]);
+        return {
+          holidays: holidays.map((holiday) => holiday.date),
+          terms: terms.map((term) => ({
+            endsAt: term.endsAt,
+            startsAt: term.startsAt,
+          })),
+        };
+      },
+    }),
+
   reassignAdviser: (input) =>
     Effect.tryPromise({
       catch: (cause) => {
@@ -1653,6 +1763,43 @@ export const createPrismaAcademicsRepository = (
         termCode: data.row.section.term.code,
       }))
     ),
+
+  removeHoliday: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        return databaseError("Could not remove the holiday.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const holiday = await tx.holiday.findUnique({
+            include: { term: true },
+            where: { id: input.id },
+          });
+          if (!holiday) {
+            throw new Error("Unknown holiday.");
+          }
+          await tx.holiday.delete({ where: { id: holiday.id } });
+          await appendAuditRow(tx, {
+            action: "holiday.remove",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { date: schoolDayKey(holiday.date), name: holiday.name },
+            outcome: "done",
+            targetId: holiday.id,
+            targetType: "holiday",
+          });
+          return {
+            date: holiday.date,
+            id: holiday.id,
+            name: holiday.name,
+            termCode: holiday.term.code,
+            termId: holiday.termId,
+          };
+        }),
+    }),
 
   restoreSection: (input) =>
     Effect.tryPromise({
@@ -1789,81 +1936,6 @@ export const createPrismaAcademicsRepository = (
         }),
     }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
 
-  savePermissions: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => {
-        if (
-          cause instanceof Error &&
-          cause.message.includes("last admin access")
-        ) {
-          return conflictError(
-            "The matrix needs at least one admin access grant."
-          );
-        }
-        return databaseError("Could not save the permissions.");
-      },
-      try: () =>
-        db.$transaction(async (tx) => {
-          await Promise.all(
-            input.grants.map(async (grant) => {
-              const permission = await tx.permission.upsert({
-                create: {
-                  action: grant.action,
-                  description: `Admin ${grant.action} on ${grant.resource}.`,
-                  resource: grant.resource,
-                },
-                update: {},
-                where: {
-                  resource_action: {
-                    action: grant.action,
-                    resource: grant.resource,
-                  },
-                },
-              });
-              await tx.rolePermission.upsert({
-                create: {
-                  allowed: grant.allowed,
-                  permissionId: permission.id,
-                  role: grant.role as DatabaseRole,
-                },
-                update: { allowed: grant.allowed },
-                where: {
-                  role_permissionId: {
-                    permissionId: permission.id,
-                    role: grant.role as DatabaseRole,
-                  },
-                },
-              });
-              await tx.auditEvent.create({
-                data: {
-                  action: "permission.changed",
-                  actorId: input.actorId,
-                  actorRole: "admin",
-                  outcome: "success",
-                  targetId: permission.id,
-                  targetType: "permission",
-                },
-              });
-            })
-          );
-          const adminAllowed = await tx.rolePermission.count({
-            where: { allowed: true, role: "ADMIN" },
-          });
-          if (adminAllowed === 0) {
-            throw new Error("Cannot remove the last admin access grant.");
-          }
-          const rows = await tx.rolePermission.findMany({
-            include: { permission: true },
-          });
-          return rows.map((row) => ({
-            action: row.permission.action,
-            allowed: row.allowed,
-            resource: row.permission.resource,
-            role: row.role,
-          }));
-        }),
-    }).pipe(Effect.map((rows) => rows)),
-
   setProgramOjtStart: (input) =>
     Effect.tryPromise({
       catch: (cause) => {
@@ -1972,16 +2044,14 @@ export const createPrismaAcademicsRepository = (
             data: { state: toTermState(input.state) },
             where: { id: input.id },
           });
-          await tx.auditEvent.create({
-            data: {
-              action: "term.state_changed",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "success",
-              reason: input.note || null,
-              targetId: updated.id,
-              targetType: "term",
-            },
+          await appendAuditRow(tx, {
+            action: "term.state",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            reason: input.note || null,
+            targetId: updated.id,
+            targetType: "term",
           });
           return updated.id;
         }),
@@ -2012,6 +2082,54 @@ export const createPrismaAcademicsRepository = (
       }))
     ),
 
+  updateCourseHours: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof Error && cause.message.includes("Unknown")) {
+          return notFoundError(cause.message);
+        }
+        if (cause instanceof Error && cause.message.includes("whole hours")) {
+          return validationError(cause.message);
+        }
+        return databaseError("Could not save the OJT hours.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const course = await tx.practicumCourse.findUnique({
+            where: { id: input.id },
+          });
+          if (!course) {
+            throw new Error("Unknown course.");
+          }
+          if (
+            !Number.isInteger(input.hours) ||
+            input.hours < 1 ||
+            input.hours > 1000
+          ) {
+            throw new Error("Enter 1 to 1000 whole hours.");
+          }
+          await tx.practicumCourse.update({
+            data: { defaultHours: input.hours },
+            where: { id: input.id },
+          });
+          await appendAuditRow(tx, {
+            action: "course.hours",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              defaultHours: input.hours,
+              previousHours: course.defaultHours,
+            },
+            outcome: "done",
+            targetId: input.id,
+            targetType: "course",
+          });
+          return input.id;
+        }),
+    }).pipe(
+      Effect.flatMap((id) => Effect.promise(() => readCourseRow(db, id)))
+    ),
+
   updateSection: (input) =>
     Effect.tryPromise({
       catch: (cause) => {
@@ -2027,11 +2145,18 @@ export const createPrismaAcademicsRepository = (
         if (cause instanceof Error && cause.message.includes("archived")) {
           return conflictError(cause.message);
         }
+        if (
+          cause instanceof Error &&
+          cause.message.includes("program OJT year")
+        ) {
+          return validationError(cause.message);
+        }
         return databaseError("Could not update the section.");
       },
       try: () =>
         db.$transaction(async (tx) => {
           const section = await tx.section.findUnique({
+            include: { program: true },
             where: { id: input.id },
           });
           if (!section) {
@@ -2041,6 +2166,11 @@ export const createPrismaAcademicsRepository = (
             throw new Error("This section is archived. Restore it first.");
           }
           const code = normalizeSectionCode(input.code);
+          if (sectionYearLevel(code) !== section.program.ojtStartYear) {
+            throw new Error(
+              "The section year must match the program OJT year."
+            );
+          }
           const duplicate = await tx.section.findFirst({
             where: {
               NOT: { id: input.id },
@@ -2055,15 +2185,13 @@ export const createPrismaAcademicsRepository = (
             data: { code },
             where: { id: input.id },
           });
-          await tx.auditEvent.create({
-            data: {
-              action: "section.updated",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "success",
-              targetId: input.id,
-              targetType: "section",
-            },
+          await appendAuditRow(tx, {
+            action: "section.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: input.id,
+            targetType: "section",
           });
           return input.id;
         }),
@@ -2117,15 +2245,13 @@ export const createPrismaAcademicsRepository = (
             },
             where: { id: input.id },
           });
-          await tx.auditEvent.create({
-            data: {
-              action: "term.updated",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "success",
-              targetId: input.id,
-              targetType: "term",
-            },
+          await appendAuditRow(tx, {
+            action: "term.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: input.id,
+            targetType: "term",
           });
           return input.id;
         }),

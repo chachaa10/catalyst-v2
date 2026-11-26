@@ -15,7 +15,8 @@ enum WorkModePreference {
 /// among active records. Add the check and partial unique constraints in SQL.
 model StudentProfile {
   id            String             @id @default(cuid())
-  userId        String             @unique
+  /// The sign-in account. The record exists before the batch action links it.
+  userId        String?            @unique
   studentId     String             @db.VarChar(8)
   firstName     String
   middleName    String?
@@ -38,6 +39,7 @@ model StudentProfile {
   skills              StudentSkill[]
   matchFeedback       MatchFeedback[]
 
+  @@unique([email])
   @@index([studentId, state])
   @@index([programId, yearLevel])
   @@index([lastName, firstName])

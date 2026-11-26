@@ -1,183 +1,230 @@
 <script lang="ts">
-  import { formatDate, formatMinutes, formatStatus, statusTone } from "#lib/admin/format.ts"
-  import Button from "#lib/components/ui/button/button.svelte"
+  import {
+    Banner,
+    EmptyState,
+    PageHeader,
+    StatusBadge,
+    SummaryCard,
+  } from "#lib/components/app/index.js"
+  import type { StatusTone } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
+  import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+  } from "#lib/components/ui/card/index.js"
+  import {
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+  } from "#lib/components/ui/tabs/index.js"
+  import { formatDate, formatStatus } from "#lib/admin/format.ts"
 
-  import EmptyState from "#lib/ui/empty-state.svelte"
-  import Notice from "#lib/ui/notice.svelte"
-  import PageHeader from "#lib/ui/page-header.svelte"
-  import Panel from "#lib/ui/panel.svelte"
-
-  import StatusDot from "#lib/ui/status-dot.svelte"
-  import SummaryBand from "#lib/ui/summary-band.svelte"
+  import EndPlacementCard from "./end-placement-card.svelte"
+  import MovePlacementCard from "./move-placement-card.svelte"
+  import OverrideCompletionCard from "./override-completion-card.svelte"
+  import ReopenEvaluationCard from "./reopen-evaluation-card.svelte"
   import type { PageProps } from "./$types"
 
-  import PlacementActionForm from "./placement-action-form.svelte"
-  import ReopenEvaluationForm from "./reopen-evaluation-form.svelte"
-  import { endPlacementSchema, overrideCompletionSchema } from "./schema.js"
-
   let { data, form }: PageProps = $props()
+
   const placement = $derived(data.placement)
+  const notice = $derived(form?.notice ?? null)
+
+  let tab = $state("record")
+
+  const statusTones: Record<string, StatusTone> = {
+    active: "success",
+    completed: "active",
+    ended: "neutral",
+  }
+  const toneFor = (status: string) => statusTones[status] ?? "neutral"
+
+  const remainingHours = $derived(
+    Math.max(0, placement.totals.courseHours - placement.totals.approvedHours)
+  )
+  const submitted = $derived(
+    placement.evaluations.filter((evaluation) => evaluation.status === "submitted")
+  )
+  const auditHref = $derived(
+    `/admin/audit?targetType=placement&targetId=${placement.id}`
+  )
 </script>
 
-<PageHeader
-  title="Placement details"
-  description={`Student ${placement.studentCode} / ${formatStatus(placement.status)}`}
-/>
+<div class="grid gap-6">
+  <PageHeader
+    description={`${placement.companyName} / ${formatDate(placement.startsAt)} to ${formatDate(placement.endsAt)}`}
+    title={`Placement ${placement.studentCode}`}
+  >
+    {#snippet actions()}
+      <Button href={auditHref} variant="outline">View the audit trail</Button>
+    {/snippet}
+  </PageHeader>
 
-<div class="flex flex-wrap items-center gap-3">
-  <StatusDot
-    label={formatStatus(placement.status)}
-    tone={statusTone(placement.status)}
-  />
-  <span class="text-sm text-muted-foreground">Placement {placement.id}</span>
-</div>
+  {#if notice}
+    <Banner
+      description={notice.text}
+      tone={notice.tone === "success" ? "success" : "error"}
+    />
+    <p class="sr-only" role="status">{notice.text}</p>
+  {/if}
 
-{#if form?.success}
-  <Notice tone="success">Saved. The placement shows the latest change.</Notice>
-{/if}
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <SummaryCard
+      label="State"
+      value={formatStatus(placement.status)}
+      hint={`Adviser ${placement.adviserName}`}
+    />
+    <SummaryCard
+      label="Approved hours"
+      value={placement.totals.approvedHours}
+      hint={`${remainingHours} of ${placement.totals.courseHours} hours remain`}
+    />
+    <SummaryCard
+      label="Evaluations"
+      value={`${submitted.length} of ${placement.evaluations.length}`}
+      hint="Both evaluations are needed for the completion."
+    />
+    <SummaryCard
+      label="Completion"
+      value={formatStatus(placement.completionStatus)}
+      hint={
+        placement.employerConfirmed
+          ? "The employer confirmed the completion."
+          : "No employer confirmation is recorded."
+      }
+    />
+  </div>
 
-<SummaryBand
-  items={[
-    {
-      label: "Status",
-      tone: statusTone(placement.status),
-      value: formatStatus(placement.status),
-    },
+  <Tabs bind:value={tab}>
+    <TabsList>
+      <TabsTrigger value="record">Record</TabsTrigger>
+      <TabsTrigger value="evaluation">Evaluation</TabsTrigger>
+      <TabsTrigger value="completion">Completion</TabsTrigger>
+    </TabsList>
 
-    {
-      label: "Completion",
-      tone: statusTone(placement.completionStatus),
-      value: formatStatus(placement.completionStatus),
-    },
+    <TabsContent class="grid gap-4 pt-4" value="record">
+      <Card class="gap-3 py-4">
+        <CardHeader class="px-4">
+          <CardTitle class="text-base">Placement record</CardTitle>
+        </CardHeader>
+        <CardContent class="grid gap-2 px-4 text-sm">
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">State</span>
+            <StatusBadge
+              label={formatStatus(placement.status)}
+              tone={toneFor(placement.status)}
+            />
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Student ID</span>
+            <span class="font-medium text-foreground">{placement.studentCode}</span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Company</span>
+            <span class="font-medium text-foreground">{placement.companyName}</span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Adviser of record</span>
+            <span class="font-medium text-foreground">{placement.adviserName}</span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Supervisor</span>
+            <span class="font-medium text-foreground">
+              {placement.supervisorName ?? "Not recorded"}
+            </span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Starts</span>
+            <span class="font-medium text-foreground">
+              {formatDate(placement.startsAt)}
+            </span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Ends</span>
+            <span class="font-medium text-foreground">
+              {formatDate(placement.endsAt)}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
 
-    { label: "Company", value: placement.companyName },
+      {#if placement.status === "active" && data.canEnd}
+        <EndPlacementCard form={data.endForm} />
+      {/if}
 
-    { label: "Student code", value: placement.studentCode },
+      {#if placement.status === "active" && data.canMove}
+        <MovePlacementCard
+          advisers={data.advisers}
+          currentAdviser={placement.adviserName}
+          form={data.moveForm}
+        />
+      {/if}
+    </TabsContent>
 
-    { label: "Supervisor", value: placement.supervisorName ?? "Not recorded" },
-
-    { label: "Minutes left", value: String(data.remainingMinutes) },
-  ]}
-/>
-
-<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-  <div class="space-y-6">
-    <Panel padding="lg">
-      <h2 class="text-xl font-semibold">Evaluations</h2>
-
+    <TabsContent class="grid gap-3 pt-4" value="evaluation">
       {#if placement.evaluations.length === 0}
         <EmptyState
-          title="No evaluations exist yet"
-          description="The employer submits an evaluation after the placement ends."
+          description="An evaluation appears after the employer or the adviser submits it."
+          title="No evaluation exists yet"
         />
       {:else}
-        <ul class="mt-4 space-y-4">
-          {#each placement.evaluations as evaluation (evaluation.id)}
-            <li class="rounded-lg border border-border p-4">
-              <div class="flex items-center justify-between gap-2">
-                <p class="font-medium">{formatStatus(evaluation.evaluatorRole)}</p>
-                {#if evaluation.status === "submitted"}
-                  <span class="text-sm font-medium text-emerald-700">Submitted</span>
-                {:else}
-                  <span class="text-sm text-muted-foreground">Awaiting review</span>
-                {/if}
-              </div>
-
-              {#if evaluation.status === "submitted"}
-                <ReopenEvaluationForm
-                  evaluationId={evaluation.id}
-                  initial={data.reopenForms[evaluation.id]}
-                />
-              {/if}
-            </li>
-          {/each}
-        </ul>
+        {#each placement.evaluations as evaluation (evaluation.id)}
+          {#if evaluation.status === "submitted" && data.canReopen}
+            <ReopenEvaluationCard
+              form={data.reopenForms[evaluation.id]}
+              role={evaluation.evaluatorRole}
+              status={evaluation.status}
+            />
+          {:else}
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+              <p class="text-sm font-medium text-foreground">
+                {formatStatus(evaluation.evaluatorRole)} evaluation
+              </p>
+              <StatusBadge label={formatStatus(evaluation.status)} tone="neutral" />
+            </div>
+          {/if}
+        {/each}
       {/if}
-    </Panel>
+    </TabsContent>
 
-    {#if placement.status === "active"}
-      <Panel padding="lg">
-        <PlacementActionForm
-          action="?/end"
-          description="Ending stops all remaining course minutes at once."
-          form={data.endForm}
-          schema={endPlacementSchema}
-          submitLabel="End placement"
-          title="End placement"
-          variant="danger"
-        />
-      </Panel>
-    {/if}
+    <TabsContent class="grid gap-3 pt-4" value="completion">
+      <Card class="gap-3 py-4">
+        <CardHeader class="px-4">
+          <CardTitle class="text-base">Completion</CardTitle>
+        </CardHeader>
+        <CardContent class="grid gap-2 px-4 text-sm">
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">State</span>
+            <StatusBadge
+              label={formatStatus(placement.completionStatus)}
+              tone={toneFor(placement.completionStatus)}
+            />
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Approved hours</span>
+            <span class="font-medium text-foreground">
+              {placement.totals.approvedHours} of {placement.totals.courseHours}
+            </span>
+          </div>
+          <div class="flex justify-between gap-4">
+            <span class="text-muted-foreground">Employer confirmation</span>
+            <span class="font-medium text-foreground">
+              {placement.employerConfirmed ? "Recorded" : "None"}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
 
-    {#if placement.status === "active" && data.employerSubmitted}
-      <Panel padding="lg">
-        <PlacementActionForm
-          action="?/override"
-          description="Overriding approves the placement despite missing minutes."
+      {#if placement.status === "active" && data.canOverride}
+        <OverrideCompletionCard
+          approvedHours={placement.totals.approvedHours}
+          courseHours={placement.totals.courseHours}
           form={data.overrideForm}
-          schema={overrideCompletionSchema}
-          submitLabel="Override completion"
-          title="Override completion"
         />
-      </Panel>
-    {/if}
-  </div>
-
-  <div class="space-y-6">
-    <Panel padding="lg">
-      <h2 class="text-xl font-semibold">Assignment</h2>
-      <dl class="mt-3 space-y-2 text-sm">
-        <div class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">Adviser</dt>
-          <dd class="text-right font-medium">{placement.adviserName}</dd>
-        </div>
-
-        <div class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">Starts</dt>
-          <dd class="text-right font-medium">{formatDate(placement.startsAt)}</dd>
-        </div>
-
-        <div class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">Ends</dt>
-          <dd class="text-right font-medium">{formatDate(placement.endsAt)}</dd>
-        </div>
-
-        <div class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">Employer confirmed</dt>
-          <dd class="text-right font-medium">
-            {placement.employerConfirmed ? "Yes" : "No"}
-          </dd>
-        </div>
-      </dl>
-    </Panel>
-
-    <Panel padding="lg">
-      <h2 class="text-xl font-semibold">Course time</h2>
-      <p class="mt-2 text-sm leading-6 text-muted-foreground">
-        Approved: {formatMinutes(placement.totals.approvedMinutes)}.
-      </p>
-
-      <p class="mt-1 text-sm leading-6 text-muted-foreground">
-        Course total: {formatMinutes(placement.totals.courseMinutes)}.
-      </p>
-      <p class="mt-1 text-sm leading-6 text-muted-foreground">
-        {data.remainingMinutes} course minutes remain.
-      </p>
-    </Panel>
-
-    <Panel padding="lg">
-      <h2 class="text-xl font-semibold">Related records</h2>
-      <div class="mt-3 flex flex-col gap-2">
-        <Button
-          href="/admin/section-courses/{placement.sectionCourseId}"
-          variant="outline"
-        >
-          View section course
-        </Button>
-        <Button href="/admin/companies/{placement.companyId}" variant="outline">
-          View company
-        </Button>
-      </div>
-    </Panel>
-  </div>
+      {/if}
+    </TabsContent>
+  </Tabs>
 </div>

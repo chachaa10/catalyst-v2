@@ -28,6 +28,7 @@ Read this index before you change the architecture or a module boundary.
 | [Employer](04-employer/01-overview-and-permissions.md) | Employer role, stories, workflows, data, and decisions |
 | [Auditor](05-auditor/01-overview-and-permissions.md) | Auditor role, stories, workflows, data, and decisions |
 | [Domain notes](agents/domain.md) | The domain document rules |
+| [Dev sign in](agents/dev-login.md) | The seed account for the local app |
 | [Issue tracker](agents/issue-tracker.md) | The GitHub issue workflow |
 | [Triage labels](agents/triage-labels.md) | The label mapping |
 

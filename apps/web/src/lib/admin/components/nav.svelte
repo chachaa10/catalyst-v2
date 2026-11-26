@@ -1,9 +1,22 @@
 <script lang="ts">
-  // Item accents color the icon tiles.
-  import type { AdminNavGroup } from "../navigation.ts"
+  import BadgeCheck from "@lucide/svelte/icons/badge-check"
+  import BarChart3 from "@lucide/svelte/icons/bar-chart-3"
+  import BookOpen from "@lucide/svelte/icons/book-open"
+  import Building2 from "@lucide/svelte/icons/building-2"
+  import CalendarDays from "@lucide/svelte/icons/calendar-days"
+  import CalendarOff from "@lucide/svelte/icons/calendar-off"
+  import ClipboardList from "@lucide/svelte/icons/clipboard-list"
+  import Clock3 from "@lucide/svelte/icons/clock-3"
+  import GraduationCap from "@lucide/svelte/icons/graduation-cap"
+  import History from "@lucide/svelte/icons/history"
+  import Inbox from "@lucide/svelte/icons/inbox"
+  import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard"
+  import Lock from "@lucide/svelte/icons/lock"
+  import Users from "@lucide/svelte/icons/users"
+  import Archive from "@lucide/svelte/icons/archive"
+  import type { AdminIconName, AdminNavGroup } from "../navigation.ts"
   import { adminGroups, isNavItemActive } from "../navigation.ts"
-  import { accentTile } from "#lib/ui/accent.ts"
-  import Icon from "#lib/ui/icon.svelte"
+  import { cn } from "#lib/utils.ts"
 
   interface AdminNavProps {
     pathname: string
@@ -16,39 +29,59 @@
     groups = adminGroups,
     onNavigate,
   }: AdminNavProps = $props()
+
+  const icons: Record<AdminIconName, typeof LayoutDashboard> = {
+    archive: Archive,
+    "badge-check": BadgeCheck,
+    "bar-chart": BarChart3,
+    "book-open": BookOpen,
+    building: Building2,
+    "calendar-days": CalendarDays,
+    "calendar-off": CalendarOff,
+    "clipboard-list": ClipboardList,
+    clock: Clock3,
+    "graduation-cap": GraduationCap,
+    history: History,
+    inbox: Inbox,
+    "layout-dashboard": LayoutDashboard,
+    lock: Lock,
+    users: Users,
+  }
 </script>
 
-<nav
-  aria-label="Admin"
-  class="flex-1 overflow-y-auto px-3 py-4 [scrollbar-color:var(--color-lcc-line)_transparent] [scrollbar-width:thin]"
->
-  {#each groups as group, index (group.label)}
-    <div class={index === 0 ? "" : "mt-6"}>
+<nav aria-label="Admin" class="flex-1 overflow-y-auto px-3 py-4">
+  {#each groups as group (group.label)}
+    <div class="mb-5 last:mb-0" data-group={group.id}>
       <p
-        class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-lcc-stone"
+        class="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
       >
+        <span class="size-1.5 shrink-0 rounded-full bg-group" aria-hidden="true"
+        ></span>
         {group.label}
       </p>
       <ul class="space-y-0.5">
         {#each group.items as item (item.href)}
           {@const active = isNavItemActive(pathname, item.href)}
+          {@const Icon = icons[item.icon]}
           <li>
             <a
               href={item.href}
               onclick={onNavigate}
               aria-current={active ? "page" : undefined}
-              class="group flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-[160ms] ease-lcc focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lcc-cobalt {active
-                ? 'bg-lcc-blue-soft font-semibold text-lcc-cobalt-deep'
-                : 'font-medium text-lcc-ink/80 hover:bg-lcc-chalk hover:text-lcc-ink'}"
+              class={cn(
+                "group flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                active
+                  ? "bg-group-soft font-semibold text-group-ink"
+                  : "font-medium text-foreground/75 hover:bg-muted hover:text-foreground"
+              )}
             >
-              <span
-                class="flex size-7 shrink-0 items-center justify-center rounded-lg {active
-                  ? 'bg-lcc-paper text-lcc-cobalt shadow-[0_1px_2px_rgba(27,36,40,0.06)]'
-                  : accentTile[item.accent]}"
-              >
-                <Icon name={item.icon} class="size-4" />
-              </span>
-              <span class="min-w-0 flex-1 truncate">{item.label}</span>
+              <Icon
+                class={cn(
+                  "size-4 shrink-0 transition-colors",
+                  active ? "text-group" : "text-group/75 group-hover:text-group"
+                )}
+              />
+              <span class="truncate">{item.label}</span>
             </a>
           </li>
         {/each}

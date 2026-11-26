@@ -1,6 +1,42 @@
 import { defineConfig } from "@playwright/test";
 
+import {
+  baseURL,
+  e2eDatabaseUrl,
+  guardE2eDatabase,
+  storageStatePath,
+  varlockKey,
+} from "./apps/web/test/e2e/env";
+
+// The guard runs before the build, so a wrong database name stops the run.
+const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
+
 export default defineConfig({
+  expect: { timeout: 10_000 },
+  fullyParallel: false,
+  globalSetup: "./apps/web/test/e2e/global-setup.ts",
+  // Every test is bounded. A journey that needs longer is a broken journey.
+  timeout: 30_000,
   testMatch: "**/*.e2e.{ts,js}",
-  webServer: { command: "npm run build && npm run preview", port: 4173 },
+  use: {
+    baseURL,
+    storageState: storageStatePath,
+    trace: "off",
+  },
+  webServer: {
+    command: "bun run build && bun run preview",
+    cwd: "apps/web",
+    env: {
+      BETTER_AUTH_URL: baseURL,
+      DATABASE_URL: databaseUrl,
+      DATABASE_URL_UNPOOLED: databaseUrl,
+      NODE_ENV: "production",
+      _VARLOCK_ENV_KEY: varlockKey,
+    },
+    // The port check waits for the server. The database is created afterwards.
+    port: 4173,
+    reuseExistingServer: false,
+    timeout: 300_000,
+  },
+  workers: 1,
 });

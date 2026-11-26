@@ -19,7 +19,6 @@ const TRUNCATE_SQL = `
     "account",
     "announcement",
     "application",
-    "archive_record",
     "audit_event",
     "company",
     "company_document",

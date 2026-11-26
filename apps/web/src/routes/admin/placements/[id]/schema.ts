@@ -1,21 +1,34 @@
 import { z } from "zod";
 
-const reasonField = (label: string) =>
-  z.string().trim().min(1, `Enter a ${label}.`).max(500);
+const reason = z
+  .string()
+  .trim()
+  .min(10, "The reason needs at least 10 characters.")
+  .max(500, "The reason must not exceed 500 characters.");
 
 export const endPlacementSchema = z.object({
-  reason: reasonField("reason for ending"),
+  effectiveDate: z.string().trim().min(1, "Choose the effective date."),
+  placementId: z.string().min(1),
+  reason,
+});
+
+export const movePlacementSchema = z.object({
+  adviserId: z.string().trim().min(1, "Choose the new adviser."),
+  placementId: z.string().min(1),
+  reason,
 });
 
 export const overrideCompletionSchema = z.object({
-  reason: reasonField("reason for overriding"),
+  placementId: z.string().min(1),
+  reason,
 });
 
 export const reopenEvaluationSchema = z.object({
-  evaluationId: z.string().trim().min(1, "Select an evaluation."),
-  reason: reasonField("reason for reopening"),
+  evaluationId: z.string().min(1),
+  reason,
 });
 
-export type EndPlacementInput = z.infer<typeof endPlacementSchema>;
-export type OverrideCompletionInput = z.infer<typeof overrideCompletionSchema>;
-export type ReopenEvaluationInput = z.infer<typeof reopenEvaluationSchema>;
+export type EndPlacementForm = z.infer<typeof endPlacementSchema>;
+export type MovePlacementForm = z.infer<typeof movePlacementSchema>;
+export type OverrideCompletionForm = z.infer<typeof overrideCompletionSchema>;
+export type ReopenEvaluationForm = z.infer<typeof reopenEvaluationSchema>;
