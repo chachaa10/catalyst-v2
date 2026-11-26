@@ -13,6 +13,7 @@
             page.url.pathname === '/forgot-password' ||
             page.url.pathname === '/reset-password'
     );
+    const isEntry = $derived(page.url.pathname === '/');
     const isWorkspace = $derived(
         ['/admin', '/student', '/employer', '/auditor', '/adviser'].some(
             (prefix) =>
@@ -37,6 +38,10 @@
             {@render children()}
         {:else if isWorkspace}
             {@render children()}
+        {:else if isEntry}
+            <main class="overflow-y-auto">
+                {@render children()}
+            </main>
         {:else}
             <Header />
             <main class="overflow-y-auto">
