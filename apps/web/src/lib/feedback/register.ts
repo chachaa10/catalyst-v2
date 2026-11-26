@@ -20,6 +20,15 @@ export interface FeedbackEntry {
 
 /** The register key for one action. */
 export const feedback = {
+  runDailyJobs: {
+    action: "Run the daily jobs",
+    announce: "Daily jobs done.",
+    failure: "The daily jobs did not finish. `<reason>` [Retry]",
+    id: "ADM-AF-002",
+    screen: "ADM-SC-001",
+    success:
+      "Expired `<offers>` offers and delivered `<notices>` notices. The student boards now show them.",
+  },
   resendFailedNotice: {
     action: "Resend a failed notice",
     announce: "Notice sent.",

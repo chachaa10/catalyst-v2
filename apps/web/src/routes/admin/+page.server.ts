@@ -1,10 +1,15 @@
-import { retryNotice } from "@catalyst-v2/core/notifications";
+import { expireOffers } from "@catalyst-v2/core/applications";
+import {
+  deliverNoticeOutbox,
+  retryNotice,
+} from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
 import { error, fail } from "@sveltejs/kit";
+import { Effect } from "effect";
 import { superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
-import { feedback } from "#lib/feedback/register.js";
+import { feedback, fill } from "#lib/feedback/register.js";
 import { loadAdminActor } from "#lib/server/admin-actor.js";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
 import { runServerEffect } from "#lib/server/effect-result.server.js";
@@ -55,6 +60,52 @@ export const load = (async ({ request, url }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
+  /**
+   * The daily sweep. An outside scheduler may call this action with an Admin
+   * session. Nothing runs on a timer inside the app.
+   */
+  runJobs: async ({ request }) => {
+    const { actor } = await loadAdminActor(request.headers);
+    await requirePermission({
+      action: "update",
+      actor,
+      resource: "account",
+      targetId: actor.userId,
+      targetType: "user",
+    });
+    const now = new Date();
+    const sweep = await runServerEffect(
+      Effect.all(
+        [
+          expireOffers({ actor, now: now.toISOString() }),
+          deliverNoticeOutbox({ now }),
+        ],
+        { concurrency: "unbounded" }
+      )
+    );
+    if (!sweep.ok) {
+      return fail(appErrorStatus(sweep.error), {
+        announce: "",
+        notice: notice(
+          fill(feedback.runDailyJobs.failure, {
+            reason: appErrorMessage(sweep.error),
+          }),
+          "error"
+        ),
+      });
+    }
+    const [offers, notices] = sweep.value;
+    return {
+      announce: feedback.runDailyJobs.announce,
+      notice: notice(
+        fill(feedback.runDailyJobs.success, {
+          notices: String(notices.length),
+          offers: String(offers.expired),
+        }),
+        "success"
+      ),
+    };
+  },
   resend: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
     const resendForm = await superValidate(request, zod4(resendNoticeSchema));

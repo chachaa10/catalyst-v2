@@ -188,6 +188,22 @@
 
   <Card>
     <CardHeader class="gap-1">
+      <CardTitle>Daily jobs</CardTitle>
+      <p class="text-[13px] text-muted-foreground">
+        Expire an offer that passed its deadline and deliver the queued notices.
+        The screen holds no timer, so an outside schedule calls this action once
+        a day.
+      </p>
+    </CardHeader>
+    <CardContent>
+      <form action="?/runJobs" method="POST" use:enhance>
+        <Button type="submit" variant="outline">Run the daily jobs</Button>
+      </form>
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader class="gap-1">
       <div class="flex flex-wrap items-center gap-2">
         <CardTitle>Active term</CardTitle>
         {#if term}
