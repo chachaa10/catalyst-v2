@@ -14,6 +14,7 @@ import type {
   DataRequestType,
 } from "../../domain/data-request";
 import type { AdminQueueCounts, AdminTerm } from "../../domain/home";
+import type { OjtAggregate } from "../../domain/ojt-aggregate";
 import type { ReportFilter } from "../../domain/reports";
 
 export interface StudentProgressRow {
@@ -117,6 +118,11 @@ export interface ArchivePlacementResult {
  * A use case calls the port. The persistence layer implements it.
  */
 export interface ReportingRepositoryShape {
+  /** The Admin totals. The query returns no individual record. */
+  readonly readOjtAggregate: (filter: {
+    programId: string | null;
+    termId: string | null;
+  }) => Effect.Effect<OjtAggregate, AppError>;
   readonly archivePlacements: (input: {
     before: Date;
     now: Date;

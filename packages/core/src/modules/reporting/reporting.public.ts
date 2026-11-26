@@ -7,6 +7,7 @@ export {
   submitDataRequest,
 } from "./application/data-requests";
 export { readAdminHome } from "./application/home";
+export { readOjtAggregate } from "./application/ojt-aggregate";
 export {
   exportReport,
   listReportSummaries,
@@ -29,6 +30,13 @@ export type {
   ReportingRepositoryShape,
   StudentProgressRow,
 } from "./application/ports/reporting-repository";
+export type {
+  OjtAggregate,
+  OjtAggregateFilter,
+  OjtProgramRow,
+  OjtStatusTotals,
+  OjtTermRow,
+} from "./domain/ojt-aggregate";
 export type {
   ArchiveField,
   ArchiveFilter,

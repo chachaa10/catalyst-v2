@@ -34,6 +34,12 @@ import {
 } from "../domain/data-request";
 import type { AdminTerm } from "../domain/home";
 import { placementNearEndDays } from "../domain/home";
+import type {
+  OjtAggregate,
+  OjtProgramRow,
+  OjtStatusTotals,
+  OjtTermRow,
+} from "../domain/ojt-aggregate";
 import { overrideActionKeys } from "../domain/overrides";
 
 type Db = Database;
@@ -170,9 +176,100 @@ const activeTerm = async (db: Db): Promise<AdminTerm | null> => {
     : null;
 };
 
+const emptyTotals = (): OjtStatusTotals => ({
+  active: 0,
+  completed: 0,
+  ended: 0,
+  placements: 0,
+  recordedMinutes: 0,
+});
+
+/** The Admin totals. It reads no student row and no file. */
+const readOjtAggregate = async (
+  db: Db,
+  filter: { programId: string | null; termId: string | null }
+): Promise<OjtAggregate> => {
+  const placements = await db.placement.findMany({
+    select: {
+      program: { select: { code: true, id: true, ojtTargetMinutes: true } },
+      status: true,
+      term: { select: { code: true, id: true } },
+      wars: {
+        select: {
+          submissions: {
+            select: { recordedMinutes: true },
+            where: { status: "recorded" },
+          },
+        },
+      },
+    },
+    where: {
+      ...(filter.programId ? { programId: filter.programId } : {}),
+      ...(filter.termId ? { termId: filter.termId } : {}),
+    },
+  });
+
+  const add = (totals: OjtStatusTotals, row: (typeof placements)[number]) => {
+    totals.placements += 1;
+    totals.recordedMinutes += row.wars.reduce(
+      (sum, report) =>
+        sum +
+        report.submissions.reduce(
+          (inner, submission) => inner + (submission.recordedMinutes ?? 0),
+          0
+        ),
+      0
+    );
+    if (row.status === "completed") {
+      totals.completed += 1;
+    } else if (row.status === "ended") {
+      totals.ended += 1;
+    } else {
+      totals.active += 1;
+    }
+  };
+
+  const totals = emptyTotals();
+  const programs = new Map<string, OjtProgramRow>();
+  const terms = new Map<string, OjtTermRow>();
+  for (const row of placements) {
+    add(totals, row);
+    const program = programs.get(row.program.id) ?? {
+      ...emptyTotals(),
+      programCode: row.program.code,
+      programId: row.program.id,
+      targetMinutes: row.program.ojtTargetMinutes,
+    };
+    add(program, row);
+    programs.set(row.program.id, program);
+    const term = terms.get(row.term.id) ?? {
+      ...emptyTotals(),
+      termCode: row.term.code,
+      termId: row.term.id,
+    };
+    add(term, row);
+    terms.set(row.term.id, term);
+  }
+
+  return {
+    byProgram: [...programs.values()].toSorted((left, right) =>
+      left.programCode.localeCompare(right.programCode)
+    ),
+    byTerm: [...terms.values()].toSorted((left, right) =>
+      left.termCode.localeCompare(right.termCode)
+    ),
+    totals,
+  };
+};
+
 export const createPrismaReportingRepository = (
   db: Db
 ): ReportingRepositoryShape => ({
+  readOjtAggregate: (filter) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not read the OJT totals."),
+      try: () => readOjtAggregate(db, filter),
+    }),
   archivePlacements: (input: { before: Date; now: Date }) =>
     Effect.tryPromise({
       catch: () => databaseError("Could not archive the placements."),
