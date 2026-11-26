@@ -25,6 +25,7 @@ export interface E2eFixtures {
     jose: { email: string; profileId: string };
     lito: { email: string; profileId: string };
     marco: { applicationId: string; email: string; profileId: string };
+    nina: { email: string; profileId: string };
     omar: { email: string; profileId: string };
   };
   term: { code: string; id: string; name: string };

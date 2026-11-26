@@ -129,6 +129,11 @@ const seed = async (): Promise<void> => {
     omar: newId(),
     omarProfile: newId(),
     omarEnrollment: newId(),
+    nina: newId(),
+    ninaProfile: newId(),
+    ninaEnrollment: newId(),
+    ninaApplication: newId(),
+    ninaResume: newId(),
     adviser2: newId(),
     notice: newId(),
     reviewRequest: newId(),
@@ -447,6 +452,9 @@ const seed = async (): Promise<void> => {
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
     { email: "e2e.omar@lcc.edu.ph", id: ids.omar, name: "Omar Flores" },
+    // Nina holds an accepted offer and no folder, so the decision journey
+    // sends, returns, and clears a folder without touching another student.
+    { email: "e2e.nina@lcc.edu.ph", id: ids.nina, name: "Nina Vidal" },
     {
       email: "e2e.mark@lcc.edu.ph",
       id: ids.adviser2,
@@ -472,16 +480,22 @@ const seed = async (): Promise<void> => {
     })),
   });
   await db.userRoleAssignment.createMany({
-    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico, ids.omar].map(
-      (id) => ({
-        grantedBy: ids.admin,
-        id: newId(),
-        role: "STUDENT",
-        scopeId: ids.program,
-        scopeType: "PROGRAM",
-        userId: id,
-      })
-    ),
+    data: [
+      ids.ana,
+      ids.lito,
+      ids.marco,
+      ids.jose,
+      ids.rico,
+      ids.omar,
+      ids.nina,
+    ].map((id) => ({
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "STUDENT",
+      scopeId: ids.program,
+      scopeType: "PROGRAM",
+      userId: id,
+    })),
   });
   await db.userRoleAssignment.create({
     data: {
@@ -549,6 +563,15 @@ const seed = async (): Promise<void> => {
         userId: ids.omar,
         yearLevel: 4,
       },
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        firstName: "Nina",
+        id: ids.ninaProfile,
+        lastName: "Vidal",
+        studentId: "20260008",
+        userId: ids.nina,
+        yearLevel: 4,
+      },
     ].map((row) => ({ ...row, programId: ids.program })),
   });
   await db.courseEnrollment.createMany({
@@ -559,6 +582,7 @@ const seed = async (): Promise<void> => {
       { id: ids.joseEnrollment, profileId: ids.joseProfile },
       { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
       { id: ids.omarEnrollment, profileId: ids.omarProfile },
+      { id: ids.ninaEnrollment, profileId: ids.ninaProfile },
     ].map((row) => ({
       id: row.id,
       profileId: row.profileId,
@@ -617,6 +641,10 @@ const seed = async (): Promise<void> => {
         id: ids.ricoResume,
       },
       {
+        ...readyFile(ids.ninaProfile, "resume", "nina-resume.pdf"),
+        id: ids.ninaResume,
+      },
+      {
         declaredType: "application/pdf",
         detectedType: "application/pdf",
         fileName: "rico-week.pdf",
@@ -667,6 +695,7 @@ const seed = async (): Promise<void> => {
       accepted(ids.joseApplication, ids.joseProfile, ids.joseResume),
       accepted(ids.litoApplication, ids.litoProfile, ids.litoResume),
       accepted(ids.ricoApplication, ids.ricoProfile, ids.ricoResume),
+      accepted(ids.ninaApplication, ids.ninaProfile, ids.ninaResume),
       {
         consentAt: addDays(now, -6),
         id: ids.marcoApplication,
@@ -1112,6 +1141,7 @@ const seed = async (): Promise<void> => {
           ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },
           jose: { email: "e2e.jose@lcc.edu.ph", profileId: ids.joseProfile },
           lito: { email: "e2e.lito@lcc.edu.ph", profileId: ids.litoProfile },
+          nina: { email: "e2e.nina@lcc.edu.ph", profileId: ids.ninaProfile },
           omar: { email: "e2e.omar@lcc.edu.ph", profileId: ids.omarProfile },
           marco: {
             applicationId: ids.marcoApplication,

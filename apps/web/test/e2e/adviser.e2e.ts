@@ -151,7 +151,12 @@ test.describe("the adviser workspace", () => {
     await clearForm.getByLabel("Start date").fill(dayFromNow(-14));
     await clearForm.getByLabel("End date").fill(dayFromNow(30));
     await clearForm.getByLabel("Company supervisor").fill("Rafael Dizon");
+    // The clear names the record and the effect in one confirm step.
     await clearForm
+      .getByRole("button", { name: "Review the clearance" })
+      .click();
+    await page
+      .getByRole("alertdialog")
       .getByRole("button", { name: "Clear the student to start" })
       .click();
     await expect(

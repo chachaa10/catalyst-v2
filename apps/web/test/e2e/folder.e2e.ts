@@ -98,9 +98,10 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
 
   await expect(page.getByText("Send receipt", { exact: true })).toBeVisible();
   await expect(page.getByText("Mabini Trading", { exact: true })).toBeVisible();
-  await expect(page.getByText("acceptance.pdf")).toBeVisible();
-  await expect(page.getByText("moa.pdf")).toBeVisible();
-  await expect(page.getByText("scr.pdf")).toBeVisible();
+  // The receipt names each file. The folder history keeps the same names.
+  await expect(page.getByText("acceptance.pdf").first()).toBeVisible();
+  await expect(page.getByText("moa.pdf").first()).toBeVisible();
+  await expect(page.getByText("scr.pdf").first()).toBeVisible();
   await expect(page.getByText("Elena Ramos")).toBeVisible();
   await expect(
     page.getByText("Do not start OJT yet", { exact: true })
@@ -158,10 +159,10 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
     page.getByText("Do not start OJT yet", { exact: true })
   ).toBeVisible();
   await expect(page.getByText("Elena Ramos")).toBeVisible();
-  await expect(page.getByText("acceptance.pdf")).toBeVisible();
-  await expect(page.getByText("moa.pdf")).toBeVisible();
-  await expect(page.getByText("scr.pdf")).toBeVisible();
-  await expect(page.getByText("Revision 1")).toBeVisible();
+  await expect(page.getByText("acceptance.pdf").first()).toBeVisible();
+  await expect(page.getByText("moa.pdf").first()).toBeVisible();
+  await expect(page.getByText("scr.pdf").first()).toBeVisible();
+  await expect(page.getByText("Revision 1").first()).toBeVisible();
 
   const received = page.getByText("Received", { exact: true });
   const firstTime = await received.locator("..").locator("dd").textContent();
@@ -181,7 +182,7 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
   expect(repeat.ok()).toBe(true);
   await page.reload();
   await expect(page.getByText("Send receipt", { exact: true })).toBeVisible();
-  await expect(page.getByText("Revision 1")).toBeVisible();
+  await expect(page.getByText("Revision 1").first()).toBeVisible();
   const secondTime = await page
     .getByText("Received", { exact: true })
     .locator("..")
