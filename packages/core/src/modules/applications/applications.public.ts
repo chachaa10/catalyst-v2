@@ -1,5 +1,6 @@
 export {
   applyToPosting,
+  expireOffers,
   getApplication,
   listApplications,
   respondToOffer,
@@ -14,6 +15,7 @@ export type {
   ApplicationsQuery,
   ApplicationsRepositoryShape,
   ApplyInput,
+  ExpiredOfferResult,
   InterviewInput,
 } from "./application/ports/applications-repository";
 export type {
@@ -29,6 +31,8 @@ export type {
 } from "./domain/application-policy";
 export {
   activeApplicationStatuses,
+  isExpiredOffer,
+  statusAfterExpiry,
   applicationStatuses,
   canTransition,
   consentText,
@@ -44,6 +48,7 @@ export {
 } from "./domain/application-policy";
 export {
   applicationListQuerySchema,
+  expireOffersSchema,
   applicationStatusSchema,
   applySchema,
   interviewModeSchema,
@@ -57,6 +62,7 @@ export {
 } from "./applications.contract";
 export type {
   ApplicationListQuery,
+  ExpireOffersPayload,
   ApplyPayload,
   RespondOfferPayload,
   ReviewApplicationPayload,

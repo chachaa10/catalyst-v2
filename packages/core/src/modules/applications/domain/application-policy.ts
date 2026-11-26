@@ -131,5 +131,28 @@ export const offerIsExpired = (
 ): boolean =>
   offer.status === "open" && offer.responseDeadline.getTime() < now.getTime();
 
+/**
+ * The sweep that returns an unaccepted offer to the shortlist.
+ * Only an open offer with a deadline before the cutoff expires. An accepted, a
+ * declined, and a withdrawn offer keep their state. The row stays for history.
+ */
+export interface ExpirableOffer {
+  applicationStatus: ApplicationStatus;
+  offerId: string;
+  offerStatus: OfferStatus;
+  responseDeadline: Date;
+}
+
+export const isExpiredOffer = (offer: ExpirableOffer, now: Date): boolean =>
+  offer.offerStatus === "open" &&
+  offer.responseDeadline.getTime() < now.getTime() &&
+  offer.applicationStatus === "offered";
+
+/** An expired offer returns the application to the shortlist. */
+export const statusAfterExpiry = (
+  status: ApplicationStatus
+): ApplicationStatus =>
+  canTransition(status, "shortlisted") ? "shortlisted" : status;
+
 export const reasonMinLength = 5;
 export const reasonMaxLength = 500;

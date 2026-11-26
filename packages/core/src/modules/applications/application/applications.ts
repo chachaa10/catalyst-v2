@@ -1,7 +1,11 @@
 import { Effect } from "effect";
 
 import type { Actor } from "../../../shared/actor";
-import { notFoundError, validationError } from "../../../shared/errors";
+import {
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "../../../shared/errors";
 import { authorize } from "../../identity/identity.public";
 import type {
   ApplicationStatus,
@@ -239,6 +243,35 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
       offerId: input.offerId,
       response: input.response,
     });
+  }
+);
+
+/**
+ * The sweep for the offers that passed their deadline.
+ * The parent holds the scheduled job. This pass authorises the Admin only.
+ */
+export const expireOffers = Effect.fn("applications.expireOffers")(
+  function* expireOffers(input: { actor: Actor; now?: string | null }) {
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "offer",
+      targetType: "offer",
+    });
+    if (input.actor.role !== "admin") {
+      return yield* forbiddenError("The offer sweep belongs to the Admin job.");
+    }
+    const now = input.now ? new Date(input.now) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return yield* validationError("Enter a valid cutoff time.");
+    }
+    const repository = yield* ApplicationsRepository;
+    const offers = yield* repository.expireOffers({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      now,
+    });
+    return { expired: offers.length, now: now.toISOString(), offers };
   }
 );
 

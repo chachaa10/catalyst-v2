@@ -55,6 +55,20 @@ The accepted application is not the placement. The adviser clears the initial
 folder, and the placement records the clearance. For a portal origin the
 application stays linked on the clearance, not on the placement.
 
+## Offer expiry
+
+`expireOffers({ actor, now? })` runs one transaction:
+
+1. It reads each open offer whose `responseDeadline` is before the cutoff.
+2. Only an application in `offered` moves. It returns to `shortlisted` and its
+   next step clears.
+3. The offer becomes `expired`. The row and its history stay.
+4. One `offer.expire` audit row lands for each offer.
+
+An accepted, declined, or withdrawn offer never expires. The sweep reads no
+placement row, so a live placement is not touched. The Admin holds the call for
+this pass. The scheduled job belongs to the parent.
+
 ## Known gaps
 
 - No expiry sweep marks an open offer as expired. The acceptance and the decline
