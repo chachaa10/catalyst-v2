@@ -1,5 +1,8 @@
 import { listPrograms, listTerms } from "@catalyst-v2/core/academics";
-import { readOjtAggregate } from "@catalyst-v2/core/reporting";
+import {
+  placementStatuses,
+  readOjtAggregate,
+} from "@catalyst-v2/core/reporting";
 import { error } from "@sveltejs/kit";
 
 import {
@@ -20,6 +23,8 @@ export const load = (async ({ request, url }) => {
 
   const rawProgram = (url.searchParams.get("program") ?? "").trim();
   const rawTerm = (url.searchParams.get("term") ?? "").trim();
+  const rawStatus = (url.searchParams.get("status") ?? "").trim();
+  const status = placementStatuses.find((value) => value === rawStatus) ?? null;
 
   const [programs, terms, aggregate] = await Promise.all([
     runServerEffect(listPrograms({ actor })),
@@ -29,6 +34,7 @@ export const load = (async ({ request, url }) => {
         actor,
         filter: {
           programId: rawProgram.length > 0 ? rawProgram : null,
+          status,
           termId: rawTerm.length > 0 ? rawTerm : null,
         },
       })
@@ -66,6 +72,11 @@ export const load = (async ({ request, url }) => {
     aggregate: aggregate.value,
     program,
     programOptions,
+    status: status ?? "",
+    statusOptions: placementStatuses.map((value) => ({
+      label: value.charAt(0).toUpperCase() + value.slice(1),
+      value,
+    })),
     term,
     termOptions,
     user,

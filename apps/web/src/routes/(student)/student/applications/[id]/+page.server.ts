@@ -30,7 +30,7 @@ export const actions = {
     if (offerId.length === 0) {
       return fail(409, {
         message:
-          "The server does not publish the offer id on the application yet, so Catalyst cannot record the answer. Nothing changed.",
+          "This page holds no open offer to answer. Reload the page and try again.",
       });
     }
 

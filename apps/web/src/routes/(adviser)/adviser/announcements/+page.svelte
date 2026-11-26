@@ -1,27 +1,57 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
 
-  import { Banner, EmptyState, PageHeader } from "#lib/components/app/index.js";
+  import {
+    Banner,
+    EmptyState,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
     NativeSelect,
-    NativeSelectOption
+    NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { formatDate } from "#lib/ojt/format.js";
+  import {
+    formatManilaDate,
+    formatManilaDateTime,
+    toManilaDateTimeInput,
+  } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+
+  const notices = $derived(data.announcements.ok ? data.announcements.value : []);
+
+  /**
+   * A live notice, a notice that ended, or one that a removal closed.
+   * A past end time hides the notice without a sweep, so the screen reads the
+   * clock as well as the row status.
+   */
+  const stateOf = (notice: (typeof notices)[number]) => {
+    if (notice.status === "removed") {
+      return { label: "Removed", tone: "neutral" as const };
+    }
+    if (notice.status === "expired") {
+      return { label: "Ended", tone: "neutral" as const };
+    }
+    const ended =
+      notice.endsAt !== null && new Date(notice.endsAt).getTime() <= Date.now();
+    return ended
+      ? { label: "Ended", tone: "neutral" as const }
+      : { label: "Posted", tone: "success" as const };
+  };
 </script>
 
 <svelte:head>
@@ -30,7 +60,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="Post the orientation and the hours-check notice. Keep personal documents out of the message."
+    description="Post the orientation and the hours-check notice to one section course. Students read it on their own screen."
     title="Announcements"
   />
 
@@ -45,24 +75,25 @@
     <CardHeader>
       <CardTitle class="text-lg font-semibold">Post a notice</CardTitle>
       <CardDescription>
-        Students in the section course read the notice on their own screen.
+        Title {data.limits.titleMin} to {data.limits.titleMax} characters. Notice{" "}
+        {data.limits.bodyMin} to {data.limits.bodyMax} characters. The end time
+        must follow now. Keep personal documents out of the message.
       </CardDescription>
     </CardHeader>
     <CardContent>
+      {#if data.sections.length === 0}
+        <Banner
+          description="Your account holds no section course yet. The Admin assigns it first."
+          tone="warning"
+        />
+      {/if}
+
       <form action="?/post" class="grid gap-4" method="POST" use:enhance>
-        <div class="grid gap-1.5">
-          <Label for="title">Title</Label>
-          <Input id="title" name="title" />
-        </div>
-        <div class="grid gap-1.5">
-          <Label for="body">Message</Label>
-          <Textarea id="body" name="body" rows={3} />
-        </div>
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="grid gap-1.5">
-            <Label for="section-course">Section course</Label>
-            <NativeSelect class="w-full" id="section-course" name="sectionCourseId">
-              <NativeSelectOption value="">Select a section course</NativeSelectOption>
+            <Label for="notice-section">Section course</Label>
+            <NativeSelect class="w-full" id="notice-section" name="sectionCourseId">
+              <NativeSelectOption value="">Select the section course</NativeSelectOption>
               {#each data.sections as section (section.id)}
                 <NativeSelectOption value={section.id}>
                   {section.code} · {section.programCode}
@@ -71,12 +102,39 @@
             </NativeSelect>
           </div>
           <div class="grid gap-1.5">
-            <Label for="ends-at">Ends on</Label>
-            <Input id="ends-at" name="endsAt" type="date" />
+            <Label for="notice-ends">Ends on</Label>
+            <Input
+              id="notice-ends"
+              min={data.today}
+              name="endsAt"
+              type="datetime-local"
+            />
+            <p class="text-[13px] text-muted-foreground">
+              Philippine time. Leave it empty to keep the notice posted.
+            </p>
           </div>
         </div>
+
+        <div class="grid gap-1.5">
+          <Label for="notice-title">Title</Label>
+          <Input id="notice-title" name="title" maxlength={data.limits.titleMax} />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="notice-body">Notice</Label>
+          <Textarea
+            id="notice-body"
+            maxlength={data.limits.bodyMax}
+            name="body"
+            rows={3}
+            placeholder="Bring the signed weekly reports on Friday, 2 pm."
+          />
+        </div>
+
         <div class="flex justify-end">
-          <Button type="submit">Post the notice</Button>
+          <Button disabled={data.sections.length === 0} type="submit">
+            Post the notice
+          </Button>
         </div>
       </form>
     </CardContent>
@@ -85,36 +143,94 @@
   {#if !data.announcements.ok}
     <Banner
       description={data.announcements.failure.message}
-      title="The announcements are not available"
+      title="The notices are not available"
       tone="warning"
     />
-  {:else if data.announcements.value.length === 0}
+  {:else if notices.length === 0}
     <EmptyState description="A posted notice shows here." title="No notice yet" />
   {:else}
     <div class="grid gap-3">
-      {#each data.announcements.value as announcement (announcement.id)}
+      {#each notices as notice (notice.id)}
+        {@const state = stateOf(notice)}
         <Card>
           <CardHeader class="gap-1">
-            <CardTitle class="text-base font-semibold">{announcement.title}</CardTitle>
-            <CardDescription>
-              {announcement.sectionCourseCode} · {formatDate(announcement.postedAt)}
-            </CardDescription>
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <CardTitle class="text-base font-semibold">{notice.title}</CardTitle>
+                <CardDescription>
+                  {notice.sectionCourseCode} · posted {formatManilaDateTime(notice.postedAt)}
+                  {#if notice.endsAt}
+                    · ends {formatManilaDateTime(notice.endsAt)}
+                  {/if}
+                </CardDescription>
+              </div>
+              <StatusBadge label={state.label} tone={state.tone} />
+            </div>
           </CardHeader>
-          <CardContent class="space-y-3">
-            <p class="text-sm leading-6 text-muted-foreground">{announcement.body}</p>
-            <form action="?/remove" class="flex flex-wrap items-end gap-2" method="POST" use:enhance>
-              <input name="announcementId" type="hidden" value={announcement.id} />
+          <CardContent class="space-y-4">
+            <p class="text-sm leading-6 text-muted-foreground">{notice.body}</p>
+
+            <form action="?/update" class="grid gap-3 border-t border-border pt-3" method="POST" use:enhance>
+              <input name="announcementId" type="hidden" value={notice.id} />
               <div class="grid gap-1.5">
-                <Label for={`reason-${announcement.id}`}>Reason</Label>
+                <Label for={`title-${notice.id}`}>Title</Label>
                 <Input
-                  class="w-64"
-                  id={`reason-${announcement.id}`}
-                  name="reason"
-                  placeholder="The hours check moved."
+                  id={`title-${notice.id}`}
+                  maxlength={data.limits.titleMax}
+                  name="title"
+                  value={notice.title}
                 />
               </div>
-              <Button type="submit" variant="outline">Remove the notice</Button>
+              <div class="grid gap-1.5">
+                <Label for={`body-${notice.id}`}>Notice</Label>
+                <Textarea
+                  id={`body-${notice.id}`}
+                  maxlength={data.limits.bodyMax}
+                  name="body"
+                  rows={3}
+                  value={notice.body}
+                />
+              </div>
+              <div class="grid gap-1.5 sm:max-w-64">
+                <Label for={`ends-${notice.id}`}>Ends on</Label>
+                <Input
+                  id={`ends-${notice.id}`}
+                  name="endsAt"
+                  type="datetime-local"
+                  value={toManilaDateTimeInput(notice.endsAt)}
+                />
+                <p class="text-[13px] text-muted-foreground">
+                  Leave it empty to remove the end date.
+                </p>
+              </div>
+              <div class="flex justify-end">
+                <Button type="submit" variant="outline">Save the change</Button>
+              </div>
             </form>
+
+            <form action="?/remove" class="grid gap-3 border-t border-border pt-3" method="POST" use:enhance>
+              <input name="announcementId" type="hidden" value={notice.id} />
+              <div class="grid gap-1.5">
+                <Label for={`reason-${notice.id}`}>Remove the notice</Label>
+                <Input
+                  id={`reason-${notice.id}`}
+                  name="reason"
+                  placeholder="The hours check moved to next week."
+                />
+                <p class="text-[13px] text-muted-foreground">
+                  Write a reason with {data.limits.reasonMin} characters or more. It stays on record.
+                </p>
+              </div>
+              <div class="flex justify-end">
+                <Button type="submit" variant="ghost">Remove the notice</Button>
+              </div>
+            </form>
+
+            {#if notice.status === "removed"}
+              <p class="text-[13px] text-muted-foreground">
+                Removed {formatManilaDate(notice.removedAt)}. Students no longer see it.
+              </p>
+            {/if}
           </CardContent>
         </Card>
       {/each}

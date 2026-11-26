@@ -28,9 +28,11 @@
 
   const totals = $derived(data.aggregate.totals);
   const csvHref = $derived(
-    `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}`
+    `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}&status=${encodeURIComponent(data.status)}`
   );
-  const filtered = $derived(Boolean(data.program) || Boolean(data.term));
+  const filtered = $derived(
+    Boolean(data.program) || Boolean(data.term) || Boolean(data.status)
+  );
 </script>
 
 <svelte:head>
@@ -80,6 +82,17 @@
           <NativeSelect class="w-64" id="report-term" name="term" value={data.term}>
             <NativeSelectOption value="">All terms</NativeSelectOption>
             {#each data.termOptions as option (option.value)}
+              <NativeSelectOption value={option.value}>
+                {option.label}
+              </NativeSelectOption>
+            {/each}
+          </NativeSelect>
+        </div>
+        <div class="grid gap-1.5">
+          <Label for="report-status">OJT status</Label>
+          <NativeSelect class="w-44" id="report-status" name="status" value={data.status}>
+            <NativeSelectOption value="">All states</NativeSelectOption>
+            {#each data.statusOptions as option (option.value)}
               <NativeSelectOption value={option.value}>
                 {option.label}
               </NativeSelectOption>

@@ -202,7 +202,13 @@
               {/each}
             </NativeSelect>
           </div>
-          <Button disabled={!noteId} onclick={copyNote} type="button" variant="outline">
+          <Button
+            class="w-full sm:w-auto"
+            disabled={!noteId}
+            onclick={copyNote}
+            type="button"
+            variant="outline"
+          >
             Copy into the day
           </Button>
         </div>
@@ -358,8 +364,10 @@
         Delete the draft
       </Button>
     {/if}
-    <Button href="/student/war" type="button" variant="outline">Back to the weeks</Button>
-    <Button type="submit">
+    <Button class="w-full sm:w-auto" href="/student/war" type="button" variant="outline">
+      Back to the weeks
+    </Button>
+    <Button class="w-full sm:w-auto" type="submit">
       {$submitting ? "Saving…" : "Save the draft"}
     </Button>
   </FormActions>

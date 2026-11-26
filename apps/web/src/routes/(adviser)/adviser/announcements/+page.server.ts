@@ -1,17 +1,26 @@
+import {
+  announcementBodyMaxLength,
+  announcementBodyMinLength,
+  announcementReasonMinLength,
+  announcementTitleMaxLength,
+  announcementTitleMinLength,
+} from "@catalyst-v2/core/placements";
 import { fail } from "@sveltejs/kit";
 
+import { manilaDateTimeToIso, todayManilaDate } from "#lib/ojt/manila.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   listAdviserAnnouncements,
   listAdviserSectionCourses,
-  ojtFailureStatus,
   postAnnouncement,
   removeAnnouncement,
-} from "#lib/server/ojt/gateway.server.js";
+  updateAnnouncement,
+} from "#lib/server/ojt/adviser.server.js";
+import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-/** ADV-WF-003. The announcement tells students when to bring signed WARs. */
+/** ADV-WF-003. The adviser posts to one own section course. */
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
@@ -22,36 +31,56 @@ export const load = (async ({ parent }) => {
 
   return {
     announcements,
+    limits: {
+      bodyMax: announcementBodyMaxLength,
+      bodyMin: announcementBodyMinLength,
+      reasonMin: announcementReasonMinLength,
+      titleMax: announcementTitleMaxLength,
+      titleMin: announcementTitleMinLength,
+    },
     sections: sections.ok ? sections.value : [],
+    today: todayManilaDate(),
   };
 }) satisfies PageServerLoad;
+
+const readFields = (body: FormData) => {
+  const endsAt = String(body.get("endsAt") ?? "").trim();
+  const iso = endsAt.length > 0 ? manilaDateTimeToIso(endsAt) : null;
+
+  if (endsAt.length > 0 && iso === null) {
+    return { message: "Enter a valid end date.", ok: false as const };
+  }
+
+  return {
+    ok: true as const,
+    value: {
+      body: String(body.get("body") ?? ""),
+      endsAt: iso,
+      title: String(body.get("title") ?? ""),
+    },
+  };
+};
 
 export const actions = {
   post: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "adviser");
     const body = await request.formData();
-    const title = String(body.get("title") ?? "").trim();
-    const message = String(body.get("body") ?? "").trim();
     const sectionCourseId = String(body.get("sectionCourseId") ?? "");
-    const endsAt = String(body.get("endsAt") ?? "").trim();
+    const fields = readFields(body);
 
-    if (
-      title.length < 3 ||
-      message.length < 10 ||
-      sectionCourseId.length === 0
-    ) {
-      return fail(400, {
-        message:
-          "Add a title of 3 characters or more, a body of 10 characters or more, and one section course.",
-      });
+    if (sectionCourseId.length === 0) {
+      return fail(400, { message: "Choose the section course." });
+    }
+    if (!fields.ok) {
+      return fail(400, { message: fields.message });
     }
 
     const result = await postAnnouncement({
       actor,
-      body: message,
-      endsAt: endsAt.length > 0 ? endsAt : null,
+      body: fields.value.body,
+      endsAt: fields.value.endsAt,
       sectionCourseId,
-      title,
+      title: fields.value.title,
     });
 
     if (!result.ok) {
@@ -60,7 +89,7 @@ export const actions = {
       });
     }
 
-    return { notice: "The announcement is on the board for the students." };
+    return { notice: "The notice is on the board for the section course." };
   },
   remove: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "adviser");
@@ -68,9 +97,9 @@ export const actions = {
     const announcementId = String(body.get("announcementId") ?? "");
     const reason = String(body.get("reason") ?? "").trim();
 
-    if (reason.length < 5) {
+    if (reason.length < announcementReasonMinLength) {
       return fail(400, {
-        message: "State the reason in 5 characters or more.",
+        message: `Write a reason with ${announcementReasonMinLength} characters or more.`,
       });
     }
 
@@ -87,7 +116,34 @@ export const actions = {
     }
 
     return {
-      notice: "The announcement is removed. The change stays on record.",
+      notice:
+        "The notice is removed for students. The row keeps its removal time and your reason.",
     };
+  },
+  update: async ({ locals, request }) => {
+    const actor = await actorForRequest(locals.session, "adviser");
+    const body = await request.formData();
+    const announcementId = String(body.get("announcementId") ?? "");
+    const fields = readFields(body);
+
+    if (!fields.ok) {
+      return fail(400, { message: fields.message });
+    }
+
+    const result = await updateAnnouncement({
+      actor,
+      announcementId,
+      body: fields.value.body,
+      endsAt: fields.value.endsAt,
+      title: fields.value.title,
+    });
+
+    if (!result.ok) {
+      return fail(ojtFailureStatus(result.failure), {
+        message: result.failure.message,
+      });
+    }
+
+    return { notice: "The notice is saved. Students read the new words." };
   },
 } satisfies Actions;

@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { Banner, PageHeader, StatusBadge } from "#lib/components/app/index.js";
+  import { enhance } from "$app/forms";
+
+  import {
+    Banner,
+    FileUpload,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -8,12 +15,14 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
   import { postingTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const posting = $derived(data.posting);
 </script>
@@ -76,15 +85,45 @@
           A Catalyst application sends your resume and your adviser-signed endorsement letter.
         </CardDescription>
       </CardHeader>
-      <CardContent class="space-y-3">
-        <Banner
-          description="The private upload for the resume and the endorsement letter is not live yet. Nothing can be sent from this screen until it is."
-          title="Apply is not open yet"
-          tone="warning"
-        />
+      <CardContent class="space-y-4">
+        {#if form?.message}
+          <Banner description={form.message} tone="error" />
+        {/if}
+
+        <form
+          action="?/apply"
+          class="grid gap-4"
+          enctype="multipart/form-data"
+          method="POST"
+          use:enhance
+        >
+          <FileUpload
+            description="One PDF, up to 10 MB."
+            error={form?.field === "resume" && form?.message ? form.message : ""}
+            id="apply-resume"
+            label="Resume"
+            name="resume"
+          />
+          <FileUpload
+            description="Signed by your adviser. One PDF, up to 10 MB."
+            error={form?.field === "endorsement" && form?.message ? form.message : ""}
+            id="apply-endorsement"
+            label="Endorsement letter"
+            name="endorsement"
+          />
+          <div class="flex items-start gap-2">
+            <Checkbox id="apply-consent" name="consent" />
+            <Label class="text-[13px] font-normal" for="apply-consent">
+              I agree that this company may read my resume and endorsement letter.
+            </Label>
+          </div>
+          <div class="flex justify-end">
+            <Button type="submit">Send the application</Button>
+          </div>
+        </form>
+
         <p class="text-[13px] leading-5 text-muted-foreground">
-          Ask your adviser for the signed endorsement letter while you wait. You can also
-          bring a company that you found outside Catalyst to the adviser folder check.
+          A Catalyst offer is not clearance to start. The adviser checks the initial folder.
         </p>
       </CardContent>
     </Card>
