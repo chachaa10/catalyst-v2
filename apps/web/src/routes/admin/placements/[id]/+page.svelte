@@ -23,7 +23,7 @@
   import { formatDate, formatStatus } from "#lib/admin/format.ts"
 
   import EndPlacementCard from "./end-placement-card.svelte"
-  import MovePlacementCard from "./move-placement-card.svelte"
+  import HandoverPlacementCard from "./handover-placement-card.svelte"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
@@ -154,7 +154,7 @@
       {/if}
 
       {#if placement.status === "active" && data.canMove}
-        <MovePlacementCard
+        <HandoverPlacementCard
           advisers={data.advisers}
           currentAdviser={placement.adviserName}
           form={data.moveForm}

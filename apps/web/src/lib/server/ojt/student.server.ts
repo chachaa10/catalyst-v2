@@ -10,6 +10,7 @@ import {
   listNarrativeHistory,
   listOjtTemplates,
   listSectionAnnouncements as listSectionAnnouncementsCore,
+  listWarSubmissions,
   listWarWeeks,
   openOjtTemplate,
   readStudentPlacement,
@@ -44,6 +45,7 @@ import type {
   TemplateView,
   WarDay,
   WarStatus,
+  WarHistoryRow,
   WarWeekDetail,
   WarWeekRow,
 } from "#lib/ojt/views.js";
@@ -198,6 +200,45 @@ const toNarrativeRow = (row: {
   status: row.status,
   submittedAt: row.submittedAt,
 });
+
+const toHistoryRow = (row: {
+  decidedAt: string | null;
+  id: string;
+  recordedMinutes: number | null;
+  returnReason: string | null;
+  revision: number;
+  signedFile: CoreFileRef | null;
+  status: "in_review" | "recorded" | "returned";
+  submittedAt: string;
+}): WarHistoryRow => ({
+  decidedAt: row.decidedAt,
+  decision: row.status,
+  id: row.id,
+  recordedMinutes: row.recordedMinutes,
+  returnReason: row.returnReason,
+  revision: row.revision,
+  signedFile: toFileRef(row.signedFile),
+  submittedAt: row.submittedAt,
+});
+
+/**
+ * core: placements.listWarSubmissions({ actor, reportId })
+ * One signed revision per row, newest first. The rows hold no draft text.
+ */
+const warHistory = async (
+  actor: Actor,
+  reportId: string
+): Promise<WarHistoryRow[]> => {
+  const result = await runOjt(listWarSubmissions({ actor, reportId }));
+
+  if (!result.ok) {
+    return [];
+  }
+
+  return result.value
+    .map(toHistoryRow)
+    .toSorted((left, right) => right.revision - left.revision);
+};
 
 /** The own placement, or `null` when the student holds none yet. */
 const readOwnPlacement = async (
@@ -374,9 +415,10 @@ export const getOwnWarWeek = (input: {
     readWarWeek({ actor: input.actor, reportId: input.reportId })
   );
   const placement = readOwnPlacement(input.actor);
+  const history = warHistory(input.actor, input.reportId);
 
-  return Promise.all([week, placement]).then(
-    ([weekResult, placementResult]) => {
+  return Promise.all([week, placement, history]).then(
+    ([weekResult, placementResult, historyRows]) => {
       if (!weekResult.ok) {
         return weekResult;
       }
@@ -394,7 +436,7 @@ export const getOwnWarWeek = (input: {
               : alignDraftDays(value.draftDays, value.weekStart),
           department: null,
           draftTotalMinutes: value.draft?.weeklyMinutes ?? 0,
-          history: [],
+          history: historyRows,
           hostName:
             placementResult.ok && placementResult.value !== null
               ? placementResult.value.companyName

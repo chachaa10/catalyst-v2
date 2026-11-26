@@ -3,7 +3,7 @@ import {
   endPlacement,
   getPlacement,
   listAdvisers,
-  movePlacement,
+  reassignPlacementAdviser,
 } from "@catalyst-v2/core/placements";
 import { error, fail } from "@sveltejs/kit";
 import { superValidate } from "sveltekit-superforms";
@@ -104,14 +104,14 @@ export const actions = {
     };
   },
 
-  move: async ({ request }) => {
+  reassign: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
     const moveForm = await superValidate(request, zod4(movePlacementSchema));
     if (!moveForm.valid) {
       return fail(400, { moveForm, notice: null });
     }
     const result = await runServerEffect(
-      movePlacement({
+      reassignPlacementAdviser({
         actor,
         adviserId: moveForm.data.adviserId,
         placementId: moveForm.data.placementId,
@@ -121,7 +121,12 @@ export const actions = {
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         moveForm,
-        notice: notice(feedback.movePlacement.failure, "error"),
+        notice: notice(
+          fill(feedback.movePlacement.failure, {
+            reason: appErrorMessage(result.error),
+          }),
+          "error"
+        ),
       });
     }
     return {

@@ -15,6 +15,7 @@ import {
   listClearances,
   listOjtTemplates,
   listWarQueue,
+  listWarSubmissions,
   postAnnouncement as postAnnouncementCore,
   publishOjtTemplate as publishOjtTemplateCore,
   removeAnnouncement as removeAnnouncementCore,
@@ -48,6 +49,7 @@ import type {
   ProgramTargetRow,
   SectionCourseRow,
   TemplateView,
+  WarHistoryRow,
   WarStatus,
   WarWeekDetail,
   WarWeekRow,
@@ -103,6 +105,45 @@ const toSubmissionDecision = (
     return "returned";
   }
   return "in_review";
+};
+
+const toWarHistoryRow = (row: {
+  decidedAt: string | null;
+  id: string;
+  recordedMinutes: number | null;
+  returnReason: string | null;
+  revision: number;
+  signedFile: CoreFileRef | null;
+  status: "in_review" | "recorded" | "returned";
+  submittedAt: string;
+}): WarHistoryRow => ({
+  decidedAt: row.decidedAt,
+  decision: row.status,
+  id: row.id,
+  recordedMinutes: row.recordedMinutes,
+  returnReason: row.returnReason,
+  revision: row.revision,
+  signedFile: toFileRef(row.signedFile),
+  submittedAt: row.submittedAt,
+});
+
+/**
+ * core: placements.listWarSubmissions({ actor, reportId })
+ * The core redacts the draft text. The adviser reads the signed revisions.
+ */
+const warHistory = async (
+  actor: Actor,
+  reportId: string
+): Promise<WarHistoryRow[]> => {
+  const result = await runOjt(listWarSubmissions({ actor, reportId }));
+
+  if (!result.ok) {
+    return [];
+  }
+
+  return result.value
+    .map(toWarHistoryRow)
+    .toSorted((left, right) => right.revision - left.revision);
 };
 
 const toClearanceState = (row: {
@@ -324,6 +365,7 @@ export const getAdviserWar = async (input: {
   }
 
   const { value } = week;
+  const history = await warHistory(input.actor, input.submissionId);
 
   return {
     ok: true,
@@ -333,7 +375,7 @@ export const getAdviserWar = async (input: {
       days: [],
       department: null,
       draftTotalMinutes: value.draft?.weeklyMinutes ?? 0,
-      history: [],
+      history,
       hostName: null,
       supervisorContact: null,
       supervisorName: null,

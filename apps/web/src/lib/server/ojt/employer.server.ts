@@ -342,18 +342,3 @@ export const listCompanyPlacements = (
   _input: ActorInput
 ): Promise<OjtResult<AdviserPlacementRow[]>> =>
   unwired("company placement list");
-
-/** core: placements.savePlacementSupervisor({ actor, placementId }) — none yet. */
-export const savePlacementSupervisor = (_input: {
-  actor: Actor;
-  placementId: string;
-  supervisorContact: string;
-  supervisorName: string;
-}): Promise<OjtResult<null>> => unwired("company supervisor record");
-
-/** core: placements.noteSupervisorEvaluation({ actor, placementId }) — none yet. */
-export const noteSupervisorEvaluation = (_input: {
-  actor: Actor;
-  note: string;
-  placementId: string;
-}): Promise<OjtResult<null>> => unwired("company evaluation note");
