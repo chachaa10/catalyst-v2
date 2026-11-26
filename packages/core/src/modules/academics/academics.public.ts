@@ -5,6 +5,7 @@ export {
   createSectionCourseSchema,
   assignSectionCourseSchema,
   removeHolidaySchema,
+  setProgramHoursTargetSchema,
   setProgramOjtStartSchema,
   setTermStateSchema,
   updateTermSchema,
@@ -23,6 +24,7 @@ export type {
   CreateSectionPayload,
   CreateSectionCoursePayload,
   AssignSectionCoursePayload,
+  SetProgramHoursTargetPayload,
   SetProgramOjtStartPayload,
   SetTermStatePayload,
   ReassignAdviserPayload,
@@ -64,7 +66,11 @@ export {
 } from "./application/section-courses";
 export { getCatalog } from "./application/catalog";
 export { assignSectionCourse } from "./application/enrollment";
-export { listPrograms, setProgramOjtStart } from "./application/programs";
+export {
+  listPrograms,
+  setProgramHoursTarget,
+  setProgramOjtStart,
+} from "./application/programs";
 export { listAudit } from "./application/audit";
 export { listCourses, updateCourseHours } from "./application/courses";
 export {

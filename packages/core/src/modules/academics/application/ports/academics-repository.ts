@@ -109,6 +109,12 @@ export interface AcademicsRepositoryShape {
     targetId: string
   ) => Effect.Effect<AuditRow[], AppError>;
   readonly listPrograms: () => Effect.Effect<ProgramRow[], AppError>;
+  readonly setProgramHoursTarget: (input: {
+    actorId: string;
+    actorRole: string;
+    id: string;
+    minutes: number;
+  }) => Effect.Effect<ProgramRow, AppError>;
   readonly setProgramOjtStart: (input: {
     actorId: string;
     actorRole: string;

@@ -153,3 +153,59 @@ export const seedRecruitment = async (
     representativeDocumentId: authority.id,
   };
 };
+
+/**
+ * The two approved checks, written straight to the tables.
+ * A posting test needs the clearance facts and not the review use cases.
+ */
+export const approveRecruitment = async (
+  db: Database,
+  seed: RecruitmentSeed
+): Promise<void> => {
+  const decidedAt = new Date("2026-11-01T00:00:00.000Z");
+  const registration = await db.recruitmentReviewRequest.create({
+    data: {
+      assignedAt: decidedAt,
+      auditorId: seed.auditorActor.userId,
+      closedAt: decidedAt,
+      companyId: seed.companyId,
+      kind: "company_registration",
+    },
+    select: { id: true },
+  });
+  await db.recruitmentSubmission.create({
+    data: {
+      companyName: "Dela Cruz Trading",
+      decidedAt,
+      decidedById: seed.auditorActor.userId,
+      decisionReason: "The registration matches the company record.",
+      registrationNumber: "SEC-1234",
+      requestId: registration.id,
+      revision: 1,
+      status: "approved",
+      submittedById: seed.employerActor.userId,
+    },
+  });
+  const representative = await db.recruitmentReviewRequest.create({
+    data: {
+      assignedAt: decidedAt,
+      auditorId: seed.auditorActor.userId,
+      closedAt: decidedAt,
+      companyId: seed.companyId,
+      kind: "representative_authority",
+      membershipId: seed.membershipId,
+    },
+    select: { id: true },
+  });
+  await db.recruitmentSubmission.create({
+    data: {
+      decidedAt,
+      decidedById: seed.auditorActor.userId,
+      decisionReason: "The company email confirms the person acts for it.",
+      requestId: representative.id,
+      revision: 1,
+      status: "approved",
+      submittedById: seed.employerActor.userId,
+    },
+  });
+};

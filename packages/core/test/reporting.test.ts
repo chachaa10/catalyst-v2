@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { appendAuditRow } from "../src/modules/audit/audit.public";
 import {
+  decideWar,
+  submitSignedWar,
+} from "../src/modules/placements/placements.public";
+import {
   decideDataRequest,
   exportReport,
   listArchive,
@@ -11,6 +15,7 @@ import {
   listReportSummaries,
   readAdminHome,
   readArchiveRecord,
+  readOjtAggregate,
   readReport,
   reportExportRowLimit,
   runRetention,
@@ -19,6 +24,7 @@ import {
 import { withTestDatabase } from "./harness/database";
 import { seedMinimum } from "./harness/fixtures";
 import { seedReporting, seedSecondProgram } from "./harness/reporting-fixtures";
+import { seedDocument, seedLivePlacement } from "./harness/workflow-fixtures";
 
 const now = new Date("2026-11-20T09:00:00.000Z");
 
@@ -605,5 +611,65 @@ describe("reporting module", () => {
         listOwnDataRequests({ actor: seed.studentActor, now })
       );
       expect(own).toHaveLength(2);
+    }));
+});
+
+describe("admin OJT aggregate", () => {
+  it("shows totals by program and term without a student row", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const signed = await seedDocument(db, {
+        fileName: "war.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const war = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "f".repeat(64),
+          documentId: signed.id,
+          weekStart: "2026-11-02T00:00:00.000Z",
+        })
+      );
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 600,
+          submissionId: war.id,
+        })
+      );
+
+      const aggregate = await run(readOjtAggregate({ actor: seed.adminActor }));
+
+      expect(aggregate.totals).toEqual({
+        active: 1,
+        completed: 0,
+        ended: 0,
+        placements: 1,
+        recordedMinutes: 600,
+      });
+      expect(aggregate.byProgram).toHaveLength(1);
+      expect(aggregate.byProgram[0]?.targetMinutes).toBe(600);
+      expect(aggregate.byTerm[0]?.termId).toBe(seed.termId);
+      expect(Object.keys(aggregate.totals)).not.toContain("studentName");
+    }));
+
+  it("keeps an adviser out of the aggregate", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedLivePlacement(db);
+
+      const outcome = await run(
+        readOjtAggregate({ actor: seed.adviserActor }).pipe(
+          Effect.match({
+            onFailure: (error) => error.code,
+            onSuccess: () => "done",
+          })
+        )
+      );
+
+      expect(outcome).toBe("FORBIDDEN");
     }));
 });

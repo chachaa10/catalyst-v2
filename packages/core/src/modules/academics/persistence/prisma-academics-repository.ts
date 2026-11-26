@@ -2,8 +2,10 @@ import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 
 import {
+  AppError,
   conflictError,
   databaseError,
+  forbiddenError,
   notFoundError,
   validationError,
 } from "../../../shared/errors";
@@ -1380,6 +1382,7 @@ export const createPrismaAcademicsRepository = (
           id: row.id,
           name: row.name,
           ojtStartYear: row.ojtStartYear,
+          ojtTargetMinutes: row.ojtTargetMinutes,
           sectionCount: row._count.sections,
           studentCount: row._count.students,
         }))
@@ -1936,6 +1939,68 @@ export const createPrismaAcademicsRepository = (
         }),
     }).pipe(Effect.flatMap((id) => loadTermDetail(db, id))),
 
+  setProgramHoursTarget: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => {
+        if (cause instanceof AppError) {
+          return cause;
+        }
+        return databaseError("Could not change the program hours target.");
+      },
+      try: () =>
+        db.$transaction(async (tx) => {
+          const program = await tx.program.findUnique({
+            select: { id: true, ojtTargetMinutes: true },
+            where: { id: input.id },
+          });
+          if (!program) {
+            throw notFoundError("Program not found.");
+          }
+          // Only an adviser assigned to the program changes its target.
+          const assigned = await tx.sectionCourse.findFirst({
+            select: { id: true },
+            where: {
+              adviserId: input.actorId,
+              section: { programId: input.id },
+            },
+          });
+          if (!assigned) {
+            throw forbiddenError(
+              "Only an adviser assigned to the program sets its target."
+            );
+          }
+          await tx.program.update({
+            data: { ojtTargetMinutes: input.minutes },
+            where: { id: input.id },
+          });
+          await appendAuditRow(tx, {
+            action: "program.hours_target",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              fromMinutes: program.ojtTargetMinutes,
+              toMinutes: input.minutes,
+            },
+            outcome: "done",
+            targetId: input.id,
+            targetType: "program",
+          });
+          const counts = await tx.program.findUniqueOrThrow({
+            include: { _count: { select: { sections: true, students: true } } },
+            where: { id: input.id },
+          });
+          return {
+            code: counts.code,
+            id: counts.id,
+            name: counts.name,
+            ojtStartYear: counts.ojtStartYear,
+            ojtTargetMinutes: counts.ojtTargetMinutes,
+            sectionCount: counts._count.sections,
+            studentCount: counts._count.students,
+          };
+        }),
+    }),
+
   setProgramOjtStart: (input) =>
     Effect.tryPromise({
       catch: (cause) => {
@@ -1995,6 +2060,7 @@ export const createPrismaAcademicsRepository = (
         id: row.id,
         name: row.name,
         ojtStartYear: row.ojtStartYear,
+        ojtTargetMinutes: row.ojtTargetMinutes,
         sectionCount: row._count.sections,
         studentCount: row._count.students,
       }))
