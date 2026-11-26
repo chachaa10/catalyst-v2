@@ -35,6 +35,9 @@ jobs:
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
 
+      - name: Generate the Prisma client
+        run: bun run db:generate
+
       - name: Run Oxlint and Oxfmt
         run: bun run check
 
@@ -69,6 +72,9 @@ jobs:
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
+
+      - name: Generate the Prisma client
+        run: bun run db:generate
 
       - name: Create the test database
         run: |
@@ -119,6 +125,9 @@ jobs:
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
+
+      - name: Generate the Prisma client
+        run: bun run db:generate
 
       - name: Install the browser
         run: bunx playwright install --with-deps chromium
