@@ -16,6 +16,17 @@ import type {
   StudentRow,
 } from "../../domain/students";
 
+/**
+ * The role and the scope that limit a student record read. An Admin reads the
+ * roster. An adviser reads the own students. A student reads the own record.
+ * An employer reads a student who applied to the own company.
+ */
+export interface StudentViewer {
+  readonly companyId: string | null;
+  readonly role: string;
+  readonly userId: string;
+}
+
 export interface FindSectionCourseInput {
   courseCode: string;
   programId: string;
@@ -47,9 +58,12 @@ export interface CreateDataRequestInput {
  * A use case calls the port. The persistence layer implements it.
  */
 export interface StudentsRepositoryShape {
-  readonly listStudents: () => Effect.Effect<StudentRow[], AppError>;
+  readonly listStudents: (
+    viewer: StudentViewer
+  ) => Effect.Effect<StudentRow[], AppError>;
   readonly getStudent: (
-    id: string
+    id: string,
+    viewer: StudentViewer
   ) => Effect.Effect<StudentDetail | null, AppError>;
   readonly listOptions: () => Effect.Effect<StudentOptions, AppError>;
   readonly findProgram: (

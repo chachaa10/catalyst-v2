@@ -11,6 +11,13 @@ import { authorize } from "../../identity/identity.public";
 import { StudentsRepository } from "./ports/students-repository";
 import { validateProgramYear, validateStudentFields } from "./validation";
 
+/** The role and the scope that limit one student record read. */
+const viewerOf = (actor: Actor) => ({
+  companyId: actor.scopeType === "company" ? actor.scopeId : null,
+  role: actor.role,
+  userId: actor.userId,
+});
+
 export const listStudents = Effect.fn("students.listStudents")(
   function* listStudents(input: { actor: Actor }) {
     yield* authorize({
@@ -20,7 +27,7 @@ export const listStudents = Effect.fn("students.listStudents")(
       targetType: "student",
     });
     const repository = yield* StudentsRepository;
-    return yield* repository.listStudents();
+    return yield* repository.listStudents(viewerOf(input.actor));
   }
 );
 
@@ -35,7 +42,10 @@ export const getStudent = Effect.fn("students.getStudent")(
       targetType: "student",
     });
     const repository = yield* StudentsRepository;
-    const student = yield* repository.getStudent(input.id);
+    const student = yield* repository.getStudent(
+      input.id,
+      viewerOf(input.actor)
+    );
     if (!student) {
       return yield* notFoundError("Student not found.");
     }
