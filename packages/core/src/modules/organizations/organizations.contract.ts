@@ -85,3 +85,10 @@ export type DecideMembershipInput = z.infer<typeof decideMembershipSchema>;
 export type DecideMoaInput = z.infer<typeof decideMoaSchema>;
 export type SignupEmployerInput = z.infer<typeof signupEmployerSchema>;
 export type ResubmitCompanyInput = z.infer<typeof resubmitCompanySchema>;
+
+/** The employer asks to act for an existing company. */
+export const requestMembershipSchema = z.object({
+  companyId: z.string().trim().min(1, "Choose the company to join."),
+});
+
+export type RequestMembershipInput = z.infer<typeof requestMembershipSchema>;
