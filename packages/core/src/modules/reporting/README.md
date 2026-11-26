@@ -13,3 +13,14 @@ The reporting module owns its data and its use cases. Read
 | Contract | `reporting.contract.ts` |
 | Public | `reporting.public.ts` |
 | Layer | `reporting.layer.ts` |
+
+## The Admin OJT totals
+
+`readOjtAggregate` and `exportOjtAggregate` read one repository value, so a
+screen cell and a CSV cell cannot drift. `ojtAggregateCsv(aggregate, now)` is a
+pure function over the same value.
+
+- The CSV holds one row for each program, one row for each term, then the total row.
+- The cells hold whole counts and integer minutes. No student row, name, or file link.
+- The Admin role holds both calls. Every other role answers forbidden.
+- Each export writes one `report.export` audit row.

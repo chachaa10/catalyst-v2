@@ -24,7 +24,11 @@ export type {
   NotificationRow,
   NotificationStatus,
   NoticeOutboxPayload,
+  StudentNoticeInput,
+  StudentNoticeTemplate,
 } from "./domain/notification";
+export type { NoticeClient } from "./persistence/prisma-notice-outbox";
+export { appendNoticeOutbox } from "./persistence/prisma-notice-outbox";
 export {
   adminNoticeEvent,
   adminNoticeTemplates,
@@ -32,6 +36,8 @@ export {
   isNotificationStatus,
   notificationOutboxType,
   notificationStatuses,
+  studentNoticeEvent,
+  studentNoticeTemplates,
   noticeRetryDelaysMinutes,
   renderNoticeSubject,
 } from "./domain/notification";

@@ -9,6 +9,10 @@ export {
 export { readAdminHome } from "./application/home";
 export { readOjtAggregate } from "./application/ojt-aggregate";
 export {
+  exportOjtAggregate,
+  loadOjtAggregate,
+} from "./application/export-ojt-aggregate";
+export {
   exportReport,
   listReportSummaries,
   readReport,
@@ -30,6 +34,11 @@ export type {
   ReportingRepositoryShape,
   StudentProgressRow,
 } from "./application/ports/reporting-repository";
+export {
+  ojtAggregateCsv,
+  ojtAggregateHeader,
+} from "./domain/ojt-aggregate-csv";
+export type { OjtAggregateCsv } from "./domain/ojt-aggregate-csv";
 export type {
   OjtAggregate,
   OjtAggregateFilter,
