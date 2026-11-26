@@ -88,8 +88,16 @@ const queueStudentNotice = async (
   if (!profile?.userId) {
     return;
   }
+  // The profile email is optional. The sign-in account holds the verified one.
+  const account = profile.email
+    ? null
+    : await client.user.findUnique({
+        select: { email: true },
+        where: { id: profile.userId },
+      });
+  const email = profile.email ?? account?.email ?? "";
   const event = studentNoticeEvent({
-    recipient: { email: profile.email ?? "", userId: profile.userId },
+    recipient: { email, userId: profile.userId },
     relatedId: input.relatedId,
     relatedType: input.relatedType,
     template: input.template,

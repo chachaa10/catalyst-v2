@@ -267,9 +267,13 @@ export const createPrismaApplicationsRepository = (
               if (!row.application.profile.userId) {
                 return;
               }
+              const account = await tx.user.findUnique({
+                select: { email: true },
+                where: { id: row.application.profile.userId },
+              });
               const event = studentNoticeEvent({
                 recipient: {
-                  email: row.application.profile.email ?? "",
+                  email: row.application.profile.email ?? account?.email ?? "",
                   userId: row.application.profile.userId,
                 },
                 relatedId: row.id,
