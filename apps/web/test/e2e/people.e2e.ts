@@ -14,13 +14,16 @@ test.describe("people screens", () => {
     await page.goto("/admin/students");
     await expectShell(page);
     await expectHeading(page, "Students");
-    await expectAnnouncement(page, "1 students match.");
+    await expectAnnouncement(page, /^\d+ students match\.$/u);
 
     // The bulk action appears only after a row is selected.
     const create = page.getByRole("button", { name: "Create accounts" });
     await expect(create).toBeHidden();
 
-    await page.getByRole("checkbox", { name: "Select all rows" }).click();
+    await page
+      .getByRole("checkbox", { name: /^Select row /u })
+      .first()
+      .click();
     await expectAnnouncement(page, "1 selected.");
     await expect(create).toBeVisible();
     await expect(create).toBeEnabled();

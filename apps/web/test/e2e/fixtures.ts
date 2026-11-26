@@ -5,14 +5,34 @@ import { fixturesPath } from "./env";
 
 export interface E2eFixtures {
   admin: { email: string; password: string };
+  clearance: { id: string };
   company: { id: string; name: string };
   dataRequest: { id: string };
-  placement: { id: string; studentCode: string };
+  litoPlacement: { id: string };
+  narrative: { submissionId: string };
+  placement: { id: string; recordedMinutes: number; studentCode: string };
+  review: { requestId: string };
+  rico: {
+    narrativeSubmissionId: string;
+    placementId: string;
+    warSubmissionId: string;
+  };
   section: { code: string; id: string };
   sectionCourse: { id: string };
   student: { name: string; profileId: string; studentId: string };
+  students: {
+    ana: { email: string; profileId: string };
+    jose: { email: string; profileId: string };
+    lito: { email: string; profileId: string };
+    marco: { applicationId: string; email: string; profileId: string };
+  };
   term: { code: string; id: string; name: string };
   verificationCase: { id: string };
+  war: {
+    draftReportId: string;
+    signedReportId: string;
+    signedSubmissionId: string;
+  };
 }
 
 let cached: E2eFixtures | null = null;
