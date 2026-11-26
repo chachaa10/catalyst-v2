@@ -81,7 +81,7 @@ interface RequestRecord {
 }
 
 const auditorNameFor = async (
-  db: Database,
+  db: Pick<Database, "user">,
   auditorId: string | null
 ): Promise<string | null> => {
   if (!auditorId) {
@@ -187,9 +187,10 @@ export const createPrismaRecruitmentReviewRepository = (
             targetId: current.id,
             targetType: "recruitment_review",
           });
+          // The transaction holds the connection, so the name read joins it.
           return toRow(
             updated,
-            await auditorNameFor(db, input.auditorId),
+            await auditorNameFor(tx, input.auditorId),
             input.auditorId
           );
         }),
@@ -223,7 +224,7 @@ export const createPrismaRecruitmentReviewRepository = (
           });
           return toRow(
             updated,
-            await auditorNameFor(db, input.auditorId),
+            await auditorNameFor(tx, input.auditorId),
             input.auditorId
           );
         }),
@@ -285,9 +286,10 @@ export const createPrismaRecruitmentReviewRepository = (
             targetId: current.id,
             targetType: "recruitment_review",
           });
+          // The transaction holds the connection, so the name read joins it.
           return toRow(
             updated,
-            await auditorNameFor(db, input.auditorId),
+            await auditorNameFor(tx, input.auditorId),
             input.auditorId
           );
         }),
@@ -327,7 +329,7 @@ export const createPrismaRecruitmentReviewRepository = (
           });
           return toRow(
             updated,
-            await auditorNameFor(db, updated.auditorId),
+            await auditorNameFor(tx, updated.auditorId),
             input.auditorId
           );
         }),

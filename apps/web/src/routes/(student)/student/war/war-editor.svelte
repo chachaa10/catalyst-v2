@@ -45,6 +45,7 @@
 
   const form = untrack(() =>
     superForm(initialForm, {
+      dataType: "json",
       validators: zod4Client(warDraftSchema)
     })
   );
