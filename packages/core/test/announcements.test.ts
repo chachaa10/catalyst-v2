@@ -159,7 +159,9 @@ describe("announcements", () => {
       const adviserRows = await run(
         listAdviserAnnouncements({ actor: seed.adviserActor })
       );
-      expect(adviserRows).toHaveLength(0);
+      // The adviser keeps the removed row in view with its removal state.
+      expect(adviserRows).toHaveLength(1);
+      expect(adviserRows[0]?.status).toBe("removed");
       const row = await db.announcement.findUniqueOrThrow({
         select: { removedAt: true, status: true },
         where: { id: posted.id },

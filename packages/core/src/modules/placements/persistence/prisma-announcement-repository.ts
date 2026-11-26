@@ -102,13 +102,11 @@ export const createPrismaAnnouncementRepository = (
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the notices."),
       try: async () => {
+        // The adviser keeps the removed row in view, so the history stays open.
         const records = await db.announcement.findMany({
-          orderBy: { postedAt: "desc" },
+          orderBy: [{ postedAt: "desc" }, { removedAt: "desc" }],
           select: rowSelect,
-          where: {
-            adviserId: input.adviserId,
-            status: "posted",
-          },
+          where: { adviserId: input.adviserId },
         });
         return toRows(db, records);
       },
