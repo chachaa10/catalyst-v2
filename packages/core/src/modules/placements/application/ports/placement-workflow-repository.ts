@@ -28,11 +28,19 @@ export interface OutsideHostInput {
   name: string;
 }
 
+export interface ClearanceEvidenceRow {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceEvidenceKind;
+  sizeBytes: number;
+}
+
 export interface ClearanceRow {
   adviserName: string | null;
   applicationId: string | null;
   companyId: string | null;
   companyName: string;
+  evidence: ClearanceEvidenceRow[];
   id: string;
   latestDecision: ClearanceSubmissionDecision | null;
   latestRevision: number | null;
@@ -43,7 +51,6 @@ export interface ClearanceRow {
 }
 
 export interface ClearanceDetail extends ClearanceRow {
-  evidence: { documentId: string; kind: ClearanceEvidenceKind }[];
   outsideCompanyAddress: string | null;
   outsideCompanyName: string | null;
   studentName: string;

@@ -5,6 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { baseURL } from "./env";
 import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 
@@ -50,7 +51,7 @@ test.describe("the admin release actions", () => {
   test("the daily job action reports what it ran", async ({ page }) => {
     const answer = await page.request.post("/admin?/runJobs", {
       form: {},
-      headers: { origin: "http://localhost:4173" },
+      headers: { origin: baseURL },
       maxRedirects: 0,
     });
 
@@ -79,7 +80,7 @@ test.describe("the admin release actions", () => {
           placementId,
           reason: "The adviser left the school.",
         },
-        headers: { origin: "http://localhost:4173" },
+        headers: { origin: baseURL },
         maxRedirects: 0,
       }
     );

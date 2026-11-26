@@ -239,6 +239,49 @@ describe("clearance", () => {
       expect(placement.companyName).toBe("Outside Trading");
     }));
 
+  it("returns the same receipt for a repeat send", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const evidence = await seedFolder(suite, seed);
+
+      const first = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence,
+        })
+      );
+      expect(first.evidence.map((row) => row.fileName)).toEqual([
+        "acceptance.pdf",
+        "moa.pdf",
+        "scr.pdf",
+      ]);
+
+      // The second send is the same folder. It returns the first receipt and
+      // adds no revision and no audit row.
+      const second = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence,
+        })
+      );
+      expect(second.id).toBe(first.id);
+      expect(second.latestRevision).toBe(first.latestRevision);
+      expect(second.submittedAt).toBe(first.submittedAt);
+      expect(
+        await db.clearanceSubmission.count({
+          where: { clearanceId: first.id },
+        })
+      ).toBe(1);
+      expect(
+        await db.auditEvent.count({
+          where: { action: "clearance.submit", targetId: first.id },
+        })
+      ).toBe(1);
+    }));
+
   it("returns the full folder with a reason and takes a resubmission", () =>
     withTestDatabase(async (suite) => {
       const { db, run } = suite;

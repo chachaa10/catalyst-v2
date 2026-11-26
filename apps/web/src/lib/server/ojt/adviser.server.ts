@@ -187,6 +187,12 @@ const toClearanceView = (row: {
   adviserName: string | null;
   companyId: string | null;
   companyName: string;
+  evidence: {
+    documentId: string;
+    fileName: string;
+    kind: string;
+    sizeBytes: number;
+  }[];
   id: string;
   latestDecision: string | null;
   latestRevision: number | null;
@@ -201,7 +207,14 @@ const toClearanceView = (row: {
           {
             decidedAt: null,
             decision: toSubmissionDecision(row.latestDecision),
-            evidence: [],
+            evidence: row.evidence.map((item) => ({
+              file: {
+                fileName: item.fileName,
+                href: adviserFileHref(item.documentId),
+                sizeBytes: item.sizeBytes,
+              },
+              kind: item.kind as ClearanceSubmissionRow["evidence"][number]["kind"],
+            })),
             id: `${row.id}-${row.latestRevision}`,
             returnReason: row.returnReason,
             revision: row.latestRevision,
