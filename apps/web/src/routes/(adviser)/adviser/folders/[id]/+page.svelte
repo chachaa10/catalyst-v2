@@ -37,7 +37,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description={`${folder.studentName} · ${folder.programCode} · ${folder.companyName}`}
+    description={`${folder.studentName ?? "Student not named"} · ${folder.programCode ?? "Program not recorded"} · ${folder.companyName}`}
     title="Initial folder check"
   >
     {#snippet actions()}
@@ -121,7 +121,33 @@
         {:else}
           <form action="?/decide" class="grid gap-3" method="POST" use:enhance>
             <input name="decision" type="hidden" value="cleared" />
-            <Button type="submit">Clear the student to start</Button>
+            <p class="text-sm font-semibold text-foreground">
+              Start of OJT
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-1.5">
+                <Label for="clear-start">Start date</Label>
+                <Input id="clear-start" name="startsAt" type="date" />
+              </div>
+              <div class="grid gap-1.5">
+                <Label for="clear-end">End date</Label>
+                <Input id="clear-end" name="endsAt" type="date" />
+              </div>
+            </div>
+            <div class="grid gap-1.5">
+              <Label for="clear-supervisor">Company supervisor</Label>
+              <Input
+                id="clear-supervisor"
+                name="supervisorName"
+                placeholder="Maria Cruz"
+              />
+              <p class="text-[13px] text-muted-foreground">
+                The supervisor signs the weekly reports. That person needs no Catalyst account.
+              </p>
+            </div>
+            <div class="flex justify-end">
+              <Button type="submit">Clear the student to start</Button>
+            </div>
           </form>
 
           <form

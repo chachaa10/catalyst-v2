@@ -63,7 +63,7 @@
         {#each clearances as folder (folder.id)}
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-foreground">{folder.studentName}</p>
+              <p class="text-sm font-semibold text-foreground">{folder.studentName ?? "Student not named"}</p>
               <p class="text-[13px] text-muted-foreground">
                 {folder.companyName} · revision {folder.revision} · sent {formatDate(folder.submittedAt)}
               </p>

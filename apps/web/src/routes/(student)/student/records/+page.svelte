@@ -93,8 +93,9 @@
           </Button>
         {:else}
           <Banner
-            description={records.pefBlockedReason ?? "The PEF download is closed until the recorded hours reach the program target."}
-            tone="info"
+            description={`${records.pefBlockedReason ?? "The PEF download is closed until the recorded hours reach the program target."} Recorded ${formatDuration(records.hours.recordedMinutes)} of ${formatHoursTarget(records.hours.targetMinutes)}.`}
+            title="The PEF download is closed"
+            tone="warning"
           />
         {/if}
       </CardContent>

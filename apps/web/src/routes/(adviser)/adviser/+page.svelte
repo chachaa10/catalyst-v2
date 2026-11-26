@@ -127,7 +127,7 @@
           {#each dashboard.clearances.slice(0, 5) as clearance (clearance.id)}
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
               <div class="min-w-0">
-                <p class="text-sm font-semibold text-foreground">{clearance.studentName}</p>
+                <p class="text-sm font-semibold text-foreground">{clearance.studentName ?? "Student not named"}</p>
                 <p class="text-[13px] text-muted-foreground">
                   {clearance.companyName} · sent {formatDate(clearance.submittedAt)}
                 </p>

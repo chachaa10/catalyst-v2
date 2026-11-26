@@ -209,7 +209,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Adviser</span>
-              <span class="font-medium text-foreground">{clearance.adviserName}</span>
+              <span class="font-medium text-foreground">{clearance.adviserName ?? "Adviser not named"}</span>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Route</span>
@@ -285,11 +285,11 @@
       </CardDescription>
     </CardHeader>
     <CardContent>
-      {#if !data.announcements.ok}
+      {#if !data.announcements.ok && data.announcements.failure.code !== "UNAVAILABLE"}
         <p class="text-sm text-muted-foreground">
           {data.announcements.failure.message}
         </p>
-      {:else if data.announcements.value.length === 0}
+      {:else if !data.announcements.ok || data.announcements.value.length === 0}
         <p class="text-sm text-muted-foreground">
           No announcement yet. Read the forms and instructions while you wait.
         </p>
