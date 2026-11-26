@@ -330,7 +330,8 @@ test.describe("the Home states for the pull request", () => {
   for (const folder of homeFolders) {
     test(`the ${folder} state`, async ({ page }) => {
       await actAs(page, emailFor(folder));
-      await page.setViewportSize({ width: 390, height: 844 });
+      // The whole Home fits, so one image holds every state difference.
+      await page.setViewportSize({ width: 390, height: 1500 });
       await page.goto("/student");
       await expectHeading(page, "Your OJT record");
       await page.screenshot({
@@ -342,7 +343,7 @@ test.describe("the Home states for the pull request", () => {
 
   test("the due state on a desktop screen", async ({ page }) => {
     await actAs(page, emailFor("due"));
-    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setViewportSize({ width: 1280, height: 1400 });
     await page.goto("/student");
     await expectHeading(page, "Your OJT record");
     await page.screenshot({
@@ -353,7 +354,7 @@ test.describe("the Home states for the pull request", () => {
 
   test("the failed status read", async ({ page }) => {
     await actAs(page, emailFor("due"));
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 1500 });
     hideClearanceStatus();
     try {
       await page.goto("/student");
