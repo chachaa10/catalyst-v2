@@ -300,6 +300,18 @@ export interface CompanyView {
   status: CompanyStatus;
 }
 
+/** One in-app notice. It holds the subject and the related record only. */
+export interface NoticeView {
+  createdAt: string;
+  id: string;
+  readAt: string | null;
+  relatedId: string | null;
+  relatedType: string | null;
+  status: "queued" | "sent" | "failed";
+  subject: string;
+  template: string;
+}
+
 /** One hosted student at the own company. Nine narrow fields, no file. */
 export interface CompanyPlacementView {
   companyName: string;

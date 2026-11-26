@@ -3,9 +3,10 @@
 
   import {
     Banner,
+    NoticeCard,
     PageHeader,
     StatusBadge,
-    SummaryCard
+    SummaryCard,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -124,6 +125,18 @@
     />
     <SummaryCard hint="Students the school cleared." label="Hosted students" value={String(placements.length)} />
   </div>
+
+  <NoticeCard
+    links={{
+      "application": { href: "/employer/applications", label: "Open the application queue" },
+      "offer": { href: "/employer/applications", label: "Open the application queue" },
+      "company_document": { href: "/employer/company", label: "Open the company record" },
+    }}
+    markReadAction="?/markRead"
+    notices={data.notices}
+    title="Notices"
+    unread={data.counts.unread}
+  />
 
   <Card>
     <CardHeader>

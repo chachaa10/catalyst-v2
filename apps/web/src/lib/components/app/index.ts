@@ -17,6 +17,7 @@ export { default as FilterSelect } from "./filter-select.svelte";
 export { default as FormActions } from "./form-actions.svelte";
 export { default as LiveRegion } from "./live-region.svelte";
 export { default as LoadingButton } from "./loading-button.svelte";
+export { default as NoticeCard } from "./notice-card.svelte";
 export { default as PageHeader } from "./page-header.svelte";
 export { default as PasswordPolicy } from "./password-policy.svelte";
 export { default as RecordChain } from "./record-chain.svelte";

@@ -112,14 +112,6 @@
 
           <dl class="divide-y divide-border text-sm">
             <div class="flex justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Accreditation</dt>
-              <dd class="text-right font-medium">
-                {company.accreditation
-                  ? formatStatus(company.accreditation)
-                  : "Not set"}
-              </dd>
-            </div>
-            <div class="flex justify-between gap-4 py-3">
               <dt class="text-muted-foreground">MOA</dt>
               <dd class="text-right font-medium">
                 {company.moaEndsAt
