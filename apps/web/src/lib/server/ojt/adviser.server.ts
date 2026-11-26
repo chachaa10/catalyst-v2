@@ -11,10 +11,14 @@ import {
   decideWar,
   isOjtTemplateKind,
   listAdviserPlacements as listAdviserPlacementsCore,
+  listAdviserAnnouncements as listAdviserAnnouncementsCore,
   listClearances,
   listOjtTemplates,
   listWarQueue,
+  postAnnouncement as postAnnouncementCore,
   publishOjtTemplate as publishOjtTemplateCore,
+  removeAnnouncement as removeAnnouncementCore,
+  updateAnnouncement as updateAnnouncementCore,
   readAdviserPlacement,
   readAdviserQueue,
   readSectionContexts,
@@ -49,7 +53,7 @@ import type {
   WarWeekRow,
 } from "#lib/ojt/views.js";
 
-import { runOjt, unwired } from "./result.server.js";
+import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
@@ -642,26 +646,82 @@ export const listAdviserTemplates = (
  * Still unwired
  * ------------------------------------------------------------------ */
 
-/** No core announcement facade yet. */
-export const postAnnouncement = (_input: {
+const toAnnouncementView = (row: {
+  adviserName: string;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  postedAt: string;
+  removedAt: string | null;
+  sectionCourseCode: string;
+  sectionCourseId: string;
+  status: "posted" | "removed" | "expired";
+  title: string;
+}): AnnouncementView => ({
+  adviserName: row.adviserName,
+  body: row.body,
+  endsAt: row.endsAt,
+  id: row.id,
+  postedAt: row.postedAt,
+  removedAt: row.removedAt,
+  sectionCourseCode: row.sectionCourseCode,
+  sectionCourseId: row.sectionCourseId,
+  status: row.status,
+  title: row.title,
+});
+
+/** core: placements.postAnnouncement({ actor, ..., sectionCourseId }) */
+export const postAnnouncement = (input: {
   actor: Actor;
   body: string;
   endsAt: string | null;
   sectionCourseId: string;
   title: string;
-}): Promise<OjtResult<null>> => unwired("announcement");
+}): Promise<OjtResult<null>> =>
+  runOjt(postAnnouncementCore(input)).then((result) =>
+    result.ok ? { ok: true, value: null } : result
+  );
 
-/** No core announcement facade yet. */
+/**
+ * core: placements.updateAnnouncement({ actor, announcementId, ... })
+ * An edit keeps the row and sends no notice.
+ */
+export const updateAnnouncement = (input: {
+  actor: Actor;
+  announcementId: string;
+  body: string;
+  endsAt: string | null;
+  title: string;
+}): Promise<OjtResult<null>> =>
+  runOjt(
+    updateAnnouncementCore({
+      actor: input.actor,
+      announcementId: input.announcementId,
+      body: input.body,
+      endsAt: input.endsAt,
+      title: input.title,
+    })
+  ).then((result) => (result.ok ? { ok: true, value: null } : result));
+
+/** core: placements.listAdviserAnnouncements({ actor }) */
 export const listAdviserAnnouncements = (
-  _input: ActorInput
-): Promise<OjtResult<AnnouncementView[]>> => unwired("announcement list");
+  input: ActorInput
+): Promise<OjtResult<AnnouncementView[]>> =>
+  runOjt(listAdviserAnnouncementsCore({ actor: input.actor })).then((result) =>
+    result.ok
+      ? { ok: true, value: result.value.map(toAnnouncementView) }
+      : result
+  );
 
-/** No core announcement facade yet. */
-export const removeAnnouncement = (_input: {
+/** core: placements.removeAnnouncement({ actor, announcementId, reason }) */
+export const removeAnnouncement = (input: {
   actor: Actor;
   announcementId: string;
   reason: string;
-}): Promise<OjtResult<null>> => unwired("announcement");
+}): Promise<OjtResult<null>> =>
+  runOjt(removeAnnouncementCore(input)).then((result) =>
+    result.ok ? { ok: true, value: null } : result
+  );
 
 /**
  * core: documents.authorizePrivateUpload({ ownerType: "section_course",

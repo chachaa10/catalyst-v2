@@ -126,7 +126,7 @@
       <CardContent class="space-y-6">
         {#if decidable}
           <form action="?/recordHours" class="grid gap-3" method="POST" use:enhance>
-            <div class="flex flex-wrap items-end gap-3">
+            <div class="grid gap-3 sm:grid-cols-[6rem_6rem_auto] sm:items-end">
               <div class="grid gap-1.5">
                 <Label for="hours">Hours</Label>
                 <Input
@@ -149,7 +149,7 @@
                   type="number"
                 />
               </div>
-              <Button type="submit">Record hours</Button>
+              <Button class="w-full sm:w-auto" type="submit">Record hours</Button>
             </div>
             <p class="text-[13px] text-muted-foreground">
               The hours count once toward the program target.

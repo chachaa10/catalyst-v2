@@ -178,10 +178,16 @@ export interface TemplateView {
 }
 
 export interface AnnouncementView {
+  adviserName: string;
   body: string;
+  /** The end time. `null` means the notice stays until a removal. */
+  endsAt: string | null;
   id: string;
   postedAt: string;
+  removedAt: string | null;
   sectionCourseCode: string;
+  sectionCourseId: string;
+  status: "posted" | "removed" | "expired";
   title: string;
 }
 

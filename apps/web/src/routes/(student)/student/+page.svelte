@@ -55,6 +55,18 @@
       hours.recordedMinutes >= hours.targetMinutes
   );
 
+  /**
+   * A past end time ends a notice without a sweep. The core list already hides
+   * an ended row, so this guards the time between the query and the render.
+   */
+  const announcementIsEnded = (notice: {
+    endsAt: string | null;
+    status: "posted" | "removed" | "expired";
+  }) =>
+    notice.status !== "posted" ||
+    (notice.endsAt !== null &&
+      new Date(notice.endsAt).getTime() <= Date.now());
+
   const nextStep = $derived.by(() => {
     if (clearance?.state === "returned") {
       return {
@@ -296,13 +308,24 @@
       {:else}
         <ul class="grid gap-3">
           {#each data.announcements.value as announcement (announcement.id)}
+            {@const ended = announcementIsEnded(announcement)}
             <li class="rounded-lg border border-border bg-card p-3">
-              <p class="text-sm font-semibold text-foreground">{announcement.title}</p>
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <p class="text-sm font-semibold text-foreground">
+                  {announcement.title}
+                </p>
+                <span class="text-[12px] font-medium text-muted-foreground">
+                  {ended ? "Ended" : "Posted"}
+                </span>
+              </div>
               <p class="mt-1 text-[13px] leading-5 text-muted-foreground">
                 {announcement.body}
               </p>
               <p class="mt-1 text-[12px] text-muted-foreground">
                 {formatDate(announcement.postedAt)} · {announcement.sectionCourseCode}
+                {#if announcement.endsAt}
+                  · ends {formatDate(announcement.endsAt)}
+                {/if}
               </p>
             </li>
           {/each}

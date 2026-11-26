@@ -427,6 +427,7 @@ body {
  */
 @media (pointer: coarse) {
   button,
+  [data-slot="button"],
   [role="button"],
   [role="tab"],
   summary {

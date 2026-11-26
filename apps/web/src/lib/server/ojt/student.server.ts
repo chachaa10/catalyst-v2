@@ -9,6 +9,7 @@ import {
   listJournal,
   listNarrativeHistory,
   listOjtTemplates,
+  listSectionAnnouncements as listSectionAnnouncementsCore,
   listWarWeeks,
   openOjtTemplate,
   readStudentPlacement,
@@ -48,7 +49,7 @@ import type {
 } from "#lib/ojt/views.js";
 import { weekDays } from "#lib/ojt/week.js";
 
-import { runOjt, unwired } from "./result.server.js";
+import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
@@ -129,6 +130,30 @@ const alignDraftDays = (
       workDate: row.date,
     };
   });
+
+const toAnnouncementView = (row: {
+  adviserName: string;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  postedAt: string;
+  removedAt: string | null;
+  sectionCourseCode: string;
+  sectionCourseId: string;
+  status: "posted" | "removed" | "expired";
+  title: string;
+}): AnnouncementView => ({
+  adviserName: row.adviserName,
+  body: row.body,
+  endsAt: row.endsAt,
+  id: row.id,
+  postedAt: row.postedAt,
+  removedAt: row.removedAt,
+  sectionCourseCode: row.sectionCourseCode,
+  sectionCourseId: row.sectionCourseId,
+  status: row.status,
+  title: row.title,
+});
 
 const toHours = (hours: PlacementHours): HoursProgress => ({
   recordedMinutes: hours.recordedMinutes,
@@ -685,10 +710,21 @@ export const listSectionTemplates = async (
   };
 };
 
-/** The announcements are not in the core facade yet. */
+/**
+ * core: placements.listSectionAnnouncements({ actor })
+ *
+ * The core returns the posted notices that have not ended. The screen still
+ * checks `announcementIsVisible` for each row, so a row whose end time passed
+ * after the query reads "Ended" instead of staying live.
+ */
 export const listSectionAnnouncements = (
-  _input: ActorInput
-): Promise<OjtResult<AnnouncementView[]>> => unwired("adviser announcements");
+  input: ActorInput
+): Promise<OjtResult<AnnouncementView[]>> =>
+  runOjt(listSectionAnnouncementsCore({ actor: input.actor })).then((result) =>
+    result.ok
+      ? { ok: true, value: result.value.map(toAnnouncementView) }
+      : result
+  );
 
 /** core: placements.readStudentPlacement and placements.listNarrativeHistory */
 export const getOwnRecords = async (

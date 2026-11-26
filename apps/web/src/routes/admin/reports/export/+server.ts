@@ -1,4 +1,7 @@
-import { exportOjtAggregate } from "@catalyst-v2/core/reporting";
+import {
+  exportOjtAggregate,
+  placementStatuses,
+} from "@catalyst-v2/core/reporting";
 import { error } from "@sveltejs/kit";
 
 import {
@@ -22,6 +25,9 @@ export const GET: RequestHandler = async ({ request, url }) => {
       actor,
       filter: {
         programId: url.searchParams.get("program") || null,
+        status: placementStatuses.find(
+          (value) => value === (url.searchParams.get("status") ?? "")
+        ),
         termId: url.searchParams.get("term") || null,
       },
     })

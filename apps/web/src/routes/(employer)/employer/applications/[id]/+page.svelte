@@ -166,7 +166,9 @@
               />
             </div>
             <div class="flex justify-end">
-              <Button type="submit" variant="outline">Save the interview</Button>
+              <Button class="w-full sm:w-auto" type="submit" variant="outline">
+                Save the interview
+              </Button>
             </div>
           </form>
         </CardContent>
@@ -194,13 +196,15 @@
             {/if}
             {#if application.offerStatus === "open"}
               {#if data.offerId}
-                <form action="?/withdrawOffer" class="flex flex-wrap items-end gap-2" method="POST" use:enhance>
+                <form action="?/withdrawOffer" class="grid gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-2" method="POST" use:enhance>
                   <input name="offerId" type="hidden" value={data.offerId} />
                   <div class="grid gap-1.5">
                     <Label for="offer-withdraw">Withdraw reason</Label>
-                    <Input class="w-56" id="offer-withdraw" name="reason" />
+                    <Input class="w-full sm:w-56" id="offer-withdraw" name="reason" />
                   </div>
-                  <Button type="submit" variant="outline">Withdraw the offer</Button>
+                  <Button class="w-full sm:w-auto" type="submit" variant="outline">
+                    Withdraw the offer
+                  </Button>
                 </form>
               {:else}
                 <Banner
@@ -211,13 +215,13 @@
               {/if}
             {/if}
           {:else}
-            <form action="?/offer" class="flex flex-wrap items-end gap-3" method="POST" use:enhance>
+            <form action="?/offer" class="grid gap-3 sm:flex sm:flex-wrap sm:items-end" method="POST" use:enhance>
               <div class="grid gap-1.5">
                 <Label for="offer-deadline">Answer deadline</Label>
                 <Input id="offer-deadline" name="responseDeadline" type="date" />
                 <p class="text-[13px] text-muted-foreground">Philippine date.</p>
               </div>
-              <Button type="submit">Send the offer</Button>
+              <Button class="w-full sm:w-auto" type="submit">Send the offer</Button>
             </form>
             <p class="text-[13px] text-muted-foreground">
               Acceptance does not clear the student to start. The adviser checks the folder.
