@@ -49,6 +49,19 @@ export interface MembershipRow {
   userId: string;
 }
 
+/** One student hosted at the employer company. Narrow fields only. */
+export interface CompanyPlacementRow {
+  companyName: string;
+  endsAt: string;
+  id: string;
+  programCode: string;
+  startedAt: string;
+  status: string;
+  studentName: string;
+  supervisorName: string | null;
+  yearLevel: number;
+}
+
 export interface MoaRow {
   companyName: string;
   endsAt: string;
@@ -80,6 +93,35 @@ export interface EmployerSignupResult {
 }
 
 export interface OrganizationsRepositoryShape {
+  /** False when the account is not an active employer account. */
+  readonly actorIsActiveEmployer: (input: {
+    userId: string;
+  }) => Effect.Effect<boolean, AppError>;
+  /** The placements of one company with the narrow student fields. */
+  readonly listCompanyPlacements: (input: {
+    companyId: string;
+    search: string;
+  }) => Effect.Effect<CompanyPlacementRow[], AppError>;
+  /** The memberships of one user across companies. */
+  readonly listOwnMemberships: (input: {
+    userId: string;
+  }) => Effect.Effect<MembershipRow[], AppError>;
+  /** True when the user holds an active membership for the company. */
+  readonly membershipIsActive: (input: {
+    companyId: string;
+    userId: string;
+  }) => Effect.Effect<boolean, AppError>;
+  /**
+   * Ask for membership in an existing company.
+   * A pending row answers its current state. An active row comes back as it is.
+   */
+  readonly requestMembership: (input: {
+    actorId: string;
+    actorName: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+  }) => Effect.Effect<MembershipRow, AppError>;
   readonly decideCompany: (input: {
     actorId: string;
     actorRole: string;
