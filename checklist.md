@@ -1,0 +1,52 @@
+# LCC OJT release checklist
+
+Scope: The confirmed first release in [the docs index](docs/README.md). The older designs and archive do not override the baseline.
+
+## Run record
+
+- Base: `c356299e9c05cd041a08e3a744257bd212d71d2f`
+- Integration branch: `feat/lcc-five-role-release`
+- Orchestration, decisions, and UI/UX: `openai/gpt-6.2-sol`
+- Implementation lanes: three Pi Durable worktrees. The Pi Durable default routes to `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1017).
+- Mark a box only after the code and its check pass. Record missing evidence here.
+- Isolated work: frontend routes and forms, backend use cases and scope checks, and database constraints and synthetic fixtures.
+- Integration: GPT-6.2 Sol owns the shared Terms flow and the object storage access boundary.
+
+## Role acceptance
+
+- [ ] **Admin:** Set up the term, roster, staff access, and adviser assignments. Recover access and reassign records with history. Show aggregate OJT reports without access to student OJT files or decisions.
+- [ ] **OJT Adviser:** Share orientation and templates. Review assigned initial folders, record signed WAR hours, set the program target, and decide Narrative Reports. Record returns and corrections with history.
+- [ ] **Student:** Use templates and apply to postings or bring an outside company. Submit the initial folder, keep a private journal, draft or upload WARs, and follow recorded hours to the PEF and Narrative Report.
+- [ ] **Employer:** Submit separate company and representative evidence. Recruit only after both approvals. Manage postings and applications, and make offers. Keep school signatures and OJT decisions outside Employer access.
+- [ ] **Company Auditor:** Review company and representative requests separately. Audit evidence reads. Allow only the assigned auditor to decide. Keep student OJT files outside Auditor access.
+
+## Shared acceptance
+
+- [ ] Test both placement routes from setup to adviser acceptance of the Narrative Report.
+- [ ] Test returned folders, signed WAR revisions, duplicate uploads, hours corrections, target increases, and adviser reassignment.
+- [ ] Test server-side access for all five roles. Check private files, private drafts, company membership, and consent before application file sharing.
+- [ ] Verify current Terms acceptance and keep the Privacy Notice and help route accessible without acceptance.
+- [ ] Verify audits, notifications, reports, migrations, seed data, lint, types, and tests.
+- [ ] Check the five role journeys and the mobile WAR entry and review layouts.
+
+## Decisions and pilot gates
+
+- Use the [LCC workflow](docs/shared/lcc-ojt-workflow.md) and its linked role workflows when older screens or statuses differ.
+- An outside company does not need a company account or auditor approval for an adviser to clear a student.
+- A WAR draft never counts toward recorded hours. One placement and reporting week can contribute one signed total.
+- Do not guess an hours target. Use 430 hours for BSIS. Keep the PEF and Narrative Report acceptance closed if the applicable target is unknown.
+- Keep official form versions, school contacts, and legal approval as [pilot gates](docs/shared/privacy-and-terms.md). Do not publish draft legal text or seed real records.
+- The school supplies `SCHOOL_PRIVACY_NOTICE_URL` and `SCHOOL_PRIVACY_REQUEST_URL`. These public links do not need a Catalyst session or Terms acceptance.
+- Store program targets and recorded WAR hours as integer minutes. Compare them without rounding for the PEF and Narrative Report.
+- Both placement routes use adviser clearance. Keep the application link on the portal clearance. Leave the legacy Application link on Placement empty.
+- Keep sample Terms and unconfirmed program targets out of the production seed.
+- On first sign-in, use the current effective Terms. Later nonmaterial updates do not need a new acceptance. An outstanding material change still needs acceptance of the current text.
+- Scope every file operation to its application record. Do not offer direct access by storage key.
+
+## Verification record
+
+- Vitest: 32 tests passed across the Terms policy and existing web unit tests. These tests did not use a database.
+- `bun run check` and `bun run check-types` passed with the Terms, privacy, and database changes. The native element check found no new sites across 78 Svelte files.
+- Database worker commit `289401c` is on the integration branch. The worker reported migration checks and 11 invariant checks on isolated local data. No migration ran against the integration branch database.
+- Terms persistence tests exist. Database and browser checks must still verify the Terms gate and acceptance record.
+- A working screen or schema does not count as a complete role journey. Test each hand-off with synthetic records.

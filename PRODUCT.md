@@ -10,11 +10,11 @@ web
 
 The portal serves five roles at La Concepcion College. All five roles carry equal weight in the first release. A role is not a stub for another role.
 
-- **Student**: third-year or fourth-year college student. The student finds a posting, applies, logs hours, and completes the placement.
-- **Employer**: a person with an active company membership. The employer posts openings, reviews applicants, approves hours, and evaluates the student.
-- **Company auditor**: an institution or program user. The auditor verifies a company and its MOA for a program and a term.
-- **OJT adviser**: a faculty user assigned to a section course. The adviser monitors section courses, approves weekly reports, and confirms completion.
-- **Admin**: a global user. The admin manages accounts, terms, sections, section courses, permissions, reports, overrides, and the audit trail.
+- **Student**: a college student who looks for an internship and completes OJT. The student can use a posting or find a company outside Catalyst.
+- **Employer**: an approved company representative who publishes postings, reviews applications, and makes offers. The supervisor signs WARs and the PEF in the school process.
+- **Company Auditor**: a school user who decides separate Review Requests for companies and Employer representatives.
+- **OJT Adviser**: a faculty user who shares instructions and templates, checks initial folders, records signed WAR hours, and decides finished Narrative Reports.
+- **Admin**: a school user who manages terms, rosters, staff access, and assignments. The Admin sees aggregate OJT totals but does not decide student OJT work.
 
 A user holds one role (ADR-009). A person with two roles needs two accounts.
 
@@ -22,15 +22,13 @@ The pilot covers 500 students and 100 companies. Desktop and mobile get equal ca
 
 ## Product Purpose
 
-The portal gives each role one place to complete its OJT work. It replaces paper forms, spreadsheets, and email copies that do not agree.
+The portal gives each role one place to complete its OJT work. It connects templates, drafts, signed evidence, recorded hours, and the next action. It does not replace school signatures, seals, or paper copies.
 
-Success means one record for each company, accreditation, posting, application, placement, time entry, evaluation, and decision. The school can show one audit trail for each decision.
+Success means a student and adviser can trace an OJT decision to the documents that support it. The adviser records each signed WAR total once. The student sees the next step without asking the school for a separate update.
 
 ## Positioning
 
-The portal is the working record for one institution. It covers the full OJT lifecycle for five roles in one system. It connects company accreditation, the MOA, postings, applications, placements, hours, evaluations, completion, reports, and audit.
-
-The product mechanism is one shared record across five roles and the full lifecycle. A job board alone stops at the application. A grade system alone stops at the score. Neither one carries the accreditation, placement, and audit chain.
+Catalyst connects recruitment and school OJT in one portal. Both placement routes use the same adviser clearance and completion process. An offer does not give clearance to start.
 
 ## Operating Context
 
@@ -40,74 +38,23 @@ The school uses paper forms, spreadsheets, and email today. Each group keeps its
 
 LCC runs one institution, 14 programs, and the `OJT1` and `OJT2` practicum courses. A section holds the program and the term. A section holds many section courses. Each section course holds one practicum course and one adviser. A student enrolls in one section course.
 
-The OJT manual is not available. It is the source for the hour rules and the document list. Future work must not invent those rules.
+LCC must confirm the official form versions and hours targets for programs other than BSIS before those programs use Catalyst.
 
 ## Capabilities and Constraints
 
-The first release completes the admin workspace and the academic setup first. The other role journeys follow in dependency order.
+Use the [LCC OJT workflow](docs/shared/lcc-ojt-workflow.md) for the current scope and the [architecture](docs/architecture.md) for module ownership.
 
-Build order:
+- Verify companies and their representatives separately before they recruit. An outside host does not need an account or an Auditor decision.
+- Connect postings, applications, offers, and adviser clearance. Keep paper signatures and seals in the school process.
+- Keep journal notes and WAR drafts private to the student. Count recorded hours from signed WARs only. Keep earlier files and decisions when the student corrects a report.
+- Open the PEF at the confirmed program hours target. OJT completes when the adviser accepts the finished Narrative Report.
+- Give the Admin school setup, aggregate reporting, and access recovery. Do not give the Admin routine access to OJT files or decisions.
+- Record state changes with their audit rows. Check access for each private file download. Keep Terms acceptance separate from consent.
+- Use English and support WCAG 2.1 AA. Use the institution time zone in the UI. Store hours as integer minutes.
 
-1. Foundation and identity. Done.
-2. Admin workspace, academics, students, organizations, and the admin bootstrap. In progress.
-3. Documents and verification.
-4. Internships and applications.
-5. Placements, time, evaluations, and completion.
-6. Reports, audit, and notifications.
-7. Hardening: privacy, retention, load, and accessibility.
+The first release does not add accreditation, daily time approval, weekly deadlines, a second evaluation, grade computation, chat, or AI features. See [parked work](docs/shared/parked-for-later.md).
 
-The module map is `identity`, `academics`, `students`, `organizations`, `verification`, `internships`, `applications`, `placements`, `documents`, `notifications`, `audit`, and `reporting`. The target module set is open to school review.
-
-The first release includes:
-
-- Company profile, membership, documents, and MOA.
-- Accreditation case and decision.
-- Internship postings, applications, interviews, and offers.
-- Placements, time entries, weekly reports with revisions, evaluations, completion, and the completion form.
-- Five reports and the audit console.
-- Email notifications.
-- Privacy notice, consent, and data subject requests.
-- Admin account, term, section, section course, permission, override, report, and audit work.
-- Company suspension and reinstatement.
-- Student import.
-- English only. WCAG 2.1 AA. Modern browsers.
-- PDF, JPG, and PNG uploads up to 10 MB.
-- UTC storage. The UI shows the institution time zone. Minutes stay integers.
-
-The first release excludes:
-
-- Official grade computation.
-- Payroll and accounting.
-- A learning management system.
-- Chat and AI features. Both are planned for a later stage.
-- A mobile app.
-- A company-branded portal.
-- In-app notifications.
-- Multi-institution tenancy. The schema keeps `institution_id` for a later split.
-- Advanced analytics beyond the five reports.
-- Journal entries.
-
-Durable constraints and open facts:
-
-- One deployable and one database.
-- One institution: La Concepcion College.
-- One role per account (ADR-009).
-- The code holds the program and course lists. A change needs a code release.
-- The initial student password is `<studentid>lcc`. The school accepted the risk. The system does not force a change.
-- The employer opens the accreditation case. The auditor decides.
-- The MOA lasts one academic year. Accreditation lasts one academic term.
-- The admin edits the permission matrix. The five role names do not change.
-- A state change and its audit row share one transaction.
-- Two named admin accounts use a one-time CLI bootstrap. The system does not use a shared role account.
-- The first release uses password sign-in only. MFA comes later.
-- Only one term is active at a time.
-- The admin can suspend a company with a reason.
-- A placement keeps the adviser of record. A later section course adviser change does not move existing placements.
-- A late weekly report creates a new revision. The old report becomes superseded.
-- The OJT manual is missing.
-- The first admin needs the CLI bootstrap. No bootstrap code exists yet.
-
-The UI uses the terms in `docs/domain-glossary.md`. Key terms are OJT, posting, application, offer, placement, time entry, weekly report, evaluation, completion, completion form, accreditation, and MOA.
+The UI uses the terms in the [glossary](docs/shared/glossary.md).
 
 ## Brand Commitments
 
@@ -118,17 +65,13 @@ The UI uses the terms in `docs/domain-glossary.md`. Key terms are OJT, posting, 
 
 ## Evidence on Hand
 
-- `docs/planning.md`: problem, goals, metrics, stakeholders, scope, risks, and phases.
-- `docs/requirements.md`: roles, functional and non-functional requirements, data model, and state machines.
-- `docs/role-matrix.md`: permissions and data scope for the five roles.
-- `docs/domain-glossary.md`: shared terms for the internship domain.
-- `docs/decisions.md`: architecture decision records.
-- `docs/admin-pages.md`: admin route map, page anatomy, and states.
-- `docs/ui-system.md`: component, token, and form rules.
-- `docs/database.dbml`: entity relationship diagram.
-- `packages/core/src/modules/identity/README.md`: reference vertical slice.
-- `docs/progress.md` and `docs/handoff.md`: current state and next steps.
-- `apps/web/static/lcc-campus.jpg`: the real campus facade photo.
+- [Documentation index](docs/README.md): current roles, workflows, and shared rules.
+- [LCC OJT coverage check](docs/shared/lcc-ojt-coverage.md): both placement routes and common corrections.
+- [Permissions matrix](docs/design/shared/permissions-matrix.md): role access and record scope.
+- [WAR design](docs/uiux/shared/war-workflow.md): student and adviser tasks and the sample prototype.
+- [UI system](docs/ui-system.md): components, tokens, and form rules.
+- [Identity slice](packages/core/src/modules/identity/README.md): reference for code structure.
+- [Campus photo](apps/web/static/lcc-campus.jpg): the campus facade.
 
 The repository holds no real testimonials, customers, benchmarks, or photos of students. The pilot has no measured data yet. Future work must not invent proof.
 
