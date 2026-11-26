@@ -11,6 +11,7 @@
   } from "#lib/components/ui/card/index.js";
   import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
   import { formatDate, formatDateRange, formatDuration } from "#lib/ojt/format.js";
+  import { formatRange } from "#lib/ojt/war-ranges.js";
   import { weekDays } from "#lib/ojt/week.js";
 
   import type { PageProps } from "./$types";
@@ -20,21 +21,7 @@
   const detail = $derived(data.detail);
   const rows = $derived(weekDays(detail.weekStart));
 
-  const toTime = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return `${String(hours).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-  };
-
-  const rangeText = (index: number) => {
-    const ranges = detail.days[index]?.timeRanges ?? [];
-    if (ranges.length === 0) {
-      return "—";
-    }
-    return ranges
-      .map((range) => `${toTime(range.startMinute)} to ${toTime(range.endMinute)}`)
-      .join(", ");
-  };
+  const dayRanges = (index: number) => detail.days[index]?.timeRanges ?? [];
 
   const printSheet = () => {
     window.print();
@@ -47,7 +34,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="Check the total and the layout. Print the page, then get the supervisor signature on paper."
+    description="Check the total and the layout. Print the page or save it as a PDF, then get the supervisor signature on paper."
     title="Review for print"
   >
     {#snippet actions()}
@@ -56,14 +43,15 @@
       </Button>
       <Button class="print:hidden" onclick={printSheet}>
         <DownloadIcon class="size-4" aria-hidden="true" />
-        Download WAR
+        Print or save PDF
       </Button>
     {/snippet}
   </PageHeader>
 
   <Banner
     class="print:hidden"
-    description="The printed report has no signature. The supervisor signs the paper copy. Then upload the signed PDF."
+    description="The printed report has no signature. Get the supervisor signature on the printed copy, then upload the signed PDF. Hours count after the adviser records the signed report."
+    title="Before you upload"
     tone="info"
   />
 
@@ -128,8 +116,18 @@
                   {formatDate(row.date)}
                 </span>
               </TableCell>
-              <TableCell class="whitespace-nowrap text-muted-foreground">
-                {rangeText(index)}
+              <TableCell class="text-muted-foreground">
+                {#if dayRanges(index).length === 0}
+                  —
+                {:else}
+                  <ul class="grid gap-0.5">
+                    {#each dayRanges(index) as range, rangeIndex (`${index}-${rangeIndex}`)}
+                      <li class="whitespace-nowrap text-[13px]">
+                        Range {rangeIndex + 1}: {formatRange(range)}
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
               </TableCell>
               <TableCell class="text-foreground">
                 {day?.accomplishments || "—"}
