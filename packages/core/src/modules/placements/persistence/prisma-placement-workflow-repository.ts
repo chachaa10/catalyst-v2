@@ -452,7 +452,9 @@ export const createPrismaPlacementWorkflowRepository = (
               adviserId: true,
               companyName: true,
               id: true,
-              program: { select: { code: true, institutionId: true } },
+              program: {
+                select: { code: true, id: true, institutionId: true },
+              },
               sectionCourseCode: true,
               sectionCourseId: true,
               startsAt: true,
@@ -484,8 +486,8 @@ export const createPrismaPlacementWorkflowRepository = (
                   scopeType: "INSTITUTION",
                 },
                 {
-                  scopeId: placement.sectionCourseId,
-                  scopeType: "SECTION",
+                  scopeId: placement.program.id,
+                  scopeType: "PROGRAM",
                 },
               ],
             },

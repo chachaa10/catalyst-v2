@@ -79,8 +79,8 @@ describe("reviewer handover", () => {
       const nextAdviser = await createActor(db, {
         name: "Nina Next",
         role: UserRole.ADVISER,
-        scopeId: seed.sectionCourseId,
-        scopeType: RoleScope.SECTION,
+        scopeId: seed.institutionId,
+        scopeType: RoleScope.INSTITUTION,
       });
       const war = await submitWeek(suite, seed, {
         fileName: "war-handover.pdf",
@@ -189,8 +189,8 @@ describe("reviewer handover", () => {
       const outsider = await createActor(db, {
         name: "Outsider Adviser",
         role: UserRole.ADVISER,
-        scopeId: "another-section",
-        scopeType: RoleScope.SECTION,
+        scopeId: "another-institution",
+        scopeType: RoleScope.INSTITUTION,
       });
 
       const stranger = await run(

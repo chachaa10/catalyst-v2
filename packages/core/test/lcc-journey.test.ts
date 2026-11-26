@@ -15,7 +15,7 @@ import {
   decideWar,
   listAdviserPlacements,
   listWarWeeks,
-  movePlacement,
+  reassignPlacementAdviser,
   openPefForm,
   readPlacementProgress,
   readStudentPlacement,
@@ -506,8 +506,8 @@ describe("the correction journey", () => {
       const nextAdviser = await createActor(db, {
         name: "Nina Next",
         role: UserRole.ADVISER,
-        scopeId: seed.sectionId,
-        scopeType: RoleScope.SECTION,
+        scopeId: seed.institutionId,
+        scopeType: RoleScope.INSTITUTION,
       });
       const warFile = await signedWar(suite, {
         fileName: "war-move.pdf",
@@ -532,37 +532,33 @@ describe("the correction journey", () => {
         })
       );
 
-      // GAP: the only reassignment facade is the older placement move, and its
-      // query holds `clearanceId: null`. It does not reach a clearance
-      // placement, so the LCC reviewer cannot move yet.
+      // The Admin hands the live placement over. The record and the hours stay.
       const moved = await run(
-        codeOf(
-          movePlacement({
-            actor: seed.adminActor,
-            adviserId: nextAdviser.userId,
-            placementId: seed.placementId,
-            reason: "The old adviser left the school.",
-          })
-        )
+        reassignPlacementAdviser({
+          actor: seed.adminActor,
+          adviserId: nextAdviser.userId,
+          placementId: seed.placementId,
+          reason: "The old adviser left the school.",
+        })
       );
-
-      expect(moved).toBe("NOT_FOUND");
+      expect(moved.adviserId).toBe(nextAdviser.userId);
+      expect(moved.hours.recordedMinutes).toBe(240);
       const placement = await db.placement.findUniqueOrThrow({
         select: { adviserId: true, id: true, status: true },
         where: { id: seed.placementId },
       });
       expect(placement).toEqual({
-        adviserId: seed.adviserActor.userId,
+        adviserId: nextAdviser.userId,
         id: seed.placementId,
         status: "active",
       });
       const oldRows = await run(
         listAdviserPlacements({ actor: seed.adviserActor })
       );
-      expect(oldRows.map((row) => row.id)).toEqual([seed.placementId]);
-      expect(oldRows[0]?.hours.recordedMinutes).toBe(240);
+      expect(oldRows).toHaveLength(0);
       const nextRows = await run(listAdviserPlacements({ actor: nextAdviser }));
-      expect(nextRows).toHaveLength(0);
+      expect(nextRows.map((row) => row.id)).toEqual([seed.placementId]);
+      expect(nextRows[0]?.hours.recordedMinutes).toBe(240);
     }));
 });
 

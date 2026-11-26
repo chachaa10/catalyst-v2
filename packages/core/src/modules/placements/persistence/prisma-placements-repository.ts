@@ -162,11 +162,13 @@ export const createPrismaPlacementsRepository = (
     });
 
   return {
+    // The docs give the Admin a reasoned end for any live placement, so an LCC
+    // placement is not out of reach here.
     endPlacement: (input) =>
       write<PlacementDetail>(async (tx) => {
         const current = await tx.placement.findUnique({
           include,
-          where: { AND: legacyPlacement, id: input.placementId },
+          where: { id: input.placementId },
         });
         if (!current) {
           return { failure: "not_found" };
