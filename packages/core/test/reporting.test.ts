@@ -183,18 +183,18 @@ describe("reporting module", () => {
       });
     }));
 
-  it("shows the counts, the completion rate, and the open overrides", () =>
+  it("shows the counts, the completion rate, and the reasoned actions", () =>
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedReporting(db, await seedMinimum(db));
       await db.$transaction(async (tx) => {
         await appendAuditRow(tx, {
-          action: "completion.override",
+          action: "placement.end",
           actorId: seed.adminActor.userId,
           actorRole: "admin",
           outcome: "done",
-          reason: "The adviser confirmed the record.",
+          reason: "The company closed the site.",
           targetId: seed.placementId,
-          targetType: "completion",
+          targetType: "placement",
         });
       });
 
@@ -329,12 +329,12 @@ describe("reporting module", () => {
       });
       await db.$transaction(async (tx) => {
         await appendAuditRow(tx, {
-          action: "completion.override",
+          action: "placement.end",
           actorId: seed.adminActor.userId,
           actorRole: "admin",
           outcome: "done",
           targetId: seed.placementId,
-          targetType: "completion",
+          targetType: "placement",
         });
       });
 
