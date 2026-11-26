@@ -439,6 +439,36 @@ const adviserNameFor = async (
   return row?.name ?? "";
 };
 
+/** A section scope that sits in the same school as the placement. */
+const sameSchoolSection = async (
+  client: TransactionClient,
+  input: { adviserId: string; institutionId: string }
+) => {
+  const scopes = await client.userRoleAssignment.findMany({
+    select: { scopeId: true },
+    where: {
+      revokedAt: null,
+      role: "ADVISER",
+      scopeType: "SECTION",
+      user: { deactivatedAt: null },
+      userId: input.adviserId,
+    },
+  });
+  const sectionIds = scopes.flatMap((row) =>
+    row.scopeId ? [row.scopeId] : []
+  );
+  if (sectionIds.length === 0) {
+    return null;
+  }
+  return client.section.findFirst({
+    select: { id: true },
+    where: {
+      id: { in: sectionIds },
+      program: { institutionId: input.institutionId },
+    },
+  });
+};
+
 export const createPrismaPlacementWorkflowRepository = (
   db: Database
 ): PlacementWorkflowRepositoryShape => ({
@@ -455,6 +485,7 @@ export const createPrismaPlacementWorkflowRepository = (
               program: {
                 select: { code: true, id: true, institutionId: true },
               },
+              sectionCourse: { select: { sectionId: true } },
               sectionCourseCode: true,
               sectionCourseId: true,
               startsAt: true,
@@ -489,10 +520,21 @@ export const createPrismaPlacementWorkflowRepository = (
                   scopeId: placement.program.id,
                   scopeType: "PROGRAM",
                 },
+                {
+                  scopeId: placement.sectionCourse.sectionId,
+                  scopeType: "SECTION",
+                },
               ],
             },
           });
-          if (!assignment) {
+          // A section scope on another section of the same school also passes.
+          const sameSection = assignment
+            ? null
+            : await sameSchoolSection(tx, {
+                adviserId: input.adviserId,
+                institutionId: placement.program.institutionId,
+              });
+          if (!(assignment ?? sameSection)) {
             throw validationError("Choose an adviser of this school.");
           }
           await tx.placement.update({

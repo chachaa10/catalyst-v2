@@ -325,13 +325,12 @@ export const feedback = {
     success: "Placement ended. The student and the employer are told.",
   },
   movePlacement: {
-    action: "Move a placement",
-    announce: "Placement moved.",
-    failure:
-      "The placement was not moved. The new adviser is not active. [Choose another adviser]",
+    action: "Hand the placement to another adviser",
+    announce: "Placement handed over.",
+    failure: "The placement was not moved. `<reason>` [Choose another adviser]",
     id: "ADM-AF-038",
     screen: "ADM-SC-019",
-    success: "Placement moved to `<name>`.",
+    success: "Placement handed to `<name>`. The former adviser lost access.",
   },
   openEvaluationTab: {
     action: "Open the evaluation tab",

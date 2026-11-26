@@ -53,13 +53,21 @@ export type PlacementWrite<A> =
   | { failure: "not_found" | "state_blocked" }
   | { value: A };
 
+/** The result of an end, for both the earlier and the LCC placement. */
+export interface PlacementEnd {
+  endedAt: string;
+  endedReason: string;
+  id: string;
+  status: PlacementStatus;
+}
+
 export interface PlacementsRepositoryShape {
   readonly endPlacement: (input: {
     actorId: string;
     effectiveDate: Date;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
+  }) => Effect.Effect<PlacementWrite<PlacementEnd>, AppError>;
   readonly getPlacement: (
     id: string
   ) => Effect.Effect<PlacementDetail | null, AppError>;

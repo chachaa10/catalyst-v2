@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decideClearance,
+  endPlacement,
   decideNarrativeReport,
   decideWar,
   listJournal,
@@ -124,6 +125,36 @@ const draftedWar = (seed: { student: Actor }) => ({
     },
   ],
   weekStart,
+});
+
+describe("admin end of a live placement", () => {
+  it("ends a placement that came from a clearance, with the reason", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedLivePlacement(db);
+
+      await run(
+        endPlacement({
+          actor: seed.adminActor,
+          effectiveDate: "2026-11-20",
+          placementId: seed.placementId,
+          reason: "The company closed the site.",
+        })
+      );
+
+      const row = await db.placement.findUniqueOrThrow({
+        select: { endedAt: true, endedReason: true, status: true },
+        where: { id: seed.placementId },
+      });
+      expect(row.status).toBe("ended");
+      expect(row.endedReason).toBe("The company closed the site.");
+      expect(row.endedAt?.toISOString()).toBe("2026-11-20T00:00:00.000Z");
+      const audits = await db.auditEvent.findMany({
+        select: { reason: true },
+        where: { action: "placement.end", targetId: seed.placementId },
+      });
+      expect(audits).toEqual([{ reason: "The company closed the site." }]);
+    }));
 });
 
 describe("clearance", () => {

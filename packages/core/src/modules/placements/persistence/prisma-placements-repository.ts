@@ -7,6 +7,7 @@ import { databaseError } from "../../../shared/errors";
 import type {
   AdviserOption,
   PlacementDetail,
+  PlacementEnd,
   PlacementRow,
   PlacementsRepositoryShape,
   PlacementWrite,
@@ -165,7 +166,7 @@ export const createPrismaPlacementsRepository = (
     // The docs give the Admin a reasoned end for any live placement, so an LCC
     // placement is not out of reach here.
     endPlacement: (input) =>
-      write<PlacementDetail>(async (tx) => {
+      write<PlacementEnd>(async (tx) => {
         const current = await tx.placement.findUnique({
           include,
           where: { id: input.placementId },
@@ -196,7 +197,16 @@ export const createPrismaPlacementsRepository = (
           targetId: input.placementId,
           targetType: "placement",
         });
-        return { value: await detailFor(tx, updated) };
+        return {
+          value: {
+            endedAt:
+              updated.endedAt?.toISOString() ??
+              input.effectiveDate.toISOString(),
+            endedReason: updated.endedReason ?? input.reason,
+            id: updated.id,
+            status: updated.status as PlacementStatus,
+          },
+        };
       }),
 
     getPlacement: (id) =>
