@@ -98,3 +98,16 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
   6. The student record reads ignored the role scope, so an adviser and a student read the whole active roster.
 - The permissions matrix now names the draft delete for the Student weekly report. It already named the rest of the rules.
 - New test files: `documents-access`, `posting-read`, `own-notices`, `placements-reads-and-deletes`, `academics-structure`, `organizations-verification-reads`, `students-identity-reporting-applications`.
+
+### Browser coverage audit
+
+- Before this pass, the browser suite covered the Admin screens and the five role guards. It covered no Student, Adviser, Employer, or Auditor journey.
+- All 41 role routes now hold a browser test, plus the Admin release actions. The suite passes at 85 of 85 in about 3 minutes on a production build.
+- The seed now holds the records that the journeys need: one clearance folder that waits for a decision, one live placement for the handover, three WAR weeks (draft, in review, recorded at the target), one Narrative Report in review, one open recruitment request, one published PEF, and a second adviser.
+- Each role spec acts on its own student, so a test does not disturb another test. Maria keeps the student file, Rico the adviser file, Marco the employer file, and the review request the auditor file.
+- The audit found three defects, and each one is fixed:
+  1. `/student/war/[id]` answered 500 for every week. The editor passed a nested `days` value to superForm without the `json` data type.
+  2. An auditor approval with no reason failed at the database. The submission check demanded a reason on every decision. A new migration asks for a reason only on a return or a rejection.
+  3. The review decision read the auditor name through the outer client while its transaction held the connection.
+- Still outside the browser suite: a real file upload and a signed download, because both call the object store. The specs assert the link and never click it.
+- The enhanced form submit does not paint the Admin banner in the preview, so the two Admin write tests post the action form directly. The server action and the copy are proven. The banner paint stays open.
