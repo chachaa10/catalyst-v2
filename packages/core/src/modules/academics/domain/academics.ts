@@ -111,6 +111,8 @@ export interface ProgramRow {
   id: string;
   name: string;
   ojtStartYear: number;
+  /** The school hours target. `null` means the school did not confirm it. */
+  ojtTargetMinutes: number | null;
   sectionCount: number;
   studentCount: number;
 }

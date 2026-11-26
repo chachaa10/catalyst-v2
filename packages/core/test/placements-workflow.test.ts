@@ -1,0 +1,550 @@
+import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+
+import {
+  decideClearance,
+  decideNarrativeReport,
+  decideWar,
+  listJournal,
+  openPefForm,
+  readPlacementProgress,
+  requestClearance,
+  saveJournalEntry,
+  saveWarDraft,
+  submitNarrativeReport,
+  submitSignedWar,
+} from "../src/modules/placements/placements.public";
+import type { Actor } from "../src/shared/actor";
+import { withTestDatabase } from "./harness/database";
+import type { TestSuite } from "./harness/database";
+import { createActor } from "./harness/recruitment-fixtures";
+import {
+  seedDocument,
+  seedLivePlacement,
+  seedWorkflow,
+} from "./harness/workflow-fixtures";
+
+const codeOf = <A, E extends { code: string }, R>(
+  effect: Effect.Effect<A, E, R>
+) =>
+  effect.pipe(
+    Effect.match({
+      onFailure: (error) => error.code,
+      onSuccess: () => "done",
+    })
+  );
+
+const messageOf = <A, E extends { message: string }, R>(
+  effect: Effect.Effect<A, E, R>
+) =>
+  effect.pipe(
+    Effect.match({
+      onFailure: (error) => error.message,
+      onSuccess: () => "done",
+    })
+  );
+
+const weekStart = "2026-11-02T00:00:00.000Z";
+
+const clearFolder = async (
+  suite: TestSuite,
+  seed: Awaited<ReturnType<typeof seedWorkflow>>
+) => {
+  const submitted = await suite.run(
+    requestClearance({
+      actor: seed.student,
+      applicationId: seed.applicationId,
+      evidence: [],
+    })
+  );
+  await suite.run(
+    decideClearance({
+      actor: seed.adviserActor,
+      clearanceId: submitted.id,
+      decision: "clear",
+      endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+      startsAt: new Date(Date.now() - 86_400_000).toISOString(),
+      supervisorName: "Robin Supervisor",
+    })
+  );
+  return submitted;
+};
+
+const draftedWar = (seed: { student: Actor }) => ({
+  actor: seed.student,
+  days: [
+    {
+      accomplishments: "Cleaned 1 computer",
+      netMinutes: 480,
+      ranges: [{ endMinute: 720, startMinute: 480 }],
+      workDate: weekStart,
+    },
+    {
+      accomplishments: "Filed 12 inspection forms",
+      netMinutes: 120,
+      ranges: [],
+      workDate: "2026-11-03T00:00:00.000Z",
+    },
+  ],
+  weekStart,
+});
+
+describe("clearance", () => {
+  it("clears a portal folder and creates the placement", () =>
+    withTestDatabase(async (suite) => {
+      const { db } = suite;
+      const seed = await seedWorkflow(db);
+
+      const submitted = await clearFolder(suite, seed);
+
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: {
+          applicationId: true,
+          companyId: true,
+          id: true,
+          status: true,
+          revisions: { select: { decision: true, revision: true } },
+        },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("cleared");
+      expect(clearance.applicationId).toBe(seed.applicationId);
+      expect(clearance.revisions).toEqual([
+        { decision: "cleared", revision: 1 },
+      ]);
+      const placement = await db.placement.findUniqueOrThrow({
+        select: {
+          applicationId: true,
+          clearanceId: true,
+          companyName: true,
+          courseHours: true,
+          supervisorName: true,
+        },
+        where: { clearanceId: clearance.id },
+      });
+      expect(placement.applicationId).toBeNull();
+      expect(placement.courseHours).toBeNull();
+      expect(placement.supervisorName).toBe("Robin Supervisor");
+      expect(placement.companyName.length).toBeGreaterThan(0);
+      const audits = await db.auditEvent.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { action: true },
+        where: { targetId: clearance.id },
+      });
+      expect(audits.map((row) => row.action)).toEqual([
+        "clearance.submit",
+        "clearance.clear",
+      ]);
+    }));
+
+  it("clears an outside company without a company record", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          evidence: [],
+          outsideHost: {
+            address: "9 Mabini Street, Cebu City",
+            name: "Outside Trading",
+          },
+        })
+      );
+      await run(
+        decideClearance({
+          actor: seed.adviserActor,
+          clearanceId: submitted.id,
+          decision: "clear",
+          endsAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+          startsAt: new Date().toISOString(),
+          supervisorName: "Robin Supervisor",
+        })
+      );
+
+      const placement = await db.placement.findUniqueOrThrow({
+        select: { companyId: true, companyName: true },
+        where: { clearanceId: submitted.id },
+      });
+      expect(placement.companyId).toBeNull();
+      expect(placement.companyName).toBe("Outside Trading");
+    }));
+
+  it("returns the full folder with a reason and takes a resubmission", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: [],
+        })
+      );
+
+      const noReason = await run(
+        codeOf(
+          decideClearance({
+            actor: seed.adviserActor,
+            clearanceId: submitted.id,
+            decision: "return",
+            reason: "  no  ",
+          })
+        )
+      );
+      expect(noReason).toBe("VALIDATION");
+
+      await run(
+        decideClearance({
+          actor: seed.adviserActor,
+          clearanceId: submitted.id,
+          decision: "return",
+          reason: "The MOA holds no attorney seal.",
+        })
+      );
+      const again = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: [],
+        })
+      );
+
+      expect(again.id).toBe(submitted.id);
+      expect(again.latestRevision).toBe(2);
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: { status: true },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("pending");
+      expect(await db.placement.count()).toBe(0);
+    }));
+
+  it("keeps another adviser out of the folder", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: [],
+        })
+      );
+      const stranger = await createActor(db, {
+        name: "Nina Next",
+        role: UserRole.ADVISER,
+        scopeId: seed.sectionId,
+        scopeType: RoleScope.SECTION,
+      });
+
+      const outcome = await run(
+        codeOf(
+          decideClearance({
+            actor: stranger,
+            clearanceId: submitted.id,
+            decision: "clear",
+            endsAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+            startsAt: new Date().toISOString(),
+            supervisorName: "Robin Supervisor",
+          })
+        )
+      );
+
+      expect(outcome).toBe("NOT_FOUND");
+    }));
+});
+
+describe("journal", () => {
+  it("keeps the notes private to the student", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedLivePlacement(db);
+
+      const entry = await run(
+        saveJournalEntry({
+          actor: seed.student,
+          body: "Learned the inspection form today.",
+          entryDate: weekStart,
+        })
+      );
+      const own = await run(listJournal({ actor: seed.student }));
+      expect(own.map((row) => row.id)).toEqual([entry.id]);
+      const adviser = await run(
+        codeOf(listJournal({ actor: seed.adviserActor }))
+      );
+      expect(adviser).toBe("FORBIDDEN");
+      const denied = await db.auditEvent.findMany({
+        where: { action: "journal.read", outcome: "denied" },
+      });
+      expect(denied).toHaveLength(1);
+    }));
+});
+
+describe("signed WAR", () => {
+  it("records the signed minutes once per report", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const draft = await run(saveWarDraft({ ...draftedWar(seed) }));
+      expect(draft.weeklyMinutes).toBe(600);
+
+      const signed = await seedDocument(db, {
+        fileName: "war-week-1.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const submission = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "a".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      expect(submission.status).toBe("in_review");
+
+      const duplicated = await run(
+        codeOf(
+          submitSignedWar({
+            actor: seed.student,
+            contentSha256: "a".repeat(64),
+            documentId: signed.id,
+            weekStart,
+          })
+        )
+      );
+      expect(duplicated).toBe("CONFLICT");
+
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 600,
+          submissionId: submission.id,
+        })
+      );
+      const progress = await run(
+        readPlacementProgress({
+          actor: seed.student,
+          placementId: seed.placementId,
+        })
+      );
+      expect(progress.hours).toEqual({
+        recordedMinutes: 600,
+        targetMinutes: 600,
+      });
+      expect(progress.pefGate.open).toBe(true);
+
+      const second = await seedDocument(db, {
+        fileName: "war-week-1-fixed.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const replacement = await run(
+        codeOf(
+          submitSignedWar({
+            actor: seed.student,
+            contentSha256: "b".repeat(64),
+            documentId: second.id,
+            weekStart,
+          })
+        )
+      );
+      expect(replacement).toBe("CONFLICT");
+    }));
+
+  it("stops counting the minutes after a returned record", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const signed = await seedDocument(db, {
+        fileName: "war.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const submission = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "c".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 600,
+          submissionId: submission.id,
+        })
+      );
+
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "return",
+          reason: "The signed total is wrong. Get a fresh signature.",
+          submissionId: submission.id,
+        })
+      );
+
+      const progress = await run(
+        readPlacementProgress({
+          actor: seed.student,
+          placementId: seed.placementId,
+        })
+      );
+      expect(progress.hours.recordedMinutes).toBe(0);
+      const edits = await db.auditEvent.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { action: true },
+        where: { targetId: submission.id },
+      });
+      expect(edits.map((row) => row.action)).toEqual([
+        "weekly_report.submit",
+        "weekly_report.record",
+        "weekly_report.return",
+      ]);
+    }));
+});
+
+describe("target and Narrative Report", () => {
+  it("keeps the PEF closed below the target and open at it", () =>
+    withTestDatabase(async (suite) => {
+      const { run } = suite;
+      const seed = await seedLivePlacement(suite.db, { targetMinutes: 900 });
+
+      const closed = await run(
+        messageOf(
+          openPefForm({ actor: seed.student, placementId: seed.placementId })
+        )
+      );
+      expect(closed).toContain("The recorded hours do not reach");
+
+      const signed = await seedDocument(suite.db, {
+        fileName: "war.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const submission = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "d".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 900,
+          submissionId: submission.id,
+        })
+      );
+
+      const opened = await run(
+        openPefForm({ actor: seed.student, placementId: seed.placementId })
+      );
+      expect(opened).toEqual({
+        placementId: seed.placementId,
+        recordedMinutes: 900,
+        targetMinutes: 900,
+      });
+    }));
+
+  it("closes both gates while the school holds no target", () =>
+    withTestDatabase(async (suite) => {
+      const { run } = suite;
+      const seed = await seedLivePlacement(suite.db);
+
+      const outcome = await run(
+        messageOf(
+          openPefForm({ actor: seed.student, placementId: seed.placementId })
+        )
+      );
+
+      expect(outcome).toContain("has not confirmed the hours target");
+    }));
+
+  it("completes OJT only on the adviser acceptance", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+      const signed = await seedDocument(db, {
+        fileName: "war.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "weekly_report",
+        uploadedById: seed.student.userId,
+      });
+      const war = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "e".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      await run(
+        decideWar({
+          actor: seed.adviserActor,
+          decision: "record",
+          recordedMinutes: 600,
+          submissionId: war.id,
+        })
+      );
+      const narrative = await seedDocument(db, {
+        fileName: "narrative.pdf",
+        ownerId: seed.placementId,
+        ownerType: "placement",
+        type: "narrative_report",
+        uploadedById: seed.student.userId,
+      });
+      const submitted = await run(
+        submitNarrativeReport({
+          actor: seed.student,
+          documentId: narrative.id,
+          placementId: seed.placementId,
+        })
+      );
+
+      const accepted = await run(
+        decideNarrativeReport({
+          actor: seed.adviserActor,
+          decision: "accept",
+          submissionId: submitted.id,
+        })
+      );
+
+      expect(accepted.status).toBe("accepted");
+      expect(accepted.recordedMinutes).toBe(600);
+      expect(accepted.targetMinutes).toBe(600);
+      const placement = await db.placement.findUniqueOrThrow({
+        select: { status: true },
+        where: { id: seed.placementId },
+      });
+      expect(placement.status).toBe("completed");
+      const completion = await db.completion.findUniqueOrThrow({
+        select: { adviserConfirmedById: true, status: true },
+        where: { placementId: seed.placementId },
+      });
+      expect(completion.status).toBe("completed");
+      expect(completion.adviserConfirmedById).toBe(seed.adviserActor.userId);
+      const audits = await db.auditEvent.findMany({
+        where: { action: "narrative.accept" },
+      });
+      expect(audits).toHaveLength(1);
+    }));
+});

@@ -18,6 +18,7 @@ import type { NotificationsRepository } from "./modules/notifications/applicatio
 import { NotificationsLayer } from "./modules/notifications/notifications.layer";
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
 import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
+import type { PlacementWorkflowRepository } from "./modules/placements/application/ports/placement-workflow-repository";
 import type { PlacementsRepository } from "./modules/placements/application/ports/placements-repository";
 import { PlacementsLayer } from "./modules/placements/placements.layer";
 import type { ReportingRepository } from "./modules/reporting/application/ports/reporting-repository";
@@ -67,5 +68,6 @@ export type AppServices =
   | OrganizationsRepository
   | InternshipsRepository
   | PlacementsRepository
+  | PlacementWorkflowRepository
   | RecruitmentReviewRepository
   | VerificationRepository;
