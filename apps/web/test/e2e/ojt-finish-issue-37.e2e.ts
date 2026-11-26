@@ -162,7 +162,7 @@ test.describe("the student finishes OJT", () => {
       page.getByText("Receipt: the adviser holds your report")
     ).toHaveCount(0);
 
-    await page.getByLabel("Finished OJT Narrative Report").setInputFiles({
+    await page.locator('input[name="file"]').setInputFiles({
       buffer: pdf,
       mimeType: "application/pdf",
       name: "cleo-narrative.pdf",
