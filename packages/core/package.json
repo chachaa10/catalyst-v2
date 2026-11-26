@@ -6,6 +6,8 @@
     "./academics": "./src/modules/academics/academics.public.ts",
     "./audit": "./src/modules/audit/audit.public.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
+    "./internships": "./src/modules/internships/internships.public.ts",
+    "./internships/contract": "./src/modules/internships/internships.contract.ts",
     "./identity/contract": "./src/modules/identity/identity.contract.ts",
     "./notifications": "./src/modules/notifications/notifications.public.ts",
     "./organizations": "./src/modules/organizations/organizations.public.ts",

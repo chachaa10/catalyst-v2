@@ -8,6 +8,8 @@ import { AuditLayer } from "./modules/audit/audit.layer";
 import type { DenialAuditWriter } from "./modules/identity/application/ports/denial-audit-writer";
 import type { IdentityRepository } from "./modules/identity/application/ports/identity-repository";
 import { IdentityLayer } from "./modules/identity/identity.layer";
+import type { InternshipsRepository } from "./modules/internships/application/ports/internships-repository";
+import { InternshipsLayer } from "./modules/internships/internships.layer";
 import type { NotificationsRepository } from "./modules/notifications/application/ports/notifications-repository";
 import { NotificationsLayer } from "./modules/notifications/notifications.layer";
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
@@ -37,6 +39,7 @@ export const createAppLayer = (database: Database) => {
     StudentsLayer,
     AcademicsLayer,
     OrganizationsLayer,
+    InternshipsLayer,
     PlacementsLayer,
     VerificationLayer
   );
@@ -54,6 +57,7 @@ export type AppServices =
   | IdentityRepository
   | AcademicsRepository
   | OrganizationsRepository
+  | InternshipsRepository
   | PlacementsRepository
   | RecruitmentReviewRepository
   | VerificationRepository;
