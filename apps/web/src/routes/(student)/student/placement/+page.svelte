@@ -713,21 +713,21 @@
         <Card>
           <CardHeader>
             <CardTitle class="text-lg font-semibold">2. Add the three items</CardTitle>
-              <CardDescription>
-                One file for each item. Save the draft to add the other papers on
-                another day. The school keeps the signed and sealed paper copies. A
-                download or a template is not a signature.
-              </CardDescription>
-            </CardHeader>
-            <CardContent class="grid gap-6">
-              {#if clearance?.state === "returned"}
-                <Banner
-                  description={latest?.returnReason ?? "The adviser named an item to correct."}
-                  title="The adviser returned this copy"
-                  tone="error"
-                />
-              {/if}
-              {#each folderSlotMarkers as row (row.field)}
+            <CardDescription>
+              One file for each item. Save the draft to add the other papers on
+              another day. The school keeps the signed and sealed paper copies. A
+              download or a template is not a signature.
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="grid gap-6">
+            {#if clearance?.state === "returned"}
+              <Banner
+                description={latest?.returnReason ?? "The adviser named an item to correct."}
+                title="The adviser returned this copy"
+                tone="error"
+              />
+            {/if}
+            {#each folderSlotMarkers as row (row.field)}
               {@const rule = clearanceDocumentRules.find(
                 (item) => item.field === row.field
               )}
