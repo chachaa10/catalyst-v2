@@ -1,72 +1,389 @@
+import { listApplications } from "@catalyst-v2/core/applications";
+import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
+import {
+  clearanceEvidenceKinds,
+  deleteJournalEntry as deleteJournalEntryCore,
+  deleteWarDraft as deleteWarDraftCore,
+  listClearances,
+  listJournal,
+  listNarrativeHistory,
+  listOjtTemplates,
+  listWarWeeks,
+  openOjtTemplate,
+  readStudentPlacement,
+  readWarWeek,
+  requestClearance,
+  saveJournalEntry as saveJournalEntryCore,
+  saveWarDraft as saveWarDraftCore,
+  submitNarrativeReport as submitNarrativeReportCore,
+  submitSignedWar as submitSignedWarCore,
+} from "@catalyst-v2/core/placements";
+import type {
+  FileRef as CoreFileRef,
+  PlacementHours,
+  StudentPlacementView,
+  WarWeekView,
+} from "@catalyst-v2/core/placements";
 
+import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
 import type {
   AnnouncementView,
-  ApplicationDetail,
-  ApplicationRow,
+  ClearanceDocKind,
+  ClearanceState,
+  ClearanceSubmissionRow,
   ClearanceView,
+  FileRef,
   HoursProgress,
   JournalEntry,
   NarrativeRow,
+  NarrativeStatus,
   PlacementSummary,
-  PostingDetail,
-  PostingRow,
   RecordsView,
   TemplateView,
+  WarDay,
+  WarStatus,
   WarWeekDetail,
   WarWeekRow,
 } from "#lib/ojt/views.js";
+import { weekDays } from "#lib/ojt/week.js";
 
-import { unwired } from "./result.server.js";
-import type {
-  ActorInput,
-  OjtResult,
-  DownloadedFile,
-  UploadedFile,
-} from "./result.server.js";
+import { runOjt, unwired } from "./result.server.js";
+import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
+import { storePrivateUpload } from "./store-upload.server.js";
 
-/** core: placements.getOwnPlacement({ actor }) -> PlacementSummary | null */
+/* ------------------------------------------------------------------ *
+ * Mapping helpers
+ * ------------------------------------------------------------------ */
+
+/** The private file download route. The core grants the read by document. */
+export const studentFileHref = (documentId: string) =>
+  `/student/files/${documentId}`;
+
+const toFileRef = (file: CoreFileRef | null | undefined): FileRef | null =>
+  file
+    ? {
+        fileName: file.fileName,
+        href: studentFileHref(file.documentId),
+        sizeBytes: file.sizeBytes,
+      }
+    : null;
+
+/** The screen holds a Manila day, so the week and the day read as dates. */
+const toManilaDay = (value: string) => toManilaDateInput(value);
+
+const toWarStatus = (status: WarWeekView["status"]): WarStatus => {
+  if (status === "recorded") {
+    return "hours_recorded";
+  }
+  return status;
+};
+
+const toWarWeekRow = (week: WarWeekView): WarWeekRow => ({
+  decidedAt: week.decidedAt,
+  id: week.id,
+  returnReason: week.returnReason,
+  revision: week.revision,
+  signedFile: toFileRef(week.signedFile),
+  status: toWarStatus(week.status),
+  studentName: week.studentName,
+  submittedAt: week.submittedAt,
+  totalMinutes: week.totalMinutes,
+  weekEnd: toManilaDay(week.weekEnd),
+  weekNumber: week.weekNumber,
+  weekStart: toManilaDay(week.weekStart),
+});
+
+interface CoreWarDay {
+  accomplishments: string;
+  netMinutes: number;
+  timeRanges: { endMinute: number; startMinute: number }[];
+  workDate: string;
+}
+
+const emptyWarDay = (workDate: string): WarDay => ({
+  accomplishments: "",
+  netMinutes: 0,
+  timeRanges: [],
+  workDate,
+});
+
+/**
+ * The draft holds one row for each day that the student described.
+ * The editor shows seven dated rows, so place each saved day on its own date.
+ * A saved day never slides into another weekday.
+ */
+const alignDraftDays = (
+  days: readonly CoreWarDay[],
+  weekStart: string
+): WarDay[] =>
+  weekDays(toManilaDay(weekStart)).map((row) => {
+    const saved = days.find((day) => toManilaDay(day.workDate) === row.date);
+    if (!saved) {
+      return emptyWarDay(row.date);
+    }
+    return {
+      accomplishments: saved.accomplishments,
+      netMinutes: saved.netMinutes,
+      timeRanges: saved.timeRanges,
+      workDate: row.date,
+    };
+  });
+
+const toHours = (hours: PlacementHours): HoursProgress => ({
+  recordedMinutes: hours.recordedMinutes,
+  targetMinutes: hours.targetMinutes,
+});
+
+const toPlacementSummary = (
+  placement: StudentPlacementView
+): PlacementSummary => ({
+  adviserName: placement.adviserName,
+  companyName: placement.companyName,
+  department: null,
+  id: placement.id,
+  programCode: placement.programCode,
+  route: placement.route,
+  sectionCourseCode: placement.sectionCourseCode,
+  startedAt: placement.startedAt,
+  status: placement.status,
+  supervisorName: placement.supervisorName,
+});
+
+const toNarrativeRow = (row: {
+  decidedAt: string | null;
+  id: string;
+  recordedMinutes: number | null;
+  returnReason: string | null;
+  revision: number;
+  signedFile: CoreFileRef;
+  status: NarrativeStatus;
+  submittedAt: string;
+}): NarrativeRow => ({
+  decidedAt: row.decidedAt,
+  file: {
+    fileName: row.signedFile.fileName,
+    href: studentFileHref(row.signedFile.documentId),
+    sizeBytes: row.signedFile.sizeBytes,
+  },
+  id: row.id,
+  recordedMinutes: row.recordedMinutes,
+  returnReason: row.returnReason,
+  revision: row.revision,
+  status: row.status,
+  submittedAt: row.submittedAt,
+});
+
+/** The own placement, or `null` when the student holds none yet. */
+const readOwnPlacement = async (
+  actor: Actor
+): Promise<OjtResult<StudentPlacementView | null>> => {
+  const result = await runOjt(readStudentPlacement({ actor }));
+
+  if (!result.ok && result.failure.code === "NOT_FOUND") {
+    return { ok: true, value: null };
+  }
+
+  return result;
+};
+
+/** The decision of the latest folder submission. */
+const toSubmissionDecision = (
+  decision: string | null
+): ClearanceSubmissionRow["decision"] => {
+  if (decision === "cleared") {
+    return "cleared";
+  }
+  if (decision === "returned") {
+    return "returned";
+  }
+  return "in_review";
+};
+
+const toClearanceState = (row: {
+  latestDecision: string | null;
+  status: string;
+  submittedAt: string | null;
+}): ClearanceState => {
+  if (row.status === "cleared") {
+    return "cleared";
+  }
+  if (row.latestDecision === "returned") {
+    return "returned";
+  }
+  if (row.latestDecision === "in_review" || row.submittedAt !== null) {
+    return "needs_review";
+  }
+  return "none";
+};
+
+/* ------------------------------------------------------------------ *
+ * Placement and hours
+ * ------------------------------------------------------------------ */
+
+/** core: placements.readStudentPlacement({ actor }) */
 export const getOwnPlacement = (
-  _input: ActorInput
-): Promise<OjtResult<PlacementSummary | null>> => unwired("placement record");
+  input: ActorInput
+): Promise<OjtResult<PlacementSummary | null>> =>
+  readOwnPlacement(input.actor).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value:
+            result.value === null ? null : toPlacementSummary(result.value),
+        }
+      : result
+  );
 
-/** core: placements.getOwnHours({ actor }) -> HoursProgress */
+/** core: placements.readStudentPlacement({ actor }).hours */
 export const getOwnHours = (
-  _input: ActorInput
-): Promise<OjtResult<HoursProgress>> => unwired("recorded hours");
+  input: ActorInput
+): Promise<OjtResult<HoursProgress>> =>
+  readOwnPlacement(input.actor).then((result) => {
+    if (!result.ok) {
+      return result;
+    }
+    if (result.value === null) {
+      return {
+        failure: {
+          code: "NOT_FOUND" as const,
+          message: "The adviser has not cleared a placement yet.",
+        },
+        ok: false as const,
+      };
+    }
+    return { ok: true as const, value: toHours(result.value.hours) };
+  });
 
-/** core: placements.listOwnJournal({ actor }) -> JournalEntry[] */
+/* ------------------------------------------------------------------ *
+ * Journal
+ * ------------------------------------------------------------------ */
+
+/** core: placements.listJournal({ actor }) */
 export const listOwnJournal = (
-  _input: ActorInput
-): Promise<OjtResult<JournalEntry[]>> => unwired("journal");
+  input: ActorInput
+): Promise<OjtResult<JournalEntry[]>> =>
+  runOjt(listJournal({ actor: input.actor })).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: result.value.map((row) => ({
+            body: row.body,
+            entryDate: toManilaDay(row.entryDate),
+            id: row.id,
+            updatedAt: row.updatedAt,
+          })),
+        }
+      : result
+  );
 
-/** core: placements.saveJournalEntry({ actor, entry }) -> JournalEntry */
-export const saveJournalEntry = (_input: {
+/** core: placements.saveJournalEntry({ actor, ... }) */
+export const saveJournalEntry = (input: {
   actor: Actor;
   body: string;
   entryDate: string;
   entryId: string | null;
-}): Promise<OjtResult<JournalEntry>> => unwired("journal note");
+}): Promise<OjtResult<JournalEntry>> =>
+  runOjt(
+    saveJournalEntryCore({
+      actor: input.actor,
+      body: input.body,
+      entryDate: manilaDateToIso(input.entryDate) ?? input.entryDate,
+      entryId: input.entryId,
+    })
+  ).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: {
+            body: result.value.body,
+            entryDate: toManilaDay(result.value.entryDate),
+            id: result.value.id,
+            updatedAt: result.value.updatedAt,
+          },
+        }
+      : result
+  );
 
 /** core: placements.deleteJournalEntry({ actor, entryId }) */
-export const deleteJournalEntry = (_input: {
+export const deleteJournalEntry = (input: {
   actor: Actor;
   entryId: string;
-}): Promise<OjtResult<null>> => unwired("journal note");
+}): Promise<OjtResult<null>> =>
+  runOjt(
+    deleteJournalEntryCore({ actor: input.actor, entryId: input.entryId })
+  ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/** core: placements.listOwnWarWeeks({ actor }) -> WarWeekRow[] */
+/* ------------------------------------------------------------------ *
+ * Weekly reports
+ * ------------------------------------------------------------------ */
+
+const warWeeksFor = async (actor: Actor): Promise<OjtResult<WarWeekView[]>> => {
+  const placement = await readOwnPlacement(actor);
+
+  if (!placement.ok) {
+    return placement;
+  }
+
+  if (placement.value === null) {
+    return { ok: true, value: [] };
+  }
+
+  return runOjt(listWarWeeks({ actor, placementId: placement.value.id }));
+};
+
+/** core: placements.listWarWeeks({ actor, placementId }) */
 export const listOwnWarWeeks = (
-  _input: ActorInput
-): Promise<OjtResult<WarWeekRow[]>> => unwired("weekly report list");
+  input: ActorInput
+): Promise<OjtResult<WarWeekRow[]>> =>
+  warWeeksFor(input.actor).then((result) =>
+    result.ok ? { ok: true, value: result.value.map(toWarWeekRow) } : result
+  );
 
-/** core: placements.getOwnWarWeek({ actor, reportId }) -> WarWeekDetail */
-export const getOwnWarWeek = (_input: {
+/** core: placements.readWarWeek({ actor, reportId }) */
+export const getOwnWarWeek = (input: {
   actor: Actor;
   reportId: string;
-}): Promise<OjtResult<WarWeekDetail>> => unwired("weekly report");
+}): Promise<OjtResult<WarWeekDetail>> => {
+  const week = runOjt(
+    readWarWeek({ actor: input.actor, reportId: input.reportId })
+  );
+  const placement = readOwnPlacement(input.actor);
 
-/** core: placements.saveWarDraft({ actor, draft }) -> { reportId } */
-export const saveWarDraft = (_input: {
+  return Promise.all([week, placement]).then(
+    ([weekResult, placementResult]) => {
+      if (!weekResult.ok) {
+        return weekResult;
+      }
+      const { value } = weekResult;
+      const row = toWarWeekRow(value);
+
+      return {
+        ok: true as const,
+        value: {
+          ...row,
+          canEditDraft: value.canEditDraft,
+          days:
+            value.draftDays === null
+              ? []
+              : alignDraftDays(value.draftDays, value.weekStart),
+          department: null,
+          draftTotalMinutes: value.draft?.weeklyMinutes ?? 0,
+          history: [],
+          hostName:
+            placementResult.ok && placementResult.value !== null
+              ? placementResult.value.companyName
+              : null,
+          supervisorContact: null,
+          supervisorName: null,
+        },
+      };
+    }
+  );
+};
+
+/** core: placements.saveWarDraft({ actor, days, weekStart }) */
+export const saveWarDraft = (input: {
   actor: Actor;
   days: {
     accomplishments: string;
@@ -81,120 +398,482 @@ export const saveWarDraft = (_input: {
   weekEnd: string;
   weekNumber: number;
   weekStart: string;
-}): Promise<OjtResult<{ reportId: string }>> => unwired("weekly report draft");
+}): Promise<OjtResult<{ reportId: string }>> =>
+  runOjt(
+    saveWarDraftCore({
+      actor: input.actor,
+      days: input.days.map((day) => ({
+        accomplishments: day.accomplishments,
+        netMinutes: day.netMinutes,
+        ranges: day.timeRanges,
+        workDate: day.workDate,
+      })),
+      department: input.department,
+      supervisorContact: input.supervisorContact,
+      supervisorName: input.supervisorName,
+      weekStart: input.weekStart,
+    })
+  ).then((saved) => {
+    if (!saved.ok) {
+      return saved;
+    }
+    return reportIdForWeek(input.actor, input.weekStart);
+  });
 
-/** core: placements.deleteWarDraft({ actor, reportId }) */
-export const deleteWarDraft = (_input: {
+/** The report id of one saved week. The week read returns it. */
+const reportIdForWeek = async (
+  actor: Actor,
+  weekStart: string
+): Promise<OjtResult<{ reportId: string }>> => {
+  const weeks = await warWeeksFor(actor);
+
+  if (!weeks.ok) {
+    return weeks;
+  }
+
+  const week = weeks.value.find(
+    (row) => toManilaDay(row.weekStart) === toManilaDay(weekStart)
+  );
+
+  if (!week) {
+    return {
+      failure: {
+        code: "CONFLICT",
+        message:
+          "The week was saved, but the week list did not return it. Open Weekly reports to check.",
+      },
+      ok: false,
+    };
+  }
+
+  return { ok: true, value: { reportId: week.id } };
+};
+
+/** core: placements.deleteWarDraft({ actor, weekStart }) */
+export const deleteWarDraft = async (input: {
   actor: Actor;
   reportId: string;
-}): Promise<OjtResult<null>> => unwired("weekly report draft");
+}): Promise<OjtResult<null>> => {
+  const week = await runOjt(
+    readWarWeek({ actor: input.actor, reportId: input.reportId })
+  );
 
-/** core: placements.submitSignedWar({ actor, submission }) -> { submissionId } */
-export const submitSignedWar = (_input: {
+  if (!week.ok) {
+    return week;
+  }
+
+  const removed = await runOjt(
+    deleteWarDraftCore({
+      actor: input.actor,
+      weekStart: week.value.weekStart,
+    })
+  );
+
+  return removed.ok ? { ok: true, value: null } : removed;
+};
+
+/**
+ * core: documents.authorizePrivateUpload, then placements.submitSignedWar
+ * The store checks the bytes and records the document. The core counts the
+ * content hash once, so a repeated upload never counts twice.
+ */
+export const submitSignedWar = async (input: {
   actor: Actor;
   file: UploadedFile;
   reportId: string | null;
   weekEnd: string;
   weekNumber: number;
   weekStart: string;
-}): Promise<OjtResult<{ reportId: string }>> => unwired("signed weekly report");
+}): Promise<OjtResult<{ reportId: string }>> => {
+  const stored = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.file,
+      ownerType: "placement",
+      type: "weekly_report",
+    })
+  );
 
-/** core: documents.readWarFile({ actor, reportId, submissionId }) */
-export const readWarFile = (_input: {
-  actor: Actor;
-  reportId: string;
-  submissionId: string;
-}): Promise<OjtResult<DownloadedFile>> => unwired("signed weekly report file");
+  if (!stored.ok) {
+    return stored;
+  }
 
-/** core: placements.getOwnClearance({ actor }) -> ClearanceView | null */
-export const getOwnClearance = (
-  _input: ActorInput
-): Promise<OjtResult<ClearanceView | null>> => unwired("initial folder");
+  const submitted = await runOjt(
+    submitSignedWarCore({
+      actor: input.actor,
+      contentSha256: stored.value.sha256,
+      documentId: stored.value.documentId,
+      weekStart: input.weekStart,
+    })
+  );
 
-/** core: placements.submitClearance({ actor, files }) -> ClearanceView */
-export const submitClearance = (_input: {
+  if (!submitted.ok) {
+    return submitted;
+  }
+
+  return reportIdForWeek(input.actor, input.weekStart);
+};
+
+/* ------------------------------------------------------------------ *
+ * Initial folder
+ * ------------------------------------------------------------------ */
+
+/** core: placements.listClearances({ actor }) */
+export const getOwnClearance = async (
+  input: ActorInput
+): Promise<OjtResult<ClearanceView | null>> => {
+  const placement = await readOwnPlacement(input.actor);
+  if (!placement.ok && placement.failure.code !== "NOT_FOUND") {
+    return placement;
+  }
+
+  const rows = await runOjt(listClearances({ actor: input.actor }));
+  if (!rows.ok) {
+    return rows;
+  }
+
+  const [row] = rows.value;
+  if (!row) {
+    return { ok: true, value: null };
+  }
+
+  const state = toClearanceState(row);
+  const submissions: ClearanceSubmissionRow[] =
+    row.latestRevision === null
+      ? []
+      : [
+          {
+            decidedAt: null,
+            decision: toSubmissionDecision(row.latestDecision),
+            evidence: [],
+            id: `${row.id}-${row.latestRevision}`,
+            returnReason: row.returnReason,
+            revision: row.latestRevision,
+            submittedAt: row.submittedAt ?? "",
+          },
+        ];
+
+  return {
+    ok: true,
+    value: {
+      adviserName: row.adviserName,
+      hostName: row.companyName,
+      requiredKinds: [...clearanceEvidenceKinds] as ClearanceDocKind[],
+      route: row.companyId === null ? "outside" : "portal",
+      state,
+      submissions,
+    },
+  };
+};
+
+/**
+ * core: documents.authorizePrivateUpload for each item, then
+ * placements.requestClearance with the document ids.
+ */
+export const submitClearance = async (input: {
   actor: Actor;
   companyAcceptance: UploadedFile;
   memorandum: UploadedFile;
   outsideCompanyAddress: string | null;
   outsideCompanyName: string | null;
   statementOfCoResponsibility: UploadedFile;
-}): Promise<OjtResult<null>> => unwired("initial folder");
+}): Promise<OjtResult<null>> => {
+  const acceptance = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.companyAcceptance,
+      ownerType: "student_profile",
+      type: "company_acceptance",
+    })
+  );
+  if (!acceptance.ok) {
+    return acceptance;
+  }
 
-/** core: placements.listSectionTemplates({ actor }) -> TemplateView[] */
-export const listSectionTemplates = (
-  _input: ActorInput
-): Promise<OjtResult<TemplateView[]>> => unwired("school templates");
+  const memorandum = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.memorandum,
+      ownerType: "student_profile",
+      type: "moa",
+    })
+  );
+  if (!memorandum.ok) {
+    return memorandum;
+  }
 
-/** core: placements.listSectionAnnouncements({ actor }) -> AnnouncementView[] */
+  const statement = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.statementOfCoResponsibility,
+      ownerType: "student_profile",
+      type: "statement_of_co_responsibility",
+    })
+  );
+  if (!statement.ok) {
+    return statement;
+  }
+
+  const outsideName = input.outsideCompanyName?.trim() ?? "";
+  const outsideAddress = input.outsideCompanyAddress?.trim() ?? "";
+  const outsideHost =
+    outsideName.length > 0 && outsideAddress.length > 0
+      ? { address: outsideAddress, name: outsideName }
+      : null;
+
+  // A portal placement links the accepted offer. An outside host needs no offer.
+  const applications = outsideHost
+    ? null
+    : await runOjt(listApplications({ actor: input.actor, search: "" }));
+  const accepted =
+    applications?.ok === true
+      ? applications.value.find((row) => row.status === "accepted")
+      : undefined;
+
+  const result = await runOjt(
+    requestClearance({
+      actor: input.actor,
+      applicationId: outsideHost ? null : (accepted?.applicationId ?? null),
+      evidence: [
+        { documentId: acceptance.value.documentId, kind: "company_acceptance" },
+        {
+          documentId: memorandum.value.documentId,
+          kind: "memorandum_of_agreement",
+        },
+        {
+          documentId: statement.value.documentId,
+          kind: "statement_of_co_responsibility",
+        },
+      ],
+      outsideHost,
+    })
+  );
+
+  return result.ok ? { ok: true, value: null } : result;
+};
+
+/* ------------------------------------------------------------------ *
+ * Templates and records
+ * ------------------------------------------------------------------ */
+
+const templateHref = (kind: string) => `/student/templates/file/${kind}`;
+
+/** core: placements.listOjtTemplates({ actor }) */
+export const listSectionTemplates = async (
+  input: ActorInput
+): Promise<OjtResult<TemplateView[]>> => {
+  const result = await runOjt(listOjtTemplates({ actor: input.actor }));
+
+  if (!result.ok) {
+    return result;
+  }
+
+  return {
+    ok: true,
+    value: result.value.map((row) => ({
+      file: {
+        fileName: row.document.fileName,
+        href: templateHref(row.kind),
+        sizeBytes: row.document.sizeBytes,
+      },
+      instructions: row.instructions,
+      kind: row.kind,
+      label: row.label,
+      publishedAt: row.publishedAt,
+      version: row.version,
+    })),
+  };
+};
+
+/** The announcements are not in the core facade yet. */
 export const listSectionAnnouncements = (
   _input: ActorInput
 ): Promise<OjtResult<AnnouncementView[]>> => unwired("adviser announcements");
 
-/** core: placements.getOwnRecords({ actor }) -> RecordsView */
-export const getOwnRecords = (
-  _input: ActorInput
-): Promise<OjtResult<RecordsView>> => unwired("OJT records");
+/** core: placements.readStudentPlacement and placements.listNarrativeHistory */
+export const getOwnRecords = async (
+  input: ActorInput
+): Promise<OjtResult<RecordsView>> => {
+  const placement = await readOwnPlacement(input.actor);
 
-/** core: placements.submitNarrativeReport({ actor, file }) -> NarrativeRow */
-export const submitNarrativeReport = (_input: {
+  if (!placement.ok) {
+    return placement;
+  }
+
+  if (placement.value === null) {
+    return {
+      failure: {
+        code: "NOT_FOUND",
+        message: "The adviser has not cleared a placement yet.",
+      },
+      ok: false,
+    };
+  }
+
+  const own = placement.value;
+  const [history, templates] = await Promise.all([
+    runOjt(listNarrativeHistory({ actor: input.actor, placementId: own.id })),
+    runOjt(listOjtTemplates({ actor: input.actor })),
+  ]);
+
+  if (!history.ok) {
+    return history;
+  }
+
+  const pef = templates.ok
+    ? templates.value.find((row) => row.kind === "performance_evaluation_form")
+    : undefined;
+
+  return {
+    ok: true,
+    value: {
+      hours: toHours(own.hours),
+      narrative: history.value.map(toNarrativeRow),
+      ojtComplete: own.ojtComplete,
+      pefBlockedReason: own.pefBlockedReason,
+      pefOpen: own.pefOpen,
+      pefTemplate: pef
+        ? {
+            file: {
+              fileName: pef.document.fileName,
+              href: templateHref(pef.kind),
+              sizeBytes: pef.document.sizeBytes,
+            },
+            instructions: pef.instructions,
+            kind: pef.kind,
+            label: pef.label,
+            publishedAt: pef.publishedAt,
+            version: pef.version,
+          }
+        : null,
+    },
+  };
+};
+
+/**
+ * core: documents.authorizePrivateUpload, then
+ * placements.submitNarrativeReport({ actor, documentId, placementId })
+ */
+export const submitNarrativeReport = async (input: {
   actor: Actor;
   file: UploadedFile;
-}): Promise<OjtResult<NarrativeRow>> => unwired("OJT Narrative Report");
+}): Promise<OjtResult<NarrativeRow>> => {
+  const placement = await readOwnPlacement(input.actor);
 
-/** core: documents.readNarrativeFile({ actor, submissionId }) */
-export const readNarrativeFile = (_input: {
+  if (!placement.ok) {
+    return placement;
+  }
+
+  if (placement.value === null) {
+    return {
+      failure: {
+        code: "NOT_FOUND",
+        message: "The adviser has not cleared a placement yet.",
+      },
+      ok: false,
+    };
+  }
+
+  const stored = await runOjt(
+    storePrivateUpload({
+      actor: input.actor,
+      file: input.file,
+      ownerType: "placement",
+      type: "narrative_report",
+    })
+  );
+
+  if (!stored.ok) {
+    return stored;
+  }
+
+  const submitted = await runOjt(
+    submitNarrativeReportCore({
+      actor: input.actor,
+      documentId: stored.value.documentId,
+      placementId: placement.value.id,
+    })
+  );
+
+  if (!submitted.ok) {
+    return submitted;
+  }
+
+  const row = submitted.value;
+
+  return {
+    ok: true,
+    value: {
+      decidedAt: row.decidedAt,
+      file: {
+        fileName: input.file.fileName,
+        href: studentFileHref(stored.value.documentId),
+        sizeBytes: input.file.sizeBytes,
+      },
+      id: row.id,
+      recordedMinutes: row.recordedMinutes,
+      returnReason: row.returnReason,
+      revision: row.revision,
+      status: row.status,
+      submittedAt: row.submittedAt,
+    },
+  };
+};
+
+/* ------------------------------------------------------------------ *
+ * Private files
+ * ------------------------------------------------------------------ */
+
+export interface PrivateFileGrantView {
+  fileName: string;
+  storageKey: string;
+}
+
+/**
+ * core: documents.openPrivateFile({ actor, documentId })
+ * The core checks the record scope and writes the read audit row. The route
+ * signs the short link. No screen builds a storage URL.
+ */
+export const readOwnFile = (input: {
   actor: Actor;
-  submissionId: string;
-}): Promise<OjtResult<DownloadedFile>> => unwired("OJT Narrative Report file");
+  documentId: string;
+}): Promise<OjtResult<PrivateFileGrantView>> =>
+  runOjt(
+    openPrivateFile({ actor: input.actor, documentId: input.documentId })
+  ).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: {
+            fileName: result.value.fileName,
+            storageKey: result.value.storageKey,
+          },
+        }
+      : result
+  );
 
-/** core: documents.readTemplateFile({ actor, templateId }) */
-export const readTemplateFile = (_input: {
+/**
+ * core: placements.openOjtTemplate({ actor, kind })
+ * The core holds the PEF gate. Below the program target the PEF download
+ * closes with the recorded minutes in the message.
+ */
+export const readTemplateFile = (input: {
   actor: Actor;
   kind: string;
-}): Promise<OjtResult<DownloadedFile>> => unwired("school template file");
-
-/** core: internships.listOpenPostings({ actor, search }) -> PostingRow[] */
-export const listOpenPostings = (_input: {
-  actor: Actor;
-  search: string;
-}): Promise<OjtResult<PostingRow[]>> => unwired("posting list");
-
-/** core: internships.getOpenPosting({ actor, postingId }) -> PostingDetail */
-export const getOpenPosting = (_input: {
-  actor: Actor;
-  postingId: string;
-}): Promise<OjtResult<PostingDetail>> => unwired("posting");
-
-/** core: applications.applyToPosting({ actor, application }) */
-export const applyToPosting = (_input: {
-  actor: Actor;
-  endorsement: UploadedFile;
-  postingId: string;
-  resume: UploadedFile;
-}): Promise<OjtResult<{ applicationId: string }>> => unwired("application");
-
-/** core: applications.listOwnApplications({ actor }) -> ApplicationRow[] */
-export const listOwnApplications = (
-  _input: ActorInput
-): Promise<OjtResult<ApplicationRow[]>> => unwired("application list");
-
-/** core: applications.getOwnApplication({ actor, applicationId }) */
-export const getOwnApplication = (_input: {
-  actor: Actor;
-  applicationId: string;
-}): Promise<OjtResult<ApplicationDetail>> => unwired("application");
-
-/** core: applications.respondToOwnOffer({ actor, applicationId, decision }) */
-export const respondToOwnOffer = (_input: {
-  actor: Actor;
-  applicationId: string;
-  decision: "accept" | "decline";
-}): Promise<OjtResult<null>> => unwired("offer");
-
-/** core: applications.withdrawOwnApplication({ actor, applicationId, reason }) */
-export const withdrawOwnApplication = (_input: {
-  actor: Actor;
-  applicationId: string;
-  reason: string;
-}): Promise<OjtResult<null>> => unwired("application");
+}): Promise<OjtResult<PrivateFileGrantView>> =>
+  runOjt(
+    openOjtTemplate({
+      actor: input.actor,
+      kind: input.kind as Parameters<typeof openOjtTemplate>[0]["kind"],
+    })
+  ).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: {
+            fileName: result.value.fileName,
+            storageKey: result.value.storageKey,
+          },
+        }
+      : result
+  );

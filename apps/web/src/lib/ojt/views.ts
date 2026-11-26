@@ -27,7 +27,12 @@ export type ClearanceDocKind =
   | "memorandum_of_agreement"
   | "statement_of_co_responsibility";
 
-export type WarStatus = "draft" | "hours_recorded" | "in_review" | "returned";
+export type WarStatus =
+  | "draft"
+  | "hours_recorded"
+  | "in_review"
+  | "none"
+  | "returned";
 
 export type NarrativeStatus = "accepted" | "in_review" | "none" | "returned";
 
@@ -134,7 +139,7 @@ export interface WarWeekDetail extends WarWeekRow {
   department: string | null;
   draftTotalMinutes: number;
   history: WarHistoryRow[];
-  hostName: string;
+  hostName: string | null;
   supervisorContact: string | null;
   supervisorName: string | null;
 }
@@ -155,7 +160,7 @@ export interface ClearanceSubmissionRow {
 }
 
 export interface ClearanceView {
-  adviserName: string;
+  adviserName: string | null;
   hostName: string;
   requiredKinds: ClearanceDocKind[];
   route: PlacementRoute;
@@ -324,13 +329,13 @@ export interface AdviserClearanceRow {
   revision: number;
   route: PlacementRoute;
   state: ClearanceState;
-  studentName: string;
+  studentName: string | null;
   submittedAt: string;
 }
 
 export interface AdviserClearanceDetail extends AdviserClearanceRow {
   clearance: ClearanceView;
-  programCode: string;
+  programCode: string | null;
 }
 
 export interface AdviserNarrativeRow {
@@ -380,7 +385,7 @@ export interface AdviserDashboardView {
 }
 
 export interface SectionCourseRow {
-  adviserName: string;
+  adviserName: string | null;
   code: string;
   id: string;
   programCode: string;

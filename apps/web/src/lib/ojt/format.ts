@@ -94,7 +94,7 @@ const labels: Record<string, string> = {
   in_review: "In review",
   interview: "Interview",
   needs_review: "Waiting for the adviser",
-  none: "Not sent",
+  none: "Not started",
   offered: "Offer sent",
   open: "Open",
   pending: "Pending",
@@ -118,6 +118,7 @@ export const warTone: Record<WarStatus, StatusTone> = {
   draft: "neutral",
   hours_recorded: "success",
   in_review: "warning",
+  none: "neutral",
   returned: "danger",
 };
 

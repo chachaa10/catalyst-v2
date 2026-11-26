@@ -10,15 +10,12 @@ export {
   saveWarDraft,
   deleteWarDraft,
   submitSignedWar,
-  readWarFile,
   getOwnClearance,
   submitClearance,
   listSectionTemplates,
   listSectionAnnouncements,
   getOwnRecords,
   submitNarrativeReport,
-  readNarrativeFile,
-  readTemplateFile,
 } from "./student.server.js";
 
 // The marketplace screens and the student posting screens share one adapter.

@@ -86,7 +86,7 @@
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <dt class="text-muted-foreground">Host company</dt>
-            <dd class="font-medium text-foreground">{week.hostName}</dd>
+            <dd class="font-medium text-foreground">{week.hostName ?? "Not recorded"}</dd>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <dt class="text-muted-foreground">Department</dt>

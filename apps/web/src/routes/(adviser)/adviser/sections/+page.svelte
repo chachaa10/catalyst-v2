@@ -42,7 +42,7 @@
           <CardHeader class="gap-1">
             <CardTitle class="text-base font-semibold">{section.code}</CardTitle>
             <CardDescription>
-              {section.programCode} · {section.termCode} · {section.adviserName}
+              {section.programCode} · {section.termCode} · {section.adviserName ?? "Adviser not named"}
             </CardDescription>
           </CardHeader>
           <CardContent>

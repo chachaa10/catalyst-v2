@@ -27,7 +27,13 @@
     title="Forms and instructions"
   />
 
-  {#if !data.templates.ok}
+  {#if !data.templates.ok && data.templates.failure.code === "NOT_FOUND"}
+    <Banner
+      description="The Admin assigns your section course first. Your adviser then publishes the seven forms."
+      title="No section course yet"
+      tone="info"
+    />
+  {:else if !data.templates.ok}
     <Banner
       description={data.templates.failure.message}
       title="The forms are not available"
@@ -68,9 +74,9 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-3">
-      {#if !data.announcements.ok}
+      {#if !data.announcements.ok && data.announcements.failure.code !== "UNAVAILABLE"}
         <Banner description={data.announcements.failure.message} tone="warning" />
-      {:else if data.announcements.value.length === 0}
+      {:else if !data.announcements.ok || data.announcements.value.length === 0}
         <p class="text-sm text-muted-foreground">No announcement yet.</p>
       {:else}
         {#each data.announcements.value as announcement (announcement.id)}

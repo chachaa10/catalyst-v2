@@ -1,5 +1,6 @@
 import { fail } from "@sveltejs/kit";
 
+import { manilaDateToIso } from "#lib/ojt/manila.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   decideClearance,
@@ -28,6 +29,9 @@ export const actions = {
     const decision =
       body.get("decision") === "returned" ? "returned" : "cleared";
     const reason = String(body.get("reason") ?? "").trim();
+    const startsAt = manilaDateToIso(String(body.get("startsAt") ?? ""));
+    const endsAt = manilaDateToIso(String(body.get("endsAt") ?? ""));
+    const supervisorName = String(body.get("supervisorName") ?? "").trim();
 
     if (decision === "returned" && reason.length < 10) {
       return fail(400, {
@@ -35,11 +39,25 @@ export const actions = {
       });
     }
 
+    if (decision === "cleared") {
+      if (!startsAt || !endsAt) {
+        return fail(400, {
+          message: "Enter the OJT start date and the end date.",
+        });
+      }
+      if (supervisorName.length < 2) {
+        return fail(400, { message: "Enter the company supervisor name." });
+      }
+    }
+
     const result = await decideClearance({
       actor,
       clearanceId: params.id,
       decision,
+      endsAt,
       reason,
+      startsAt,
+      supervisorName,
     });
 
     if (!result.ok) {

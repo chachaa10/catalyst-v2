@@ -149,6 +149,17 @@
         </CardContent>
       </Card>
 
+      {#if history.length === 0}
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">Earlier revisions</CardTitle>
+            <CardDescription>
+              This week holds the latest revision only. A returned week shows the adviser
+              reason above, and the new upload replaces it.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      {:else}
       <Card>
         <CardHeader>
           <CardTitle class="text-lg font-semibold">History</CardTitle>
@@ -200,6 +211,7 @@
           </ol>
         </CardContent>
       </Card>
+      {/if}
     </div>
 
     {#if detail.status === "returned"}

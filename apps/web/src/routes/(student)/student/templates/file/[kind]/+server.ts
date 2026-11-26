@@ -1,36 +1,26 @@
 import { error } from "@sveltejs/kit";
 
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
-import { readTemplateFile } from "#lib/server/ojt/gateway.server.js";
+import { privateDownload } from "#lib/server/ojt/private-download.server.js";
+import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
+import { readTemplateFile } from "#lib/server/ojt/student.server.js";
 
 import type { RequestHandler } from "./$types";
 
-const statusByCode: Record<string, number> = {
-  CONFLICT: 409,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  UNAUTHORIZED: 401,
-  UNAVAILABLE: 503,
-  VALIDATION: 400,
-};
-
-/** Send one school template of the assigned section course. */
+/**
+ * Send one school template of the own section course.
+ *
+ * The core holds the PEF gate. Below the program target the PEF download
+ * closes with the recorded minutes in the message.
+ */
 export const GET: RequestHandler = async ({ locals, params }) => {
   const actor = await actorForRequest(locals.session, "student");
 
-  const result = await readTemplateFile({ actor, kind: params.kind });
+  const grant = await readTemplateFile({ actor, kind: params.kind });
 
-  if (!result.ok) {
-    error(statusByCode[result.failure.code] ?? 500, result.failure.message);
+  if (!grant.ok) {
+    error(ojtFailureStatus(grant.failure), grant.failure.message);
   }
 
-  const body = new Uint8Array(result.value.bytes);
-
-  return new Response(body.buffer as ArrayBuffer, {
-    headers: {
-      "Content-Disposition": `attachment; filename="${encodeURIComponent(result.value.fileName)}"`,
-      "Content-Length": String(body.byteLength),
-      "Content-Type": result.value.contentType,
-    },
-  });
+  return privateDownload(grant.value);
 };
