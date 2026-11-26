@@ -56,6 +56,42 @@ const variablesOf = (row: NoticeRow | undefined): Record<string, string> => {
 };
 
 /** The subject of one notice, built from its template and variables. */
+/** The three sealed files of a complete initial folder. */
+const seedFolder = async (
+  suite: TestSuite,
+  seed: Awaited<ReturnType<typeof seedWorkflow>>
+) => {
+  const owner = { ownerId: seed.profileId, ownerType: "student_profile" };
+  const [acceptance, memorandum, statement] = await Promise.all([
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "acceptance.pdf",
+      type: "company_acceptance",
+      uploadedById: seed.student.userId,
+    }),
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "moa.pdf",
+      type: "moa",
+      uploadedById: seed.student.userId,
+    }),
+    seedDocument(suite.db, {
+      ...owner,
+      fileName: "scr.pdf",
+      type: "statement_of_co_responsibility",
+      uploadedById: seed.student.userId,
+    }),
+  ]);
+  return [
+    { documentId: acceptance.id, kind: "company_acceptance" as const },
+    { documentId: memorandum.id, kind: "memorandum_of_agreement" as const },
+    {
+      documentId: statement.id,
+      kind: "statement_of_co_responsibility" as const,
+    },
+  ];
+};
+
 const subjectOf = (row: NoticeRow | undefined): string =>
   renderNoticeSubject(row?.template ?? "", variablesOf(row));
 
@@ -93,7 +129,7 @@ describe("clearance notices", () => {
         requestClearance({
           actor: seed.student,
           applicationId: seed.applicationId,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
         })
       );
 
@@ -125,7 +161,7 @@ describe("clearance notices", () => {
         requestClearance({
           actor: seed.student,
           applicationId: seed.applicationId,
-          evidence: [],
+          evidence: await seedFolder(suite, seed),
         })
       );
 
