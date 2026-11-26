@@ -75,3 +75,13 @@ Scope: The confirmed first release in [the docs index](docs/README.md). The olde
 - Database worker commit `289401c` is on the integration branch. The worker reported migration checks and 11 invariant checks on isolated local data. No migration ran against the integration branch database.
 - Terms persistence tests exist. Database and browser checks must still verify the Terms gate and acceptance record.
 - A working screen or schema does not count as a complete role journey. Test each hand-off with synthetic records.
+
+### Test evidence for the release head
+
+- The full suite ran on a fresh database (`catalyst_test_verify1`). Result: 264 of 264 tests passed in 28 files. No test failed, none was pending, and none was a todo. The JSON report is the record.
+- 21 of the 28 files open a real Postgres database. The harness starts a transaction, calls the public facade, and rolls it back. The other 7 files are unit tests.
+- The harness applies all 12 migrations to a fresh database before any test.
+- The browser suite ran on a production build and preview server, against a migrated and seeded e2e database. Result: 52 of 52 passed in about 2 minutes.
+- The browser suite covers the Admin screens and the five role guards. Each seeded role reaches its own workspace, each role gets 403 on another workspace, and an anonymous visit lands on the login page.
+- Stale specs were repaired in `ee2c97d`: the navigation landmark name, the OJT report route, the membership screen that holds no decision, and the section-course roster card. The role guards were added in `a6673a8`.
+- No test covers these paths, so a release claim must not rest on the suite for them: the object store upload and download, the email transport, the SvelteKit `load` and `action` functions as units, and the oRPC client.
