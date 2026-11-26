@@ -53,6 +53,36 @@ export interface StudentPlacementView {
   supervisorName: string | null;
 }
 
+/**
+ * One placement after a change, such as a reviewer handover.
+ * It holds the adviser of record, the hours, and the state.
+ */
+export interface PlacementOverview {
+  adviserId: string;
+  adviserName: string;
+  companyName: string;
+  hours: PlacementHours;
+  id: string;
+  programCode: string;
+  sectionCourseCode: string;
+  startedAt: string;
+  status: PlacementStatusView;
+  studentName: string;
+}
+
+/** One signed revision of a WAR week. It holds no draft text. */
+export interface WarSubmissionHistoryRow {
+  contentSha256: string;
+  decidedAt: string | null;
+  id: string;
+  recordedMinutes: number | null;
+  returnReason: string | null;
+  revision: number;
+  signedFile: FileRef | null;
+  status: "in_review" | "recorded" | "returned";
+  submittedAt: string;
+}
+
 /** The section course that the account works inside. No file and no person. */
 export interface SectionCourseContext {
   adviserName: string | null;

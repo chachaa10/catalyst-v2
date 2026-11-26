@@ -9,6 +9,7 @@ import type {
   NarrativeHistoryRow,
   SectionCourseContext,
   StudentPlacementView,
+  WarSubmissionHistoryRow,
   WarWeekView,
 } from "../domain/placement-views";
 import { PlacementReadsRepository } from "./ports/placement-reads-repository";
@@ -140,6 +141,47 @@ export const readWarWeek = Effect.fn("placements.readWarWeek")(
       }
     }
     return redactWarWeeks([week], input.actor.role)[0] as WarWeekView;
+  }
+);
+
+/**
+ * The signed revisions of one week, newest first.
+ * The student reads the own report. The adviser reads the assigned placement.
+ * The rows never hold draft text.
+ */
+export const listWarSubmissions = Effect.fn("placements.listWarSubmissions")(
+  function* listWarSubmissions(input: { actor: Actor; reportId: string }) {
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "weekly_report",
+      targetId: input.reportId,
+      targetType: "weekly_report",
+    });
+    if (!(isAdviser(input.actor) || isStudent(input.actor))) {
+      return yield* forbiddenError(
+        "The revision history belongs to a role account."
+      );
+    }
+    const repository = yield* PlacementReadsRepository;
+    const rows = yield* repository.listWarSubmissions({
+      adviserId: isAdviser(input.actor) ? input.actor.userId : null,
+      reportId: input.reportId,
+    });
+    if (rows.length === 0) {
+      return yield* notFoundError("Weekly report not found.");
+    }
+    if (isStudent(input.actor)) {
+      const own = yield* ownPlacement(input.actor);
+      const week = yield* repository.readWarWeek({
+        adviserId: null,
+        reportId: input.reportId,
+      });
+      if (!week || week.placementId !== own.id) {
+        return yield* notFoundError("Weekly report not found.");
+      }
+    }
+    return rows satisfies WarSubmissionHistoryRow[];
   }
 );
 

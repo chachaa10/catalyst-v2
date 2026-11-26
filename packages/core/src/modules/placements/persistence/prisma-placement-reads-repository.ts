@@ -19,6 +19,7 @@ import type {
   StudentPlacementView,
   WarDayView,
   WarDraftSummary,
+  WarSubmissionHistoryRow,
   WarWeekView,
 } from "../domain/placement-views";
 import { narrativeStatusOf, warWeekStatus } from "../domain/placement-views";
@@ -440,6 +441,52 @@ export const createPrismaPlacementReadsRepository = (
           db,
           enrollments.map((row) => row.sectionCourseId)
         );
+      },
+    }),
+
+  listWarSubmissions: (input) =>
+    Effect.tryPromise({
+      catch: (cause) =>
+        asAppError(cause, "Could not read the signed revisions."),
+      try: async () => {
+        const report = await db.weeklyAccomplishmentReport.findFirst({
+          select: { id: true, placement: { select: { adviserId: true } } },
+          where: {
+            id: input.reportId,
+            ...(input.adviserId
+              ? { placement: { adviserId: input.adviserId } }
+              : {}),
+          },
+        });
+        if (!report) {
+          return [];
+        }
+        const rows = await db.warSubmission.findMany({
+          orderBy: { revision: "desc" },
+          select: {
+            contentSha256: true,
+            decidedAt: true,
+            document: { select: fileSelect },
+            id: true,
+            recordedMinutes: true,
+            returnReason: true,
+            revision: true,
+            status: true,
+            submittedAt: true,
+          },
+          where: { reportId: report.id },
+        });
+        return rows.map((row): WarSubmissionHistoryRow => ({
+          contentSha256: row.contentSha256,
+          decidedAt: row.decidedAt?.toISOString() ?? null,
+          id: row.id,
+          recordedMinutes: row.recordedMinutes,
+          returnReason: row.returnReason,
+          revision: row.revision,
+          signedFile: fileOf(row.document),
+          status: row.status as WarSubmissionHistoryRow["status"],
+          submittedAt: row.submittedAt.toISOString(),
+        }));
       },
     }),
 

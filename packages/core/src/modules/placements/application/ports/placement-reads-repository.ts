@@ -8,6 +8,7 @@ import type {
   NarrativeQueueRow,
   SectionCourseContext,
   StudentPlacementView,
+  WarSubmissionHistoryRow,
   WarWeekView,
 } from "../../domain/placement-views";
 
@@ -46,6 +47,11 @@ export interface PlacementReadsRepositoryShape {
     adviserId: string | null;
     placementId: string;
   }) => Effect.Effect<WarWeekView[], AppError>;
+  /** The signed revisions of one report, newest first. No draft text. */
+  readonly listWarSubmissions: (input: {
+    adviserId: string | null;
+    reportId: string;
+  }) => Effect.Effect<WarSubmissionHistoryRow[], AppError>;
   /** The current active placement, or the latest completed one. */
   readonly readStudentPlacement: (input: {
     userId: string;

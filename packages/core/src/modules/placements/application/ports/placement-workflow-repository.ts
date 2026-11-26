@@ -15,6 +15,7 @@ import type {
   WarDecision,
   WarSubmissionStatus,
 } from "../../domain/lcc-workflow";
+import type { PlacementOverview } from "../../domain/placement-views";
 
 export interface ClearanceEvidenceInput {
   documentId: string;
@@ -149,6 +150,18 @@ export interface PlacementWorkflowRepositoryShape {
   readonly listWarReports: (input: {
     actorId: string;
   }) => Effect.Effect<WarReportRow[], AppError>;
+  /**
+   * Move the adviser of record on a live placement.
+   * The placement keeps its id and its status. The audit row holds both
+   * advisers and the reason.
+   */
+  readonly reassignAdviser: (input: {
+    actorId: string;
+    actorRole: string;
+    adviserId: string;
+    placementId: string;
+    reason: string;
+  }) => Effect.Effect<PlacementOverview, AppError>;
   readonly requestClearance: (input: {
     actorId: string;
     applicationId: string | null;

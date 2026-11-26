@@ -68,3 +68,21 @@ export type RemoveAnnouncementPayload = z.infer<
 export type UpdateAnnouncementPayload = z.infer<
   typeof updateAnnouncementSchema
 >;
+
+export const reassignPlacementAdviserSchema = z.object({
+  adviserId: z.string().trim().min(1, "Choose the new adviser."),
+  placementId: z.string().trim().min(1),
+  reason: z
+    .string()
+    .trim()
+    .min(5, "Write a reason with 5 characters or more.")
+    .max(500),
+});
+
+export const warSubmissionsQuerySchema = z.object({
+  reportId: z.string().trim().min(1),
+});
+
+export type ReassignPlacementAdviserPayload = z.infer<
+  typeof reassignPlacementAdviserSchema
+>;
