@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import BookOpenIcon from "@lucide/svelte/icons/book-open";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import GraduationCapIcon from "@lucide/svelte/icons/graduation-cap";
+  import RotateCwIcon from "@lucide/svelte/icons/rotate-cw";
 
   import {
     Banner,
@@ -30,14 +32,15 @@
     warTone,
     weekLabel
   } from "#lib/ojt/format.js";
+  import { nextStudentAction } from "#lib/ojt/student-home.js";
 
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  const placement = $derived(data.placement.ok ? data.placement.value : null);
-  const hours = $derived(data.hours.ok ? data.hours.value : null);
   const clearance = $derived(data.clearance.ok ? data.clearance.value : null);
+  const hours = $derived(data.hours.ok ? data.hours.value : null);
+  const placement = $derived(data.placement.ok ? data.placement.value : null);
   const weeks = $derived(data.warWeeks.ok ? data.warWeeks.value : []);
 
   const recordedWeeks = $derived(
@@ -45,9 +48,6 @@
   );
   const openWeeks = $derived(
     weeks.filter((week) => week.status === "in_review")
-  );
-  const returnedWeeks = $derived(
-    weeks.filter((week) => week.status === "returned")
   );
 
   const targetReached = $derived(
@@ -68,51 +68,32 @@
     (notice.endsAt !== null &&
       new Date(notice.endsAt).getTime() <= Date.now());
 
-  const nextStep = $derived.by(() => {
-    if (clearance?.state === "returned") {
-      return {
-        description:
-          "The adviser named the item to correct. Bring the full, corrected set.",
-        href: "/student/placement",
-        label: "Correct the initial folder",
-        title: "Fix the initial folder"
-      };
-    }
-    if (clearance?.state !== "cleared") {
-      return {
-        description:
-          "Use the adviser-signed endorsement, resume, and draft MOA. The adviser clears the folder before you start.",
-        href: "/student/placement",
-        label: "Open the initial folder",
-        title: "Prepare the initial folder"
-      };
-    }
-    if (returnedWeeks.length > 0) {
-      return {
-        description:
-          "Get a new supervisor signature on the corrected week, then upload the signed copy.",
-        href: "/student/war",
-        label: "Open weekly reports",
-        title: "Upload the corrected week"
-      };
-    }
-    if (targetReached) {
-      return {
-        description:
-          "Download the PEF, then upload the finished OJT Narrative Report.",
-        href: "/student/records",
-        label: "Open OJT records",
-        title: "Finish the OJT records"
-      };
-    }
-    return {
-      description:
-        "Add the week, print it for the supervisor signature, then upload the signed copy.",
-      href: "/student/war",
-      label: "Open weekly reports",
-      title: "Report your week"
-    };
-  });
+  /**
+   * The latest folder status decides the one next action. A failed status read
+   * holds its own state, so the screen never asks for a second folder.
+   */
+  const nextAction = $derived(
+    nextStudentAction({
+      clearance: data.clearance,
+      hasPlacement: placement !== null,
+      ojtComplete: placement?.status === "completed",
+      targetReached,
+      weeks
+    })
+  );
+
+  /** The main control needs a real route. A retry holds no route. */
+  const opensTheFolder = $derived(
+    nextAction.action?.href === "/student/placement"
+  );
+
+  let retrying = $state(false);
+
+  const retryStatus = async () => {
+    retrying = true;
+    await invalidateAll();
+    retrying = false;
+  };
 
   const recentWeeks = $derived(
     weeks
@@ -133,22 +114,50 @@
   <PageHeader
     description="Your own OJT record. Only recorded hours count toward the program target."
     title="Your OJT record"
-  >
-    {#snippet actions()}
-      <Button href={nextStep.href}>
-        {nextStep.label}
-        <ArrowRightIcon class="size-4" aria-hidden="true" />
-      </Button>
-    {/snippet}
-  </PageHeader>
-
-  <Banner
-    description={nextStep.description}
-    title={nextStep.title}
-    tone="info"
   />
 
-  {#if !data.hours.ok}
+  <section aria-label="Next action">
+    <Card>
+      <CardHeader class="gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <StatusBadge label={nextAction.label} tone={nextAction.tone} />
+          <span class="text-[12px] font-medium text-muted-foreground">Next action</span>
+        </div>
+        <h2 class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance">
+          {nextAction.title}
+        </h2>
+        <CardDescription class="max-w-[70ch] text-[15px] leading-6">
+          {nextAction.description}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {#if nextAction.action}
+          <Button href={nextAction.action.href} size="lg">
+            {nextAction.action.label}
+            <ArrowRightIcon class="size-4" aria-hidden="true" />
+          </Button>
+        {:else}
+          <p class="text-sm text-muted-foreground">
+            The status must load before this screen asks for any document.
+          </p>
+        {/if}
+        {#if nextAction.retry}
+          <Button
+            class="mt-3"
+            disabled={retrying}
+            onclick={retryStatus}
+            type="button"
+            variant="outline"
+          >
+            <RotateCwIcon class="size-4" aria-hidden="true" />
+            {retrying ? "Retrying" : "Retry"}
+          </Button>
+        {/if}
+      </CardContent>
+    </Card>
+  </section>
+
+  {#if !data.hours.ok && data.hours.failure.code !== "NOT_FOUND"}
     <Banner
       description={data.hours.failure.message}
       title="Hours are not available"
@@ -203,9 +212,13 @@
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
-        {#if clearance === null}
+        {#if !data.clearance.ok}
           <p class="text-sm text-muted-foreground">
-            The initial folder shows here after the adviser opens your record.
+            The folder status did not load. Retry the read in the next action panel. Do not send a new folder.
+          </p>
+        {:else if clearance === null}
+          <p class="text-sm text-muted-foreground">
+            No folder record waits for the adviser yet.
           </p>
         {:else}
           <div class="grid gap-2 text-sm">
@@ -243,7 +256,11 @@
           </div>
         {/if}
 
-        <Button href="/student/placement" variant="outline">Open the initial folder</Button>
+        {#if data.clearance.ok && !opensTheFolder && clearance !== null}
+          <Button href="/student/placement" variant="outline">
+            Open the initial folder
+          </Button>
+        {/if}
       </CardContent>
     </Card>
 
