@@ -224,7 +224,6 @@ export { endPlacement } from "./application/end-placement";
 export { getPlacement } from "./application/get-placement";
 export { listAdvisers } from "./application/list-advisers";
 export { listPlacements } from "./application/list-placements";
-export { movePlacement } from "./application/move-placement";
 export type {
   AdviserOption,
   EvaluationSummary,
@@ -232,19 +231,17 @@ export type {
   PlacementRow,
   PlacementTimeTotals,
 } from "./application/ports/placements-repository";
-export { canEndPlacement, canMovePlacement } from "./domain/placement-policy";
+export { canEndPlacement } from "./domain/placement-policy";
 export type {
   EvaluationFacts,
   PlacementStatus,
 } from "./domain/placement-policy";
 export {
   endPlacementSchema,
-  movePlacementSchema,
   placementListQuerySchema,
   placementStatusSchema,
 } from "./placements.contract";
 export type {
   EndPlacementInput,
-  MovePlacementInput,
   PlacementListQuery,
 } from "./placements.contract";

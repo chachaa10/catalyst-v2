@@ -17,6 +17,7 @@ export interface PlacementRow {
 
 export interface PlacementTimeTotals {
   approvedHours: number;
+  /** Zero when the placement has no course target, as an LCC placement. */
   courseHours: number;
 }
 
@@ -32,7 +33,8 @@ export interface AdviserOption {
 }
 
 export interface PlacementDetail extends PlacementRow {
-  companyId: string;
+  /** `null` on a placement that came from an adviser clearance. */
+  companyId: string | null;
   completionId: string | null;
   completionStatus: string;
   employerConfirmed: boolean;
@@ -76,12 +78,6 @@ export interface PlacementsRepositoryShape {
     search: string;
     status?: PlacementStatus;
   }) => Effect.Effect<PlacementRow[], AppError>;
-  readonly movePlacement: (input: {
-    actorId: string;
-    adviserId: string;
-    placementId: string;
-    reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementDetail>, AppError>;
 }
 
 export class PlacementsRepository extends Context.Service<

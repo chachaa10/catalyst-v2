@@ -179,10 +179,25 @@ interface ClearanceRecord {
   }[];
 }
 
-const toClearanceRow = (record: ClearanceRecord): ClearanceRow => {
+/** The adviser name for one folder. Empty when the account is gone. */
+const adviserNameOf = async (
+  client: TransactionClient,
+  adviserId: string
+): Promise<string | null> => {
+  const row = await client.user.findUnique({
+    select: { name: true },
+    where: { id: adviserId },
+  });
+  return row?.name ?? null;
+};
+
+const toClearanceRow = (
+  record: ClearanceRecord,
+  adviserName: string | null
+): ClearanceRow => {
   const [latest] = record.revisions;
   return {
-    adviserName: null,
+    adviserName,
     applicationId: record.applicationId,
     companyId: record.companyId,
     companyName:
@@ -197,8 +212,11 @@ const toClearanceRow = (record: ClearanceRecord): ClearanceRow => {
   };
 };
 
-const toClearanceDetail = (record: ClearanceRecord): ClearanceDetail => ({
-  ...toClearanceRow(record),
+const toClearanceDetail = (
+  record: ClearanceRecord,
+  adviserName: string | null
+): ClearanceDetail => ({
+  ...toClearanceRow(record, adviserName),
   evidence: (record.revisions[0]?.evidence ?? []).map((row) => ({
     documentId: row.documentId,
     kind: row.kind as ClearanceDetail["evidence"][number]["kind"],
@@ -639,7 +657,10 @@ export const createPrismaPlacementWorkflowRepository = (
               template: studentNoticeTemplates.clearanceReturned,
               variables: { reason: input.reason, status: "returned" },
             });
-            return toClearanceDetail(await readClearance(tx, clearance.id));
+            return toClearanceDetail(
+              await readClearance(tx, clearance.id),
+              await adviserNameOf(tx, clearance.adviserId)
+            );
           }
 
           await tx.clearanceSubmission.update({
@@ -697,7 +718,10 @@ export const createPrismaPlacementWorkflowRepository = (
             template: studentNoticeTemplates.clearanceCleared,
             variables: { status: "cleared" },
           });
-          return toClearanceDetail(await readClearance(tx, clearance.id));
+          return toClearanceDetail(
+            await readClearance(tx, clearance.id),
+            await adviserNameOf(tx, clearance.adviserId)
+          );
         }),
     }),
 
@@ -1086,7 +1110,16 @@ export const createPrismaPlacementWorkflowRepository = (
             ...(input.status ? { status: input.status } : {}),
           },
         });
-        return records.map(toClearanceRow);
+        const names = new Map(
+          await Promise.all(
+            [...new Set(records.map((row) => row.adviserId))].map(
+              async (id) => [id, await adviserNameOf(db, id)] as const
+            )
+          )
+        );
+        return records.map((row) =>
+          toClearanceRow(row, names.get(row.adviserId) ?? null)
+        );
       },
     }),
 
@@ -1294,7 +1327,10 @@ export const createPrismaPlacementWorkflowRepository = (
             targetId: target.id,
             targetType: "clearance_submission",
           });
-          return toClearanceDetail(await readClearance(tx, target.id));
+          return toClearanceDetail(
+            await readClearance(tx, target.id),
+            await adviserNameOf(tx, target.adviserId)
+          );
         }),
     }),
 

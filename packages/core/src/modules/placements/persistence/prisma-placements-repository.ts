@@ -13,7 +13,7 @@ import type {
   PlacementWrite,
 } from "../application/ports/placements-repository";
 import type { PlacementStatus } from "../domain/placement-policy";
-import { canEndPlacement, canMovePlacement } from "../domain/placement-policy";
+import { canEndPlacement } from "../domain/placement-policy";
 
 type PlacementTransaction = Parameters<
   Parameters<Database["$transaction"]>[0]
@@ -58,38 +58,28 @@ const toDetail = (
   row: PlacementJoin,
   totals: { approvedHours: number },
   adviserName: string
-): PlacementDetail => {
-  if (row.companyId === null || row.courseHours === null) {
-    throw databaseError(
-      "The earlier placement record has no company or course target."
-    );
-  }
-
-  return {
-    ...toRow(row, adviserName),
-    companyId: row.companyId,
-    completionId: row.completion?.id ?? null,
-    completionStatus: row.completion?.status ?? "pending",
-    employerConfirmed:
-      row.completion !== null && row.completion.employerConfirmedAt !== null,
-    evaluations: row.evaluations.map((evaluation) => ({
-      evaluatorRole: evaluation.evaluatorRole,
-      id: evaluation.id,
-      status: evaluation.status,
-    })),
-    profileId: row.profileId,
-    programId: row.programId,
-    sectionCourseId: row.sectionCourseId,
-    supervisorName: row.supervisorName,
-    termId: row.termId,
-    totals: {
-      approvedHours: totals.approvedHours,
-      courseHours: row.courseHours,
-    },
-  };
-};
-
-const legacyPlacement = { clearanceId: null };
+): PlacementDetail => ({
+  ...toRow(row, adviserName),
+  companyId: row.companyId,
+  completionId: row.completion?.id ?? null,
+  completionStatus: row.completion?.status ?? "pending",
+  employerConfirmed:
+    row.completion !== null && row.completion.employerConfirmedAt !== null,
+  evaluations: row.evaluations.map((evaluation) => ({
+    evaluatorRole: evaluation.evaluatorRole,
+    id: evaluation.id,
+    status: evaluation.status,
+  })),
+  profileId: row.profileId,
+  programId: row.programId,
+  sectionCourseId: row.sectionCourseId,
+  supervisorName: row.supervisorName,
+  termId: row.termId,
+  totals: {
+    approvedHours: totals.approvedHours,
+    courseHours: row.courseHours ?? 0,
+  },
+});
 
 const include = {
   company: { select: { name: true } },
@@ -216,7 +206,7 @@ export const createPrismaPlacementsRepository = (
           db.$transaction(async (tx) => {
             const row = await tx.placement.findUnique({
               include,
-              where: { AND: legacyPlacement, id },
+              where: { id },
             });
             return row ? detailFor(tx, row) : null;
           }),
@@ -253,7 +243,6 @@ export const createPrismaPlacementsRepository = (
             orderBy: { createdAt: "desc" },
             take: 100,
             where: {
-              ...legacyPlacement,
               ...(query.status ? { status: query.status } : {}),
               ...(query.search.trim()
                 ? {
@@ -287,39 +276,6 @@ export const createPrismaPlacementsRepository = (
             toRow(row, adviserNames.get(row.adviserId) ?? "Unknown adviser")
           );
         },
-      }),
-
-    movePlacement: (input) =>
-      write<PlacementDetail>(async (tx) => {
-        const current = await tx.placement.findUnique({
-          include,
-          where: { AND: legacyPlacement, id: input.placementId },
-        });
-        if (!current) {
-          return { failure: "not_found" };
-        }
-        if (!canMovePlacement(current.status)) {
-          return { failure: "state_blocked" };
-        }
-        const updated = await tx.placement.update({
-          data: { adviserId: input.adviserId },
-          include,
-          where: { id: input.placementId },
-        });
-        await appendAuditRow(tx, {
-          action: "placement.move",
-          actorId: input.actorId,
-          actorRole: "admin",
-          metadata: {
-            fromAdviserId: current.adviserId,
-            toAdviserId: input.adviserId,
-          },
-          outcome: "done",
-          reason: input.reason,
-          targetId: input.placementId,
-          targetType: "placement",
-        });
-        return { value: await detailFor(tx, updated) };
       }),
   };
 };
