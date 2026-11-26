@@ -7,9 +7,10 @@
   import {
     Banner,
     EmptyState,
+    NoticeCard,
     PageHeader,
     StatusBadge,
-    SummaryCard
+    SummaryCard,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -49,6 +50,18 @@
       </Button>
     {/snippet}
   </PageHeader>
+
+  <NoticeCard
+    links={{
+      "war_submission": { href: "/adviser/war", label: "Open the weekly report queue" },
+      "narrative_report": { href: "/adviser/placements", label: "Open the students" },
+      "clearance_submission": { href: "/adviser/placements", label: "Open the students" },
+    }}
+    markReadAction="?/markRead"
+    notices={data.notices}
+    title="Notices"
+    unread={data.counts.unread}
+  />
 
   {#if !data.dashboard.ok}
     <Banner

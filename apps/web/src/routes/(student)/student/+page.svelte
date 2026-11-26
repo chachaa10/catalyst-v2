@@ -8,9 +8,10 @@
   import {
     Banner,
     EmptyState,
+    NoticeCard,
     PageHeader,
     StatusBadge,
-    SummaryCard
+    SummaryCard,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -288,6 +289,18 @@
       </CardContent>
     </Card>
   </div>
+
+  <NoticeCard
+    links={{
+      "clearance_submission": { href: "/student/placement", label: "Open the initial folder" },
+      "narrative_report": { href: "/student/records", label: "Open OJT records" },
+      "war_submission": { href: "/student/war", label: "Open weekly reports" },
+    }}
+    markReadAction="?/markRead"
+    notices={data.notices}
+    title="Notices"
+    unread={data.counts.unread}
+  />
 
   <Card>
     <CardHeader>
