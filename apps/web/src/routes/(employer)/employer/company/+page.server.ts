@@ -3,6 +3,8 @@ import { fail } from "@sveltejs/kit";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   getOwnCompany,
+  listOwnMembershipRequests,
+  requestCompanyMembership,
   saveOwnCompany,
   uploadRegistrationEvidence,
   uploadRepresentativeEvidence,
@@ -14,9 +16,18 @@ import type { Actions, PageServerLoad } from "./$types";
 
 /** EMP-WF-001. The Company Auditor decides both checks. The Admin repeats neither. */
 export const load = (async ({ parent }) => {
-  const { actor } = await parent();
+  const { actor, user } = await parent();
 
-  return { company: await getOwnCompany({ actor }) };
+  const [company, memberships] = await Promise.all([
+    getOwnCompany({ actor }),
+    listOwnMembershipRequests({ actor }),
+  ]);
+
+  return {
+    accountName: user.name?.trim() ?? "",
+    company,
+    memberships,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -43,6 +54,29 @@ export const actions = {
     return {
       notice:
         "The evidence is with the Company Auditor. Recruitment opens when the company and your access both pass.",
+    };
+  },
+  join: async ({ locals, request }) => {
+    const actor = await actorForRequest(locals.session, "employer");
+    const body = await request.formData();
+    const companyName = String(body.get("companyName") ?? "").trim();
+    const actorName = String(body.get("actorName") ?? "").trim();
+
+    const result = await requestCompanyMembership({
+      actor,
+      actorName,
+      companyName,
+    });
+
+    if (!result.ok) {
+      return fail(ojtFailureStatus(result.failure), {
+        message: result.failure.message,
+      });
+    }
+
+    return {
+      notice:
+        "The request waits for an Admin decision. It grants nothing until the Admin approves it.",
     };
   },
   representative: async ({ locals, request }) => {

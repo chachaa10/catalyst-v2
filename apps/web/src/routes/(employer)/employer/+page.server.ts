@@ -16,7 +16,7 @@ export const load = (async ({ parent }) => {
     getOwnCompany({ actor }),
     listOwnPostings({ actor, search: "" }),
     listCompanyApplications({ actor, search: "" }),
-    listCompanyPlacements({ actor }),
+    listCompanyPlacements({ actor, search: "" }),
   ]);
 
   return { applications, company, placements, postings };

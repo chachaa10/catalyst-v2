@@ -3,15 +3,16 @@ import { listCompanyPlacements } from "#lib/server/ojt/employer.server.js";
 import type { PageServerLoad } from "./$types";
 
 /**
- * EMP-WF-004. The company names the supervisor who signs the printed weekly
- * reports. That person needs no Catalyst account, and Catalyst records no
- * evaluation of its own.
- *
- * The company placement list is not in the core facade yet, so the screen
- * states that plainly and holds no write.
+ * EMP-WF-004. The students hosted at the own company.
+ * The core returns nine narrow fields: no student email, no student ID, no
+ * file, and no hours detail.
  */
-export const load = (async ({ parent }) => {
+export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
+  const search = (url.searchParams.get("search") ?? "").trim();
 
-  return { placements: await listCompanyPlacements({ actor }) };
+  return {
+    placements: await listCompanyPlacements({ actor, search }),
+    search,
+  };
 }) satisfies PageServerLoad;

@@ -54,6 +54,7 @@ export {
   getOwnCompany,
   saveOwnCompany,
   requestCompanyMembership,
+  listOwnMembershipRequests,
   uploadRegistrationEvidence,
   readCompanyEvidence,
   readApplicantFile,

@@ -2,6 +2,10 @@ import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   getCompany,
+  listCompanies,
+  listCompanyPlacements as listCompanyPlacementsCore,
+  listOwnMemberships,
+  requestMembership,
   resubmitCompany,
   signupEmployer,
 } from "@catalyst-v2/core/organizations";
@@ -17,14 +21,15 @@ import type {
 } from "@catalyst-v2/core/verification";
 
 import type {
-  AdviserPlacementRow,
   CompanyEvidenceRow,
+  CompanyPlacementView,
   CompanyStatus,
   CompanyView,
   MembershipStatus,
+  OwnMembershipView,
 } from "#lib/ojt/views.js";
 
-import { runOjt, unwired } from "./result.server.js";
+import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
@@ -222,11 +227,80 @@ export const saveOwnCompany = async (input: {
   return result.ok ? { ok: true, value: null } : result;
 };
 
-/** No core call creates a membership request on its own yet. */
-export const requestCompanyMembership = (_input: {
+/**
+ * core: organizations.listCompanies({ actor, search }) to resolve the company
+ * id, then organizations.requestMembership({ actor, actorName, companyId }).
+ *
+ * The request grants nothing. The Admin decides, and a second request for the
+ * same company answers with the pending row instead of a second write.
+ */
+export const requestCompanyMembership = async (input: {
   actor: Actor;
+  actorName: string;
   companyName: string;
-}): Promise<OjtResult<null>> => unwired("company membership");
+}): Promise<OjtResult<null>> => {
+  const name = input.companyName.trim();
+
+  if (name.length < 2) {
+    return {
+      failure: { code: "VALIDATION", message: "Enter the company name." },
+      ok: false,
+    };
+  }
+
+  const companies = await runOjt(
+    listCompanies({ actor: input.actor, search: name })
+  );
+
+  if (!companies.ok) {
+    return companies;
+  }
+
+  const exact = companies.value.find(
+    (row) => row.name.trim().toLowerCase() === name.toLowerCase()
+  );
+
+  if (!exact) {
+    return {
+      failure: {
+        code: "NOT_FOUND",
+        message:
+          "No company matches that name. Ask the school for the exact company name.",
+      },
+      ok: false,
+    };
+  }
+
+  const result = await runOjt(
+    requestMembership({
+      actor: input.actor,
+      actorName: input.actorName,
+      companyId: exact.id,
+    })
+  );
+
+  return result.ok ? { ok: true, value: null } : result;
+};
+
+/** core: organizations.listOwnMemberships({ actor }) */
+export const listOwnMembershipRequests = (
+  input: ActorInput
+): Promise<OjtResult<OwnMembershipView[]>> =>
+  runOjt(listOwnMemberships({ actor: input.actor })).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: result.value.map((row) => ({
+            companyName: row.companyName,
+            decidedAt: row.decidedAt,
+            id: row.id,
+            reason: row.reason,
+            requestedAt: row.requestedAt,
+            status: row.status,
+          })),
+        }
+      : result
+  );
 
 /**
  * core: documents.authorizePrivateUpload({ ownerType: "company",
@@ -337,8 +411,31 @@ export const readApplicantFile = (input: {
   documentId: string;
 }): Promise<OjtResult<PrivateFileGrantView>> => readEmployerFile(input);
 
-/** core: placements.listCompanyPlacements({ actor }) — no core read yet. */
-export const listCompanyPlacements = (
-  _input: ActorInput
-): Promise<OjtResult<AdviserPlacementRow[]>> =>
-  unwired("company placement list");
+/**
+ * core: organizations.listCompanyPlacements({ actor, search })
+ * Nine narrow fields. No student email, no student ID, no file, no hours.
+ */
+export const listCompanyPlacements = (input: {
+  actor: Actor;
+  search: string;
+}): Promise<OjtResult<CompanyPlacementView[]>> =>
+  runOjt(
+    listCompanyPlacementsCore({ actor: input.actor, search: input.search })
+  ).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: result.value.map((row) => ({
+            companyName: row.companyName,
+            endsAt: row.endsAt,
+            id: row.id,
+            programCode: row.programCode,
+            startedAt: row.startedAt,
+            status: row.status,
+            studentName: row.studentName,
+            supervisorName: row.supervisorName,
+            yearLevel: row.yearLevel,
+          })),
+        }
+      : result
+  );

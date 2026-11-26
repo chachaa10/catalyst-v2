@@ -348,24 +348,6 @@ export const feedback = {
     screen: "ADM-SC-019",
     success: "The completion opens.",
   },
-  reopenEvaluation: {
-    action: "Reopen an evaluation",
-    announce: "Evaluation reopened.",
-    failure:
-      "The evaluation was not reopened. The evaluation is not submitted. [View it]",
-    id: "ADM-AF-041",
-    screen: "ADM-SC-019",
-    success: "Evaluation reopened. The adviser is told.",
-  },
-  overrideCompletion: {
-    action: "Override the completion",
-    announce: "Completion overridden.",
-    failure:
-      "The completion was not overridden. The approved hours are short. [View the hours]",
-    id: "ADM-AF-042",
-    screen: "ADM-SC-019",
-    success: "Completion overridden. The student is told.",
-  },
   filterAuditTrail: {
     action: "Filter the audit trail",
     announce: "12 rows match.",
