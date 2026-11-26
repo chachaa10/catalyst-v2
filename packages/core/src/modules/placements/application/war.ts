@@ -10,7 +10,6 @@ import {
   warDayProblems,
   warWeekMaxMinutes,
   weekMinutes,
-  weekNumberFor,
 } from "../domain/lcc-workflow";
 import type { WarDayInput } from "../domain/lcc-workflow";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
@@ -130,7 +129,6 @@ export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
       actorId: input.actor.userId,
       contentSha256: hash,
       documentId: input.documentId.trim(),
-      weekNumber: weekNumberFor(weekStart, weekStart),
       weekStart: weekStart.toISOString(),
     });
   }

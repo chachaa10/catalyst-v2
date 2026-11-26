@@ -178,7 +178,6 @@ export interface PlacementWorkflowRepositoryShape {
     actorId: string;
     contentSha256: string;
     documentId: string;
-    weekNumber: number;
     weekStart: string;
   }) => Effect.Effect<WarSubmissionRow, AppError>;
   readonly decideClearance: (input: {
