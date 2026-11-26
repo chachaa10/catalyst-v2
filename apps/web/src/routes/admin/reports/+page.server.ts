@@ -26,19 +26,9 @@ export const load = (async ({ request, url }) => {
   const rawStatus = (url.searchParams.get("status") ?? "").trim();
   const status = placementStatuses.find((value) => value === rawStatus) ?? null;
 
-  const [programs, terms, aggregate] = await Promise.all([
+  const [programs, terms] = await Promise.all([
     runServerEffect(listPrograms({ actor })),
     runServerEffect(listTerms({ actor, search: "", state: "all" })),
-    runServerEffect(
-      readOjtAggregate({
-        actor,
-        filter: {
-          programId: rawProgram.length > 0 ? rawProgram : null,
-          status,
-          termId: rawTerm.length > 0 ? rawTerm : null,
-        },
-      })
-    ),
   ]);
 
   if (!programs.ok) {
@@ -46,9 +36,6 @@ export const load = (async ({ request, url }) => {
   }
   if (!terms.ok) {
     error(appErrorStatus(terms.error), appErrorMessage(terms.error));
-  }
-  if (!aggregate.ok) {
-    error(appErrorStatus(aggregate.error), appErrorMessage(aggregate.error));
   }
 
   const programOptions = programs.value.map((row) => ({
@@ -60,13 +47,28 @@ export const load = (async ({ request, url }) => {
     value: row.id,
   }));
 
-  // A stale filter value is dropped, so the screen and the CSV match.
+  // A stale filter value is dropped before the read, so the screen and the CSV
+  // answer the same rows.
   const program = programOptions.some((option) => option.value === rawProgram)
     ? rawProgram
     : "";
   const term = termOptions.some((option) => option.value === rawTerm)
     ? rawTerm
     : "";
+
+  const aggregate = await runServerEffect(
+    readOjtAggregate({
+      actor,
+      filter: {
+        programId: program.length > 0 ? program : null,
+        status,
+        termId: term.length > 0 ? term : null,
+      },
+    })
+  );
+  if (!aggregate.ok) {
+    error(appErrorStatus(aggregate.error), appErrorMessage(aggregate.error));
+  }
 
   return {
     aggregate: aggregate.value,

@@ -1,3 +1,4 @@
+import { listPrograms, listTerms } from "@catalyst-v2/core/academics";
 import {
   exportOjtAggregate,
   placementStatuses,
@@ -20,15 +21,38 @@ const cell = (value: string): string =>
 export const GET: RequestHandler = async ({ request, url }) => {
   const { actor } = await requireAdmin(request.headers);
 
+  // Drop a stale filter value the same way the screen does, so the file holds
+  // the rows that the reader saw.
+  const [programs, terms] = await Promise.all([
+    runServerEffect(listPrograms({ actor })),
+    runServerEffect(listTerms({ actor, search: "", state: "all" })),
+  ]);
+  if (!programs.ok) {
+    error(appErrorStatus(programs.error), appErrorMessage(programs.error));
+  }
+  if (!terms.ok) {
+    error(appErrorStatus(terms.error), appErrorMessage(terms.error));
+  }
+  const program = programs.value.some(
+    (row) => row.id === url.searchParams.get("program")
+  )
+    ? url.searchParams.get("program")
+    : null;
+  const term = terms.value.some(
+    (row) => row.id === url.searchParams.get("term")
+  )
+    ? url.searchParams.get("term")
+    : null;
+
   const result = await runServerEffect(
     exportOjtAggregate({
       actor,
       filter: {
-        programId: url.searchParams.get("program") || null,
+        programId: program,
         status: placementStatuses.find(
           (value) => value === (url.searchParams.get("status") ?? "")
         ),
-        termId: url.searchParams.get("term") || null,
+        termId: term,
       },
     })
   );
