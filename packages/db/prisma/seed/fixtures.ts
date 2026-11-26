@@ -16,9 +16,8 @@ export interface ProgramFixture {
   name: string;
   ojtStartYear: 3 | 4;
   /**
-   * The school-confirmed program hours target in minutes. An empty value means
-   * the school did not confirm the target, so the PEF download and the final
-   * report acceptance stay closed for that program.
+   * The target in minutes. Only the BSIS target comes from the school.
+   * The other target is for a synthetic placement.
    */
   ojtTargetMinutes?: number;
 }

@@ -123,7 +123,9 @@ const main = async (): Promise<void> => {
   await emptyDatabase();
 
   const people = await seedAccounts(db);
-  const academics = await seedAcademics(db, people, now);
+  const academics = await seedAcademics(db, people, now, {
+    syntheticTargets: !isProduction,
+  });
   const students = await seedStudentProfiles(db, people, academics);
   const { companies, employers } = await seedCompanies(db, people, now);
 
@@ -146,11 +148,13 @@ const main = async (): Promise<void> => {
     now
   );
 
-  await seedOjt(
-    db,
-    { academics, companies, employers, people, placements },
-    now
-  );
+  if (!isProduction) {
+    await seedOjt(
+      db,
+      { academics, companies, employers, people, placements },
+      now
+    );
+  }
 
   await seedPlatform(db, people, students, engagement.applications, now);
 };
