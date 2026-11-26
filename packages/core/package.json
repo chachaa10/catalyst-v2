@@ -4,7 +4,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./academics": "./src/modules/academics/academics.public.ts",
+    "./applications": "./src/modules/applications/applications.public.ts",
+    "./applications/contract": "./src/modules/applications/applications.contract.ts",
     "./audit": "./src/modules/audit/audit.public.ts",
+    "./documents": "./src/modules/documents/documents.public.ts",
+    "./documents/contract": "./src/modules/documents/documents.contract.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
     "./internships": "./src/modules/internships/internships.public.ts",
     "./internships/contract": "./src/modules/internships/internships.contract.ts",

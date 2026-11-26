@@ -65,6 +65,9 @@ export const auditSensitiveReads = [
   "moa",
   "evaluation",
   "report_export",
+  "clearance_folder",
+  "narrative_report",
+  "war_submission",
 ] as const;
 
 export type AuditSensitiveRead = (typeof auditSensitiveReads)[number];
