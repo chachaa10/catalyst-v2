@@ -317,6 +317,9 @@ test.describe("the student next action", () => {
 /**
  * The PR screenshots. Set HOME_SHOTS=1 to write one image for each state.
  * The test suite skips this block on a normal run.
+ *
+ * The capture waits for the page heading, so the same block also captures the
+ * screen from before this ticket. That gives one before and after pair.
  */
 test.describe("the Home states for the pull request", () => {
   test.skip(
@@ -329,7 +332,7 @@ test.describe("the Home states for the pull request", () => {
       await actAs(page, emailFor(folder));
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/student");
-      await expect(nextAction(page)).toBeVisible();
+      await expectHeading(page, "Your OJT record");
       await page.screenshot({
         fullPage: true,
         path: path.join(artifactsDir, "student-home", `${folder}.png`),
@@ -341,7 +344,7 @@ test.describe("the Home states for the pull request", () => {
     await actAs(page, emailFor("due"));
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/student");
-    await expect(nextAction(page)).toBeVisible();
+    await expectHeading(page, "Your OJT record");
     await page.screenshot({
       fullPage: true,
       path: path.join(artifactsDir, "student-home", "due-desktop.png"),
@@ -354,7 +357,7 @@ test.describe("the Home states for the pull request", () => {
     hideClearanceStatus();
     try {
       await page.goto("/student");
-      await expect(nextAction(page)).toBeVisible();
+      await expectHeading(page, "Your OJT record");
       await page.screenshot({
         fullPage: true,
         path: path.join(artifactsDir, "student-home", "status-failed.png"),
