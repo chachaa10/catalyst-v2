@@ -68,22 +68,22 @@ test.describe("the school document pages", () => {
       page.getByRole("heading", { level: 2, name: "On this page" })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: /Who holds your data/u })
+      page.getByRole("heading", {
+        level: 2,
+        name: /Who is responsible for your data/u,
+      })
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 2, name: /Your rights/u })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: /How to ask/u })
+      page.getByRole("heading", { level: 2, name: /How to contact us/u })
     ).toBeVisible();
 
     const notice = page.getByRole("link", {
       name: "Read the signed copy",
     });
-    const missingNotice = page.getByText(
-      "The school did not add a signed copy. Ask the OJT office for the printed copy.",
-      { exact: true }
-    );
+    const missingNotice = page.getByText(/did not add a signed copy/u);
     expect(
       (await notice.count()) + (await missingNotice.count()),
       "one notice state shows"
@@ -114,12 +114,11 @@ test.describe("the school document pages", () => {
       page.getByRole("heading", { level: 1, name: "Terms and Conditions" })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: /Your records/u })
+      page.getByRole("heading", { level: 2, name: /Student responsibilities/u })
     ).toBeVisible();
     const version = page.getByText(/^Version /u);
     const missingTerms = page.getByText(
-      "The school has not published an approved version in Catalyst yet. Ask the OJT office for the signed copy.",
-      { exact: true }
+      /Ask the OJT office for the signed copy\.$/u
     );
     expect(
       (await version.count()) + (await missingTerms.count()),
@@ -155,7 +154,9 @@ test.describe("the school document pages", () => {
         lead: page.getByText(/This Notice explains/u),
         version: page.getByText(/^Version /u).first(),
         tocHeading: page.getByRole("heading", { name: "On this page" }),
-        section: page.getByRole("heading", { name: /Who holds your data/u }),
+        section: page.getByRole("heading", {
+          name: /Who is responsible for your data/u,
+        }),
         paragraph: page.getByText(/personal information controller/u),
       };
       await Promise.all(

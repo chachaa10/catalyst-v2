@@ -28,24 +28,66 @@
   siblingLabel="Read the Terms and Conditions"
 >
   {#snippet railExtra()}
-    <div class="mt-4 rounded-xl border border-border bg-card p-4">
-      <p class="text-base font-bold">The school’s signed copy</p>
+    <div class="rail-card">
+      <p class="rail-label">Official record</p>
       {#if data.notice}
-        <p class="mt-1 text-base text-muted-foreground">
-          The signed copy is the official record.
+        <p class="rail-text">
+          The signed copy is the official record. This page explains the same
+          handling of personal data.
         </p>
-        <p>
-          <a class={linkClass} href={data.notice}>Read the signed copy</a>
-        </p>
-        <p class="text-base text-muted-foreground">
-          Opens outside Catalyst.
-        </p>
+        <a class="rail-link" href={data.notice}>Read the signed copy</a>
+        <p class="rail-hint">Opens outside Catalyst.</p>
       {:else}
-        <p class="mt-1 text-base">
-          The school did not add a signed copy. Ask the OJT office for the
+        <p class="rail-text">
+          The School did not add a signed copy. Ask the OJT office for the
           printed copy.
         </p>
       {/if}
     </div>
   {/snippet}
 </DocumentShell>
+
+<style>
+  .rail-card {
+    margin-block-start: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+
+  .rail-label {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--attention);
+  }
+
+  .rail-text {
+    margin-block-start: 0.375rem;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .rail-link {
+    display: inline-flex;
+    min-block-size: 2.75rem;
+    align-items: center;
+    font-weight: 700;
+    color: var(--primary-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .rail-link:focus-visible {
+    border-radius: var(--radius);
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .rail-hint {
+    font-size: 0.9375rem;
+    color: var(--muted-foreground);
+  }
+</style>

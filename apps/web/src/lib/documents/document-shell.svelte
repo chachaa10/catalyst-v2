@@ -29,47 +29,89 @@
     version: string;
   } = $props();
 
-  const tocLink =
-    "flex min-h-11 items-center gap-2 rounded-md text-base leading-[1.4] font-medium text-primary-ink underline-offset-4 hover:underline hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-9";
+  const wordCount = $derived.by(() => {
+    let total = 0;
+    for (const section of sections) {
+      const text = [
+        section.title,
+        ...(section.paragraphs ?? []),
+        ...(section.bullets ?? []),
+        section.note ?? "",
+      ].join(" ");
+      total += text.split(/\s+/u).filter(Boolean).length;
+    }
+    return total;
+  });
+  const readingMinutes = $derived(Math.max(1, Math.round(wordCount / 200)));
+
+  let activeId = $state("");
+  let progress = $state(0);
+
+  $effect(() => {
+    const nodes = sections
+      .map((section) => ({
+        id: section.id,
+        node: document.querySelector(`#${section.id}`),
+      }))
+      .filter(
+        (entry): entry is { id: string; node: HTMLElement } =>
+          entry.node instanceof HTMLElement
+      );
+    const firstId = sections[0]?.id ?? "";
+
+    const readPosition = () => {
+      const line = Math.max(120, window.innerHeight * 0.35);
+      let currentId = firstId;
+      for (const entry of nodes) {
+        if (entry.node.getBoundingClientRect().top <= line) {
+          currentId = entry.id;
+        }
+      }
+      activeId = currentId;
+
+      const span = document.documentElement.scrollHeight - window.innerHeight;
+      progress = span > 0 ? Math.min(1, window.scrollY / span) : 0;
+    };
+
+    readPosition();
+    window.addEventListener("scroll", readPosition, { passive: true });
+    window.addEventListener("resize", readPosition, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", readPosition);
+      window.removeEventListener("resize", readPosition);
+    };
+  });
+
   const actionClass =
-    "border-primary-foreground/70 bg-transparent text-primary-foreground hover:bg-primary-foreground hover:text-primary-ink";
+    "border-primary-foreground/60 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground hover:text-primary-ink";
 </script>
 
-<header
-  class="bg-primary text-primary-foreground print:bg-white print:text-foreground"
->
-  <div
-    class="mx-auto w-full max-w-[72rem] px-4 pt-5 pb-10 sm:px-8 sm:pt-6 lg:pb-14"
-  >
-    <div
-      class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-b border-primary-foreground/30 pb-4 print:border-border"
-    >
-      <a
-        class="flex flex-wrap items-baseline gap-x-2 rounded-sm text-xl font-extrabold tracking-[-0.03em] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-foreground print:text-primary-ink"
-        href="/"
-      >
-        Catalyst<span class="text-base font-semibold">Internship Portal</span>
+<div class="doc-progress" aria-hidden="true">
+  <span style="transform: scaleX({progress})"></span>
+</div>
+
+<header class="doc-hero">
+  <div class="doc-frame">
+    <div class="doc-topline">
+      <a class="doc-wordmark" href="/">
+        Catalyst<span>Internship Portal</span>
       </a>
-      <p class="text-base font-semibold">La Concepcion College</p>
+      <p class="doc-school">La Concepcion College</p>
     </div>
 
-    <div class="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-12">
-      <div class="min-w-0">
-        <h1
-          class="max-w-[26ch] text-4xl leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-5xl lg:text-6xl"
-        >
-          {heading}
-        </h1>
-        <p class="mt-5 max-w-[56ch] text-lg leading-[1.55] sm:text-xl">
-          {lead}
-        </p>
-        <p class="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-base font-medium">
-          <span>Version {version}</span>
-          <span>Updated {updated}</span>
-        </p>
+    <div class="doc-hero-grid">
+      <div class="doc-hero-copy">
+        <h1>{heading}</h1>
+        <p class="doc-lead">{lead}</p>
+        <ul class="doc-meta">
+          <li>Version {version}</li>
+          <li>Updated {updated}</li>
+          <li>{readingMinutes} minute read</li>
+        </ul>
       </div>
 
-      <div class="flex flex-wrap gap-3 print:hidden">
+      <div class="doc-actions">
         <Button
           class={actionClass}
           onclick={() => window.print()}
@@ -79,12 +121,7 @@
         >
           Print this page
         </Button>
-        <Button
-          class={actionClass}
-          href={siblingHref}
-          size="lg"
-          variant="outline"
-        >
+        <Button class={actionClass} href={siblingHref} size="lg" variant="outline">
           {siblingLabel}
         </Button>
       </div>
@@ -92,83 +129,395 @@
   </div>
 </header>
 
-<div class="mx-auto w-full max-w-[72rem] px-4 py-10 sm:px-8 lg:py-14">
-  <div class="grid gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
-    <aside
-      class="min-w-0 print:hidden lg:sticky lg:top-6 lg:self-start"
-      aria-label="Document aids"
-    >
-      <div class="rounded-xl border border-border bg-card p-4 lg:border-0 lg:bg-transparent lg:p-0">
-        {#if sections.length > 0}
-          <h2 class="text-base font-bold">On this page</h2>
-          <nav aria-label="On this page" class="mt-2">
-            <ol class="border-t border-border pt-3">
-              {#each sections as section, index (section.id)}
-                <li>
-                  <a class={tocLink} href="#{section.id}">
-                    <span class="w-4 shrink-0 tabular-nums text-muted-foreground"
-                      >{index + 1}</span
-                    >
-                    <span class="underline-offset-4">{section.title}</span>
-                  </a>
-                </li>
-              {/each}
-            </ol>
-          </nav>
-        {/if}
-      </div>
-      {@render railExtra?.()}
-    </aside>
-
-    <div class="min-w-0 lg:border-l lg:border-border lg:pl-14 print:border-0 print:pl-0">
-      {#if body}
-        {@render body()}
-      {:else}
-        {#each sections as section, index (section.id)}
-          <section
-            class="mt-10 scroll-mt-6 border-t border-border pt-8 first:mt-0 first:border-t-0 first:pt-0"
-            aria-labelledby={section.id}
-          >
-            <h2
-              id={section.id}
-              class="flex items-baseline gap-3 text-2xl leading-[1.25] font-bold tracking-[-0.02em]"
-            >
-              <span class="text-lg tabular-nums text-muted-foreground"
-                >{index + 1}</span
-              >
-              <span>{section.title}</span>
-            </h2>
-            {#each section.paragraphs ?? [] as text (text)}
-              <p class="mt-3 max-w-[40rem] text-lg leading-[1.65]">
-                {text}
-              </p>
+<div class="doc-frame doc-layout">
+  <aside class="doc-rail" aria-label="Document aids">
+    <div class="doc-contents">
+      {#if sections.length > 0}
+        <h2 class="doc-rail-title">On this page</h2>
+        <nav aria-label="On this page">
+          <ol>
+            {#each sections as section, index (section.id)}
+              <li>
+                <a
+                  aria-current={activeId === section.id ? "true" : undefined}
+                  class="doc-toc-link"
+                  href="#{section.id}"
+                >
+                  <span class="doc-toc-number">{index + 1}</span>
+                  <span>{section.title}</span>
+                </a>
+              </li>
             {/each}
-            {#if section.bullets}
-              <ul
-                class="mt-3 max-w-[40rem] list-disc space-y-2 pl-5 text-lg leading-[1.65]"
-              >
-                {#each section.bullets as item (item)}
-                  <li>{item}</li>
-                {/each}
-              </ul>
-            {/if}
-            {#if section.note}
-              <div
-                class="mt-5 rounded-lg border border-border bg-card px-4 py-3 print:bg-transparent"
-              >
-                <p class="text-base font-bold">
-                  {section.noteLabel ?? "Needs school input"}
-                </p>
-                <p class="mt-1 text-base text-muted-foreground">
-                  {section.note}
-                </p>
-              </div>
-            {/if}
-          </section>
-        {/each}
+          </ol>
+        </nav>
       {/if}
-
-      {@render footerExtra?.()}
     </div>
-  </div>
+    {@render railExtra?.()}
+  </aside>
+
+  <main class="doc-body">
+    {#if body}
+      {@render body()}
+    {:else}
+      {#each sections as section, index (section.id)}
+        <section class="doc-section" aria-labelledby={section.id}>
+          <h2 id={section.id}>
+            <span class="doc-section-number">{String(index + 1).padStart(2, "0")}</span>
+            <span>{section.title}</span>
+          </h2>
+          {#each section.paragraphs ?? [] as text (text)}
+            <p>{text}</p>
+          {/each}
+          {#if section.bullets}
+            <ul class="doc-list">
+              {#each section.bullets as item (item)}
+                <li>{item}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if section.note}
+            <p class="doc-note">
+              <span class="doc-note-label">{section.noteLabel ?? "Note"}</span>
+              {section.note}
+            </p>
+          {/if}
+        </section>
+      {/each}
+    {/if}
+
+    {@render footerExtra?.()}
+  </main>
 </div>
+
+<style>
+  .doc-progress {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 40;
+    block-size: 4px;
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+
+  .doc-progress span {
+    display: block;
+    block-size: 100%;
+    background: var(--attention);
+    transform-origin: left center;
+    transition: transform 80ms linear;
+  }
+
+  .doc-frame {
+    inline-size: min(100% - 2rem, 72rem);
+    margin-inline: auto;
+  }
+
+  .doc-hero {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    padding-block: 1.25rem clamp(2.5rem, 5vw, 4.5rem);
+  }
+
+  .doc-topline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+    padding-block-end: 1rem;
+    border-block-end: 1px solid
+      color-mix(in srgb, var(--primary-foreground) 32%, transparent);
+  }
+
+  .doc-wordmark {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    border-radius: var(--radius);
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: inherit;
+  }
+
+  .doc-wordmark span {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .doc-wordmark:focus-visible {
+    outline: 2px solid var(--primary-foreground);
+    outline-offset: 4px;
+  }
+
+  .doc-school {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .doc-hero-grid {
+    display: grid;
+    gap: 2rem;
+    margin-block-start: clamp(2rem, 4vw, 3.5rem);
+  }
+
+  .doc-hero-copy h1 {
+    max-inline-size: 24ch;
+    font-size: clamp(2.5rem, 6vw, 4.25rem);
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .doc-lead {
+    max-inline-size: 54ch;
+    margin-block-start: 1.25rem;
+    font-size: clamp(1.0625rem, 1.5vw, 1.3125rem);
+    line-height: 1.55;
+  }
+
+  .doc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block-start: 1.75rem;
+  }
+
+  .doc-meta li {
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary-foreground) 16%, transparent);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .doc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-self: end;
+  }
+
+  .doc-layout {
+    display: grid;
+    gap: 2rem;
+    padding-block: clamp(2rem, 4vw, 3.5rem) 4rem;
+  }
+
+  .doc-rail-title {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .doc-contents nav ol {
+    margin-block-start: 0.75rem;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 0.75rem;
+  }
+
+  .doc-toc-link {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.5rem;
+    min-block-size: 2.75rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--foreground);
+    font-size: 1rem;
+    line-height: 1.4;
+    text-decoration: none;
+    transition:
+      background-color 160ms ease-out,
+      color 160ms ease-out;
+  }
+
+  .doc-toc-number {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--muted-foreground);
+  }
+
+  .doc-toc-link:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+
+  .doc-toc-link[aria-current="true"] {
+    background: var(--primary-soft);
+    color: var(--primary-ink);
+    font-weight: 700;
+  }
+
+  .doc-toc-link[aria-current="true"] .doc-toc-number {
+    color: var(--primary-ink);
+  }
+
+  .doc-toc-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .doc-body {
+    min-inline-size: 0;
+  }
+
+  .doc-section {
+    padding-block: clamp(1.75rem, 3vw, 2.5rem);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .doc-section:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  .doc-section h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.875rem;
+    scroll-margin-block-start: 6rem;
+    font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .doc-section-number {
+    font-size: 0.9375rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--primary);
+  }
+
+  .doc-section p,
+  .doc-list {
+    max-inline-size: 40rem;
+    margin-block-start: 0.875rem;
+    font-size: 1.0625rem;
+    line-height: 1.7;
+  }
+
+  .doc-list {
+    display: grid;
+    gap: 0.5rem;
+    padding-inline-start: 1.25rem;
+    list-style: disc;
+  }
+
+  .doc-list li::marker {
+    color: var(--primary);
+  }
+
+  .doc-note {
+    max-inline-size: 40rem;
+    margin-block-start: 1.25rem;
+    padding: 0.875rem 1rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--card);
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  .doc-note-label {
+    display: block;
+    margin-block-end: 0.125rem;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--attention);
+  }
+
+  @media (min-width: 64rem) {
+    .doc-hero-grid {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 3rem;
+    }
+
+    .doc-layout {
+      grid-template-columns: 17rem minmax(0, 1fr);
+      gap: 3.5rem;
+    }
+
+    .doc-rail {
+      position: sticky;
+      inset-block-start: 1.5rem;
+      align-self: start;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .doc-hero-copy h1,
+    .doc-lead,
+    .doc-meta,
+    .doc-actions {
+      animation: doc-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    .doc-lead {
+      animation-delay: 60ms;
+    }
+
+    .doc-meta {
+      animation-delay: 110ms;
+    }
+
+    .doc-actions {
+      animation-delay: 160ms;
+    }
+  }
+
+  @keyframes doc-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media print {
+    .doc-progress,
+    .doc-actions {
+      display: none;
+    }
+
+    .doc-hero {
+      background: #fff;
+      color: #000;
+      padding-block: 0;
+    }
+
+    .doc-topline {
+      border-block-end-color: #999;
+    }
+
+    .doc-meta li {
+      background: none;
+      padding-inline: 0;
+    }
+
+    .doc-layout {
+      display: block;
+    }
+
+    .doc-rail {
+      display: none;
+    }
+
+    .doc-section {
+      break-inside: avoid;
+    }
+  }
+</style>

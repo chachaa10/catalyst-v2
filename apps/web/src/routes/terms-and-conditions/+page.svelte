@@ -5,12 +5,16 @@
 
   import { Button } from "#lib/components/ui/button/index.js";
   import DocumentShell from "#lib/documents/document-shell.svelte";
+  import { isCompleteCopy } from "#lib/documents/published-copy.js";
   import { schoolTerms } from "#lib/documents/terms.js";
 
   import type { PageProps } from "./$types";
   import { acceptTermsSchema } from "./schema";
 
   const { data }: PageProps = $props();
+  const published = $derived(data.terms);
+  // A short published copy is a placeholder. The page keeps the full document.
+  const publishedIsComplete = $derived(isCompleteCopy(published?.body));
   const { enhance, errors, form, message, submitting } = untrack(() =>
     superForm(data.form, { validators: zod4Client(acceptTermsSchema) })
   );
@@ -26,34 +30,28 @@
 
 {#snippet publishedBody()}
   <div class="max-w-[40rem]">
-    <p class="text-base font-semibold">Published version {data.terms?.version}</p>
-    <div class="mt-4 whitespace-pre-wrap text-lg leading-[1.65]">
-      {data.terms?.body}
+    <p class="text-lg font-bold">Published version {published?.version}</p>
+    <div class="mt-4 text-lg leading-[1.7] whitespace-pre-wrap">
+      {published?.body}
     </div>
   </div>
 {/snippet}
 
 {#snippet acceptance()}
   {#if data.pending}
-    <section
-      class="mt-12 rounded-xl border border-border bg-card p-5 print:border-0 print:p-0"
-      aria-labelledby="accept-terms"
-    >
-      <h2 id="accept-terms" class="text-xl leading-[1.3] font-bold">
-        Accept the Terms
-      </h2>
-      <form method="POST" use:enhance class="mt-3 max-w-[60ch]">
+    <section class="accept-card" aria-labelledby="accept-terms">
+      <p class="accept-label">Your decision</p>
+      <h2 id="accept-terms">Accept the Terms</h2>
+      <form method="POST" use:enhance class="mt-3">
         <p>Accept these Terms to continue to your workspace.</p>
         <p class="mt-2">
           Your acceptance does not give permission to share your records.
         </p>
         <input type="hidden" name="version" bind:value={$form.version} />
         {#if $message}
-          <p class="mt-4 font-semibold text-destructive" role="alert">
-            {$message}
-          </p>
+          <p class="accept-error" role="alert">{$message}</p>
         {:else if $errors.version}
-          <p class="mt-4 font-semibold text-destructive" role="alert">
+          <p class="accept-error" role="alert">
             Reload this page and read the current Terms.
           </p>
         {/if}
@@ -69,22 +67,82 @@
   heading="Terms and Conditions"
   lead={schoolTerms.summary}
   updated={schoolTerms.updated}
-  version={data.terms?.version ?? schoolTerms.version}
-  sections={data.terms ? [] : schoolTerms.sections}
+  version={published?.version ?? schoolTerms.version}
+  sections={publishedIsComplete ? [] : schoolTerms.sections}
   siblingHref="/privacy"
   siblingLabel="Read the Privacy and data rights page"
-  body={data.terms ? publishedBody : undefined}
+  body={publishedIsComplete ? publishedBody : undefined}
   footerExtra={acceptance}
 >
   {#snippet railExtra()}
-    {#if !data.terms}
-      <div class="mt-4 rounded-xl border border-border bg-card p-4">
-        <p class="text-base font-bold">Awaiting school approval</p>
-        <p class="mt-1 text-base">
-          The school has not published an approved version in Catalyst yet. Ask
-          the OJT office for the signed copy.
+    {#if !publishedIsComplete}
+      <div class="rail-card">
+        <p class="rail-label">Awaiting School approval</p>
+        <p class="rail-text">
+          {published
+            ? "The published copy in Catalyst is a placeholder. Ask the OJT office for the signed copy."
+            : "The School has not published an approved version in Catalyst. Ask the OJT office for the signed copy."}
         </p>
       </div>
     {/if}
   {/snippet}
 </DocumentShell>
+
+<style>
+  .rail-card {
+    margin-block-start: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+
+  .rail-label {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--attention);
+  }
+
+  .rail-text {
+    margin-block-start: 0.375rem;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .accept-card {
+    max-inline-size: 40rem;
+    margin-block-start: clamp(2rem, 4vw, 3rem);
+    padding: clamp(1.25rem, 3vw, 2rem);
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+    border-radius: var(--radius-panel);
+    background: var(--primary-soft);
+  }
+
+  .accept-label {
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--primary-ink);
+  }
+
+  .accept-card h2 {
+    margin-block-start: 0.25rem;
+    font-size: 1.375rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .accept-card p {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+
+  .accept-error {
+    margin-block-start: 1rem;
+    font-weight: 700;
+    color: var(--destructive);
+  }
+</style>
