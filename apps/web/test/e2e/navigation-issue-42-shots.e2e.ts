@@ -62,8 +62,9 @@ test.describe("the role navigation for the pull request", () => {
     await actAs(page, studentEmail);
     await page.goto("/student");
     await page.getByRole("button", { name: "Open navigation" }).click();
+    // The drawer names its close control the same way in both builds.
     await expect(
-      page.getByRole("button", { name: "Close navigation" })
+      page.getByRole("button", { name: "Close", exact: true })
     ).toBeVisible();
     await shot(page, "student-drawer-phone");
   });
@@ -93,7 +94,12 @@ test.describe("the role navigation for the pull request", () => {
     await actAs(page, adminCredentials.email);
     await page.goto("/admin");
     await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    // The slide-in moves the sheet. Wait for the settled frame before the shot.
+    await expect
+      .poll(() => sheet.evaluate((node) => getComputedStyle(node).opacity))
+      .toBe("1");
     await shot(page, "admin-sheet-phone");
   });
 });
