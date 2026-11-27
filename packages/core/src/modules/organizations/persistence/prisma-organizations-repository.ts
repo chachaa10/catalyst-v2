@@ -291,6 +291,18 @@ export const createPrismaOrganizationsRepository = (
       },
     }),
 
+  findCompaniesByAddress: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the companies."),
+      try: () =>
+        db.company.findMany({
+          select: { address: true, id: true, name: true },
+          where: {
+            address: { equals: input.address.trim(), mode: "insensitive" },
+          },
+        }),
+    }),
+
   listCompanyPlacements: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the placements."),

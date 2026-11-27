@@ -1,6 +1,10 @@
 export { decideCompany } from "./application/decide-company";
 export { decideMembership } from "./application/decide-membership";
 export { decideMoa } from "./application/decide-moa";
+export {
+  findMatchingCompany,
+  sameCompanyIdentity,
+} from "./application/find-matching-company";
 export { getCompany } from "./application/get-company";
 export { getMoa } from "./application/get-moa";
 export { listCompanies } from "./application/list-companies";
@@ -15,6 +19,7 @@ export { resubmitCompany } from "./application/resubmit-company";
 export { signupEmployer } from "./application/signup-employer";
 export type {
   CompanyAccreditation,
+  CompanyIdentity,
   CompanyDetail,
   CompanyPlacementRow,
   CompanyProfileInput,

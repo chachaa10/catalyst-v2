@@ -235,7 +235,15 @@ export const createPrismaRecruitmentReviewRepository = (
       catch: (cause) => asAppError(cause, "Could not decide the request."),
       try: () =>
         db.$transaction(async (tx) => {
-          await holdReview(tx, { ...input, unclaimed: false });
+          await holdReview(tx, {
+            auditorId: input.auditorId,
+            // A decided request, or a request that another auditor holds,
+            // takes no second decision.
+            message:
+              "This request holds a decision or another owner. Reload the request to read the check.",
+            requestId: input.requestId,
+            unclaimed: false,
+          });
           const current = await readRequest(tx, input.requestId);
           const facts = factsFor(current, input.auditorId);
           if (!canDecideRequest(facts, input.auditorId)) {
@@ -251,8 +259,17 @@ export const createPrismaRecruitmentReviewRepository = (
           if (!submission) {
             throw conflictError("The request holds no evidence to decide.");
           }
+          // The repeat guard runs first: a request holds one decision.
           if (submission.status !== "in_review") {
-            throw conflictError("The request holds no submission to decide.");
+            throw conflictError(
+              "This request holds a decision. Reload the request to read the check."
+            );
+          }
+          // A decision names the copy that the auditor read.
+          if (submission.revision !== input.expectedRevision) {
+            throw conflictError(
+              "The request holds another copy. Reload the request before you decide."
+            );
           }
           const status = statusForDecision(input.decision);
           await tx.recruitmentSubmission.update({
@@ -300,7 +317,12 @@ export const createPrismaRecruitmentReviewRepository = (
       catch: (cause) => asAppError(cause, "Could not declare the conflict."),
       try: () =>
         db.$transaction(async (tx) => {
-          await holdReview(tx, { ...input, unclaimed: true });
+          await holdReview(tx, {
+            auditorId: input.auditorId,
+            message: "The request is not open for this auditor.",
+            requestId: input.requestId,
+            unclaimed: true,
+          });
           const current = await readRequest(tx, input.requestId);
           await tx.recruitmentReviewConflict.upsert({
             create: { auditorId: input.auditorId, requestId: input.requestId },

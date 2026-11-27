@@ -1,6 +1,7 @@
 import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  findMatchingCompany,
   getCompany,
   listCompanies,
   listCompanyPlacements as listCompanyPlacementsCore,
@@ -11,7 +12,9 @@ import {
 } from "@catalyst-v2/core/organizations";
 import type { CompanyDetail } from "@catalyst-v2/core/organizations";
 import {
+  listReviewRequests,
   readRecruitmentClearance,
+  recruitmentReviewKindLabels,
   submitCompanyRegistrationEvidence,
   submitRepresentativeEvidence,
 } from "@catalyst-v2/core/verification";
@@ -21,6 +24,7 @@ import type {
 } from "@catalyst-v2/core/verification";
 
 import type {
+  CompanyCheckView,
   CompanyEvidenceRow,
   CompanyPlacementView,
   CompanyStatus,
@@ -117,9 +121,43 @@ const blockedReason = (input: {
   return null;
 };
 
+type CheckKind = CompanyCheckView["key"];
+
+/**
+ * The newest request of one check.
+ * The screen reads the reason and the decision owner from it, so the two
+ * checks never borrow each other's state.
+ */
+const checkOf = (
+  rows: readonly {
+    auditorName: string | null;
+    createdAt: string;
+    decisionReason: string | null;
+    kind: string;
+    latestStatus: string | null;
+    submittedAt: string | null;
+  }[],
+  kind: CheckKind
+): CompanyCheckView => {
+  const rowsOfKind = rows
+    .filter((row) => row.kind === kind)
+    .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
+  const [latest] = rowsOfKind.slice(-1);
+  return {
+    key: kind,
+    label: recruitmentReviewKindLabels[kind],
+    ownerName: latest?.auditorName ?? null,
+    reason: latest?.decisionReason ?? null,
+    state:
+      (latest?.latestStatus as CompanyCheckView["state"] | null) ?? "missing",
+    submittedAt: latest?.submittedAt ?? null,
+  };
+};
+
 /**
  * core: organizations.getCompany({ actor, companyId: actor.scopeId })
  * core: verification.readRecruitmentClearance({ companyId, userId })
+ * core: verification.listReviewRequests({ actor })
  *
  * The company row and the two review states come together, so the screen
  * never says "approved" from one check alone.
@@ -147,12 +185,17 @@ export const getOwnCompany = async (
     return company;
   }
 
-  const clearance = await runOjt(
-    readRecruitmentClearance({ companyId, userId: input.actor.userId })
-  );
+  const [clearance, requests] = await Promise.all([
+    runOjt(readRecruitmentClearance({ companyId, userId: input.actor.userId })),
+    runOjt(listReviewRequests({ actor: input.actor })),
+  ]);
 
   if (!clearance.ok) {
     return clearance;
+  }
+
+  if (!requests.ok) {
+    return requests;
   }
 
   const companyStatus = toCompanyStatus({
@@ -179,6 +222,10 @@ export const getOwnCompany = async (
       address: company.value.address,
       blockedReason: blocked,
       canRecruit: blocked === null,
+      checks: [
+        checkOf(requests.value, "company_registration"),
+        checkOf(requests.value, "representative_authority"),
+      ],
       contactEmail: company.value.contactEmail,
       evidence,
       id: company.value.id,
@@ -190,7 +237,16 @@ export const getOwnCompany = async (
   };
 };
 
+export interface OwnCompanySave {
+  /** The company that already holds this name and address, if any. */
+  duplicateCompanyName: string | null;
+  result: OjtResult<null>;
+}
+
 /**
+ * core: organizations.findMatchingCompany({ actor, name, address }) before a
+ * new company. BR-024 blocks a second record for one company, so the screen
+ * sends the employer to the existing one.
  * core: organizations.resubmitCompany({ actor, companyId, company }) for an
  * existing company. organizations.signupEmployer({ actor, company }) when the
  * account holds no company yet.
@@ -200,7 +256,7 @@ export const saveOwnCompany = async (input: {
   address: string;
   contactEmail: string;
   name: string;
-}): Promise<OjtResult<null>> => {
+}): Promise<OwnCompanySave> => {
   const companyId =
     input.actor.scopeType === "company" ? input.actor.scopeId : null;
 
@@ -214,6 +270,33 @@ export const saveOwnCompany = async (input: {
     website: null,
   };
 
+  if (!companyId) {
+    // The rule lives in the core. The screen needs the existing name to
+    // offer the join, so the adapter reads the match first.
+    const held = await runOjt(
+      findMatchingCompany({
+        actor: input.actor,
+        address: input.address,
+        name: input.name,
+      })
+    );
+    if (!held.ok) {
+      return { duplicateCompanyName: null, result: held };
+    }
+    if (held.value) {
+      return {
+        duplicateCompanyName: held.value.name,
+        result: {
+          failure: {
+            code: "CONFLICT",
+            message: `The school already holds ${held.value.name} at that address. Ask to join it instead of adding a second record.`,
+          },
+          ok: false,
+        },
+      };
+    }
+  }
+
   const result = companyId
     ? await runOjt(
         resubmitCompany({
@@ -224,7 +307,10 @@ export const saveOwnCompany = async (input: {
       )
     : await runOjt(signupEmployer({ actor: input.actor, company: profile }));
 
-  return result.ok ? { ok: true, value: null } : result;
+  return {
+    duplicateCompanyName: null,
+    result: result.ok ? { ok: true, value: null } : result,
+  };
 };
 
 /**

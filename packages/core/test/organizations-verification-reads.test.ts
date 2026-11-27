@@ -301,6 +301,7 @@ describe("the recruitment review reads", () => {
         decideReviewRequest({
           actor: seed.auditorActor,
           decision: "approve",
+          expectedRevision: submitted.revision,
           reason: "The registration matches the company record.",
           requestId: submitted.requestId,
         })
