@@ -6,7 +6,7 @@ import { fixturesPath } from "./env";
 export interface E2eFixtures {
   admin: { email: string; password: string };
   clearance: { id: string };
-  company: { id: string; name: string };
+  company: { address: string; id: string; name: string };
   dataRequest: { id: string };
   finishOjt: {
     email: string;
@@ -17,6 +17,14 @@ export interface E2eFixtures {
   litoPlacement: { id: string };
   narrative: { submissionId: string };
   placement: { id: string; recordedMinutes: number; studentCode: string };
+  recovery: {
+    placementId: string;
+    sectionCode: string;
+    sectionCourseId: string;
+    staffName: string;
+    studentId: string;
+    userId: string;
+  };
   review: { requestId: string };
   rico: {
     narrativeSubmissionId: string;

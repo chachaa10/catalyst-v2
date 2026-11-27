@@ -322,6 +322,8 @@ export interface CompanyView {
   address: string;
   blockedReason: string | null;
   canRecruit: boolean;
+  /** The company registration and the representative authority, in order. */
+  checks: CompanyCheckView[];
   contactEmail: string | null;
   evidence: CompanyEvidenceRow[];
   id: string | null;
@@ -366,12 +368,29 @@ export interface OwnMembershipView {
   status: "pending" | "active" | "revoked";
 }
 
+/** One employer check as the company screen shows it. */
+export interface CompanyCheckView {
+  key: "company_registration" | "representative_authority";
+  label: string;
+  /** The auditor who holds or decided the check. */
+  ownerName: string | null;
+  /** The auditor's reason for a returned or a rejected check. */
+  reason: string | null;
+  /** `missing` means the employer sent no proof for this check yet. */
+  state: "missing" | "in_review" | "returned" | "approved" | "rejected";
+  submittedAt: string | null;
+}
+
 export interface ReviewRequestRow {
   auditorName: string | null;
   claimedByMe: boolean;
   companyName: string;
   id: string;
   kind: "company" | "representative";
+  /** The check that the request decides, in the school's words. */
+  kindLabel: string;
+  /** The copy that waits for a decision. A decision names it. */
+  latestRevision: number | null;
   status: ReviewRequestStatus;
   submittedAt: string;
 }

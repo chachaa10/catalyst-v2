@@ -143,6 +143,7 @@ const seed = async (): Promise<void> => {
     secondCompany: newId(),
     secondEmployer: newId(),
     secondMembership: newId(),
+    unjoinedEmployer: newId(),
     nina: newId(),
     ninaProfile: newId(),
     ninaEnrollment: newId(),
@@ -158,6 +159,16 @@ const seed = async (): Promise<void> => {
     noaOffer: newId(),
     noaResume: newId(),
     noaEndorsement: newId(),
+    // Issue 41: one adviser cannot sign in and still names live work.
+    recoveryUser: newId(),
+    recoverySection: newId(),
+    recoverySectionCourse: newId(),
+    recoveryStudent: newId(),
+    recoveryProfile: newId(),
+    recoveryEnrollment: newId(),
+    recoveryResume: newId(),
+    recoveryApplication: newId(),
+    recoveryPlacement: newId(),
     bea: newId(),
     beaProfile: newId(),
     beaEnrollment: newId(),
@@ -624,6 +635,37 @@ const seed = async (): Promise<void> => {
       requestedAt: addDays(now, -90),
       status: "active",
       userId: ids.secondEmployer,
+    },
+  });
+
+  // One employer account holds no company record yet. The add-or-join journey
+  // starts here, so a company that the school holds has a screen to land on.
+  await db.user.create({
+    data: {
+      email: "e2e.unjoined@redwoodtrading.test",
+      emailVerified: true,
+      id: ids.unjoinedEmployer,
+      name: "Liza Mendoza",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.unjoinedEmployer,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.unjoinedEmployer,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "EMPLOYER",
+      scopeId: null,
+      scopeType: "COMPANY",
+      userId: ids.unjoinedEmployer,
     },
   });
 
@@ -1607,13 +1649,157 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  /**
+   * Issue 41: one adviser left the school mid-term. The account cannot sign
+   * in, and it still names one section course and one live placement. The
+   * Admin either restores the account or moves the work. No other test reads
+   * this section, this student, or this placement.
+   */
+  await db.user.create({
+    data: {
+      deactivatedAt: addDays(now, -2),
+      email: "e2e.recovery-adviser@lcc.edu.ph",
+      emailVerified: true,
+      id: ids.recoveryUser,
+      name: "Noel Santiago",
+      state: "deactivated",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.recoveryUser,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.recoveryUser,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "ADVISER",
+      scopeId: ids.recoverySection,
+      scopeType: "SECTION",
+      userId: ids.recoveryUser,
+    },
+  });
+  await db.section.create({
+    data: {
+      code: "BSCS4B",
+      id: ids.recoverySection,
+      programId: ids.program,
+      termId: ids.term,
+      yearLevel: 4,
+    },
+  });
+  await db.sectionCourse.create({
+    data: {
+      adviserId: ids.recoveryUser,
+      id: ids.recoverySectionCourse,
+      practicumCourseId: ids.course,
+      sectionId: ids.recoverySection,
+    },
+  });
+  await db.user.create({
+    data: {
+      email: "e2e.recovery-student@lcc.edu.ph",
+      emailVerified: true,
+      id: ids.recoveryStudent,
+      name: "Rosa Villar",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.recoveryStudent,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.recoveryStudent,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "STUDENT",
+      scopeId: ids.program,
+      scopeType: "PROGRAM",
+      userId: ids.recoveryStudent,
+    },
+  });
+  await db.studentProfile.create({
+    data: {
+      email: "e2e.recovery-student@lcc.edu.ph",
+      firstName: "Rosa",
+      id: ids.recoveryProfile,
+      lastName: "Villar",
+      programId: ids.program,
+      studentId: "20260014",
+      userId: ids.recoveryStudent,
+      yearLevel: 4,
+    },
+  });
+  await db.courseEnrollment.create({
+    data: {
+      id: ids.recoveryEnrollment,
+      profileId: ids.recoveryProfile,
+      sectionCourseId: ids.recoverySectionCourse,
+      status: "active",
+      termId: ids.term,
+    },
+  });
+  await db.document.create({
+    data: {
+      ...readyFile(ids.recoveryProfile, "resume", "recovery-resume.pdf"),
+      id: ids.recoveryResume,
+    },
+  });
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -30),
+      decidedAt: addDays(now, -25),
+      id: ids.recoveryApplication,
+      postingId: ids.posting,
+      profileId: ids.recoveryProfile,
+      resumeDocumentId: ids.recoveryResume,
+      status: "accepted",
+      submittedAt: addDays(now, -30),
+    },
+  });
+  await db.placement.create({
+    data: {
+      adviserId: ids.recoveryUser,
+      applicationId: ids.recoveryApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 25),
+      id: ids.recoveryPlacement,
+      profileId: ids.recoveryProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4B",
+      sectionCourseId: ids.recoverySectionCourse,
+      startsAt: addDays(now, -20),
+      status: "active",
+      studentName: "Rosa Villar",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+
   mkdirSync(artifactsDir, { recursive: true });
   writeFileSync(
     fixturesPath,
     `${JSON.stringify(
       {
         admin: adminCredentials,
-        company: { id: ids.company, name: company.name },
+        company: {
+          address: company.address,
+          id: ids.company,
+          name: company.name,
+        },
         dataRequest: { id: ids.request },
         clearance: { id: ids.anaClearance },
         litoPlacement: { id: ids.litoPlacement },
@@ -1622,6 +1808,14 @@ const seed = async (): Promise<void> => {
           id: ids.placement,
           recordedMinutes: 600,
           studentCode: student.studentId,
+        },
+        recovery: {
+          placementId: ids.recoveryPlacement,
+          sectionCourseId: ids.recoverySectionCourse,
+          sectionCode: "BSCS4B",
+          staffName: "Noel Santiago",
+          studentId: "20260014",
+          userId: ids.recoveryUser,
         },
         review: { requestId: ids.reviewRequest },
         rico: {

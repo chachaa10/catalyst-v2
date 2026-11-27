@@ -8,7 +8,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { adminCredentials } from "./env";
 
-const entryHeading = "Catalyst Internship Portal";
+const entryHeading = "Find an internship. Host a student.";
 const studentEmail = "e2e.student@lcc.edu.ph";
 
 const clearSession = async (page: Page) => {
@@ -60,7 +60,7 @@ const contrastRatio = (locator: Locator): Promise<number> =>
   });
 
 test.describe("the public entry page", () => {
-  test("a guest sees the mark, the school name, and both account entries", async ({
+  test("a guest sees both account paths and the OJT steps without images", async ({
     page,
   }) => {
     await clearSession(page);
@@ -69,10 +69,22 @@ test.describe("the public entry page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: entryHeading })
     ).toBeVisible();
+    await expect(page.locator("img, svg, video, canvas")).toHaveCount(0);
     await expect(
-      page.getByRole("img", { name: "Catalyst OJT home" })
+      page.getByText("La Concepcion College", { exact: true })
     ).toBeVisible();
-    await expect(page.getByText("La Concepcion College").first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "For students" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "For employers" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Get adviser clearance" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Policies" })
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Sign in", exact: true })
     ).toHaveAttribute("href", "/login");
@@ -137,7 +149,7 @@ test.describe("the public entry page", () => {
   test("the entry page fits a phone and moves through both actions by keyboard", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 320, height: 844 });
     await clearSession(page);
     await page.goto("/");
 
@@ -185,30 +197,33 @@ test.describe("the public entry page", () => {
     ).toBe(true);
   });
 
-  test("the entry text keeps WCAG AA contrast", async ({ page }) => {
-    await clearSession(page);
-    await page.goto("/");
+  for (const theme of ["light", "dark"]) {
+    test(`the entry text keeps WCAG AA contrast in ${theme} mode`, async ({
+      page,
+    }) => {
+      await clearSession(page);
+      await page.goto("/");
+      await page.evaluate((enabled) => {
+        document.documentElement.classList.toggle("dark", enabled);
+      }, theme === "dark");
 
-    const heading = page.getByRole("heading", { level: 1, name: entryHeading });
-    const lead = page.getByText(/Sign in to continue/u);
-    const signInLink = page.getByRole("link", {
-      name: "Sign in",
-      exact: true,
+      const items = {
+        heading: page.getByRole("heading", { level: 1, name: entryHeading }),
+        lead: page.getByText(/Catalyst connects La Concepcion College/u),
+        guide: page.getByRole("heading", { name: "How student OJT works" }),
+        signIn: page.getByRole("link", { name: "Sign in", exact: true }),
+        employer: page.getByRole("link", {
+          name: "Create employer account",
+          exact: true,
+        }),
+      };
+      await Promise.all(
+        Object.entries(items).map(async ([name, item]) => {
+          expect(await contrastRatio(item), name).toBeGreaterThanOrEqual(4.5);
+        })
+      );
     });
-    const employerLink = page.getByRole("link", {
-      name: "Create employer account",
-      exact: true,
-    });
-
-    const ratios = await Promise.all(
-      [heading, lead, signInLink, employerLink].map((item) =>
-        contrastRatio(item)
-      )
-    );
-    for (const ratio of ratios) {
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+  }
 
   test("an expired session returns the guest entry", async ({ page }) => {
     await clearSession(page);

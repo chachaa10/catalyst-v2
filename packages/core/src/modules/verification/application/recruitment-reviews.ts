@@ -48,6 +48,23 @@ const cleanReason = (reason: string): string | null => {
   return text.slice(0, recruitmentReasonMaxLength);
 };
 
+/**
+ * The item that a return or a rejection asks the employer to correct.
+ * An approval names no item. The database holds the same rule.
+ */
+const cleanDecisionItem = (input: {
+  decision: RecruitmentDecision;
+  decisionItem?: string | null;
+  reason: string | null;
+}): string | null => {
+  if (input.decision === "approve") {
+    return null;
+  }
+  const named = input.decisionItem?.trim() ?? "";
+  const item = named.length > 0 ? named : (input.reason ?? "");
+  return item.slice(0, recruitmentReasonMaxLength).trim() || null;
+};
+
 /** The employer submits the company registration evidence. */
 export const submitCompanyRegistrationEvidence = Effect.fn(
   "verification.submitCompanyRegistrationEvidence"
@@ -172,6 +189,14 @@ export const assignReviewRequest = Effect.fn(
   });
 });
 
+/** A revision is a positive whole count. */
+const isRevision = (revision: number): boolean =>
+  Number.isSafeInteger(revision) && revision > 0;
+
+/** The message that names the one fix for a decision with no copy. */
+export const missingRevisionMessage =
+  "Reload the request. The decision needs the copy that waits for a check.";
+
 /** Only the assigned auditor decides. The admin does not repeat the decision. */
 export const decideReviewRequest = Effect.fn(
   "verification.decideReviewRequest"
@@ -179,6 +204,8 @@ export const decideReviewRequest = Effect.fn(
   actor: Actor;
   decision: RecruitmentDecision;
   decisionItem?: string | null;
+  /** The copy that the screen read. A decision names it, so a stale copy stays. */
+  expectedRevision: number;
   reason: string;
   requestId: string;
 }) {
@@ -194,6 +221,9 @@ export const decideReviewRequest = Effect.fn(
     targetId: input.requestId,
     targetType: "recruitment_review",
   });
+  if (!isRevision(input.expectedRevision)) {
+    return yield* validationError(missingRevisionMessage);
+  }
   const reason = cleanReason(input.reason);
   const needsReason =
     input.decision !== "approve" || input.reason.trim() !== "";
@@ -208,7 +238,12 @@ export const decideReviewRequest = Effect.fn(
     actorRole: input.actor.role,
     auditorId: input.actor.userId,
     decision: input.decision,
-    decisionItem: input.decisionItem?.trim() || null,
+    decisionItem: cleanDecisionItem({
+      decision: input.decision,
+      decisionItem: input.decisionItem,
+      reason,
+    }),
+    expectedRevision: input.expectedRevision,
     reason,
     requestId: input.requestId,
   });

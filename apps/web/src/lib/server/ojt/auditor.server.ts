@@ -6,6 +6,7 @@ import {
   listReviewRequests,
   readAuditorReviewDetail,
   readAuditorReviewEvidence,
+  recruitmentReviewKindLabels,
 } from "@catalyst-v2/core/verification";
 import type {
   AuditorReviewDetail,
@@ -37,6 +38,8 @@ const toQueueRow = (
   companyName: row.companyName,
   id: row.id,
   kind: row.kind === "company_registration" ? "company" : "representative",
+  kindLabel: recruitmentReviewKindLabels[row.kind],
+  latestRevision: row.latestRevision,
   status: row.latestStatus ?? "draft",
   submittedAt: row.submittedAt ?? row.createdAt,
 });
@@ -128,6 +131,7 @@ export const claimReviewRequest = ({ actor, caseId }: ReviewInput) =>
 export const decideReviewRequest = (
   input: ReviewInput & {
     decision: keyof typeof decision;
+    expectedRevision: number;
     reason: string;
   }
 ) =>
@@ -135,6 +139,7 @@ export const decideReviewRequest = (
     decideRequest({
       actor: input.actor,
       decision: decision[input.decision],
+      expectedRevision: input.expectedRevision,
       reason: input.reason,
       requestId: input.caseId,
     }).pipe(Effect.as(null))

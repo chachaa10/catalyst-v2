@@ -17,7 +17,12 @@
   } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { membershipTone, statusLabel } from "#lib/ojt/format.js";
+  import {
+    checkStateLabel,
+    checkStateTone,
+    membershipTone,
+    statusLabel,
+  } from "#lib/ojt/format.js";
   import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
@@ -66,6 +71,35 @@
     <Banner description={form.notice} tone="success" />
   {/if}
 
+  {#if form?.duplicateCompanyName}
+    <Card>
+      <CardHeader class="gap-1">
+        <h2 class="text-lg font-semibold" id="duplicate-company">
+          This company is already on record
+        </h2>
+        <CardDescription>
+          The school holds one record for one company. Ask to join the existing
+          record. An Admin decides your access.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action="?/join" class="grid gap-3" method="POST" use:enhance>
+          <input name="actorName" type="hidden" value={data.accountName} />
+          <input
+            name="companyName"
+            type="hidden"
+            value={form.duplicateCompanyName}
+          />
+          <div class="flex justify-end">
+            <Button class="w-full sm:w-auto" type="submit">
+              Ask to join {form.duplicateCompanyName}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  {/if}
+
   {#if !data.company.ok}
     <Banner
       description={data.company.failure.message}
@@ -88,73 +122,117 @@
     {/if}
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <Card>
-        <CardHeader class="gap-1">
-          <CardTitle class="text-base font-semibold">
-            Check 1 · Company identity
-          </CardTitle>
-          <CardDescription>
-            The Company Auditor compares the registration document with the legal details.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-3">
-          <StatusBadge
-            label={statusLabel(company.status)}
-            tone={statusTone}
-          />
-          <form
-            action="?/evidence"
-            class="grid gap-3"
-            enctype="multipart/form-data"
-            method="POST"
-            use:enhance
-          >
-            <FileUpload
-              description="DTI or SEC document. One PDF, up to 10 MB."
-              id="registration"
-              label="Proof of registration"
-              name="file"
+      <section aria-labelledby="check-company-registration" class="min-w-0">
+        <Card>
+          <CardHeader class="gap-1">
+            <h2
+              class="text-base font-semibold"
+              id="check-company-registration"
+            >
+              Check 1 · Company registration
+            </h2>
+            <CardDescription>
+              Proof of registration. The Company Auditor compares the document
+              with the legal details.
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-3">
+            <StatusBadge
+              label={checkStateLabel(company.checks[0].state)}
+              tone={checkStateTone(company.checks[0].state)}
             />
-            <div class="flex justify-end">
-              <Button type="submit" variant="outline">Send the registration</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+            <dl class="grid gap-2 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <dt class="text-muted-foreground">Decision owner</dt>
+                <dd class="text-foreground">
+                  {company.checks[0].ownerName ?? "Waiting for a Company Auditor"}
+                </dd>
+              </div>
+              {#if company.checks[0].reason}
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <dt class="text-muted-foreground">Reason</dt>
+                  <dd class="text-foreground">{company.checks[0].reason}</dd>
+                </div>
+              {/if}
+            </dl>
+            <form
+              action="?/evidence"
+              class="grid gap-3"
+              enctype="multipart/form-data"
+              method="POST"
+              use:enhance
+            >
+              <FileUpload
+                description="DTI or SEC document. One PDF, up to 10 MB."
+                id="registration"
+                label="Proof of registration"
+                name="file"
+              />
+              <div class="flex justify-end">
+                <Button class="w-full sm:w-auto" type="submit" variant="outline">
+                  Send the registration
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </section>
 
-      <Card>
-        <CardHeader class="gap-1">
-          <CardTitle class="text-base font-semibold">
-            Check 2 · Your authority
-          </CardTitle>
-          <CardDescription>
-            A registration document proves the organization, not your authority to act for it.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-3">
-          <StatusBadge
-            label={statusLabel(company.representativeStatus)}
-            tone={membershipTone[company.membershipStatus]}
-          />
-          <form
-            action="?/representative"
-            class="grid gap-3"
-            enctype="multipart/form-data"
-            method="POST"
-            use:enhance
-          >
-            <FileUpload
-              description="A company email, a signed authority letter, or the confirmation that the auditor names. One PDF, up to 10 MB."
-              id="authority"
-              label="Authority evidence"
-              name="file"
+      <section aria-labelledby="check-representative-authority" class="min-w-0">
+        <Card>
+          <CardHeader class="gap-1">
+            <h2
+              class="text-base font-semibold"
+              id="check-representative-authority"
+            >
+              Check 2 · Representative authority
+            </h2>
+            <CardDescription>
+              Authority evidence. A registration document proves the
+              organization, not your authority to act for it.
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-3">
+            <StatusBadge
+              label={checkStateLabel(company.checks[1].state)}
+              tone={checkStateTone(company.checks[1].state)}
             />
-            <div class="flex justify-end">
-              <Button type="submit" variant="outline">Send the authority evidence</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+            <dl class="grid gap-2 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <dt class="text-muted-foreground">Decision owner</dt>
+                <dd class="text-foreground">
+                  {company.checks[1].ownerName ?? "Waiting for a Company Auditor"}
+                </dd>
+              </div>
+              {#if company.checks[1].reason}
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <dt class="text-muted-foreground">Reason</dt>
+                  <dd class="text-foreground">{company.checks[1].reason}</dd>
+                </div>
+              {/if}
+            </dl>
+            <form
+              action="?/representative"
+              class="grid gap-3"
+              enctype="multipart/form-data"
+              method="POST"
+              use:enhance
+            >
+              <FileUpload
+                description="A company email, a signed authority letter, or the confirmation that the auditor names. One PDF, up to 10 MB."
+                id="authority"
+                label="Authority evidence"
+                name="file"
+              />
+              <div class="flex justify-end">
+                <Button class="w-full sm:w-auto" type="submit" variant="outline">
+                  Send the authority evidence
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </section>
     </div>
 
     {#if company.evidence.length > 0}

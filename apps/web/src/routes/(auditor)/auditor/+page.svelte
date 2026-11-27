@@ -92,8 +92,7 @@
               <div class="min-w-0">
                 <p class="text-sm font-semibold text-foreground">{row.companyName}</p>
                 <p class="text-[13px] text-muted-foreground">
-                  {row.kind === "company" ? "Company registration" : "Representative access"} ·
-                  sent {formatDate(row.submittedAt)}
+                  {row.kindLabel} · sent {formatDate(row.submittedAt)}
                 </p>
               </div>
               <div class="flex items-center gap-2">

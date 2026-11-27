@@ -37,7 +37,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description={`${request.companyName} · ${request.kind === "company" ? "company registration" : "representative access"} · sent ${formatDate(request.submittedAt)}`}
+    description={`${request.companyName} · ${request.kindLabel} · sent ${formatDate(request.submittedAt)}`}
     title="Review request"
   >
     {#snippet actions()}
@@ -63,6 +63,16 @@
       </CardHeader>
       <CardContent class="space-y-4">
         <dl class="grid gap-2 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Check</dt>
+            <dd class="font-medium text-foreground">{request.kindLabel}</dd>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <dt class="text-muted-foreground">Decision owner</dt>
+            <dd class="text-foreground">
+              {request.auditorName ?? "No owner yet"}
+            </dd>
+          </div>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <dt class="text-muted-foreground">Legal name</dt>
             <dd class="font-medium text-foreground">{request.legalName}</dd>
@@ -146,11 +156,21 @@
         {#if request.canDecide}
           <form action="?/decide" class="grid gap-3" method="POST" use:enhance>
             <input name="decision" type="hidden" value="approved" />
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={request.latestRevision ?? ""}
+            />
             <Button type="submit">Approve</Button>
           </form>
 
           <form action="?/decide" class="grid gap-3 border-t border-border pt-4" method="POST" use:enhance>
             <input name="decision" type="hidden" value="returned" />
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={request.latestRevision ?? ""}
+            />
             <div class="grid gap-1.5">
               <Label for="return-reason">Return for correction</Label>
               <Input
@@ -166,6 +186,11 @@
 
           <form action="?/decide" class="grid gap-3 border-t border-border pt-4" method="POST" use:enhance>
             <input name="decision" type="hidden" value="rejected" />
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={request.latestRevision ?? ""}
+            />
             <div class="grid gap-1.5">
               <Label for="reject-reason">Reject with a reason</Label>
               <Input

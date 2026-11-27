@@ -76,6 +76,7 @@ export const assignReviewRequestSchema = z.object({
 export const decideReviewRequestSchema = z.object({
   decision: recruitmentDecisionSchema,
   decisionItem: z.string().trim().max(80).optional(),
+  expectedRevision: z.coerce.number().int().positive(),
   reason: z
     .string()
     .trim()
