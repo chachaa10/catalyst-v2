@@ -33,6 +33,7 @@
     CardTitle,
   } from "#lib/components/ui/card/index.js"
   import { formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts"
+  import type { AdminSetupCheck } from "#lib/admin/home.ts"
 
   import { resendNoticeSchema } from "./schema.js"
   import type { PageProps } from "./$types"
@@ -92,6 +93,36 @@
       ? `${term.code.toUpperCase()} · ${formatDate(term.startsAt)} to ${formatDate(term.endsAt)}`
       : "No term is active."
   )
+
+  const checkLabels: Record<AdminSetupCheck["state"], string> = {
+    blocked: "Blocked",
+    done: "Done",
+    open: "Open",
+  }
+
+  const checkTones: Record<AdminSetupCheck["state"], StatusTone> = {
+    blocked: "danger",
+    done: "success",
+    open: "attention",
+  }
+
+  const blockedRoleLabel = (role: string) =>
+    role === "auditor" ? "Company Auditor" : "OJT Adviser"
+
+  const blockedWork = (row: (typeof data.blockedStaff)[number]) =>
+    [
+      row.courseIds.length > 0
+        ? `${row.courseIds.length} ${row.courseIds.length === 1 ? "section course" : "section courses"}`
+        : null,
+      row.placementIds.length > 0
+        ? `${row.placementIds.length} ${row.placementIds.length === 1 ? "live placement" : "live placements"}`
+        : null,
+      row.reviewRequestIds.length > 0
+        ? `${row.reviewRequestIds.length} ${row.reviewRequestIds.length === 1 ? "review request" : "review requests"}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
 
   const noticeTones: Record<string, StatusTone> = {
     failed: "danger",
@@ -185,6 +216,78 @@
   {#if form?.notice}
     <Banner description={form.notice.text} tone={form.notice.tone} />
   {/if}
+
+  <Card id="next-action">
+    <CardHeader class="gap-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <CardTitle>Next action</CardTitle>
+        <StatusBadge label={data.nextAction.label} tone={data.nextAction.tone} />
+      </div>
+      <p class="text-[13px] text-muted-foreground">
+        One step waits for you. The checks name the term and the access
+        exceptions that the step comes from.
+      </p>
+    </CardHeader>
+    <CardContent class="grid gap-4">
+      <div class="grid gap-2">
+        <h2 class="text-lg font-semibold text-foreground">
+          {data.nextAction.title}
+        </h2>
+        <p class="text-sm text-foreground">{data.nextAction.description}</p>
+      </div>
+
+      {#if data.nextAction.retry}
+        <div>
+          <Button href="/admin" size="lg" variant="outline">Retry the read</Button>
+        </div>
+      {:else if data.nextAction.action}
+        <div>
+          <Button href={data.nextAction.action.href} size="lg">
+            {data.nextAction.action.label}
+          </Button>
+        </div>
+      {/if}
+
+      {#if data.setupChecks.length > 0}
+        <ul aria-label="Setup checks" class="grid gap-2 sm:grid-cols-2">
+          {#each data.setupChecks as check (check.label)}
+            <li>
+              <a
+                class="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                href={check.href}
+              >
+                <span class="font-semibold">{check.label}</span>
+                <span class="text-muted-foreground">{check.value}</span>
+                <StatusBadge
+                  label={checkLabels[check.state]}
+                  tone={checkTones[check.state]}
+                />
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if data.blockedStaff.length > 0}
+        <div class="grid gap-2 rounded-lg border border-border bg-surface-subtle p-3">
+          <h3 class="text-sm font-semibold text-foreground">
+            Staff who cannot sign in
+          </h3>
+          <ul aria-label="Staff access exceptions" class="grid gap-1">
+            {#each data.blockedStaff as row (row.userId)}
+              <li class="text-sm text-foreground">
+                {row.name} · {blockedRoleLabel(row.role)} · {blockedWork(row)}
+              </li>
+            {/each}
+          </ul>
+          <p class="text-[13px] text-muted-foreground">
+            Reactivate the account or move the work. The new owner decides the
+            review. The Admin makes no adviser or auditor decision.
+          </p>
+        </div>
+      {/if}
+    </CardContent>
+  </Card>
 
   <Card>
     <CardHeader class="gap-1">

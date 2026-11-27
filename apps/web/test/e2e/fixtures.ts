@@ -17,6 +17,14 @@ export interface E2eFixtures {
   litoPlacement: { id: string };
   narrative: { submissionId: string };
   placement: { id: string; recordedMinutes: number; studentCode: string };
+  recovery: {
+    placementId: string;
+    sectionCode: string;
+    sectionCourseId: string;
+    staffName: string;
+    studentId: string;
+    userId: string;
+  };
   review: { requestId: string };
   rico: {
     narrativeSubmissionId: string;

@@ -10,9 +10,11 @@ import { Effect } from "effect";
 import { superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
+import { adminSetupChecks, nextAdminAction } from "#lib/admin/home.js";
 import { feedback, fill } from "#lib/feedback/register.js";
 import { loadAdminActor } from "#lib/server/admin-actor.js";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
+import { readAdminSetup } from "#lib/server/admin/setup-facts.server.js";
 import { runServerEffect } from "#lib/server/effect-result.server.js";
 import { loadCan, requirePermission } from "#lib/server/permission.js";
 
@@ -46,15 +48,27 @@ export const load = (async ({ request, url }) => {
 
   const home = result.value;
   const can = loadCan(actor);
+  // The setup read is separate, so a failed setup read still shows the queues.
+  // A failed setup read names no setup step. See lib/admin/home.ts.
+  const setup = await readAdminSetup({ actor, term: home.term });
+  const setupInput = {
+    facts: setup.ok
+      ? { ok: true as const, value: setup.value.facts }
+      : { ok: false as const },
+    term: home.term,
+  };
 
   return {
+    blockedStaff: setup.ok ? setup.value.blocked : [],
     canResend: can("account", "update"),
     cards: home.cards,
     counts: home.counts,
     failedNotices: home.failedNotices,
+    nextAction: nextAdminAction(setupInput),
     // The failed notice card links back here with the filter in the URL.
     noticeFilter: url.searchParams.get("notice") === "failed" ? "failed" : "",
     resendForm: await superValidate({ noticeId: "" }, zod4(resendNoticeSchema)),
+    setupChecks: adminSetupChecks(setupInput),
     term: home.term,
     unreadNotices: home.unreadNotices,
   };
