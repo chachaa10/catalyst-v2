@@ -52,6 +52,7 @@
     if (id.length > 0) {
       const target = document.querySelector<HTMLElement>(`#${id}`);
       target?.focus({ preventScroll: true });
+      activeId = id;
     }
   };
 
@@ -66,6 +67,7 @@
           entry.node instanceof HTMLElement
       );
     const firstId = sections[0]?.id ?? "";
+    const lastId = sections.at(-1)?.id ?? firstId;
 
     const readPosition = () => {
       const line = Math.max(120, window.innerHeight * 0.35);
@@ -75,7 +77,13 @@
           currentId = entry.id;
         }
       }
-      activeId = currentId;
+
+      // A short last section can never cross the reading line. The page end
+      // marks it instead, so the last item still answers a click.
+      const atEnd =
+        window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 8;
+      activeId = atEnd ? lastId : currentId;
 
       const span = document.documentElement.scrollHeight - window.innerHeight;
       progress = span > 0 ? Math.min(1, window.scrollY / span) : 0;

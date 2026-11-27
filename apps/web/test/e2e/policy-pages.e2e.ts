@@ -136,6 +136,16 @@ test.describe("the school document pages", () => {
     ).toBeVisible();
   });
 
+  test("the contents marks the last section after a jump", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await clearSession(page);
+    await page.goto("/privacy");
+
+    const last = page.locator(".doc-links .doc-toc-link").last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-current", "true");
+  });
+
   for (const theme of ["light", "dark"]) {
     test(`the document text keeps WCAG AA contrast in ${theme} mode`, async ({
       page,
