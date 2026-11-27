@@ -436,7 +436,6 @@ test.describe("the two recruitment checks", () => {
     await page.setViewportSize({ height: 800, width: 320 });
     await page.goto("/auditor/queue");
     await expectHeading(page, "Review queue");
-
     expect(
       await page.evaluate(
         () =>
@@ -445,7 +444,14 @@ test.describe("the two recruitment checks", () => {
       )
     ).toBe(false);
 
-    const requestId = await openRequest(page, "Company registration");
+    // The check that this file decided keeps its record for the owner.
+    const requestId = query(`SELECT r.id
+FROM recruitment_review_request r
+WHERE r."companyId" = '${fixtures().company.id}'
+  AND r.kind = 'representative_authority'
+ORDER BY r."createdAt" DESC
+LIMIT 1`);
+    expect(requestId, "the review request").not.toBe("");
     await page.goto(`/auditor/queue/${requestId}`);
     await expectHeading(page, "Review request");
     expect(
@@ -456,6 +462,9 @@ test.describe("the two recruitment checks", () => {
       )
     ).toBe(false);
 
+    await expect(
+      page.getByText("Representative authority", { exact: true }).first()
+    ).toBeVisible();
     const heading = page.getByRole("heading", {
       level: 1,
       name: "Review request",
@@ -469,11 +478,8 @@ test.describe("the two recruitment checks", () => {
     }
 
     // The keyboard reaches the control that the request offers.
-    const claim = page.getByRole("button", { name: "Claim the request" });
-    const target = (await claim.isVisible())
-      ? claim
-      : page.getByRole("link", { name: "Back to the queue" });
-    await target.focus();
-    await expect(target).toBeFocused();
+    const back = page.getByRole("link", { name: "Back to the queue" });
+    await back.focus();
+    await expect(back).toBeFocused();
   });
 });
