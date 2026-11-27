@@ -14,6 +14,13 @@
             page.url.pathname === '/reset-password'
     );
     const isEntry = $derived(page.url.pathname === '/');
+    // The school documents are public reading pages. They carry their own
+    // masthead, so the workspace header stays out.
+    const isDocument = $derived(
+        page.url.pathname === '/privacy' ||
+            page.url.pathname === '/terms-and-conditions'
+    );
+    const isBare = $derived(isEntry || isDocument);
     const isWorkspace = $derived(
         ['/admin', '/student', '/employer', '/auditor', '/adviser'].some(
             (prefix) =>
@@ -28,13 +35,13 @@
         if (isWorkspace) {
             return 'workspace-shell';
         }
-        return isEntry ? 'min-h-svh' : 'app-shell';
+        return isBare ? 'min-h-svh' : 'app-shell';
     });
 </script>
 
 <QueryClientProvider client={queryClient}>
     <div class={shellClass}>
-        {#if isAuth || isWorkspace || isEntry}
+        {#if isAuth || isWorkspace || isBare}
             {@render children()}
         {:else}
             <Header />
@@ -43,7 +50,7 @@
             </main>
         {/if}
     </div>
-    {#if !isEntry}
+    {#if !isBare}
         <SvelteQueryDevtools />
     {/if}
 </QueryClientProvider>
