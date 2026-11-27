@@ -15,13 +15,17 @@ import {
 } from "../../../../packages/db/prisma/seed/password";
 import { addDays, newId } from "../../../../packages/db/prisma/seed/utils";
 import { adminCredentials, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { fixtures } from "./fixtures";
 
 const db = createPrismaClient({
   DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
 });
 
-/** Every run writes its own rows, because a failed test restarts the worker. */
-const runKey = newId().slice(0, 8);
+/**
+ * Every call writes its own rows. One worker reuses this module for more than
+ * one spec file, so a module-level key would repeat the employer email.
+ */
+const newRunKey = (): string => newId().slice(0, 8);
 
 export interface EmployerOpeningRows {
   /** The draft opening that the employer edits, then publishes. */
@@ -42,6 +46,156 @@ export interface EmployerOpeningRows {
 
 const firstSubordinateNumber = 95_000_000;
 
+/** The program of the seeded section course. The seed keeps it for the first term. */
+const seededProgramId = async (): Promise<string> => {
+  const row = await db.sectionCourse.findUniqueOrThrow({
+    select: { practicumCourse: { select: { programId: true } } },
+    where: { id: fixtures().sectionCourse.id },
+  });
+  return row.practicumCourse.programId;
+};
+
+/**
+ * One program for this run alone.
+ *
+ * A shared program lets the synthetic postings reach a seeded student. The
+ * student offer journey reads the seeded programs, and a published synthetic
+ * posting changes that list. The seeded programs also move in the table, so an
+ * unordered `findFirst` reads whichever row the last update moved.
+ */
+const syntheticProgramId = async (): Promise<string> => {
+  const seeded = await db.program.findUniqueOrThrow({
+    select: {
+      institutionId: true,
+      ojtStartYear: true,
+      ojtTargetMinutes: true,
+    },
+    where: { id: await seededProgramId() },
+  });
+  // One worker reuses this module for more than one spec file, so the code
+  // must be unique for every call, not for every module load.
+  const suffix = newId().slice(0, 8);
+  const program = await db.program.create({
+    data: {
+      code: `syn40-${suffix}`,
+      institutionId: seeded.institutionId,
+      name: `Synthetic Employer Program ${suffix}`,
+      ojtStartYear: seeded.ojtStartYear,
+      ojtTargetMinutes: seeded.ojtTargetMinutes,
+    },
+    select: { id: true },
+  });
+  return program.id;
+};
+
+/** The company registration submission as it stands before the open state. */
+export interface CompanyReviewState {
+  decidedAt: Date | null;
+  decidedById: string | null;
+  decisionItem: string | null;
+  decisionReason: string | null;
+  status: "in_review" | "returned" | "approved" | "rejected";
+  submissionId: string;
+}
+
+/**
+ * Put the seeded company registration back in review.
+ *
+ * The auditor journey decides the seeded submission, and the employer gate then
+ * names the next check. A test that needs the open company check writes it, and
+ * `restoreCompanyRegistrationReview` puts the decision back. The table allows
+ * one open or final submission for a request, so the row is changed, not added.
+ */
+export const openCompanyRegistrationReview =
+  async (): Promise<CompanyReviewState> => {
+    const request = await db.recruitmentReviewRequest.findFirstOrThrow({
+      orderBy: { createdAt: "desc" },
+      select: {
+        submissions: {
+          orderBy: { revision: "desc" },
+          select: {
+            decidedAt: true,
+            decidedById: true,
+            decisionItem: true,
+            decisionReason: true,
+            id: true,
+            status: true,
+          },
+          take: 1,
+        },
+      },
+      where: { companyId: fixtures().company.id, kind: "company_registration" },
+    });
+    const [latest] = request.submissions;
+    if (!latest) {
+      throw new Error("The seeded company holds no registration submission.");
+    }
+    await db.recruitmentSubmission.update({
+      data: {
+        decidedAt: null,
+        decidedById: null,
+        decisionItem: null,
+        decisionReason: null,
+        status: "in_review",
+      },
+      where: { id: latest.id },
+    });
+    return {
+      decidedAt: latest.decidedAt,
+      decidedById: latest.decidedById,
+      decisionItem: latest.decisionItem,
+      decisionReason: latest.decisionReason,
+      status: latest.status,
+      submissionId: latest.id,
+    };
+  };
+
+/** Put the recorded decision back, so a later journey reads the same state. */
+export const restoreCompanyRegistrationReview = async (
+  state: CompanyReviewState
+): Promise<void> => {
+  await db.recruitmentSubmission.update({
+    data: {
+      decidedAt: state.decidedAt,
+      decidedById: state.decidedById,
+      decisionItem: state.decisionItem,
+      decisionReason: state.decisionReason,
+      status: state.status,
+    },
+    where: { id: state.submissionId },
+  });
+};
+
+/** The program of one posting. The isolation test reads it. */
+export const programOfPosting = async (postingId: string): Promise<string> => {
+  const posting = await db.posting.findUniqueOrThrow({
+    select: { programId: true },
+    where: { id: postingId },
+  });
+  return posting.programId;
+};
+
+/** The program of one student profile. */
+export const programOfStudent = async (profileId: string): Promise<string> => {
+  const profile = await db.studentProfile.findUniqueOrThrow({
+    select: { programId: true },
+    where: { id: profileId },
+  });
+  return profile.programId;
+};
+
+/** Move the first program row, so an unordered pick would read the other one. */
+export const touchSeededProgram = async (): Promise<void> => {
+  const program = await db.program.findUniqueOrThrow({
+    select: { id: true, name: true },
+    where: { id: await seededProgramId() },
+  });
+  await db.program.update({
+    data: { name: program.name },
+    where: { id: program.id },
+  });
+};
+
 const context = async () => {
   const admin = await db.user.findUniqueOrThrow({
     select: { id: true },
@@ -51,9 +205,7 @@ const context = async () => {
     select: { id: true },
     where: { email: "e2e.adviser@lcc.edu.ph" },
   });
-  const program = await db.program.findFirstOrThrow({
-    select: { id: true },
-  });
+  const programId = await syntheticProgramId();
   const term = await db.term.findFirstOrThrow({
     select: { id: true, state: true },
   });
@@ -63,7 +215,7 @@ const context = async () => {
   return {
     adminId: admin.id,
     adviserId: adviser.id,
-    programId: program.id,
+    programId,
     sectionCourse,
     termId: term.id,
     termState: term.state,
@@ -103,10 +255,11 @@ const createStudent = async (input: {
   gradeNumber: number;
   name: string;
   programId: string;
+  runKey: string;
 }): Promise<{ name: string; profileId: string }> => {
   const userId = newId();
   const profileId = newId();
-  const email = `e2e.employer40.${input.gradeNumber}.${runKey}@lcc.edu.ph`;
+  const email = `e2e.employer40.${input.gradeNumber}.${input.runKey}@lcc.edu.ph`;
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
 
   await db.user.create({
@@ -200,6 +353,7 @@ const approveCheck = async (input: {
 export const createEmployerOpening = async (): Promise<EmployerOpeningRows> => {
   const base = await context();
   const now = new Date();
+  const runKey = newRunKey();
   const companyName = `Synthetic Review Company ${runKey}`;
   const employerEmail = `e2e.employer40.${runKey}@company.test`;
   const employerName = "Sample Employer";
@@ -332,18 +486,21 @@ export const createEmployerOpening = async (): Promise<EmployerOpeningRows> => {
     gradeNumber: grade,
     name: "Offer Student",
     programId: base.programId,
+    runKey,
   });
   const rejectStudent = await createStudent({
     adminId: base.adminId,
     gradeNumber: grade + 1,
     name: "Reject Student",
     programId: base.programId,
+    runKey,
   });
   const hostedStudent = await createStudent({
     adminId: base.adminId,
     gradeNumber: grade + 2,
     name: "Hosted Student",
     programId: base.programId,
+    runKey,
   });
 
   const offerResume = resumeOf(offerStudent.profileId, employerId);

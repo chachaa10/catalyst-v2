@@ -18,6 +18,8 @@ import {
   closeEmployerDatabase,
   createEmployerOpening,
   expirePostingDeadline,
+  openCompanyRegistrationReview,
+  restoreCompanyRegistrationReview,
   restorePostingDeadline,
 } from "./employer-rows";
 import type { EmployerOpeningRows } from "./employer-rows";
@@ -192,43 +194,49 @@ test.describe("the employer opening", () => {
   test("the company check names the exact publishing block", async ({
     page,
   }) => {
-    // The seeded company still waits for the auditor, so it cannot publish.
-    await actAs(page, employerEmail);
-    await page.goto("/employer/postings");
-    await expectHeading(page, "Postings");
+    // The auditor journey decides the seeded registration, so this test writes
+    // the open check that the block names. The decided state returns after it.
+    const decided = await openCompanyRegistrationReview();
+    try {
+      await actAs(page, employerEmail);
+      await page.goto("/employer/postings");
+      await expectHeading(page, "Postings");
 
-    await page.getByLabel("Program").selectOption({ index: 1 });
-    await page.getByLabel("Title").fill("Synthetic Blocked Intern");
-    await page
-      .getByLabel("Description")
-      .fill("A draft that the company check still blocks for now.");
-    await page.getByLabel("Place").fill("Quezon City");
-    await page.getByLabel("Slots").fill("1");
-    await page.getByLabel("Starts").fill("2026-12-01");
-    await page.getByLabel("Ends").fill("2027-03-01");
-    await page.getByLabel("Application deadline").fill("2026-11-30");
-    await page.getByRole("button", { name: "Create the draft" }).click();
+      await page.getByLabel("Program").selectOption({ index: 1 });
+      await page.getByLabel("Title").fill("Synthetic Blocked Intern");
+      await page
+        .getByLabel("Description")
+        .fill("A draft that the company check still blocks for now.");
+      await page.getByLabel("Place").fill("Quezon City");
+      await page.getByLabel("Slots").fill("1");
+      await page.getByLabel("Starts").fill("2026-12-01");
+      await page.getByLabel("Ends").fill("2027-03-01");
+      await page.getByLabel("Application deadline").fill("2026-11-30");
+      await page.getByRole("button", { name: "Create the draft" }).click();
 
-    await expectHeading(page, "Synthetic Blocked Intern");
-    await expect(
-      nextAction(page).getByText("Publishing is blocked", { exact: true })
-    ).toBeVisible();
-    await expect(
-      nextAction(page).getByText(
-        "The Company Auditor is still reviewing the company registration."
-      )
-    ).toBeVisible();
-    await expect(
-      nextAction(page).getByText("What clears the block")
-    ).toBeVisible();
-    await expect(
-      nextAction(page).getByRole("button", { name: "Publish the posting" })
-    ).toBeDisabled();
-    // The draft stays in the list.
-    await page.getByRole("link", { name: "Back to the postings" }).click();
-    await expect(
-      page.getByText("Synthetic Blocked Intern").first()
-    ).toBeVisible();
+      await expectHeading(page, "Synthetic Blocked Intern");
+      await expect(
+        nextAction(page).getByText("Publishing is blocked", { exact: true })
+      ).toBeVisible();
+      await expect(
+        nextAction(page).getByText(
+          "The Company Auditor is still reviewing the company registration."
+        )
+      ).toBeVisible();
+      await expect(
+        nextAction(page).getByText("What clears the block")
+      ).toBeVisible();
+      await expect(
+        nextAction(page).getByRole("button", { name: "Publish the posting" })
+      ).toBeDisabled();
+      // The draft stays in the list.
+      await page.getByRole("link", { name: "Back to the postings" }).click();
+      await expect(
+        page.getByText("Synthetic Blocked Intern").first()
+      ).toBeVisible();
+    } finally {
+      await restoreCompanyRegistrationReview(decided);
+    }
   });
 
   test("the first application explains the lock and the work that remains", async ({
