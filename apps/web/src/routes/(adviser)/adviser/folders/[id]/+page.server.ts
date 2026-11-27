@@ -6,6 +6,7 @@ import {
   missingRevisionMessage,
 } from "#lib/ojt/clearance-decision.js";
 import { manilaDateToIso } from "#lib/ojt/manila.js";
+import { reviewBackLink } from "#lib/ojt/review-queue.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   decideClearance,
@@ -17,10 +18,15 @@ import {
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-004. The adviser alone clears the student to start. */
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
 
   return {
+    // A case opened from the review queue returns to the same filter and row.
+    back: reviewBackLink(url.searchParams.get("from"), {
+      href: "/adviser/placements",
+      label: "Back to the students",
+    }),
     folder: requireOjt(
       await getAdviserClearance({ actor, clearanceId: params.id })
     ),

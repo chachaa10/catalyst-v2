@@ -60,7 +60,7 @@
         label={statusLabel(placement.clearanceState)}
         tone={clearanceTone[placement.clearanceState]}
       />
-      <Button href="/adviser/placements" variant="outline">Back to the students</Button>
+      <Button href={data.back.href} variant="outline">{data.back.label}</Button>
     {/snippet}
   </PageHeader>
 
