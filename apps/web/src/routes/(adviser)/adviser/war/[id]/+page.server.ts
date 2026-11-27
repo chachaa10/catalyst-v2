@@ -1,5 +1,6 @@
 import { fail } from "@sveltejs/kit";
 
+import { reviewBackLink } from "#lib/ojt/review-queue.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   getAdviserWar,
@@ -12,10 +13,15 @@ import {
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-001. The adviser records the total that the signed copy shows. */
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
 
   return {
+    // A case opened from the review queue returns to the same filter and row.
+    back: reviewBackLink(url.searchParams.get("from"), {
+      href: "/adviser/war",
+      label: "Back to the queue",
+    }),
     week: requireOjt(await getAdviserWar({ actor, submissionId: params.id })),
   };
 }) satisfies PageServerLoad;

@@ -44,6 +44,7 @@ export {
   decideNarrativeReport,
   listAdviserClearances,
   listAdviserNarratives,
+  readAdviserReviewQueue,
   readAdviserFile,
   listAdviserSectionCourses,
   listAdviserPrograms,

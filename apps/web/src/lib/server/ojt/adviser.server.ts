@@ -593,6 +593,45 @@ export const listAdviserNarratives = (
       : result
   );
 
+/** The three reads behind the review queue. Each list keeps its own answer. */
+export interface AdviserReviewQueueSources {
+  folders: OjtResult<AdviserClearanceRow[]>;
+  narratives: OjtResult<AdviserNarrativeRow[]>;
+  war: OjtResult<WarWeekRow[]>;
+}
+
+/** A named list that did not answer. The screen names the list, not a code. */
+const listUnavailable = (message: string): OjtResult<never> => ({
+  failure: { code: "UNAVAILABLE", message },
+  ok: false,
+});
+
+/**
+ * core: placements.listClearances and placements.readAdviserQueue.
+ * One failed read keeps the two other lists. The screen tells the lists apart,
+ * so a failure never shows as an empty queue.
+ */
+export const readAdviserReviewQueue = async (
+  input: ActorInput
+): Promise<AdviserReviewQueueSources> => {
+  const [folders, queue] = await Promise.all([
+    pendingClearances(input.actor),
+    runOjt(readAdviserQueue({ actor: input.actor })),
+  ]);
+
+  return {
+    folders: folders.ok
+      ? folders
+      : listUnavailable("The initial folders are not available."),
+    narratives: queue.ok
+      ? { ok: true, value: queue.value.narratives.map(toNarrativeRow) }
+      : listUnavailable("The Narrative Reports are not available."),
+    war: queue.ok
+      ? { ok: true, value: queue.value.war.map(toWarWeekRow) }
+      : listUnavailable("The signed weekly reports are not available."),
+  };
+};
+
 /* ------------------------------------------------------------------ *
  * Section courses and programs
  * ------------------------------------------------------------------ */

@@ -44,7 +44,7 @@
   >
     {#snippet actions()}
       <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
-      <Button href="/adviser/war" variant="outline">Back to the queue</Button>
+      <Button href={data.back.href} variant="outline">{data.back.label}</Button>
     {/snippet}
   </PageHeader>
 
