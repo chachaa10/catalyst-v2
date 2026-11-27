@@ -28,20 +28,14 @@
         if (isWorkspace) {
             return 'workspace-shell';
         }
-        return 'app-shell';
+        return isEntry ? 'min-h-svh' : 'app-shell';
     });
 </script>
 
 <QueryClientProvider client={queryClient}>
     <div class={shellClass}>
-        {#if isAuth}
+        {#if isAuth || isWorkspace || isEntry}
             {@render children()}
-        {:else if isWorkspace}
-            {@render children()}
-        {:else if isEntry}
-            <main class="overflow-y-auto">
-                {@render children()}
-            </main>
         {:else}
             <Header />
             <main class="overflow-y-auto">
@@ -49,5 +43,7 @@
             </main>
         {/if}
     </div>
-    <SvelteQueryDevtools />
+    {#if !isEntry}
+        <SvelteQueryDevtools />
+    {/if}
 </QueryClientProvider>
