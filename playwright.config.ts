@@ -4,6 +4,7 @@ import {
   baseURL,
   e2eDatabaseUrl,
   guardE2eDatabase,
+  previewPort,
   storageStatePath,
   varlockKey,
 } from "./apps/web/test/e2e/env";
@@ -24,7 +25,7 @@ export default defineConfig({
     trace: "off",
   },
   webServer: {
-    command: "bun run build && bun run preview",
+    command: `bun run build && bun scripts/run-vite.ts preview --port ${previewPort} --strictPort`,
     cwd: "apps/web",
     env: {
       BETTER_AUTH_URL: baseURL,
@@ -34,7 +35,7 @@ export default defineConfig({
       _VARLOCK_ENV_KEY: varlockKey,
     },
     // The port check waits for the server. The database is created afterwards.
-    port: 4173,
+    port: previewPort,
     reuseExistingServer: false,
     timeout: 300_000,
   },
