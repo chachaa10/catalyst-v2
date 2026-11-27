@@ -19,6 +19,7 @@ import {
   closeHomeDatabase,
   createHomeStudent,
   homeFolders,
+  nextHomeStudentNumber,
   returnedReason,
 } from "./student-home-rows";
 import type { HomeFolder } from "./student-home-rows";
@@ -26,15 +27,13 @@ import type { HomeFolder } from "./student-home-rows";
 const students = new Map<HomeFolder, string>();
 
 test.beforeAll(async () => {
-  const rows = await Promise.all(
-    homeFolders.map(async (folder) => {
-      const row = await createHomeStudent(folder);
-      return [folder, row.email] as const;
+  const firstStudentNumber = await nextHomeStudentNumber();
+  await Promise.all(
+    homeFolders.map(async (folder, index) => {
+      const row = await createHomeStudent(folder, firstStudentNumber + index);
+      students.set(folder, row.email);
     })
   );
-  for (const [folder, email] of rows) {
-    students.set(folder, email);
-  }
 });
 
 test.afterAll(async () => {
