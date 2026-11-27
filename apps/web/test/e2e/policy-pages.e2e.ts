@@ -64,9 +64,7 @@ test.describe("the school document pages", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Privacy and data rights" })
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { level: 2, name: "On this page" })
-    ).toBeVisible();
+    await expect(page.locator(".doc-links .doc-rail-title")).toBeVisible();
     await expect(
       page.getByRole("heading", {
         level: 2,
@@ -153,7 +151,7 @@ test.describe("the school document pages", () => {
         title: page.getByRole("heading", { level: 1 }),
         lead: page.getByText(/This Notice explains/u),
         version: page.getByText(/^Version /u).first(),
-        tocHeading: page.getByRole("heading", { name: "On this page" }),
+        tocHeading: page.locator(".doc-links .doc-rail-title"),
         section: page.getByRole("heading", {
           name: /Who is responsible for your data/u,
         }),
@@ -191,8 +189,16 @@ test.describe("the school document pages", () => {
       const box = await link.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
+      // Open the disclosure without a pointer press, so the focus ring keeps
+      // its keyboard-visible state for the check below.
+      await page.evaluate(() => {
+        const details = document.querySelector("details.doc-disclosure");
+        if (details instanceof HTMLDetailsElement) {
+          details.open = true;
+        }
+      });
       const contents = page
-        .getByRole("navigation", { name: "On this page" })
+        .locator(".doc-disclosure .doc-toc")
         .getByRole("link")
         .first();
       const contentsBox = await contents.boundingBox();

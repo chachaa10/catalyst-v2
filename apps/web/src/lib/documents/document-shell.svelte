@@ -47,6 +47,14 @@
   let activeId = $state("");
   let progress = $state(0);
 
+  const focusTarget = () => {
+    const id = window.location.hash.replace("#", "");
+    if (id.length > 0) {
+      const target = document.querySelector<HTMLElement>(`#${id}`);
+      target?.focus({ preventScroll: true });
+    }
+  };
+
   $effect(() => {
     const nodes = sections
       .map((section) => ({
@@ -76,15 +84,17 @@
     readPosition();
     window.addEventListener("scroll", readPosition, { passive: true });
     window.addEventListener("resize", readPosition, { passive: true });
+    window.addEventListener("hashchange", focusTarget);
 
     return () => {
       window.removeEventListener("scroll", readPosition);
       window.removeEventListener("resize", readPosition);
+      window.removeEventListener("hashchange", focusTarget);
     };
   });
 
   const actionClass =
-    "border-primary-foreground/60 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground hover:text-primary-ink";
+    "border-primary-foreground/70 bg-transparent text-primary-foreground hover:bg-primary-foreground hover:text-primary-ink";
 </script>
 
 <div class="doc-progress" aria-hidden="true">
@@ -133,23 +143,48 @@
   <aside class="doc-rail" aria-label="Document aids">
     <div class="doc-contents">
       {#if sections.length > 0}
-        <h2 class="doc-rail-title">On this page</h2>
-        <nav aria-label="On this page">
-          <ol>
-            {#each sections as section, index (section.id)}
-              <li>
-                <a
-                  aria-current={activeId === section.id ? "true" : undefined}
-                  class="doc-toc-link"
-                  href="#{section.id}"
-                >
-                  <span class="doc-toc-number">{index + 1}</span>
-                  <span>{section.title}</span>
-                </a>
-              </li>
-            {/each}
-          </ol>
-        </nav>
+        <details class="doc-disclosure">
+          <summary>
+            <span class="doc-rail-title">On this page</span>
+            <span class="doc-contents-count">{sections.length} sections</span>
+          </summary>
+          <nav aria-label="On this page" class="doc-toc">
+            <ol>
+              {#each sections as section, index (section.id)}
+                <li>
+                  <a
+                    aria-current={activeId === section.id ? "true" : undefined}
+                    class="doc-toc-link"
+                    href="#{section.id}"
+                  >
+                    <span class="doc-toc-number">{index + 1}</span>
+                    <span>{section.title}</span>
+                  </a>
+                </li>
+              {/each}
+            </ol>
+          </nav>
+        </details>
+
+        <div class="doc-links">
+          <p class="doc-rail-title">On this page</p>
+          <nav aria-label="On this page" class="doc-toc">
+            <ol>
+              {#each sections as section, index (section.id)}
+                <li>
+                  <a
+                    aria-current={activeId === section.id ? "true" : undefined}
+                    class="doc-toc-link"
+                    href="#{section.id}"
+                  >
+                    <span class="doc-toc-number">{index + 1}</span>
+                    <span>{section.title}</span>
+                  </a>
+                </li>
+              {/each}
+            </ol>
+          </nav>
+        </div>
       {/if}
     </div>
     {@render railExtra?.()}
@@ -161,7 +196,7 @@
     {:else}
       {#each sections as section, index (section.id)}
         <section class="doc-section" aria-labelledby={section.id}>
-          <h2 id={section.id}>
+          <h2 id={section.id} tabindex="-1">
             <span class="doc-section-number">{String(index + 1).padStart(2, "0")}</span>
             <span>{section.title}</span>
           </h2>
@@ -264,7 +299,8 @@
 
   .doc-hero-copy h1 {
     max-inline-size: 24ch;
-    font-size: clamp(2.5rem, 6vw, 4.25rem);
+    overflow-wrap: break-word;
+    font-size: clamp(2.25rem, 6vw, 4.25rem);
     font-weight: 800;
     line-height: 1.02;
     letter-spacing: -0.035em;
@@ -306,6 +342,35 @@
     padding-block: clamp(2rem, 4vw, 3.5rem) 4rem;
   }
 
+  .doc-links {
+    display: none;
+  }
+
+  .doc-disclosure > summary {
+    display: flex;
+    min-block-size: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .doc-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .doc-contents-count {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .doc-disclosure > summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   .doc-rail-title {
     font-size: 0.8125rem;
     font-weight: 800;
@@ -314,7 +379,7 @@
     color: var(--muted-foreground);
   }
 
-  .doc-contents nav ol {
+  .doc-toc ol {
     margin-block-start: 0.75rem;
     border-block-start: 1px solid var(--border);
     padding-block-start: 0.75rem;
@@ -381,6 +446,7 @@
     align-items: baseline;
     gap: 0.875rem;
     scroll-margin-block-start: 6rem;
+    outline-offset: 4px;
     font-size: clamp(1.5rem, 2.4vw, 1.875rem);
     font-weight: 800;
     line-height: 1.2;
@@ -432,7 +498,7 @@
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--attention);
+    color: var(--primary-ink);
   }
 
   @media (min-width: 64rem) {
@@ -451,6 +517,14 @@
       position: sticky;
       inset-block-start: 1.5rem;
       align-self: start;
+    }
+
+    .doc-disclosure {
+      display: none;
+    }
+
+    .doc-links {
+      display: block;
     }
   }
 

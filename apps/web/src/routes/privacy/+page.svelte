@@ -61,7 +61,7 @@
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--attention);
+    color: var(--primary-ink);
   }
 
   .rail-text {

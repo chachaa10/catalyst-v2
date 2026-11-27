@@ -40,7 +40,6 @@
 {#snippet acceptance()}
   {#if data.pending}
     <section class="accept-card" aria-labelledby="accept-terms">
-      <p class="accept-label">Your decision</p>
       <h2 id="accept-terms">Accept the Terms</h2>
       <form method="POST" use:enhance class="mt-3">
         <p>Accept these Terms to continue to your workspace.</p>
@@ -102,7 +101,7 @@
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--attention);
+    color: var(--primary-ink);
   }
 
   .rail-text {
@@ -118,14 +117,6 @@
     border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
     border-radius: var(--radius-panel);
     background: var(--primary-soft);
-  }
-
-  .accept-label {
-    font-size: 0.8125rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--primary-ink);
   }
 
   .accept-card h2 {
