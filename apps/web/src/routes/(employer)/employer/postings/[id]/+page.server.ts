@@ -1,7 +1,10 @@
+import { publishBlockOf } from "@catalyst-v2/core/internships";
 import { postingFormSchema } from "@catalyst-v2/core/internships/contract";
 import { fail } from "@sveltejs/kit";
 
 import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
+import { postingFormValuesOf } from "#lib/ojt/posting-form.js";
+import { editLockOf, publishBlockFixFor } from "#lib/ojt/posting-guidance.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   closeOwnPosting,
@@ -9,6 +12,7 @@ import {
   listPrograms,
   ojtFailureStatus,
   publishOwnPosting,
+  readPublishBlock,
   requireOjt,
   reopenOwnPosting,
   saveOwnPosting,
@@ -56,14 +60,37 @@ export const load = (async ({ parent, params }) => {
   const posting = requireOjt(
     await getOwnPosting({ actor, postingId: params.id })
   );
-  const programs = await listPrograms({ actor });
+  // The company checks name the recruitment block in the gate words.
+  const [programs, companyBlock] = await Promise.all([
+    listPrograms({ actor }),
+    readPublishBlock({ actor, companyId: posting.companyId }),
+  ]);
+  const recruitmentBlock = companyBlock.ok ? companyBlock.value : null;
+  const block = publishBlockOf(
+    {
+      applicationCount: posting.applicationCount,
+      applicationDeadline: new Date(posting.applicationDeadline),
+      companyId: posting.companyId,
+      filledSlots: posting.filledSlots,
+      slots: posting.slots,
+      status: posting.status,
+      termState: posting.termState,
+    },
+    new Date()
+  );
 
   return {
-    canEdit: posting.applicationCount === 0 && posting.status !== "closed",
+    canEdit: !editLockOf(posting).locked,
+    lock: editLockOf(posting),
     posting,
     programLabel: programs.ok
       ? (programs.value.find((row) => row.id === posting.programId)?.name ?? "")
       : "",
+    publishBlock: block
+      ? { message: block.message, fix: publishBlockFixFor(block.code) }
+      : null,
+    /** The block that the company checks name, or null when they pass. */
+    recruitmentBlock,
     values: {
       applicationDeadline: toManilaDateInput(posting.applicationDeadline),
       conditions: posting.conditions ?? "",
@@ -108,7 +135,9 @@ export const actions = {
     const result = await publishOwnPosting({ actor, postingId: params.id });
 
     if (!result.ok) {
+      // The core names the exact block. The draft stays a draft.
       return fail(ojtFailureStatus(result.failure), {
+        kept: true as const,
         message: result.failure.message,
       });
     }
@@ -131,16 +160,20 @@ export const actions = {
   },
   update: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "employer");
-    const posted = readPosting(await request.formData());
+    const body = await request.formData();
+    // A failed save keeps the fields that the employer typed.
+    const values = postingFormValuesOf(body);
+    const posted = readPosting(body);
 
     if (!posted.ok) {
-      return fail(400, { message: posted.message });
+      return fail(400, { message: posted.message, values });
     }
 
     const parsed = postingFormSchema.safeParse(posted.value);
     if (!parsed.success) {
       return fail(400, {
         message: parsed.error.issues[0]?.message ?? "Check the posting fields.",
+        values,
       });
     }
 
@@ -153,6 +186,7 @@ export const actions = {
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
         message: result.failure.message,
+        values,
       });
     }
 

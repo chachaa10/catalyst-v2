@@ -18,6 +18,7 @@
     { items: [{ href: "/adviser", label: "Dashboard" }], label: "Overview" },
     {
       items: [
+        { href: "/adviser/reviews", label: "Reviews" },
         { href: "/adviser/placements", label: "Students and folders" },
         { href: "/adviser/war", label: "Weekly reports" },
         { href: "/adviser/sections", label: "Section courses" }
