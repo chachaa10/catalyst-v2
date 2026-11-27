@@ -1,6 +1,5 @@
 <script lang="ts">
-  import DocumentShell from "#lib/components/document-shell.svelte";
-  import DocumentBody from "#lib/documents/document-body.svelte";
+  import DocumentShell from "#lib/documents/document-shell.svelte";
   import { privacyNotice } from "#lib/documents/privacy-notice.js";
 
   import type { PageProps } from "./$types";
@@ -20,43 +19,33 @@
 </svelte:head>
 
 <DocumentShell
+  heading="Privacy and data rights"
+  lead={privacyNotice.summary}
+  updated={privacyNotice.updated}
+  version={privacyNotice.version}
+  sections={privacyNotice.sections}
   siblingHref="/terms-and-conditions"
   siblingLabel="Read the Terms and Conditions"
 >
-  <h1
-    class="text-[1.75rem] leading-[1.2] font-bold tracking-[-0.02em] sm:text-4xl sm:leading-[1.15]"
-  >
-    Privacy and data rights
-  </h1>
-  <p class="mt-3 text-lg leading-[1.6] text-muted-foreground">
-    {privacyNotice.summary}
-  </p>
-  <p class="mt-2 text-muted-foreground">
-    Version {privacyNotice.version}. Updated {privacyNotice.updated}.
-  </p>
-
-  <div class="mt-6 border-t border-border pt-6">
-    {#if data.notice}
-      <p class="font-semibold">The school’s signed copy</p>
-      <p class="mt-1">
-        The signed Privacy Notice is the official record. This page explains the
-        same handling of personal data.
-      </p>
-      <p class="mt-2">
-        <a class={linkClass} href={data.notice}>
-          Read the school’s signed Privacy Notice
-        </a>
-      </p>
-      <p class="mt-1 text-muted-foreground">
-        This link opens a page outside Catalyst.
-      </p>
-    {:else}
-      <p class="font-semibold">
-        The school did not add a signed copy to Catalyst. Ask the OJT office for
-        the printed copy.
-      </p>
-    {/if}
-  </div>
-
-  <DocumentBody document={privacyNotice} />
+  {#snippet railExtra()}
+    <div class="mt-4 rounded-xl border border-border bg-card p-4">
+      <p class="text-base font-bold">The school’s signed copy</p>
+      {#if data.notice}
+        <p class="mt-1 text-base text-muted-foreground">
+          The signed copy is the official record.
+        </p>
+        <p>
+          <a class={linkClass} href={data.notice}>Read the signed copy</a>
+        </p>
+        <p class="text-base text-muted-foreground">
+          Opens outside Catalyst.
+        </p>
+      {:else}
+        <p class="mt-1 text-base">
+          The school did not add a signed copy. Ask the OJT office for the
+          printed copy.
+        </p>
+      {/if}
+    </div>
+  {/snippet}
 </DocumentShell>

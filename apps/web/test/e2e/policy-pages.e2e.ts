@@ -18,6 +18,42 @@ const expectUsableHref = async (link: Locator): Promise<void> => {
   expect(href, "the link has a target").toMatch(/^https:\/\//u);
 };
 
+/** The WCAG contrast ratio of an element's text against its nearest ground. */
+const contrastRatio = (locator: Locator): Promise<number> =>
+  locator.evaluate((element) => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
+    const parse = (value: string): [number, number, number, number] => {
+      const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
+      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+    };
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
+    const channel = (value: number): number => {
+      const scaled = value / 255;
+      return scaled <= 0.03928
+        ? scaled / 12.92
+        : ((scaled + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([red, green, blue]: [number, number, number, number]) =>
+      0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+    const ground = (node: Element | null): [number, number, number, number] => {
+      let current = node;
+      while (current) {
+        const colour = parse(getComputedStyle(current).backgroundColor);
+        if (colour[3] > 0) {
+          return colour;
+        }
+        current = current.parentElement;
+      }
+      return [255, 255, 255, 1];
+    };
+
+    const text = parse(getComputedStyle(element).color);
+    const background = ground(element);
+    const lighter = Math.max(luminance(text), luminance(background));
+    const darker = Math.min(luminance(text), luminance(background));
+    return (lighter + 0.05) / (darker + 0.05);
+  });
+
 test.describe("the school document pages", () => {
   test("a guest reads the privacy page and reaches the Terms", async ({
     page,
@@ -42,10 +78,10 @@ test.describe("the school document pages", () => {
     ).toBeVisible();
 
     const notice = page.getByRole("link", {
-      name: "Read the school’s signed Privacy Notice",
+      name: "Read the signed copy",
     });
     const missingNotice = page.getByText(
-      "The school did not add a signed copy to Catalyst. Ask the OJT office for the printed copy.",
+      "The school did not add a signed copy. Ask the OJT office for the printed copy.",
       { exact: true }
     );
     expect(
@@ -103,6 +139,33 @@ test.describe("the school document pages", () => {
     ).toBeVisible();
   });
 
+  for (const theme of ["light", "dark"]) {
+    test(`the document text keeps WCAG AA contrast in ${theme} mode`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await clearSession(page);
+      await page.goto("/privacy");
+      await page.evaluate((enabled) => {
+        document.documentElement.classList.toggle("dark", enabled);
+      }, theme === "dark");
+
+      const items = {
+        title: page.getByRole("heading", { level: 1 }),
+        lead: page.getByText(/This Notice explains/u),
+        version: page.getByText(/^Version /u).first(),
+        tocHeading: page.getByRole("heading", { name: "On this page" }),
+        section: page.getByRole("heading", { name: /Who holds your data/u }),
+        paragraph: page.getByText(/personal information controller/u),
+      };
+      await Promise.all(
+        Object.entries(items).map(async ([name, item]) => {
+          expect(await contrastRatio(item), name).toBeGreaterThanOrEqual(4.5);
+        })
+      );
+    });
+  }
+
   for (const path of ["/privacy", "/terms-and-conditions"]) {
     test(`${path} fits a 320 pixel phone and keeps a visible focus`, async ({
       page,
@@ -119,12 +182,20 @@ test.describe("the school document pages", () => {
       );
       expect(overflow).toBeLessThanOrEqual(1);
 
-      const sibling = page.getByRole("navigation", {
-        name: "School documents",
-      });
-      const link = sibling.getByRole("link");
+      const link = page
+        .getByRole("link", {
+          name: /Read the (?<document>Terms and Conditions|Privacy and data rights page)/u,
+        })
+        .first();
       const box = await link.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+      const contents = page
+        .getByRole("navigation", { name: "On this page" })
+        .getByRole("link")
+        .first();
+      const contentsBox = await contents.boundingBox();
+      expect(contentsBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
       await link.focus();
       await expect(link).toBeFocused();
