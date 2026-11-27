@@ -43,6 +43,15 @@
     return total;
   });
   const readingMinutes = $derived(Math.max(1, Math.round(wordCount / 200)));
+  // A version that is a date already carries the date. Do not repeat it.
+  const versionIsDate = $derived(/^\d{4}-\d{2}-\d{2}$/u.test(version));
+  const meta = $derived(
+    [
+      `Version ${version}`,
+      ...(versionIsDate ? [] : [`Updated ${updated}`]),
+      `${readingMinutes} minute read`,
+    ].join(" · ")
+  );
 
   let activeId = $state("");
   let progress = $state(0);
@@ -122,11 +131,7 @@
       <div class="doc-hero-copy">
         <h1>{heading}</h1>
         <p class="doc-lead">{lead}</p>
-        <ul class="doc-meta">
-          <li>Version {version}</li>
-          <li>Updated {updated}</li>
-          <li>{readingMinutes} minute read</li>
-        </ul>
+        <p class="doc-meta">{meta}</p>
       </div>
 
       <div class="doc-actions">
@@ -323,18 +328,10 @@
   }
 
   .doc-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
     margin-block-start: 1.75rem;
-  }
-
-  .doc-meta li {
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--primary-foreground) 16%, transparent);
     font-size: 0.9375rem;
     font-weight: 600;
+    letter-spacing: 0.01em;
   }
 
   .doc-actions {
@@ -583,11 +580,6 @@
 
     .doc-topline {
       border-block-end-color: #999;
-    }
-
-    .doc-meta li {
-      background: none;
-      padding-inline: 0;
     }
 
     .doc-layout {
