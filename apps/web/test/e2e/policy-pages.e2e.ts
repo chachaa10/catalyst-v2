@@ -62,7 +62,7 @@ test.describe("the school document pages", () => {
     await page.goto("/privacy");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Privacy and data rights" })
+      page.getByRole("heading", { level: 1, name: "Privacy Notice" })
     ).toBeVisible();
     await expect(page.locator(".doc-links .doc-rail-title")).toBeVisible();
     await expect(
@@ -127,12 +127,10 @@ test.describe("the school document pages", () => {
       page.getByRole("button", { name: "I accept the Terms" })
     ).toHaveCount(0);
 
-    await page
-      .getByRole("link", { name: "Read the Privacy and data rights page" })
-      .click();
+    await page.getByRole("link", { name: "Read the Privacy Notice" }).click();
     await page.waitForURL((url) => url.pathname === "/privacy");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Privacy and data rights" })
+      page.getByRole("heading", { level: 1, name: "Privacy Notice" })
     ).toBeVisible();
   });
 
@@ -153,6 +151,10 @@ test.describe("the school document pages", () => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await clearSession(page);
       await page.goto("/privacy");
+      await page.addStyleTag({
+        content:
+          "* { transition: none !important; animation: none !important; }",
+      });
       await page.evaluate((enabled) => {
         document.documentElement.classList.toggle("dark", enabled);
       }, theme === "dark");
@@ -193,7 +195,7 @@ test.describe("the school document pages", () => {
 
       const link = page
         .getByRole("link", {
-          name: /Read the (?<document>Terms and Conditions|Privacy and data rights page)/u,
+          name: /Read the (?<document>Terms and Conditions|Privacy Notice)/u,
         })
         .first();
       const box = await link.boundingBox();

@@ -77,7 +77,7 @@
     <div class="frame footer-content">
       <p>Need an account or help? Contact the OJT office. Staff and employers sign in with email.</p>
       <nav aria-label="Policies" class="policies">
-        <a href="/privacy">Privacy and data rights</a>
+        <a href="/privacy">Privacy Notice</a>
         <a href="/terms-and-conditions">Terms and Conditions</a>
       </nav>
     </div>

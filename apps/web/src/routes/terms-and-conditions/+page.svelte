@@ -69,21 +69,27 @@
   version={published?.version ?? schoolTerms.version}
   sections={publishedIsComplete ? [] : schoolTerms.sections}
   siblingHref="/privacy"
-  siblingLabel="Read the Privacy and data rights page"
+  siblingLabel="Read the Privacy Notice"
   body={publishedIsComplete ? publishedBody : undefined}
   footerExtra={acceptance}
 >
   {#snippet railExtra()}
-    {#if !publishedIsComplete}
-      <div class="rail-card">
+    <div class="rail-card">
+      {#if publishedIsComplete}
+        <p class="rail-label">Published copy</p>
+        <p class="rail-text">
+          Version {published?.version} is the current approved copy. This page
+          shows that text.
+        </p>
+      {:else}
         <p class="rail-label">Awaiting School approval</p>
         <p class="rail-text">
           {published
             ? "The published copy in Catalyst is a placeholder. Ask the OJT office for the signed copy."
             : "The School has not published an approved version in Catalyst. Ask the OJT office for the signed copy."}
         </p>
-      </div>
-    {/if}
+      {/if}
+    </div>
   {/snippet}
 </DocumentShell>
 

@@ -203,6 +203,11 @@ test.describe("the public entry page", () => {
     }) => {
       await clearSession(page);
       await page.goto("/");
+      // A colour transition would report a value between the two themes.
+      await page.addStyleTag({
+        content:
+          "* { transition: none !important; animation: none !important; }",
+      });
       await page.evaluate((enabled) => {
         document.documentElement.classList.toggle("dark", enabled);
       }, theme === "dark");

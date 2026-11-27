@@ -47,7 +47,7 @@
 	{/if}
 	<nav aria-label="Policies" class="mt-6 flex flex-wrap gap-x-4">
 		<a class="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/privacy">
-			Privacy and data rights
+			Privacy Notice
 		</a>
 		<a class="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/terms-and-conditions">
 			Terms and Conditions

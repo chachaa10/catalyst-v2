@@ -11,7 +11,7 @@
 </script>
 
 <svelte:head>
-  <title>Privacy and data rights | Catalyst</title>
+  <title>Privacy Notice | Catalyst</title>
   <meta
     name="description"
     content="How La Concepcion College handles personal data in the Catalyst Internship Portal, and how to ask about your data."
@@ -19,7 +19,7 @@
 </svelte:head>
 
 <DocumentShell
-  heading="Privacy and data rights"
+  heading="Privacy Notice"
   lead={privacyNotice.summary}
   updated={privacyNotice.updated}
   version={privacyNotice.version}
