@@ -6,7 +6,7 @@ import { fixturesPath } from "./env";
 export interface E2eFixtures {
   admin: { email: string; password: string };
   clearance: { id: string };
-  company: { id: string; name: string };
+  company: { address: string; id: string; name: string };
   dataRequest: { id: string };
   finishOjt: {
     email: string;

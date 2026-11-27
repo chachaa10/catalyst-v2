@@ -69,8 +69,7 @@
               <div class="min-w-0">
                 <p class="text-sm font-semibold text-foreground">{row.companyName}</p>
                 <p class="text-[13px] text-muted-foreground">
-                  {row.kind === "company" ? "Company registration" : "Representative access"} ·
-                  Received {formatDate(row.submittedAt)}
+                  {row.kindLabel} · Received {formatDate(row.submittedAt)}
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -80,7 +79,12 @@
                     {row.claimedByMe ? "Your request" : row.auditorName}
                   </span>
                 {/if}
-                <Button href={`/auditor/queue/${row.id}`} size="sm" variant="outline">
+                <Button
+                  aria-label={`Open the ${row.kindLabel} request for ${row.companyName}`}
+                  href={`/auditor/queue/${row.id}`}
+                  size="sm"
+                  variant="outline"
+                >
                   Open
                 </Button>
               </div>

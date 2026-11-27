@@ -143,6 +143,7 @@ const seed = async (): Promise<void> => {
     secondCompany: newId(),
     secondEmployer: newId(),
     secondMembership: newId(),
+    unjoinedEmployer: newId(),
     nina: newId(),
     ninaProfile: newId(),
     ninaEnrollment: newId(),
@@ -624,6 +625,37 @@ const seed = async (): Promise<void> => {
       requestedAt: addDays(now, -90),
       status: "active",
       userId: ids.secondEmployer,
+    },
+  });
+
+  // One employer account holds no company record yet. The add-or-join journey
+  // starts here, so a company that the school holds has a screen to land on.
+  await db.user.create({
+    data: {
+      email: "e2e.unjoined@redwoodtrading.test",
+      emailVerified: true,
+      id: ids.unjoinedEmployer,
+      name: "Liza Mendoza",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.unjoinedEmployer,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.unjoinedEmployer,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "EMPLOYER",
+      scopeId: null,
+      scopeType: "COMPANY",
+      userId: ids.unjoinedEmployer,
     },
   });
 
@@ -1613,7 +1645,11 @@ const seed = async (): Promise<void> => {
     `${JSON.stringify(
       {
         admin: adminCredentials,
-        company: { id: ids.company, name: company.name },
+        company: {
+          address: company.address,
+          id: ids.company,
+          name: company.name,
+        },
         dataRequest: { id: ids.request },
         clearance: { id: ids.anaClearance },
         litoPlacement: { id: ids.litoPlacement },

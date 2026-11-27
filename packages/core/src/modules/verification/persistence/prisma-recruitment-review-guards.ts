@@ -26,7 +26,12 @@ export const attachAuditor = async (
 /** Hold the request row until the review transaction ends. */
 export const holdReview = async (
   db: ReviewClient,
-  input: { auditorId: string; requestId: string; unclaimed: boolean }
+  input: {
+    auditorId: string;
+    message: string;
+    requestId: string;
+    unclaimed: boolean;
+  }
 ): Promise<void> => {
   const result = await db.recruitmentReviewRequest.updateMany({
     data: { updatedAt: new Date() },
@@ -40,6 +45,6 @@ export const holdReview = async (
     },
   });
   if (result.count !== 1) {
-    throw conflictError("The request is not open for this auditor.");
+    throw conflictError(input.message);
   }
 };

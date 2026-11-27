@@ -114,22 +114,30 @@ export const actions = {
     const contactEmail = String(body.get("contactEmail") ?? "").trim();
 
     if (name.length < 2 || address.length < 4) {
-      return fail(400, { message: "Add the company name and the address." });
+      return fail(400, {
+        duplicateCompanyName: null,
+        message: "Add the company name and the address.",
+      });
     }
 
-    const result = await saveOwnCompany({
+    const saved = await saveOwnCompany({
       actor,
       address,
       contactEmail,
       name,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+    if (!saved.result.ok) {
+      // BR-024: one record for one company. The screen offers the join.
+      return fail(ojtFailureStatus(saved.result.failure), {
+        duplicateCompanyName: saved.duplicateCompanyName,
+        message: saved.result.failure.message,
       });
     }
 
-    return { notice: "The company record is saved." };
+    return {
+      duplicateCompanyName: null,
+      notice: "The company record is saved.",
+    };
   },
 } satisfies Actions;

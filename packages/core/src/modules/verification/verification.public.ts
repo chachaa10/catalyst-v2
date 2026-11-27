@@ -16,6 +16,7 @@ export {
   declareReviewConflict,
   decideReviewRequest,
   listReviewRequests,
+  missingRevisionMessage,
   readRecruitmentClearance,
   submitCompanyRegistrationEvidence,
   submitRepresentativeEvidence,

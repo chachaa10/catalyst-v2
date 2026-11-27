@@ -48,6 +48,7 @@ const approveAll = async (
     decideReviewRequest({
       actor: seed.auditorActor,
       decision: "approve",
+      expectedRevision: registration.revision,
       reason: "The registration matches the company record.",
       requestId: registration.requestId,
     })
@@ -70,6 +71,7 @@ const approveAll = async (
       decideReviewRequest({
         actor: seed.auditorActor,
         decision: "approve",
+        expectedRevision: authority.revision,
         reason: "The company email confirms the person acts for it.",
         requestId: authority.requestId,
       })
@@ -164,6 +166,7 @@ describe("company and representative review", () => {
         decideReviewRequest({
           actor: seed.auditorActor,
           decision: "approve",
+          expectedRevision: submitted.revision,
           reason: "The registration matches the company record.",
           requestId: submitted.requestId,
         })
@@ -247,6 +250,7 @@ describe("company and representative review", () => {
           actor: seed.auditorActor,
           decision: "return",
           decisionItem: "registration",
+          expectedRevision: first.revision,
           reason: "The registration copy is cut off at the seal.",
           requestId: first.requestId,
         })
@@ -303,6 +307,7 @@ describe("company and representative review", () => {
           decideReviewRequest({
             actor: seed.auditorActor,
             decision: "approve",
+            expectedRevision: submitted.revision,
             reason: "The registration matches the company record.",
             requestId: submitted.requestId,
           })
@@ -313,6 +318,7 @@ describe("company and representative review", () => {
           decideReviewRequest({
             actor: adminActor,
             decision: "approve",
+            expectedRevision: submitted.revision,
             reason: "The registration matches the company record.",
             requestId: submitted.requestId,
           })
@@ -330,6 +336,7 @@ describe("company and representative review", () => {
           decideReviewRequest({
             actor: seed.otherAuditorActor,
             decision: "approve",
+            expectedRevision: submitted.revision,
             reason: "The registration matches the company record.",
             requestId: submitted.requestId,
           })
