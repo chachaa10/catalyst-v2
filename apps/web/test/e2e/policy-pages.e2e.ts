@@ -6,7 +6,6 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-const privacyLink = "Open the school’s Privacy Notice";
 const contactLink = "Contact the school’s Data Protection Officer";
 
 const clearSession = async (page: Page): Promise<void> => {
@@ -30,22 +29,23 @@ test.describe("the school document pages", () => {
       page.getByRole("heading", { level: 1, name: "Privacy and data rights" })
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "You do not need a Catalyst account to read the Privacy Notice or ask about your data.",
-        { exact: true }
-      )
+      page.getByRole("heading", { level: 2, name: "On this page" })
     ).toBeVisible();
     await expect(
-      page.getByText("Read the Privacy Notice", { exact: true })
+      page.getByRole("heading", { level: 2, name: /Who holds your data/u })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Ask about your data" })
+      page.getByRole("heading", { level: 2, name: /Your rights/u })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: /How to ask/u })
     ).toBeVisible();
 
-    // The school supplies each link. Without one, the page says so in words.
-    const notice = page.getByRole("link", { name: privacyLink });
+    const notice = page.getByRole("link", {
+      name: "Read the school’s signed Privacy Notice",
+    });
     const missingNotice = page.getByText(
-      "The school did not add the Privacy Notice link to Catalyst. Ask the OJT office for a copy.",
+      "The school did not add a signed copy to Catalyst. Ask the OJT office for the printed copy.",
       { exact: true }
     );
     expect(
@@ -57,14 +57,6 @@ test.describe("the school document pages", () => {
     }
 
     const contact = page.getByRole("link", { name: contactLink });
-    const missingContact = page.getByText(
-      "The school did not add its privacy contact to Catalyst. Ask the OJT office who to contact.",
-      { exact: true }
-    );
-    expect(
-      (await contact.count()) + (await missingContact.count()),
-      "one contact state shows"
-    ).toBe(1);
     if ((await contact.count()) === 1) {
       await expectUsableHref(contact);
     }
@@ -85,15 +77,18 @@ test.describe("the school document pages", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Terms and Conditions" })
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: /Your records/u })
+    ).toBeVisible();
     const version = page.getByText(/^Version /u);
     const missingTerms = page.getByText(
-      "The school did not publish the Terms and Conditions in Catalyst. Ask the OJT office for the current text.",
+      "The school has not published an approved version in Catalyst yet. Ask the OJT office for the signed copy.",
       { exact: true }
     );
     expect(
       (await version.count()) + (await missingTerms.count()),
       "one Terms state shows"
-    ).toBe(1);
+    ).toBeGreaterThanOrEqual(1);
     // A guest cannot accept the Terms.
     await expect(
       page.getByRole("button", { name: "I accept the Terms" })

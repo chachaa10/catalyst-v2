@@ -1,5 +1,7 @@
 <script lang="ts">
   import DocumentShell from "#lib/components/document-shell.svelte";
+  import DocumentBody from "#lib/documents/document-body.svelte";
+  import { privacyNotice } from "#lib/documents/privacy-notice.js";
 
   import type { PageProps } from "./$types";
 
@@ -27,53 +29,34 @@
     Privacy and data rights
   </h1>
   <p class="mt-3 text-lg leading-[1.6] text-muted-foreground">
-    You do not need a Catalyst account to read the Privacy Notice or ask about
-    your data.
+    {privacyNotice.summary}
+  </p>
+  <p class="mt-2 text-muted-foreground">
+    Version {privacyNotice.version}. Updated {privacyNotice.updated}.
   </p>
 
-  <section class="mt-8 border-t border-border pt-6">
-    <h2 class="text-xl leading-[1.35] font-semibold">Read the Privacy Notice</h2>
-    <p class="mt-2">
-      The Privacy Notice explains what the school collects, why it collects it,
-      who receives it, and how long the school keeps it.
-    </p>
+  <div class="mt-6 border-t border-border pt-6">
     {#if data.notice}
-      <p class="mt-4">
+      <p class="font-semibold">The school’s signed copy</p>
+      <p class="mt-1">
+        The signed Privacy Notice is the official record. This page explains the
+        same handling of personal data.
+      </p>
+      <p class="mt-2">
         <a class={linkClass} href={data.notice}>
-          Open the school’s Privacy Notice
+          Read the school’s signed Privacy Notice
         </a>
       </p>
       <p class="mt-1 text-muted-foreground">
         This link opens a page outside Catalyst.
       </p>
     {:else}
-      <p class="mt-4 font-semibold">
-        The school did not add the Privacy Notice link to Catalyst. Ask the OJT
-        office for a copy.
+      <p class="font-semibold">
+        The school did not add a signed copy to Catalyst. Ask the OJT office for
+        the printed copy.
       </p>
     {/if}
-  </section>
+  </div>
 
-  <section class="mt-8 border-t border-border pt-6">
-    <h2 class="text-xl leading-[1.35] font-semibold">Ask about your data</h2>
-    <p class="mt-2">
-      The school’s Data Protection Officer answers privacy questions and takes
-      data rights requests.
-    </p>
-    {#if data.requests}
-      <p class="mt-4">
-        <a class={linkClass} href={data.requests}>
-          Contact the school’s Data Protection Officer
-        </a>
-      </p>
-      <p class="mt-1 text-muted-foreground">
-        This link opens a page outside Catalyst.
-      </p>
-    {:else}
-      <p class="mt-4 font-semibold">
-        The school did not add its privacy contact to Catalyst. Ask the OJT
-        office who to contact.
-      </p>
-    {/if}
-  </section>
+  <DocumentBody document={privacyNotice} />
 </DocumentShell>

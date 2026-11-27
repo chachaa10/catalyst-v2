@@ -5,6 +5,8 @@
 
   import { Button } from "#lib/components/ui/button/index.js";
   import DocumentShell from "#lib/components/document-shell.svelte";
+  import DocumentBody from "#lib/documents/document-body.svelte";
+  import { schoolTerms } from "#lib/documents/terms.js";
 
   import type { PageProps } from "./$types";
   import { acceptTermsSchema } from "./schema";
@@ -32,19 +34,23 @@
   >
     Terms and Conditions
   </h1>
+  <p class="mt-3 text-lg leading-[1.6] text-muted-foreground">
+    {schoolTerms.summary}
+  </p>
   {#if data.terms}
     <p class="mt-2 text-muted-foreground">Version {data.terms.version}</p>
-  {:else}
-    <p class="mt-3 text-lg leading-[1.6] text-muted-foreground">
-      The school did not publish the Terms and Conditions in Catalyst. Ask the
-      OJT office for the current text.
-    </p>
-  {/if}
-
-  {#if data.terms}
     <div class="mt-6 border-t border-border pt-6 whitespace-pre-wrap">
       {data.terms.body}
     </div>
+  {:else}
+    <p class="mt-2 text-muted-foreground">
+      Version {schoolTerms.version}. Updated {schoolTerms.updated}.
+    </p>
+    <p class="mt-4 font-semibold">
+      The school has not published an approved version in Catalyst yet. Ask the
+      OJT office for the signed copy.
+    </p>
+    <DocumentBody document={schoolTerms} />
   {/if}
 
   {#if data.pending}
