@@ -42,6 +42,7 @@ import {
   endOfWeek,
   hoursGate,
   narrativeStatuses,
+  startOfWeek,
   weekMinutes,
   weekNumberFor,
 } from "../domain/lcc-workflow";
@@ -1825,7 +1826,7 @@ export const createPrismaPlacementWorkflowRepository = (
             where: { id: placementId },
           });
           const duplicate = await tx.warSubmission.findUnique({
-            select: { id: true },
+            select: warSelect,
             where: {
               placementId_contentSha256: {
                 contentSha256: input.contentSha256,
@@ -1834,8 +1835,16 @@ export const createPrismaPlacementWorkflowRepository = (
             },
           });
           if (duplicate) {
+            // A repeated send of the same file for the same week is a retry.
+            // It answers with the week on record, so the hours count once.
+            const sameWeek =
+              startOfWeek(duplicate.report.weekStart).getTime() ===
+              startOfWeek(new Date(input.weekStart)).getTime();
+            if (sameWeek) {
+              return toWarRow(duplicate);
+            }
             throw conflictError(
-              "This signed report is already on file. It counts once."
+              "This signed report is already on file for another week. It counts once."
             );
           }
           await requireRecordFile(tx, {

@@ -45,7 +45,7 @@
         value={data.search}
       />
     </div>
-    <Button type="submit" variant="outline">Search</Button>
+    <Button size="lg" type="submit" variant="outline">Search</Button>
   </form>
 
   {#if !data.queue.ok}
@@ -90,9 +90,9 @@
               </p>
             {/if}
             <div class="mt-3 flex flex-wrap gap-2">
-              <Button href={`/adviser/war/${row.id}`} size="sm">Open the report</Button>
+              <Button href={`/adviser/war/${row.id}`} size="lg">Open the report</Button>
               {#if row.signedFile}
-                <Button href={row.signedFile.href} size="sm" variant="outline">
+                <Button href={row.signedFile.href} size="lg" variant="outline">
                   Download the signed file
                 </Button>
               {/if}
