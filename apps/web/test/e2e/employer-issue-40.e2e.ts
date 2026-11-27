@@ -8,6 +8,9 @@
  *
  * The phone, keyboard, contrast, and recovery checks sit beside the journeys.
  */
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -18,6 +21,7 @@ import {
   restorePostingDeadline,
 } from "./employer-rows";
 import type { EmployerOpeningRows } from "./employer-rows";
+import { repositoryRoot } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
 
@@ -42,8 +46,8 @@ test.afterAll(async () => {
  * Open a screen and wait for the client script.
  * A click that runs before the script lands changes nothing.
  */
-const openPage = async (page: Page, path: string): Promise<void> => {
-  await page.goto(path);
+const openPage = async (page: Page, route: string): Promise<void> => {
+  await page.goto(route);
   await page.waitForLoadState("networkidle");
 };
 
@@ -471,4 +475,88 @@ test.describe("the employer application actions", () => {
       page.getByRole("button", { name: "Save the state" })
     ).toHaveCount(0);
   });
+});
+
+/**
+ * The pull request evidence. Set ISSUE40_SHOTS=1 to write one image for each
+ * state, and ISSUE40_PHASE to "before" or "after" to pair the two runs.
+ * The block reads no new screen text, so the same block captures the screen
+ * from before this ticket.
+ */
+const evidenceDir = path.join(repositoryRoot, "tmp", "issue-40-evidence");
+
+const shotOf = async (
+  page: Page,
+  name: string,
+  width: number
+): Promise<void> => {
+  await page.setViewportSize({ height: 1600, width });
+  await page.screenshot({
+    fullPage: true,
+    path: path.join(
+      evidenceDir,
+      `${process.env["ISSUE40_PHASE"] ?? "after"}-${name}.png`
+    ),
+  });
+};
+
+const captureStates = (device: { name: string; width: number }): void => {
+  test(`the kept opening on a ${device.name} screen`, async ({ page }) => {
+    await actAs(page, rows.email);
+    await openPage(page, "/employer/postings");
+    await expectHeading(page, "Postings");
+    await page.getByLabel("Program").selectOption({ index: 1 });
+    await page.getByLabel("Title").fill("Synthetic Lab Intern");
+    await page.getByLabel("Description").fill("Too short.");
+    await page.getByLabel("Place").fill("Quezon City");
+    await page.getByLabel("Slots").fill("2");
+    await page.getByLabel("Starts").fill("2026-12-01");
+    await page.getByLabel("Ends").fill("2027-03-01");
+    await page.getByLabel("Application deadline").fill("2026-11-30");
+    await page.getByRole("button", { name: "Create the draft" }).click();
+    await expect(page.getByLabel("Title")).toHaveValue("Synthetic Lab Intern");
+    await shotOf(page, `kept-opening-${device.name}`, device.width);
+  });
+
+  test(`the blocked publish on a ${device.name} screen`, async ({ page }) => {
+    await actAs(page, rows.email);
+    await expirePostingDeadline(rows.draftPostingId);
+    try {
+      await openPage(page, `/employer/postings/${rows.draftPostingId}`);
+      await expectHeading(page, "Synthetic Support Intern");
+      await shotOf(page, `publish-blocked-${device.name}`, device.width);
+    } finally {
+      await restorePostingDeadline(rows.draftPostingId);
+    }
+  });
+
+  test(`the locked opening on a ${device.name} screen`, async ({ page }) => {
+    await actAs(page, rows.email);
+    await openPage(page, `/employer/postings/${rows.lockedPostingId}`);
+    await expectHeading(page, "Synthetic Data Intern");
+    await shotOf(page, `edit-locked-${device.name}`, device.width);
+  });
+
+  test(`the next application action on a ${device.name} screen`, async ({
+    page,
+  }) => {
+    await actAs(page, rows.email);
+    await openPage(page, `/employer/applications/${rows.offerApplicationId}`);
+    await expectHeading(page, rows.offerStudentName);
+    await shotOf(page, `next-action-${device.name}`, device.width);
+  });
+};
+
+test.describe("the before and after states for the pull request", () => {
+  test.skip(
+    !process.env["ISSUE40_SHOTS"],
+    "Set ISSUE40_SHOTS=1 to write the screenshots."
+  );
+
+  test.beforeAll(() => {
+    mkdirSync(evidenceDir, { recursive: true });
+  });
+
+  captureStates({ name: "desktop", width: 1280 });
+  captureStates({ name: "phone", width: 390 });
 });
