@@ -130,11 +130,12 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [page("/adviser", "Home")],
     },
     {
-      href: "/adviser/placements",
+      href: "/adviser/reviews",
       icon: "inbox",
       id: "reviews",
       label: "Reviews",
       pages: [
+        page("/adviser/reviews", "Review queue"),
         page("/adviser/placements", "Students and folders"),
         page("/adviser/war", "Weekly report queue"),
       ],
