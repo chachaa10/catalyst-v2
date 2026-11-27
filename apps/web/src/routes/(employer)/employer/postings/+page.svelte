@@ -33,6 +33,11 @@
   const postings = $derived(data.postings.ok ? data.postings.value : []);
   const programs = $derived(data.programs.ok ? data.programs.value : []);
   const canChooseProgram = $derived(data.programs.ok && programs.length > 0);
+  /**
+   * A failed send keeps the draft fields. The form fields hold their own value,
+   * and SvelteKit keeps them on a failure, so nothing is retyped.
+   */
+  const kept = $derived(form && "values" in form ? form.values : undefined);
 </script>
 
 <svelte:head>
@@ -50,7 +55,11 @@
   </PageHeader>
 
   {#if form?.message}
-    <Banner description={form.message} tone="error" />
+    <Banner
+      description={kept ? `${form.message} Your entries stay in this form.` : form.message}
+      title={kept ? "The opening is not saved" : undefined}
+      tone="error"
+    />
   {/if}
 
   {#if !data.postings.ok}

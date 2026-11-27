@@ -14,9 +14,9 @@ import type { PostingFacts } from "../domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
-  canPublishPosting,
   canReopenPosting,
   postingFieldErrors,
+  publishBlockOf,
 } from "../domain/posting-policy";
 import { InternshipsRepository } from "./ports/internships-repository";
 
@@ -195,12 +195,10 @@ export const publishPosting = Effect.fn("internships.publishPosting")(
       actor: input.actor,
       postingId: input.postingId,
     });
-    if (!canPublishPosting(facts, new Date())) {
-      return yield* conflictError(
-        facts.termState === "active"
-          ? "The posting is not a draft with a free slot and a future deadline."
-          : "The term takes no new posting."
-      );
+    const block = publishBlockOf(facts, new Date());
+    if (block) {
+      // The message names the exact block, so the employer knows what to change.
+      return yield* conflictError(block.message);
     }
     yield* checkRecruitmentGate({
       companyId: facts.companyId,
