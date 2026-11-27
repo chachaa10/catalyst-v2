@@ -207,6 +207,7 @@
             class="w-full sm:w-auto"
             disabled={!noteId}
             onclick={copyNote}
+            size="lg"
             type="button"
             variant="outline"
           >
@@ -243,7 +244,7 @@
               <Button
                 disabled={day.timeRanges.length >= maxRangesPerDay}
                 onclick={() => addRange(index)}
-                size="sm"
+                size="lg"
                 type="button"
                 variant="outline"
               >
@@ -262,7 +263,7 @@
                       <Button
                         aria-label={`Remove range ${rangeIndex + 1} of ${rows[index]?.label ?? "this day"}`}
                         onclick={() => removeRange(index, rangeIndex)}
-                        size="sm"
+                        size="lg"
                         type="button"
                         variant="ghost"
                       >
@@ -359,16 +360,23 @@
       <Button
         formaction="?/deleteDraft"
         formnovalidate
+        size="lg"
         type="submit"
         variant="ghost"
       >
         Delete the draft
       </Button>
     {/if}
-    <Button class="w-full sm:w-auto" href="/student/war" type="button" variant="outline">
+    <Button
+      class="w-full sm:w-auto"
+      href="/student/war"
+      size="lg"
+      type="button"
+      variant="outline"
+    >
       Back to the weeks
     </Button>
-    <Button class="w-full sm:w-auto" type="submit">
+    <Button class="w-full sm:w-auto" size="lg" type="submit">
       {$submitting ? "Saving…" : "Save the draft"}
     </Button>
   </FormActions>

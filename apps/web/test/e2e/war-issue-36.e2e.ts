@@ -27,6 +27,22 @@ const signedPdf = (label: string) => ({
 const fileInput = (page: Page): Locator =>
   page.locator('input[type="file"][name="file"]');
 
+/** A control keeps the 44 by 44 CSS pixel target that the spec asks for. */
+const expectTouchTarget = async (
+  locator: Locator,
+  name: string
+): Promise<void> => {
+  const box = await locator.boundingBox();
+  expect(
+    box?.height ?? 0,
+    `${name} keeps a 44 pixel height`
+  ).toBeGreaterThanOrEqual(44);
+  expect(
+    box?.width ?? 0,
+    `${name} keeps a 44 pixel width`
+  ).toBeGreaterThanOrEqual(44);
+};
+
 /** The day count from one ISO day. */
 const dayAfter = (iso: string, days: number): string =>
   new Date(new Date(`${iso}T00:00:00.000Z`).getTime() + days * 86_400_000)
@@ -308,9 +324,20 @@ test.describe("the weekly report journey", () => {
       page.getByText(/Reason: The week number is wrong/u)
     ).toBeVisible();
 
-    // The adviser records the total that the signed copy shows.
+    // The adviser decision controls keep the 44 pixel target on a phone.
     await actAs(page, adviserEmail);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(adviserPath);
+    await expectTouchTarget(
+      page.getByRole("button", { name: "Record hours" }),
+      "Record hours"
+    );
+    await expectTouchTarget(
+      page.getByRole("button", { name: "Return the report" }),
+      "Return the report"
+    );
+
+    // The adviser records the total that the signed copy shows.
     await page.getByLabel("Hours", { exact: true }).fill("7");
     await page.getByLabel("Minutes", { exact: true }).fill("30");
     await page.getByRole("button", { name: "Record hours" }).click();
@@ -356,6 +383,29 @@ test.describe("the weekly report journey", () => {
   }) => {
     await actAs(page, studentEmail);
     await page.setViewportSize({ width: 320, height: 720 });
+
+    // The weekly report controls keep the 44 pixel target on a phone.
+    await page.goto("/student/war");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Weekly reports" })
+    ).toBeVisible();
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Create WAR" }).first(),
+      "Create WAR"
+    );
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Upload signed WAR" }),
+      "Upload signed WAR"
+    );
+    await expectTouchTarget(
+      page.getByRole("link", { name: /^Open the (?:week|draft)$/u }).first(),
+      "Open the week"
+    );
+    await expectTouchTarget(
+      page.getByRole("link", { name: "Download the signed file" }).first(),
+      "Download the signed file"
+    );
+
     await page.goto("/student/war/upload");
     await page.evaluate(() => document.fonts.ready);
 
@@ -367,11 +417,9 @@ test.describe("the weekly report journey", () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
 
-    // The one main action keeps a 44 by 44 CSS pixel target.
+    // The one main action keeps the 44 by 44 CSS pixel target.
     const submit = page.getByRole("button", { name: "Submit signed WAR" });
-    const submitBox = await submit.boundingBox();
-    expect(submitBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(submitBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    await expectTouchTarget(submit, "Submit signed WAR");
 
     // The file control takes keyboard focus and shows the focus ring.
     const dropZone = page.getByRole("button", { name: /Drop the file here/u });

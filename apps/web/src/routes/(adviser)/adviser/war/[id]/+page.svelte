@@ -44,7 +44,7 @@
   >
     {#snippet actions()}
       <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
-      <Button href="/adviser/war" variant="outline">Back to the queue</Button>
+      <Button href="/adviser/war" size="lg" variant="outline">Back to the queue</Button>
     {/snippet}
   </PageHeader>
 
@@ -71,7 +71,7 @@
               {Math.ceil(week.signedFile.sizeBytes / 1024)} KB
             </p>
           </div>
-          <Button href={week.signedFile.href} variant="outline">
+          <Button href={week.signedFile.href} size="lg" variant="outline">
             <DownloadIcon class="size-4" aria-hidden="true" />
             Download the signed report
           </Button>
@@ -149,7 +149,9 @@
                   type="number"
                 />
               </div>
-              <Button class="w-full sm:w-auto" type="submit">Record hours</Button>
+              <Button class="w-full sm:w-auto" size="lg" type="submit">
+                Record hours
+              </Button>
             </div>
             <p class="text-[13px] text-muted-foreground">
               The hours count once toward the program target.
@@ -174,7 +176,9 @@
               </p>
             </div>
             <div class="flex justify-end">
-              <Button type="submit" variant="outline">Return the report</Button>
+              <Button size="lg" type="submit" variant="outline">
+                Return the report
+              </Button>
             </div>
           </form>
         {:else}
