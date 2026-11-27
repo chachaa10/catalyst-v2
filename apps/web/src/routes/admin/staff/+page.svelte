@@ -22,6 +22,8 @@
   let target = $state<StaffAccount | null>(null)
   let deactivateOpen = $state(false)
   let reactivateOpen = $state(false)
+  let reactivateForm = $state("")
+  let reactivateName = $state("")
 
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
@@ -66,15 +68,13 @@
   }
 
   const openReactivate = (row: StaffAccount) => {
-    target = row
+    reactivateForm = `reactivate-${rowKey(row)}`
+    reactivateName = row.name
     reactivateOpen = true
   }
 
-  const submit = (verb: "deactivate" | "reactivate", value?: string) => {
-    if (!target) {
-      return
-    }
-    const element = document.querySelector(`#${verb}-${rowKey(target)}`)
+  const submitForm = (formId: string, value?: string) => {
+    const element = document.querySelector(`#${formId}`)
     if (!(element instanceof HTMLFormElement)) {
       return
     }
@@ -84,6 +84,42 @@
     }
     element.requestSubmit()
   }
+
+  const submitDeactivate = (value?: string) => {
+    if (!target) {
+      return
+    }
+    submitForm(`deactivate-${rowKey(target)}`, value)
+  }
+
+  const submitReactivate = () => {
+    submitForm(reactivateForm)
+  }
+
+  const roleName = (role: string) => {
+    if (role === "auditor") {
+      return "Company Auditor"
+    }
+    if (role === "adviser") {
+      return "OJT Adviser"
+    }
+    return roleLabel(role)
+  }
+
+  const workOf = (row: (typeof data.blockedStaff)[number]) =>
+    [
+      row.courseIds.length > 0
+        ? `${row.courseIds.length} ${row.courseIds.length === 1 ? "section course" : "section courses"}`
+        : null,
+      row.placementIds.length > 0
+        ? `${row.placementIds.length} ${row.placementIds.length === 1 ? "live placement" : "live placements"}`
+        : null,
+      row.reviewRequestIds.length > 0
+        ? `${row.reviewRequestIds.length} ${row.reviewRequestIds.length === 1 ? "open review request" : "open review requests"}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
 </script>
 
 {#snippet nameCell(row: StaffAccount)}
@@ -230,6 +266,95 @@
     />
   {/if}
 
+  <section
+    aria-labelledby="access-exceptions-title"
+    class="grid gap-3 rounded-xl border border-border bg-card p-4"
+    id="access-exceptions"
+  >
+    <div class="grid gap-1">
+      <h2 id="access-exceptions-title" class="text-lg font-semibold text-foreground">
+        Access exceptions
+      </h2>
+      <p class="text-[13px] text-muted-foreground">
+        A staff account that cannot sign in and still names live work. Restore
+        the account or move the work. The new owner decides the review.
+      </p>
+    </div>
+
+    {#if !data.setupLoaded}
+      <EmptyState
+        title="The access status did not load."
+        description="Retry the screen. Do not reactivate an account on a guess."
+      />
+    {:else if data.blockedStaff.length === 0}
+      <EmptyState
+        title="No access exception waits."
+        description="Every staff account can sign in, or its work waits on nobody."
+      />
+    {:else}
+      <ul aria-label="Staff with an access exception" class="grid gap-3">
+        {#each data.blockedStaff as row (row.userId)}
+          <li class="grid gap-2 rounded-lg border border-border bg-surface-subtle p-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-semibold text-foreground">{row.name}</p>
+                <p class="text-[13px] text-muted-foreground">{row.email}</p>
+              </div>
+              <StatusBadge label="Cannot sign in" tone="danger" />
+            </div>
+            <p class="text-sm text-foreground">
+              {roleName(row.role)} · {workOf(row)}
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              {#if data.canReactivate}
+                <form
+                  id={`reactivate-access-${row.userId}`}
+                  method="post"
+                  action="?/reactivate"
+                >
+                  <input type="hidden" name="userId" value={row.userId} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onclick={() => {
+                      reactivateForm = `reactivate-access-${row.userId}`
+                      reactivateName = row.name
+                      reactivateOpen = true
+                    }}
+                  >
+                    Reactivate {row.name}
+                  </Button>
+                </form>
+              {/if}
+              {#each row.placementIds as placementId (placementId)}
+                <Button
+                  href={`/admin/placements/${placementId}`}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Move the live placement
+                </Button>
+              {/each}
+              {#each row.courseIds as courseId (courseId)}
+                <Button
+                  href={`/admin/section-courses/${courseId}`}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Change the section course adviser
+                </Button>
+              {/each}
+            </div>
+          </li>
+        {/each}
+      </ul>
+      <p class="text-[13px] text-muted-foreground">
+        The Admin does not clear a folder, record hours, accept a report, or
+        decide a company check.
+      </p>
+    {/if}
+  </section>
+
   <ConfirmDialog
     bind:open={deactivateOpen}
     title="Deactivate this account?"
@@ -240,18 +365,16 @@
     reasonLabel="Reason"
     reasonPlaceholder="Enter the reason. Use 10 characters or more."
     onConfirm={(value) => {
-      submit("deactivate", value)
+      submitDeactivate(value)
     }}
   />
 
   <ConfirmDialog
     bind:open={reactivateOpen}
-    title="Reactivate this account?"
-    description="The person can sign in again with the same email."
+    title={`Reactivate ${reactivateName || "this account"}?`}
+    description="The person can sign in again with the same email. The records stay with the same owner. The Admin makes no adviser or auditor decision."
     confirmLabel="Reactivate account"
     reason="none"
-    onConfirm={() => {
-      submit("reactivate")
-    }}
+    onConfirm={submitReactivate}
   />
 </div>

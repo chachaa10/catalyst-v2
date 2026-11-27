@@ -11,6 +11,7 @@ import {
   appErrorStatus,
   requireAdmin,
 } from "#lib/server/admin.server.ts";
+import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { loadCan } from "#lib/server/permission.ts";
 
@@ -23,11 +24,16 @@ export const load: PageServerLoad = async ({ request }) => {
     error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
   const can = await loadCan(actor);
+  // The access exceptions name the staff member and the live work. The read
+  // takes no term, because a placement or a review can wait outside a term.
+  const setup = await readAdminSetup({ actor, term: null });
   return {
+    blockedStaff: setup.ok ? setup.value.blocked : [],
     canDeactivate: can("account", "deactivate"),
     canInvite: can("invitation", "create"),
     canReactivate: can("account", "update"),
     rows: result.value,
+    setupLoaded: setup.ok,
   };
 };
 
