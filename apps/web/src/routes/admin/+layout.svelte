@@ -7,8 +7,11 @@
   import Menu from "@lucide/svelte/icons/menu"
   import Search from "@lucide/svelte/icons/search"
   import AdminBrand from "#lib/admin/components/brand.svelte"
-  import AdminNav from "#lib/admin/components/nav.svelte"
   import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts"
+  import AccountUtilities from "#lib/navigation/account-utilities.svelte"
+  import SectionBar from "#lib/navigation/section-bar.svelte"
+  import WorkDestinations from "#lib/navigation/work-destinations.svelte"
+  import { sectionOfPath } from "#lib/navigation/work-nav.ts"
   import { authClient } from "#lib/auth-client.ts"
   import {
     Breadcrumb,
@@ -46,6 +49,7 @@
 
   const crumbs = $derived(buildBreadcrumbs(page.url.pathname))
   const group = $derived(groupForPath(page.url.pathname))
+  const section = $derived(sectionOfPath("admin", page.url.pathname))
   const displayName = $derived(
     data.user.name || data.user.email.split("@")[0] || "Admin"
   )
@@ -79,7 +83,8 @@
     <div class="flex h-16 shrink-0 items-center border-b border-border px-5">
       <AdminBrand />
     </div>
-    <AdminNav pathname={page.url.pathname} />
+    <WorkDestinations pathname={page.url.pathname} role="admin" />
+    <AccountUtilities role="admin" onSignOut={signOut} />
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
@@ -101,10 +106,12 @@
               </SheetDescription>
               <AdminBrand onNavigate={() => (sheetOpen = false)} />
             </SheetHeader>
-            <AdminNav
+            <WorkDestinations
               pathname={page.url.pathname}
+              role="admin"
               onNavigate={() => (sheetOpen = false)}
             />
+            <AccountUtilities role="admin" onSignOut={signOut} />
           </SheetContent>
         </Sheet>
 
@@ -208,7 +215,10 @@
       class="admin-band min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
       data-group={group}
     >
-      <div class="mx-auto w-full max-w-[1200px]">{@render children()}</div>
+      <div class="mx-auto w-full max-w-[1200px]">
+        <SectionBar pathname={page.url.pathname} {section} />
+        {@render children()}
+      </div>
     </main>
   </div>
 </div>
