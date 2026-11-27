@@ -33,6 +33,11 @@ import type {
   ProgramOption,
   WorkMode,
 } from "@catalyst-v2/core/internships";
+import {
+  evaluateRecruitmentGate,
+  readRecruitmentClearance,
+  recruitmentGateMessage,
+} from "@catalyst-v2/core/verification";
 
 import { runOjt } from "./result.server.js";
 import type { OjtResult, UploadedFile } from "./result.server.js";
@@ -236,6 +241,30 @@ export const publishOwnPosting = (input: {
   actor: Actor;
   postingId: string;
 }): Promise<OjtResult<PostingDetail>> => runOjt(publishPosting(input));
+
+/**
+ * The exact recruitment block for an own company, or null when both checks
+ * pass. The screen reuses the gate words, so it never invents a second copy.
+ */
+export const readPublishBlock = (input: {
+  actor: Actor;
+  companyId: string;
+}): Promise<OjtResult<string | null>> =>
+  runOjt(
+    readRecruitmentClearance({
+      companyId: input.companyId,
+      userId: input.actor.userId,
+    })
+  ).then((result) => {
+    if (!result.ok) {
+      return result;
+    }
+    const gate = evaluateRecruitmentGate(result.value);
+    return {
+      ok: true,
+      value: gate.allowed ? null : recruitmentGateMessage(gate.code),
+    };
+  });
 
 export const closeOwnPosting = (input: {
   actor: Actor;

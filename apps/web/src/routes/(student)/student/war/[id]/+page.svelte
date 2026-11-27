@@ -52,7 +52,7 @@
         label={statusLabel(detail.status)}
         tone={warTone[detail.status]}
       />
-      <Button href="/student/war" variant="outline">Back to the weeks</Button>
+      <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
     {/snippet}
   </PageHeader>
 
@@ -72,7 +72,7 @@
     />
 
     <div class="flex flex-wrap gap-2">
-      <Button href={`/student/war/${detail.id}/print`} variant="outline">
+      <Button href={`/student/war/${detail.id}/print`} size="lg" variant="outline">
         <PrinterIcon class="size-4" aria-hidden="true" />
         Review for print
       </Button>
@@ -141,7 +141,7 @@
           {/if}
 
           {#if detail.signedFile}
-            <Button href={detail.signedFile.href} variant="outline">
+            <Button href={detail.signedFile.href} size="lg" variant="outline">
               <DownloadIcon class="size-4" aria-hidden="true" />
               Download the signed report
             </Button>
@@ -200,7 +200,7 @@
                   <Button
                     class="mt-2"
                     href={entry.signedFile.href}
-                    size="sm"
+                    size="lg"
                     variant="ghost"
                   >
                     Download the file
@@ -237,7 +237,7 @@
               name="file"
             />
             <div class="flex justify-end">
-              <Button type="submit">Submit the corrected week</Button>
+              <Button size="lg" type="submit">Submit the corrected week</Button>
             </div>
           </form>
         </CardContent>
@@ -247,13 +247,13 @@
         description="No action is needed while the adviser checks the signed report. You can prepare the next week."
         tone="info"
       />
-      <Button href="/student/war/new">Create the next week</Button>
+      <Button href="/student/war/new" size="lg">Create the next week</Button>
     {:else}
       <Banner
         description="These hours count once toward the program target. Add the next week when it is ready."
         tone="success"
       />
-      <Button href="/student/war/new">Create the next week</Button>
+      <Button href="/student/war/new" size="lg">Create the next week</Button>
     {/if}
   {/if}
 </div>

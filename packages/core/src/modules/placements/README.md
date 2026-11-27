@@ -65,7 +65,9 @@ governs it.
   time ranges. The weekly total is the sum. The draft is editable until a signed
   copy waits for review.
 - The signed upload records the SHA-256 of the file. The same content never lands
-  twice for one placement.
+  twice for one placement. A repeated send of the same file for the same week
+  answers with the week on record, so a retry does not count twice. The same
+  file for another week is a conflict.
 - A report holds at most one open or recorded signed copy.
 - The adviser records the minutes from the signed copy. The adviser never changes
   a signed total.

@@ -44,12 +44,64 @@ export interface PostingFields {
 export const canEditPosting = (facts: PostingFacts): boolean =>
   facts.status !== "closed" && facts.applicationCount === 0;
 
+/**
+ * The blocks that stop a publication, in the order the publish rule reads them.
+ * A screen names the one block, so the employer knows what to change.
+ */
+export const publishBlockCodes = [
+  "not_a_draft",
+  "term_not_active",
+  "deadline_passed",
+  "free_slot_missing",
+] as const;
+
+export type PublishBlockCode = (typeof publishBlockCodes)[number];
+
+/** The words for one block. The screen reuses them, so no screen invents one. */
+export const publishBlockMessages: Record<PublishBlockCode, string> = {
+  deadline_passed: "The deadline has passed.",
+  free_slot_missing: "The posting holds no free slot.",
+  not_a_draft: "The posting is not a draft.",
+  term_not_active: "The term takes no new posting.",
+};
+
+/** One named block. The message is the same text that a failed publish returns. */
+export interface PublishBlock {
+  code: PublishBlockCode;
+  message: string;
+}
+
+const publishBlockCodeOf = (
+  facts: PostingFacts,
+  now: Date
+): PublishBlockCode | null => {
+  if (facts.status !== "draft") {
+    return "not_a_draft";
+  }
+  if (facts.termState !== "active") {
+    return "term_not_active";
+  }
+  if (facts.applicationDeadline.getTime() <= now.getTime()) {
+    return "deadline_passed";
+  }
+  if (facts.filledSlots >= facts.slots) {
+    return "free_slot_missing";
+  }
+  return null;
+};
+
+/** The exact block, or null when the posting may publish. */
+export const publishBlockOf = (
+  facts: PostingFacts,
+  now: Date
+): PublishBlock | null => {
+  const code = publishBlockCodeOf(facts, now);
+  return code === null ? null : { code, message: publishBlockMessages[code] };
+};
+
 /** A publication needs an active term, a future deadline, and a free slot. */
 export const canPublishPosting = (facts: PostingFacts, now: Date): boolean =>
-  facts.status === "draft" &&
-  facts.termState === "active" &&
-  facts.applicationDeadline.getTime() > now.getTime() &&
-  facts.filledSlots < facts.slots;
+  publishBlockCodeOf(facts, now) === null;
 
 export const canClosePosting = (facts: PostingFacts): boolean =>
   facts.status === "published";

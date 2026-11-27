@@ -70,7 +70,7 @@
     title="Weekly reports"
   >
     {#snippet actions()}
-      <Button href="/student/war/new">
+      <Button href="/student/war/new" size="lg">
         Create WAR
         <ArrowRightIcon class="size-4" aria-hidden="true" />
       </Button>
@@ -123,8 +123,8 @@
   </Card>
 
   <div class="flex flex-wrap items-center gap-2">
-    <Button href="/student/war/new">Create WAR</Button>
-    <Button href="/student/war/upload" variant="outline">
+    <Button href="/student/war/new" size="lg">Create WAR</Button>
+    <Button href="/student/war/upload" size="lg" variant="outline">
       <UploadIcon class="size-4" aria-hidden="true" />
       Upload signed WAR
     </Button>
@@ -195,16 +195,16 @@
             </dl>
 
             <div class="mt-3 flex flex-wrap gap-2">
-              <Button href={`/student/war/${week.id}`} size="sm" variant="outline">
+              <Button href={`/student/war/${week.id}`} size="lg" variant="outline">
                 {week.status === "draft" ? "Open the draft" : "Open the week"}
               </Button>
               {#if week.status === "returned"}
-                <Button href={`/student/war/${week.id}`} size="sm">
+                <Button href={`/student/war/${week.id}`} size="lg">
                   Upload the corrected week
                 </Button>
               {/if}
               {#if week.signedFile}
-                <Button href={week.signedFile.href} size="sm" variant="ghost">
+                <Button href={week.signedFile.href} size="lg" variant="ghost">
                   Download the signed file
                 </Button>
               {/if}

@@ -1,5 +1,6 @@
 import { fail } from "@sveltejs/kit";
 
+import { reviewBackLink } from "#lib/ojt/review-queue.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   decideNarrativeReport,
@@ -11,10 +12,15 @@ import {
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-002. Adviser acceptance completes OJT. */
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
 
   return {
+    // A case opened from the review queue returns to the same filter and row.
+    back: reviewBackLink(url.searchParams.get("from"), {
+      href: "/adviser/placements",
+      label: "Back to the students",
+    }),
     placement: requireOjt(
       await getAdviserPlacement({ actor, placementId: params.id })
     ),

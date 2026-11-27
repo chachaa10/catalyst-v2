@@ -698,16 +698,30 @@ describe("signed WAR", () => {
       expect(submission.status).toBe("in_review");
 
       const duplicated = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "a".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      // A repeated send of the same file for the same week is a retry.
+      // It answers with the same week, so the hours count once.
+      expect(duplicated.id).toBe(submission.id);
+      expect(duplicated.reportId).toBe(submission.reportId);
+
+      // The same file for another week stays a conflict.
+      const otherWeek = await run(
         codeOf(
           submitSignedWar({
             actor: seed.student,
             contentSha256: "a".repeat(64),
             documentId: signed.id,
-            weekStart,
+            weekStart: "2026-11-09T00:00:00.000Z",
           })
         )
       );
-      expect(duplicated).toBe("CONFLICT");
+      expect(otherWeek).toBe("CONFLICT");
 
       await run(
         decideWar({
