@@ -30,13 +30,8 @@ const loadEnvFile = (file: string): void => {
 loadEnvFile(path.join(appRoot, ".env.local"));
 loadEnvFile(path.join(repositoryRoot, ".env"));
 
-/**
- * The preview port. Another checkout can hold 4173, so a run may pick its own
- * port with `E2E_PORT`. The default stays the documented 4173.
- */
-export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
-
 /** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
+export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
 export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */
