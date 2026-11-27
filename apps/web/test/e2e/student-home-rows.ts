@@ -36,6 +36,7 @@ export interface HomeStudent {
 }
 
 const returnReason = "The MOA carries no attorney seal.";
+const firstHomeStudentNumber = 90_000_000;
 
 /** Every run writes its own rows, because a failed test restarts the worker. */
 const runKey = newId().slice(0, 8);
@@ -76,12 +77,22 @@ const context = async () => {
   };
 };
 
+export const nextHomeStudentNumber = async (): Promise<number> => {
+  const last = await db.studentProfile.findFirst({
+    orderBy: { studentId: "desc" },
+    select: { studentId: true },
+    where: { studentId: { startsWith: "9" } },
+  });
+  return last ? Number(last.studentId) + 1 : firstHomeStudentNumber;
+};
+
 /**
  * Write one student with the folder state that the test needs.
  * The caller signs in with the returned email and the default seed password.
  */
 export const createHomeStudent = async (
-  folder: HomeFolder
+  folder: HomeFolder,
+  studentNumber: number
 ): Promise<HomeStudent> => {
   const row = rowsFor(folder);
   const base = await context();
@@ -125,7 +136,7 @@ export const createHomeStudent = async (
       id: profileId,
       lastName: `Home ${folder.replaceAll("_", " ")}`,
       programId: base.programId,
-      studentId: `9${String(Date.now()).slice(-7)}`,
+      studentId: String(studentNumber),
       userId,
       yearLevel: 4,
     },
