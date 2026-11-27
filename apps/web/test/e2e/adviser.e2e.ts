@@ -151,7 +151,12 @@ test.describe("the adviser workspace", () => {
     await clearForm.getByLabel("Start date").fill(dayFromNow(-14));
     await clearForm.getByLabel("End date").fill(dayFromNow(30));
     await clearForm.getByLabel("Company supervisor").fill("Rafael Dizon");
+    // The clear names the record and the effect in one confirm step.
     await clearForm
+      .getByRole("button", { name: "Review the clearance" })
+      .click();
+    await page
+      .getByRole("alertdialog")
       .getByRole("button", { name: "Clear the student to start" })
       .click();
     await expect(
@@ -245,12 +250,16 @@ test.describe("the adviser workspace", () => {
   }) => {
     await page.goto("/adviser/programs");
     await expectHeading(page, "Program hours target");
-    await expect(page.getByText("Current target: 10 h")).toBeVisible();
+    // The school holds two programs. The seeded program is BSCS.
+    const program = page
+      .locator('div[data-slot="card"]')
+      .filter({ hasText: "BS Computer Science" });
+    await expect(program.getByText("Current target: 10 h")).toBeVisible();
 
-    const target = page.getByLabel("Target hours");
+    const target = program.getByLabel("Target hours");
     await expect(target).toHaveValue("10");
     await target.fill("10");
-    await page.getByRole("button", { name: "Save the target" }).click();
+    await program.getByRole("button", { name: "Save the target" }).click();
     await expect(
       page.getByText(
         "The target is saved for the program. The change applies to the students who did not complete OJT."
@@ -289,6 +298,6 @@ test.describe("the adviser workspace", () => {
     await expect(
       page.getByText("Performance Evaluation Form (PEF)", { exact: true })
     ).toBeVisible();
-    await expect(page.getByText("Version 1")).toBeVisible();
+    await expect(page.getByText("Version 1").first()).toBeVisible();
   });
 });

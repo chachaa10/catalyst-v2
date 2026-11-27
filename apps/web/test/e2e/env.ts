@@ -34,10 +34,10 @@ loadEnvFile(path.join(repositoryRoot, ".env"));
  * The preview port. Another checkout can hold 4173, so a run may pick its own
  * port with `E2E_PORT`. The default stays the documented 4173.
  */
-export const previewPort = Number(process.env["E2E_PORT"] ?? 4173);
+export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
 
 /** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
-export const baseURL = `http://localhost:${previewPort}`;
+export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */
 export const e2eDatabasePrefix = "catalyst_e2e_";

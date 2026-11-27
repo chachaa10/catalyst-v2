@@ -18,6 +18,9 @@ import {
 import type {
   ClearanceDetail,
   ClearanceRow,
+  FolderDraftFileRow,
+  FolderDraftFiles,
+  FolderDraftRow,
   JournalRow,
   NarrativeRow,
   PlacementProgress,
@@ -123,7 +126,13 @@ const clearanceSelect = {
       sectionCourse: {
         select: {
           adviserId: true,
-          section: { select: { code: true, programId: true } },
+          section: {
+            select: {
+              code: true,
+              program: { select: { code: true } },
+              programId: true,
+            },
+          },
         },
       },
       sectionCourseId: true,
@@ -138,14 +147,20 @@ const clearanceSelect = {
   revisions: {
     orderBy: { revision: "desc" },
     select: {
+      decidedAt: true,
       decision: true,
       id: true,
-      evidence: { select: { documentId: true, kind: true } },
+      evidence: {
+        select: {
+          document: { select: { fileName: true, sizeBytes: true } },
+          documentId: true,
+          kind: true,
+        },
+      },
       returnReason: true,
       revision: true,
       submittedAt: true,
     },
-    take: 1,
   },
 } as const;
 
@@ -160,7 +175,11 @@ interface ClearanceRecord {
     profileId: string;
     sectionCourse: {
       adviserId: string;
-      section: { code: string; programId: string };
+      section: {
+        code: string;
+        program: { code: string };
+        programId: string;
+      };
     };
     sectionCourseId: string;
     termId: string;
@@ -171,8 +190,13 @@ interface ClearanceRecord {
   placement: { id: string } | null;
   status: string;
   revisions: {
+    decidedAt: Date | null;
     decision: string;
-    evidence: { documentId: string; kind: string }[];
+    evidence: {
+      document: { fileName: string; sizeBytes: number };
+      documentId: string;
+      kind: string;
+    }[];
     id: string;
     returnReason: string | null;
     revision: number;
@@ -203,12 +227,37 @@ const toClearanceRow = (
     companyId: record.companyId,
     companyName:
       record.company?.name ?? record.outsideCompanyName ?? "Outside company",
+    evidence: (latest?.evidence ?? []).map((row) => ({
+      documentId: row.documentId,
+      fileName: row.document.fileName,
+      kind: row.kind as ClearanceRow["evidence"][number]["kind"],
+      sizeBytes: row.document.sizeBytes,
+    })),
     id: record.id,
     latestDecision: (latest?.decision as ClearanceSubmissionDecision) ?? null,
     latestRevision: latest?.revision ?? null,
     placementId: record.placement?.id ?? null,
+    programCode: record.enrollment.sectionCourse.section.program.code,
     returnReason: latest?.returnReason ?? null,
+    revisions: record.revisions
+      .map((revision) => ({
+        decidedAt: revision.decidedAt?.toISOString() ?? null,
+        decision: revision.decision as ClearanceSubmissionDecision,
+        evidence: revision.evidence.map((row) => ({
+          documentId: row.documentId,
+          fileName: row.document.fileName,
+          kind: row.kind as ClearanceRow["evidence"][number]["kind"],
+          sizeBytes: row.document.sizeBytes,
+        })),
+        id: revision.id,
+        returnReason: revision.returnReason,
+        revision: revision.revision,
+        submittedAt: revision.submittedAt.toISOString(),
+      }))
+      .toSorted((left, right) => left.revision - right.revision),
     status: record.status as ClearanceStatus,
+    studentName:
+      `${record.enrollment.profile.firstName} ${record.enrollment.profile.lastName}`.trim(),
     submittedAt: latest?.submittedAt.toISOString() ?? null,
   };
 };
@@ -218,14 +267,8 @@ const toClearanceDetail = (
   adviserName: string | null
 ): ClearanceDetail => ({
   ...toClearanceRow(record, adviserName),
-  evidence: (record.revisions[0]?.evidence ?? []).map((row) => ({
-    documentId: row.documentId,
-    kind: row.kind as ClearanceDetail["evidence"][number]["kind"],
-  })),
   outsideCompanyAddress: record.outsideCompanyAddress,
   outsideCompanyName: record.outsideCompanyName,
-  studentName:
-    `${record.enrollment.profile.firstName} ${record.enrollment.profile.lastName}`.trim(),
 });
 
 const readClearance = async (
@@ -240,6 +283,31 @@ const readClearance = async (
     throw notFoundError("Clearance folder not found.");
   }
   return record;
+};
+
+/**
+ * A repeat send while the adviser checks the folder returns the same receipt.
+ * A returned folder accepts the next full set. Any other waiting state is a
+ * conflict.
+ */
+const repeatClearanceReceipt = async (
+  client: TransactionClient,
+  pending: ClearanceRecord
+): Promise<ClearanceDetail | null> => {
+  const [waiting] = pending.revisions;
+  const decision = (waiting?.decision as ClearanceSubmissionDecision) ?? null;
+  if (decision === "in_review") {
+    return toClearanceDetail(
+      pending,
+      await adviserNameOf(client, pending.adviserId)
+    );
+  }
+  if (!acceptsClearanceSubmission(decision)) {
+    throw conflictError(
+      "The folder waits for the adviser check. A correction comes after a return."
+    );
+  }
+  return null;
 };
 
 const warSelect = {
@@ -372,6 +440,126 @@ const clearanceDocumentType: Record<string, DocumentType> = {
   company_acceptance: "company_acceptance",
   memorandum_of_agreement: "moa",
   statement_of_co_responsibility: "statement_of_co_responsibility",
+};
+
+/** The draft holds one slot for each folder item. A null slot holds no file. */
+const draftSlots = [
+  {
+    column: "companyAcceptanceDocumentId",
+    fileKey: "companyAcceptance",
+    kind: "company_acceptance",
+  },
+  {
+    column: "memorandumDocumentId",
+    fileKey: "memorandum",
+    kind: "memorandum_of_agreement",
+  },
+  {
+    column: "statementOfCoResponsibilityDocumentId",
+    fileKey: "statementOfCoResponsibility",
+    kind: "statement_of_co_responsibility",
+  },
+] as const;
+
+const folderDraftSelect = {
+  companyAcceptanceDocumentId: true,
+  memorandumDocumentId: true,
+  outsideCompanyAddress: true,
+  outsideCompanyName: true,
+  route: true,
+  statementOfCoResponsibilityDocumentId: true,
+  updatedAt: true,
+} as const;
+
+interface FolderDraftRecord {
+  companyAcceptanceDocumentId: string | null;
+  memorandumDocumentId: string | null;
+  outsideCompanyAddress: string | null;
+  outsideCompanyName: string | null;
+  route: string | null;
+  statementOfCoResponsibilityDocumentId: string | null;
+  updatedAt: Date;
+}
+
+/** The draft view. A file whose record is gone drops out of the list. */
+const toFolderDraftRow = async (
+  client: TransactionClient,
+  record: FolderDraftRecord
+): Promise<FolderDraftRow> => {
+  const slots = draftSlots.flatMap((slot) => {
+    const documentId = record[slot.column];
+    return documentId === null ? [] : [{ ...slot, documentId }];
+  });
+  const documents =
+    slots.length === 0
+      ? []
+      : await client.document.findMany({
+          select: { fileName: true, id: true, sizeBytes: true },
+          where: { id: { in: slots.map((slot) => slot.documentId) } },
+        });
+  const files = slots.flatMap((slot): FolderDraftFileRow[] => {
+    const document = documents.find((row) => row.id === slot.documentId);
+    if (!document) {
+      return [];
+    }
+    return [
+      {
+        documentId: document.id,
+        fileName: document.fileName,
+        kind: slot.kind,
+        sizeBytes: document.sizeBytes,
+      },
+    ];
+  });
+  return {
+    files,
+    outsideCompanyAddress: record.outsideCompanyAddress,
+    outsideCompanyName: record.outsideCompanyName,
+    route:
+      record.route === "portal" || record.route === "outside"
+        ? record.route
+        : null,
+    savedAt: record.updatedAt.toISOString(),
+  };
+};
+
+/** An empty draft is no draft, so a read returns nothing to restore. */
+const isEmptyDraft = (row: FolderDraftRow): boolean =>
+  row.route === null &&
+  row.outsideCompanyName === null &&
+  row.outsideCompanyAddress === null &&
+  row.files.length === 0;
+
+/** Each saved file must belong to the student and hold the expected type. */
+const requireDraftDocuments = async (
+  client: TransactionClient,
+  input: { files: FolderDraftFiles; profileId: string }
+): Promise<void> => {
+  const checks = draftSlots.flatMap((slot) => {
+    const documentId = input.files[slot.fileKey];
+    if (documentId === null) {
+      return [];
+    }
+    return [
+      client.document.findFirst({
+        select: { id: true },
+        where: {
+          archivedAt: null,
+          id: documentId,
+          ownerId: input.profileId,
+          ownerType: "student_profile",
+          scanStatus: "ready",
+          type: clearanceDocumentType[slot.kind],
+        },
+      }),
+    ];
+  });
+  const found = await Promise.all(checks);
+  if (found.some((row) => row === null)) {
+    throw validationError(
+      "Each saved file must belong to you and hold the expected type."
+    );
+  }
 };
 
 /**
@@ -614,6 +802,13 @@ export const createPrismaPlacementWorkflowRepository = (
           if (!latest || latest.decision !== "in_review") {
             throw conflictError(
               "The folder holds no copy that waits for a check."
+            );
+          }
+          // The adviser decides the copy that the screen shows. The call
+          // already holds a valid revision, so a newer copy needs a fresh read.
+          if (input.expectedRevision !== latest.revision) {
+            throw conflictError(
+              `A newer copy arrived. Revision ${latest.revision} waits for a check.`
             );
           }
           const startsAt = input.startsAt ? new Date(input.startsAt) : null;
@@ -1094,6 +1289,64 @@ export const createPrismaPlacementWorkflowRepository = (
       },
     }),
 
+  deleteFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not remove the draft."),
+      try: async () => {
+        const profileId = await profileIdFor(db, input.actorId);
+        const removed = await db.folderDraft.deleteMany({
+          where: { profileId },
+        });
+        return { removed: removed.count > 0 };
+      },
+    }),
+
+  readFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the draft."),
+      try: async () => {
+        const profileId = await profileIdFor(db, input.actorId);
+        const record = await db.folderDraft.findUnique({
+          select: folderDraftSelect,
+          where: { profileId },
+        });
+        if (!record) {
+          return null;
+        }
+        const row = await toFolderDraftRow(db, record);
+        return isEmptyDraft(row) ? null : row;
+      },
+    }),
+
+  saveFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the draft."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          const profileId = await profileIdFor(tx, input.actorId);
+          await requireDraftDocuments(tx, {
+            files: input.files,
+            profileId,
+          });
+          const fields = {
+            companyAcceptanceDocumentId: input.files.companyAcceptance,
+            memorandumDocumentId: input.files.memorandum,
+            outsideCompanyAddress: input.outsideCompanyAddress,
+            outsideCompanyName: input.outsideCompanyName,
+            route: input.route,
+            statementOfCoResponsibilityDocumentId:
+              input.files.statementOfCoResponsibility,
+          };
+          const saved = await tx.folderDraft.upsert({
+            create: { ...fields, profileId },
+            select: folderDraftSelect,
+            update: fields,
+            where: { profileId },
+          });
+          return toFolderDraftRow(tx, saved);
+        }),
+    }),
+
   listClearances: (input) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the folders."),
@@ -1269,15 +1522,9 @@ export const createPrismaPlacementWorkflowRepository = (
             where: { enrollmentId: enrollment.id, status: "pending" },
           });
           if (pending) {
-            const [waiting] = pending.revisions as ClearanceRecord["revisions"];
-            if (
-              !acceptsClearanceSubmission(
-                (waiting?.decision as ClearanceSubmissionDecision) ?? null
-              )
-            ) {
-              throw conflictError(
-                "The folder waits for the adviser check. A correction comes after a return."
-              );
+            const receipt = await repeatClearanceReceipt(tx, pending);
+            if (receipt) {
+              return receipt;
             }
           }
           await requireClearanceEvidence(tx, {

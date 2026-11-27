@@ -3,11 +3,12 @@ import { defineConfig } from "@playwright/test";
 import {
   baseURL,
   e2eDatabaseUrl,
+  e2ePort,
   guardE2eDatabase,
-  previewPort,
   storageStatePath,
   varlockKey,
 } from "./apps/web/test/e2e/env";
+import { storageEndpoint } from "./apps/web/test/e2e/storage-stub";
 
 // The guard runs before the build, so a wrong database name stops the run.
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
@@ -25,9 +26,13 @@ export default defineConfig({
     trace: "off",
   },
   webServer: {
-    command: `bun run build && bun scripts/run-vite.ts preview --port ${previewPort} --strictPort`,
+    command: `bun run build && bun scripts/run-vite.ts preview --port ${e2ePort} --strictPort`,
     cwd: "apps/web",
     env: {
+      AWS_ACCESS_KEY_ID: "e2e-storage-key",
+      AWS_ENDPOINT_URL_S3: storageEndpoint,
+      AWS_REGION: "us-east-1",
+      AWS_SECRET_ACCESS_KEY: "e2e-storage-secret",
       BETTER_AUTH_URL: baseURL,
       DATABASE_URL: databaseUrl,
       DATABASE_URL_UNPOOLED: databaseUrl,
@@ -35,7 +40,7 @@ export default defineConfig({
       _VARLOCK_ENV_KEY: varlockKey,
     },
     // The port check waits for the server. The database is created afterwards.
-    port: previewPort,
+    port: e2ePort,
     reuseExistingServer: false,
     timeout: 300_000,
   },

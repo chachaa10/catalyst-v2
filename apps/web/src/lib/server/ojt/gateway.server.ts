@@ -12,6 +12,9 @@ export {
   submitSignedWar,
   getOwnClearance,
   submitClearance,
+  getOwnFolderDraft,
+  saveOwnFolderDraft,
+  deleteOwnFolderDraft,
   listSectionTemplates,
   listSectionAnnouncements,
   getOwnRecords,
@@ -98,3 +101,8 @@ export type {
   DownloadedFile,
   UploadedFile,
 } from "./result.server.js";
+export type {
+  FolderSavedSlot,
+  FolderSlot,
+  FolderSlotInput,
+} from "./student.server.js";

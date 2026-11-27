@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { Actor } from "../../../shared/actor";
 import { forbiddenError, notFoundError } from "../../../shared/errors";
 import { authorize } from "../../identity/identity.public";
+import { hoursGate } from "../domain/lcc-workflow";
 import { redactWarWeeks } from "../domain/placement-views";
 import type {
   AdviserPlacementRow,
@@ -269,6 +270,7 @@ export const readAdviserPlacement = Effect.fn(
   });
   return {
     narratives,
+    narrativeGate: hoursGate(placement.hours),
     placement,
     warWeeks: redactWarWeeks(warWeeks, input.actor.role),
   };

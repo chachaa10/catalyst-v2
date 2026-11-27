@@ -208,6 +208,7 @@ describe("the portal route end to end", () => {
           clearanceId: folder.id,
           decision: "clear",
           endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+          expectedRevision: folder.latestRevision ?? 1,
           startsAt: new Date().toISOString(),
           supervisorName: "Robin Supervisor",
         })

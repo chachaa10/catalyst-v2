@@ -3,6 +3,7 @@
 
   import {
     Banner,
+    ConfirmDialog,
     PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
@@ -35,6 +36,14 @@
   const openNarratives = $derived(
     placement.narratives.filter((row) => row.status === "in_review")
   );
+
+  /** The accept dialog names the student and the effect before the commit. */
+  let acceptDialogOpen = $state(false);
+  let acceptForm = $state<HTMLFormElement | null>(null);
+
+  const confirmAccept = () => {
+    acceptForm?.requestSubmit();
+  };
 </script>
 
 <svelte:head>
@@ -95,10 +104,22 @@
     <CardHeader>
       <CardTitle class="text-lg font-semibold">Finished Narrative Report</CardTitle>
       <CardDescription>
-        Download the report first. Accept only when the recorded hours meet the current target.
+        Download the report first. An acceptance completes OJT for this student.
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-4">
+      <p class="text-sm text-muted-foreground">
+        Recorded {formatDuration(placement.recordedMinutes)}. Program target {formatHoursTarget(placement.targetMinutes)}.
+      </p>
+
+      {#if !placement.narrativeGate.open && openNarratives.length > 0}
+        <Banner
+          description={placement.narrativeGate.reason ?? "The recorded hours do not reach the program target yet."}
+          title="The acceptance is closed"
+          tone="warning"
+        />
+      {/if}
+
       {#if placement.narratives.length === 0}
         <p class="text-sm text-muted-foreground">No finished report uploaded yet.</p>
       {:else}
@@ -119,6 +140,13 @@
                 · decided {formatDate(narrative.decidedAt)}
               {/if}
             </p>
+            {#if narrative.targetMinutes !== null}
+              <p class="mt-1 text-[13px] text-muted-foreground">
+                {narrative.recordedMinutes === null
+                  ? `The program target was ${formatHoursTarget(narrative.targetMinutes)} at the decision.`
+                  : `Recorded ${formatDuration(narrative.recordedMinutes)} against the target ${formatHoursTarget(narrative.targetMinutes)} at the decision.`}
+              </p>
+            {/if}
             {#if narrative.returnReason}
               <p class="mt-1 text-[13px] leading-5 text-foreground">
                 Reason: {narrative.returnReason}
@@ -130,10 +158,26 @@
 
             {#if narrative.status === "in_review"}
               <div class="mt-3 grid gap-3 border-t border-border pt-3">
-                <form action="?/decideNarrative" method="POST" use:enhance>
+                <p class="text-[13px] leading-5 text-muted-foreground">
+                  An acceptance completes OJT for {placement.studentName}.
+                </p>
+                <form
+                  action="?/decideNarrative"
+                  bind:this={acceptForm}
+                  method="POST"
+                  use:enhance
+                >
                   <input name="submissionId" type="hidden" value={narrative.id} />
                   <input name="decision" type="hidden" value="accepted" />
-                  <Button type="submit">Accept the finished report</Button>
+                  <Button
+                    disabled={!placement.narrativeGate.open}
+                    onclick={() => {
+                      acceptDialogOpen = true;
+                    }}
+                    type="button"
+                  >
+                    Accept the finished report
+                  </Button>
                 </form>
                 <form action="?/decideNarrative" class="grid gap-2" method="POST" use:enhance>
                   <input name="submissionId" type="hidden" value={narrative.id} />
@@ -199,3 +243,11 @@
     </Card>
   {/if}
 </div>
+
+<ConfirmDialog
+  bind:open={acceptDialogOpen}
+  confirmLabel="Accept and complete OJT"
+  description={`This completes OJT for ${placement.studentName}. The decision is final, and the official grade stays with the school.`}
+  onConfirm={confirmAccept}
+  title="Accept the finished Narrative Report?"
+/>

@@ -8,6 +8,7 @@ import {
   ojtFailureStatus,
   requireOjt,
 } from "#lib/server/ojt/marketplace.server.js";
+import { getOwnStudentFacts } from "#lib/server/ojt/student-facts.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -15,29 +16,41 @@ import type { Actions, PageServerLoad } from "./$types";
 /**
  * The posting, and the own application to it when one exists.
  * The apply form sends the resume and the adviser-signed endorsement letter.
+ * The search term travels with the page, so the back link keeps the list view.
  */
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
+  const search = (url.searchParams.get("search") ?? "").trim();
 
   const posting = requireOjt(
     await getOpenPosting({ actor, postingId: params.id })
   );
-  const applications = await listOwnApplications({ actor, search: "" });
+  const [applications, student] = await Promise.all([
+    listOwnApplications({ actor, search: "" }),
+    getOwnStudentFacts({ actor }),
+  ]);
 
   const mine = applications.ok
     ? applications.value.find((row) => row.postingId === posting.id)
     : undefined;
 
   return {
+    applicationsOk: applications.ok,
+    myApplication: mine ?? null,
     myApplicationId: mine?.applicationId ?? null,
     posting,
+    search,
+    student,
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  apply: async ({ locals, params, request }) => {
+  apply: async ({ locals, params, request, url }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+    const search = String(
+      body.get("search") ?? url.searchParams.get("search") ?? ""
+    ).trim();
 
     const resume = await readPdfFrom(body, "resume");
     if (!resume.ok) {
@@ -78,6 +91,13 @@ export const actions = {
       });
     }
 
-    redirect(303, `/student/applications/${result.value.applicationId}`);
+    const query = new URLSearchParams({ receipt: "1" });
+    if (search.length > 0) {
+      query.set("search", search);
+    }
+    redirect(
+      303,
+      `/student/applications/${result.value.applicationId}?${query}`
+    );
   },
 } satisfies Actions;
