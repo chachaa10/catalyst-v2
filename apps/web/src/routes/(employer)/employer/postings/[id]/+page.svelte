@@ -34,6 +34,10 @@
     }
     return "reopen";
   });
+  /** A draft publishes only when no block stands in the way. */
+  const blocked = $derived(data.publishBlock !== null || data.recruitmentBlock !== null);
+  // A failed send returns the typed fields, so the form shows them again.
+  const kept = $derived(form && "values" in form ? form.values : undefined);
 </script>
 
 <svelte:head>
@@ -52,7 +56,11 @@
   </PageHeader>
 
   {#if form?.message}
-    <Banner description={form.message} tone="error" />
+    <Banner
+      description={form.message}
+      title={"kept" in form && form.kept ? "The draft stays unpublished" : undefined}
+      tone="error"
+    />
   {/if}
 
   <Card>
@@ -81,54 +89,100 @@
     </CardContent>
   </Card>
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">The state</CardTitle>
-      <CardDescription>
-        {#if primary === "publish"}
-          A draft publishes after the company and your access pass review.
-        {:else if primary === "close"}
-          An edit after the first application is blocked. Close the posting and open a new one.
-        {:else}
-          A closed posting reopens before its deadline while the term is active.
-        {/if}
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-4">
+  <section aria-label="Next action" class="rounded-xl border border-border bg-card">
+    <div class="space-y-4 p-4 sm:p-6">
+      <div class="space-y-1">
+        <p class="text-[13px] font-medium text-muted-foreground">Next action</p>
+        <p class="text-base font-semibold text-foreground">
+          {#if primary === "publish" && !blocked}
+            Publish the posting to your program
+          {:else if primary === "publish"}
+            Publishing is blocked
+          {:else if primary === "close"}
+            The posting takes applications
+          {:else}
+            The posting is closed
+          {/if}
+        </p>
+      </div>
+
       {#if primary === "publish"}
-        <form action="?/publish" method="POST" use:enhance>
-          <Button type="submit">Publish the posting</Button>
-        </form>
+        {#if blocked}
+          <Banner
+            description={data.publishBlock
+              ? data.publishBlock.message
+              : (data.recruitmentBlock ?? "")}
+            title="The exact block"
+            tone="warning"
+          />
+          <div class="space-y-1 text-sm text-foreground">
+            <p class="font-medium">What clears the block</p>
+            <p class="text-muted-foreground">
+              {data.publishBlock
+                ? data.publishBlock.fix
+                : "Send the evidence that the Company Auditor asks for on the company screen."}
+            </p>
+          </div>
+          <p class="text-[13px] text-muted-foreground">
+            The draft stays in your list. Students see nothing until the posting is published.
+          </p>
+          <Button disabled type="button">Publish the posting</Button>
+        {:else}
+          <p class="text-sm text-foreground">
+            A student in your program sees this posting after the publish. The deadline and the
+            free slot both pass the school rule.
+          </p>
+          <form action="?/publish" method="POST" use:enhance>
+            <Button size="lg" type="submit">Publish the posting</Button>
+          </form>
+        {/if}
       {:else if primary === "close"}
+        <p class="text-sm text-foreground">
+          An edit after the first application is blocked. Close the posting with a reason when you
+          take no more applications.
+        </p>
         <form action="?/close" class="flex flex-wrap items-end gap-3" method="POST" use:enhance>
           <div class="grid gap-1.5">
             <Label for="close-reason">Close reason</Label>
-            <Input class="w-72" id="close-reason" name="reason" />
+            <Input class="w-full sm:w-72" id="close-reason" name="reason" />
           </div>
-          <Button type="submit">Close the posting</Button>
+          <Button type="submit" variant="outline">Close the posting</Button>
         </form>
       {:else}
+        <p class="text-sm text-foreground">
+          A closed posting reopens before its deadline while the term is active.
+        </p>
         <form action="?/reopen" method="POST" use:enhance>
           <Button type="submit">Reopen the posting</Button>
         </form>
       {/if}
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
   <Card>
     <CardHeader>
-      <CardTitle class="text-lg font-semibold">Edit the posting</CardTitle>
+      <CardTitle class="text-lg font-semibold">
+        {data.lock.locked ? "What you can still do" : "Edit the posting"}
+      </CardTitle>
       <CardDescription>
         {#if data.canEdit}
           The program stays fixed. The dates use Philippine time.
-        {:else if posting.status === "closed"}
-          A closed posting does not change. Open a new posting for a new period.
         {:else}
-          The first application locks this posting. Close it and open a new one.
+          {data.lock.reason}
         {/if}
       </CardDescription>
     </CardHeader>
-    <CardContent>
+    <CardContent class="space-y-4">
+      {#if data.lock.locked}
+        <ul class="grid gap-1.5 text-sm text-foreground">
+          {#each data.lock.stillAllowed as step (step)}
+            <li class="flex gap-2">
+              <span aria-hidden="true" class="text-muted-foreground">•</span>
+              <span>{step}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <form action="?/update" class="grid gap-4" method="POST" use:enhance>
         <input name="programId" type="hidden" value={posting.programId} />
 
@@ -139,7 +193,7 @@
               disabled={!data.canEdit}
               id="edit-title"
               name="title"
-              value={data.values.title}
+              value={kept?.title ?? data.values.title}
             />
           </div>
           <div class="grid gap-1.5">
@@ -148,7 +202,7 @@
               disabled={!data.canEdit}
               id="edit-location"
               name="location"
-              value={data.values.location}
+              value={kept?.location ?? data.values.location}
             />
           </div>
         </div>
@@ -160,7 +214,7 @@
             id="edit-description"
             name="description"
             rows={3}
-            value={data.values.description}
+            value={kept?.description ?? data.values.description}
           />
         </div>
 
@@ -170,7 +224,7 @@
             disabled={!data.canEdit}
             id="edit-conditions"
             name="conditions"
-            value={data.values.conditions}
+            value={kept?.conditions ?? data.values.conditions}
           />
         </div>
 
@@ -197,7 +251,7 @@
               min={1}
               name="slots"
               type="number"
-              value={data.values.slots}
+              value={kept?.slots ?? data.values.slots}
             />
           </div>
           <div class="grid gap-1.5">
@@ -207,7 +261,7 @@
               id="edit-start"
               name="startsAt"
               type="date"
-              value={data.values.startsAt}
+              value={kept?.startsAt ?? data.values.startsAt}
             />
           </div>
           <div class="grid gap-1.5">
@@ -217,7 +271,7 @@
               id="edit-end"
               name="endsAt"
               type="date"
-              value={data.values.endsAt}
+              value={kept?.endsAt ?? data.values.endsAt}
             />
           </div>
         </div>
@@ -229,7 +283,7 @@
             id="edit-deadline"
             name="applicationDeadline"
             type="date"
-            value={data.values.applicationDeadline}
+            value={kept?.applicationDeadline ?? data.values.applicationDeadline}
           />
         </div>
 

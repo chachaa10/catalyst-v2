@@ -29,6 +29,8 @@ export interface PostingDetail extends PostingRow {
   startsAt: string;
   termCode: string;
   termId: string;
+  /** The term state. A publication needs an active term. */
+  termState: "active" | "closed" | "planned";
 }
 
 /** The fields the employer writes on a posting form. */

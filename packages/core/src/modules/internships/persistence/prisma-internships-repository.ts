@@ -103,6 +103,7 @@ const toDetail = (record: PostingRecord): PostingDetail => ({
   startsAt: record.startsAt.toISOString(),
   termCode: record.term.code,
   termId: record.termId,
+  termState: record.term.state as PostingDetail["termState"],
 });
 
 const factsOf = (record: PostingRecord): PostingFacts => ({
