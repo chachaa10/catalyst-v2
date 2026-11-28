@@ -14,7 +14,7 @@
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "varlock run --path ../../apps/web/.env.local --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev",
-    "db:seed:prod": "varlock run --path ../../apps/web/.env --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --prod",
+    "db:seed:prod": "bun ../../scripts/seed-prod.ts",
     "db:studio": "prisma studio",
     "check:invariants": "bun scripts/check-db-invariants.ts"
   },
