@@ -19,6 +19,8 @@ export type { PostingDetail, PostingInput, PostingRow } from "./domain/posting";
 export type {
   PostingFacts,
   PostingStatus,
+  PublishBlock,
+  PublishBlockCode,
   WorkMode,
 } from "./domain/posting-policy";
 export {
@@ -32,6 +34,9 @@ export {
   postingSlotLimit,
   postingStatuses,
   postingTitleMinLength,
+  publishBlockCodes,
+  publishBlockMessages,
+  publishBlockOf,
   slotsStayWithinLimit,
   workModes,
 } from "./domain/posting-policy";

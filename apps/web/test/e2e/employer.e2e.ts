@@ -59,7 +59,8 @@ test.describe("the employer workspace", () => {
     await expectHeading(page, "Application queue");
 
     await expect(page.getByText("Marco Diaz").first()).toBeVisible();
-    await page.getByRole("link", { name: "Open" }).first().click();
+    // The Openings destination also starts with "Open", so name the row link.
+    await page.getByRole("link", { name: "Open", exact: true }).first().click();
     await expectHeading(page, "Marco Diaz");
 
     await page.locator("#review-status").selectOption("shortlisted");

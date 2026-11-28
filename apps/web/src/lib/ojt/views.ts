@@ -168,6 +168,35 @@ export interface ClearanceView {
   submissions: ClearanceSubmissionRow[];
 }
 
+/** One ready file that waits in the folder draft. The screen holds no PDF. */
+export interface FolderDraftFileView {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceDocKind;
+  sizeBytes: number;
+}
+
+/** The private draft of the initial folder. It holds no submission. */
+export interface FolderDraftView {
+  files: FolderDraftFileView[];
+  outsideCompanyAddress: string;
+  outsideCompanyName: string;
+  route: PlacementRoute | null;
+  savedAt: string;
+}
+
+/** Why a draft stays away from the folder editor. */
+export type FolderDraftHeldReason = "cleared" | "in_review";
+
+export interface FolderDraftRead {
+  draft: FolderDraftView | null;
+  heldReason: FolderDraftHeldReason | null;
+  /** True when the folder editor is open, so a draft may change. */
+  open: boolean;
+  /** True when the screen may fill the editor from the draft. */
+  restore: boolean;
+}
+
 export interface TemplateView {
   file: FileRef;
   instructions: string;
@@ -200,6 +229,8 @@ export interface NarrativeRow {
   revision: number;
   status: NarrativeStatus;
   submittedAt: string;
+  /** The target that the adviser decided under. `null` means no decision yet. */
+  targetMinutes: number | null;
 }
 
 export interface RecordsView {
@@ -291,6 +322,8 @@ export interface CompanyView {
   address: string;
   blockedReason: string | null;
   canRecruit: boolean;
+  /** The company registration and the representative authority, in order. */
+  checks: CompanyCheckView[];
   contactEmail: string | null;
   evidence: CompanyEvidenceRow[];
   id: string | null;
@@ -335,12 +368,29 @@ export interface OwnMembershipView {
   status: "pending" | "active" | "revoked";
 }
 
+/** One employer check as the company screen shows it. */
+export interface CompanyCheckView {
+  key: "company_registration" | "representative_authority";
+  label: string;
+  /** The auditor who holds or decided the check. */
+  ownerName: string | null;
+  /** The auditor's reason for a returned or a rejected check. */
+  reason: string | null;
+  /** `missing` means the employer sent no proof for this check yet. */
+  state: "missing" | "in_review" | "returned" | "approved" | "rejected";
+  submittedAt: string | null;
+}
+
 export interface ReviewRequestRow {
   auditorName: string | null;
   claimedByMe: boolean;
   companyName: string;
   id: string;
   kind: "company" | "representative";
+  /** The check that the request decides, in the school's words. */
+  kindLabel: string;
+  /** The copy that waits for a decision. A decision names it. */
+  latestRevision: number | null;
   status: ReviewRequestStatus;
   submittedAt: string;
 }
@@ -409,6 +459,8 @@ export interface AdviserPlacementRow {
 
 export interface AdviserPlacementDetail extends AdviserPlacementRow {
   clearance: ClearanceView | null;
+  /** The Narrative decision gate. It names why an acceptance waits. */
+  narrativeGate: { open: boolean; reason: string | null };
   narratives: AdviserNarrativeRow[];
   supervisorName: string | null;
   warWeeks: WarWeekRow[];

@@ -191,6 +191,15 @@ export const reviewTone: Record<ReviewRequestStatus, StatusTone> = {
   returned: "attention",
 };
 
+/** One employer check. `missing` means no proof waits yet. */
+export const checkStateLabel = (state: string): string =>
+  state === "missing" ? "No submission yet" : statusLabel(state);
+
+export const checkStateTone = (state: string): StatusTone =>
+  state === "missing"
+    ? "neutral"
+    : (reviewTone[state as ReviewRequestStatus] ?? "neutral");
+
 /** A week number that the student can change while the week has no hours. */
 export const weekLabel = (weekNumber: number, weekStart: string) =>
   `Week ${weekNumber} · ${formatDate(weekStart)}`;

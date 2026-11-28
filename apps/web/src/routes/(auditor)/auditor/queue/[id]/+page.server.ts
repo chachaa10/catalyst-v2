@@ -1,5 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
 
+import { checkReviewDecision } from "#lib/ojt/review-decision.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   claimReviewRequest,
@@ -20,9 +21,6 @@ export const load = (async ({ parent, params }) => {
     request: requireOjt(await getReviewRequest({ actor, caseId: params.id })),
   };
 }) satisfies PageServerLoad;
-
-const readDecision = (raw: string) =>
-  raw === "approved" || raw === "rejected" || raw === "returned" ? raw : null;
 
 const decisionNotice = (decision: "approved" | "rejected" | "returned") => {
   if (decision === "approved") {
@@ -62,23 +60,25 @@ export const actions = {
   decide: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "auditor");
     const body = await request.formData();
-    const decision = readDecision(String(body.get("decision") ?? ""));
-    if (decision === null) {
-      return fail(400, { message: "Choose a review decision." });
-    }
+    const check = checkReviewDecision({
+      answer: body.get("decision"),
+      expectedRevision: body.get("expectedRevision"),
+      reason: body.get("reason"),
+    });
 
-    const reason = String(body.get("reason") ?? "").trim();
-    if (decision !== "approved" && reason.length < 10) {
+    if (!check.ok || check.values.expectedRevision === null) {
       return fail(400, {
-        message: "Name the item to correct in 10 characters or more.",
+        message: check.message ?? "Choose a review decision.",
       });
     }
 
+    const { answer } = check.values;
     const result = await decideReviewRequest({
       actor,
       caseId: params.id,
-      decision,
-      reason,
+      decision: answer,
+      expectedRevision: check.values.expectedRevision,
+      reason: check.values.reason,
     });
 
     if (!result.ok) {
@@ -87,6 +87,6 @@ export const actions = {
       });
     }
 
-    return { notice: decisionNotice(decision) };
+    return { notice: decisionNotice(answer) };
   },
 } satisfies Actions;

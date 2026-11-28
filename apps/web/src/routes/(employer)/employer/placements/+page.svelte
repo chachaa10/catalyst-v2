@@ -43,6 +43,10 @@
     title="Hosted students"
   />
 
+  <p class="text-[13px] text-muted-foreground">
+    Every row belongs to your company. Another company never reads these records.
+  </p>
+
   <form class="flex flex-wrap items-end gap-3" method="get">
     <div class="grid gap-1.5">
       <Label for="hosted-search">Search</Label>

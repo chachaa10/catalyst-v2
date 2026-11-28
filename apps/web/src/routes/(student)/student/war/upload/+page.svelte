@@ -53,7 +53,7 @@
     title="Upload a signed WAR"
   >
     {#snippet actions()}
-      <Button href="/student/war" variant="outline">Back to the weeks</Button>
+      <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
     {/snippet}
   </PageHeader>
 
@@ -73,7 +73,7 @@
       title="No live placement"
       tone="warning"
     />
-    <Button href="/student/placement">Open the initial folder</Button>
+    <Button href="/student/placement" size="lg">Open the initial folder</Button>
   {:else}
     <Card>
       <CardHeader>
@@ -147,7 +147,7 @@
           />
 
           <div class="flex justify-end">
-            <Button type="submit">
+            <Button size="lg" type="submit">
               <UploadIcon class="size-4" aria-hidden="true" />
               Submit signed WAR
             </Button>

@@ -101,6 +101,7 @@ const clearFolder = async (
       clearanceId: submitted.id,
       decision: "clear",
       endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+      expectedRevision: 1,
       startsAt: new Date(Date.now() - 86_400_000).toISOString(),
       supervisorName: "Robin Supervisor",
     })
@@ -226,6 +227,7 @@ describe("clearance", () => {
           clearanceId: submitted.id,
           decision: "clear",
           endsAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+          expectedRevision: 1,
           startsAt: new Date().toISOString(),
           supervisorName: "Robin Supervisor",
         })
@@ -237,6 +239,49 @@ describe("clearance", () => {
       });
       expect(placement.companyId).toBeNull();
       expect(placement.companyName).toBe("Outside Trading");
+    }));
+
+  it("returns the same receipt for a repeat send", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const evidence = await seedFolder(suite, seed);
+
+      const first = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence,
+        })
+      );
+      expect(first.evidence.map((row) => row.fileName)).toEqual([
+        "acceptance.pdf",
+        "moa.pdf",
+        "scr.pdf",
+      ]);
+
+      // The second send is the same folder. It returns the first receipt and
+      // adds no revision and no audit row.
+      const second = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence,
+        })
+      );
+      expect(second.id).toBe(first.id);
+      expect(second.latestRevision).toBe(first.latestRevision);
+      expect(second.submittedAt).toBe(first.submittedAt);
+      expect(
+        await db.clearanceSubmission.count({
+          where: { clearanceId: first.id },
+        })
+      ).toBe(1);
+      expect(
+        await db.auditEvent.count({
+          where: { action: "clearance.submit", targetId: first.id },
+        })
+      ).toBe(1);
     }));
 
   it("returns the full folder with a reason and takes a resubmission", () =>
@@ -257,6 +302,7 @@ describe("clearance", () => {
             actor: seed.adviserActor,
             clearanceId: submitted.id,
             decision: "return",
+            expectedRevision: 1,
             reason: "  no  ",
           })
         )
@@ -268,6 +314,7 @@ describe("clearance", () => {
           actor: seed.adviserActor,
           clearanceId: submitted.id,
           decision: "return",
+          expectedRevision: 1,
           reason: "The MOA holds no attorney seal.",
         })
       );
@@ -351,6 +398,218 @@ describe("clearance", () => {
       expect(await db.placementClearance.count()).toBe(0);
     }));
 
+  it("refuses a decision that read an older copy of the folder", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: await seedFolder(suite, seed),
+        })
+      );
+
+      await run(
+        decideClearance({
+          actor: seed.adviserActor,
+          clearanceId: submitted.id,
+          decision: "return",
+          expectedRevision: 1,
+          reason: "The MOA holds no attorney seal.",
+        })
+      );
+      const resent = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: await seedFolder(suite, seed),
+        })
+      );
+      expect(resent.latestRevision).toBe(2);
+
+      // The adviser still holds the copy of revision 1. The decision names it.
+      const stale = await run(
+        codeOf(
+          decideClearance({
+            actor: seed.adviserActor,
+            clearanceId: submitted.id,
+            decision: "clear",
+            endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+            expectedRevision: 1,
+            startsAt: new Date().toISOString(),
+            supervisorName: "Robin Supervisor",
+          })
+        )
+      );
+      expect(stale).toBe("CONFLICT");
+      expect(await db.placement.count()).toBe(0);
+
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: { revisions: { select: { decision: true } }, status: true },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("pending");
+      expect(clearance.revisions.map((row) => row.decision)).toEqual([
+        "returned",
+        "in_review",
+      ]);
+
+      // The decision that read revision 2 is the one decision.
+      await run(
+        decideClearance({
+          actor: seed.adviserActor,
+          clearanceId: submitted.id,
+          decision: "clear",
+          endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+          expectedRevision: 2,
+          startsAt: new Date().toISOString(),
+          supervisorName: "Robin Supervisor",
+        })
+      );
+      expect(await db.placement.count()).toBe(1);
+    }));
+
+  it("refuses a decision that carries no copy revision", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: await seedFolder(suite, seed),
+        })
+      );
+
+      // The screen posts the revision that it read. A submit without it
+      // could clear a copy that the adviser never saw.
+      const missing = await run(
+        codeOf(
+          decideClearance({
+            actor: seed.adviserActor,
+            clearanceId: submitted.id,
+            decision: "clear",
+            endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+            reason: "",
+            startsAt: new Date().toISOString(),
+            supervisorName: "Robin Supervisor",
+          })
+        )
+      );
+      expect(missing).toBe("VALIDATION");
+      expect(await db.placement.count()).toBe(0);
+
+      // The decision that omits the revision changes no copy and no state.
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: { revisions: { select: { decision: true } }, status: true },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("pending");
+      expect(clearance.revisions).toEqual([{ decision: "in_review" }]);
+      expect(
+        await db.auditEvent.count({
+          where: { action: "clearance.clear", targetId: submitted.id },
+        })
+      ).toBe(0);
+
+      // A return needs the revision too.
+      const returned = await run(
+        codeOf(
+          decideClearance({
+            actor: seed.adviserActor,
+            clearanceId: submitted.id,
+            decision: "return",
+            reason: "The MOA holds no attorney seal.",
+          })
+        )
+      );
+      expect(returned).toBe("VALIDATION");
+      expect(await db.placementClearance.count()).toBe(1);
+    }));
+
+  it("refuses a decision with a revision that is not a count", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await run(
+        requestClearance({
+          actor: seed.student,
+          applicationId: seed.applicationId,
+          evidence: await seedFolder(suite, seed),
+        })
+      );
+
+      const outcomes = await Promise.all(
+        [0, -1, 1.5, Number.NaN].map((expectedRevision) =>
+          run(
+            codeOf(
+              decideClearance({
+                actor: seed.adviserActor,
+                clearanceId: submitted.id,
+                decision: "clear",
+                endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+                expectedRevision,
+                startsAt: new Date().toISOString(),
+                supervisorName: "Robin Supervisor",
+              })
+            )
+          )
+        )
+      );
+      expect(outcomes).toEqual([
+        "VALIDATION",
+        "VALIDATION",
+        "VALIDATION",
+        "VALIDATION",
+      ]);
+
+      expect(await db.placement.count()).toBe(0);
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: { revisions: { select: { decision: true } }, status: true },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("pending");
+      expect(clearance.revisions).toEqual([{ decision: "in_review" }]);
+    }));
+
+  it("writes one decision and refuses a second one", () =>
+    withTestDatabase(async (suite) => {
+      const { db, run } = suite;
+      const seed = await seedWorkflow(db);
+      const submitted = await clearFolder(suite, seed);
+
+      const again = await run(
+        codeOf(
+          decideClearance({
+            actor: seed.adviserActor,
+            clearanceId: submitted.id,
+            decision: "return",
+            expectedRevision: 1,
+            reason: "The MOA holds no attorney seal.",
+          })
+        )
+      );
+      expect(again).toBe("CONFLICT");
+
+      const audits = await db.auditEvent.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { action: true },
+        where: { targetId: submitted.id },
+      });
+      expect(audits.map((row) => row.action)).toEqual([
+        "clearance.submit",
+        "clearance.clear",
+      ]);
+      const clearance = await db.placementClearance.findUniqueOrThrow({
+        select: { revisions: { select: { decision: true } }, status: true },
+        where: { id: submitted.id },
+      });
+      expect(clearance.status).toBe("cleared");
+      expect(clearance.revisions).toEqual([{ decision: "cleared" }]);
+      expect(await db.placement.count()).toBe(1);
+    }));
+
   it("keeps another adviser out of the folder", () =>
     withTestDatabase(async (suite) => {
       const { db, run } = suite;
@@ -376,6 +635,7 @@ describe("clearance", () => {
             clearanceId: submitted.id,
             decision: "clear",
             endsAt: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+            expectedRevision: 1,
             startsAt: new Date().toISOString(),
             supervisorName: "Robin Supervisor",
           })
@@ -438,16 +698,30 @@ describe("signed WAR", () => {
       expect(submission.status).toBe("in_review");
 
       const duplicated = await run(
+        submitSignedWar({
+          actor: seed.student,
+          contentSha256: "a".repeat(64),
+          documentId: signed.id,
+          weekStart,
+        })
+      );
+      // A repeated send of the same file for the same week is a retry.
+      // It answers with the same week, so the hours count once.
+      expect(duplicated.id).toBe(submission.id);
+      expect(duplicated.reportId).toBe(submission.reportId);
+
+      // The same file for another week stays a conflict.
+      const otherWeek = await run(
         codeOf(
           submitSignedWar({
             actor: seed.student,
             contentSha256: "a".repeat(64),
             documentId: signed.id,
-            weekStart,
+            weekStart: "2026-11-09T00:00:00.000Z",
           })
         )
       );
-      expect(duplicated).toBe("CONFLICT");
+      expect(otherWeek).toBe("CONFLICT");
 
       await run(
         decideWar({

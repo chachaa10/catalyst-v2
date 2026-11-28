@@ -39,8 +39,19 @@
           (left, right) => right.revision - left.revision
         )
   );
-  const accepted = $derived(
-    records !== null && records.narrative.some((row) => row.status === "accepted")
+
+  /** The newest revision is the state of the report that the student reads. */
+  const newest = $derived(history[0] ?? null);
+  const accepted = $derived(newest?.status === "accepted");
+  const waiting = $derived(newest?.status === "in_review");
+  const returned = $derived(newest?.status === "returned");
+
+  /** The send needs the signed PEF, so the send waits for the PEF gate. */
+  const canSend = $derived(
+    records !== null &&
+      records.pefOpen &&
+      !accepted &&
+      !waiting
   );
 </script>
 
@@ -50,7 +61,7 @@
 
 <div class="space-y-6">
   <PageHeader
-    description="The PEF opens when your recorded hours reach the program target. The adviser checks the finished report last."
+    description="The PEF opens when your recorded hours reach the confirmed program target. Your adviser decides the finished report last."
     title="Finish OJT"
   />
 
@@ -67,9 +78,21 @@
       tone="warning"
     />
   {:else if records}
-    {#if accepted}
+    {#if waiting && newest}
       <Banner
-        description="The adviser accepted the finished Narrative Report. OJT is complete. The official grade stays with the school."
+        description={`Received ${newest.file.fileName} on ${formatDate(newest.submittedAt)}. Next: your adviser decides. A receipt is not an acceptance. OJT ends only when the adviser accepts.`}
+        title="Receipt: the adviser holds your report"
+        tone="success"
+      />
+    {:else if returned && newest}
+      <Banner
+        description={`Reason: ${newest.returnReason ?? "No reason was recorded."} Fix the items and send the full corrected set. The earlier versions stay below.`}
+        title={`The adviser returned revision ${newest.revision}`}
+        tone="error"
+      />
+    {:else if accepted && newest}
+      <Banner
+        description={`Receipt ${newest.file.fileName}. The adviser accepted revision ${newest.revision} on ${formatDate(newest.decidedAt)}. OJT is complete. The official grade stays with the school.`}
         title="OJT complete"
         tone="success"
       />
@@ -79,31 +102,34 @@
       <CardHeader>
         <CardTitle class="text-lg font-semibold">Performance Evaluation Form</CardTitle>
         <CardDescription>
-          Recorded {formatDuration(records.hours.recordedMinutes)} of {formatHoursTarget(records.hours.targetMinutes)}.
+          Recorded {formatDuration(records.hours.recordedMinutes)}. Program target {formatHoursTarget(records.hours.targetMinutes)}.
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-3">
         {#if records.pefOpen && records.pefTemplate}
           <p class="text-sm text-muted-foreground">
-            Download the form. The adviser signs first, then the supervisor evaluates and signs the same form.
+            The download is open because the recorded hours reach the confirmed target.
           </p>
-          <Button href={records.pefTemplate.file.href} variant="outline">
+          <Button href={records.pefTemplate.file.href} size="lg" variant="outline">
             <DownloadIcon class="size-4" aria-hidden="true" />
             Download the PEF
           </Button>
         {:else}
           <Banner
-            description={`${records.pefBlockedReason ?? "The PEF download is closed until the recorded hours reach the program target."} Recorded ${formatDuration(records.hours.recordedMinutes)} of ${formatHoursTarget(records.hours.targetMinutes)}.`}
+            description={records.pefBlockedReason ?? "The PEF download is closed until the recorded hours reach the program target."}
             title="The PEF download is closed"
             tone="warning"
           />
         {/if}
+        <p class="text-[13px] leading-5 text-muted-foreground">
+          The adviser signs first. Then the supervisor evaluates and signs the same form.
+        </p>
       </CardContent>
     </Card>
 
     <Card>
       <CardHeader>
-        <CardTitle class="text-lg font-semibold">Upload the finished Narrative Report</CardTitle>
+        <CardTitle class="text-lg font-semibold">Send the finished Narrative Report</CardTitle>
         <CardDescription>
           One PDF with the initial documents, the Ledger, the signed WARs, and the signed PEF. Catalyst does not merge the files.
         </CardDescription>
@@ -113,7 +139,17 @@
           <p class="text-sm text-muted-foreground">
             The report is accepted. No further upload is needed.
           </p>
-        {:else}
+        {:else if waiting}
+          <p class="text-sm text-muted-foreground">
+            A report waits for the adviser. A new send opens after the adviser returns it.
+          </p>
+        {:else if !records.pefOpen}
+          <Banner
+            description="The report carries the signed PEF, so the send waits for the PEF download."
+            title="The send is closed"
+            tone="warning"
+          />
+        {:else if canSend}
           <form
             action="?/upload"
             class="grid gap-4"
@@ -134,7 +170,7 @@
               </Label>
             </div>
             <div class="flex justify-end">
-              <Button type="submit">Submit the finished report</Button>
+              <Button size="lg" type="submit">Submit the finished report</Button>
             </div>
           </form>
         {/if}
@@ -145,6 +181,9 @@
       <Card>
         <CardHeader>
           <CardTitle class="text-lg font-semibold">Report history</CardTitle>
+          <CardDescription>
+            Every revision stays. The target of each decision stays with its revision.
+          </CardDescription>
         </CardHeader>
         <CardContent class="grid gap-3">
           {#each history as row (row.id)}
@@ -161,6 +200,18 @@
                   · decided {formatDate(row.decidedAt)}
                 {/if}
               </p>
+              {#if row.targetMinutes !== null}
+                <p class="mt-1 text-[13px] text-muted-foreground">
+                  {row.recordedMinutes === null
+                    ? `The program target was ${formatHoursTarget(row.targetMinutes)} at the decision.`
+                    : `Recorded ${formatDuration(row.recordedMinutes)} against the target ${formatHoursTarget(row.targetMinutes)} at the decision.`}
+                </p>
+                {#if records.hours.targetMinutes !== null && row.targetMinutes !== records.hours.targetMinutes}
+                  <p class="mt-1 text-[13px] leading-5 text-foreground">
+                    The program target is now {formatHoursTarget(records.hours.targetMinutes)}. This revision keeps the target of its decision.
+                  </p>
+                {/if}
+              {/if}
               {#if row.returnReason}
                 <p class="mt-1 text-[13px] leading-5 text-foreground">
                   Reason: {row.returnReason}

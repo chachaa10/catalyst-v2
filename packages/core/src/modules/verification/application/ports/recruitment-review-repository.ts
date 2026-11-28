@@ -92,6 +92,8 @@ export interface DecideRequestInput {
   auditorId: string;
   decision: RecruitmentDecision;
   decisionItem: string | null;
+  /** The copy that the screen read. A newer copy refuses this decision. */
+  expectedRevision: number;
   reason: string | null;
   requestId: string;
 }

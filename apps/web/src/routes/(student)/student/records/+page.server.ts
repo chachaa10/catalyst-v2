@@ -43,8 +43,7 @@ export const actions = {
     }
 
     return {
-      notice:
-        "The finished report is with your adviser. OJT is complete only when the adviser accepts it.",
+      notice: `Received ${upload.file.fileName}. Next: your adviser decides. A receipt is not an acceptance. OJT ends only when the adviser accepts.`,
     };
   },
 } satisfies Actions;

@@ -120,11 +120,74 @@ const seed = async (): Promise<void> => {
     ricoNarrativeSubmission: newId(),
     pefTemplate: newId(),
     pefTemplateDocument: newId(),
+    acceptanceTemplate: newId(),
+    acceptanceTemplateDocument: newId(),
+    moaTemplate: newId(),
+    moaTemplateDocument: newId(),
+    scrTemplate: newId(),
+    scrTemplateDocument: newId(),
+    omar: newId(),
+    omarProfile: newId(),
+    omarEnrollment: newId(),
+    perla: newId(),
+    perlaProfile: newId(),
+    perlaEnrollment: newId(),
+    perlaApplication: newId(),
+    perlaResume: newId(),
     adviser2: newId(),
     notice: newId(),
     reviewRequest: newId(),
     reviewSubmission: newId(),
     reviewEvidence: newId(),
+    secondProgram: newId(),
+    secondCompany: newId(),
+    secondEmployer: newId(),
+    secondMembership: newId(),
+    unjoinedEmployer: newId(),
+    nina: newId(),
+    ninaProfile: newId(),
+    ninaEnrollment: newId(),
+    ninaResume: newId(),
+    ninaEndorsement: newId(),
+    ninaApplyPosting: newId(),
+    ninaOfferPosting: newId(),
+    ninaOfferApplication: newId(),
+    ninaOffer: newId(),
+    noa: newId(),
+    noaProfile: newId(),
+    noaOfferApplication: newId(),
+    noaOffer: newId(),
+    noaResume: newId(),
+    noaEndorsement: newId(),
+    // Issue 41: one adviser cannot sign in and still names live work.
+    recoveryUser: newId(),
+    recoverySection: newId(),
+    recoverySectionCourse: newId(),
+    recoveryStudent: newId(),
+    recoveryProfile: newId(),
+    recoveryEnrollment: newId(),
+    recoveryResume: newId(),
+    recoveryApplication: newId(),
+    recoveryPlacement: newId(),
+    bea: newId(),
+    beaProfile: newId(),
+    beaEnrollment: newId(),
+    beaApplication: newId(),
+    beaResume: newId(),
+    beaPlacement: newId(),
+    beaNarrativeDocument: newId(),
+    beaNarrativeReturnedDocument: newId(),
+    beaNarrativeReturnedSubmission: newId(),
+    beaNarrativeSubmission: newId(),
+    cleo: newId(),
+    cleoProfile: newId(),
+    cleoEnrollment: newId(),
+    cleoApplication: newId(),
+    cleoResume: newId(),
+    cleoPlacement: newId(),
+    cleoWarReport: newId(),
+    cleoWarDocument: newId(),
+    cleoWarSubmission: newId(),
   };
 
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
@@ -200,6 +263,18 @@ const seed = async (): Promise<void> => {
       id: ids.program,
       institutionId: ids.institution,
       name: "BS Computer Science",
+      ojtStartYear: 4,
+      ojtTargetMinutes: 600,
+    },
+  });
+
+  // A second program holds no posting. It proves the empty posting state.
+  await db.program.create({
+    data: {
+      code: "bsis",
+      id: ids.secondProgram,
+      institutionId: ids.institution,
+      name: "BS Information Systems",
       ojtStartYear: 4,
       ojtTargetMinutes: 600,
     },
@@ -346,6 +421,26 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // A second company holds the issue 35 postings, so the first company queue
+  // stays the same for the employer journey.
+  await db.company.create({
+    data: {
+      address: "8F Horizon Tower, Makati City",
+      approvedAt: addDays(now, -90),
+      approvedById: ids.admin,
+      contactEmail: "e2e.employer2@horizonlabs.test",
+      contactName: "Bea Navarro",
+      createdById: ids.admin,
+      description:
+        "Horizon Labs builds analytics and quality tools for retail teams.",
+      id: ids.secondCompany,
+      industry: "Information technology",
+      name: "Horizon Labs",
+      status: "approved",
+      website: "https://horizonlabs.test",
+    },
+  });
+
   await db.verificationCase.create({
     data: {
       companyId: ids.company,
@@ -437,6 +532,16 @@ const seed = async (): Promise<void> => {
     { email: "e2e.marco@lcc.edu.ph", id: ids.marco, name: "Marco Diaz" },
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
+    { email: "e2e.omar@lcc.edu.ph", id: ids.omar, name: "Omar Flores" },
+    // Perla holds an accepted offer and no folder, so the decision journey
+    // sends, returns, and clears a folder without touching another student.
+    { email: "e2e.perla@lcc.edu.ph", id: ids.perla, name: "Perla Ocampo" },
+    // Bea holds the finish-OJT journey. She keeps no recorded week, so the PEF
+    // stays closed, and her first report came back with a reason.
+    { email: "e2e.bea@lcc.edu.ph", id: ids.bea, name: "Bea Navarro" },
+    // Cleo holds the send journey. Her recorded week reaches the target, and
+    // she holds no report yet, so the send is open.
+    { email: "e2e.cleo@lcc.edu.ph", id: ids.cleo, name: "Cleo Marquez" },
     {
       email: "e2e.mark@lcc.edu.ph",
       id: ids.adviser2,
@@ -462,7 +567,17 @@ const seed = async (): Promise<void> => {
     })),
   });
   await db.userRoleAssignment.createMany({
-    data: [ids.ana, ids.lito, ids.marco, ids.jose, ids.rico].map((id) => ({
+    data: [
+      ids.ana,
+      ids.lito,
+      ids.marco,
+      ids.jose,
+      ids.rico,
+      ids.omar,
+      ids.perla,
+      ids.bea,
+      ids.cleo,
+    ].map((id) => ({
       grantedBy: ids.admin,
       id: newId(),
       role: "STUDENT",
@@ -479,6 +594,161 @@ const seed = async (): Promise<void> => {
       scopeId: ids.section,
       scopeType: "SECTION",
       userId: ids.adviser2,
+    },
+  });
+
+  // The second employer owns the issue 35 company and its postings.
+  await db.user.create({
+    data: {
+      email: "e2e.employer2@horizonlabs.test",
+      emailVerified: true,
+      id: ids.secondEmployer,
+      name: "Bea Navarro",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.secondEmployer,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.secondEmployer,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "EMPLOYER",
+      scopeId: ids.secondCompany,
+      scopeType: "COMPANY",
+      userId: ids.secondEmployer,
+    },
+  });
+  await db.companyMembership.create({
+    data: {
+      companyId: ids.secondCompany,
+      decidedAt: addDays(now, -88),
+      decidedById: ids.admin,
+      id: ids.secondMembership,
+      requestedAt: addDays(now, -90),
+      status: "active",
+      userId: ids.secondEmployer,
+    },
+  });
+
+  // One employer account holds no company record yet. The add-or-join journey
+  // starts here, so a company that the school holds has a screen to land on.
+  await db.user.create({
+    data: {
+      email: "e2e.unjoined@redwoodtrading.test",
+      emailVerified: true,
+      id: ids.unjoinedEmployer,
+      name: "Liza Mendoza",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.unjoinedEmployer,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.unjoinedEmployer,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "EMPLOYER",
+      scopeId: null,
+      scopeType: "COMPANY",
+      userId: ids.unjoinedEmployer,
+    },
+  });
+
+  // Nina holds one open offer and no application to the apply posting. Noa
+  // studies in the program that holds no posting.
+  await db.user.createMany({
+    data: [
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        emailVerified: true,
+        id: ids.nina,
+        name: "Nina Torres",
+        state: "active",
+      },
+      {
+        email: "e2e.noa@lcc.edu.ph",
+        emailVerified: true,
+        id: ids.noa,
+        name: "Noa Lim",
+        state: "active",
+      },
+    ],
+  });
+  await db.account.createMany({
+    data: [ids.nina, ids.noa].map((id) => ({
+      accountId: id,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: id,
+    })),
+  });
+  await db.userRoleAssignment.createMany({
+    data: [
+      {
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.program,
+        scopeType: "PROGRAM",
+        userId: ids.nina,
+      },
+      {
+        grantedBy: ids.admin,
+        id: newId(),
+        role: "STUDENT",
+        scopeId: ids.secondProgram,
+        scopeType: "PROGRAM",
+        userId: ids.noa,
+      },
+    ],
+  });
+  await db.studentProfile.createMany({
+    data: [
+      {
+        email: "e2e.nina@lcc.edu.ph",
+        firstName: "Nina",
+        id: ids.ninaProfile,
+        lastName: "Torres",
+        programId: ids.program,
+        studentId: "20260009",
+        userId: ids.nina,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.noa@lcc.edu.ph",
+        firstName: "Noa",
+        id: ids.noaProfile,
+        lastName: "Lim",
+        programId: ids.secondProgram,
+        studentId: "20260010",
+        userId: ids.noa,
+        yearLevel: 4,
+      },
+    ],
+  });
+  await db.courseEnrollment.create({
+    data: {
+      id: ids.ninaEnrollment,
+      profileId: ids.ninaProfile,
+      sectionCourseId: ids.sectionCourse,
+      status: "active",
+      termId: ids.term,
     },
   });
   await db.studentProfile.createMany({
@@ -528,6 +798,42 @@ const seed = async (): Promise<void> => {
         userId: ids.rico,
         yearLevel: 4,
       },
+      {
+        email: "e2e.omar@lcc.edu.ph",
+        firstName: "Omar",
+        id: ids.omarProfile,
+        lastName: "Flores",
+        studentId: "20260007",
+        userId: ids.omar,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.perla@lcc.edu.ph",
+        firstName: "Perla",
+        id: ids.perlaProfile,
+        lastName: "Ocampo",
+        studentId: "20260011",
+        userId: ids.perla,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.bea@lcc.edu.ph",
+        firstName: "Bea",
+        id: ids.beaProfile,
+        lastName: "Navarro",
+        studentId: "20260012",
+        userId: ids.bea,
+        yearLevel: 4,
+      },
+      {
+        email: "e2e.cleo@lcc.edu.ph",
+        firstName: "Cleo",
+        id: ids.cleoProfile,
+        lastName: "Marquez",
+        studentId: "20260013",
+        userId: ids.cleo,
+        yearLevel: 4,
+      },
     ].map((row) => ({ ...row, programId: ids.program })),
   });
   await db.courseEnrollment.createMany({
@@ -537,6 +843,10 @@ const seed = async (): Promise<void> => {
       { id: ids.marcoEnrollment, profileId: ids.marcoProfile },
       { id: ids.joseEnrollment, profileId: ids.joseProfile },
       { id: ids.ricoEnrollment, profileId: ids.ricoProfile },
+      { id: ids.omarEnrollment, profileId: ids.omarProfile },
+      { id: ids.perlaEnrollment, profileId: ids.perlaProfile },
+      { id: ids.beaEnrollment, profileId: ids.beaProfile },
+      { id: ids.cleoEnrollment, profileId: ids.cleoProfile },
     ].map((row) => ({
       id: row.id,
       profileId: row.profileId,
@@ -595,6 +905,18 @@ const seed = async (): Promise<void> => {
         id: ids.ricoResume,
       },
       {
+        ...readyFile(ids.perlaProfile, "resume", "perla-resume.pdf"),
+        id: ids.perlaResume,
+      },
+      {
+        ...readyFile(ids.beaProfile, "resume", "bea-resume.pdf"),
+        id: ids.beaResume,
+      },
+      {
+        ...readyFile(ids.cleoProfile, "resume", "cleo-resume.pdf"),
+        id: ids.cleoResume,
+      },
+      {
         declaredType: "application/pdf",
         detectedType: "application/pdf",
         fileName: "rico-week.pdf",
@@ -622,7 +944,120 @@ const seed = async (): Promise<void> => {
         type: "narrative_report",
         uploadedById: ids.rico,
       },
+      {
+        ...readyFile(ids.ninaProfile, "resume", "nina-resume.pdf"),
+        id: ids.ninaResume,
+      },
+      {
+        ...readyFile(
+          ids.ninaProfile,
+          "endorsement_letter",
+          "nina-endorsement.pdf"
+        ),
+        id: ids.ninaEndorsement,
+      },
+      {
+        ...readyFile(ids.noaProfile, "resume", "noa-resume.pdf"),
+        id: ids.noaResume,
+      },
+      {
+        ...readyFile(
+          ids.noaProfile,
+          "endorsement_letter",
+          "noa-endorsement.pdf"
+        ),
+        id: ids.noaEndorsement,
+      },
     ],
+  });
+
+  await db.posting.createMany({
+    data: [
+      {
+        applicationDeadline: addDays(now, 24),
+        companyId: ids.secondCompany,
+        createdById: ids.secondEmployer,
+        description:
+          "Clean the sales data and build the weekly dashboard for the buying team.",
+        endsAt: addDays(now, 80),
+        id: ids.ninaApplyPosting,
+        location: "Makati City",
+        programId: ids.program,
+        publishedAt: addDays(now, -3),
+        slots: 2,
+        startsAt: addDays(now, 30),
+        status: "published",
+        termId: ids.term,
+        title: "Data Analyst Intern",
+        workMode: "hybrid",
+      },
+      {
+        applicationDeadline: addDays(now, 25),
+        companyId: ids.secondCompany,
+        createdById: ids.secondEmployer,
+        description:
+          "Check the release builds and write the test notes for each change.",
+        endsAt: addDays(now, 85),
+        id: ids.ninaOfferPosting,
+        location: "Pasig City",
+        programId: ids.program,
+        publishedAt: addDays(now, -5),
+        slots: 1,
+        startsAt: addDays(now, 32),
+        status: "published",
+        termId: ids.term,
+        title: "QA Tester Intern",
+        workMode: "onsite",
+      },
+    ],
+  });
+
+  // Nina holds one open offer. The student file answers this offer.
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -5),
+      endorsementDocumentId: ids.ninaEndorsement,
+      id: ids.ninaOfferApplication,
+      nextStepAt: addDays(now, 5),
+      nextStepNote: "Answer the offer",
+      postingId: ids.ninaOfferPosting,
+      profileId: ids.ninaProfile,
+      resumeDocumentId: ids.ninaResume,
+      status: "offered",
+      submittedAt: addDays(now, -5),
+    },
+  });
+  await db.offer.create({
+    data: {
+      applicationId: ids.ninaOfferApplication,
+      createdById: ids.secondEmployer,
+      id: ids.ninaOffer,
+      responseDeadline: addDays(now, 5),
+      status: "open",
+    },
+  });
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -6),
+      endorsementDocumentId: ids.noaEndorsement,
+      id: ids.noaOfferApplication,
+      nextStepAt: addDays(now, 6),
+      nextStepNote: "Answer the offer",
+      postingId: ids.ninaOfferPosting,
+      profileId: ids.noaProfile,
+      resumeDocumentId: ids.noaResume,
+      status: "offered",
+      submittedAt: addDays(now, -6),
+    },
+  });
+  await db.offer.create({
+    data: {
+      applicationId: ids.noaOfferApplication,
+      createdById: ids.secondEmployer,
+      id: ids.noaOffer,
+      responseDeadline: addDays(now, 6),
+      status: "open",
+    },
   });
 
   const accepted = (
@@ -645,6 +1080,9 @@ const seed = async (): Promise<void> => {
       accepted(ids.joseApplication, ids.joseProfile, ids.joseResume),
       accepted(ids.litoApplication, ids.litoProfile, ids.litoResume),
       accepted(ids.ricoApplication, ids.ricoProfile, ids.ricoResume),
+      accepted(ids.perlaApplication, ids.perlaProfile, ids.perlaResume),
+      accepted(ids.beaApplication, ids.beaProfile, ids.beaResume),
+      accepted(ids.cleoApplication, ids.cleoProfile, ids.cleoResume),
       {
         consentAt: addDays(now, -6),
         id: ids.marcoApplication,
@@ -925,6 +1363,153 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  // Bea holds the finish-OJT journey. No signed week is recorded, so the PEF
+  // stays closed. Her first report came back with a reason, and the corrected
+  // revision waits for the adviser.
+  await db.placement.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.beaApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 24),
+      id: ids.beaPlacement,
+      profileId: ids.beaProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4A",
+      sectionCourseId: ids.sectionCourse,
+      startsAt: addDays(now, -36),
+      status: "active",
+      studentName: "Bea Navarro",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+  await db.document.createMany({
+    data: [
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "bea-narrative.pdf",
+        id: ids.beaNarrativeDocument,
+        ownerId: ids.beaPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 210_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.bea,
+      },
+      {
+        declaredType: "application/pdf",
+        detectedType: "application/pdf",
+        fileName: "bea-narrative-r1.pdf",
+        id: ids.beaNarrativeReturnedDocument,
+        ownerId: ids.beaPlacement,
+        ownerType: "placement",
+        scanResult: "No threats found.",
+        scanStatus: "ready",
+        sizeBytes: 190_000,
+        storageKey: `files/2026/11/${newId()}`,
+        type: "narrative_report",
+        uploadedById: ids.bea,
+      },
+    ],
+  });
+  await db.narrativeSubmission.createMany({
+    data: [
+      {
+        decidedAt: addDays(now, -5),
+        decidedById: ids.adviser,
+        documentId: ids.beaNarrativeReturnedDocument,
+        id: ids.beaNarrativeReturnedSubmission,
+        placementId: ids.beaPlacement,
+        returnReason:
+          "The signed PEF is missing from the folder. Add the signed copy.",
+        revision: 1,
+        status: "returned",
+        submittedAt: addDays(now, -7),
+        submittedById: ids.bea,
+      },
+      {
+        documentId: ids.beaNarrativeDocument,
+        id: ids.beaNarrativeSubmission,
+        placementId: ids.beaPlacement,
+        revision: 2,
+        status: "in_review",
+        submittedAt: addDays(now, -1),
+        submittedById: ids.bea,
+      },
+    ],
+  });
+
+  // Cleo holds the send journey. One recorded week reaches the target, and she
+  // holds no report, so the PEF download and the send are open.
+  const cleoWeek = weekStart(2);
+  await db.placement.create({
+    data: {
+      adviserId: ids.adviser,
+      applicationId: ids.cleoApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 22),
+      id: ids.cleoPlacement,
+      profileId: ids.cleoProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4A",
+      sectionCourseId: ids.sectionCourse,
+      startsAt: addDays(now, -30),
+      status: "active",
+      studentName: "Cleo Marquez",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+  await db.weeklyAccomplishmentReport.create({
+    data: {
+      id: ids.cleoWarReport,
+      placementId: ids.cleoPlacement,
+      weekEnd: addDays(cleoWeek, 6),
+      weekNumber: 1,
+      weekStart: cleoWeek,
+    },
+  });
+  await db.document.create({
+    data: {
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      fileName: "cleo-week.pdf",
+      id: ids.cleoWarDocument,
+      ownerId: ids.cleoPlacement,
+      ownerType: "placement",
+      scanResult: "No threats found.",
+      scanStatus: "ready",
+      sizeBytes: 120_000,
+      storageKey: `files/2026/11/${newId()}`,
+      type: "weekly_report",
+      uploadedById: ids.cleo,
+    },
+  });
+  await db.warSubmission.create({
+    data: {
+      contentSha256: "d".repeat(64),
+      decidedAt: addDays(now, -16),
+      decidedById: ids.adviser,
+      documentId: ids.cleoWarDocument,
+      id: ids.cleoWarSubmission,
+      placementId: ids.cleoPlacement,
+      recordedMinutes: 600,
+      reportId: ids.cleoWarReport,
+      revision: 1,
+      status: "recorded",
+      submittedAt: addDays(now, -17),
+      submittedById: ids.cleo,
+    },
+  });
+
   // One published PEF for the section course, so the gate can hand out a link.
   await db.document.create({
     data: {
@@ -954,6 +1539,60 @@ const seed = async (): Promise<void> => {
       sectionCourseId: ids.sectionCourse,
       version: 1,
     },
+  });
+
+  // The three initial folder templates, so the checklist links each rule.
+  const folderTemplates = [
+    {
+      documentId: ids.acceptanceTemplateDocument,
+      id: ids.acceptanceTemplate,
+      instructions: "The company representative signs the acceptance form.",
+      kind: "company_acceptance" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+    {
+      documentId: ids.moaTemplateDocument,
+      id: ids.moaTemplate,
+      instructions:
+        "The company and the school sign the draft MOA. A notary seals it.",
+      kind: "memorandum_of_agreement" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+    {
+      documentId: ids.scrTemplateDocument,
+      id: ids.scrTemplate,
+      instructions: "The student and the parent or guardian sign the SCR.",
+      kind: "statement_of_co_responsibility" as const,
+      storageKey: `files/2026/11/${newId()}`,
+    },
+  ];
+  await db.document.createMany({
+    data: folderTemplates.map((row) => ({
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      fileName: `${row.kind}-v1.pdf`,
+      id: row.documentId,
+      ownerId: ids.sectionCourse,
+      ownerType: "section_course",
+      scanResult: "No threats found.",
+      scanStatus: "ready",
+      sizeBytes: 70_000,
+      storageKey: row.storageKey,
+      type: "ojt_template",
+      uploadedById: ids.adviser,
+    })),
+  });
+  await db.ojtTemplate.createMany({
+    data: folderTemplates.map((row) => ({
+      documentId: row.documentId,
+      id: row.id,
+      instructions: row.instructions,
+      kind: row.kind,
+      publishedAt: addDays(now, -50),
+      publishedById: ids.adviser,
+      sectionCourseId: ids.sectionCourse,
+      version: 1,
+    })),
   });
 
   // One open recruitment request waits for an auditor.
@@ -1010,13 +1649,157 @@ const seed = async (): Promise<void> => {
     },
   });
 
+  /**
+   * Issue 41: one adviser left the school mid-term. The account cannot sign
+   * in, and it still names one section course and one live placement. The
+   * Admin either restores the account or moves the work. No other test reads
+   * this section, this student, or this placement.
+   */
+  await db.user.create({
+    data: {
+      deactivatedAt: addDays(now, -2),
+      email: "e2e.recovery-adviser@lcc.edu.ph",
+      emailVerified: true,
+      id: ids.recoveryUser,
+      name: "Noel Santiago",
+      state: "deactivated",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.recoveryUser,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.recoveryUser,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "ADVISER",
+      scopeId: ids.recoverySection,
+      scopeType: "SECTION",
+      userId: ids.recoveryUser,
+    },
+  });
+  await db.section.create({
+    data: {
+      code: "BSCS4B",
+      id: ids.recoverySection,
+      programId: ids.program,
+      termId: ids.term,
+      yearLevel: 4,
+    },
+  });
+  await db.sectionCourse.create({
+    data: {
+      adviserId: ids.recoveryUser,
+      id: ids.recoverySectionCourse,
+      practicumCourseId: ids.course,
+      sectionId: ids.recoverySection,
+    },
+  });
+  await db.user.create({
+    data: {
+      email: "e2e.recovery-student@lcc.edu.ph",
+      emailVerified: true,
+      id: ids.recoveryStudent,
+      name: "Rosa Villar",
+      state: "active",
+    },
+  });
+  await db.account.create({
+    data: {
+      accountId: ids.recoveryStudent,
+      id: newId(),
+      password: passwordHash,
+      providerId: "credential",
+      userId: ids.recoveryStudent,
+    },
+  });
+  await db.userRoleAssignment.create({
+    data: {
+      grantedBy: ids.admin,
+      id: newId(),
+      role: "STUDENT",
+      scopeId: ids.program,
+      scopeType: "PROGRAM",
+      userId: ids.recoveryStudent,
+    },
+  });
+  await db.studentProfile.create({
+    data: {
+      email: "e2e.recovery-student@lcc.edu.ph",
+      firstName: "Rosa",
+      id: ids.recoveryProfile,
+      lastName: "Villar",
+      programId: ids.program,
+      studentId: "20260014",
+      userId: ids.recoveryStudent,
+      yearLevel: 4,
+    },
+  });
+  await db.courseEnrollment.create({
+    data: {
+      id: ids.recoveryEnrollment,
+      profileId: ids.recoveryProfile,
+      sectionCourseId: ids.recoverySectionCourse,
+      status: "active",
+      termId: ids.term,
+    },
+  });
+  await db.document.create({
+    data: {
+      ...readyFile(ids.recoveryProfile, "resume", "recovery-resume.pdf"),
+      id: ids.recoveryResume,
+    },
+  });
+  await db.application.create({
+    data: {
+      consentAt: addDays(now, -30),
+      decidedAt: addDays(now, -25),
+      id: ids.recoveryApplication,
+      postingId: ids.posting,
+      profileId: ids.recoveryProfile,
+      resumeDocumentId: ids.recoveryResume,
+      status: "accepted",
+      submittedAt: addDays(now, -30),
+    },
+  });
+  await db.placement.create({
+    data: {
+      adviserId: ids.recoveryUser,
+      applicationId: ids.recoveryApplication,
+      companyId: ids.company,
+      companyName: company.name,
+      courseHours: 300,
+      endsAt: addDays(now, 25),
+      id: ids.recoveryPlacement,
+      profileId: ids.recoveryProfile,
+      programId: ids.program,
+      sectionCourseCode: "BSCS4B",
+      sectionCourseId: ids.recoverySectionCourse,
+      startsAt: addDays(now, -20),
+      status: "active",
+      studentName: "Rosa Villar",
+      supervisorName: "Rafael Dizon",
+      termId: ids.term,
+    },
+  });
+
   mkdirSync(artifactsDir, { recursive: true });
   writeFileSync(
     fixturesPath,
     `${JSON.stringify(
       {
         admin: adminCredentials,
-        company: { id: ids.company, name: company.name },
+        company: {
+          address: company.address,
+          id: ids.company,
+          name: company.name,
+        },
         dataRequest: { id: ids.request },
         clearance: { id: ids.anaClearance },
         litoPlacement: { id: ids.litoPlacement },
@@ -1026,20 +1809,58 @@ const seed = async (): Promise<void> => {
           recordedMinutes: 600,
           studentCode: student.studentId,
         },
+        recovery: {
+          placementId: ids.recoveryPlacement,
+          sectionCourseId: ids.recoverySectionCourse,
+          sectionCode: "BSCS4B",
+          staffName: "Noel Santiago",
+          studentId: "20260014",
+          userId: ids.recoveryUser,
+        },
         review: { requestId: ids.reviewRequest },
         rico: {
           narrativeSubmissionId: ids.ricoNarrativeSubmission,
           placementId: ids.ricoPlacement,
           warSubmissionId: ids.ricoWarSubmission,
         },
+        finishOjt: {
+          email: "e2e.bea@lcc.edu.ph",
+          narrativeSubmissionId: ids.beaNarrativeSubmission,
+          placementId: ids.beaPlacement,
+        },
+        finishOjtSend: {
+          email: "e2e.cleo@lcc.edu.ph",
+          placementId: ids.cleoPlacement,
+        },
         students: {
           ana: { email: "e2e.ana@lcc.edu.ph", profileId: ids.anaProfile },
           jose: { email: "e2e.jose@lcc.edu.ph", profileId: ids.joseProfile },
           lito: { email: "e2e.lito@lcc.edu.ph", profileId: ids.litoProfile },
+          perla: {
+            email: "e2e.perla@lcc.edu.ph",
+            profileId: ids.perlaProfile,
+          },
+          omar: { email: "e2e.omar@lcc.edu.ph", profileId: ids.omarProfile },
           marco: {
             applicationId: ids.marcoApplication,
             email: "e2e.marco@lcc.edu.ph",
             profileId: ids.marcoProfile,
+          },
+        },
+        studentOffers: {
+          nina: {
+            applyPostingId: ids.ninaApplyPosting,
+            email: "e2e.nina@lcc.edu.ph",
+            offerApplicationId: ids.ninaOfferApplication,
+            offerId: ids.ninaOffer,
+            offerPostingId: ids.ninaOfferPosting,
+            profileId: ids.ninaProfile,
+          },
+          noa: {
+            email: "e2e.noa@lcc.edu.ph",
+            offerApplicationId: ids.noaOfferApplication,
+            offerId: ids.noaOffer,
+            profileId: ids.noaProfile,
           },
         },
         war: {

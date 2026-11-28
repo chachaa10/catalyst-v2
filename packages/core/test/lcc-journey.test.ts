@@ -208,6 +208,7 @@ describe("the portal route end to end", () => {
           clearanceId: folder.id,
           decision: "clear",
           endsAt: new Date(Date.now() + 120 * 86_400_000).toISOString(),
+          expectedRevision: folder.latestRevision ?? 1,
           startsAt: new Date().toISOString(),
           supervisorName: "Robin Supervisor",
         })
@@ -242,7 +243,7 @@ describe("the portal route end to end", () => {
       expect(beforeSubmit.hours.recordedMinutes).toBe(0);
       expect(beforeSubmit.weeklyMinutes).toBe(480);
 
-      // 6. The signed WAR arrives. A repeat of the same file is refused.
+      // 6. The signed WAR arrives. A repeat of the same file opens the same week.
       const firstWeek = await signedWar(suite, {
         fileName: "war-week-1.pdf",
         hash: "1".repeat(64),
@@ -259,16 +260,15 @@ describe("the portal route end to end", () => {
       );
       expect(submitted.status).toBe("in_review");
       const duplicate = await run(
-        codeOf(
-          submitSignedWar({
-            actor: applicant.student,
-            contentSha256: firstWeek.hash,
-            documentId: firstWeek.documentId,
-            weekStart: weekOne,
-          })
-        )
+        submitSignedWar({
+          actor: applicant.student,
+          contentSha256: firstWeek.hash,
+          documentId: firstWeek.documentId,
+          weekStart: weekOne,
+        })
       );
-      expect(duplicate).toBe("CONFLICT");
+      // The retry answers with the week on record, so the hours count once.
+      expect(duplicate.id).toBe(submitted.id);
 
       // 7. The adviser records the signed minutes.
       await run(

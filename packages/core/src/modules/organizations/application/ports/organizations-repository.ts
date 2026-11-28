@@ -97,6 +97,13 @@ export interface CompanyProfileInput {
   website: string | null;
 }
 
+/** The business identity of one company record. BR-024 reads it. */
+export interface CompanyIdentity {
+  address: string;
+  id: string;
+  name: string;
+}
+
 export interface EmployerSignupResult {
   companyId: string;
   membershipId: string;
@@ -107,6 +114,13 @@ export interface OrganizationsRepositoryShape {
   readonly actorIsActiveEmployer: (input: {
     userId: string;
   }) => Effect.Effect<boolean, AppError>;
+  /**
+   * The companies at one address, ignoring case.
+   * BR-024 reads the business identity before it writes a second record.
+   */
+  readonly findCompaniesByAddress: (input: {
+    address: string;
+  }) => Effect.Effect<CompanyIdentity[], AppError>;
   /** The placements of one company with the narrow student fields. */
   readonly listCompanyPlacements: (input: {
     companyId: string;

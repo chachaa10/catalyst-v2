@@ -44,8 +44,8 @@
     title="Adviser work"
   >
     {#snippet actions()}
-      <Button href="/adviser/war">
-        Open the weekly report queue
+      <Button href="/adviser/reviews">
+        Open the review queue
         <ArrowRightIcon class="size-4" aria-hidden="true" />
       </Button>
     {/snippet}
@@ -121,7 +121,9 @@
               </div>
             </div>
           {/each}
-          <Button href="/adviser/war" variant="outline">Open the queue</Button>
+          <Button href="/adviser/reviews?kind=war" variant="outline">
+            See all signed weeks
+          </Button>
         {/if}
       </CardContent>
     </Card>
@@ -145,8 +147,12 @@
                   {clearance.companyName} · sent {formatDate(clearance.submittedAt)}
                 </p>
               </div>
-              <Button href="/adviser/placements" size="sm" variant="outline">
-                Open the folders
+              <Button
+                href="/adviser/reviews?kind=folders"
+                size="sm"
+                variant="outline"
+              >
+                Review the folder
               </Button>
             </div>
           {/each}
@@ -173,8 +179,12 @@
                   Revision {narrative.revision} · sent {formatDate(narrative.submittedAt)}
                 </p>
               </div>
-              <Button href="/adviser/placements" size="sm" variant="outline">
-                Open the students
+              <Button
+                href="/adviser/reviews?kind=narratives"
+                size="sm"
+                variant="outline"
+              >
+                Review the report
               </Button>
             </div>
           {/each}

@@ -2,6 +2,7 @@ import { postingFormSchema } from "@catalyst-v2/core/internships/contract";
 import { fail, redirect } from "@sveltejs/kit";
 
 import { manilaDateToIso, todayManilaDate } from "#lib/ojt/manila.js";
+import { postingFormValuesOf } from "#lib/ojt/posting-form.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   closeOwnPosting,
@@ -91,16 +92,20 @@ export const actions = {
   },
   create: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "employer");
-    const posted = readPosting(await request.formData());
+    const body = await request.formData();
+    // A failed send keeps the draft fields, so the employer retypes nothing.
+    const values = postingFormValuesOf(body);
+    const posted = readPosting(body);
 
     if (!posted.ok) {
-      return fail(400, { message: posted.message });
+      return fail(400, { message: posted.message, values });
     }
 
     const parsed = postingFormSchema.safeParse(posted.value);
     if (!parsed.success) {
       return fail(400, {
         message: parsed.error.issues[0]?.message ?? "Check the posting fields.",
+        values,
       });
     }
 
@@ -113,6 +118,7 @@ export const actions = {
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
         message: result.failure.message,
+        values,
       });
     }
 
