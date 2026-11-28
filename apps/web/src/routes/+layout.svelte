@@ -20,7 +20,7 @@
         page.url.pathname === '/privacy' ||
             page.url.pathname === '/terms-and-conditions'
     );
-    const isBare = $derived(isEntry || isDocument);
+    const isBare = $derived(isEntry || isDocument || page.error !== null);
     const isWorkspace = $derived(
         ['/admin', '/student', '/employer', '/auditor', '/adviser'].some(
             (prefix) =>
@@ -29,6 +29,9 @@
         )
     );
     const shellClass = $derived.by(() => {
+        if (page.error) {
+            return 'min-h-svh';
+        }
         if (isAuth) {
             return 'auth-shell';
         }

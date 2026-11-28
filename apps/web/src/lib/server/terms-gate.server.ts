@@ -1,5 +1,5 @@
 import { getTermsStatus } from "@catalyst-v2/core/identity";
-import { redirect } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 
 import { runServerEffect } from "./effect-result.server";
@@ -33,10 +33,14 @@ export const termsGate: Handle = async ({ event, resolve }) => {
 
   const state = await runServerEffect(getTermsStatus(session.user.id));
   if (!state.ok) {
-    return Response.json(
-      { error: "Could not check Terms acceptance." },
-      { status: 503 }
-    );
+    if (rpcRequest) {
+      return Response.json(
+        { error: "Could not check Terms acceptance." },
+        { status: 503 }
+      );
+    }
+
+    error(503, "Could not check Terms acceptance.");
   }
 
   if (state.value.pending === null) {
