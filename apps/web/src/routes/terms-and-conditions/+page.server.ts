@@ -1,6 +1,6 @@
 import { acceptTerms, getTermsStatus } from "@catalyst-v2/core/identity";
 import { AppError } from "@catalyst-v2/core/shared/errors";
-import { error, fail, redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { message, superValidate } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 
@@ -18,14 +18,16 @@ export const load: PageServerLoad = async ({ locals, setHeaders }) => {
   );
 
   if (!result.ok) {
-    error(503, "Could not show the Terms and Conditions.");
+    locals.log.warn("Terms lookup failed. Showing a read-only draft.");
   }
 
-  const { current, pending } = result.value;
+  const current = result.ok ? result.value.current : null;
+  const pending = result.ok ? result.value.pending : null;
   return {
     form: await superValidate({ version: pending?.version ?? "" }, adapter),
     pending: pending !== null,
     terms: current,
+    termsUnavailable: !result.ok,
   };
 };
 
