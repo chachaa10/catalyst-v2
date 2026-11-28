@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>We could not open this page | Catalyst</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+
+      body {
+        display: grid;
+        align-items: center;
+        min-height: 100svh;
+        margin: 0;
+        background: Canvas;
+        color: CanvasText;
+      }
+
+      main {
+        width: min(42rem, calc(100% - 2.5rem));
+        margin-inline: auto;
+        padding-block: 3rem;
+      }
+
+      h1 {
+        max-width: 20ch;
+        margin-block: 2rem 1rem;
+        font-size: clamp(1.875rem, 5vw, 3rem);
+        line-height: 1.1;
+      }
+
+      p {
+        line-height: 1.6;
+      }
+
+      header {
+        padding-bottom: 1rem;
+        border-bottom: 1px solid GrayText;
+        font-weight: 600;
+      }
+
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        color: LinkText;
+      }
+
+      a:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>Catalyst Internship Portal</header>
+      <h1>We could not open this page</h1>
+      <p>Try again in a moment or go to Catalyst home.</p>
+      <p><a href="">Try again</a> · <a href="/">Go to Catalyst home</a></p>
+      <p>Error %sveltekit.status%</p>
+    </main>
+  </body>
+</html>

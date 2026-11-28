@@ -75,7 +75,13 @@
 >
   {#snippet railExtra()}
     <div class="rail-card">
-      {#if publishedIsComplete}
+      {#if data.termsUnavailable}
+        <p class="rail-label">Published copy unavailable</p>
+        <p class="rail-text">
+          This page shows a draft for reference. You cannot accept the Terms now.
+          Try again later or ask the OJT office for the signed copy.
+        </p>
+      {:else if publishedIsComplete}
         <p class="rail-label">Published copy</p>
         <p class="rail-text">
           Version {published?.version} is the current approved copy. This page
