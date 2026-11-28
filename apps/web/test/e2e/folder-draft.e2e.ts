@@ -94,6 +94,32 @@ test("the draft saves partial work on a phone and offers Undo", async ({
     page.getByText("acceptance.pdf removed. It is not sent.")
   ).toBeVisible();
   await expect(page.getByText("Saved in your draft")).toHaveCount(0);
+
+  const send = page.getByRole("button", { name: "Send the full folder" });
+  const undoNotice = page.getByText("acceptance.pdf removed. It is not sent.");
+  const expectSendReceivesPointer = async (viewport: {
+    height: number;
+    width: number;
+  }) => {
+    await page.setViewportSize(viewport);
+    await send.evaluate((button) => button.scrollIntoView({ block: "end" }));
+    await expect(undoNotice).toBeInViewport();
+    const capture = process.env["E2E_FOLDER_UNDO_CAPTURE"];
+    if (capture) {
+      await page.screenshot({ path: `${capture}-${viewport.width}.png` });
+    }
+    const sendReceivesPointer = await send.evaluate((button) => {
+      const { height, left, top, width } = button.getBoundingClientRect();
+      return button.contains(
+        document.elementFromPoint(left + width / 2, top + height / 2)
+      );
+    });
+    expect(sendReceivesPointer, `Send on a ${viewport.width}px phone`).toBe(
+      true
+    );
+  };
+  await expectSendReceivesPointer({ height: 800, width: 320 });
+  await expectSendReceivesPointer({ height: 844, width: 390 });
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("Saved in your draft")).toBeVisible();
   await expect(page.getByText("acceptance.pdf")).toBeVisible();

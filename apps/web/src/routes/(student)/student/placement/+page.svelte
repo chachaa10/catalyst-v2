@@ -903,7 +903,17 @@
         </CardContent>
       </Card>
 
-      <FormActions>
+      <FormActions class="sm:flex-wrap">
+        <UndoBar
+          bind:open={undoOpen}
+          class="order-1 sm:order-0 sm:basis-full"
+          inline
+          message={undo ? `${undo.fileName} removed. It is not sent.` : ""}
+          onUndo={undoRemoval}
+          onDismiss={() => {
+            undo = null;
+          }}
+        />
         <p class="text-[13px] leading-5 text-muted-foreground sm:mr-auto sm:max-w-md">
           One send covers all three items. Valid files stay here if one file
           needs a correction.
@@ -935,12 +945,3 @@
     </Card>
   {/if}
 </div>
-
-<UndoBar
-  bind:open={undoOpen}
-  message={undo ? `${undo.fileName} removed. It is not sent.` : ""}
-  onUndo={undoRemoval}
-  onDismiss={() => {
-    undo = null;
-  }}
-/>

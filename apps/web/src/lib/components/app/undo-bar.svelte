@@ -6,8 +6,7 @@
   import { cn } from "#lib/utils.js";
 
   /**
-   * The undo bar sits at the bottom of the screen for 10 seconds.
-   * The holiday add and the holiday remove use it (ADM-AF-011, ADM-AF-012).
+   * Show Undo for 10 seconds by default. The bar can sit inside a form.
    */
   let {
     open = $bindable(false),
@@ -16,6 +15,7 @@
     onUndo,
     onDismiss,
     seconds = 10,
+    inline = false,
     class: className,
   }: {
     open?: boolean;
@@ -24,6 +24,7 @@
     onUndo?: () => void | Promise<void>;
     onDismiss?: () => void;
     seconds?: number;
+    inline?: boolean;
     class?: string;
   } = $props();
 
@@ -55,17 +56,28 @@
     role="status"
     aria-live="polite"
     class={cn(
-      "fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-xl items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-lg",
+      "flex items-center gap-3 rounded-lg border border-border bg-card",
+      inline
+        ? "flex-wrap px-3 py-2"
+        : "fixed inset-x-4 bottom-4 z-50 mx-auto max-w-xl px-4 py-3 shadow-lg",
       className
     )}
   >
-    <p class="min-w-0 flex-1 text-sm text-foreground">{message}</p>
-    <Button variant="secondary" size="sm" onclick={() => void onUndo?.()}>
+    <p class="min-w-0 flex-1 wrap-anywhere text-sm text-foreground">{message}</p>
+    <Button
+      variant="secondary"
+      size={inline ? "default" : "sm"}
+      type="button"
+      class={inline ? "min-h-11" : undefined}
+      onclick={() => void onUndo?.()}
+    >
       {undoLabel}
     </Button>
     <Button
       variant="ghost"
       size="icon"
+      type="button"
+      class={inline ? "min-h-11 min-w-11" : undefined}
       aria-label="Dismiss"
       onclick={() => {
         open = false;
