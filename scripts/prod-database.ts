@@ -85,8 +85,8 @@ const readDevHosts = (): Set<string> => {
 /**
  * Copy the values from the prod env file into the environment.
  *
- * An exported value wins, because the caller may target another database on
- * purpose.
+ * The caller runs this only when the command exports no target key, so a
+ * value from the file can never replace the target that the caller chose.
  */
 const loadProdEnvFile = (): void => {
   for (const [key, value] of Object.entries(readEnvFile(prodEnvPath))) {
@@ -109,8 +109,17 @@ export const resolveProdDatabaseUrl = (
   command: string,
   keys: readonly DatabaseEnvKey[]
 ): ProductionDatabase => {
+  // The env file is a fallback, not a merge. When the caller exports any key,
+  // those values are the whole candidate set. A merge would let a production
+  // URL from the file win over an exported local URL, and the guards below
+  // would then pass a target that the caller never asked for.
+  const exported = keys.some((key) => process.env[key] !== undefined);
+
+  if (!exported) {
+    loadProdEnvFile();
+  }
+
   const devHosts = readDevHosts();
-  loadProdEnvFile();
 
   const candidates = keys
     .map((key) => process.env[key])
