@@ -17,6 +17,7 @@
   import { Input } from "#lib/components/ui/input/index.js"
   import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
+  import { isOpaqueId } from "#lib/admin/identifiers.ts"
 
   import type { PageProps } from "./$types"
 
@@ -41,11 +42,30 @@
     `${data.total} ${data.total === 1 ? "row" : "rows"} match.`
   )
 
+  // A row link fills the target filter with a row id. Name the filter in a chip
+  // and keep the id in a hidden field, so the id stays out of the interface.
+  const filterChips = $derived([
+    ...(data.filter.actorId
+      ? [{ id: "actorId", label: "Actor: one account" }]
+      : []),
+    ...(data.filter.targetId
+      ? [
+          {
+            id: "targetId",
+            label: `Target: ${formatStatus(data.filter.targetType || "one record")}`,
+          },
+        ]
+      : []),
+  ])
+
   const detailFor = (row: AuditRow) =>
     row.metadata
-      ? Object.entries(row.metadata).map(
-          ([key, entry]) => `${key}: ${String(entry)}`
-        )
+      ? Object.entries(row.metadata)
+          .filter(
+            ([key, entry]) =>
+              key !== "read" && !isOpaqueId(String(entry).trim())
+          )
+          .map(([key, entry]) => `${key}: ${String(entry)}`)
       : []
 
   const readFor = (row: AuditRow) =>
@@ -55,6 +75,9 @@
     row.targetType === "placement" && row.targetId
       ? `/admin/placements/${row.targetId}`
       : ""
+
+  const openLabel = (row: AuditRow) =>
+    `Open the ${row.targetType.replaceAll("_", " ")}`
 
   const columns = (): DataTableColumn<AuditRow>[] => [
     { cell: timeCell, header: "Time", key: "time" },
@@ -110,15 +133,13 @@
     </span>
     {#if targetHref(row)}
       <a
-        class="font-mono text-[13px] text-link underline-offset-4 hover:underline"
+        class="text-[13px] text-link underline-offset-4 hover:underline"
         href={targetHref(row)}
       >
-        {row.targetId}
+        {openLabel(row)}
       </a>
-    {:else}
-      <span class="font-mono text-[13px] text-foreground">
-        {row.targetId ?? "No record"}
-      </span>
+    {:else if !row.targetId}
+      <span class="text-[13px] text-muted-foreground">No record</span>
     {/if}
     {#if detailFor(row).length > 0}
       <span class="text-[13px] text-muted-foreground">
@@ -143,14 +164,17 @@
   />
 
   <form method="get" class="grid gap-3">
-    <FilterBar activeCount={filterCount}>
-      <Input
-        aria-label="Filter by actor ID"
-        class="h-10 w-full sm:w-52"
-        name="actorId"
-        placeholder="Actor ID"
-        value={data.filter.actorId}
-      />
+    <FilterBar activeCount={filterCount} chips={filterChips}>
+      {#if data.filter.actorId}
+        <input name="actorId" type="hidden" value={data.filter.actorId} />
+      {:else}
+        <Input
+          aria-label="Filter by actor ID"
+          class="h-10 w-full sm:w-52"
+          name="actorId"
+          placeholder="Actor ID"
+        />
+      {/if}
       <Input
         aria-label="Filter by action"
         class="h-10 w-full sm:w-44"
@@ -165,13 +189,16 @@
         options={targetTypeOptions}
         value={data.filter.targetType}
       />
-      <Input
-        aria-label="Filter by target ID"
-        class="h-10 w-full sm:w-56"
-        name="targetId"
-        placeholder="Target ID"
-        value={data.filter.targetId}
-      />
+      {#if data.filter.targetId}
+        <input name="targetId" type="hidden" value={data.filter.targetId} />
+      {:else}
+        <Input
+          aria-label="Filter by target ID"
+          class="h-10 w-full sm:w-56"
+          name="targetId"
+          placeholder="Target ID"
+        />
+      {/if}
       <FilterSelect
         class="w-full sm:w-40"
         label="Filter by outcome"
