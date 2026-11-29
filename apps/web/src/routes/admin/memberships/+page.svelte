@@ -54,14 +54,9 @@
 </script>
 
 {#snippet employerCell(membership: MembershipRow)}
-  <div class="min-w-0">
-    <p class="truncate text-sm font-semibold text-foreground">
-      {membership.userName}
-    </p>
-    <p class="truncate font-mono text-[12px] text-muted-foreground">
-      {membership.userId}
-    </p>
-  </div>
+  <span class="text-sm font-semibold text-foreground">
+    {membership.userName}
+  </span>
 {/snippet}
 
 {#snippet companyCell(membership: MembershipRow)}
