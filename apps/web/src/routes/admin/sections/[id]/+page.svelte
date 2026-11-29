@@ -286,10 +286,6 @@
               <dt class="text-muted-foreground">Term</dt>
               <dd class="font-medium uppercase">{section.termCode}</dd>
             </div>
-            <div class="flex items-start justify-between gap-4 py-3">
-              <dt class="text-muted-foreground">Term ID</dt>
-              <dd class="font-mono text-xs">{section.termId}</dd>
-            </div>
           </dl>
         </CardContent>
       </Card>
