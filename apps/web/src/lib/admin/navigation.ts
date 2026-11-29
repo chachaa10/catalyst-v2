@@ -8,6 +8,8 @@
 import { sectionOfPath, workSections } from "#lib/navigation/work-nav.ts";
 import type { WorkPage, WorkSection } from "#lib/navigation/work-nav.ts";
 
+import { isOpaqueId } from "./identifiers.ts";
+
 export interface AdminCrumb {
   href?: string;
   label: string;
@@ -50,7 +52,13 @@ export const buildBreadcrumbs = (pathname: string): AdminCrumb[] => {
 
   const rest = pathname.slice(page.href.length).split("/").filter(Boolean);
   for (const segment of rest) {
-    crumbs.push({ label: decodeURIComponent(segment) });
+    const label = decodeURIComponent(segment);
+    // A detail route ends in a row id. The page heading already names the
+    // record, so the crumb stops at the list page.
+    if (isOpaqueId(label)) {
+      continue;
+    }
+    crumbs.push({ label });
   }
   return crumbs;
 };

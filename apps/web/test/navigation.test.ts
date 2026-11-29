@@ -58,10 +58,25 @@ describe("admin navigation", () => {
     expect(groupForPath("/admin/reports")).toBe("records");
   });
 
-  it("builds a breadcrumb for a detail route", () => {
-    const crumbs = buildBreadcrumbs("/admin/terms/abc");
-    expect(crumbs.at(-1)?.label).toBe("abc");
-    expect(crumbs.some((crumb) => crumb.label === "Terms")).toBe(true);
+  it("builds a breadcrumb for a list route", () => {
+    const crumbs = buildBreadcrumbs("/admin/terms");
+    expect(crumbs.at(-1)?.label).toBe("Terms");
     expect(crumbs.some((crumb) => crumb.label === "School setup")).toBe(true);
+  });
+
+  it("stops the breadcrumb at the list page on a detail route", () => {
+    const crumbs = buildBreadcrumbs(
+      "/admin/students/2444b7be-995d-4b12-8e80-30af2a5b19e9"
+    );
+    expect(crumbs.map((crumb) => crumb.label)).toEqual([
+      "Admin",
+      "People",
+      "Students",
+    ]);
+  });
+
+  it("keeps a readable segment in the breadcrumb", () => {
+    const crumbs = buildBreadcrumbs("/admin/students/new");
+    expect(crumbs.at(-1)?.label).toBe("new");
   });
 });
