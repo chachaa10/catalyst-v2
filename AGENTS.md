@@ -22,20 +22,22 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 ## Commands
 
-- `bun run dev` - start the app.
+- `bun run dev` - start the app. It starts the local database first.
 - `bun run check` - run Oxlint, Oxfmt, and the native element check.
 - `bun run check:svelte-tags` - run the native element check alone.
 - `bun run check-types` - run TypeScript and Svelte checks.
+- `bun run test:unit` - run the unit suite.
+- `bun run test:e2e` - run the Playwright end-to-end suite.
 - `bun run db:generate` - generate the Prisma client.
-- `bun run db:push` - apply the schema to the database.
 - `bun run db:migrate` - create and apply a migration.
+- `bun run db:seed` - load the seed data into the local database.
 - `bun run auth:generate` - regenerate the Better Auth schema.
 
 ## Documentation
 
 `docs/README.md` indexes every document.
 
-- Read `docs/ui-system.md` before you change a component, a form, a route action, or `app.css`.
+- Read `docs/ui-system.md` before you change a component, a form, a route action, or `apps/web/src/app.css`.
 - Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
 
 ## Browser checks
