@@ -4,6 +4,7 @@ import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import { Effect } from "effect";
+import { initLogger } from "evlog";
 import { identifyUser } from "evlog/better-auth";
 import { createFsDrain } from "evlog/fs";
 import { createEvlogHooks } from "evlog/sveltekit";
@@ -19,6 +20,11 @@ import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import "./lib/orpc.server";
 import { auth, db } from "./services";
+
+// SvelteKit loads `evlog` as an external server dependency, so the
+// `__EVLOG_CONFIG__` define from `evlog/vite` never applies and the service
+// name falls back to "app". Set the app identity here instead.
+initLogger({ env: { service: "catalyst-v2-web" } });
 
 const { handle: evlogHandle, handleError } = createEvlogHooks({
   drain: dev ? createFsDrain() : undefined,

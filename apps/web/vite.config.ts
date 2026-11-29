@@ -19,6 +19,6 @@ export default defineConfig({
       adapter: adapter({ runtime: "nodejs24.x" }),
       preprocess: vitePreprocess(),
     }),
-    evlog({ service: "catalyst-v2-web" }),
+    evlog(),
   ],
 });
