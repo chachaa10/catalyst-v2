@@ -213,6 +213,7 @@ const auditActionFor = (decision: CompanyDecision): string =>
 /**
  * One membership row with its company name and user name.
  * The caller writes the row inside the transaction, so the names travel back.
+ * A missing user record falls back to a readable label, never to its id.
  */
 const membershipRowFor = async (
   client: Pick<Database, "user">,
@@ -230,7 +231,7 @@ const membershipRowFor = async (
     select: { name: true },
     where: { id: row.userId },
   });
-  return toMembershipRow(row, companyName, user?.name ?? row.userId);
+  return toMembershipRow(row, companyName, user?.name ?? "Unknown employer");
 };
 
 /**
@@ -598,7 +599,7 @@ export const createPrismaOrganizationsRepository = (
           return toMembershipRow(
             updated,
             current.company.name,
-            user?.name ?? updated.userId
+            user?.name ?? "Unknown employer"
           );
         }),
     }),
@@ -766,7 +767,7 @@ export const createPrismaOrganizationsRepository = (
           toMembershipRow(
             row,
             row.company.name,
-            names.get(row.userId) ?? row.userId
+            names.get(row.userId) ?? "Unknown employer"
           )
         );
       },
