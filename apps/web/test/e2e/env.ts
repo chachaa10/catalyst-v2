@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { LOCAL_DATABASE_URL } from "@catalyst-v2/db";
+
 /** The repository root, four levels above this file. */
 export const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
@@ -43,17 +45,12 @@ export const e2eDatabaseName =
   process.env["E2E_DATABASE_NAME"] ??
   `${e2eDatabasePrefix}${checkoutKey.slice(0, 8)}`;
 
-/** The server the migrations and the seed connect to before the database exists. */
-export const baseDatabaseUrl = (): string => {
-  const raw =
-    process.env["E2E_DATABASE_URL"] ??
-    process.env["DATABASE_URL_UNPOOLED"] ??
-    process.env["DATABASE_URL"];
-  if (!raw) {
-    throw new Error("Set DATABASE_URL in apps/web/.env.local.");
-  }
-  return raw;
-};
+/**
+ * The server the migrations and the seed connect to before the database exists.
+ * The suite uses the local Docker Postgres unless a caller names another server.
+ */
+export const baseDatabaseUrl = (): string =>
+  process.env["E2E_DATABASE_URL"] ?? LOCAL_DATABASE_URL;
 
 export const databaseNameOf = (url: string): string =>
   decodeURIComponent(new URL(url).pathname.replace(/^\//u, ""));
@@ -64,20 +61,19 @@ export const e2eDatabaseUrl = (): string => {
   return url.toString();
 };
 
-/** The name the repository env file points at. That database is off limits. */
+/** The name the development database uses. That database is off limits. */
 const developmentDatabaseName = (): string | null => {
   const file = path.join(appRoot, ".env.local");
-  if (!existsSync(file)) {
-    return null;
-  }
-  for (const line of readFileSync(file, "utf-8").split("\n")) {
-    const match = /^DATABASE_URL="?(?<value>[^"]+)"?$/u.exec(line.trim());
-    const value = match?.groups?.["value"];
-    if (value) {
-      return databaseNameOf(value);
+  if (existsSync(file)) {
+    for (const line of readFileSync(file, "utf-8").split("\n")) {
+      const match = /^DATABASE_URL="?(?<value>[^"]+)"?$/u.exec(line.trim());
+      const value = match?.groups?.["value"];
+      if (value) {
+        return databaseNameOf(value);
+      }
     }
   }
-  return null;
+  return databaseNameOf(LOCAL_DATABASE_URL);
 };
 
 /**

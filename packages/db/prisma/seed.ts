@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit } from "effect";
 
-import { createPrismaClient } from "../src/index";
+import { createPrismaClient, pointsToLocalDatabase } from "../src/index";
 import { seedAcademics } from "./seed/academics";
 import {
   seedAccounts,
@@ -92,11 +92,20 @@ if (isProduction && isDevelopment) {
 }
 
 const target = isProduction ? "production" : "development";
-const branch = process.env.NEON_BRANCH;
+const connectionString = process.env.DATABASE_URL;
 
-if (branch !== target) {
+if (!connectionString) {
+  throw new Error("DATABASE_URL is not set");
+}
+
+// A local Docker database needs no Neon branch. A remote database must match
+// the seed target, so a mistyped run cannot clear the wrong branch.
+if (
+  !pointsToLocalDatabase(connectionString) &&
+  process.env.NEON_BRANCH !== target
+) {
   process.stderr.write(
-    `Refuse to seed ${target}: NEON_BRANCH is ${branch ?? "missing"}.\n`
+    `Refuse to seed ${target}: NEON_BRANCH is ${process.env.NEON_BRANCH ?? "missing"}.\n`
   );
   process.exit(1);
 }
@@ -104,12 +113,6 @@ if (branch !== target) {
 if (args.has("--check-target")) {
   process.stdout.write(`Seed target ${target} is valid.\n`);
   process.exit(0);
-}
-
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not set");
 }
 
 const db = createPrismaClient({ DATABASE_URL: connectionString });

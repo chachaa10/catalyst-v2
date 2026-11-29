@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { LOCAL_DATABASE_URL } from "@catalyst-v2/db";
+
 /** The repository root, three levels above this file. */
 export const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
@@ -36,18 +38,12 @@ export const testDatabaseName =
   process.env["TEST_DATABASE_NAME"] ??
   `catalyst_test_${checkoutKey.slice(0, 8)}`;
 
-export const databaseUrl = (): string => {
-  const raw =
-    process.env["TEST_DATABASE_URL"] ??
-    process.env["DATABASE_URL_UNPOOLED"] ??
-    process.env["DATABASE_URL"];
-  if (!raw) {
-    throw new Error(
-      "Set DATABASE_URL in apps/web/.env.local or TEST_DATABASE_URL."
-    );
-  }
-  return raw;
-};
+/**
+ * The database server for the suite. The suite uses the local Docker Postgres
+ * from `docker-compose.yml` unless a caller names another server on purpose.
+ */
+export const databaseUrl = (): string =>
+  process.env["TEST_DATABASE_URL"] ?? LOCAL_DATABASE_URL;
 
 /**
  * The connection string for the test database.
