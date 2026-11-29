@@ -6,7 +6,6 @@ import { svelteKitHandler } from "better-auth/svelte-kit";
 import { Effect } from "effect";
 import { initLogger } from "evlog";
 import { identifyUser } from "evlog/better-auth";
-import { createFsDrain } from "evlog/fs";
 import { createEvlogHooks } from "evlog/sveltekit";
 
 import {
@@ -20,6 +19,7 @@ import {
   describeRequest,
   describeResponse,
 } from "./lib/server/evlog-capture.server";
+import { createDevDrain } from "./lib/server/evlog-dev-print.server";
 import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import { settle } from "./lib/settle.ts";
@@ -29,10 +29,16 @@ import { auth, db } from "./services";
 // SvelteKit loads `evlog` as an external server dependency, so the
 // `__EVLOG_CONFIG__` define from `evlog/vite` never applies and the service
 // name falls back to "app". Set the app identity here instead.
-initLogger({ env: { service: "catalyst-v2-web" } });
+//
+// In dev the built-in one-line print is off, because `createDevDrain` prints
+// the payload as an indented block instead. Production keeps the JSON line.
+initLogger({
+  drain: dev ? createDevDrain() : undefined,
+  env: { service: "catalyst-v2-web" },
+  silent: dev,
+});
 
 const { handle: evlogHandle, handleError } = createEvlogHooks({
-  drain: dev ? createFsDrain() : undefined,
   // Masks emails, tokens, card numbers, and the other PII patterns on every
   // string of the wide event, including a captured payload.
   redact: true,
