@@ -322,7 +322,6 @@
 
                   <p class="mt-2 text-[13px] text-muted-foreground">
                     {row.actorRole ?? "System"}
-                    {row.actorId ? `/ ${row.actorId}` : ""}
                   </p>
                 </li>
               {/each}
