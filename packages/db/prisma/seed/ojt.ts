@@ -24,6 +24,7 @@ import {
   addDays,
   getOrThrow,
   newId,
+  shortKey,
   startOfUtcDay,
   startOfUtcWeek,
 } from "./utils";
@@ -156,6 +157,7 @@ const seedRecruitment = async (
           : addDays(now, -fixture.closedDaysAgo),
       companyId: company.id,
       createdAt,
+      code: shortKey("rr"),
       id: requestId,
       kind: fixture.kind,
       membershipId,

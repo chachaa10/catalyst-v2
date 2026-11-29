@@ -3,6 +3,7 @@ import { RoleScope, UserRole, UserState } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
 import type { MinimumSeed } from "./fixtures";
+import { uniqueSlug } from "./fixtures";
 
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -135,6 +136,7 @@ export const seedReporting = async (
   });
   const company = await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: "12 Rizal Street",
       contactEmail: `${unique("company")}@test.local`,
       contactName: "Rina Reyes",
@@ -146,6 +148,7 @@ export const seedReporting = async (
   });
   const posting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date("2026-07-30T00:00:00.000Z"),
       companyId: company.id,
       conditions: null,
@@ -180,6 +183,7 @@ export const seedReporting = async (
   });
   const secondPosting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date("2026-07-30T00:00:00.000Z"),
       companyId: company.id,
       createdById: seed.adminActor.userId,

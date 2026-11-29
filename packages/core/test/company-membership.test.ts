@@ -11,7 +11,7 @@ import {
 } from "../src/modules/organizations/organizations.public";
 import { withTestDatabase } from "./harness/database";
 import type { TestSuite } from "./harness/database";
-import { seedMinimum } from "./harness/fixtures";
+import { seedMinimum, uniqueSlug } from "./harness/fixtures";
 import { createActor } from "./harness/recruitment-fixtures";
 
 const codeOf = <A, E extends { code: string }, R>(
@@ -42,6 +42,7 @@ const seedCompany = async (suite: TestSuite, name = unique("Company")) => {
   const school = await seedMinimum(db);
   const company = await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: `${unique("address")} Street, Cebu City`,
       contactEmail: `${unique("contact")}@test.local`,
       contactName: "Casey Contact",

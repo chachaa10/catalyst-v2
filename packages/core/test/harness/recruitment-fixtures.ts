@@ -2,6 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 import { RoleScope, UserRole, UserState } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
+import { uniqueSlug } from "./fixtures";
 
 export interface RecruitmentSeed {
   readonly auditorActor: Actor;
@@ -94,6 +95,7 @@ export const seedRecruitment = async (
   });
   await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: `${unique("address")} Street, Cebu City`,
       contactEmail: `${unique("contact")}@test.local`,
       contactName: "Casey Contact",
@@ -167,6 +169,7 @@ export const approveRecruitment = async (
   const decidedAt = new Date("2026-11-01T00:00:00.000Z");
   const registration = await db.recruitmentReviewRequest.create({
     data: {
+      code: uniqueSlug("rr"),
       assignedAt: decidedAt,
       auditorId: seed.auditorActor.userId,
       closedAt: decidedAt,
@@ -191,6 +194,7 @@ export const approveRecruitment = async (
   });
   const representative = await db.recruitmentReviewRequest.create({
     data: {
+      code: uniqueSlug("rr"),
       assignedAt: decidedAt,
       auditorId: seed.auditorActor.userId,
       closedAt: decidedAt,

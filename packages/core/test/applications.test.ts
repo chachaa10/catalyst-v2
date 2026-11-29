@@ -13,6 +13,7 @@ import {
 } from "../src/modules/applications/applications.public";
 import { seedApplication } from "./harness/application-fixtures";
 import { withTestDatabase } from "./harness/database";
+import { uniqueSlug } from "./harness/fixtures";
 import { createActor } from "./harness/recruitment-fixtures";
 
 const codeOf = <A, E extends { code: string }, R>(
@@ -388,6 +389,7 @@ describe("offer flow", () => {
       });
       const other = await db.company.create({
         data: {
+          slug: uniqueSlug("company"),
           address: "9 Other Street",
           contactEmail: "other@test.local",
           contactName: "Otto Other",

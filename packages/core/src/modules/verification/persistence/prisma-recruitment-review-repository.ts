@@ -8,6 +8,7 @@ import {
   notFoundError,
   validationError,
 } from "../../../shared/errors";
+import { shortKey } from "../../../shared/keys";
 import { appendAuditRow } from "../../audit/audit.public";
 import type {
   RecruitmentClearance,
@@ -538,6 +539,7 @@ export const createPrismaRecruitmentReviewRepository = (
               open ??
               (await tx.recruitmentReviewRequest.create({
                 data: {
+                  code: shortKey("rr"),
                   companyId: input.companyId,
                   kind: input.kind,
                   membershipId,

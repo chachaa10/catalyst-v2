@@ -3,7 +3,7 @@ import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
 import type { MinimumSeed } from "./fixtures";
-import { seedMinimum } from "./fixtures";
+import { seedMinimum, uniqueSlug } from "./fixtures";
 import { createActor } from "./recruitment-fixtures";
 
 export interface WorkflowSeed extends ApplicantSeed {
@@ -74,6 +74,7 @@ export const seedApplicant = async (
 
   const company = await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: `${unique("address")} Street, Cebu City`,
       contactEmail: `${unique("contact")}@test.local`,
       contactName: "Casey Contact",
@@ -130,6 +131,7 @@ export const seedApplicant = async (
 
   const posting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date(Date.now() + 14 * 86_400_000),
       companyId: company.id,
       createdById: school.adminActor.userId,

@@ -8,6 +8,7 @@ import {
   databaseError,
   notFoundError,
 } from "../../../shared/errors";
+import { freeKey, slugify } from "../../../shared/keys";
 import { appendAuditRow } from "../../audit/audit.public";
 import {
   adminNoticeEvent,
@@ -176,6 +177,25 @@ const profileData = (company: CompanyProfileInput) => ({
   name: company.name,
   website: textOrNull(company.website),
 });
+
+/**
+ * The readable key of a new company. The name gives the words, and a number
+ * separates two companies that share a name.
+ */
+const nextCompanySlug = async (
+  client: Pick<Database, "company">,
+  name: string
+): Promise<string> => {
+  const base = slugify(name);
+  const rows = await client.company.findMany({
+    select: { slug: true },
+    where: { slug: { startsWith: base } },
+  });
+  return freeKey(
+    base,
+    rows.map((row) => row.slug)
+  );
+};
 
 const decisionData = (
   input: { actorId: string; decision: CompanyDecision; reason: string },
@@ -863,10 +883,12 @@ export const createPrismaOrganizationsRepository = (
           : asAppError(cause, "Could not create the company."),
       try: () =>
         db.$transaction(async (tx) => {
+          const slug = await nextCompanySlug(tx, input.company.name);
           const company = await tx.company.create({
             data: {
               ...profileData(input.company),
               createdById: input.actorId,
+              slug,
               status: "pending",
             },
           });

@@ -12,6 +12,7 @@ import {
 } from "../src/modules/placements/placements.public";
 import { withTestDatabase } from "./harness/database";
 import type { TestSuite } from "./harness/database";
+import { uniqueSlug } from "./harness/fixtures";
 import { seedLivePlacement } from "./harness/workflow-fixtures";
 
 const codeOf = <A, E extends { code: string }, R>(
@@ -412,6 +413,7 @@ describe("offer expiry against Postgres", () => {
       });
       const posting = await db.posting.create({
         data: {
+          slug: uniqueSlug("posting"),
           applicationDeadline: new Date("2026-12-01T00:00:00.000Z"),
           companyId: seed.companyId,
           createdById: seed.adminActor.userId,
@@ -449,6 +451,7 @@ describe("offer expiry against Postgres", () => {
       });
       const secondPosting = await db.posting.create({
         data: {
+          slug: uniqueSlug("posting"),
           applicationDeadline: new Date("2026-12-05T00:00:00.000Z"),
           companyId: seed.companyId,
           createdById: seed.adminActor.userId,

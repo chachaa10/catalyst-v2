@@ -7,6 +7,7 @@ import {
 } from "@catalyst-v2/db/generated";
 
 import type { MinimumSeed } from "./fixtures";
+import { uniqueSlug } from "./fixtures";
 
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -132,6 +133,7 @@ export const seedLivePlacement = async (
   const companyId = unique("company");
   await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: "1 Test Street",
       contactEmail: `${companyId}@test.local`,
       contactName: "Ana Employer",
@@ -159,6 +161,7 @@ export const seedLivePlacement = async (
   const postingId = unique("posting");
   await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date("2026-09-01T00:00:00.000Z"),
       companyId,
       createdById: seed.adminActor.userId,

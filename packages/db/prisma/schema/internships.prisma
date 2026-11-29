@@ -13,6 +13,8 @@ enum PostingStatus {
 /// An internship opening for one program and one term.
 model Posting {
   id        String @id @default(cuid())
+  /// The readable key in the URL. It is written once and never changes.
+  slug      String @unique
   companyId String
   programId String
   termId    String

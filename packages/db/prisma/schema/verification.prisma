@@ -103,6 +103,8 @@ enum RecruitmentSubmissionStatus {
 /// A recruitment check for a company or one of its representatives.
 model RecruitmentReviewRequest {
   id           String                @id @default(cuid())
+  /// The short readable key in the auditor queue URL. It is written once.
+  code         String                @unique
   kind         RecruitmentReviewKind
   companyId    String
   membershipId String?

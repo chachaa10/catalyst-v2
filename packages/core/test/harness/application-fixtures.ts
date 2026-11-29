@@ -3,7 +3,7 @@ import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
 import type { MinimumSeed } from "./fixtures";
-import { seedMinimum } from "./fixtures";
+import { seedMinimum, uniqueSlug } from "./fixtures";
 import type { RecruitmentSeed } from "./recruitment-fixtures";
 import {
   approveRecruitment,
@@ -61,6 +61,7 @@ export const seedApplication = async (
 
   const posting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date(Date.now() + 14 * 86_400_000),
       companyId: recruitment.companyId,
       createdById: recruitment.employerActor.userId,

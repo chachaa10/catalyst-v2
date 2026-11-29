@@ -2,7 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 
 import type { Actor } from "../../src/shared/actor";
 import type { MinimumSeed } from "./fixtures";
-import { seedMinimum } from "./fixtures";
+import { seedMinimum, uniqueSlug } from "./fixtures";
 
 export type SeededEvaluation = "adviser" | "employer";
 
@@ -94,6 +94,7 @@ export const seedPlacement = async (
 
   const company = await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: `${unique("address")} Street`,
       contactEmail: `${unique("contact")}@test.local`,
       contactName: "Casey Contact",
@@ -120,6 +121,7 @@ export const seedPlacement = async (
 
   const posting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date("2026-07-01T00:00:00.000Z"),
       companyId: company.id,
       createdById: seed.adminActor.userId,

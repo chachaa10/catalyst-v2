@@ -9,6 +9,7 @@ import {
 } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
+import { uniqueSlug } from "./fixtures";
 
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -99,6 +100,7 @@ export const seedCompany = async (
   const address = input.address ?? "1 Test Street";
   const row = await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address,
       contactEmail: `${unique("contact")}@test.local`,
       contactName: "Test Contact",

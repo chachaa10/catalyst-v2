@@ -401,6 +401,7 @@ const seed = async (): Promise<void> => {
       createdById: ids.admin,
       description:
         "Northwind Systems builds business software for logistics and retail teams.",
+      slug: "northwind-systems-inc",
       id: ids.company,
       industry: company.industry,
       name: company.name,
@@ -436,6 +437,7 @@ const seed = async (): Promise<void> => {
       id: ids.secondCompany,
       industry: "Information technology",
       name: "Horizon Labs",
+      slug: "horizon-labs",
       status: "approved",
       website: "https://horizonlabs.test",
     },
@@ -485,6 +487,7 @@ const seed = async (): Promise<void> => {
       startsAt: addDays(now, -60),
       status: "published",
       termId: ids.term,
+      slug: "it-support-intern",
       title: "IT Support Intern",
       workMode: "onsite",
     },
@@ -988,6 +991,7 @@ const seed = async (): Promise<void> => {
         startsAt: addDays(now, 30),
         status: "published",
         termId: ids.term,
+        slug: "data-analyst-intern",
         title: "Data Analyst Intern",
         workMode: "hybrid",
       },
@@ -1006,6 +1010,7 @@ const seed = async (): Promise<void> => {
         startsAt: addDays(now, 32),
         status: "published",
         termId: ids.term,
+        slug: "qa-tester-intern",
         title: "QA Tester Intern",
         workMode: "onsite",
       },
@@ -1598,6 +1603,7 @@ const seed = async (): Promise<void> => {
   // One open recruitment request waits for an auditor.
   await db.recruitmentReviewRequest.create({
     data: {
+      code: "rr-seed-registration",
       companyId: ids.company,
       id: ids.reviewRequest,
       kind: "company_registration",

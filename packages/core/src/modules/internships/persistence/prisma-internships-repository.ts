@@ -8,6 +8,7 @@ import {
   notFoundError,
   validationError,
 } from "../../../shared/errors";
+import { freeKey, slugify } from "../../../shared/keys";
 import { appendAuditRow } from "../../audit/audit.public";
 import type {
   InternshipsRepositoryShape,
@@ -122,6 +123,25 @@ type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 const asAppError = (cause: unknown, fallback: string): AppError =>
   cause instanceof AppError ? cause : databaseError(fallback);
 
+/**
+ * The readable key of a new posting. The title gives the words, and a number
+ * separates two postings that share a title.
+ */
+const nextPostingSlug = async (
+  client: TransactionClient,
+  title: string
+): Promise<string> => {
+  const base = slugify(title);
+  const rows = await client.posting.findMany({
+    select: { slug: true },
+    where: { slug: { startsWith: base } },
+  });
+  return freeKey(
+    base,
+    rows.map((row) => row.slug)
+  );
+};
+
 const readPosting = async (
   client: TransactionClient,
   postingId: string,
@@ -228,6 +248,7 @@ export const createPrismaInternshipsRepository = (
               ...writeFields(input),
               companyId: input.companyId,
               createdById: input.actorId,
+              slug: await nextPostingSlug(tx, input.input.title),
               status: "draft",
               termId: term.id,
             },

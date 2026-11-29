@@ -33,6 +33,8 @@ enum MOAStatus {
 /// The employer organization.
 model Company {
   id                 String  @id @default(cuid())
+  /// The readable key in the URL. It is written once and never changes.
+  slug               String  @unique
   name               String
   address            String
   registrationNumber String?

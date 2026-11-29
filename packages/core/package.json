@@ -22,6 +22,7 @@
     "./verification": "./src/modules/verification/verification.public.ts",
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
+    "./shared/keys": "./src/shared/keys.ts",
     "./transport/orpc": "./src/transport/orpc/index.ts",
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },

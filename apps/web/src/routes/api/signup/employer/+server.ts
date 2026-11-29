@@ -3,6 +3,7 @@ import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_POLICY_MESSAGE,
 } from "@catalyst-v2/auth/password-policy";
+import { freeKey, slugify } from "@catalyst-v2/core/shared/keys";
 import {
   MembershipStatus,
   RoleScope,
@@ -91,6 +92,11 @@ export const POST: RequestHandler = async ({ request }) => {
       catch: (error) => error,
       try: () =>
         db.$transaction(async (tx) => {
+          const slugBase = slugify(companyName);
+          const takenSlugs = await tx.company.findMany({
+            select: { slug: true },
+            where: { slug: { startsWith: slugBase } },
+          });
           const company = await tx.company.create({
             data: {
               address,
@@ -99,6 +105,10 @@ export const POST: RequestHandler = async ({ request }) => {
               createdById: userId,
               industry,
               name: companyName,
+              slug: freeKey(
+                slugBase,
+                takenSlugs.map((row) => row.slug)
+              ),
             },
           });
 

@@ -3,7 +3,7 @@ import type { Prisma } from "../generated/client";
 import { CompanyStatus, MembershipStatus } from "../generated/client";
 import { COMPANIES, EMPLOYERS } from "./fixtures";
 import type { CompanyView, EmployerView, SeedPeople } from "./types";
-import { addDays, getOrThrow, newId } from "./utils";
+import { addDays, getOrThrow, newId, numberedKey, slugify } from "./utils";
 
 export const seedCompanies = async (
   db: Database,
@@ -23,12 +23,16 @@ export const seedCompanies = async (
   const membershipIdByUser = new Map<string, string>();
   const companyRows: Prisma.CompanyCreateManyInput[] = [];
   const membershipRows: Prisma.CompanyMembershipCreateManyInput[] = [];
+  const slugCounts = new Map<string, number>();
 
   for (const fixture of COMPANIES) {
     const id = newId();
     const employer = getOrThrow(employersByCompany, fixture.key);
     const approved = fixture.status === CompanyStatus.approved;
     const membershipId = newId();
+    const baseSlug = slugify(fixture.name);
+    const slugPosition = (slugCounts.get(baseSlug) ?? 0) + 1;
+    slugCounts.set(baseSlug, slugPosition);
 
     companies.set(fixture.key, {
       employer: employer.user,
@@ -47,6 +51,7 @@ export const seedCompanies = async (
       id,
       industry: fixture.industry,
       name: fixture.name,
+      slug: numberedKey(baseSlug, slugPosition),
       status: fixture.status,
       website: fixture.website,
     });

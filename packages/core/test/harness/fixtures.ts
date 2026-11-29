@@ -2,6 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 import { RoleScope, UserRole, UserState } from "@catalyst-v2/db/generated";
 
 import type { Actor } from "../../src/shared/actor";
+import { slugify } from "../../src/shared/keys";
 
 export interface MinimumSeed {
   readonly adminActor: Actor;
@@ -17,6 +18,9 @@ export interface MinimumSeed {
 
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** A readable row key for a test fixture. The random part keeps it unique. */
+export const uniqueSlug = (prefix: string) => slugify(unique(prefix));
 
 const createUser = async (
   db: Database,

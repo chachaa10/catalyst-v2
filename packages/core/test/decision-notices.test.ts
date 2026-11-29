@@ -15,6 +15,7 @@ import {
 } from "../src/modules/placements/placements.public";
 import { withTestDatabase } from "./harness/database";
 import type { TestSuite } from "./harness/database";
+import { uniqueSlug } from "./harness/fixtures";
 import {
   seedDocument,
   seedLivePlacement,
@@ -330,6 +331,7 @@ describe("offer expiry notice", () => {
       });
       const posting = await db.posting.create({
         data: {
+          slug: uniqueSlug("posting"),
           applicationDeadline: new Date("2026-12-01T00:00:00.000Z"),
           companyId: seed.companyId,
           createdById: seed.adminActor.userId,

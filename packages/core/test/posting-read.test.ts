@@ -13,6 +13,7 @@ import {
 } from "../src/modules/internships/internships.public";
 import { seedEmployer } from "./harness/companies-fixtures";
 import { withTestDatabase } from "./harness/database";
+import { uniqueSlug } from "./harness/fixtures";
 import { createActor } from "./harness/recruitment-fixtures";
 import { seedApplicant } from "./harness/workflow-fixtures";
 
@@ -51,6 +52,7 @@ const seedForeignPosting = async (
   const companyId = unique("company");
   await db.company.create({
     data: {
+      slug: uniqueSlug("company"),
       address: "1 Other Street",
       contactEmail: `${companyId}@test.local`,
       contactName: "Other Contact",
@@ -63,6 +65,7 @@ const seedForeignPosting = async (
   });
   const posting = await db.posting.create({
     data: {
+      slug: uniqueSlug("posting"),
       applicationDeadline: new Date(Date.now() + 14 * 86_400_000),
       companyId,
       createdById: seed.adminActor.userId,
@@ -167,6 +170,7 @@ describe("a posting read", () => {
       const seed = await seedApplicant(db);
       const draft = await db.posting.create({
         data: {
+          slug: uniqueSlug("posting"),
           applicationDeadline: new Date(Date.now() + 14 * 86_400_000),
           companyId: seed.companyId,
           createdById: seed.adminActor.userId,

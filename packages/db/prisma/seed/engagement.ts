@@ -14,7 +14,7 @@ import type {
   PostingView,
   StudentView,
 } from "./types";
-import { addDays, getOrThrow, newId } from "./utils";
+import { addDays, getOrThrow, newId, numberedKey, slugify } from "./utils";
 
 export interface Engagement {
   applications: Map<string, ApplicationView>;
@@ -84,11 +84,15 @@ export const seedEngagement = async (
   );
   const postings = new Map<string, PostingView>();
   const postingRows: Prisma.PostingCreateManyInput[] = [];
+  const slugCounts = new Map<string, number>();
 
   for (const fixture of POSTINGS) {
     const company = getOrThrow(companies, fixture.companyKey);
     const program = getOrThrow(academics.programs, fixture.programCode);
     const id = newId();
+    const baseSlug = slugify(fixture.title);
+    const slugPosition = (slugCounts.get(baseSlug) ?? 0) + 1;
+    slugCounts.set(baseSlug, slugPosition);
     const filledSlots = APPLICATIONS.filter(
       (application) =>
         application.postingKey === fixture.key &&
@@ -120,6 +124,7 @@ export const seedEngagement = async (
       publishedAt:
         fixture.status === PostingStatus.draft ? null : addDays(now, -50),
       slots: fixture.slots,
+      slug: numberedKey(baseSlug, slugPosition),
       startsAt: addDays(now, fixture.status === "closed" ? -90 : -30),
       status: fixture.status,
       termId: academics.term.id,

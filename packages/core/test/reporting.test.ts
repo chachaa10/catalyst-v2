@@ -22,7 +22,7 @@ import {
   submitDataRequest,
 } from "../src/modules/reporting/reporting.public";
 import { withTestDatabase } from "./harness/database";
-import { seedMinimum } from "./harness/fixtures";
+import { seedMinimum, uniqueSlug } from "./harness/fixtures";
 import { seedReporting, seedSecondProgram } from "./harness/reporting-fixtures";
 import { seedDocument, seedLivePlacement } from "./harness/workflow-fixtures";
 
@@ -293,6 +293,7 @@ describe("reporting module", () => {
       const seed = await seedReporting(db, await seedMinimum(db));
       await db.company.create({
         data: {
+          slug: uniqueSlug("company"),
           address: "9 Mabini Street",
           contactEmail: "new@test.local",
           contactName: "New Company",

@@ -1,3 +1,4 @@
+import { shortKey, slugify } from "@catalyst-v2/core/shared/keys";
 /**
  * Ticket #40 rows for the Employer opening journey.
  *
@@ -323,6 +324,7 @@ const approveCheck = async (input: {
       assignedAt: addDays(now, -8),
       auditorId: input.auditorId,
       closedAt: addDays(now, -3),
+      code: shortKey("rr"),
       companyId: input.companyId,
       createdAt: addDays(now, -9),
       id: requestId,
@@ -406,6 +408,7 @@ export const createEmployerOpening = async (): Promise<EmployerOpeningRows> => {
       id: companyId,
       industry: "Information technology",
       name: companyName,
+      slug: `${slugify(companyName)}-${companyId.slice(0, 4)}`,
       status: "approved",
       website: "https://synthetic-review.test",
     },
@@ -462,6 +465,7 @@ export const createEmployerOpening = async (): Promise<EmployerOpeningRows> => {
         id: draftPostingId,
         slots: 2,
         startsAt: addDays(now, 30),
+        slug: `synthetic-support-intern-${draftPostingId.slice(0, 4)}`,
         status: "draft",
         title: "Synthetic Support Intern",
       },
@@ -473,6 +477,7 @@ export const createEmployerOpening = async (): Promise<EmployerOpeningRows> => {
         id: lockedPostingId,
         publishedAt: addDays(now, -4),
         slots: 3,
+        slug: `synthetic-data-intern-${lockedPostingId.slice(0, 4)}`,
         startsAt: addDays(now, 25),
         status: "published",
         title: "Synthetic Data Intern",
