@@ -16,8 +16,13 @@ import {
   tooManyRequests,
 } from "./lib/rate-limit.server";
 import { runServerEffect } from "./lib/server/effect-result.server";
+import {
+  describeRequest,
+  describeResponse,
+} from "./lib/server/evlog-capture.server";
 import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
+import { settle } from "./lib/settle.ts";
 import "./lib/orpc.server";
 import { auth, db } from "./services";
 
@@ -28,7 +33,32 @@ initLogger({ env: { service: "catalyst-v2-web" } });
 
 const { handle: evlogHandle, handleError } = createEvlogHooks({
   drain: dev ? createFsDrain() : undefined,
+  // Masks emails, tokens, card numbers, and the other PII patterns on every
+  // string of the wide event, including a captured payload.
+  redact: true,
 });
+
+/**
+ * Add the request and response to the wide event. Every route keeps metadata.
+ * The API routes also keep a redacted, clipped payload.
+ */
+const payloadHandle: Handle = async ({ event, resolve }) => {
+  const { pathname } = event.url;
+  // Start the request read before the route handler takes the body.
+  const requestPayload = describeRequest(event.request, pathname);
+  const response = await resolve(event);
+  const captured = await settle(() =>
+    Promise.all([requestPayload, describeResponse(response, pathname)])
+  );
+
+  // A capture fault must never change the response.
+  if (captured.ok) {
+    const [request, responseMetadata] = captured.value;
+    event.locals.log.set({ request, response: responseMetadata });
+  }
+
+  return response;
+};
 
 const evlogAuthHandle: Handle = async ({ event, resolve }) => {
   event.locals.session = null;
@@ -121,6 +151,7 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
 
 export const handle = sequence(
   evlogHandle,
+  payloadHandle,
   evlogAuthHandle,
   authHandle,
   rateLimitHandle,

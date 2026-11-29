@@ -307,6 +307,7 @@ Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 - Write one evlog wide event per action.
 - Include `requestId`, `module`, `useCase`, `actorId`, `role`, `outcome`, and `durationMs`.
 - Never log names, emails, or document contents.
+- Log request and response metadata for every route. Log a payload only on `/api/*` and `/rpc/*`, redacted and clipped at 4 KB. Keep credential routes out. See `apps/web/src/lib/server/evlog-capture.server.ts`.
 - Check record access before giving a file download. Use short-lived links for private files. Do not display uploads inline.
 - Check the allowed file types and size limits. Follow the [file decision](design/shared/design-decisions.md#sys-dd-004-file-check-without-a-scan).
 - Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
