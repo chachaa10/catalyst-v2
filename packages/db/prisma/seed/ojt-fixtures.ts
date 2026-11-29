@@ -737,7 +737,6 @@ export const RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
     kind: "company_registration",
     submissions: [
       {
-        decisionItem: "SEC registration certificate",
         decisionReason:
           "The certificate matches the company name and the registered address.",
         decidedDaysAgo: 96,
@@ -756,7 +755,6 @@ export const RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
     kind: "representative_authority",
     submissions: [
       {
-        decisionItem: "Company email confirmation",
         decisionReason:
           "The company contact confirmed the representative role from the official domain.",
         decidedDaysAgo: 95,
