@@ -38,6 +38,12 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 - Read `docs/ui-system.md` before you change a component, a form, a route action, or `app.css`.
 - Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
 
+## Browser checks
+
+Drive the app with the `agent-browser` CLI or its MCP tools when you check the app yourself. Do not use `playwright-cli` for an agent check.
+
+The Playwright suite in `apps/web/test/e2e` is the committed end-to-end test. It stays. Run it with `bun run test:e2e`.
+
 ## Commits
 
 Several agents work in this repository at the same time. Stage the paths you changed. Do not commit the whole tree.
