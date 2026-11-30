@@ -30,6 +30,9 @@ import { actAs, employerEmail } from "./session";
 /** The employer of the second company. It holds no placement. */
 const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
 
+const dateIn = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
 /** The one offer answer deadline that the confirm and the screen name. */
 const offerDeadline = "2026-12-20";
 const offerDeadlineText = "Dec 20, 2026";
@@ -209,9 +212,10 @@ test.describe("the employer opening", () => {
         .fill("A draft that the company check still blocks for now.");
       await page.getByLabel("Place").fill("Quezon City");
       await page.getByLabel("Slots").fill("1");
-      await page.getByLabel("Starts").fill("2026-12-01");
-      await page.getByLabel("Ends").fill("2027-03-01");
-      await page.getByLabel("Application deadline").fill("2026-11-30");
+      // Keep the deadline in the future so it cannot mask the company check.
+      await page.getByLabel("Starts").fill(dateIn(14));
+      await page.getByLabel("Ends").fill(dateIn(90));
+      await page.getByLabel("Application deadline").fill(dateIn(7));
       await page.getByRole("button", { name: "Create the draft" }).click();
 
       await expectHeading(page, "Synthetic Blocked Intern");
