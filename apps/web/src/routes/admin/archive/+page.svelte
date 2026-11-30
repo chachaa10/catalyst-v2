@@ -54,6 +54,10 @@
 
   // A filter submit clears the last count, so the new count is spoken.
   beforeNavigate((navigation) => {
+    if (navigation.shallow && navigation.type === "goto") {
+      return;
+    }
+
     if (navigation.type === "form") {
       announcement = ""
     }
@@ -61,6 +65,10 @@
 
   // The result is spoken after a filter applies, never on first paint.
   afterNavigate((navigation) => {
+    if (navigation.shallow && navigation.type === "goto") {
+      return;
+    }
+
     if (navigation.type !== "form") {
       return
     }
