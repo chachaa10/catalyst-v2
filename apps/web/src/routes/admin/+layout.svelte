@@ -6,9 +6,11 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Menu from "@lucide/svelte/icons/menu";
+  import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
   import WifiOff from "@lucide/svelte/icons/wifi-off";
+  import { mode, resetMode, toggleMode, userPrefersMode } from "mode-watcher";
   import { onMount, setContext } from "svelte";
 
   import AdminBrand from "#lib/admin/components/brand.svelte";
@@ -33,7 +35,6 @@
   let { data, children }: LayoutProps = $props();
 
   let mobileNav = $state<HTMLDetailsElement>();
-  let dark = $state(false);
   let offline = $state(false);
   let signOutFailed = $state(false);
   let signingOut = $state(false);
@@ -54,17 +55,13 @@
   const checkConnection = () => {
     offline = !navigator.onLine;
   };
-  onMount(() => {
-    dark = document.documentElement.classList.contains("dark");
-    checkConnection();
-  });
+  onMount(checkConnection);
 
-  const toggleTheme = () => {
-    dark = !dark;
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("catalyst-theme", dark ? "dark" : "light");
-  };
-  afterNavigate(() => {
+  afterNavigate(({ shallow, type }) => {
+    if (shallow && type === "goto") {
+      return;
+    }
+
     if (mobileNav) {
       mobileNav.open = false;
     }
@@ -160,8 +157,8 @@
                 <span class="block font-normal wrap-anywhere text-muted-foreground">{data.user.email}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="min-h-11 gap-2" onclick={toggleTheme}>
-                {#if dark}
+              <DropdownMenuItem class="min-h-11 gap-2" onSelect={toggleMode}>
+                {#if mode.current === "dark"}
                   <Sun class="size-4" aria-hidden="true" />
                   Use light mode
                 {:else}
@@ -169,6 +166,12 @@
                   Use dark mode
                 {/if}
               </DropdownMenuItem>
+              {#if userPrefersMode.current !== "system"}
+                <DropdownMenuItem class="min-h-11 gap-2" onSelect={resetMode}>
+                  <Monitor class="size-4" aria-hidden="true" />
+                  Use system setting
+                </DropdownMenuItem>
+              {/if}
               <DropdownMenuSeparator />
               {#each [
                 { href: "/admin/settings/profile", label: "Profile" },

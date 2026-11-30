@@ -2,6 +2,7 @@
     import { QueryClientProvider } from '@tanstack/svelte-query';
     import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
     import { page } from '$app/state';
+    import { ModeWatcher } from 'mode-watcher';
     import '../app.css';
     import { Toaster } from '#lib/components/ui/sonner/index.js';
     import { createQueryClient } from '#lib/orpc.ts';
@@ -42,6 +43,8 @@
         return isBare ? 'min-h-svh' : 'app-shell';
     });
 </script>
+
+<ModeWatcher modeStorageKey="catalyst-theme" />
 
 <QueryClientProvider client={queryClient}>
     <div class={shellClass}>
