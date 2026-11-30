@@ -3,57 +3,57 @@ import type { Tone } from "./tone.ts";
 export type Accent = "amber" | "blue" | "green" | "plum" | "red" | "stone";
 
 export const accentTile: Record<Accent, string> = {
-  amber: "bg-lcc-amber-soft text-lcc-amber",
-  blue: "bg-lcc-blue-soft text-lcc-cobalt-deep",
-  green: "bg-lcc-moss-soft text-lcc-moss",
-  plum: "bg-lcc-plum-soft text-lcc-plum",
-  red: "bg-lcc-red-soft text-lcc-error",
-  stone: "bg-lcc-stone-soft text-lcc-stone",
+  amber: "bg-warning-soft text-warning-ink",
+  blue: "bg-primary-soft text-primary-ink",
+  green: "bg-success-soft text-success-ink",
+  plum: "bg-category-plum-soft text-category-plum",
+  red: "bg-danger-soft text-danger-ink",
+  stone: "bg-muted text-muted-foreground",
 };
 
 export const accentSurface: Record<Accent, string> = {
-  amber: "bg-lcc-amber-soft",
-  blue: "bg-lcc-blue-soft",
-  green: "bg-lcc-moss-soft",
-  plum: "bg-lcc-plum-soft",
-  red: "bg-lcc-red-soft",
-  stone: "bg-lcc-stone-soft",
+  amber: "bg-warning-soft",
+  blue: "bg-primary-soft",
+  green: "bg-success-soft",
+  plum: "bg-category-plum-soft",
+  red: "bg-danger-soft",
+  stone: "bg-muted",
 };
 
 export const accentBar: Record<Accent, string> = {
-  amber: "bg-lcc-amber",
-  blue: "bg-lcc-cobalt",
-  green: "bg-lcc-moss",
-  plum: "bg-lcc-plum",
-  red: "bg-lcc-error",
-  stone: "bg-lcc-stone",
+  amber: "bg-warning",
+  blue: "bg-primary",
+  green: "bg-success",
+  plum: "bg-category-plum",
+  red: "bg-danger",
+  stone: "bg-muted-foreground",
 };
 
 export const accentText: Record<Accent, string> = {
-  amber: "text-lcc-amber",
-  blue: "text-lcc-cobalt-deep",
-  green: "text-lcc-moss",
-  plum: "text-lcc-plum",
-  red: "text-lcc-error",
-  stone: "text-lcc-stone",
+  amber: "text-warning-ink",
+  blue: "text-primary-ink",
+  green: "text-success-ink",
+  plum: "text-category-plum",
+  red: "text-danger-ink",
+  stone: "text-muted-foreground",
 };
 
 export const accentRule: Record<Accent, string> = {
-  amber: "border-t-lcc-amber",
-  blue: "border-t-lcc-cobalt",
-  green: "border-t-lcc-moss",
-  plum: "border-t-lcc-plum",
-  red: "border-t-lcc-error",
-  stone: "border-t-lcc-stone",
+  amber: "border-t-warning",
+  blue: "border-t-primary",
+  green: "border-t-success",
+  plum: "border-t-category-plum",
+  red: "border-t-danger",
+  stone: "border-t-muted-foreground",
 };
 
 export const accentChip: Record<Accent, string> = {
-  amber: "bg-lcc-amber-soft text-lcc-amber",
-  blue: "bg-lcc-blue-soft text-lcc-cobalt-deep",
-  green: "bg-lcc-moss-soft text-lcc-moss",
-  plum: "bg-lcc-plum-soft text-lcc-plum",
-  red: "bg-lcc-red-soft text-lcc-error",
-  stone: "bg-lcc-stone-soft text-lcc-stone",
+  amber: "bg-warning-soft text-warning-ink",
+  blue: "bg-primary-soft text-primary-ink",
+  green: "bg-success-soft text-success-ink",
+  plum: "bg-category-plum-soft text-category-plum",
+  red: "bg-danger-soft text-danger-ink",
+  stone: "bg-muted text-muted-foreground",
 };
 
 export const statusAccent: Record<Tone, Accent> = {

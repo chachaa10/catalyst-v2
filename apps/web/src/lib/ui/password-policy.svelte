@@ -28,14 +28,14 @@
     {#each [0, 1, 2] as index (index)}
       <span
         class={`h-1 rounded-full transition-colors duration-200 ${
-          index < view.grade ? view.bar : "bg-lcc-line"
+          index < view.grade ? view.bar : "bg-border"
         }`}
       ></span>
     {/each}
   </div>
 
   <ul
-    class="space-y-2 rounded-lg border border-lcc-line bg-lcc-chalk/50 px-3 py-2.5"
+    class="space-y-2 rounded-lg border border-border bg-background/50 px-3 py-2.5"
   >
     {#each passwordRequirements(value) as requirement (requirement.id)}
       <li
@@ -46,8 +46,8 @@
         <span
           class={`flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-colors duration-200 ${
             requirement.met
-              ? "border-lcc-moss bg-lcc-moss text-white"
-              : "border-lcc-line bg-lcc-paper"
+              ? "border-success bg-success-ink text-success-soft"
+              : "border-border bg-card"
           }`}
         >
           {#if requirement.met}

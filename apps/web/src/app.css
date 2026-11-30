@@ -114,6 +114,8 @@
   --danger: #a33a2b;
   --danger-soft: #f8e6e1;
   --danger-ink: #a33a2b;
+  --category-plum: #5b4277;
+  --category-plum-soft: #eee8f6;
 
   /* Wayfinding hues. One hue for each admin group. The hue marks the
      place, never the action. Action stays primary blue. */
@@ -217,6 +219,8 @@
   --danger: #f28b74;
   --danger-soft: #3a1a16;
   --danger-ink: #f28b74;
+  --category-plum: #c4b5fd;
+  --category-plum-soft: #2e2141;
 
   --group-home: #4aa8f0;
   --group-home-soft: #12304a;
@@ -240,29 +244,6 @@
 
 @theme {
   --font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
-  /* Legacy alias layer. The names stay for the migration. New code uses the
-     semantic tokens below. Values follow DESIGN.md. */
-  --color-lcc-cobalt: #0070c0;
-  --color-lcc-cobalt-deep: #005a9e;
-  --color-lcc-cobalt-soft: #e0f0fd;
-  --color-lcc-terracotta: #ff6600;
-  --color-lcc-terracotta-soft: #ffede0;
-  --color-lcc-chalk: #f8fafc;
-  --color-lcc-paper: #ffffff;
-  --color-lcc-ink: #1e293b;
-  --color-lcc-stone: #64748b;
-  --color-lcc-line: #cbd5e1;
-  --color-lcc-error: #a33a2b;
-  --color-lcc-success: #2f6b4f;
-  --color-lcc-blue-soft: #e0f0fd;
-  --color-lcc-amber: #8a5a12;
-  --color-lcc-amber-soft: #fbf0da;
-  --color-lcc-plum: #5b4277;
-  --color-lcc-plum-soft: #eee8f6;
-  --color-lcc-moss: #2f6b4f;
-  --color-lcc-moss-soft: #e6f2ec;
-  --color-lcc-red-soft: #f8e6e1;
-  --color-lcc-stone-soft: #f1f5f9;
 
   /* Front Desk tokens. */
   --color-primary-hover: #005a9e;
@@ -319,6 +300,8 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-ink: var(--danger-ink);
+  --color-category-plum: var(--category-plum);
+  --color-category-plum-soft: var(--category-plum-soft);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -391,7 +374,7 @@ body {
 }
 
 .auth-shell {
-  @apply bg-lcc-chalk text-lcc-ink min-h-svh;
+  @apply bg-background text-foreground min-h-svh;
 }
 
 .app-shell {

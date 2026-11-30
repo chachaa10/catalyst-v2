@@ -10,7 +10,7 @@
 
 <a
   {href}
-  class="group flex items-start gap-3 rounded-panel border border-lcc-line/70 bg-lcc-paper p-4 transition-colors duration-[160ms] ease-lcc hover:border-lcc-cobalt/40 hover:bg-lcc-chalk/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lcc-cobalt"
+  class="group flex items-start gap-3 rounded-panel border border-border/70 bg-card p-4 transition-colors duration-[160ms] ease-lcc hover:border-primary/40 hover:bg-background/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 >
   <IconTile name={icon} {accent} size="md" />
 
@@ -22,6 +22,6 @@
 
   <Icon
     name="chevron-right"
-    class="mt-1 size-4 shrink-0 text-lcc-cobalt-deep motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-lcc motion-safe:group-hover:translate-x-0.5"
+    class="mt-1 size-4 shrink-0 text-primary-ink motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-lcc motion-safe:group-hover:translate-x-0.5"
   />
 </a>

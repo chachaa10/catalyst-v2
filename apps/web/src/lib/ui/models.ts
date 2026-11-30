@@ -75,35 +75,35 @@ export interface NoticeStyle {
 }
 
 const errorNoticeStyle: NoticeStyle = {
-  border: "border-lcc-error/30",
+  border: "border-danger/30",
   icon: "alert-circle",
-  surface: "bg-lcc-red-soft",
-  text: "text-lcc-error",
-  tile: "bg-lcc-error text-white",
+  surface: "bg-danger-soft",
+  text: "text-danger-ink",
+  tile: "bg-danger-ink text-danger-soft",
 };
 
 const infoNoticeStyle: NoticeStyle = {
-  border: "border-lcc-cobalt/30",
+  border: "border-primary/30",
   icon: "info",
-  surface: "bg-lcc-blue-soft",
-  text: "text-lcc-cobalt-deep",
-  tile: "bg-lcc-cobalt text-white",
+  surface: "bg-primary-soft",
+  text: "text-primary-ink",
+  tile: "bg-primary text-primary-foreground",
 };
 
 const successNoticeStyle: NoticeStyle = {
-  border: "border-lcc-moss/30",
+  border: "border-success/30",
   icon: "badge-check",
-  surface: "bg-lcc-moss-soft",
-  text: "text-lcc-moss",
-  tile: "bg-lcc-moss text-white",
+  surface: "bg-success-soft",
+  text: "text-success-ink",
+  tile: "bg-success-ink text-success-soft",
 };
 
 const warningNoticeStyle: NoticeStyle = {
-  border: "border-lcc-amber/40",
+  border: "border-warning/40",
   icon: "alert-triangle",
-  surface: "bg-lcc-amber-soft",
-  text: "text-lcc-amber",
-  tile: "bg-lcc-amber text-white",
+  surface: "bg-warning-soft",
+  text: "text-warning-ink",
+  tile: "bg-warning-ink text-warning-soft",
 };
 
 export const noticeStyles: Record<VisualTone, NoticeStyle> = {
@@ -166,11 +166,11 @@ export interface StatusDotProps {
 }
 
 export const statusDotTones: Record<Tone, string> = {
-  active: "bg-lcc-moss-soft text-lcc-moss",
-  closed: "bg-lcc-stone-soft text-lcc-stone",
-  info: "bg-lcc-blue-soft text-lcc-cobalt-deep",
-  pending: "bg-lcc-amber-soft text-lcc-amber",
-  suspended: "bg-lcc-red-soft text-lcc-error",
+  active: "bg-success-soft text-success-ink",
+  closed: "bg-muted text-muted-foreground",
+  info: "bg-primary-soft text-primary-ink",
+  pending: "bg-warning-soft text-warning-ink",
+  suspended: "bg-danger-soft text-danger-ink",
 };
 
 // Summary band cards keep label icons and accent order.
@@ -286,9 +286,9 @@ export interface RecordChainProps {
 }
 
 export const recordCircles: Record<StepState, string> = {
-  current: "bg-lcc-amber text-white",
-  done: "border border-lcc-moss/30 bg-lcc-moss-soft text-lcc-moss",
-  pending: "border border-lcc-line bg-lcc-chalk text-lcc-stone",
+  current: "bg-warning-ink text-warning-soft",
+  done: "border border-success/30 bg-success-soft text-success-ink",
+  pending: "border border-border bg-background text-muted-foreground",
 };
 
 // Icon tile keeps brand sizes on accent tiles.
@@ -325,17 +325,17 @@ export interface PasswordPolicyProps {
 export const passwordLabels = ["None", "Weak", "Medium", "Strong"];
 
 export const passwordTones = [
-  "text-lcc-stone",
-  "text-lcc-error",
-  "text-lcc-amber",
-  "text-lcc-moss",
+  "text-muted-foreground",
+  "text-danger-ink",
+  "text-warning-ink",
+  "text-success-ink",
 ];
 
 export const passwordBars = [
-  "bg-lcc-line",
-  "bg-lcc-error",
-  "bg-lcc-amber",
-  "bg-lcc-moss",
+  "bg-border",
+  "bg-danger",
+  "bg-warning",
+  "bg-success",
 ];
 
 export interface PasswordView {
@@ -348,10 +348,10 @@ export interface PasswordView {
 export const passwordView = (value: string, score: number): PasswordView => {
   const grade = value.length === 0 ? 0 : Math.max(score, 1);
   return {
-    bar: passwordBars[grade] ?? "bg-lcc-line",
+    bar: passwordBars[grade] ?? "bg-border",
     grade,
     label: passwordLabels[grade] ?? "None",
-    tone: passwordTones[grade] ?? "text-lcc-stone",
+    tone: passwordTones[grade] ?? "text-muted-foreground",
   };
 };
 

@@ -57,15 +57,12 @@ The `@theme` block holds the utility tokens.
 | `--radius-control`, `--radius-panel` | `0.625rem`, `1rem` | controls and panels |
 | `--shadow-lcc-panel` | `0 16px 40px -12px rgb(15 23 42 / 24%)` | overlay only |
 
-### Legacy aliases
+### Theme colors
 
-The `--color-lcc-*` names stay for one release. They hold the new palette values. They power `accent.ts` and the legacy pages during migration. New code uses `bg-primary`, `bg-surface`, `text-ink`, `text-ink-muted`, `border-line`, `bg-attention`, and `ring-ring`.
-
-Rules:
-
+- Use `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, and `ring-ring` for surfaces, text, and controls.
+- Pair status fills with their matching ink, such as `bg-success-soft` with `text-success-ink`.
 - Use orange (`attention`) for one marker only. Do not use it as decoration.
-- Do not add a new accent value to `accent.ts` without a design reason. Category accents are data colors, not brand colors.
-- Do not use `--color-lcc-*` in new code. Add the semantic token instead.
+- Keep category accents separate from brand colors. The plum accent pairs `bg-category-plum-soft` with `text-category-plum` in both themes.
 
 ### Rules
 
@@ -268,7 +265,7 @@ Better Auth owns credentials. Superforms owns validation and UX. Keep this split
 ## Migration workflow
 
 1. Add deps and shadcn components with the CLI.
-2. Update the tokens in `app.css`. Point the `lcc` aliases at the new values.
+2. Update semantic tokens for both themes in `app.css`.
 3. Rewrite `lib/ui/*` wrappers on top of shadcn primitives.
 4. Migrate auth forms to Superforms SPA mode.
 5. Migrate one admin create page end to end. Copy the pattern to the rest.

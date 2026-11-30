@@ -34,7 +34,7 @@
 <AuthShell title={copy.title} lead={copy.lead}>
 	{#if verify === '1'}
 		<div
-			class="mb-6 rounded-xl border border-lcc-cobalt/20 bg-lcc-cobalt-soft/50 px-4 py-3 text-sm leading-5 text-lcc-ink"
+			class="mb-6 rounded-xl border border-primary/20 bg-primary-soft/50 px-4 py-3 text-sm leading-5 text-foreground"
 			role="status"
 		>
 			Check your email to verify your account. Then sign in.

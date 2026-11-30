@@ -169,7 +169,7 @@ The interface is a calm service counter. A person walks up, sees the work that w
 
 The surface is white paper on a quiet slate ground. A single institutional blue carries action. A single orange carries attention. Lines do the work that shadows do in other systems. Density is comfortable rather than compact, because staff stay in the portal for hours and students use it on small screens. Type is Libre Franklin at 16px or more for body text, with generous line height.
 
-This system is a committed replacement for the cobalt and terracotta world. The stylesheet aliases the old `--color-lcc-*` names to these tokens, so every page renders the new palette. New code uses the semantic tokens. The components keep their markup until the next pass.
+The stylesheet uses semantic tokens for surfaces, text, actions, and status colors. These tokens adapt to the active theme.
 
 **Key Characteristics:**
 
@@ -214,6 +214,7 @@ The palette is two brand colors on a cool slate neutral family. Blue is the dail
 - **Success** (`#2F6B4F`): approved, complete, and verified states.
 - **Warning** (`#8A5A12`): a record that needs review but does not block work.
 - **Danger** (`#A33A2B`): errors, destructive actions, and suspended records.
+- **Category plum**: an accent for data categories, not a brand color or a status. Light uses `#5B4277` on `#EEE8F6`. Dark uses `#C4B5FD` on `#2E2141`.
 
 **The One Action Rule.** A view has one primary blue button. A second action is secondary, a text link, or a row action. If two actions compete, one of them is wrong.
 

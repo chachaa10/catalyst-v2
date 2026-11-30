@@ -14,7 +14,7 @@
 </script>
 
 <Card
-  class="rounded-panel border bg-lcc-paper {dashed ? 'border-dashed' : ''} border-lcc-line {panelPaddingClass[padding]} {raised ? 'shadow-lcc-panel' : ''} {className}"
+  class="rounded-panel border bg-card {dashed ? 'border-dashed' : ''} border-border {panelPaddingClass[padding]} {raised ? 'shadow-lcc-panel' : ''} {className}"
 >
   {@render children()}
 </Card>
