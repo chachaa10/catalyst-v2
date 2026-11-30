@@ -24,5 +24,16 @@ export default defineConfig({
       ],
       rules: { "catalyst/no-try": "error" },
     },
+    {
+      // A benchmark measures one request at a time, so an await in a loop is the
+      // point. These rules would force the harness to run requests in parallel.
+      files: ["performance-benchmarks/**/*.ts"],
+      rules: {
+        "no-await-expression-member": "off",
+        "no-await-in-loop": "off",
+        "prefer-destructuring": "off",
+        "require-await": "off",
+      },
+    },
   ],
 });
