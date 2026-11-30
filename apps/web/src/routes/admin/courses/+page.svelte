@@ -2,7 +2,7 @@
   import type { CourseRow } from "@catalyst-v2/core/academics";
   import type { SubmitFunction } from "$app/forms";
   import { enhance } from "$app/forms";
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import { onDestroy, untrack } from "svelte";
 
   import { formatCount } from "#lib/admin/format.ts";
@@ -125,7 +125,7 @@
       }
       drafts = { ...drafts, [id]: String(hours) };
       markSaved(id);
-      await invalidateAll();
+      await refreshAll();
     };
   };
 

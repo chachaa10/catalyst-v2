@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import { untrack } from "svelte";
   import { superForm } from "sveltekit-superforms";
   import { zod4Client } from "sveltekit-superforms/adapters";
@@ -58,7 +58,7 @@
           return;
         }
         saved = true;
-        await invalidateAll();
+        await refreshAll();
       },
       validationMethod: "onblur",
       validators: zod4Client(companyDecisionFormSchema),

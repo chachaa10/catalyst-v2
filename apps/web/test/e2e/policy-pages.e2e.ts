@@ -55,6 +55,36 @@ const contrastRatio = (locator: Locator): Promise<number> =>
   });
 
 test.describe("the school document pages", () => {
+  test("guest Terms submissions redirect to sign-in with or without enhancement", async ({
+    baseURL,
+    playwright,
+  }) => {
+    const guest = await playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { origin: baseURL ?? "" },
+    });
+    const native = await guest.post("/terms-and-conditions", {
+      form: { version: "unused" },
+      headers: { accept: "text/html" },
+      maxRedirects: 0,
+    });
+    expect(native.status()).toBe(303);
+    expect(native.headers()["location"]).toBe("/login");
+
+    const enhanced = await guest.post("/terms-and-conditions", {
+      form: { version: "unused" },
+      headers: { accept: "application/json", "x-sveltekit-action": "true" },
+      maxRedirects: 0,
+    });
+    expect(enhanced.ok()).toBe(true);
+    expect(await enhanced.json()).toMatchObject({
+      location: "/login",
+      status: 303,
+      type: "redirect",
+    });
+    await guest.dispose();
+  });
+
   test("a guest reads the privacy page and reaches the Terms", async ({
     page,
   }) => {

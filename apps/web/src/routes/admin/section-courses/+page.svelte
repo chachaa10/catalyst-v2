@@ -1,6 +1,6 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
 
   import { formatCount, matchCount } from "#lib/admin/format.ts";
   import {
@@ -80,7 +80,7 @@
     return async ({ result, update }) => {
       await update();
       if (result.type === "success") {
-        await invalidateAll();
+        await refreshAll();
       }
       assigning = false;
     };

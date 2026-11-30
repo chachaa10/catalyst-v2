@@ -1,6 +1,6 @@
 # Dependency cleanup and SvelteKit 3 follow-up
 
-This is a plan. The removal and verification steps below have not been run.
+This plan tracks completed work and the verification still needed.
 
 ## Target architecture
 
@@ -40,13 +40,13 @@ The app already declares SvelteKit `^3.2.0`. Use the [official migration guide](
 
 - [x] `page.url`: The root layout only reads it. No change needed there.
 - [x] Response helpers: No imports of SvelteKit's deprecated `json` or `text` helpers were found in web source.
-- [ ] `invalidateAll`: Search the current source again. The review found eight files with calls, none in the generated list. Replace them with `refreshAll` where preserving `page.state` is correct. Check navigation options as well.
-- [ ] `goto`: Review dynamic destinations. Keep app navigation on internal routes, use browser navigation for external URLs, and handle rejected destinations where needed.
-- [ ] Enhanced forms: Check that explicit actions targeting another page navigate only when intended. Review these as forms move off Superforms.
-- [ ] `handleError`: Check evlog behavior for expected, validation, and rendering errors. Keep status handling and redaction intact.
-- [ ] Redirects: Review dynamic destinations. Keep internal-only redirects restricted. Opt into external redirects only when intended and prefer an explicit origin allowlist.
-- [ ] Dev asset CORS: Leave Vite defaults unchanged unless a real cross-origin consumer needs access. Allow only the needed origins.
-- [ ] Search for any remaining `@migration-task` comments. Retire the [generated migration checklist](apps/web/MIGRATION_TASKS.md) only after verification.
+- [ ] `invalidateAll`: The seven non-holiday callers now use `refreshAll` so a refresh keeps `page.state`. The holiday route belongs to #50. Recheck all callers after integration.
+- [x] `goto`: Filter and notice updates target known routes or a copy of the current URL. The optional related-record toast link is internal and reports a failed navigation.
+- [ ] Enhanced forms: Current explicit POST targets use same-page named actions. Both dynamic forms, the notice card and WAR editor, receive `?/…` targets. Keep intentional action redirects and recheck targets as forms move off Superforms.
+- [ ] `handleError`: The installed evlog hook supports Kit 3. It leaves plain app, framework, and validation errors to Kit. It logs unexpected `Error` instances within the existing redacted request event and keeps its structured `EvlogError` behavior. Verify the error and redaction paths at runtime before retiring the checklist.
+- [x] Redirects: `redirect` targets are app paths, including dynamic role homes and record detail paths. Signed document downloads use a separate HTTP response with an intentional storage destination. No external `redirect` opt-in is needed.
+- [x] Dev asset CORS: No cross-origin dev asset consumer was identified. Leave Vite defaults unchanged.
+- [ ] No `@migration-task` comments remain in the current source. Retire the [generated migration checklist](apps/web/MIGRATION_TASKS.md) only after integration and verification.
 
 ## 6. Improve data fetching, mutations, and caching
 

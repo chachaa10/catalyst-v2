@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import BookOpenIcon from "@lucide/svelte/icons/book-open";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
@@ -90,7 +90,7 @@
 
   const retryStatus = async () => {
     retrying = true;
-    await invalidateAll();
+    await refreshAll();
     retrying = false;
   };
 

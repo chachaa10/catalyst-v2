@@ -2,6 +2,8 @@ import { goto } from "$app/navigation";
 import { toast } from "svelte-sonner";
 import type { ExternalToast } from "svelte-sonner";
 
+import { settle } from "../settle.ts";
+
 /**
  * The tones of the action feedback. They match the semantic colors in
  * `app.css`, so one word names the state in the code and on the screen.
@@ -35,7 +37,7 @@ export interface ActionFeedback {
   tone: ActionTone;
   /** The status word. It replaces the default word for the tone. */
   title?: string;
-  /** A related record. It opens from the toast. */
+  /** An internal related record. It opens from the toast. */
   link?: { href: string; label: string };
 }
 
@@ -53,8 +55,14 @@ export const actionToast = ({ text, tone, title, link }: ActionFeedback) => {
   if (link) {
     options.action = {
       label: link.label,
-      onClick: () => {
-        void goto(link.href);
+      onClick: async () => {
+        const result = await settle(() => goto(link.href));
+        if (!result.ok) {
+          actionToast({
+            text: "Could not open the related page.",
+            tone: "error",
+          });
+        }
       },
     };
   }

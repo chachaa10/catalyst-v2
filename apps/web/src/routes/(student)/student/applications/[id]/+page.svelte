@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import type { SubmitFunction } from "$app/forms";
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
 
   import {
     Banner,
@@ -90,7 +90,7 @@
   const enhanceAction: SubmitFunction = () => async ({ result, update }) => {
     unknown = result.type === "error";
     await update();
-    await invalidateAll();
+    await refreshAll();
   };
 </script>
 
