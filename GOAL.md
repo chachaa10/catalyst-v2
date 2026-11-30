@@ -40,7 +40,7 @@ The app already declares SvelteKit `^3.2.0`. Use the [official migration guide](
 
 - [x] `page.url`: The root layout only reads it. No change needed there.
 - [x] Response helpers: No imports of SvelteKit's deprecated `json` or `text` helpers were found in web source.
-- [ ] `invalidateAll`: The seven non-holiday callers now use `refreshAll` so a refresh keeps `page.state`. The holiday route belongs to #50. Recheck all callers after integration.
+- [x] `invalidateAll`: No callers remain in web source. The seven earlier callers use `refreshAll` so a refresh keeps `page.state`, and the holiday route now uses TanStack Query (#50).
 - [x] `goto`: Filter and notice updates target known routes or a copy of the current URL. The optional related-record toast link is internal and reports a failed navigation.
 - [ ] Enhanced forms: Current explicit POST targets use same-page named actions. Both dynamic forms, the notice card and WAR editor, receive `?/…` targets. Keep intentional action redirects and recheck targets as forms move off Superforms.
 - [ ] `handleError`: The installed evlog hook supports Kit 3. It leaves plain app, framework, and validation errors to Kit. It logs unexpected `Error` instances within the existing redacted request event and keeps its structured `EvlogError` behavior. Verify the error and redaction paths at runtime before retiring the checklist.
