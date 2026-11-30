@@ -2,7 +2,7 @@
  * The screen view models for the OJT role portals.
  *
  * These types describe what a screen needs. The server adapter in
- * `$lib/server/ojt/gateway.server.ts` returns them. A route imports a type
+ * `#lib/server/ojt/gateway.server.ts` returns them. A route imports a type
  * from here with `import type` so it never loads server code.
  *
  * The shape follows the LCC OJT schema in `packages/db/prisma/schema`, so the
