@@ -6,16 +6,16 @@
 import { expect, test } from "@playwright/test";
 
 import { fixtures } from "./fixtures";
-import { expectAnnouncement, expectHeading, expectShell } from "./journeys";
+import { expectHeading, expectShell } from "./journeys";
 
 test.describe("setup screens", () => {
-  test("the term list announces its count and the term screen hides Set active", async ({
+  test("the term list shows its count and the term screen hides Set active", async ({
     page,
   }) => {
     await page.goto("/admin/terms");
     await expectShell(page);
     await expectHeading(page, "Terms");
-    await expectAnnouncement(page, "1 terms match.");
+    await expect(page.getByText(/^1 term$/u).first()).toBeVisible();
 
     await page.goto(`/admin/terms/${fixtures().term.id}`);
     await expectShell(page);
@@ -35,6 +35,11 @@ test.describe("setup screens", () => {
     await expectShell(page);
     await expectHeading(page, "Section courses");
 
+    // The bulk bar appears with the first selected row.
+    await page
+      .getByRole("checkbox", { name: /^Select row /u })
+      .first()
+      .click();
     const assign = page.getByRole("button", { name: "Assign adviser" });
     await expect(assign).toBeVisible();
     await expect(assign).toBeDisabled();
@@ -44,7 +49,19 @@ test.describe("setup screens", () => {
     await expect(
       page.getByText("Roster", { exact: true }).first()
     ).toBeVisible();
+    const select = page.getByLabel("New adviser");
+    const currentAdviser = await select.inputValue();
+    const values = await select
+      .locator("option")
+      .evaluateAll((options) =>
+        options.map((option) => (option as HTMLOptionElement).value)
+      );
+    const other = values.find(
+      (value) => value !== "" && value !== currentAdviser
+    );
     const reassign = page.getByRole("button", { name: "Reassign adviser" });
+    await expect(reassign).toBeDisabled();
+    await select.selectOption(other ?? "");
     await expect(reassign).toBeEnabled();
   });
 });

@@ -7,19 +7,14 @@
   import {
     Banner,
     FormActions,
-    LiveRegion,
     LoadingButton,
     PageHeader,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
+
   import * as Field from "#lib/components/ui/field/index.js";
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { fieldErrors } from "#lib/form-errors.ts";
 
   import type { PageProps } from "./$types";
@@ -28,6 +23,7 @@
 
   const superform = untrack(() =>
     superForm(data.form, {
+      validationMethod: "onblur",
       validators: zod4Client(createSectionCourseSchema),
     })
   );
@@ -38,17 +34,21 @@
   );
 </script>
 
-<div class="space-y-6">
+<svelte:head>
+  <title>Add section course · Catalyst</title>
+</svelte:head>
+
+<div class="grid min-w-0 gap-6">
   <PageHeader
-    description="Connect one catalog course to a section and an adviser."
+    description="Connect one catalog course to a section and an adviser. All fields are required."
     title="Add section course"
-  />
+  >
+    {#snippet breadcrumb()}
+      <Button href="/admin/section-courses" variant="ghost" class="min-h-11 w-fit -ml-3">Back to section courses</Button>
+    {/snippet}
+  </PageHeader>
 
-  <LiveRegion message={$message ?? ""} />
-
-  {#if $message}
-    <Banner description={$message} tone="error" />
-  {/if}
+  <ActionFeedback message={$message} />
 
   {#if data.sections.length === 0}
     <Banner description="No sections are open in the active term." tone="warning" />
@@ -59,16 +59,15 @@
   {/if}
 
   <form
-    class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]"
+    class="grid gap-8 xl:grid-cols-[minmax(0,40rem)_minmax(14rem,1fr)]"
     method="post"
     novalidate
     use:enhance
   >
-    <Card>
-      <CardContent class="grid gap-8">
-        <fieldset>
+    <div class="grid min-w-0 max-w-[40rem] content-start gap-8">
+        <fieldset class="min-w-0">
           <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            class="text-xl font-semibold text-foreground"
           >
             Placement
           </legend>
@@ -124,9 +123,9 @@
           </div>
         </fieldset>
 
-        <fieldset class="border-t border-border pt-6">
+        <fieldset class="min-w-0">
           <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            class="text-xl font-semibold text-foreground"
           >
             Adviser
           </legend>
@@ -171,14 +170,13 @@
             Add section course
           </LoadingButton>
         </FormActions>
-      </CardContent>
-    </Card>
+    </div>
 
-    <Card class="h-fit">
-      <CardHeader>
-        <CardTitle class="text-base font-semibold">Before you start</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <section class="grid min-w-0 content-start gap-4 border-t border-border pt-4">
+      <header class="grid gap-1">
+        <h2 class="text-xl leading-snug font-semibold">Before you start</h2>
+      </header>
+      <div>
         <ol class="grid gap-4 text-sm leading-6 text-muted-foreground">
           <li>
             <span class="font-semibold text-foreground">1.</span>
@@ -193,7 +191,7 @@
             Pick the adviser from the active list.
           </li>
         </ol>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   </form>
 </div>

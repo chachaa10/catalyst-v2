@@ -440,3 +440,165 @@ body {
     min-height: 3rem;
   }
 }
+
+/*
+ * The action toast. A toast reports what an action just did. It sits above the
+ * page, keeps a neutral surface, and pairs every tone with its own icon shape,
+ * so the meaning survives color blindness and a grayscale screen.
+ */
+[data-sonner-toaster] {
+  font-family: var(--font-sans);
+  width: min(27rem, calc(100vw - 2rem));
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast {
+  align-items: start;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-lcc-panel);
+  color: var(--popover-foreground);
+  column-gap: 0.75rem;
+  display: grid;
+  font-size: 1rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0.875rem 1rem;
+  row-gap: 0.625rem;
+  width: min(22.5rem, calc(100vw - 2rem));
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-content] {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button],
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-cancel] {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  margin: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-title] {
+  color: var(--popover-foreground);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-description] {
+  color: var(--muted-foreground);
+  font-size: 1rem;
+  line-height: 1.5;
+  opacity: 1;
+  text-wrap: pretty;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] {
+  align-items: center;
+  border-radius: 0.5rem;
+  display: grid;
+  flex-shrink: 0;
+  height: 2rem;
+  justify-content: center;
+  margin: 0;
+  place-items: center;
+  width: 2rem;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] svg {
+  height: 1.125rem;
+  margin: 0;
+  width: 1.125rem;
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast].cn-toast[data-type="success"]
+  [data-icon] {
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast].cn-toast[data-type="error"]
+  [data-icon] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast].cn-toast[data-type="warning"]
+  [data-icon] {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast].cn-toast[data-type="info"]
+  [data-icon] {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button] {
+  background: var(--primary);
+  border-radius: 0.5rem;
+  color: var(--primary-foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  height: 2.25rem;
+  padding-inline: 0.875rem;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button]:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-close-button] {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  color: var(--popover-foreground);
+  height: 1.75rem;
+  inset-inline-end: -0.375rem;
+  inset-inline-start: auto;
+  top: -0.375rem;
+  width: 1.75rem;
+}
+
+[data-sonner-toaster]
+  [data-sonner-toast].cn-toast
+  [data-close-button]:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  [data-sonner-toaster] [data-sonner-toast].cn-toast [data-close-button] {
+    height: 2.75rem;
+    width: 2.75rem;
+  }
+
+  [data-sonner-toaster] [data-sonner-toast].cn-toast [data-button] {
+    height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toaster] [data-sonner-toast].cn-toast {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-sonner-toaster] [data-sonner-toast].cn-toast {
+    border: 2px solid CanvasText;
+  }
+}

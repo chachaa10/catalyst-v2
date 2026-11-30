@@ -935,6 +935,18 @@ folder screen.
 
 Date: 2026-11-26. Status: Confirmed.
 
+### SYS-DD-028 Action feedback and reminders
+
+Decision: An action result shows as a toast. A reminder stays inline in an alert near the record it names. The two never swap places.
+
+The toast sits at the bottom right at 360 pixels wide. It pairs the tone with an icon and a status word, so color never carries the meaning alone. A success dismisses after 5 seconds. An error stays until the person closes it, because it names the recovery. Field errors stay under their field, and a form failure shows the server sentence in the toast.
+
+One component, `apps/web/src/lib/feedback/action-feedback.svelte`, reads the action result on the client. It shows the result once per submission, so a repeated save answers again and a resize stays quiet. A redirect result carried in `?notice=` shows once and leaves the address bar. The toaster is mounted once in the root layout.
+
+Affects: every role screen, `DESIGN.md`, and `docs/ui-system.md`.
+
+Date: 2026-11-29. Status: Confirmed.
+
 ## 4. Revised decisions
 
 None.

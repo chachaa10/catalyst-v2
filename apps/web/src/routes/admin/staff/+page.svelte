@@ -1,29 +1,44 @@
 <script lang="ts">
+  import type { SubmitFunction } from "$app/forms"
+  import { enhance } from "$app/forms"
   import type { StaffAccount, StaffRole } from "@catalyst-v2/core/identity"
+  import UserPlusIcon from "@lucide/svelte/icons/user-plus"
   import { staffRoleSchema } from "@catalyst-v2/core/identity/contract"
   import type { StatusTone, DataTableColumn } from "#lib/components/app/index.js"
   import {
-    Banner,
-    ConfirmDialog,
     DataTable,
+    DataTablePagination,
     EmptyState,
     FilterBar,
     FilterSelect,
     PageHeader,
     StatusBadge,
+    UndoBar,
   } from "#lib/components/app/index.js"
+  import { matchCount } from "#lib/admin/format.ts"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Label } from "#lib/components/ui/label/index.js"
+  import { Textarea } from "#lib/components/ui/textarea/index.js"
+  import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte"
   import type { PageProps } from "./$types"
+
+  const reasonMinLength = 10
+  const undoReason = "Undo the reactivation."
+  const undoSeconds = 8
 
   let { data, form }: PageProps = $props()
 
   let roleFilter = $state<"all" | StaffRole>("all")
-  let target = $state<StaffAccount | null>(null)
-  let deactivateOpen = $state(false)
-  let reactivateOpen = $state(false)
-  let reactivateForm = $state("")
-  let reactivateName = $state("")
+  let stateFilter = $state("all")
+  let panelKey = $state("")
+  let panelReason = $state("")
+  let panelError = $state("")
+  let undoOpen = $state(false)
+  let undoRow = $state<StaffAccount | null>(null)
+  let undoForm = $state<HTMLFormElement | null>(null)
+  let page = $state(1)
+  let pageSize = $state(20)
 
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
@@ -34,20 +49,29 @@
       value: role,
     }))
   )
-  const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
-
-  const rows = $derived(
-    roleFilter === "all"
-      ? data.rows
-      : data.rows.filter((row) => row.role === roleFilter)
-  )
-
   const stateLabel = (state: string) =>
     state.charAt(0).toUpperCase() + state.slice(1)
 
+  const stateChoices = $derived([
+    { label: "All states", value: "all" },
+    ...[...new Set(data.rows.map((row) => row.state))].toSorted().map((state) => ({
+      label: stateLabel(state),
+      value: state,
+    })),
+  ])
+  const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
+
+  const rows = $derived(
+    data.rows.filter(
+      (row) =>
+        (roleFilter === "all" || row.role === roleFilter) &&
+        (stateFilter === "all" || row.state === stateFilter)
+    )
+  )
+
   const stateTone = (state: string): StatusTone => {
     if (state === "active") {
-      return "success"
+      return "active"
     }
     if (state === "invited") {
       return "attention"
@@ -60,40 +84,100 @@
 
   const message = $derived(form?.message ?? null)
 
-  const announcement = $derived(form?.announce ?? `${rows.length} accounts match.`)
+  const failed = $derived(form && "ok" in form && !form.ok ? message : null)
+  const announcement = $derived(matchCount(rows.length, "account"))
+
+  const panelReasonId = (row: StaffAccount) =>
+    `deactivate-reason-${rowKey(row)}`
+  const panelHintId = (row: StaffAccount) => `deactivate-hint-${rowKey(row)}`
+  const panelErrorId = (row: StaffAccount) => `deactivate-error-${rowKey(row)}`
 
   const openDeactivate = (row: StaffAccount) => {
-    target = row
-    deactivateOpen = true
+    panelKey = rowKey(row)
+    panelReason = ""
+    panelError = ""
   }
 
-  const openReactivate = (row: StaffAccount) => {
-    reactivateForm = `reactivate-${rowKey(row)}`
-    reactivateName = row.name
-    reactivateOpen = true
+  const closeDeactivate = () => {
+    panelKey = ""
+    panelReason = ""
+    panelError = ""
   }
 
-  const submitForm = (formId: string, value?: string) => {
-    const element = document.querySelector(`#${formId}`)
-    if (!(element instanceof HTMLFormElement)) {
+  const failureText = (body: unknown, fallback: string) => {
+    if (body === null || typeof body !== "object") {
+      return fallback
+    }
+    const text = (body as { message?: unknown }).message
+    if (typeof text !== "string" || text.trim() === "") {
+      return fallback
+    }
+    return withoutBracketHint(text) || fallback
+  }
+
+  const deactivateEnhance: SubmitFunction = ({ cancel, formData }) => {
+    if (String(formData.get("reason") ?? "").trim().length < reasonMinLength) {
+      panelError = `The reason needs at least ${reasonMinLength} characters.`
+      cancel()
       return
     }
-    const field = element.querySelector<HTMLInputElement>('input[name="reason"]')
-    if (field && value !== undefined) {
-      field.value = value
+
+    panelError = ""
+    return async ({ result, update }) => {
+      if (result.type === "failure") {
+        panelError = failureText(
+          result.data,
+          "The account was not deactivated. Try again."
+        )
+        return
+      }
+      closeDeactivate()
+      await update()
     }
-    element.requestSubmit()
   }
 
-  const submitDeactivate = (value?: string) => {
-    if (!target) {
-      return
+  const reactivateEnhance: SubmitFunction = ({ formData }) => {
+    const userId = String(formData.get("userId") ?? "")
+    const row = data.rows.find((account) => account.id === userId) ?? null
+    return async ({ result, update }) => {
+      if (result.type === "failure") {
+        await update()
+        return
+      }
+      undoRow = row
+      undoOpen = row !== null && data.canDeactivate
+      await update()
     }
-    submitForm(`deactivate-${rowKey(target)}`, value)
   }
 
-  const submitReactivate = () => {
-    submitForm(reactivateForm)
+  const undoEnhance: SubmitFunction = ({ formData }) => {
+    const reason = String(formData.get("reason") ?? "")
+    return async ({ result, update }) => {
+      const row = undoRow
+      if (result.type === "failure" && row) {
+        const inView = rows.some(
+          (account) => rowKey(account) === rowKey(row)
+        )
+        if (inView) {
+          undoOpen = false
+          panelKey = rowKey(row)
+          panelReason = reason
+          panelError = failureText(
+            result.data,
+            "The account was not deactivated. Try again."
+          )
+          return
+        }
+      }
+      undoOpen = false
+      undoRow = null
+      await update()
+    }
+  }
+
+  const undoReactivation = () => {
+    undoOpen = false
+    undoForm?.requestSubmit()
   }
 
   const roleName = (role: string) => {
@@ -149,31 +233,83 @@
   {:else if row.state === "active"}
     {#if data.canDeactivate}
       <form
-        id={`deactivate-${rowKey(row)}`}
-        method="post"
         action="?/deactivate"
+        class="grid gap-2"
+        method="post"
+        use:enhance={deactivateEnhance}
       >
         <input type="hidden" name="userId" value={row.id} />
-        <input type="hidden" name="reason" value="" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onclick={() => openDeactivate(row)}
-        >
-          Deactivate
-        </Button>
+        {#if panelKey === rowKey(row)}
+          <div
+            class="grid w-72 gap-2 rounded-lg border border-border bg-surface-subtle p-3"
+          >
+            <Label class="font-semibold text-foreground" for={panelReasonId(row)}>
+              Reason
+            </Label>
+            <Textarea
+              aria-describedby={panelError
+                ? `${panelHintId(row)} ${panelErrorId(row)}`
+                : panelHintId(row)}
+              aria-invalid={panelError ? "true" : undefined}
+              aria-required="true"
+              bind:value={panelReason}
+              id={panelReasonId(row)}
+              maxlength={500}
+              name="reason"
+              placeholder="Why does this account lose access?"
+            />
+            <p
+              class="text-[13px] leading-5 text-muted-foreground"
+              id={panelHintId(row)}
+            >
+              Required. Use {reasonMinLength} characters or more. The reason
+              stays on the audit row.
+            </p>
+            {#if panelError}
+              <p
+                class="text-sm font-medium text-danger-ink"
+                id={panelErrorId(row)}
+                role="alert"
+              >
+                {panelError}
+              </p>
+            {/if}
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                class="min-h-11"
+                disabled={panelReason.trim().length < reasonMinLength}
+                type="submit"
+                variant="destructive"
+              >
+                Deactivate account
+              </Button>
+              <Button
+                class="min-h-11"
+                onclick={closeDeactivate}
+                type="button"
+                variant="ghost"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        {:else}
+          <Button
+            class="min-h-11 text-danger-ink hover:bg-danger-soft hover:text-danger-ink"
+            onclick={() => openDeactivate(row)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Deactivate
+          </Button>
+        {/if}
       </form>
     {/if}
   {:else if data.canReactivate}
-    <form id={`reactivate-${rowKey(row)}`} method="post" action="?/reactivate">
+    <form action="?/reactivate" method="post" use:enhance={reactivateEnhance}>
       <input type="hidden" name="userId" value={row.id} />
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onclick={() => openReactivate(row)}
-      >
+      <Button class="min-h-11" size="sm" type="submit" variant="ghost">
         Reactivate
       </Button>
     </form>
@@ -209,14 +345,15 @@
   >
     {#snippet actions()}
       {#if data.canInvite}
-        <Button href="/admin/staff/invite">Invite a staff account</Button>
+        <Button href="/admin/staff/invite">
+          <UserPlusIcon class="size-4" aria-hidden="true" />
+          Invite a staff account
+        </Button>
       {/if}
     {/snippet}
   </PageHeader>
 
-  {#if message}
-    <Banner tone={form?.ok ? "success" : "error"} description={message} />
-  {/if}
+  <ActionFeedback message={failed} />
 
   <p role="status" class="sr-only">{announcement}</p>
 
@@ -227,29 +364,55 @@
     >
       {#snippet action()}
         {#if data.canInvite}
-          <Button href="/admin/staff/invite">Invite a staff account</Button>
+          <Button href="/admin/staff/invite">
+          <UserPlusIcon class="size-4" aria-hidden="true" />
+          Invite a staff account
+        </Button>
         {/if}
       {/snippet}
     </EmptyState>
   {:else}
     <FilterBar
-      activeCount={roleFilter === "all" ? 0 : 1}
+      activeCount={Number(roleFilter !== "all") + Number(stateFilter !== "all")}
       onClear={() => {
         roleFilter = "all"
+        stateFilter = "all"
       }}
     >
-      <div class="grid gap-1.5">
+      <div class="grid min-w-0 flex-1 gap-1.5">
         <Label for="staff-role">Role</Label>
         <FilterSelect
-          class="w-40"
+          class="w-full"
           id="staff-role"
           options={roleChoices}
           value={roleFilter}
-          onValueChange={(next: string) =>
-            (roleFilter = next as "all" | StaffRole)}
+          onValueChange={(next: string) => {
+            roleFilter = next as "all" | StaffRole
+            page = 1
+          }}
+        />
+      </div>
+      <div class="grid min-w-0 flex-1 gap-1.5">
+        <Label for="staff-state">State</Label>
+        <FilterSelect
+          class="w-full"
+          id="staff-state"
+          options={stateChoices}
+          value={stateFilter}
+          onValueChange={(next: string) => {
+            stateFilter = next
+            page = 1
+          }}
         />
       </div>
     </FilterBar>
+
+    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+      <h2 class="text-lg font-semibold tracking-tight">All staff</h2>
+      <p class="text-sm text-muted-foreground tabular-nums">
+        {rows.length} {rows.length === 1 ? "account" : "accounts"}
+      </p>
+    </div>
 
     <DataTable
       rows={rows}
@@ -257,13 +420,26 @@
         { key: "name", header: "Name", cell: nameCell, sortable: true },
         { key: "role", header: "Role", cell: roleCell, sortable: true },
         { key: "scope", header: "Scope", cell: scopeCell },
-        { key: "state", header: "State", cell: stateCell, sortable: true, filterable: true, filterLabel: stateLabel },
+        { key: "state", header: "State", cell: stateCell, sortable: true },
         { key: "actions", header: "Action", cell: actionCell },
       ] satisfies DataTableColumn<StaffAccount>[]}
+      caption="All staff accounts"
+      captionHidden
       getRowId={rowKey}
       mobileCard={mobileCard}
       empty={emptyState}
+      {page}
+      {pageSize}
     />
+
+    {#if rows.length > pageSize}
+      <DataTablePagination
+        bind:page
+        bind:pageSize
+        total={rows.length}
+        pageSizes={[10, 20, 50]}
+      />
+    {/if}
   {/if}
 
   <section
@@ -308,20 +484,12 @@
             <div class="flex flex-wrap items-center gap-2">
               {#if data.canReactivate}
                 <form
-                  id={`reactivate-access-${row.userId}`}
-                  method="post"
                   action="?/reactivate"
+                  method="post"
+                  use:enhance={reactivateEnhance}
                 >
                   <input type="hidden" name="userId" value={row.userId} />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onclick={() => {
-                      reactivateForm = `reactivate-access-${row.userId}`
-                      reactivateName = row.name
-                      reactivateOpen = true
-                    }}
-                  >
+                  <Button type="submit" variant="outline">
                     Reactivate {row.name}
                   </Button>
                 </form>
@@ -355,26 +523,23 @@
     {/if}
   </section>
 
-  <ConfirmDialog
-    bind:open={deactivateOpen}
-    title="Deactivate this account?"
-    description="The person cannot sign in. The reason stays on the audit row."
-    confirmLabel="Deactivate account"
-    danger
-    reason="required"
-    reasonLabel="Reason"
-    reasonPlaceholder="Enter the reason. Use 10 characters or more."
-    onConfirm={(value) => {
-      submitDeactivate(value)
-    }}
+  <UndoBar
+    bind:open={undoOpen}
+    message={undoRow
+      ? `${undoRow.name} can sign in again.`
+      : "The account can sign in again."}
+    onDismiss={() => (undoRow = null)}
+    onUndo={undoReactivation}
+    seconds={undoSeconds}
   />
 
-  <ConfirmDialog
-    bind:open={reactivateOpen}
-    title={`Reactivate ${reactivateName || "this account"}?`}
-    description="The person can sign in again with the same email. The records stay with the same owner. The Admin makes no adviser or auditor decision."
-    confirmLabel="Reactivate account"
-    reason="none"
-    onConfirm={submitReactivate}
-  />
+  <form
+    bind:this={undoForm}
+    action="?/deactivate"
+    method="post"
+    use:enhance={undoEnhance}
+  >
+    <input type="hidden" name="userId" value={undoRow?.id ?? ""} />
+    <input type="hidden" name="reason" value={undoReason} />
+  </form>
 </div>

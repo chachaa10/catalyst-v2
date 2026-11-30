@@ -21,10 +21,10 @@
 >
   {label}
   {#if direction === "asc"}
-    <ArrowUpIcon class="size-3.5" aria-hidden="true" />
+    <ArrowUpIcon class="size-4" aria-hidden="true" />
   {:else if direction === "desc"}
-    <ArrowDownIcon class="size-3.5" aria-hidden="true" />
+    <ArrowDownIcon class="size-4" aria-hidden="true" />
   {:else}
-    <ArrowUpDownIcon class="size-3.5 opacity-40" aria-hidden="true" />
+    <ArrowUpDownIcon class="size-4 opacity-40" aria-hidden="true" />
   {/if}
 </button>

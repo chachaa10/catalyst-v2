@@ -1,11 +1,17 @@
 <script lang="ts">
   import type { SectionRow } from "@catalyst-v2/core/academics";
+  import PlusIcon from "@lucide/svelte/icons/plus";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
 
   import {
+    Banner,
     DataTable,
+    DataTablePagination,
     EmptyState,
     FilterBar,
     FilterSelect,
+    FilterSubmit,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -20,6 +26,8 @@
 
   let { data }: PageProps = $props();
 
+  const sections = $derived(data.sections.ok ? data.sections.value : []);
+
   const filtered = $derived(
     Boolean(data.search) || Boolean(data.programCode) || Boolean(data.termCode)
   );
@@ -29,7 +37,47 @@
       (data.archive === "active" ? 0 : 1)
   );
 
-  const count = $derived(formatCount(data.sections.length, "section"));
+  const count = $derived(formatCount(data.total, "section"));
+
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+
+  // The filter at one page. A changed filter submits no page, so it starts at 1.
+  const viewHref = (nextPage: number, size: number) => {
+    const params = new URLSearchParams();
+    if (data.search) {
+      params.set("search", data.search);
+    }
+    if (data.programCode) {
+      params.set("program", data.programCode);
+    }
+    if (data.termCode) {
+      params.set("term", data.termCode);
+    }
+    if (data.archive !== "active") {
+      params.set("archive", data.archive);
+    }
+    if (size !== 20) {
+      params.set("size", String(size));
+    }
+    if (nextPage > 1) {
+      params.set("page", String(nextPage));
+    }
+    const query = params.toString();
+    return query ? `/admin/sections?${query}` : "/admin/sections";
+  };
+
+  // A size change calls the size callback, then the page callback with page 1.
+  let pendingSize = 0;
+
+  const changePage = (next: number) => {
+    const size = pendingSize || data.pageSize;
+    pendingSize = 0;
+    void goto(viewHref(next, size), { reset: false });
+  };
+
+  const changeSize = (size: number) => {
+    pendingSize = size;
+  };
 
   const termOptions = $derived([
     { label: "All terms", value: "" },
@@ -57,15 +105,21 @@
       key: "studentCount",
       sortable: true,
     },
-    { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>
 
+<svelte:head>
+  <title>Sections · Catalyst</title>
+</svelte:head>
+
 {#snippet codeCell(section: SectionRow)}
   <div class="grid gap-1.5">
-    <span class="text-sm font-semibold uppercase text-foreground">
+    <a
+      class="text-sm font-semibold text-foreground uppercase underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      href={`/admin/sections/${section.id}`}
+    >
       {section.code}
-    </span>
+    </a>
     {#if section.archivedAt}
       <StatusBadge label="Archived" tone="neutral" />
     {/if}
@@ -75,7 +129,7 @@
 {#snippet programCell(section: SectionRow)}
   <div class="min-w-0">
     <p class="text-sm text-foreground">{section.programCode.toUpperCase()}</p>
-    <p class="truncate text-[13px] text-muted-foreground">
+    <p class="wrap-break-word text-[13px] text-muted-foreground">
       {section.programName}
     </p>
   </div>
@@ -97,24 +151,20 @@
   </span>
 {/snippet}
 
-{#snippet actionCell(section: SectionRow)}
-  <Button href={`/admin/sections/${section.id}`} size="sm" variant="outline">
-    View
-  </Button>
-{/snippet}
-
 {#snippet mobileCard(section: SectionRow)}
   <div class="grid gap-2">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="font-semibold uppercase text-foreground">{section.code}</p>
+        <a
+          class="font-semibold text-foreground uppercase underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          href={`/admin/sections/${section.id}`}
+        >
+          {section.code}
+        </a>
         <p class="text-sm text-muted-foreground">
           {section.programCode.toUpperCase()} · {section.termCode}
         </p>
       </div>
-      <Button href={`/admin/sections/${section.id}`} size="sm" variant="outline">
-        View
-      </Button>
     </div>
     {#if section.archivedAt}
       <StatusBadge label="Archived" tone="neutral" />
@@ -136,28 +186,38 @@
     title="No sections found"
   >
     {#snippet action()}
-      <Button href="/admin/sections/new">Create section</Button>
+      <Button href="/admin/sections/new">
+        <PlusIcon class="size-4" aria-hidden="true" />
+        Create section
+      </Button>
     {/snippet}
   </EmptyState>
 {/snippet}
 
-<div class="space-y-6">
+<div class="grid min-w-0 gap-6">
   <PageHeader
     description="Open a section for a program and a term."
     title="Sections"
   >
     {#snippet actions()}
-      <Button href="/admin/sections/new">Create section</Button>
+      <Button href="/admin/sections/new">
+        <PlusIcon class="size-4" aria-hidden="true" />
+        Create section
+      </Button>
     {/snippet}
   </PageHeader>
 
   <FilterBar activeCount={activeFilters}>
     {#snippet children()}
-      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
-        <div class="grid gap-1.5">
+      <form aria-label="Filter sections" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" method="get" novalidate>
+        {#if data.pageSize !== 20}
+          <input name="size" type="hidden" value={data.pageSize} />
+        {/if}
+
+        <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
           <Label for="section-search">Search</Label>
           <Input
-            class="w-56"
+            class="h-12 w-full text-base"
             id="section-search"
             name="search"
             placeholder="Code, program, or term"
@@ -166,21 +226,25 @@
           />
         </div>
 
-        <div class="grid gap-1.5">
+        <div class="grid min-w-0 gap-1.5">
           <Label for="section-program">Program code</Label>
           <Input
-            class="w-40"
+            aria-describedby="section-program-hint"
+            class="h-12 w-full text-base"
             id="section-program"
             name="program"
-            placeholder="bsit"
+            placeholder="For example BSIT"
             value={data.programCode}
           />
+          <p class="text-[13px] text-muted-foreground" id="section-program-hint">
+            Enter the exact program code, for example BSIT.
+          </p>
         </div>
 
-        <div class="grid gap-1.5">
+        <div class="grid min-w-0 gap-1.5">
           <Label for="section-term">Term</Label>
           <FilterSelect
-            class="w-56"
+            class="h-12 w-full text-base"
             id="section-term"
             name="term"
             options={termOptions}
@@ -188,10 +252,10 @@
           />
         </div>
 
-        <div class="grid gap-1.5">
+        <div class="grid min-w-0 gap-1.5">
           <Label for="section-archive">Archive</Label>
           <FilterSelect
-            class="w-44"
+            class="h-12 w-full text-base"
             id="section-archive"
             name="archive"
             options={archiveOptions}
@@ -199,21 +263,53 @@
           />
         </div>
 
-        <div class="flex items-center gap-2">
-          <Button type="submit" variant="outline">Apply</Button>
-          <Button href="/admin/sections" variant="ghost">Reset</Button>
+        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+          <FilterSubmit class="h-12" />
+          {#if activeFilters > 0}
+            <Button class="h-12" href="/admin/sections" variant="ghost">Reset</Button>
+          {/if}
         </div>
       </form>
     {/snippet}
   </FilterBar>
 
-  <DataTable
-    columns={columns}
-    empty={emptyState}
-    getRowId={(section) => section.id}
-    mobileCard={mobileCard}
-    rows={data.sections}
-  />
+  {#if !data.sections.ok}
+    <Banner
+      description={data.sections.failure.message}
+      title="The sections did not load"
+      tone="error"
+    >
+      {#snippet action()}
+        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+      {/snippet}
+    </Banner>
+  {:else}
+    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+      <h2 class="text-lg font-semibold tracking-tight">All sections</h2>
+      <p class="text-sm text-muted-foreground tabular-nums">{count}</p>
+    </div>
 
-  <p class="text-sm text-muted-foreground">{count}</p>
+    <DataTable
+      caption="Sections"
+      captionHidden
+      columns={columns}
+      empty={emptyState}
+      getRowId={(section) => section.id}
+      mobileCard={mobileCard}
+      page={data.page}
+      pageSize={data.pageSize}
+      rows={sections}
+    />
+
+    {#if data.total > data.pageSize}
+      <DataTablePagination
+        onPageChange={changePage}
+        onPageSizeChange={changeSize}
+        page={data.page}
+        pageSize={data.pageSize}
+        pageSizes={[10, 20, 50]}
+        total={data.total}
+      />
+    {/if}
+  {/if}
 </div>

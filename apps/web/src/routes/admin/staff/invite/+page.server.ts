@@ -18,7 +18,8 @@ import { invitationLink, sendInvitationEmail } from "./mail.server.js";
 export const load: PageServerLoad = async () => ({
   form: await superValidate(
     { email: "", name: "", role: "adviser" },
-    zod4(inviteStaffSchema)
+    zod4(inviteStaffSchema),
+    { errors: false }
   ),
 });
 

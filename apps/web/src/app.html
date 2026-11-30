@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      try {
+        const stored = localStorage.getItem("catalyst-theme");
+        const dark =
+          stored === "dark" ||
+          (stored === null &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      } catch {
+        // A blocked storage read leaves the light theme in place.
+      }
+    </script>
     <link
       rel="preload"
       href="/fonts/libre-franklin-latin.woff2"

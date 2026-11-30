@@ -14,7 +14,8 @@ test.describe("people screens", () => {
     await page.goto("/admin/students");
     await expectShell(page);
     await expectHeading(page, "Students");
-    await expectAnnouncement(page, /^\d+ students match\.$/u);
+    // The roster states its size; a filter announces changes later.
+    await expect(page.getByText(/^\d+ students?$/u).first()).toBeVisible();
 
     // The bulk action appears only after a row is selected.
     const create = page.getByRole("button", { name: "Create accounts" });
@@ -31,7 +32,7 @@ test.describe("people screens", () => {
     await create.click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Create 1 accounts?");
+    await expect(dialog).toContainText("Create 1 account?");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
   });
@@ -46,30 +47,24 @@ test.describe("people screens", () => {
 
     await page.getByRole("button", { name: "Deactivate" }).first().click();
 
-    const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Deactivate this account?");
-    await expect(dialog.getByRole("status")).toHaveText(
-      "Enter a reason to continue."
-    );
-
-    const confirm = dialog.getByRole("button", { name: "Deactivate account" });
+    // The reason opens in the row, not in a dialog.
+    const reason = page.getByRole("textbox", { name: "Reason" });
+    await expect(reason).toBeVisible();
+    const confirm = page.getByRole("button", { name: "Deactivate account" });
     await expect(confirm).toBeDisabled();
-    await dialog.getByRole("textbox").fill("The adviser left the school.");
+    await reason.fill("The adviser left the school.");
     await expect(confirm).toBeEnabled();
-    await expect(dialog.getByRole("status")).toBeHidden();
 
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Cancel" }).last().click();
+    await expect(reason).toBeHidden();
   });
 
   test("the permission matrix shows the fixed vocabulary", async ({ page }) => {
     await page.goto("/admin/permissions");
     await expectShell(page);
     await expectHeading(page, "Permission matrix");
-    await expect(
-      page.getByRole("button", { name: "Save changes" })
-    ).toBeEnabled();
+    const save = page.getByRole("button", { name: "Save changes" }).first();
+    await expect(save).toBeDisabled();
 
     // The matrix holds one cell for every role, resource, and action.
     const cell = page.getByRole("checkbox", {
@@ -77,8 +72,7 @@ test.describe("people screens", () => {
     });
     await expect(cell).toBeEnabled();
     await cell.click();
-    await expect(page.locator('[role="status"]').first()).toHaveText(
-      "account: read for Admin is off."
-    );
+    await expect(save).toBeEnabled();
+    await expect(page.getByText("No unsaved changes.")).toBeHidden();
   });
 });

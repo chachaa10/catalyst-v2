@@ -1,55 +1,39 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import { authClient } from "#lib/auth-client.ts";
-  import {
-    Banner,
-    FormActions,
-    LiveRegion,
-    LoadingButton,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
+  import { LoadingButton, PageHeader } from "#lib/components/app/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { actionToast } from "#lib/feedback/action-toast.ts";
 
   import { settle } from "../../../../lib/settle.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  let name = $state("");
-  let errorMessage = $state<string | null>(null);
-  let successMessage = $state<string | null>(null);
+  let name = $state(untrack(() => data.user.name || ""));
+  let nameError = $state<string | null>(null);
   let saving = $state(false);
 
-  $effect(() => {
-    name = data.user.name || "";
-  });
-
-  const staticClass =
-    "rounded-lg border border-border bg-muted px-4 py-3 text-sm text-muted-foreground";
+  const dirty = $derived(name.trim() !== (data.user.name || "").trim());
 
   const saveName = async (event: SubmitEvent) => {
     event.preventDefault();
-    errorMessage = null;
-    successMessage = null;
+    nameError = null;
     const next = name.trim();
     if (next.length === 0) {
-      errorMessage = "Enter a display name.";
+      nameError = "Enter a display name.";
       return;
     }
     saving = true;
     const result = await settle(() => authClient.updateUser({ name: next }));
     if (!result.ok) {
-      errorMessage = "The service is unavailable. Try again.";
+      actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Name not saved" });
     } else if (result.value.error) {
-      errorMessage = "The name did not save. Try again.";
+      actionToast({ text: "The name did not save. Try again.", tone: "error", title: "Name not saved" });
     } else {
-      successMessage = "The name is saved.";
+      actionToast({ text: "The name is saved.", tone: "success", title: "Name saved" });
     }
     saving = false;
   };
@@ -60,65 +44,66 @@
   <meta name="description" content="Admin profile with name, email, and role." />
 </svelte:head>
 
-<div class="max-w-[720px] space-y-6">
+<div class="grid gap-8">
   <PageHeader
-    description="The admin name, email, and role. The email stays read-only."
+    description="Update your display name and review the account you are signed in with."
     title="Profile"
   />
 
-  <LiveRegion message={errorMessage ?? successMessage ?? ""} />
+  <section aria-labelledby="profile-details" class="grid gap-5 pt-1 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
+    <div>
+      <h2 id="profile-details" class="text-lg font-semibold text-foreground">Account details</h2>
+      <p class="mt-1 max-w-[38ch] text-muted-foreground">
+        Your email and role are read-only.
+      </p>
+    </div>
 
-  {#if errorMessage}
-    <Banner description={errorMessage} tone="error" />
-  {/if}
-
-  {#if successMessage}
-    <Banner description={successMessage} tone="success" />
-  {/if}
-
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Account details</CardTitle>
-    </CardHeader>
-
-    <CardContent>
-      <form class="grid gap-5" novalidate onsubmit={saveName}>
-        <Field.Field>
-          <Field.Label for="profile-name">Display name</Field.Label>
-          <Input
-            autocomplete="name"
-            bind:value={name}
-            id="profile-name"
-            name="name"
-            type="text"
-          />
-        </Field.Field>
-
-        <div class="grid gap-1.5">
-          <span class="text-sm font-semibold text-foreground">Email</span>
-          <p class={staticClass} id="profile-email">{data.user.email}</p>
-          <p class="text-xs leading-5 text-muted-foreground">
-            The email is the signed-in admin email. It stays read-only.
+    <form aria-busy={saving} class="grid gap-5" novalidate onsubmit={saveName}>
+      <Field.Field data-invalid={nameError ? true : undefined}>
+        <Field.Label for="profile-name">Display name</Field.Label>
+        <Input
+          aria-describedby={nameError ? "profile-name-error" : undefined}
+          aria-invalid={nameError ? true : undefined}
+          autocomplete="name"
+          bind:value={name}
+          class="h-12 max-w-xl"
+          id="profile-name"
+          name="name"
+          type="text"
+        />
+        {#if nameError}
+          <p class="text-sm font-medium text-danger-ink" id="profile-name-error">
+            {nameError}
           </p>
-        </div>
+        {/if}
+      </Field.Field>
 
-        <div class="grid gap-1.5">
-          <span class="text-sm font-semibold text-foreground">Role</span>
-          <p class="{staticClass} capitalize" id="profile-role">
-            {data.actor.role}
-          </p>
+      <dl class="divide-y divide-border border-y border-border bg-card">
+        <div class="grid gap-1 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt class="text-muted-foreground">Email</dt>
+          <dd class="font-medium wrap-break-word text-foreground" id="profile-email">{data.user.email}</dd>
         </div>
+        <div class="grid gap-1 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt class="text-muted-foreground">Role</dt>
+          <dd class="font-medium text-foreground capitalize" id="profile-role">{data.actor.role}</dd>
+        </div>
+      </dl>
 
-        <FormActions>
-          <LoadingButton
-            loading={saving}
-            loadingLabel="Saving..."
-            type="submit"
-          >
-            Save name
-          </LoadingButton>
-        </FormActions>
-      </form>
-    </CardContent>
-  </Card>
+      <div class="flex flex-wrap items-center gap-3">
+        {#if !dirty}
+          <span class="text-sm text-muted-foreground">No unsaved changes.</span>
+        {/if}
+        <LoadingButton
+          class="min-h-11"
+          disabled={!dirty}
+          loading={saving}
+          loadingLabel="Saving..."
+          type="submit"
+        >
+          Save name
+        </LoadingButton>
+      </div>
+
+    </form>
+  </section>
 </div>

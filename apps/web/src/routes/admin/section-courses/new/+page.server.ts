@@ -43,7 +43,8 @@ export const load = (async ({ request, url }) => {
     catalog,
     form: await superValidate(
       { sectionId: preselectedSection },
-      zod4(createSectionCourseSchema)
+      zod4(createSectionCourseSchema),
+      { errors: false }
     ),
     sections,
     user,

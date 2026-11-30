@@ -62,6 +62,7 @@
       type="button"
       class="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       aria-label="Clear search"
+      title="Clear search"
       onclick={clear}
     >
       <XIcon class="size-4" aria-hidden="true" />

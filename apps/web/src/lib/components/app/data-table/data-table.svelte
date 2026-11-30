@@ -47,6 +47,7 @@
     loading = false,
     sort,
     caption,
+    captionHidden = false,
     empty,
     mobileCard,
     bulkActions,
@@ -65,6 +66,8 @@
     loading?: boolean
     sort?: DataTableSort
     caption?: string
+    /** Keep the table name for screen readers without a visible line. */
+    captionHidden?: boolean
     empty?: Snippet
     mobileCard?: Snippet<[T]>
     bulkActions?: Snippet<[string[]]>
@@ -286,7 +289,7 @@
   >
     <Table>
       {#if caption}
-        <TableCaption>{caption}</TableCaption>
+        <TableCaption class={captionHidden ? "sr-only" : undefined}>{caption}</TableCaption>
       {/if}
       <TableHeader>
         {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}

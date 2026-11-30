@@ -5,21 +5,16 @@
   import { zod4Client } from "sveltekit-superforms/adapters";
 
   import {
-    Banner,
     FormActions,
     LoadingButton,
     PageHeader,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
+
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { fieldErrors } from "#lib/form-errors.ts";
 
   import type { PageProps } from "./$types";
@@ -27,34 +22,40 @@
   let { data }: PageProps = $props();
 
   const superform = untrack(() =>
-    superForm(data.form, { validators: zod4Client(createSectionSchema) })
+    superForm(data.form, {
+      validationMethod: "onblur",
+      validators: zod4Client(createSectionSchema),
+    })
   );
   const { form: formData, enhance, message, errors, submitting } = superform;
 </script>
 
-<div class="space-y-6">
+<svelte:head>
+  <title>Create section · Catalyst</title>
+</svelte:head>
+
+<div class="grid min-w-0 gap-6">
   <PageHeader
-    description="Open one section inside a program and a term."
+    description="Open one section inside a program and a term. All fields are required."
     title="Create section"
-  />
+  >
+    {#snippet breadcrumb()}
+      <Button href="/admin/sections" variant="ghost" class="min-h-11 w-fit -ml-3">Back to sections</Button>
+    {/snippet}
+  </PageHeader>
 
-  {#if $message}
-    <Banner description={$message} tone="error" />
-  {/if}
-
-  <p role="status" class="sr-only">{$message ?? ""}</p>
+  <ActionFeedback message={$message} />
 
   <form
-    class="grid max-w-[1040px] gap-6 lg:grid-cols-[minmax(0,720px)_minmax(0,280px)]"
+    class="grid gap-8 xl:grid-cols-[minmax(0,40rem)_minmax(14rem,1fr)]"
     method="post"
     novalidate
     use:enhance
   >
-    <Card>
-      <CardContent class="grid gap-8">
-        <fieldset>
+    <div class="grid min-w-0 max-w-[40rem] content-start gap-8">
+        <fieldset class="min-w-0">
           <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            class="text-xl font-semibold text-foreground"
           >
             Section
           </legend>
@@ -102,9 +103,9 @@
           </div>
         </fieldset>
 
-        <fieldset class="border-t border-border pt-6">
+        <fieldset class="min-w-0">
           <legend
-            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            class="text-xl font-semibold text-foreground"
           >
             Program
           </legend>
@@ -148,20 +149,19 @@
             Create section
           </LoadingButton>
         </FormActions>
-      </CardContent>
-    </Card>
+    </div>
 
-    <Card class="h-fit">
-      <CardHeader>
-        <CardTitle class="text-base font-semibold">Before you start</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <section class="grid min-w-0 content-start gap-4 border-t border-border pt-4">
+      <header class="grid gap-1">
+        <h2 class="text-xl leading-snug font-semibold">Before you start</h2>
+      </header>
+      <div>
         <ul class="grid gap-4 text-sm leading-6 text-muted-foreground">
           <li>Confirm the active term. One term is active at a time.</li>
           <li>Use the program code from the catalog.</li>
           <li>The section appears in placement filters after creation.</li>
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   </form>
 </div>

@@ -1,224 +1,221 @@
 <script lang="ts">
-  import { goto } from "$app/navigation"
-  import { page } from "$app/state"
-  import Bell from "@lucide/svelte/icons/bell"
-  import ChevronDown from "@lucide/svelte/icons/chevron-down"
-  import LogOut from "@lucide/svelte/icons/log-out"
-  import Menu from "@lucide/svelte/icons/menu"
-  import Search from "@lucide/svelte/icons/search"
-  import AdminBrand from "#lib/admin/components/brand.svelte"
-  import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts"
-  import AccountUtilities from "#lib/navigation/account-utilities.svelte"
-  import SectionBar from "#lib/navigation/section-bar.svelte"
-  import WorkDestinations from "#lib/navigation/work-destinations.svelte"
-  import { sectionOfPath } from "#lib/navigation/work-nav.ts"
-  import { authClient } from "#lib/auth-client.ts"
-  import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-  } from "#lib/components/ui/breadcrumb/index.js"
-  import { Avatar, AvatarFallback } from "#lib/components/ui/avatar/index.js"
-  import { Badge } from "#lib/components/ui/badge/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
+  import { afterNavigate, goto } from "$app/navigation";
+  import { navigating, page } from "$app/state";
+  import Bell from "@lucide/svelte/icons/bell";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import LogOut from "@lucide/svelte/icons/log-out";
+  import Menu from "@lucide/svelte/icons/menu";
+  import Moon from "@lucide/svelte/icons/moon";
+  import Sun from "@lucide/svelte/icons/sun";
+  import WifiOff from "@lucide/svelte/icons/wifi-off";
+  import { onMount, setContext } from "svelte";
+
+  import AdminBrand from "#lib/admin/components/brand.svelte";
+  import WorkspaceNav from "#lib/admin/components/workspace-nav.svelte";
+  import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts";
+  import { adminPageIcon } from "#lib/admin/page-icons.ts";
+  import { authClient } from "#lib/auth-client.ts";
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-  } from "#lib/components/ui/dropdown-menu/index.js"
-  import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-  } from "#lib/components/ui/sheet/index.js"
-  import type { LayoutProps } from "./$types"
+  } from "#lib/components/ui/dropdown-menu/index.js";
+  import { sectionOfPath } from "#lib/navigation/work-nav.ts";
 
-  let { data, children }: LayoutProps = $props()
+  import "./workspace.css";
+  import type { LayoutProps } from "./$types";
 
-  let sheetOpen = $state(false)
+  let { data, children }: LayoutProps = $props();
 
-  const crumbs = $derived(buildBreadcrumbs(page.url.pathname))
-  const group = $derived(groupForPath(page.url.pathname))
-  const section = $derived(sectionOfPath("admin", page.url.pathname))
-  const displayName = $derived(
-    data.user.name || data.user.email.split("@")[0] || "Admin"
-  )
-  const initial = $derived(displayName.slice(0, 1).toUpperCase())
+  let mobileNav = $state<HTMLDetailsElement>();
+  let dark = $state(false);
+  let offline = $state(false);
+  let signOutFailed = $state(false);
+  let signingOut = $state(false);
+
+  const pathname = $derived(page.url.pathname);
+  const crumbs = $derived(buildBreadcrumbs(pathname));
+  const group = $derived(groupForPath(pathname));
+  const section = $derived(sectionOfPath("admin", pathname));
+  const displayName = $derived(data.user.name || data.user.email.split("@")[0] || "Admin");
+  const initial = $derived([...displayName][0]?.toLocaleUpperCase() ?? "A");
+
+  setContext("admin-page-icon", {
+    get current() {
+      return adminPageIcon(pathname);
+    },
+  });
+
+  const checkConnection = () => {
+    offline = !navigator.onLine;
+  };
+  onMount(() => {
+    dark = document.documentElement.classList.contains("dark");
+    checkConnection();
+  });
+
+  const toggleTheme = () => {
+    dark = !dark;
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("catalyst-theme", dark ? "dark" : "light");
+  };
+  afterNavigate(() => {
+    if (mobileNav) {
+      mobileNav.open = false;
+    }
+  });
 
   const signOut = async () => {
-    await authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => goto("/login"),
-      },
-    })
-  }
+    if (signingOut) {
+      return;
+    }
+    signingOut = true;
+    signOutFailed = false;
+    await authClient.signOut()
+      .then((result) => {
+        if (result.error) {
+          signOutFailed = true;
+          return;
+        }
+        return goto("/login");
+      })
+      .catch(() => {
+        signOutFailed = true;
+      })
+      .finally(() => {
+        signingOut = false;
+      });
+  };
 </script>
 
 <svelte:head>
-  <title>Admin · Catalyst</title>
+  <title>{pathname === "/admin" ? "Admin workspace" : (crumbs.at(-1)?.label ?? "Admin")} · Catalyst</title>
 </svelte:head>
 
-<a
-  href="#admin-content"
-  class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-foreground"
->
-  Skip to content
-</a>
+<svelte:window ononline={checkConnection} onoffline={checkConnection} />
 
-<div class="flex h-svh overflow-hidden bg-background text-foreground">
-  <aside
-    class="hidden h-full w-64 shrink-0 flex-col border-r border-border bg-card md:flex"
-    aria-label="Admin sidebar"
-  >
-    <div class="flex h-16 shrink-0 items-center border-b border-border px-5">
+<div class="admin-workspace bg-background text-foreground" data-group={group}>
+  {#if navigating.to}
+    <div class="admin-progress" aria-hidden="true"></div>
+  {/if}
+
+  <a href="#admin-content" class="admin-skip sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-foreground">Skip to content</a>
+
+  <aside class="admin-rail hidden min-w-0 border-e border-border bg-card lg:block" aria-label="Admin sidebar">
+    <div class="p-4">
       <AdminBrand />
     </div>
-    <WorkDestinations pathname={page.url.pathname} role="admin" />
-    <AccountUtilities role="admin" onSignOut={signOut} />
+    <WorkspaceNav {pathname} {section} />
   </aside>
 
-  <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 border-b border-border bg-card" data-group={group}>
-      <div class="flex h-16 items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <Sheet bind:open={sheetOpen}>
-          <SheetTrigger class="md:hidden">
-            {#snippet child({ props })}
-              <Button {...props} variant="ghost" size="icon" aria-label="Open navigation">
-                <Menu class="size-5" />
-              </Button>
-            {/snippet}
-          </SheetTrigger>
-          <SheetContent side="left" class="w-72 p-0">
-            <SheetHeader class="h-16 border-b border-border px-5">
-              <SheetTitle class="sr-only">Admin navigation</SheetTitle>
-              <SheetDescription class="sr-only">
-                The six admin groups.
-              </SheetDescription>
-              <AdminBrand onNavigate={() => (sheetOpen = false)} />
-            </SheetHeader>
-            <WorkDestinations
-              pathname={page.url.pathname}
-              role="admin"
-              onNavigate={() => (sheetOpen = false)}
-            />
-            <AccountUtilities role="admin" onSignOut={signOut} />
-          </SheetContent>
-        </Sheet>
+  <div class="admin-column min-w-0">
+    <header class="admin-header border-b border-border bg-card">
+      <div class="admin-masthead mx-auto flex min-h-16 max-w-[75rem] flex-wrap items-center gap-x-4 gap-y-1 py-2">
+        <div class="min-w-0 flex-1 lg:hidden">
+          <AdminBrand compact />
+        </div>
 
-        <Breadcrumb class="min-w-0 flex-1">
-          <BreadcrumbList>
-            {#each crumbs as crumb, index (crumb.label + index)}
-              {#if index > 0}
-                <BreadcrumbSeparator class="hidden sm:block" />
-              {/if}
-              <BreadcrumbItem class={index === 0 ? "hidden sm:flex" : ""}>
-                {#if index === crumbs.length - 1}
-                  <BreadcrumbPage class="truncate">{crumb.label}</BreadcrumbPage>
-                {:else if crumb.href}
-                  <BreadcrumbLink href={crumb.href} class="truncate">
-                    {crumb.label}
-                  </BreadcrumbLink>
-                {:else}
-                  <span class="truncate font-medium text-group">{crumb.label}</span>
+        <nav aria-label="Breadcrumb" class="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <ol class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+            {#each crumbs as crumb, index (index)}
+              <li class="flex min-w-0 items-center gap-1.5">
+                {#if index > 0}
+                  <ChevronRight class="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
                 {/if}
-              </BreadcrumbItem>
+                {#if index === crumbs.length - 1}
+                  <span aria-current="page" class="font-semibold wrap-anywhere text-foreground">{crumb.label}</span>
+                {:else if crumb.href}
+                  <a href={crumb.href} class="inline-flex min-h-11 items-center rounded-md underline decoration-transparent underline-offset-4 hover:decoration-current">{crumb.label}</a>
+                {:else}
+                  <span>{crumb.label}</span>
+                {/if}
+              </li>
             {/each}
-          </BreadcrumbList>
-        </Breadcrumb>
+          </ol>
+        </nav>
 
-        <div class="flex shrink-0 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Search the admin records"
-            onclick={() => goto("/admin/students")}
-          >
-            <Search class="size-4" />
+        <div class="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Button href="/admin?notice=failed#failed-notices" variant="ghost" size="lg" title="Failed notices" aria-label="Failed notices" class="px-2.5 sm:px-3">
+            <Bell class="size-5" aria-hidden="true" />
+            <span class="hidden sm:inline">Notices</span>
           </Button>
-
-          <Button variant="ghost" size="icon" class="relative" aria-label="Notices" onclick={() => goto("/admin")}>
-            <Bell class="size-4" />
-            {#if data.failedNotices > 0}
-              <Badge
-                variant="destructive"
-                class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-[10px]"
-              >
-                {data.failedNotices}
-              </Badge>
-            {/if}
-          </Button>
-
           <DropdownMenu>
             <DropdownMenuTrigger>
               {#snippet child({ props })}
-                <Button {...props} variant="ghost" class="gap-2 pl-1" aria-label="Account menu">
-                  <Avatar class="size-8">
-                    <AvatarFallback class="text-xs font-semibold">
-                      {initial}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span class="hidden text-left sm:block">
-                    <span class="block max-w-[140px] truncate text-[13px] font-semibold">
-                      {displayName}
-                    </span>
-                    <span class="block text-[11px] text-muted-foreground capitalize">
-                      {data.actor.role}
-                    </span>
-                  </span>
-                  <ChevronDown class="hidden size-4 text-muted-foreground sm:block" />
+                <Button {...props} variant="ghost" size="lg" aria-label="Account menu" title="Account menu" class="px-2">
+                  <span class="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-semibold text-foreground" aria-hidden="true">{initial}</span>
+                  <span class="hidden max-w-40 truncate md:block">{displayName}</span>
+                  <ChevronDown class="hidden size-4 sm:block" aria-hidden="true" />
                 </Button>
               {/snippet}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-56">
+            <DropdownMenuContent align="end" class="w-64 max-w-[calc(100vw-2rem)] motion-reduce:animate-none">
               <DropdownMenuLabel>
-                <span class="block truncate text-sm font-semibold">{displayName}</span>
-                <span class="block truncate text-xs font-normal text-muted-foreground">
-                  {data.user.email}
-                </span>
+                <span class="block font-semibold wrap-anywhere">{displayName}</span>
+                <span class="block font-normal wrap-anywhere text-muted-foreground">{data.user.email}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem onclick={() => goto("/admin/settings/profile")}>
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem onclick={() => goto("/admin/settings/security")}>
-                  Security
-                </DropdownMenuItem>
-                <DropdownMenuItem onclick={() => goto("/terms-and-conditions")}>
-                  Terms and Conditions
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
+              <DropdownMenuItem class="min-h-11 gap-2" onclick={toggleTheme}>
+                {#if dark}
+                  <Sun class="size-4" aria-hidden="true" />
+                  Use light mode
+                {:else}
+                  <Moon class="size-4" aria-hidden="true" />
+                  Use dark mode
+                {/if}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="gap-2" onclick={signOut}>
-                <LogOut class="size-4" />
-                Sign out
+              {#each [
+                { href: "/admin/settings/profile", label: "Profile" },
+                { href: "/admin/settings/security", label: "Security" },
+                { href: "/privacy", label: "Privacy statement" },
+                { href: "/terms-and-conditions", label: "Terms and conditions" },
+              ] as item (item.href)}
+                <DropdownMenuItem>
+                  {#snippet child({ props })}
+                    <a {...props} href={item.href} class="flex min-h-11 w-full items-center">{item.label}</a>
+                  {/snippet}
+                </DropdownMenuItem>
+              {/each}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem class="min-h-11 gap-2" onclick={signOut} disabled={signingOut}>
+                <LogOut class="size-4" aria-hidden="true" />
+                {signingOut ? "Signing out…" : "Sign out"}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
+
+      <details bind:this={mobileNav} class="admin-mobile-nav border-t border-border lg:hidden">
+        <summary class="admin-masthead flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <Menu class="size-5 shrink-0" aria-hidden="true" />
+          Admin navigation
+          <ChevronDown class="admin-chevron ms-auto size-4 shrink-0" aria-hidden="true" />
+        </summary>
+        <WorkspaceNav {pathname} {section} />
+      </details>
     </header>
 
-    <main
-      id="admin-content"
-      tabindex="-1"
-      class="admin-band min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
-      data-group={group}
-    >
-      <div class="mx-auto w-full max-w-[1200px]">
-        <SectionBar pathname={page.url.pathname} {section} />
-        {@render children()}
-      </div>
+    <main id="admin-content" tabindex="-1" class="admin-main mx-auto w-full min-w-0 max-w-[75rem]">
+      <div class="sr-only" role="status">{navigating.to ? "Loading page…" : ""}</div>
+      {#if offline}
+        <p role="status" class="mb-6 flex items-start gap-2 rounded-md bg-warning-soft p-4 text-warning-ink">
+          <WifiOff class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <span><strong>You are offline.</strong> Keep this page open and wait until you reconnect before submitting changes.</span>
+        </p>
+      {/if}
+      {#if signOutFailed}
+        <p role="alert" class="mb-6 rounded-md bg-danger-soft p-4 text-danger-ink">
+          You are still signed in. Check your connection and try signing out again from the account menu.
+        </p>
+      {/if}
+      {@render children()}
     </main>
   </div>
 </div>

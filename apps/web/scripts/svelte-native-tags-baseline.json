@@ -12,10 +12,7 @@
   "apps/web/src/lib/components/app/file-upload.svelte": ["input"],
   "apps/web/src/lib/components/app/filter-bar.svelte": ["button"],
   "apps/web/src/lib/components/app/search-input.svelte": ["button", "label"],
-  "apps/web/src/routes/admin/archive/+page.svelte": ["label", "label", "label"],
-  "apps/web/src/routes/admin/audit/+page.svelte": ["label", "label"],
   "apps/web/src/routes/admin/courses/+page.svelte": ["label"],
-  "apps/web/src/routes/admin/permissions/+page.svelte": ["label", "option"],
   "apps/web/src/routes/admin/section-courses/+page.svelte": [
     "option",
     "option"
@@ -51,10 +48,6 @@
     "option",
     "option",
     "option",
-    "option",
-    "option"
-  ],
-  "apps/web/src/routes/admin/verification/[id]/+page.svelte": [
     "option",
     "option"
   ],

@@ -1,43 +1,30 @@
 <script lang="ts">
   import type { CourseRow } from "@catalyst-v2/core/academics";
+  import type { SubmitFunction } from "$app/forms";
+  import { enhance } from "$app/forms";
   import { invalidateAll } from "$app/navigation";
-  import { tick, untrack } from "svelte";
-  import { superForm } from "sveltekit-superforms";
-  import { zod4Client } from "sveltekit-superforms/adapters";
+  import { onDestroy, untrack } from "svelte";
 
   import { formatCount } from "#lib/admin/format.ts";
   import {
     Banner,
-    ConfirmDialog,
     DataTable,
     EmptyState,
     LiveRegion,
+    LoadingButton,
     PageHeader,
   } from "#lib/components/app/index.js";
   import type { DataTableColumn } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
-  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { feedback } from "#lib/feedback/register.ts";
-  import { fieldErrors } from "#lib/form-errors.ts";
+  import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 
   import type { PageProps } from "./$types";
-  import { courseHoursSchema } from "./schema.js";
 
   let { data }: PageProps = $props();
 
-  const entry = feedback.saveOjtHours;
-
   /**
-   * The hours that the admin typed, one draft for each row. The save takes the
-   * draft of the row behind the confirmation.
+   * The hours that the admin typed, one draft for each row. One visible form
+   * per row sends the draft of that row.
    */
   let drafts = $state<Record<string, string>>(
     untrack(() =>
@@ -46,41 +33,101 @@
       )
     )
   );
-  let pending = $state<CourseRow | null>(null);
-  let confirmOpen = $state(false);
-  let saved = $state(false);
-  let saveForm = $state<HTMLFormElement | null>(null);
+  let pendingRows = $state<Record<string, boolean>>({});
+  let rowErrors = $state<Record<string, string>>({});
+  let savedRows = $state<Record<string, boolean>>({});
+  const savedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  const courseSuper = untrack(() =>
-    superForm(data.form, {
-      onUpdate: async ({ result }) => {
-        if (result.type !== "success") {
-          saved = false;
-          return;
-        }
-        saved = true;
-        await invalidateAll();
-      },
-      validators: zod4Client(courseHoursSchema),
-    })
-  );
-  const { form: saveData, enhance: saveEnhance, message, errors } = courseSuper;
-
-  const announcement = $derived.by(() => {
-    if ($message) {
-      return $message;
+  onDestroy(() => {
+    for (const timer of savedTimers.values()) {
+      clearTimeout(timer);
     }
-    if (saved) {
-      return entry.announce;
-    }
-    return `${formatCount(data.courses.length, "course")} in the catalog.`;
   });
 
-  const confirmDescription = $derived(
-    pending === null
-      ? ""
-      : `${pending.code} holds ${drafts[pending.id] ?? pending.defaultHours} default hours. A new placement copies the new hours. A live placement keeps the hours that it copied.`
+  const announcement = $derived(
+    `${formatCount(data.courses.length, "course")} in the catalog.`
   );
+
+  const isPending = (id: string) => pendingRows[id] === true;
+
+  /** A value that equals the saved hours needs no save. */
+  const changed = (course: CourseRow) => {
+    const raw = (drafts[course.id] ?? "").trim();
+    const next = raw === "" ? Number.NaN : Number(raw);
+    return next !== course.defaultHours;
+  };
+
+  /** The field sentence, the action sentence, or a plain fallback. */
+  const failureText = (payload: unknown) => {
+    const form = (
+      payload as
+        | { form?: { errors?: { hours?: unknown }; message?: unknown } }
+        | null
+    )?.form;
+    const field = form?.errors?.hours;
+    if (
+      Array.isArray(field) &&
+      typeof field[0] === "string" &&
+      field[0].length > 0
+    ) {
+      return field[0];
+    }
+    if (typeof form?.message === "string" && form.message.length > 0) {
+      return withoutBracketHint(form.message);
+    }
+    return "The hours were not saved. Try again.";
+  };
+
+  const markSaved = (id: string) => {
+    const running = savedTimers.get(id);
+    if (running) {
+      clearTimeout(running);
+    }
+    savedRows = { ...savedRows, [id]: true };
+    savedTimers.set(
+      id,
+      setTimeout(() => {
+        savedRows = { ...savedRows, [id]: false };
+        savedTimers.delete(id);
+      }, 3000)
+    );
+  };
+
+  /** An edit makes an earlier "Saved" mark stale. */
+  const clearSaved = (id: string) => {
+    savedRows = { ...savedRows, [id]: false };
+  };
+
+  /** One write handler for every row. The form names the row. */
+  const saveEnhance: SubmitFunction = ({ cancel, formData }) => {
+    const id = String(formData.get("id") ?? "");
+    if (id === "" || isPending(id)) {
+      cancel();
+      return;
+    }
+    const hours = Number(formData.get("hours"));
+    pendingRows = { ...pendingRows, [id]: true };
+    rowErrors = { ...rowErrors, [id]: "" };
+    savedRows = { ...savedRows, [id]: false };
+
+    return async ({ result }) => {
+      pendingRows = { ...pendingRows, [id]: false };
+      if (result.type === "failure") {
+        rowErrors = { ...rowErrors, [id]: failureText(result.data) };
+        return;
+      }
+      if (result.type !== "success") {
+        rowErrors = {
+          ...rowErrors,
+          [id]: "The hours were not saved. Try again.",
+        };
+        return;
+      }
+      drafts = { ...drafts, [id]: String(hours) };
+      markSaved(id);
+      await invalidateAll();
+    };
+  };
 
   const columns = $derived<DataTableColumn<CourseRow>[]>([
     { cell: programCell, header: "Program", key: "programCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
@@ -96,30 +143,18 @@
     },
     { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
-
-  const openConfirm = (course: CourseRow) => {
-    pending = course;
-    confirmOpen = true;
-  };
-
-  const confirmSave = async () => {
-    if (pending === null) {
-      return;
-    }
-    saved = false;
-    $saveData.id = pending.id;
-    $saveData.hours = Number(drafts[pending.id] ?? pending.defaultHours);
-    await tick();
-    saveForm?.requestSubmit();
-  };
 </script>
+
+<svelte:head>
+  <title>Courses · Catalyst</title>
+</svelte:head>
 
 {#snippet programCell(course: CourseRow)}
   <div class="min-w-0">
     <p class="text-sm font-semibold uppercase text-foreground">
       {course.programCode}
     </p>
-    <p class="truncate text-[13px] text-muted-foreground">
+    <p class="wrap-break-word text-[13px] text-muted-foreground">
       {course.programName}
     </p>
   </div>
@@ -134,21 +169,46 @@
 {/snippet}
 
 {#snippet hoursCell(course: CourseRow)}
-  <div class="grid gap-1.5">
-    <Input
-      aria-label={`Default hours for ${course.code}`}
-      class="w-28"
-      disabled={!data.canUpdate}
-      max={1000}
-      min={1}
-      step={1}
-      type="number"
-      bind:value={drafts[course.id]}
-    />
-    {#if data.canUpdate && pending?.id === course.id}
-      <Field.Error errors={fieldErrors($errors.hours)} />
+  <form
+    action="?/saveHours"
+    class="grid gap-1.5"
+    id={`hours-form-${course.id}`}
+    method="post"
+    use:enhance={saveEnhance}
+  >
+    <input name="id" type="hidden" value={course.id} />
+    <div class="flex flex-wrap items-center gap-2">
+      <Input
+        aria-describedby={rowErrors[course.id] ? `hours-error-${course.id}` : undefined}
+        aria-invalid={rowErrors[course.id] ? "true" : undefined}
+        aria-label={`Default hours for ${course.code}`}
+        class="w-28"
+        disabled={!data.canUpdate || isPending(course.id)}
+        max={1000}
+        min={1}
+        name="hours"
+        oninput={() => clearSaved(course.id)}
+        required
+        step={1}
+        type="number"
+        bind:value={drafts[course.id]}
+      />
+      {#if savedRows[course.id]}
+        <span class="text-[13px] font-medium text-success-ink" role="status">
+          Saved
+        </span>
+      {/if}
+    </div>
+    {#if rowErrors[course.id]}
+      <p
+        class="text-sm font-medium text-danger-ink"
+        id={`hours-error-${course.id}`}
+        role="alert"
+      >
+        {rowErrors[course.id]}
+      </p>
     {/if}
-  </div>
+  </form>
 {/snippet}
 
 {#snippet placementCell(course: CourseRow)}
@@ -159,14 +219,17 @@
 
 {#snippet actionCell(course: CourseRow)}
   {#if data.canUpdate}
-    <Button
+    <LoadingButton
+      disabled={!changed(course) || isPending(course.id)}
+      form={`hours-form-${course.id}`}
+      loading={isPending(course.id)}
+      loadingLabel="Saving"
       size="sm"
-      type="button"
+      type="submit"
       variant="outline"
-      onclick={() => openConfirm(course)}
     >
       Save
-    </Button>
+    </LoadingButton>
   {:else}
     <span class="text-[13px] text-muted-foreground">Read only</span>
   {/if}
@@ -181,36 +244,69 @@
         {course.programCode}
       </p>
     </div>
-    <div class="flex items-end justify-between gap-3">
-      <div class="grid gap-1.5">
-        <label
-          class="text-[13px] font-semibold text-foreground"
-          for={`hours-${course.id}`}
-        >
-          Default hours
-        </label>
-        <Input
-          class="w-28"
-          disabled={!data.canUpdate}
-          id={`hours-${course.id}`}
-          max={1000}
-          min={1}
-          step={1}
-          type="number"
-          bind:value={drafts[course.id]}
-        />
+    <form
+      action="?/saveHours"
+      class="grid gap-2"
+      method="post"
+      use:enhance={saveEnhance}
+    >
+      <input name="id" type="hidden" value={course.id} />
+      <div class="flex items-end justify-between gap-3">
+        <div class="grid gap-1.5">
+          <label
+            class="text-[13px] font-semibold text-foreground"
+            for={`hours-${course.id}`}
+          >
+            Default hours
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              aria-describedby={rowErrors[course.id]
+                ? `hours-error-mobile-${course.id}`
+                : undefined}
+              aria-invalid={rowErrors[course.id] ? "true" : undefined}
+              class="w-28"
+              disabled={!data.canUpdate || isPending(course.id)}
+              id={`hours-${course.id}`}
+              max={1000}
+              min={1}
+              name="hours"
+              oninput={() => clearSaved(course.id)}
+              required
+              step={1}
+              type="number"
+              bind:value={drafts[course.id]}
+            />
+            {#if savedRows[course.id]}
+              <span class="text-[13px] font-medium text-success-ink" role="status">
+                Saved
+              </span>
+            {/if}
+          </div>
+        </div>
+        {#if data.canUpdate}
+          <LoadingButton
+            disabled={!changed(course) || isPending(course.id)}
+            loading={isPending(course.id)}
+            loadingLabel="Saving"
+            size="sm"
+            type="submit"
+            variant="outline"
+          >
+            Save
+          </LoadingButton>
+        {/if}
       </div>
-      {#if data.canUpdate}
-        <Button
-          size="sm"
-          type="button"
-          variant="outline"
-          onclick={() => openConfirm(course)}
+      {#if rowErrors[course.id]}
+        <p
+          class="text-sm font-medium text-danger-ink"
+          id={`hours-error-mobile-${course.id}`}
+          role="alert"
         >
-          Save
-        </Button>
+          {rowErrors[course.id]}
+        </p>
       {/if}
-    </div>
+    </form>
     <p class="text-[13px] text-muted-foreground">
       {formatCount(course.livePlacementCount, "live placement")}
     </p>
@@ -224,68 +320,37 @@
   />
 {/snippet}
 
-<div class="space-y-6">
+<div class="grid min-w-0 gap-6">
   <PageHeader
     description="Set the default OJT hours for one program. The program and the course stay fixed."
     title="Courses"
-  >
-    {#snippet actions()}
-      <Button href="/admin/sections" variant="outline">Back to sections</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
   <LiveRegion message={announcement} />
-
-  {#if saved}
-    <Banner description={entry.success} tone="success" />
-  {/if}
-
-  {#if $message}
-    <Banner description={$message} tone="error" />
-  {/if}
 
   <Banner
     description="A saved change applies to new placements. A live placement keeps the hours that it copied."
     tone="info"
   />
 
-  <Card>
-    <CardHeader class="flex flex-wrap items-center justify-between gap-2">
-      <CardTitle class="text-lg font-semibold">OJT courses</CardTitle>
+  <section class="grid min-w-0 content-start gap-4 border-t border-border pt-4">
+    <header class="grid gap-1">
+      <h2 class="text-xl leading-snug font-semibold">Course hours by program</h2>
       <p class="text-sm text-muted-foreground">
         {formatCount(data.courses.length, "course")}
       </p>
-    </CardHeader>
+    </header>
 
-    <CardContent>
+    <div>
       <DataTable
         {columns}
         empty={emptyState}
-        frame={false}
         getRowId={(course) => course.id}
         {mobileCard}
         rows={data.courses}
+        caption="Course hours by program"
+        captionHidden
       />
-
-      <form
-        action="?/saveHours"
-        bind:this={saveForm}
-        class="hidden"
-        method="post"
-        use:saveEnhance
-      >
-        <input name="id" type="hidden" bind:value={$saveData.id} />
-        <input name="hours" type="hidden" bind:value={$saveData.hours} />
-      </form>
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 </div>
-
-<ConfirmDialog
-  bind:open={confirmOpen}
-  confirmLabel="Save the hours"
-  description={confirmDescription}
-  onConfirm={confirmSave}
-  reason="none"
-  title="Save the OJT hours?"
-/>

@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 
 import { roleLabels, workSections } from "../../src/lib/navigation/work-nav";
 import type { RoleKey } from "../../src/lib/navigation/work-nav";
+import { textContrast } from "./contrast";
 import { adminCredentials } from "./env";
 import {
   actAs,
@@ -40,7 +41,7 @@ const linkChecks = roles.flatMap((facts) =>
   workSections[facts.role].flatMap((section) =>
     section.pages.map((page) => ({
       email: facts.email,
-      expected: section.href,
+      expected: facts.role === "admin" ? page.href : section.href,
       href: page.href,
       role: facts.role,
     }))
@@ -58,41 +59,6 @@ const sectionBar = (page: Page, label: string) =>
 /** The one destination that marks the current section. */
 const currentDestination = (page: Page, role: RoleKey) =>
   workNav(page, role).locator('a[aria-current="page"]');
-
-/** One sRGB channel, as the WCAG relative luminance states it. */
-const linearChannel = (part: number): number => {
-  const ratio = part / 255;
-  return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
-};
-
-/** The WCAG relative luminance of one CSS color. */
-const luminanceOf = (color: string): number => {
-  const [red = 0, green = 0, blue = 0] =
-    color
-      .match(/[\d.]+/gu)
-      ?.slice(0, 3)
-      .map(Number) ?? [];
-  return (
-    0.2126 * linearChannel(red) +
-    0.7152 * linearChannel(green) +
-    0.0722 * linearChannel(blue)
-  );
-};
-
-/** The contrast of the text against its own fill, as WCAG states it. */
-const contrastRatio = (text: string, fill: string): number => {
-  const [bright, dark] = [luminanceOf(text), luminanceOf(fill)].toSorted(
-    (left, right) => right - left
-  );
-  return ((bright ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
-};
-
-/** The colors of the current destination, for the contrast checks. */
-const currentColors = (page: Page, role: RoleKey) =>
-  currentDestination(page, role).evaluate((node) => {
-    const style = getComputedStyle(node);
-    return { fill: style.backgroundColor, text: style.color };
-  });
 
 interface FocusState {
   href: string;
@@ -141,7 +107,11 @@ for (const facts of roles) {
 
     const nav = workNav(page, facts.role);
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveText(
+    const destinations =
+      facts.role === "admin"
+        ? nav.locator(":scope > ul > li > :is(a, button)")
+        : nav.getByRole("link");
+    await expect(destinations).toHaveText(
       workSections[facts.role].map((section) => section.label)
     );
     expect(workSections[facts.role].length).toBeLessThanOrEqual(5);
@@ -151,6 +121,18 @@ for (const facts of roles) {
     await page.setViewportSize({ height: 900, width: 1280 });
     await actAs(page, facts.email);
     await page.goto(facts.home);
+
+    if (facts.role === "admin") {
+      await page.getByRole("button", { name: "Account menu" }).click();
+      const menu = page.getByRole("menu");
+      await expect(
+        menu.getByRole("menuitem", { name: "Privacy statement" })
+      ).toHaveAttribute("href", "/privacy");
+      await expect(
+        menu.getByRole("menuitem", { name: "Terms and conditions" })
+      ).toHaveAttribute("href", "/terms-and-conditions");
+      return;
+    }
 
     const shell = page.getByRole("complementary").first();
     await expect(
@@ -185,7 +167,7 @@ for (const check of linkChecks) {
   });
 }
 
-test("the section bar holds the other pages of the section", async ({
+test("the admin accordion opens a section without navigating", async ({
   page,
 }) => {
   await page.setViewportSize({ height: 900, width: 1280 });
@@ -195,7 +177,10 @@ test("the section bar holds the other pages of the section", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Holidays" })
   ).toBeVisible();
-  const bar = sectionBar(page, "School setup");
+  const nav = workNav(page, "admin");
+  const school = nav.getByRole("button", { name: "School setup" });
+  const bar = nav.getByRole("list", { name: "School setup" });
+  await expect(school).toHaveAttribute("aria-expanded", "true");
   await expect(bar).toBeVisible();
   await expect(bar.getByRole("link")).toHaveText([
     "Terms",
@@ -207,6 +192,19 @@ test("the section bar holds the other pages of the section", async ({
   await expect(bar.locator('a[aria-current="page"]')).toHaveAttribute(
     "href",
     "/admin/holidays"
+  );
+
+  const people = nav.getByRole("button", { name: "People" });
+  await people.focus();
+  await page.keyboard.press("Enter");
+  await expect(people).toHaveAttribute("aria-expanded", "true");
+  await expect(school).toHaveAttribute("aria-expanded", "false");
+  await expect(page).toHaveURL(/\/admin\/holidays$/u);
+  await nav.getByRole("link", { name: "Students" }).click();
+  await expect(page).toHaveURL(/\/admin\/students$/u);
+  await expect(currentDestination(page, "admin")).toHaveAttribute(
+    "href",
+    "/admin/students"
   );
 });
 
@@ -318,8 +316,9 @@ test("the current destination meets the AA text contrast", async ({ page }) => {
   await actAs(page, adminCredentials.email);
   await page.goto("/admin/reports");
 
-  const colors = await currentColors(page, "admin");
-  expect(contrastRatio(colors.text, colors.fill)).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await textContrast(currentDestination(page, "admin"))
+  ).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the dark theme marks the same section with AA text contrast", async ({
@@ -327,19 +326,17 @@ test("the dark theme marks the same section with AA text contrast", async ({
 }) => {
   await page.setViewportSize({ height: 900, width: 1280 });
   await actAs(page, studentEmail);
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/student/records");
-  // The dark theme starts before the first paint, so no color moves.
-  await page.addInitScript(() => {
-    document.documentElement.classList.add("dark");
-  });
-  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
 
   await expect(currentDestination(page, "student")).toHaveAttribute(
     "href",
     "/student/placement"
   );
-  const colors = await currentColors(page, "student");
-  expect(contrastRatio(colors.text, colors.fill)).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await textContrast(currentDestination(page, "student"))
+  ).toBeGreaterThanOrEqual(4.5);
 });
 
 test("a student reads no admin destination and recovers after a refusal", async ({

@@ -63,7 +63,8 @@ export const load = (async ({ request }) => {
 
   const addForm = await superValidate(
     { date: "", name: "", termId: term?.id ?? "" },
-    zod4(addHolidaySchema)
+    zod4(addHolidaySchema),
+    { errors: false }
   );
 
   if (!term) {

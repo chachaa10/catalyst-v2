@@ -67,7 +67,11 @@ export const load = (async ({ request, url }) => {
     nextAction: nextAdminAction(setupInput),
     // The failed notice card links back here with the filter in the URL.
     noticeFilter: url.searchParams.get("notice") === "failed" ? "failed" : "",
-    resendForm: await superValidate({ noticeId: "" }, zod4(resendNoticeSchema)),
+    resendForm: await superValidate(
+      { noticeId: "" },
+      zod4(resendNoticeSchema),
+      { errors: false }
+    ),
     setupChecks: adminSetupChecks(setupInput),
     term: home.term,
     unreadNotices: home.unreadNotices,

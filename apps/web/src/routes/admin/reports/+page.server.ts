@@ -72,18 +72,30 @@ export const load = (async ({ request, url }) => {
   const rawStatus = (url.searchParams.get("status") ?? "").trim();
   const status = placementStatuses.find((value) => value === rawStatus) ?? null;
 
-  // The page frame for a read that did not answer. No count shows, so nobody
-  // reads a zero as a real total.
-  const failed = (failure: ReportFailure) => ({
+  const statusOptions = placementStatuses.map((value) => ({
+    label: value.charAt(0).toUpperCase() + value.slice(1),
+    value,
+  }));
+
+  /**
+   * The page frame for a read that did not answer. No count shows, so nobody
+   * reads a zero as a real total. The filter bar stays, so the person can
+   * change a filter and recover, and the applied values stay in the form.
+   */
+  const failed = (
+    failure: ReportFailure,
+    filter: { program: string; status: string; term: string },
+    options: { program: FilterOption[]; term: FilterOption[] }
+  ) => ({
     aggregate: null,
     failure,
     filterSummary: null,
-    program: "",
-    programOptions: [] as FilterOption[],
-    status: "",
-    statusOptions: [] as FilterOption[],
-    term: "",
-    termOptions: [] as FilterOption[],
+    program: filter.program,
+    programOptions: options.program,
+    status: filter.status,
+    statusOptions,
+    term: filter.term,
+    termOptions: options.term,
     user,
   });
 
@@ -93,26 +105,20 @@ export const load = (async ({ request, url }) => {
   ]);
 
   const programs = settle(programsRead);
-  if (!programs.ok) {
-    return failed({ message: programs.message });
-  }
   const terms = settle(termsRead);
-  if (!terms.ok) {
-    return failed({ message: terms.message });
-  }
 
-  const programOptions = programs.value.map((row) => ({
-    label: `${row.code.toUpperCase()} · ${row.name}`,
-    value: row.id,
-  }));
-  const termOptions = terms.value.map((row) => ({
-    label: `${row.code.toUpperCase()} · ${row.name}`,
-    value: row.id,
-  }));
-  const statusOptions = placementStatuses.map((value) => ({
-    label: value.charAt(0).toUpperCase() + value.slice(1),
-    value,
-  }));
+  const programOptions = programs.ok
+    ? programs.value.map((row) => ({
+        label: `${row.code.toUpperCase()} · ${row.name}`,
+        value: row.id,
+      }))
+    : [];
+  const termOptions = terms.ok
+    ? terms.value.map((row) => ({
+        label: `${row.code.toUpperCase()} · ${row.name}`,
+        value: row.id,
+      }))
+    : [];
 
   // A stale filter value is dropped before the read, so the screen, the CSV,
   // and the named filter answer the same rows.
@@ -122,6 +128,23 @@ export const load = (async ({ request, url }) => {
   const term = termOptions.some((option) => option.value === rawTerm)
     ? rawTerm
     : "";
+
+  if (!programs.ok) {
+    // The program list did not answer, so the chosen program keeps the value
+    // that the person applied.
+    return failed(
+      { message: programs.message },
+      { program: rawProgram, status: status ?? "", term },
+      { program: programOptions, term: termOptions }
+    );
+  }
+  if (!terms.ok) {
+    return failed(
+      { message: terms.message },
+      { program, status: status ?? "", term: rawTerm },
+      { program: programOptions, term: termOptions }
+    );
+  }
 
   const aggregateRead = await runServerEffect(
     readOjtAggregate({
@@ -135,12 +158,16 @@ export const load = (async ({ request, url }) => {
   );
   const aggregate = settle(aggregateRead);
   if (!aggregate.ok) {
-    return failed({ message: aggregate.message });
+    return failed(
+      { message: aggregate.message },
+      { program, status: status ?? "", term },
+      { program: programOptions, term: termOptions }
+    );
   }
 
   const filterSummary: FilterSummary = {
     program: optionLabel(programOptions, program, "All programs"),
-    status: optionLabel(statusOptions, status ?? "", "All states"),
+    status: optionLabel(statusOptions, status ?? "", "All statuses"),
     term: optionLabel(termOptions, term, "All terms"),
   };
 

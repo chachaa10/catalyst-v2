@@ -35,17 +35,6 @@ const saveFailed = (status: number, reason: string) => {
   return fail(status, { announce: text, message: text });
 };
 
-/** The notice text of a redirect back to the section course. */
-const noticeText = (kind: string | null, adviserName: string) => {
-  if (kind === null) {
-    return null;
-  }
-  if (kind === "reassigned") {
-    return fill(entry.success, { name: adviserName });
-  }
-  return feedback.saveSectionCourse.success;
-};
-
 export const load = (async ({ params, request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
@@ -69,7 +58,7 @@ export const load = (async ({ params, request, url }) => {
     error(404, "Section course not found.");
   }
 
-  const notice = noticeText(url.searchParams.get("notice"), course.adviserName);
+  const notice = url.searchParams.get("notice");
 
   return {
     actor,
@@ -78,7 +67,8 @@ export const load = (async ({ params, request, url }) => {
     notice,
     reassignForm: await superValidate(
       { adviserId: course.adviserId ?? "", reason: "" },
-      zod4(reassignAdviserSchema)
+      zod4(reassignAdviserSchema),
+      { errors: false }
     ),
     user,
   };

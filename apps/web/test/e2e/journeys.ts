@@ -15,22 +15,33 @@ export const navGroups = [
   "Records",
 ] as const;
 
-/** Every screen sits under the sidebar with its five destinations. */
+/**
+ * Every screen sits under the sidebar with its five destinations. A
+ * destination that holds several pages is a disclosure button, so the label is
+ * read from the group control rather than from a link.
+ */
 export const expectNavGroups = async (page: Page): Promise<void> => {
   const nav = page.getByRole("navigation", { name: "Admin navigation" });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText([...navGroups]);
+  const labels = await nav
+    .locator("li[data-group] > a, li[data-group] > button")
+    .allTextContents();
+  expect(labels.map((label) => label.trim())).toEqual([...navGroups]);
 };
 
 /** The sidebar marks the section that holds the open screen. */
 export const expectCurrentItem = async (page: Page): Promise<void> => {
   const nav = page.getByRole("navigation", { name: "Admin navigation" });
-  const current = nav.locator('a[aria-current="page"]');
+  // A nested page marks its own link with "location", so both values count.
+  const current = nav.locator("a[aria-current]");
   await expect(current, "one current nav destination").toHaveCount(1);
   const href = (await current.getAttribute("href")) ?? "";
   const { pathname } = new URL(page.url());
-  expect(href, `${pathname} marks one section`).toBe(
-    sectionOfPath("admin", pathname)?.href ?? "/admin"
+  // The current mark sits on the section control or on the open page inside
+  // that section, so either href identifies the same place.
+  const sectionHref = sectionOfPath("admin", pathname)?.href ?? "/admin";
+  expect([sectionHref, pathname], `${pathname} marks one place`).toContain(
+    href
   );
 };
 
@@ -51,7 +62,9 @@ export const expectAnnouncement = async (
   page: Page,
   text: string | RegExp
 ): Promise<void> => {
-  await expect(page.locator('[role="status"]').first()).toHaveText(text);
+  await expect(
+    page.locator('main [role="status"]').filter({ hasText: /\S/u }).first()
+  ).toHaveText(text);
 };
 
 /**

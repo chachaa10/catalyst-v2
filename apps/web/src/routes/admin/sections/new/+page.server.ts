@@ -28,7 +28,8 @@ export const load = (async ({ request }) => {
   return {
     form: await superValidate(
       { termCode: activeTerm?.code ?? "" },
-      zod4(createSectionSchema)
+      zod4(createSectionSchema),
+      { errors: false }
     ),
     programs: PROGRAMS,
     terms,

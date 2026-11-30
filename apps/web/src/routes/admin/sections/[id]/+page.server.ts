@@ -48,7 +48,7 @@ export const load = (async ({ params, request, url }) => {
 
   return {
     actor,
-    notice: url.searchParams.get("notice") === null ? null : entry.success,
+    notice: url.searchParams.get("notice"),
     section,
     updateForm: await superValidate(
       { code: section.code },
@@ -83,7 +83,7 @@ export const actions = {
       );
     }
 
-    redirect(303, `/admin/sections/${params.id}?notice=saved`);
+    redirect(303, `/admin/sections/${params.id}?notice=archived`);
   },
   restore: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -109,7 +109,7 @@ export const actions = {
       );
     }
 
-    redirect(303, `/admin/sections/${params.id}?notice=saved`);
+    redirect(303, `/admin/sections/${params.id}?notice=restored`);
   },
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);

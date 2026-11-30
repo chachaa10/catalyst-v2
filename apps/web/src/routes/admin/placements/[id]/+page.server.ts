@@ -55,11 +55,13 @@ export const load = (async ({ params, request }) => {
   const [endForm, moveForm] = await Promise.all([
     superValidate(
       { effectiveDate: "", placementId: placement.id, reason: "" },
-      zod4(endPlacementSchema)
+      zod4(endPlacementSchema),
+      { errors: false }
     ),
     superValidate(
       { adviserId: "", placementId: placement.id, reason: "" },
-      zod4(reassignPlacementSchema)
+      zod4(reassignPlacementSchema),
+      { errors: false }
     ),
   ]);
   return {
