@@ -360,7 +360,7 @@
                 {#if data.canActivate}
                   <Button
                     class="h-10"
-                    onclick={() => (activateOpen = true)}
+                    onclick={() => activateOpen = true}
                     type="button"
                   >
                     Set active
@@ -369,7 +369,7 @@
                 {#if data.canClose}
                   <Button
                     class="h-10"
-                    onclick={() => (closeOpen = true)}
+                    onclick={() => closeOpen = true}
                     type="button"
                     variant="secondary"
                   >
@@ -492,9 +492,12 @@
               novalidate
               use:enhance={dialogEnhance}
             ></form>
-            <Button class="h-10" onclick={() => (restoreOpen = true)} variant="secondary">
-              Restore term
-            </Button>
+
+            <Button
+              class="h-10"
+              onclick={() => restoreOpen = true}
+              variant="secondary"
+            >Restore term</Button>
           </div>
         {:else}
           <header class="grid gap-1">
@@ -566,7 +569,7 @@
             <div>
               <Button
                 class="h-10"
-                onclick={() => (archivePanelOpen = true)}
+                onclick={() => archivePanelOpen = true}
                 variant="destructive"
               >
                 Archive term

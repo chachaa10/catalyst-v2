@@ -16,39 +16,59 @@
   import { Input } from "#lib/components/ui/input/index.js"
   import { Label } from "#lib/components/ui/label/index.js";
   import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
-  import { buildOptions } from "#lib/admin/filter-options.ts"
-  import { formatDate, formatStatus } from "#lib/admin/format.ts"
+  import { buildOptions } from "#lib/admin/filter-options.ts";
+  import { formatDate, formatStatus } from "#lib/admin/format.ts";
+  import type { PlacementRow } from "@catalyst-v2/core/placements";
+  import type { PageProps } from "./$types";
 
-  import type { PlacementRow } from "@catalyst-v2/core/placements"
-  import type { PageProps } from "./$types"
-
-  let { data }: PageProps = $props()
-
-  let page = $state(1)
-  let pageSize = $state(20)
-
-  const statusTones: Record<string, StatusTone> = {
-    active: "active",
-    completed: "success",
-    ended: "neutral",
-  }
-  const toneFor = (status: string) => statusTones[status] ?? "neutral"
+  let { data }: PageProps = $props();
+  let page = $state(1);
+  let pageSize = $state(20);
+  const statusTones: Record<string, StatusTone> = { active: "active", completed: "success", ended: "neutral" };
+  const toneFor = (status: string) => statusTones[status] ?? "neutral";
 
   const columns = (): DataTableColumn<PlacementRow>[] => [
-    { cell: studentCell, header: "Student", key: "studentCode", sortable: true },
-    { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
-    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true, filterable: true },
-    { cell: periodCell, header: "Period", key: "endsAt", sortable: true },
-    { cell: statusCell, header: "Status", key: "status", sortable: true },
-  ]
+    {
+      cell: studentCell,
+      header: "Student",
+      key: "studentCode",
+      sortable: true
+    },
 
-  const filtered = $derived(data.search !== "" || data.status !== "")
+    {
+      cell: companyCell,
+      header: "Company",
+      key: "companyName",
+      sortable: true,
+      filterable: true
+    },
 
-  const countText = $derived(
-    `${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"}${filtered ? " found" : ""}`
-  )
+    {
+      cell: adviserCell,
+      header: "Adviser",
+      key: "adviserName",
+      sortable: true,
+      filterable: true
+    },
 
-  let announcement = $state("")
+    {
+      cell: periodCell,
+      header: "Period",
+      key: "endsAt",
+      sortable: true
+    },
+
+    {
+      cell: statusCell,
+      header: "Status",
+      key: "status",
+      sortable: true
+    }
+  ];
+
+  const filtered = $derived(data.search !== "" || data.status !== "");
+  const countText = $derived(`${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"}${filtered ? " found" : ""}`);
+  let announcement = $state("");
 
   // A filter submit clears the last count, so the new count is spoken.
   beforeNavigate((navigation) => {
@@ -70,14 +90,11 @@
     if (navigation.type !== "form") {
       return
     }
-    announcement = `${countText}.`
-  })
 
-  const statusOptions = buildOptions("All states", [
-    "active",
-    "completed",
-    "ended",
-  ])
+    announcement = `${countText}.`;
+  });
+
+  const statusOptions = buildOptions("All states", ["active", "completed", "ended"]);
 </script>
 
 {#snippet studentCell(row: PlacementRow)}
@@ -159,8 +176,8 @@
         columns={columns()}
         getRowId={(row) => row.id}
         rows={data.placements}
-        {page}
-        {pageSize}
+        page={page}
+        pageSize={pageSize}
       />
 
       {#if data.placements.length > pageSize}

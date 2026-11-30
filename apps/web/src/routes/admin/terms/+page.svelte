@@ -154,7 +154,7 @@
   <PageHeader
     title="Terms"
     description="Plan the academic terms. One term is active at a time."
-    {actions}
+    actions={actions}
   />
 
   <FilterBar activeCount={activeFilters}>
@@ -227,7 +227,7 @@
         frame={false}
         rows={terms}
         page={currentPage}
-        {pageSize}
+        pageSize={pageSize}
         columns={[
           { cell: codeCell, header: "Code", key: "code", sortable: true },
           { cell: nameCell, header: "Name", key: "name", sortable: true },
@@ -245,7 +245,7 @@
         <DataTablePagination
           class="rounded-none border-0 border-t"
           page={currentPage}
-          {pageSize}
+          pageSize={pageSize}
           total={terms.length}
           pageSizes={[10, 20, 50]}
           onPageChange={changePage}

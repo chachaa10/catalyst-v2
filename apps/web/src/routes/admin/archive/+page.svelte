@@ -14,43 +14,25 @@
     FilterSubmit,
     LiveRegion,
     PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js"
-  import type { DataTableColumn } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import { Label } from "#lib/components/ui/label/index.js"
-  import { buildOptions } from "#lib/admin/filter-options.ts"
-  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts"
+    StatusBadge
+  } from "#lib/components/app/index.js";
 
-  import type { PageProps } from "./$types"
+  import type { DataTableColumn } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
+  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
+  import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props()
-
-  const typeOptions = [
-    "term",
-    "section",
-    "section_course",
-    "placement",
-    "audit",
-  ] as const
-
-  const typeFilterOptions = buildOptions("All types", typeOptions, "all")
-
-  const rows = $derived(data.rows.ok ? data.rows.value : [])
-
-  const filterCount = $derived(
-    Number(data.filter.type !== "all") +
-      Number(data.filter.from !== "") +
-      Number(data.filter.to !== "")
-  )
-
-  const isFiltered = $derived(filterCount > 0)
-  const countText = $derived(
-    matchCount(data.rowCount, "row")
-  )
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
-
-  let announcement = $state("")
+  let { data }: PageProps = $props();
+  const typeOptions = ["term", "section", "section_course", "placement", "audit"] as const;
+  const typeFilterOptions = buildOptions("All types", typeOptions, "all");
+  const rows = $derived(data.rows.ok ? data.rows.value : []);
+  const filterCount = $derived(Number(data.filter.type !== "all") + Number(data.filter.from !== "") + Number(data.filter.to !== ""));
+  const isFiltered = $derived(filterCount > 0);
+  const countText = $derived(matchCount(data.rowCount, "row"));
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+  let announcement = $state("");
 
   // A filter submit clears the last count, so the new count is spoken.
   beforeNavigate((navigation) => {
@@ -77,14 +59,17 @@
   })
 
   const chips = $derived([
-    ...(data.filter.type === "all"
+    ...data.filter.type === "all"
       ? []
-      : [{ id: "type", label: `Type: ${formatStatus(data.filter.type)}` }]),
-    ...(data.filter.from
+      : [
+        { id: "type", label: `Type: ${formatStatus(data.filter.type)}` }
+      ],
+
+    ...data.filter.from
       ? [{ id: "from", label: `From: ${data.filter.from}` }]
-      : []),
-    ...(data.filter.to ? [{ id: "to", label: `To: ${data.filter.to}` }] : []),
-  ])
+      : [],
+    ...data.filter.to ? [{ id: "to", label: `To: ${data.filter.to}` }] : []
+  ]);
 
   /** The filter at one page. A changed filter starts at page 1. */
   const viewHref = (input: {
@@ -129,10 +114,11 @@
   let pendingSize = 0
 
   const changePage = (next: number) => {
-    const size = pendingSize || data.pageSize
-    pendingSize = 0
-    void goto(viewHref({ page: next, size }), { reset: false })
-  }
+    const size = pendingSize || data.pageSize;
+
+    pendingSize = 0;
+    void goto(viewHref({ page: next, size }), { reset: false });
+  };
 
   const changeSize = (size: number) => {
     pendingSize = size
@@ -230,7 +216,7 @@
 
   <FilterBar
     activeCount={filterCount}
-    {chips}
+    chips={chips}
     onRemoveChip={(id) => void goto(viewHref({ skip: id }), { reset: false })}
     onClear={() => void goto("/admin/archive")}
   >
@@ -316,29 +302,29 @@
       {#if data.rowCount === 0}
         {@render emptyState()}
       {:else}
-      <div class="grid gap-3">
-        <DataTable
-          caption={countText}
-          captionHidden
-          columns={columns()}
-          empty={emptyState}
-          getRowId={(row) => `${row.type}-${row.id}`}
-          rows={rows}
-          page={data.page}
-          pageSize={data.pageSize}
-        />
-
-        {#if data.rowCount > data.pageSize}
-          <DataTablePagination
+        <div class="grid gap-3">
+          <DataTable
+            caption={countText}
+            captionHidden
+            columns={columns()}
+            empty={emptyState}
+            getRowId={(row) => `${row.type}-${row.id}`}
+            rows={rows}
             page={data.page}
             pageSize={data.pageSize}
-            total={data.rowCount}
-            pageSizes={[10, 20, 50]}
-            onPageChange={changePage}
-            onPageSizeChange={changeSize}
           />
-        {/if}
-      </div>
+
+          {#if data.rowCount > data.pageSize}
+            <DataTablePagination
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.rowCount}
+              pageSizes={[10, 20, 50]}
+              onPageChange={changePage}
+              onPageSizeChange={changeSize}
+            />
+          {/if}
+        </div>
       {/if}
     {/if}
   {/if}

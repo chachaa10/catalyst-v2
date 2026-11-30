@@ -132,7 +132,14 @@
       filterable: true,
       filterLabel: (value) => value.toUpperCase(),
     },
-    { cell: statusCell, header: "State", key: "status", sortable: true },
+
+    {
+      cell: statusCell,
+      header: "State",
+      key: "status",
+      sortable: true
+    },
+
     {
       cell: auditorCell,
       header: "Auditor",
@@ -189,10 +196,11 @@
         <a
           class="wrap-anywhere text-sm font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           href={`/admin/verification/${caseRow.id}`}
+        >{caseRow.companyName}</a>
+
+        <p
+          class="wrap-anywhere text-[13px] text-muted-foreground"
         >
-          {caseRow.companyName}
-        </a>
-        <p class="wrap-anywhere text-[13px] text-muted-foreground">
           {caseRow.programCode.toUpperCase()} / {caseRow.termCode.toUpperCase()}
         </p>
       </div>
@@ -276,7 +284,7 @@
         captionHidden
         columns={columns}
         getRowId={(row) => row.id}
-        {mobileCard}
+        mobileCard={mobileCard}
         page={data.page}
         pageSize={data.pageSize}
         rows={cases}

@@ -75,26 +75,29 @@
     signOutFailed = false;
     await authClient.signOut()
       .then((result) => {
-        if (result.error) {
-          signOutFailed = true;
-          return;
-        }
-        return goto("/login");
+      if (result.error) {
+        signOutFailed = true;
+        return;
+      }
+      return goto("/login");
       })
       .catch(() => {
-        signOutFailed = true;
+      signOutFailed = true;
       })
       .finally(() => {
-        signingOut = false;
-      });
+      signingOut = false;
+    });
   };
 </script>
 
 <svelte:head>
-  <title>{pathname === "/admin" ? "Admin workspace" : (crumbs.at(-1)?.label ?? "Admin")} · Catalyst</title>
+  <title>{pathname === "/admin" ? "Admin workspace" : crumbs.at(-1)?.label ?? "Admin"} · Catalyst</title>
 </svelte:head>
 
-<svelte:window ononline={checkConnection} onoffline={checkConnection} />
+<svelte:window
+  ononline={checkConnection}
+  onoffline={checkConnection}
+></svelte:window>
 
 <div class="admin-workspace bg-background text-foreground" data-group={group}>
   {#if navigating.to}
@@ -103,11 +106,12 @@
 
   <a href="#admin-content" class="admin-skip sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-foreground">Skip to content</a>
 
-  <aside class="admin-rail hidden min-w-0 border-e border-border bg-card lg:block" aria-label="Admin sidebar">
-    <div class="p-4">
-      <AdminBrand />
-    </div>
-    <WorkspaceNav {pathname} {section} />
+  <aside
+    class="admin-rail hidden min-w-0 border-e border-border bg-card lg:block"
+    aria-label="Admin sidebar"
+  >
+    <div class="p-4"><AdminBrand /></div>
+    <WorkspaceNav pathname={pathname} section={section} />
   </aside>
 
   <div class="admin-column min-w-0">
@@ -201,7 +205,7 @@
           Admin navigation
           <ChevronDown class="admin-chevron ms-auto size-4 shrink-0" aria-hidden="true" />
         </summary>
-        <WorkspaceNav {pathname} {section} />
+        <WorkspaceNav pathname={pathname} section={section} />
       </details>
     </header>
 

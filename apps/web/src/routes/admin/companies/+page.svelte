@@ -105,9 +105,27 @@
   ]);
 
   const columns = $derived<DataTableColumn<CompanyRow>[]>([
-    { cell: nameCell, header: "Company", key: "name", sortable: true },
-    { cell: statusCell, header: "Status", key: "status", sortable: true },
-    { cell: moaCell, header: "MOA end", key: "moaEndsAt", sortable: true },
+    {
+      cell: nameCell,
+      header: "Company",
+      key: "name",
+      sortable: true
+    },
+
+    {
+      cell: statusCell,
+      header: "Status",
+      key: "status",
+      sortable: true
+    },
+
+    {
+      cell: moaCell,
+      header: "MOA end",
+      key: "moaEndsAt",
+      sortable: true
+    },
+
     {
       align: "right",
       cell: membersCell,
@@ -242,7 +260,7 @@
         captionHidden
         columns={columns}
         getRowId={(row) => row.id}
-        {mobileCard}
+        mobileCard={mobileCard}
         page={data.page}
         pageSize={data.pageSize}
         rows={companies}

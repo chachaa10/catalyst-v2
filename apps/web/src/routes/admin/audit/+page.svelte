@@ -14,43 +14,28 @@
     FilterSubmit,
     LiveRegion,
     PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js"
-  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import { Input } from "#lib/components/ui/input/index.js"
-  import { Label } from "#lib/components/ui/label/index.js"
-  import { buildOptions } from "#lib/admin/filter-options.ts"
-  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts"
-  import { isOpaqueId } from "#lib/admin/identifiers.ts"
+    StatusBadge
+  } from "#lib/components/app/index.js";
 
-  import type { PageProps } from "./$types"
+  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
+  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
+  import { isOpaqueId } from "#lib/admin/identifiers.ts";
+  import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props()
-
-  const targetTypeOptions = $derived(
-    buildOptions("All target types", data.targetTypes)
-  )
-  const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes))
-
-  const outcomeTones: Record<string, StatusTone> = {
-    denied: "danger",
-    done: "success",
-    failed: "warning",
-  }
-  const toneFor = (outcome: string) => outcomeTones[outcome] ?? "neutral"
-
-  const rows = $derived(data.rows.ok ? data.rows.value : [])
-
-  const filterCount = $derived(
-    Object.values(data.filter).filter((entry) => entry !== "").length
-  )
-  const countText = $derived(
-    matchCount(data.total, "row")
-  )
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
-
-  let announcement = $state("")
+  let { data }: PageProps = $props();
+  const targetTypeOptions = $derived(buildOptions("All target types", data.targetTypes));
+  const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes));
+  const outcomeTones: Record<string, StatusTone> = { denied: "danger", done: "success", failed: "warning" };
+  const toneFor = (outcome: string) => outcomeTones[outcome] ?? "neutral";
+  const rows = $derived(data.rows.ok ? data.rows.value : []);
+  const filterCount = $derived(Object.values(data.filter).filter((entry) => entry !== "").length);
+  const countText = $derived(matchCount(data.total, "row"));
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+  let announcement = $state("");
 
   // A filter submit clears the last count, so the new count is spoken.
   beforeNavigate((navigation) => {
@@ -78,39 +63,24 @@
   // A row link fills the target filter with a row id. Name the filter in a chip
   // and keep the id in a hidden field, so the id stays out of the interface.
   const filterChips = $derived([
-    ...(data.filter.actorId
-      ? [{ id: "actorId", label: "Actor: one account" }]
-      : []),
-    ...(data.filter.targetId
+    ...data.filter.actorId ? [{ id: "actorId", label: "Actor: one account" }] : [],
+    ...data.filter.targetId
       ? [
-          {
-            id: "targetId",
+        {
+          id: "targetId",
             label: `Target: ${formatStatus(data.filter.targetType || "one record")}`,
           },
-        ]
-      : []),
-  ])
-
-  const detailFor = (row: AuditRow) =>
-    row.metadata
-      ? Object.entries(row.metadata)
-          .filter(
-            ([key, entry]) =>
-              key !== "read" && !isOpaqueId(String(entry).trim())
-          )
-          .map(([key, entry]) => `${key}: ${String(entry)}`)
+      ]
       : []
+  ]);
 
-  const readFor = (row: AuditRow) =>
-    typeof row.metadata?.["read"] === "string" ? row.metadata["read"] : ""
+  const detailFor = (row: AuditRow) => row.metadata
+    ? Object.entries(row.metadata).filter(([key, entry]) => key !== "read" && !isOpaqueId(String(entry).trim())).map(([key, entry]) => `${key}: ${String(entry)}`)
+    : [];
 
-  const targetHref = (row: AuditRow) =>
-    row.targetType === "placement" && row.targetId
-      ? `/admin/placements/${row.targetId}`
-      : ""
-
-  const openLabel = (row: AuditRow) =>
-    `Open the ${row.targetType.replaceAll("_", " ")}`
+  const readFor = (row: AuditRow) => typeof row.metadata?.["read"] === "string" ? row.metadata["read"] : "";
+  const targetHref = (row: AuditRow) => row.targetType === "placement" && row.targetId ? `/admin/placements/${row.targetId}` : "";
+  const openLabel = (row: AuditRow) => `Open the ${row.targetType.replaceAll("_", " ")}`;
 
   const columns = (): DataTableColumn<AuditRow>[] => [
     { cell: timeCell, header: "Time", key: "time" },
@@ -162,10 +132,11 @@
   let pendingSize = 0
 
   const changePage = (next: number) => {
-    const size = pendingSize || data.pageSize
-    pendingSize = 0
-    void goto(viewHref(next, size), { reset: false })
-  }
+    const size = pendingSize || data.pageSize;
+
+    pendingSize = 0;
+    void goto(viewHref(next, size), { reset: false });
+  };
 
   const changeSize = (size: number) => {
     pendingSize = size
@@ -345,28 +316,28 @@
   {:else}
     <p class="text-[13px] text-muted-foreground">{countText}</p>
     {#if data.total === 0}
-    <EmptyState
-      description={filterCount > 0
-        ? "No row matches this filter. Clear the filter to read the trail."
-        : "A change appears here after an admin changes a record."}
-      title="No audit rows found"
-    />
+      <EmptyState
+        description={filterCount > 0
+          ? "No row matches this filter. Clear the filter to read the trail."
+          : "A change appears here after an admin changes a record."}
+        title="No audit rows found"
+      />
     {:else}
-    <div class="grid gap-3">
-      <DataTable
-        columns={columns()}
-        getRowId={(row) => row.id}
-        rows={rows}
-      />
-      <DataTablePagination
-        page={data.page}
-        pageSize={data.pageSize}
-        total={data.total}
-        pageSizes={[20, 50, 100]}
-        onPageChange={changePage}
-        onPageSizeChange={changeSize}
-      />
-    </div>
+      <div class="grid gap-3">
+        <DataTable
+          columns={columns()}
+          getRowId={(row) => row.id}
+          rows={rows}
+        />
+        <DataTablePagination
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+          pageSizes={[20, 50, 100]}
+          onPageChange={changePage}
+          onPageSizeChange={changeSize}
+        />
+      </div>
     {/if}
   {/if}
 
