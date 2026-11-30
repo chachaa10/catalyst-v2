@@ -48,6 +48,8 @@ Run `bun run check:invariants` against a seeded local database. It writes a row 
 
 ## Migration and cutover
 
+To check the local Prisma adapter and migration URL, start the Compose database with `bun run db:up`, then run `bun run db:generate`. From the repository root, run `node --import tsx --test packages/db/scripts/check-docker-prisma.ts`. The check uses `DATABASE_URL_UNPOOLED` for migrations and reads back a row written through the app's Prisma factory. It leaves one disposable `catalyst_prisma_*` database in the local Docker container per run.
+
 The [migration](migrations/20261125144500_lcc_ojt_first_release/migration.sql) adds the LCC records. It does not remove old columns, tables, or records. It preserves both earlier course entries where they exist. Do not choose an OJT course or copy hours targets from old course defaults without school confirmation.
 
 Earlier placement records keep their application and course fields. An LCC placement links to its clearance instead. Do not count older time entries or weekly approvals as signed WARs. Do not copy an earlier accreditation or Admin approval into an LCC recruitment decision.
