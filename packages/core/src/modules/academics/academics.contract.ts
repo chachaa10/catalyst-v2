@@ -152,7 +152,10 @@ export const updateCourseHoursSchema = z.object({
 export type UpdateCourseHoursPayload = z.infer<typeof updateCourseHoursSchema>;
 
 export const addHolidaySchema = z.object({
-  date: z.string().min(1, "Enter a date."),
+  date: z
+    .string()
+    .min(1, "Enter a date.")
+    .pipe(z.iso.date("Enter a valid date.")),
   name: z
     .string()
     .trim()

@@ -137,7 +137,7 @@ export interface AcademicsRepositoryShape {
     date: Date;
     name: string;
     termId: string;
-  }) => Effect.Effect<HolidayRow, AppError>;
+  }) => Effect.Effect<{ changed: boolean; holiday: HolidayRow }, AppError>;
   readonly removeHoliday: (input: {
     actorId: string;
     actorRole: string;
