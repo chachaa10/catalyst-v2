@@ -9,12 +9,11 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
-# The two database jobs hold their own Postgres. Every value is a local
-# placeholder, so a CI run never reaches Neon and never sends an email.
+# Each database job holds its own Postgres. These local placeholders keep CI
+# away from Neon and prevent it from sending email.
 env:
   PGPASSWORD: postgres
   TEST_DATABASE_NAME: catalyst_test_ci
-  E2E_DATABASE_NAME: catalyst_e2e_ci
 
 jobs:
   check:
@@ -97,10 +96,14 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: bun run test:unit -- --run
 
-  e2e:
-    name: Browser journeys
+  e2e-shard:
+    name: Browser journeys (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: postgres:17
@@ -132,19 +135,33 @@ jobs:
       - name: Install the browser
         run: bunx playwright install --with-deps chromium
 
-      # The suite creates and migrates its own database, so this job only
-      # supplies the server and the database name.
+      # The shard runs on its own runner with its own database and test ports.
+      # Keep one worker because tests within a shard can alter shared records.
       - name: Run the browser journeys
         env:
+          E2E_DATABASE_NAME: catalyst_e2e_ci_${{ matrix.shard }}
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-        run: bunx playwright test
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/2
+        run: bunx playwright test --shard="$PLAYWRIGHT_SHARD"
 
       - name: Keep the failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
           retention-days: 7
+
+  e2e:
+    name: Browser journeys
+    needs: e2e-shard
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check both shards passed
+        env:
+          SHARD_RESULT: ${{ needs.e2e-shard.result }}
+        run: test "$SHARD_RESULT" = success
