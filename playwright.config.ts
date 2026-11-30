@@ -19,6 +19,7 @@ export default defineConfig({
   globalSetup: "./apps/web/test/e2e/global-setup.ts",
   // Every test is bounded. A journey that needs longer is a broken journey.
   timeout: 30_000,
+  testDir: "./apps/web/test/e2e",
   testMatch: "**/*.e2e.{ts,js}",
   use: {
     baseURL,

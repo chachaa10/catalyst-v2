@@ -112,15 +112,26 @@ test.describe("the weekly report journey", () => {
       page.getByRole("button", { name: "Save the change" })
     ).toBeVisible();
 
-    // The draft copies the note. The report keeps its own text.
-    await page.goto("/student/war/new");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Create a weekly report" })
-    ).toBeVisible();
-
+    // Hold the client scripts so the server-rendered form is visible first.
+    const clientScripts = Promise.withResolvers<undefined>();
+    await page.route("**/_app/immutable/**/*.js", async (route) => {
+      await clientScripts.promise;
+      await route.continue();
+    });
     const noteSelect = page.getByLabel("Journal note");
-    const noteOption = await noteSelect.locator("option").nth(1).textContent();
-    await noteSelect.selectOption({ label: noteOption?.trim() ?? "" });
+    try {
+      await page.goto("/student/war/new", { waitUntil: "domcontentloaded" });
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Create a weekly report" })
+      ).toBeVisible();
+      expect(await noteSelect.isDisabled()).toBe(true);
+    } finally {
+      clientScripts.resolve(undefined);
+    }
+
+    // The draft copies the note once the form can handle the selection.
+    await expect(noteSelect).toBeEnabled();
+    await noteSelect.selectOption({ index: 1 });
     await page.getByRole("button", { name: "Copy into the day" }).click();
     await expect(page.getByText(/Copied the note from/u)).toBeVisible();
 

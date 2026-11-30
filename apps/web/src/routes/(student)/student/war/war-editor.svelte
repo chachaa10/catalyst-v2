@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { superForm } from "sveltekit-superforms";
   import { zod4Client } from "sveltekit-superforms/adapters";
   import type { Infer, SuperValidated } from "sveltekit-superforms";
@@ -98,6 +98,12 @@
 
   let noteId = $state("");
   let copied = $state("");
+  let canSelectNote = $state(false);
+
+  // Do not accept a selection before the client can update noteId.
+  onMount(() => {
+    canSelectNote = true;
+  });
 
   const copyNote = () => {
     const note = noteOptions.find((entry) => entry.id === noteId);
@@ -194,7 +200,12 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div class="grid flex-1 gap-1.5">
             <Label for="journal-note">Journal note</Label>
-            <NativeSelect class="w-full" id="journal-note" bind:value={noteId}>
+            <NativeSelect
+              class="w-full"
+              disabled={!canSelectNote}
+              id="journal-note"
+              bind:value={noteId}
+            >
               <NativeSelectOption value="">Select a note</NativeSelectOption>
               {#each noteOptions as note (note.id)}
                 <NativeSelectOption value={note.id}>
