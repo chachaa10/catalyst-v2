@@ -2,20 +2,20 @@
   import type { NotificationRow } from "@catalyst-v2/core/notifications"
   import type { AdminHomeCard, AdminQueueCounts, AdminTerm } from "@catalyst-v2/core/reporting"
   import BriefcaseIcon from "@lucide/svelte/icons/briefcase"
-  import BuildingIcon from "@lucide/svelte/icons/building"
+  import BuildingIcon from "@lucide/svelte/icons/building-2"
+  import CalendarRangeIcon from "@lucide/svelte/icons/calendar-range"
   import HistoryIcon from "@lucide/svelte/icons/history"
   import InboxIcon from "@lucide/svelte/icons/inbox"
   import MailExclamationIcon from "@lucide/svelte/icons/mail-exclamation-point"
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check"
-  import { tick, untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
+  import type { SubmitFunction } from "$app/forms"
+  import { enhance } from "$app/forms"
 
   import {
-    Banner,
     ConfirmDialog,
     DataTable,
     EmptyState,
+    LoadingButton,
     PageHeader,
     StatusBadge,
     SummaryCard,
@@ -26,29 +26,20 @@
     StatusTone,
   } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
-  import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js"
   import { formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts"
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte"
   import type { AdminSetupCheck } from "#lib/admin/home.ts"
 
-  import { resendNoticeSchema } from "./schema.js"
   import type { PageProps } from "./$types"
 
   let { data, form }: PageProps = $props()
 
-  const superform = untrack(() =>
-    superForm(data.resendForm, {
-      validators: zod4Client(resendNoticeSchema),
-    })
-  )
-  const { form: resendData, enhance, submit } = superform
-
   let pending = $state<NotificationRow | null>(null)
   let dialogOpen = $state(false)
+  let resendForm = $state<HTMLFormElement | null>(null)
+  let resending = $state(false)
+  let jobsRunning = $state(false)
+  let settleResend: (() => void) | null = null
 
   const cardIcons: Record<AdminHomeCard["key"], IconComponent> = {
     "data-requests": InboxIcon,
@@ -136,15 +127,43 @@
     dialogOpen = true
   }
 
-  // The resend form holds one hidden field. The store write must reach the
-  // input before the submit reads the form data.
-  const confirmResend = async () => {
-    if (!pending) {
-      return
+  /** The dialog names the notice, the recipient, and the recorded failure. */
+  const resendDescription = $derived.by(() => {
+    if (pending === null) {
+      return ""
     }
-    $resendData.noticeId = pending.id
-    await tick()
-    submit()
+    const failure = (pending.error?.trim() || "No reason was recorded").replace(/[.!?]+$/u, "")
+    return `Notice: ${pending.subject}. Recipient: ${pending.recipientEmail}. Last failure: ${failure}. A resend sends a new copy and keeps the failed row.`
+  })
+
+  const runJobsEnhance: SubmitFunction = () => {
+    jobsRunning = true
+    return async ({ update }) => {
+      await update()
+      jobsRunning = false
+    }
+  }
+
+  /** The dialog stays open while the resend runs, then closes on the answer. */
+  const resendEnhance: SubmitFunction = () => {
+    resending = true
+    return async ({ update }) => {
+      resending = false
+      settleResend?.()
+      settleResend = null
+      await update()
+    }
+  }
+
+  const confirmResend = async () => {
+    const element = resendForm
+    if (!pending || resending || !element) {
+      return false
+    }
+    const { promise, resolve } = Promise.withResolvers<unknown>()
+    settleResend = () => resolve(undefined)
+    element.requestSubmit()
+    await promise
   }
 
   const columns = (): DataTableColumn<NotificationRow>[] => [
@@ -205,143 +224,58 @@
   />
 {/snippet}
 
-<div class="grid gap-6">
+<div class="grid gap-8">
   <PageHeader
     description="The work that waits: the queues, the term, and the notices that did not send."
     title="Home"
   />
 
-  <p class="sr-only" role="status">{form?.announce ?? ""}</p>
+  <ActionFeedback
+    notice={form?.notice}
+    title={form?.notice?.tone === "error" ? "Daily jobs failed" : "Daily jobs done"}
+  />
 
-  {#if form?.notice}
-    <Banner description={form.notice.text} tone={form.notice.tone} />
-  {/if}
-
-  <Card id="next-action">
-    <CardHeader class="gap-1">
-      <div class="flex flex-wrap items-center gap-2">
-        <CardTitle>Next action</CardTitle>
-        <StatusBadge label={data.nextAction.label} tone={data.nextAction.tone} />
-      </div>
-      <p class="text-[13px] text-muted-foreground">
-        One step waits for you. The checks name the term and the access
-        exceptions that the step comes from.
-      </p>
-    </CardHeader>
-    <CardContent class="grid gap-4">
-      <div class="grid gap-2">
-        <h2 class="text-lg font-semibold text-foreground">
-          {data.nextAction.title}
-        </h2>
-        <p class="text-sm text-foreground">{data.nextAction.description}</p>
-      </div>
-
-      {#if data.nextAction.retry}
-        <div>
-          <Button href="/admin" size="lg" variant="outline">Retry the read</Button>
+  <section
+    aria-labelledby="home-term"
+    class="grid gap-4 rounded-xl border border-border bg-card p-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:p-5"
+  >
+    <div class="flex min-w-0 items-start gap-3">
+      <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-group-soft text-group-ink" aria-hidden="true">
+        <CalendarRangeIcon class="size-5" />
+      </span>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="home-term" class="font-semibold text-foreground">
+            {term ? term.name : "No active term"}
+          </h2>
+          {#if term}
+            <StatusBadge label={formatStatus(term.state)} tone="active" />
+          {/if}
         </div>
-      {:else if data.nextAction.action}
-        <div>
-          <Button href={data.nextAction.action.href} size="lg">
-            {data.nextAction.action.label}
-          </Button>
-        </div>
-      {/if}
-
-      {#if data.setupChecks.length > 0}
-        <ul aria-label="Setup checks" class="grid gap-2 sm:grid-cols-2">
-          {#each data.setupChecks as check (check.label)}
-            <li>
-              <a
-                class="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                href={check.href}
-              >
-                <span class="font-semibold">{check.label}</span>
-                <span class="text-muted-foreground">{check.value}</span>
-                <StatusBadge
-                  label={checkLabels[check.state]}
-                  tone={checkTones[check.state]}
-                />
-              </a>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      {#if data.blockedStaff.length > 0}
-        <div class="grid gap-2 rounded-lg border border-border bg-surface-subtle p-3">
-          <h3 class="text-sm font-semibold text-foreground">
-            Staff who cannot sign in
-          </h3>
-          <ul aria-label="Staff access exceptions" class="grid gap-1">
-            {#each data.blockedStaff as row (row.userId)}
-              <li class="text-sm text-foreground">
-                {row.name} · {blockedRoleLabel(row.role)} · {blockedWork(row)}
-              </li>
-            {/each}
-          </ul>
-          <p class="text-[13px] text-muted-foreground">
-            Reactivate the account or move the work. The new owner decides the
-            review. The Admin makes no adviser or auditor decision.
-          </p>
-        </div>
-      {/if}
-    </CardContent>
-  </Card>
-
-  <Card>
-    <CardHeader class="gap-1">
-      <CardTitle>Daily jobs</CardTitle>
-      <p class="text-[13px] text-muted-foreground">
-        Expire an offer that passed its deadline and deliver the queued notices.
-        The screen holds no timer, so an outside schedule calls this action once
-        a day.
-      </p>
-    </CardHeader>
-    <CardContent>
-      <form action="?/runJobs" method="POST" use:enhance>
-        <Button type="submit" variant="outline">Run the daily jobs</Button>
-      </form>
-    </CardContent>
-  </Card>
-
-  <Card>
-    <CardHeader class="gap-1">
-      <div class="flex flex-wrap items-center gap-2">
-        <CardTitle>Active term</CardTitle>
-        {#if term}
-          <StatusBadge label={formatStatus(term.state)} tone="active" />
-        {/if}
+        <p class="text-sm text-muted-foreground">{termText}</p>
       </div>
-      <p class="text-[13px] text-muted-foreground">{termText}</p>
-    </CardHeader>
-    <CardContent class="flex flex-wrap items-center gap-3">
-      <p class="text-sm text-foreground">
-        {term ? term.name : "Open a term to accept new records."}
-      </p>
-      {#if term}
-        <Button href={`/admin/terms/${term.id}`} size="sm" variant="outline">
-          Open the term
-        </Button>
-      {:else}
-        <Button href="/admin/terms/new" size="sm" variant="outline">
-          Create a term
-        </Button>
-      {/if}
-    </CardContent>
-  </Card>
+    </div>
 
-  <section aria-label="Queues" class="grid gap-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <Button href="/admin/students/import" variant="outline">Import students</Button>
+      <Button href={term ? `/admin/terms/${term.id}` : "/admin/terms/new"} variant="outline">
+        {term ? "Open term" : "Create term"}
+      </Button>
+      <Button href="/admin/reports" variant="ghost">Open reports</Button>
+    </div>
+  </section>
+
+  <section aria-labelledby="home-queues" class="grid gap-4">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="text-lg font-semibold text-foreground">Queues</h2>
-      <p class="text-[13px] text-muted-foreground">
+      <h2 id="home-queues" class="text-xl font-semibold tracking-tight">Queues</h2>
+      <p class="text-sm text-muted-foreground tabular-nums">
         {queuedChecks} {queuedChecks === 1 ? "item waits" : "items wait"}.
         {data.unreadNotices} unread
         {data.unreadNotices === 1 ? " notice" : " notices"}.
       </p>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {#each data.cards as card (card.key)}
         <SummaryCard
           hint={cardHints[card.key]}
@@ -355,16 +289,98 @@
     </div>
   </section>
 
-  <section aria-label="Failed notices" class="grid gap-3" id="failed-notices">
+  <section
+    id="next-action"
+    aria-labelledby="next-action-title"
+    class="grid gap-5 rounded-xl border border-border bg-card p-4 sm:p-5"
+  >
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="grid min-w-0 gap-1">
+        <p class="text-[13px] font-semibold tracking-wide text-muted-foreground uppercase">
+          Next setup step
+        </p>
+        <h2 id="next-action-title" class="text-xl font-semibold tracking-tight text-foreground">
+          {data.nextAction.title}
+        </h2>
+        <p class="max-w-[70ch] text-sm leading-6 text-foreground">
+          {data.nextAction.description}
+        </p>
+      </div>
+      <StatusBadge label={data.nextAction.label} tone={data.nextAction.tone} />
+    </div>
+
+    {#if data.nextAction.retry}
+      <div>
+        <Button href="/admin" size="lg" variant="outline">Retry the read</Button>
+      </div>
+    {:else if data.nextAction.action}
+      <div>
+        <Button href={data.nextAction.action.href} size="lg">
+          {data.nextAction.action.label}
+        </Button>
+      </div>
+    {/if}
+
+    {#if data.setupChecks.length > 0}
+      <ul aria-label="Setup checks" class="grid overflow-hidden rounded-lg border border-border sm:grid-cols-2">
+        {#each data.setupChecks as check, index (check.label)}
+          <li
+            class={[
+              "border-border",
+              index > 0 && "border-t",
+              index % 2 === 1 && "sm:border-s",
+              index >= 2 && "sm:border-t",
+              index < 2 && "sm:border-t-0",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <a
+              class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2.5 text-sm text-foreground underline-offset-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              href={check.href}
+            >
+              <span class="font-semibold">{check.label}</span>
+              <span class="min-w-0 flex-1 text-muted-foreground">{check.value}</span>
+              <StatusBadge
+                label={checkLabels[check.state]}
+                tone={checkTones[check.state]}
+              />
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if data.blockedStaff.length > 0}
+      <div class="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3">
+        <h3 class="text-sm font-semibold text-warning-ink">
+          Staff who cannot sign in
+        </h3>
+        <ul aria-label="Staff access exceptions" class="grid gap-1">
+          {#each data.blockedStaff as row (row.userId)}
+            <li class="text-sm text-foreground">
+              {row.name} · {blockedRoleLabel(row.role)} · {blockedWork(row)}
+            </li>
+          {/each}
+        </ul>
+        <p class="text-[13px] text-muted-foreground">
+          Reactivate the account or move the work. The new owner decides the
+          review. The Admin makes no adviser or auditor decision.
+        </p>
+      </div>
+    {/if}
+  </section>
+
+  <section aria-labelledby="home-notices" class="grid gap-3" id="failed-notices">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-lg font-semibold text-foreground">Failed notices</h2>
+        <h2 id="home-notices" class="text-xl font-semibold tracking-tight">Failed notices</h2>
         {#if data.noticeFilter === "failed"}
           <StatusBadge label="Filtered" tone="attention" />
         {/if}
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <p class="text-[13px] text-muted-foreground">
+        <p class="text-sm text-muted-foreground">
           {counts.failedNotices}
           {counts.failedNotices === 1
             ? " notice did not send."
@@ -381,6 +397,7 @@
     {:else}
       <DataTable
         caption={`${data.failedNotices.length} failed ${data.failedNotices.length === 1 ? "notice" : "notices"} listed.`}
+        captionHidden
         columns={columns()}
         empty={emptyNotices}
         getRowId={(row) => row.id}
@@ -389,17 +406,40 @@
     {/if}
   </section>
 
-  <form method="POST" action="?/resend" class="hidden" use:enhance>
-    <input bind:value={$resendData.noticeId} name="noticeId" type="hidden" />
-  </form>
+  <section
+    aria-labelledby="home-jobs"
+    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
+  >
+    <div class="min-w-0">
+      <h2 id="home-jobs" class="font-semibold text-foreground">Daily jobs</h2>
+      <p class="text-sm text-muted-foreground">
+        Expire an offer that passed its deadline and deliver the queued notices.
+        The schedule runs outside this screen.
+      </p>
+    </div>
+    <form action="?/runJobs" method="POST" use:enhance={runJobsEnhance}>
+      <LoadingButton
+        disabled={jobsRunning}
+        loading={jobsRunning}
+        loadingLabel="Running the daily jobs"
+        type="submit"
+        variant="outline"
+      >
+        Run the daily jobs
+      </LoadingButton>
+    </form>
+  </section>
 </div>
+
+<form bind:this={resendForm} method="POST" action="?/resend" class="hidden" use:enhance={resendEnhance}>
+  <input name="noticeId" type="hidden" value={pending?.id ?? ""} />
+</form>
 
 <ConfirmDialog
   bind:open={dialogOpen}
   cancelLabel="Cancel"
-  confirmLabel="Resend"
-  description={`A resend sends a new copy to ${pending?.recipientEmail ?? "the recipient"}. The failed row stays for the record.`}
+  confirmLabel={resending ? "Resending the notice" : "Resend"}
+  description={resendDescription}
   onConfirm={confirmResend}
-  reason="none"
   title="Resend the notice?"
 />

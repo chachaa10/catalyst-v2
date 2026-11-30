@@ -1,13 +1,18 @@
 <script lang="ts">
   import type { TermRow } from "@catalyst-v2/core/academics";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
+  import { page } from "$app/state";
 
   import {
+    Banner,
     DataTable,
     DataTablePagination,
     EmptyState,
     FilterBar,
     FilterSelect,
+    FilterSubmit,
+    LiveRegion,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -16,19 +21,54 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { archiveOptions, buildOptions } from "#lib/admin/filter-options.ts";
-  import { formatDate } from "#lib/admin/format.ts";
+  import { formatCount, formatDate, matchCount } from "#lib/admin/format.ts";
 
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  let page = $state(1);
+  let pageNumber = $state(1);
   let pageSize = $state(20);
+  let announcement = $state("");
+
+  const terms = $derived(data.terms.ok ? data.terms.value : []);
   const activeFilters = $derived(
-    (data.search ? 1 : 0) +
-      (data.state === "all" ? 0 : 1) +
-      (data.archive === "active" ? 0 : 1)
+    (data.filter.search ? 1 : 0) +
+      (data.filter.state === "all" ? 0 : 1) +
+      (data.filter.archive === "active" ? 0 : 1)
   );
+
+  // The count and the drawn page agree after a filter drops the row count.
+  const pageCount = $derived(Math.max(1, Math.ceil(terms.length / pageSize)));
+  const currentPage = $derived(Math.min(pageNumber, pageCount));
+
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+
+  // A filter submit clears the last count, so the new count is spoken.
+  beforeNavigate((navigation) => {
+    if (navigation.type === "form") {
+      announcement = "";
+    }
+  });
+
+  // The result is spoken after a filter applies, never on first paint.
+  afterNavigate((navigation) => {
+    if (navigation.type !== "form") {
+      return;
+    }
+    pageNumber = 1;
+    announcement = data.terms.ok
+      ? matchCount(data.terms.value.length, "term")
+      : "";
+  });
+
+  const changePage = (next: number) => {
+    pageNumber = next;
+  };
+
+  const changeSize = (size: number) => {
+    pageSize = size;
+  };
 
   const tone = (state: string): StatusTone => {
     if (state === "active") {
@@ -44,6 +84,10 @@
   );
 </script>
 
+<svelte:head>
+  <title>Terms · Catalyst</title>
+</svelte:head>
+
 {#snippet codeCell(term: TermRow)}
   <span class="font-medium uppercase tabular-nums">{term.code}</span>
 {/snippet}
@@ -51,7 +95,7 @@
 {#snippet nameCell(term: TermRow)}
   <a
     href={`/admin/terms/${term.id}`}
-    class="font-semibold text-foreground underline-offset-4 hover:underline"
+    class="font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
   >
     {term.name}
   </a>
@@ -98,7 +142,7 @@
   {/if}
 {/snippet}
 
-<div class="grid gap-4">
+<div class="grid min-w-0 gap-6">
   <PageHeader
     title="Terms"
     description="Plan the academic terms. One term is active at a time."
@@ -106,73 +150,102 @@
   />
 
   <FilterBar activeCount={activeFilters}>
-    <form method="GET" class="flex flex-wrap items-end gap-2">
-      <div class="grid gap-1.5">
-        <Label for="term-search" class="text-[13px]">Search</Label>
-        <Input
-          id="term-search"
-          name="search"
-          value={data.search}
-          placeholder="Code or name"
-          class="w-52"
-        />
-      </div>
+    {#snippet children()}
+      <form aria-label="Filter terms" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" method="GET">
+        <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
+          <Label for="term-search">Search</Label>
+          <Input
+            class="h-12 w-full text-base"
+            id="term-search"
+            name="search"
+            placeholder="Code or name"
+            value={data.filter.search}
+          />
+        </div>
 
-      <div class="grid gap-1.5">
-        <Label for="term-state" class="text-[13px]">State</Label>
-        <FilterSelect
-          class="w-44"
-          id="term-state"
-          name="state"
-          options={stateOptions}
-          value={data.state}
-        />
-      </div>
+        <div class="grid min-w-0 gap-1.5">
+          <Label for="term-state">State</Label>
+          <FilterSelect
+            class="h-12 w-full text-base"
+            id="term-state"
+            name="state"
+            options={stateOptions}
+            value={data.filter.state}
+          />
+        </div>
 
-      <div class="grid gap-1.5">
-        <Label for="term-archive" class="text-[13px]">Archive</Label>
-        <FilterSelect
-          class="w-44"
-          id="term-archive"
-          name="archive"
-          options={archiveOptions}
-          value={data.archive}
-        />
-      </div>
+        <div class="grid min-w-0 gap-1.5">
+          <Label for="term-archive">Archive</Label>
+          <FilterSelect
+            class="h-12 w-full text-base"
+            id="term-archive"
+            name="archive"
+            options={archiveOptions}
+            value={data.filter.archive}
+          />
+        </div>
 
-      <div class="flex items-center gap-2">
-        <Button type="submit" variant="secondary">Apply</Button>
-        <Button href="/admin/terms" variant="ghost">Reset</Button>
-      </div>
-    </form>
+        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+          <FilterSubmit class="h-12" />
+          {#if activeFilters > 0}
+            <Button class="h-12" href="/admin/terms" variant="ghost">Reset</Button>
+          {/if}
+        </div>
+      </form>
+    {/snippet}
   </FilterBar>
 
-  <DataTable
-    rows={data.terms}
-    {page}
-    {pageSize}
-    columns={[
-      { cell: codeCell, header: "Code", key: "code", sortable: true },
-      { cell: nameCell, header: "Name", key: "name", sortable: true },
-      { cell: startCell, header: "Start", key: "startsAt", sortable: true },
-      { cell: endCell, header: "End", key: "endsAt", sortable: true },
-      { cell: stateCell, header: "State", key: "state", sortable: true },
-    ]}
-    getRowId={(term) => term.id}
-    empty={emptyState}
-    caption="Terms"
-  />
+  {#if !data.terms.ok}
+    <Banner
+      description={data.terms.failure.message}
+      title="The terms did not load"
+      tone="error"
+    >
+      {#snippet action()}
+        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+      {/snippet}
+    </Banner>
+  {:else}
+    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+      <h2 class="text-lg font-semibold tracking-tight">All terms</h2>
+      <p class="text-sm text-muted-foreground tabular-nums">
+        {formatCount(terms.length, "term")}
+      </p>
+    </div>
 
-  {#if data.terms.length > 0}
-    <DataTablePagination
-      bind:page
-      bind:pageSize
-      total={data.terms.length}
-      pageSizes={[10, 20, 50]}
-    />
+    <div class="overflow-hidden rounded-xl border border-border bg-card">
+      <DataTable
+        class="gap-0 [&_[data-slot=table-cell]]:py-2"
+        frame={false}
+        rows={terms}
+        page={currentPage}
+        {pageSize}
+        columns={[
+          { cell: codeCell, header: "Code", key: "code", sortable: true },
+          { cell: nameCell, header: "Name", key: "name", sortable: true },
+          { cell: startCell, header: "Start", key: "startsAt", sortable: true },
+          { cell: endCell, header: "End", key: "endsAt", sortable: true },
+          { cell: stateCell, header: "State", key: "state", sortable: true },
+        ]}
+        getRowId={(term) => term.id}
+        empty={emptyState}
+        caption="Terms"
+        captionHidden
+      />
+
+      {#if terms.length > 0}
+        <DataTablePagination
+          class="rounded-none border-0 border-t"
+          page={currentPage}
+          {pageSize}
+          total={terms.length}
+          pageSizes={[10, 20, 50]}
+          onPageChange={changePage}
+          onPageSizeChange={changeSize}
+        />
+      {/if}
+    </div>
   {/if}
 
-  <p role="status" class="sr-only">
-    {data.terms.length} terms match.
-  </p>
+  <LiveRegion message={announcement} />
 </div>

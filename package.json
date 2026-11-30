@@ -51,7 +51,8 @@
     "prepare": "bun scripts/install-git-hooks.ts",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",
-    "test:e2e": "playwright install && playwright test"
+    "test:e2e": "playwright install && playwright test",
+    "test:e2e:local": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test"
   },
   "dependencies": {
     "@earendil-works/chord": "1.5.2",

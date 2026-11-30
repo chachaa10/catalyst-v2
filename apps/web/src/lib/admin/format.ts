@@ -123,3 +123,11 @@ export const formatCount = (
   singular: string,
   plural = `${singular}s`
 ) => `${count} ${count === 1 ? singular : plural}`;
+
+/** A full count sentence: "1 row matches." and "12 rows match." */
+export const matchCount = (
+  count: number,
+  singular: string,
+  plural = `${singular}s`
+) =>
+  `${formatCount(count, singular, plural)} ${count === 1 ? "matches" : "match"}.`;

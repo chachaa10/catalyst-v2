@@ -41,7 +41,22 @@
 
   const errorText = $derived(error || localError);
   const busy = $derived(progress !== null && progress !== undefined);
+  const describedBy = $derived(
+    [description ? `${id}-description` : "", errorText ? `${id}-error` : ""]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
   const fileName = $derived(value?.name ?? "");
+  const acceptLabel = $derived.by(() => {
+    const clean = accept.toLowerCase();
+    if (clean.includes("csv")) {
+      return "CSV";
+    }
+    if (clean.includes("pdf")) {
+      return "PDF";
+    }
+    return accept.replaceAll(".", "").toUpperCase();
+  });
 
   const formatSize = (size: number): string => {
     const mb = size / (1024 * 1024);
@@ -71,11 +86,11 @@
   const pick = (file: File | null) => {
     localError = "";
 
-    if (!file) {
+    if (disabled || !file) {
       return;
     }
     if (!matchesAccept(file)) {
-      localError = "Choose a PDF file.";
+      localError = `Choose a ${acceptLabel} file.`;
       return;
     }
     if (file.size > maxSizeMb * 1024 * 1024) {
@@ -105,13 +120,6 @@
       input.value = "";
     }
     onSelect?.(null);
-  };
-
-  const handleKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      choose();
-    }
   };
 </script>
 
@@ -150,7 +158,7 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-1">
-        <Button type="button" variant="ghost" size="sm" onclick={choose} {disabled}>
+        <Button aria-describedby={describedBy} type="button" variant="ghost" size="sm" onclick={choose} {disabled}>
           Replace
         </Button>
         <Button
@@ -158,6 +166,7 @@
           variant="ghost"
           size="icon-sm"
           aria-label={`Remove ${fileName}`}
+          title={`Remove ${fileName}`}
           onclick={remove}
           {disabled}
         >
@@ -174,18 +183,14 @@
     {/if}
   {:else}
     <div
-      role="button"
-      tabindex={disabled ? -1 : 0}
-      aria-disabled={disabled}
-      aria-describedby={description ? `${id}-description` : undefined}
+      role="group"
+      aria-label={label}
       class={cn(
-        "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors hover:border-primary/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center transition-colors",
         dragging && "border-primary bg-primary-soft",
         errorText && "border-danger",
-        disabled && "cursor-not-allowed opacity-50"
+        disabled && "opacity-50"
       )}
-      onclick={choose}
-      onkeydown={handleKeydown}
       ondragover={(event) => {
         event.preventDefault();
         dragging = true;
@@ -201,16 +206,16 @@
           Drop the file here, or choose a file.
         </p>
         <p class="text-[13px] text-muted-foreground">
-          {accept.replace("application/pdf", "PDF")}, up to {maxSizeMb} MB.
+          {acceptLabel}, up to {maxSizeMb} MB.
         </p>
       </div>
-      <Button type="button" variant="outline" size="sm" {disabled}>
+      <Button aria-describedby={describedBy} type="button" variant="outline" size="sm" {disabled} onclick={choose}>
         Choose a file
       </Button>
     </div>
   {/if}
 
   {#if errorText}
-    <p class="text-[13px] font-medium text-danger" role="alert">{errorText}</p>
+    <p id={`${id}-error`} class="text-[13px] font-medium text-danger" role="alert">{errorText}</p>
   {/if}
 </div>

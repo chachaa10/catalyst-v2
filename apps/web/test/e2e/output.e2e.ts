@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { expectAnnouncement, expectHeading, expectShell } from "./journeys";
+import { expectHeading, expectShell } from "./journeys";
 
 test.describe("output screens", () => {
   test("the home hides the resend control when no notice failed", async ({
@@ -25,20 +25,20 @@ test.describe("output screens", () => {
 
     // The screen says what it does not hold, and the export is one link.
     await expect(
-      page.getByText("This report holds no student row", { exact: false })
+      page.getByText("excludes individual student records", { exact: false })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Download the CSV" })
+      page.getByRole("link", { name: /Download CSV/u })
     ).toBeVisible();
   });
 
-  test("the archive announces the row count and offers no restore control", async ({
+  test("the archive shows the row count and offers no restore control", async ({
     page,
   }) => {
     await page.goto("/admin/archive");
     await expectShell(page);
     await expectHeading(page, "Archive");
-    await expectAnnouncement(page, "0 rows match.");
+    await expect(page.getByText("0 rows match.")).toBeVisible();
     await expect(page.getByRole("button", { name: /restore/iu })).toBeHidden();
   });
 
@@ -48,28 +48,26 @@ test.describe("output screens", () => {
     await page.goto("/admin/data-requests");
     await expectShell(page);
     await expectHeading(page, "Data requests");
-    await expectAnnouncement(page, "");
+    await page
+      .getByRole("button", { name: /Decide/u })
+      .first()
+      .click();
 
-    await page.getByRole("button", { name: "Approve" }).first().click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toContainText("Decide the request");
+    const action = drawer.getByLabel(/Action taken/u);
+    const reason = drawer.getByLabel(/Reason/u);
+    await expect(action).toBeVisible();
+    await expect(reason).toBeVisible();
 
-    const form = page.getByRole("dialog");
-    await expect(form).toContainText("Approve the request");
-    const next = form.getByRole("button", { name: "Approve" });
-    await expect(next).toBeDisabled();
+    // An empty decision shows the two field errors in place.
+    await drawer.getByRole("button", { name: "Approve the request" }).click();
+    await expect(drawer.locator('[role="alert"]').first()).toBeVisible();
+    await expect(drawer).toBeVisible();
 
-    await form.getByRole("textbox").fill("Sent a copy of the record.");
-    await expect(next).toBeEnabled();
-    await next.click();
-
-    const confirm = page.getByRole("alertdialog");
-    await expect(confirm).toContainText("Approve this request?");
-    await expect(confirm.getByRole("status")).toHaveText(
-      "Enter a reason to continue."
-    );
-    await expect(
-      confirm.getByRole("button", { name: "Approve" })
-    ).toBeDisabled();
-    await confirm.getByRole("button", { name: "Cancel" }).click();
-    await expect(confirm).toBeHidden();
+    await action.fill("Sent a copy of the record.");
+    await reason.fill("The student asked for the record.");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
   });
 });

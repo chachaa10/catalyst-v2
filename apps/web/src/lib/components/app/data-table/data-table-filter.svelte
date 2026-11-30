@@ -32,7 +32,7 @@
           ? `Filter by ${label}`
           : `${label}: ${format(value)}`}
       >
-        <FunnelIcon class="size-3.5" aria-hidden="true" />
+        <FunnelIcon class="size-4" aria-hidden="true" />
         <span class="max-w-40 truncate">
           {value === "" ? label : `${label}: ${format(value)}`}
         </span>

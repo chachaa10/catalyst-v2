@@ -80,6 +80,7 @@
           type="button"
           class="grid size-8 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/10"
           aria-label="Dismiss"
+          title="Dismiss"
           onclick={dismiss}
         >
           <XIcon class="size-4" aria-hidden="true" />

@@ -3,6 +3,7 @@
     import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
     import { page } from '$app/state';
     import '../app.css';
+    import { Toaster } from '#lib/components/ui/sonner/index.js';
     import { createQueryClient } from '#lib/orpc.ts';
     import Header from '../components/header.svelte';
 
@@ -56,4 +57,13 @@
     {#if !isBare}
         <SvelteQueryDevtools />
     {/if}
+    <!-- One toaster for the whole app. An action outcome shows here, not inline. -->
+    <Toaster
+        closeButton
+        gap={10}
+        offset={20}
+        mobileOffset={16}
+        position="bottom-right"
+        visibleToasts={3}
+    />
 </QueryClientProvider>

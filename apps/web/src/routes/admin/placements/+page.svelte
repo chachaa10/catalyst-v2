@@ -1,16 +1,21 @@
 <script lang="ts">
-  import { goto } from "$app/navigation"
+  import { afterNavigate, beforeNavigate } from "$app/navigation"
+
   import {
     DataTable,
+    DataTablePagination,
     EmptyState,
     FilterBar,
-    FilterSelect,
+    FilterSubmit,
+    LiveRegion,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
   import { buildOptions } from "#lib/admin/filter-options.ts"
   import { formatDate, formatStatus } from "#lib/admin/format.ts"
 
@@ -19,26 +24,46 @@
 
   let { data }: PageProps = $props()
 
+  let page = $state(1)
+  let pageSize = $state(20)
+
   const statusTones: Record<string, StatusTone> = {
-    active: "success",
-    completed: "active",
+    active: "active",
+    completed: "success",
     ended: "neutral",
   }
   const toneFor = (status: string) => statusTones[status] ?? "neutral"
-
-  const count = $derived(
-    `${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"} match.`
-  )
 
   const columns = (): DataTableColumn<PlacementRow>[] => [
     { cell: studentCell, header: "Student", key: "studentCode", sortable: true },
     { cell: companyCell, header: "Company", key: "companyName", sortable: true, filterable: true },
     { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true, filterable: true },
     { cell: periodCell, header: "Period", key: "endsAt", sortable: true },
-    { cell: statusCell, header: "State", key: "status", sortable: true },
+    { cell: statusCell, header: "Status", key: "status", sortable: true },
   ]
 
-  const isFiltered = $derived(data.search !== "" || data.status !== "")
+  const filtered = $derived(data.search !== "" || data.status !== "")
+
+  const countText = $derived(
+    `${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"}${filtered ? " found" : ""}`
+  )
+
+  let announcement = $state("")
+
+  // A filter submit clears the last count, so the new count is spoken.
+  beforeNavigate((navigation) => {
+    if (navigation.type === "form") {
+      announcement = ""
+    }
+  })
+
+  // The result is spoken after a filter applies, never on first paint.
+  afterNavigate((navigation) => {
+    if (navigation.type !== "form") {
+      return
+    }
+    announcement = `${countText}.`
+  })
 
   const statusOptions = buildOptions("All states", [
     "active",
@@ -49,7 +74,7 @@
 
 {#snippet studentCell(row: PlacementRow)}
   <a
-    class="font-medium text-link underline-offset-4 hover:underline"
+    class="font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     href={`/admin/placements/${row.id}`}
   >
     {row.studentCode}
@@ -74,63 +99,72 @@
   <StatusBadge label={formatStatus(row.status)} tone={toneFor(row.status)} />
 {/snippet}
 
-<div class="grid gap-6">
-  <PageHeader
-    title="Placements"
-    description="Read one placement and end it or move it to a new adviser. A change needs a reason."
-  />
+<svelte:head>
+  <title>Placements | Catalyst</title>
+</svelte:head>
 
-  <form method="get" class="grid gap-3">
-    <FilterBar
-      activeCount={Number(data.search !== "") + Number(data.status !== "")}
-      chips={[
-        ...(data.search
-          ? [{ id: "search", label: `Search: ${data.search}` }]
-          : []),
-        ...(data.status
-          ? [{ id: "status", label: `State: ${formatStatus(data.status)}` }]
-          : []),
-      ]}
-    >
-      <Input
-        aria-label="Search by student ID or company"
-        class="h-10 w-full sm:w-64"
-        name="search"
-        placeholder="Student ID or company"
-        value={data.search}
+<div class="grid min-w-0 gap-6">
+  <PageHeader title="Placements" description="Review placement records. Open an active placement to change its adviser or end it." />
+
+  <FilterBar activeCount={Number(data.search !== "") + Number(data.status !== "")}>
+    {#snippet children()}
+      <form aria-label="Filter placements" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" method="get">
+        <div class="grid min-w-0 gap-2 sm:col-span-2 xl:col-span-1">
+          <Label for="placements-search">Search</Label>
+          <Input class="h-12 bg-card" id="placements-search" name="search" placeholder="Student ID or company" type="search" value={data.search} />
+        </div>
+        <div class="grid min-w-0 gap-2">
+          <Label for="placements-status">Status</Label>
+          <NativeSelect class="w-full bg-card [&_select]:h-12" id="placements-status" name="status" value={data.status}>
+            {#each statusOptions as option (option.value)}
+              <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
+            {/each}
+          </NativeSelect>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+          <FilterSubmit class="h-12" />
+          {#if filtered}
+            <Button class="h-12" href="/admin/placements" variant="ghost">Clear filters</Button>
+          {/if}
+        </div>
+      </form>
+    {/snippet}
+  </FilterBar>
+
+  <section aria-labelledby="placements-results" class="grid min-w-0 gap-3">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 class="text-lg font-semibold tracking-tight" id="placements-results">Placement register</h2>
+      <p class="text-sm tabular-nums text-muted-foreground">
+        {countText}
+      </p>
+    </div>
+
+    {#if data.placements.length === 0}
+      <EmptyState
+        description={filtered ? "Change the search or clear the filters to see more records." : "Placements appear here once a student has a placement on record."}
+        title={filtered ? "No matching placements" : "No placements yet"}
       />
-      <FilterSelect
-        class="w-full sm:w-44"
-        label="Filter by state"
-        name="status"
-        options={statusOptions}
-        value={data.status}
+    {:else}
+      <DataTable
+        caption="Placement register"
+        captionHidden
+        columns={columns()}
+        getRowId={(row) => row.id}
+        rows={data.placements}
+        {page}
+        {pageSize}
       />
-      <div class="flex items-center gap-2">
-        <Button type="submit" variant="outline">Apply</Button>
-        {#if isFiltered}
-          <Button href="/admin/placements" variant="ghost">Clear all</Button>
-        {/if}
-      </div>
-    </FilterBar>
-  </form>
 
-  <p class="sr-only" role="status">{count}</p>
+      {#if data.placements.length > pageSize}
+        <DataTablePagination
+          bind:page
+          bind:pageSize
+          total={data.placements.length}
+          pageSizes={[10, 20, 50]}
+        />
+      {/if}
+    {/if}
+  </section>
 
-  {#if data.placements.length === 0}
-    <EmptyState
-      description={isFiltered
-        ? "No placement matches this filter. Clear the filter to read every placement."
-        : "A placement appears here after a company accepts a student."}
-      title="No placements found"
-    />
-  {:else}
-    <DataTable
-      caption={count}
-      columns={columns()}
-      getRowId={(row) => row.id}
-      onRowClick={(row) => void goto(`/admin/placements/${row.id}`)}
-      rows={data.placements}
-    />
-  {/if}
+  <LiveRegion message={announcement} />
 </div>

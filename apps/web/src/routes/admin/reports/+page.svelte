@@ -1,270 +1,291 @@
 <script lang="ts">
-  import DownloadIcon from "@lucide/svelte/icons/download";
-  import { page } from "$app/state";
+  import DownloadIcon from "@lucide/svelte/icons/download"
+  import { page } from "$app/state"
 
   import {
     Banner,
     EmptyState,
+    FilterBar,
+    FilterSubmit,
     PageHeader,
-    SummaryCard,
-  } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
+  } from "#lib/components/app/index.js"
+  import { Button } from "#lib/components/ui/button/index.js"
+  import { Label } from "#lib/components/ui/label/index.js"
   import {
     NativeSelect,
     NativeSelectOption,
-  } from "#lib/components/ui/native-select/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { formatCount, formatDuration, formatHoursTarget } from "#lib/ojt/format.js";
+  } from "#lib/components/ui/native-select/index.js"
+  import { settle } from "#lib/settle.ts"
+  import { formatCount, formatDuration, formatHoursTarget } from "#lib/ojt/format.js"
 
-  import type { PageProps } from "./$types";
+  import type { PageProps } from "./$types"
 
-  let { data }: PageProps = $props();
+  let { data }: PageProps = $props()
 
-  const totals = $derived(data.aggregate?.totals ?? null);
   const csvHref = $derived(
     `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}&status=${encodeURIComponent(data.status)}`
-  );
-  const filtered = $derived(
-    Boolean(data.program) || Boolean(data.term) || Boolean(data.status)
-  );
+  )
+  const filtered = $derived(Boolean(data.program || data.term || data.status))
+  const activeFilters = $derived(
+    Number(Boolean(data.program)) +
+      Number(Boolean(data.term)) +
+      Number(Boolean(data.status))
+  )
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
 
-  /** The read holds the current filter, so a retry asks for the same rows. */
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+  // The CSV holds the rows of the report. An empty report has no file to save.
+  const canExport = $derived(
+    Boolean(data.aggregate && data.aggregate.totals.placements > 0)
+  )
 
-  const emptyTitle = $derived(
-    filtered ? "No row for this filter." : "No placement yet."
-  );
-  const emptyDescription = $derived(
-    filtered
-      ? "The totals read answered. No placement matches this filter. Clear a filter to read every placement."
-      : "A placement appears here after a student starts OJT."
-  );
+  const csvFailureText = "The CSV did not download. Try again."
 
-  const sumsText = $derived(
-    `${formatCount(data.aggregate?.byProgram.length ?? 0, "program")} and ${formatCount(data.aggregate?.byTerm.length ?? 0, "term")} in this filter.`
-  );
+  /** The name that the export sets for itself, so the saved file keeps it. */
+  const csvFileName = (response: Response) => {
+    const disposition = response.headers.get("content-disposition") ?? ""
+    return /filename="(?<name>[^"]+)"/u.exec(disposition)?.groups?.name ?? "ojt-report.csv"
+  }
+
+  /** The message of a failed read, or the named fallback when none arrives. */
+  const csvFailureMessage = async (response: Response) => {
+    const body = await settle(
+      async () => (await response.json()) as { message?: unknown }
+    )
+    return body.ok &&
+      typeof body.value.message === "string" &&
+      body.value.message.length > 0
+      ? body.value.message
+      : csvFailureText
+  }
+
+  let csvFailure = $state<{ href: string; message: string } | null>(null)
+  let csvBusy = $state(false)
+
+  // A new filter saves a new file, so the last failure no longer applies.
+  const csvNotice = $derived(
+    csvFailure && csvFailure.href === csvHref ? csvFailure.message : null
+  )
+
+  /** A modified click opens the link itself, so the browser keeps the choice. */
+  const opensElsewhere = (event: MouseEvent) =>
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+
+  /**
+   * The download is a read, so a failure stays on the page. A link without
+   * JavaScript still saves the file through the browser.
+   */
+  const downloadCsv = async (event: MouseEvent) => {
+    if (opensElsewhere(event)) {
+      return
+    }
+    if (csvBusy) {
+      event.preventDefault()
+      return
+    }
+    event.preventDefault()
+    const href = csvHref
+    csvBusy = true
+    csvFailure = null
+    const response = await settle(() =>
+      fetch(href, { headers: { accept: "application/json" } })
+    )
+    if (!response.ok) {
+      csvBusy = false
+      csvFailure = { href, message: csvFailureText }
+      return
+    }
+    if (!response.value.ok) {
+      const message = await csvFailureMessage(response.value)
+      csvBusy = false
+      csvFailure = { href, message }
+      return
+    }
+    const file = await settle(() => response.value.blob())
+    csvBusy = false
+    if (!file.ok) {
+      csvFailure = { href, message: csvFailureText }
+      return
+    }
+    const url = URL.createObjectURL(file.value)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = csvFileName(response.value)
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 </script>
 
 <svelte:head>
   <title>OJT report · Catalyst</title>
 </svelte:head>
 
-<div class="space-y-6">
+{#snippet metric(label: string, value: string | number)}
+  <div class="min-w-0">
+    <dt class="text-sm text-muted-foreground">{label}</dt>
+    <dd class="font-medium text-foreground tabular-nums">{value}</dd>
+  </div>
+{/snippet}
+
+{#snippet filterField(id: string, name: string, label: string, all: string, value: string, options: { value: string; label: string }[])}
+  <div class="grid min-w-0 gap-2">
+    <Label for={id}>{label}</Label>
+    <NativeSelect class="h-12 w-full [&_select]:h-12" {id} {name} {value}>
+      <NativeSelectOption value="">{all}</NativeSelectOption>
+      {#each options as option (option.value)}
+        <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
+      {/each}
+      {#if value && !options.some((option) => option.value === value)}
+        <NativeSelectOption value={value}>{label} filter applied</NativeSelectOption>
+      {/if}
+    </NativeSelect>
+  </div>
+{/snippet}
+
+<div class="grid gap-8">
   <PageHeader
-    description="Totals by program and term. This report holds no student row, no progress detail, and no file."
+    description="Review OJT totals by program and term. The report excludes individual student records and files."
     title="OJT report"
   >
     {#snippet actions()}
-      {#if data.aggregate}
-        <Button href={csvHref} size="lg">
+      {#if canExport}
+        <Button
+          aria-busy={csvBusy}
+          class="min-h-11"
+          disabled={csvBusy}
+          href={csvHref}
+          onclick={downloadCsv}
+          size="lg"
+        >
           <DownloadIcon class="size-4" aria-hidden="true" />
-          Download the CSV
+          {csvBusy ? "Preparing CSV" : "Download CSV"}
         </Button>
+      {:else if data.aggregate}
+        <p
+          class="max-w-60 text-sm text-muted-foreground"
+          title="The CSV holds the same rows as the report. It is available when the report holds at least one placement."
+        >
+          No placements to export.
+        </p>
       {/if}
     {/snippet}
   </PageHeader>
 
-  <Banner
-    description="Use the roster for account and enrollment work. The Admin does not review OJT work and does not repeat a company approval."
-    tone="info"
-  />
+  <FilterBar activeCount={activeFilters}>
+    {#snippet children()}
+      <div class="grid w-full gap-4">
+        <div class="grid gap-1">
+          <h2 id="report-filters" class="font-semibold text-foreground">Report filters</h2>
+          <p class="text-sm text-muted-foreground">
+            The report and CSV use the same filters.
+          </p>
+        </div>
+        <form
+          aria-labelledby="report-filters"
+          class="grid w-full gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+          method="get"
+        >
+          {@render filterField("report-program", "program", "Program", "All programs", data.program, data.programOptions)}
+          {@render filterField("report-term", "term", "Term", "All terms", data.term, data.termOptions)}
+          {@render filterField("report-status", "status", "OJT status", "All statuses", data.status, data.statusOptions)}
+          <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+            <FilterSubmit class="min-h-12" />
+            {#if filtered}
+              <Button class="min-h-12" href="/admin/reports" variant="ghost">Clear all</Button>
+            {/if}
+          </div>
+        </form>
+      </div>
+    {/snippet}
+  </FilterBar>
+
+  {#if csvNotice}
+    <Banner title="The CSV did not download" description={csvNotice} tone="error">
+      {#snippet action()}
+        <Button disabled={csvBusy} onclick={downloadCsv} size="lg" variant="outline">
+          Download again
+        </Button>
+      {/snippet}
+    </Banner>
+  {/if}
 
   {#if data.failure}
-    <!-- A failed read names its own state, so no zero shows as a real total. -->
-    <Banner
-      description={`The report did not load. ${data.failure.message} No count shows until the read answers.`}
-      tone="error"
-    >
+    <Banner title="The report did not load" description={data.failure.message} tone="error">
       {#snippet action()}
-        <Button href={retryHref} size="lg" variant="outline">Retry</Button>
+        <Button href={retryHref} size="lg" variant="outline">Retry report</Button>
       {/snippet}
     </Banner>
   {:else if data.aggregate && data.filterSummary}
-    <section
-      aria-label="Report filter in force"
-      class="rounded-lg border border-border bg-card p-4"
-    >
-      <p class="text-sm font-medium text-foreground">
-        Term: {data.filterSummary.term}. Program: {data.filterSummary.program}.
-        OJT state: {data.filterSummary.status}.
-      </p>
-      <p class="mt-1 text-[13px] text-muted-foreground">
-        The totals and the CSV read this filter. The report holds no student row
-        and no file.
-      </p>
-    </section>
+    {@const { totals, byProgram, byTerm } = data.aggregate}
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Filter</CardTitle>
-        <CardDescription>
-          The screen and the CSV read the same totals for the same filter.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form class="flex flex-wrap items-end gap-3" method="get">
-          <div class="grid gap-1.5">
-            <Label for="report-program">Program</Label>
-            <NativeSelect class="w-64" id="report-program" name="program" value={data.program}>
-              <NativeSelectOption value="">All programs</NativeSelectOption>
-              {#each data.programOptions as option (option.value)}
-                <NativeSelectOption value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              {/each}
-            </NativeSelect>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="report-term">Term</Label>
-            <NativeSelect class="w-64" id="report-term" name="term" value={data.term}>
-              <NativeSelectOption value="">All terms</NativeSelectOption>
-              {#each data.termOptions as option (option.value)}
-                <NativeSelectOption value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              {/each}
-            </NativeSelect>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="report-status">OJT status</Label>
-            <NativeSelect class="w-44" id="report-status" name="status" value={data.status}>
-              <NativeSelectOption value="">All states</NativeSelectOption>
-              {#each data.statusOptions as option (option.value)}
-                <NativeSelectOption value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              {/each}
-            </NativeSelect>
-          </div>
-          <Button type="submit" variant="outline">Apply</Button>
-          {#if filtered}
-            <Button href="/admin/reports" variant="ghost">Clear</Button>
-          {/if}
-        </form>
-      </CardContent>
-    </Card>
-
-    <section aria-label="OJT totals" class="space-y-6">
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          hint="Placements in this filter."
-          label="Placements"
-          value={String(totals?.placements ?? 0)}
-        />
-        <SummaryCard
-          hint="Started and still live."
-          label="Active"
-          value={String(totals?.active ?? 0)}
-        />
-        <SummaryCard
-          hint="The adviser accepted the report."
-          label="Completed"
-          value={String(totals?.completed ?? 0)}
-        />
-        <SummaryCard
-          hint="Recorded from the signed reports."
-          label="Recorded hours"
-          value={formatDuration(totals?.recordedMinutes ?? 0)}
-        />
+    <section aria-labelledby="report-totals" class="grid gap-4">
+      <div>
+        <h2 id="report-totals" class="text-xl font-semibold text-foreground">OJT totals</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {data.filterSummary.term} · {data.filterSummary.program} · {data.filterSummary.status}
+        </p>
       </div>
-
-      {#if (totals?.placements ?? 0) === 0}
-        <EmptyState description={emptyDescription} title={emptyTitle}>
-          {#snippet action()}
-            {#if filtered}
-              <Button href="/admin/reports" variant="outline">Clear the filter</Button>
-            {/if}
-          {/snippet}
-        </EmptyState>
-      {:else if data.aggregate}
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-lg font-semibold">By program</CardTitle>
-            <CardDescription>
-              One row for each program. The target comes from the program record.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div class="grid gap-2">
-              {#each data.aggregate.byProgram as row (row.programId)}
-                <div class="rounded-lg border border-border p-3">
-                  <div class="flex flex-wrap items-baseline justify-between gap-2">
-                    <p class="text-sm font-semibold uppercase text-foreground">
-                      {row.programCode}
-                    </p>
-                    <p class="text-[13px] text-muted-foreground">
-                      Target {formatHoursTarget(row.targetMinutes)}
-                    </p>
-                  </div>
-                  <dl class="mt-2 grid gap-1 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-                    <div class="flex gap-1">
-                      <dt>Placements</dt>
-                      <dd class="tabular-nums text-foreground">{row.placements}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Active</dt>
-                      <dd class="tabular-nums text-foreground">{row.active}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Completed</dt>
-                      <dd class="tabular-nums text-foreground">{row.completed}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Recorded</dt>
-                      <dd class="tabular-nums text-foreground">
-                        {formatDuration(row.recordedMinutes)}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              {/each}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-lg font-semibold">By term</CardTitle>
-            <CardDescription>One row for each term.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div class="grid gap-2">
-              {#each data.aggregate.byTerm as row (row.termId)}
-                <div class="rounded-lg border border-border p-3">
-                  <p class="text-sm font-semibold uppercase text-foreground">{row.termCode}</p>
-                  <dl class="mt-2 grid gap-1 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-                    <div class="flex gap-1">
-                      <dt>Placements</dt>
-                      <dd class="tabular-nums text-foreground">{row.placements}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Active</dt>
-                      <dd class="tabular-nums text-foreground">{row.active}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Completed</dt>
-                      <dd class="tabular-nums text-foreground">{row.completed}</dd>
-                    </div>
-                    <div class="flex gap-1">
-                      <dt>Ended</dt>
-                      <dd class="tabular-nums text-foreground">{row.ended}</dd>
-                    </div>
-                  </dl>
-                </div>
-              {/each}
-            </div>
-          </CardContent>
-        </Card>
-
-        <p class="text-[13px] text-muted-foreground">{sumsText}</p>
-      {/if}
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl border border-border bg-card px-4 py-5 sm:grid-cols-4 sm:px-5 [&_dd]:text-xl">
+        {@render metric("Placements", totals.placements)}
+        {@render metric("Active", totals.active)}
+        {@render metric("Completed", totals.completed)}
+        {@render metric("Recorded hours", formatDuration(totals.recordedMinutes))}
+      </dl>
     </section>
+
+    {#if totals.placements === 0}
+      <EmptyState
+        title={filtered ? "No matching placements" : "No placements yet"}
+        description={filtered ? "Clear the filters to see all placements." : "Placements appear here when students start OJT."}
+      />
+    {:else}
+      <section aria-labelledby="report-programs" class="grid gap-4">
+        <div>
+          <h2 id="report-programs" class="text-xl font-semibold text-foreground">By program</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            {formatCount(byProgram.length, "program")} in this report. The target comes from each program record.
+          </p>
+        </div>
+        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {#each byProgram as row (row.programId)}
+            <li class="grid gap-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(9rem,1fr)_3fr] xl:items-center">
+              <div class="min-w-0">
+                <h3 class="font-semibold uppercase wrap-break-word text-foreground">{row.programCode}</h3>
+                <p class="text-sm text-muted-foreground">Target: {formatHoursTarget(row.targetMinutes)}</p>
+              </div>
+              <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {@render metric("Placements", row.placements)}
+                {@render metric("Active", row.active)}
+                {@render metric("Completed", row.completed)}
+                {@render metric("Recorded hours", formatDuration(row.recordedMinutes))}
+              </dl>
+            </li>
+          {/each}
+        </ul>
+      </section>
+
+      <section aria-labelledby="report-terms" class="grid gap-4">
+        <div>
+          <h2 id="report-terms" class="text-xl font-semibold text-foreground">By term</h2>
+          <p class="mt-1 text-sm text-muted-foreground">{formatCount(byTerm.length, "term")} in this report.</p>
+        </div>
+        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {#each byTerm as row (row.termId)}
+            <li class="grid gap-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(9rem,1fr)_3fr] xl:items-center">
+              <h3 class="min-w-0 font-semibold wrap-break-word text-foreground">{row.termCode}</h3>
+              <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {@render metric("Placements", row.placements)}
+                {@render metric("Active", row.active)}
+                {@render metric("Completed", row.completed)}
+                {@render metric("Ended", row.ended)}
+              </dl>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 </div>

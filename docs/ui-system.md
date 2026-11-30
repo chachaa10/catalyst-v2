@@ -70,6 +70,7 @@ Rules:
 ### Rules
 
 - Use `bg-background text-foreground` on page roots. Use `Card` for panels. Use `Badge` for status dots. Use `Alert` for notices. Use `Tabs` for tab sets.
+- Use `lib/feedback/action-feedback.svelte` for an action result. It reads the `notice` and `message` of the action, shows one toast, and clears a `?notice=` parameter that named the result. A toast reports what just happened. A reminder stays in an `Alert` near the record it names.
 - Use `accent.ts` only for domain color choice. It maps `Tone` to `Accent` and `Accent` to Tailwind classes. Do not add new accent values without a design reason.
 - Keep `Libre Franklin` as `--font-sans`. Keep radius and shadow tokens for one release. Remove `radius-control`, `radius-panel`, and `shadow-lcc-panel` after the last legacy import goes away.
 - Dark mode uses `.dark` class. Do not use `prefers-color-scheme` media queries for component colors.

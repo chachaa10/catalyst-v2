@@ -1,18 +1,19 @@
 <script lang="ts">
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import History from "@lucide/svelte/icons/history";
   import {
-    Banner,
     EmptyState,
     PageHeader,
     StatusBadge,
-    SummaryCard,
   } from "#lib/components/app/index.js"
   import type { StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte"
+  import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
   import {
     Card,
     CardContent,
     CardHeader,
-    CardTitle,
   } from "#lib/components/ui/card/index.js"
   import {
     Tabs,
@@ -30,13 +31,24 @@
 
   const placement = $derived(data.placement)
   const notice = $derived(form?.notice ?? null)
+  // A failure belongs under the field that owns it, not in a toast.
+  const failureNotice = $derived(
+    notice && notice.tone === "error" ? withoutBracketHint(notice.text) : ""
+  )
+  const endFailure = $derived(
+    form && "endForm" in form ? failureNotice : ""
+  )
+  const moveFailure = $derived(
+    form && "moveForm" in form ? failureNotice : ""
+  )
 
   let tab = $state("record")
 
   const statusTones: Record<string, StatusTone> = {
-    active: "success",
-    completed: "active",
+    active: "active",
+    completed: "success",
     ended: "neutral",
+    pending: "warning",
   }
   const toneFor = (status: string) => statusTones[status] ?? "neutral"
 
@@ -51,50 +63,74 @@
   )
 </script>
 
+<svelte:head>
+  <title>Placement {placement.studentCode} · Catalyst</title>
+</svelte:head>
+
 <div class="grid gap-6">
   <PageHeader
     description={`${placement.companyName} / ${formatDate(placement.startsAt)} to ${formatDate(placement.endsAt)}`}
     title={`Placement ${placement.studentCode}`}
   >
+    {#snippet breadcrumb()}
+      <Button href="/admin/placements" variant="ghost" class="min-h-11 w-fit -ml-3">
+        <ArrowLeft class="size-4" aria-hidden="true" />
+        Back to placements
+      </Button>
+    {/snippet}
     {#snippet actions()}
-      <Button href={auditHref} variant="outline">View the audit trail</Button>
+      <Button class="h-10" href={auditHref} variant="outline">
+        <History class="size-4" aria-hidden="true" />
+        View the audit trail
+      </Button>
     {/snippet}
   </PageHeader>
 
-  {#if notice}
-    <Banner
-      description={notice.text}
-      tone={notice.tone === "success" ? "success" : "error"}
-    />
-    <p class="sr-only" role="status">{notice.text}</p>
-  {/if}
+  <ActionFeedback notice={failureNotice ? null : notice} />
 
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <SummaryCard
-      label="State"
-      value={formatStatus(placement.status)}
-      hint={`Adviser ${placement.adviserName}`}
-    />
-    <SummaryCard
-      label="Approved hours"
-      value={placement.totals.approvedHours}
-      hint={`${remainingHours} of ${placement.totals.courseHours} hours remain`}
-    />
-    <SummaryCard
-      label="Evaluations"
-      value={`${submitted.length} of ${placement.evaluations.length}`}
-      hint="Both evaluations are needed for the completion."
-    />
-    <SummaryCard
-      label="Completion"
-      value={formatStatus(placement.completionStatus)}
-      hint={
-        placement.employerConfirmed
-          ? "The employer confirmed the completion."
-          : "No employer confirmation is recorded."
-      }
-    />
-  </div>
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 border-b border-border pb-6 sm:grid-cols-4">
+    <div class="min-w-0">
+      <dt class="text-sm font-medium text-muted-foreground">State</dt>
+      <dd class="mt-1">
+        <StatusBadge label={formatStatus(placement.status)} tone={toneFor(placement.status)} />
+        <span class="mt-1 block text-[13px] text-muted-foreground">Adviser {placement.adviserName}</span>
+      </dd>
+    </div>
+    <div class="min-w-0">
+      <dt class="text-sm font-medium text-muted-foreground">Approved hours</dt>
+      <dd class="mt-1">
+        <span class="block font-semibold text-foreground tabular-nums">{placement.totals.approvedHours}</span>
+        <span class="block text-[13px] text-muted-foreground">
+          {placement.totals.courseHours === 0
+            ? "No course hours target is set."
+            : `${remainingHours} of ${placement.totals.courseHours} hours remain`}
+        </span>
+      </dd>
+    </div>
+    <div class="min-w-0">
+      <dt class="text-sm font-medium text-muted-foreground">Evaluations</dt>
+      <dd class="mt-1">
+        <span class="block font-semibold text-foreground tabular-nums">
+          {submitted.length} of {placement.evaluations.length}
+        </span>
+        <span class="block text-[13px] text-muted-foreground">Both evaluations are needed.</span>
+      </dd>
+    </div>
+    <div class="min-w-0">
+      <dt class="text-sm font-medium text-muted-foreground">Completion</dt>
+      <dd class="mt-1">
+        <StatusBadge
+          label={formatStatus(placement.completionStatus)}
+          tone={toneFor(placement.completionStatus)}
+        />
+        <span class="mt-1 block text-[13px] text-muted-foreground">
+          {placement.employerConfirmed
+            ? "The employer confirmed the completion."
+            : "No employer confirmation is recorded."}
+        </span>
+      </dd>
+    </div>
+  </dl>
 
   <Tabs bind:value={tab}>
     <TabsList>
@@ -106,7 +142,7 @@
     <TabsContent class="grid gap-4 pt-4" value="record">
       <Card class="gap-3 py-4">
         <CardHeader class="px-4">
-          <CardTitle class="text-base">Placement record</CardTitle>
+          <h2 class="text-xl leading-snug font-semibold">Placement record</h2>
         </CardHeader>
         <CardContent class="grid gap-2 px-4 text-sm">
           <div class="flex justify-between gap-4">
@@ -150,19 +186,21 @@
       </Card>
 
       {#if placement.status === "active" && data.canEnd}
-        <EndPlacementCard form={data.endForm} />
+        <EndPlacementCard failure={endFailure} form={data.endForm} />
       {/if}
 
       {#if placement.status === "active" && data.canMove}
         <HandoverPlacementCard
           advisers={data.advisers}
           currentAdviser={placement.adviserName}
+          failure={moveFailure}
           form={data.moveForm}
         />
       {/if}
     </TabsContent>
 
     <TabsContent class="grid gap-3 pt-4" value="evaluation">
+      <h2 class="text-xl leading-snug font-semibold">Evaluations</h2>
       {#if placement.evaluations.length === 0}
         <EmptyState
           description="An evaluation appears after the employer or the adviser submits it."
@@ -186,7 +224,7 @@
     <TabsContent class="grid gap-3 pt-4" value="completion">
       <Card class="gap-3 py-4">
         <CardHeader class="px-4">
-          <CardTitle class="text-base">Completion</CardTitle>
+          <h2 class="text-xl leading-snug font-semibold">Completion</h2>
         </CardHeader>
         <CardContent class="grid gap-2 px-4 text-sm">
           <div class="flex justify-between gap-4">

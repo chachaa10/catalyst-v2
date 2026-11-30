@@ -1,22 +1,27 @@
 <script lang="ts">
-  import { goto } from "$app/navigation"
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
+  import { page } from "$app/state"
   import type { AuditRow } from "@catalyst-v2/core/audit"
 
   import {
+    Banner,
     DataTable,
     DataTablePagination,
     DatePicker,
     EmptyState,
     FilterBar,
     FilterSelect,
+    FilterSubmit,
+    LiveRegion,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
+  import { Label } from "#lib/components/ui/label/index.js"
   import { buildOptions } from "#lib/admin/filter-options.ts"
-  import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
+  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts"
   import { isOpaqueId } from "#lib/admin/identifiers.ts"
 
   import type { PageProps } from "./$types"
@@ -35,12 +40,32 @@
   }
   const toneFor = (outcome: string) => outcomeTones[outcome] ?? "neutral"
 
+  const rows = $derived(data.rows.ok ? data.rows.value : [])
+
   const filterCount = $derived(
     Object.values(data.filter).filter((entry) => entry !== "").length
   )
   const countText = $derived(
-    `${data.total} ${data.total === 1 ? "row" : "rows"} match.`
+    matchCount(data.total, "row")
   )
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
+
+  let announcement = $state("")
+
+  // A filter submit clears the last count, so the new count is spoken.
+  beforeNavigate((navigation) => {
+    if (navigation.type === "form") {
+      announcement = ""
+    }
+  })
+
+  // The result is spoken after a filter applies, never on first paint.
+  afterNavigate((navigation) => {
+    if (navigation.type !== "form") {
+      return
+    }
+    announcement = data.rows.ok ? countText : ""
+  })
 
   // A row link fills the target filter with a row id. Name the filter in a chip
   // and keep the id in a hidden field, so the id stays out of the interface.
@@ -81,22 +106,76 @@
 
   const columns = (): DataTableColumn<AuditRow>[] => [
     { cell: timeCell, header: "Time", key: "time" },
-    { cell: actorCell, header: "Actor", key: "actor" },
-    { cell: actionCell, header: "Action", key: "action" },
-    { cell: targetCell, header: "Target", key: "target" },
-    { cell: reasonCell, header: "Reason", key: "reason" },
+    {
+      cell: actorCell,
+      class: "whitespace-normal",
+      header: "Actor",
+      key: "actor",
+    },
+    {
+      cell: actionCell,
+      class: "whitespace-normal",
+      header: "Action",
+      key: "action",
+    },
+    {
+      cell: targetCell,
+      class: "whitespace-normal",
+      header: "Target",
+      key: "target",
+    },
+    {
+      cell: reasonCell,
+      class: "whitespace-normal",
+      header: "Reason",
+      key: "reason",
+    },
     { cell: outcomeCell, header: "Outcome", key: "outcome" },
   ]
 
-  const changePage = (next: number) => {
+  const viewHref = (nextPage: number, size: number) => {
     const params = new URLSearchParams()
     for (const [key, entry] of Object.entries(data.filter)) {
       if (entry !== "") {
         params.set(key, entry)
       }
     }
-    params.set("page", String(next))
-    void goto(`/admin/audit?${params.toString()}`, { reset: false })
+    if (nextPage > 1) {
+      params.set("page", String(nextPage))
+    }
+    if (size !== 20) {
+      params.set("size", String(size))
+    }
+    const query = params.toString()
+    return query ? `/admin/audit?${query}` : "/admin/audit"
+  }
+
+  // A size change calls the size callback, then the page callback with page 1.
+  let pendingSize = 0
+
+  const changePage = (next: number) => {
+    const size = pendingSize || data.pageSize
+    pendingSize = 0
+    void goto(viewHref(next, size), { reset: false })
+  }
+
+  const changeSize = (size: number) => {
+    pendingSize = size
+  }
+
+  // A chip drops its own parameter and starts the shorter list at page 1.
+  const removeChip = (id: string) => {
+    const params = new URLSearchParams()
+    for (const [key, entry] of Object.entries(data.filter)) {
+      if (key !== id && entry !== "") {
+        params.set(key, entry)
+      }
+    }
+    if (data.pageSize !== 20) {
+      params.set("size", String(data.pageSize))
+    }
+    const query = params.toString()
+    void goto(query ? `/admin/audit?${query}` : "/admin/audit", { reset: false })
   }
 </script>
 
@@ -164,100 +243,124 @@
   />
 
   <form method="get" class="grid gap-3">
-    <FilterBar activeCount={filterCount} chips={filterChips}>
+    {#if data.pageSize !== 20}
+      <input name="size" type="hidden" value={data.pageSize} />
+    {/if}
+    <FilterBar
+      activeCount={filterCount}
+      chips={filterChips}
+      onRemoveChip={removeChip}
+    >
       {#if data.filter.actorId}
         <input name="actorId" type="hidden" value={data.filter.actorId} />
-      {:else}
-        <Input
-          aria-label="Filter by actor ID"
-          class="h-10 w-full sm:w-52"
-          name="actorId"
-          placeholder="Actor ID"
-        />
       {/if}
-      <Input
-        aria-label="Filter by action"
-        class="h-10 w-full sm:w-44"
-        name="action"
-        placeholder="Action, for example placement.end"
-        value={data.filter.action}
-      />
-      <FilterSelect
-        class="w-full sm:w-48"
-        label="Filter by target type"
-        name="targetType"
-        options={targetTypeOptions}
-        value={data.filter.targetType}
-      />
       {#if data.filter.targetId}
         <input name="targetId" type="hidden" value={data.filter.targetId} />
-      {:else}
-        <Input
-          aria-label="Filter by target ID"
-          class="h-10 w-full sm:w-56"
-          name="targetId"
-          placeholder="Target ID"
-        />
       {/if}
-      <FilterSelect
-        class="w-full sm:w-40"
-        label="Filter by outcome"
-        name="outcome"
-        options={outcomeOptions}
-        value={data.filter.outcome}
-      />
-      <label class="grid gap-1 text-[13px] text-muted-foreground" for="audit-from">
-        From
-        <DatePicker
-          class="h-10"
-          id="audit-from"
-          name="from"
-          placeholder="Any date"
-          value={data.filter.from}
-        />
-      </label>
-      <label class="grid gap-1 text-[13px] text-muted-foreground" for="audit-to">
-        To
-        <DatePicker
-          class="h-10"
-          id="audit-to"
-          name="to"
-          placeholder="Any date"
-          value={data.filter.to}
-        />
-      </label>
-      <div class="flex items-center gap-2">
-        <Button type="submit" variant="outline">Apply</Button>
-        {#if filterCount > 0}
-          <Button href="/admin/audit" variant="ghost">Clear all</Button>
-        {/if}
+
+      <div class="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div class="grid gap-1.5 xl:col-span-2">
+          <Label for="audit-action">Action</Label>
+          <Input
+            class="h-12 w-full"
+            id="audit-action"
+            name="action"
+            placeholder="For example placement.end"
+            value={data.filter.action}
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="audit-target">Target type</Label>
+          <FilterSelect
+            class="h-12 w-full"
+            id="audit-target"
+            name="targetType"
+            options={targetTypeOptions}
+            value={data.filter.targetType}
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="audit-outcome">Outcome</Label>
+          <FilterSelect
+            class="h-12 w-full"
+            id="audit-outcome"
+            name="outcome"
+            options={outcomeOptions}
+            value={data.filter.outcome}
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="audit-from">From</Label>
+          <DatePicker
+            class="h-12 w-full"
+            id="audit-from"
+            name="from"
+            placeholder="Any date"
+            value={data.filter.from}
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="audit-to">To</Label>
+          <DatePicker
+            class="h-12 w-full"
+            id="audit-to"
+            name="to"
+            placeholder="Any date"
+            value={data.filter.to}
+          />
+        </div>
+
+        <div class="flex items-center gap-2 sm:col-span-2 xl:col-span-6">
+          <FilterSubmit class="h-12" />
+          {#if filterCount > 0}
+            <Button href="/admin/audit" variant="ghost">Clear all</Button>
+          {/if}
+        </div>
       </div>
     </FilterBar>
   </form>
 
-  <p class="sr-only" role="status">{countText}</p>
-
-  {#if data.total === 0}
+  {#if !data.rows.ok}
+    <Banner
+      description={data.rows.failure.message}
+      title="The audit trail did not load"
+      tone="error"
+    >
+      {#snippet action()}
+        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+      {/snippet}
+    </Banner>
+  {:else}
+    <p class="text-[13px] text-muted-foreground">{countText}</p>
+    {#if data.total === 0}
     <EmptyState
       description={filterCount > 0
         ? "No row matches this filter. Clear the filter to read the trail."
         : "A change appears here after an admin changes a record."}
       title="No audit rows found"
     />
-  {:else}
+    {:else}
     <div class="grid gap-3">
-      <p class="text-[13px] text-muted-foreground">{countText}</p>
       <DataTable
         columns={columns()}
         getRowId={(row) => row.id}
-        rows={data.rows}
+        rows={rows}
       />
       <DataTablePagination
-        onPageChange={changePage}
         page={data.page}
         pageSize={data.pageSize}
         total={data.total}
+        pageSizes={[20, 50, 100]}
+        onPageChange={changePage}
+        onPageSizeChange={changeSize}
       />
     </div>
+    {/if}
   {/if}
+
+  <LiveRegion message={announcement} />
 </div>

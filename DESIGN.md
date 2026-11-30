@@ -363,8 +363,10 @@ One component draws every table. `DataTable` owns the frame, the selection bar, 
 
 ### Feedback
 
-- **Inline:** field errors below the field. Form-level errors in an alert at the top of the form.
-- **Toast:** bottom right, 360px wide, one line of text and one action at most. Success dismisses after 5 seconds. An error stays until the user dismisses it.
+- **Inline:** field errors below the field. A reminder about the page state stays in an alert near the record it names.
+- **Toast:** bottom right, 360px wide, one action at most. Success dismisses after 5 seconds. An error stays until the user dismisses it. An action result always shows as a toast, never as an inline banner.
+- **Toast content:** the tone icon and the status word first, then the exact words of the feedback register. Use the same toast for every role.
+- **Dialog content:** a dialog asks a decision. It holds no field that can be lost: no reason, no select, no text input. A reason sits in the page or card that owns the record, in an inline panel opened by the action. A dialog that would need a field becomes a page, a drawer, or an inline panel.
 - **Alert:** 1px border with a tinted surface, a title at weight 600, and one short sentence.
 - **Empty state:** centered in the content band, one icon at 32px, one title, one sentence, and one action.
 

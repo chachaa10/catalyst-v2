@@ -106,21 +106,6 @@ const tabUntil = async (
   return name === label ? true : tabUntil(page, label, left - 1);
 };
 
-/**
- * Click a control until its dialog shows. The second click covers a first click
- * that lands before the page has hydrated.
- */
-const clickUntilDialog = async (
-  trigger: Locator,
-  dialog: Locator
-): Promise<void> => {
-  await trigger.click();
-  if ((await dialog.count()) === 0) {
-    await trigger.click();
-  }
-  await expect(dialog).toBeVisible();
-};
-
 /** Write one full page image to the ignored evidence folder. */
 const capture = async (
   page: Page,
@@ -143,7 +128,12 @@ const openImport = async (page: Page): Promise<void> => {
 
 const previewRoster = async (page: Page): Promise<void> => {
   await openImport(page);
-  await page.getByLabel("Choose a CSV file").setInputFiles({
+  const upload = page.getByRole("group", { name: "CSV file" });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    upload.getByRole("button", { name: "Choose a file" }).click(),
+  ]);
+  await chooser.setFiles({
     buffer: Buffer.from(rosterCsv),
     mimeType: "text/csv",
     name: "roster-issue-41.csv",
@@ -256,30 +246,29 @@ test.describe("the Admin setup exceptions", () => {
   }) => {
     await actAs(page, adminCredentials.email);
     await previewRoster(page);
+    const summary = page.locator("#roster-checks");
+    const expectChecks = async () => {
+      await expect(summary.locator("dl > div")).toHaveText([
+        /Rows read\s*3/u,
+        /Ready\s*1/u,
+        /Failed\s*1/u,
+        /Duplicate IDs\s*1/u,
+      ]);
+      await expect(
+        summary.getByRole("list", { name: "Failed checks" })
+      ).toContainText("The program is not known.");
+    };
+
+    // The counts and failed rows remain visible before and after saving.
     await expect(
-      page.getByRole("heading", { level: 3, name: "Checks before import" })
+      summary.getByRole("heading", { name: "Checks before the import" })
     ).toBeVisible();
-
-    // Before the commit the screen names each check and the failed row.
-    const before = page.locator("#roster-checks");
-    await expect(before).toContainText("Rows read: 3");
-    await expect(before).toContainText("Ready: 1");
-    await expect(before).toContainText("Failed: 1");
-    await expect(before).toContainText("Duplicate student IDs: 1");
-    await expect(before).toContainText("The program is not known.");
-
+    await expectChecks();
     await page.getByRole("button", { name: "Save valid rows" }).click();
-
-    // After the commit the counts stay, and the failed checks stay with them.
     await expect(
-      page.getByRole("heading", { level: 3, name: "Counts after commit" })
+      summary.getByRole("heading", { name: "Counts after the commit" })
     ).toBeVisible();
-    const after = page.locator("#roster-checks");
-    await expect(after).toContainText("Rows read: 3");
-    await expect(after).toContainText("Ready: 1");
-    await expect(after).toContainText("Failed: 1");
-    await expect(after).toContainText("Duplicate student IDs: 1");
-    await expect(after).toContainText("The program is not known.");
+    await expectChecks();
 
     // The skipped row keeps its reason on the table after the commit.
     await expect(
@@ -288,7 +277,12 @@ test.describe("the Admin setup exceptions", () => {
 
     // The new student is on the roster, and no account was created.
     await page.goto("/admin/students");
-    await expect(page.getByText("20260041").first()).toBeVisible();
+    await page
+      .getByRole("searchbox", { name: "Search students" })
+      .fill("20260041");
+    const imported = page.getByRole("row").filter({ hasText: "20260041" });
+    await expect(imported).toBeVisible();
+    await expect(imported).toContainText("No account");
   });
 });
 
@@ -425,29 +419,13 @@ test.describe("the Admin access recovery", () => {
     const reactivate = section.getByRole("button", {
       name: `Reactivate ${fixtures().recovery.staffName}`,
     });
-    const dialog = page.getByRole("alertdialog");
-    await clickUntilDialog(reactivate, dialog);
-    await expect(dialog).toContainText(
-      `Reactivate ${fixtures().recovery.staffName}?`
-    );
-    await expect(dialog).toContainText(
-      "The Admin makes no adviser or auditor decision."
-    );
+    await reactivate.click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true })
+    ).toBeVisible();
 
-    // A cancel returns the focus to the control that opened the dialog.
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(reactivate).toBeFocused();
-
-    // The confirm restores the account and keeps the work in place.
-    await clickUntilDialog(reactivate, dialog);
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Reactivate account" })
-      .click();
-
-    // The exception clears and the Home names the next step.
-    await page.goto("/admin/staff#access-exceptions");
+    // The exception clears in place and Home names the next step.
     await expect(accessSection(page)).toContainText(
       "No access exception waits."
     );

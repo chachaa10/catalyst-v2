@@ -1,7 +1,7 @@
 import type { StatusTone } from "#lib/components/app/index.js";
 
 const tones: Record<string, StatusTone> = {
-  active: "success",
+  active: "active",
   pending: "warning",
   revoked: "danger",
 };

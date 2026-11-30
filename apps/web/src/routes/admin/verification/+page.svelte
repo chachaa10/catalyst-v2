@@ -1,11 +1,16 @@
 <script lang="ts">
   import type { VerificationCaseRow } from "@catalyst-v2/core/verification";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { page } from "$app/state";
 
   import {
+    Banner,
     DataTable,
+    DataTablePagination,
     EmptyState,
     FilterBar,
-    FilterSelect,
+    FilterSubmit,
+    LiveRegion,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
@@ -13,15 +18,76 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
   import { buildOptions } from "#lib/admin/filter-options.ts";
-  import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
+  import { formatCount, formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
 
   import { caseTone } from "./status-tone.js";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
+  const cases = $derived(data.cases.ok ? data.cases.value : []);
+
   const filtered = $derived(Boolean(data.search) || Boolean(data.status));
+
+  const countText = $derived(
+    `${data.total} ${data.total === 1 ? "case" : "cases"}${filtered ? " found" : ""}`
+  );
+  const announcementText = $derived(
+    matchCount(data.total, "case")
+  );
+
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
+
+  let announcement = $state("");
+
+  // A filter submit clears the last count, so the new count is spoken.
+  beforeNavigate((navigation) => {
+    if (navigation.type === "form") {
+      announcement = "";
+    }
+  });
+
+  // The result is spoken after a filter applies, never on first paint.
+  afterNavigate((navigation) => {
+    if (navigation.type !== "form") {
+      return;
+    }
+    announcement = data.cases.ok ? announcementText : "";
+  });
+
+  // The filter at one page. A changed filter submits no page, so it starts at 1.
+  const viewHref = (nextPage: number, size: number) => {
+    const params = new URLSearchParams();
+    if (data.search) {
+      params.set("search", data.search);
+    }
+    if (data.status) {
+      params.set("status", data.status);
+    }
+    if (size !== 20) {
+      params.set("size", String(size));
+    }
+    if (nextPage > 1) {
+      params.set("page", String(nextPage));
+    }
+    const query = params.toString();
+    return query ? `/admin/verification?${query}` : "/admin/verification";
+  };
+
+  // A size change calls the size callback, then the page callback with page 1.
+  let pendingSize = 0;
+
+  const changePage = (next: number) => {
+    const size = pendingSize || data.pageSize;
+    pendingSize = 0;
+    void goto(viewHref(next, size), { reset: false });
+  };
+
+  const changeSize = (size: number) => {
+    pendingSize = size;
+  };
 
   const statusOptions = buildOptions("All states", [
     "draft",
@@ -30,10 +96,6 @@
     "rejected",
     "closed_unapproved",
   ]);
-
-  const activeFilters = $derived(
-    [data.search, data.status].filter(Boolean).length
-  );
 
   const ageLabel = (caseRow: VerificationCaseRow) =>
     formatCount(caseRow.ageDays, "day");
@@ -71,12 +133,16 @@
       filterable: true,
     },
     { cell: ageCell, header: "Age", key: "ageDays", sortable: true },
-    { align: "right", cell: actionCell, header: "Action", key: "action" },
   ]);
 </script>
 
 {#snippet companyCell(caseRow: VerificationCaseRow)}
-  <span class="text-sm font-semibold text-foreground">{caseRow.companyName}</span>
+  <a
+    class="text-sm font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    href={`/admin/verification/${caseRow.id}`}
+  >
+    {caseRow.companyName}
+  </a>
 {/snippet}
 
 {#snippet programCell(caseRow: VerificationCaseRow)}
@@ -108,20 +174,17 @@
   </span>
 {/snippet}
 
-{#snippet actionCell(caseRow: VerificationCaseRow)}
-  <Button href={`/admin/verification/${caseRow.id}`} size="sm" variant="outline">
-    Open
-  </Button>
-{/snippet}
-
 {#snippet mobileCard(caseRow: VerificationCaseRow)}
   <div class="grid gap-2">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="truncate text-sm font-semibold text-foreground">
+        <a
+          class="wrap-anywhere text-sm font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          href={`/admin/verification/${caseRow.id}`}
+        >
           {caseRow.companyName}
-        </p>
-        <p class="truncate text-[13px] text-muted-foreground">
+        </a>
+        <p class="wrap-anywhere text-[13px] text-muted-foreground">
           {caseRow.programCode.toUpperCase()} / {caseRow.termCode.toUpperCase()}
         </p>
       </div>
@@ -136,65 +199,93 @@
     <p class="text-[13px] text-muted-foreground">
       Decision: {formatDate(caseRow.decisionDate)}
     </p>
-    <Button href={`/admin/verification/${caseRow.id}`} size="sm" variant="outline">
-      Open
-    </Button>
   </div>
 {/snippet}
 
-{#snippet emptyState()}
-  <EmptyState
-    description={filtered
-      ? "No case matches these filters. Clear the filters to see every case."
-      : "Cases appear here when the employer submits a company for verification."}
-    title={filtered ? "No case matches these filters." : "No case waits."}
-  />
-{/snippet}
+<svelte:head>
+  <title>Verification cases | Catalyst</title>
+</svelte:head>
 
-<div class="space-y-6">
-  <PageHeader
-    description="Assign an auditor to each case and reopen a case the auditor rejected."
-    title="Verification cases"
-  />
+<div class="grid min-w-0 gap-6">
+  <PageHeader title="Verification cases" description="Assign auditors to submitted cases and reopen rejected cases when needed." />
 
-  <FilterBar activeCount={activeFilters}>
+  <FilterBar activeCount={Number(data.search !== "") + Number(data.status !== "")}>
     {#snippet children()}
-      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
-        <div class="grid gap-1.5">
-          <Label for="case-search">Search</Label>
-          <Input
-            class="w-64"
-            id="case-search"
-            name="search"
-            placeholder="Company, program, or term"
-            type="search"
-            value={data.search}
-          />
+      <form aria-label="Filter cases" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" method="get">
+        {#if data.pageSize !== 20}
+          <input name="size" type="hidden" value={data.pageSize} />
+        {/if}
+        <div class="grid min-w-0 gap-2 sm:col-span-2 xl:col-span-1">
+          <Label for="verification-search">Search</Label>
+          <Input class="h-12 bg-card" id="verification-search" name="search" placeholder="Company, program, or term" type="search" value={data.search} />
         </div>
-        <div class="grid gap-1.5">
-          <Label for="case-status">State</Label>
-          <FilterSelect
-            class="w-48"
-            id="case-status"
-            name="status"
-            options={statusOptions}
-            value={data.status}
-          />
+        <div class="grid min-w-0 gap-2">
+          <Label for="verification-status">Status</Label>
+          <NativeSelect class="w-full bg-card [&_select]:h-12" id="verification-status" name="status" value={data.status}>
+            {#each statusOptions as option (option.value)}
+              <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
+            {/each}
+          </NativeSelect>
         </div>
-        <Button type="submit" variant="outline">Apply</Button>
+        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+          <FilterSubmit class="h-12" />
+          {#if filtered}
+            <Button class="h-12" href="/admin/verification" variant="ghost">Clear filters</Button>
+          {/if}
+        </div>
       </form>
     {/snippet}
   </FilterBar>
 
-  <DataTable
-    columns={columns}
-    empty={emptyState}
-    getRowId={(caseRow) => caseRow.id}
-    mobileCard={mobileCard}
-    rows={data.cases}
-  />
+  <section aria-labelledby="verification-results" class="grid min-w-0 gap-3">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 class="text-lg font-semibold tracking-tight" id="verification-results">Case register</h2>
+      {#if data.cases.ok}
+        <p class="text-sm tabular-nums text-muted-foreground">
+          {countText}
+        </p>
+      {/if}
+    </div>
 
-  <p class="text-[13px] text-muted-foreground">
-    {formatCount(data.cases.length, "case")}
-  </p>
+    {#if !data.cases.ok}
+      <Banner
+        description={data.cases.failure.message}
+        title="The case register did not load"
+        tone="error"
+      >
+        {#snippet action()}
+          <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+        {/snippet}
+      </Banner>
+    {:else if data.total === 0}
+      <EmptyState
+        description={filtered ? "Change the search or clear the filters to see more records." : "Cases appear here after an employer submits a company for verification."}
+        title={filtered ? "No matching cases" : "No verification cases yet"}
+      />
+    {:else}
+      <DataTable
+        caption="Case register"
+        captionHidden
+        columns={columns}
+        getRowId={(row) => row.id}
+        {mobileCard}
+        page={data.page}
+        pageSize={data.pageSize}
+        rows={cases}
+      />
+
+      {#if data.total > data.pageSize}
+        <DataTablePagination
+          onPageChange={changePage}
+          onPageSizeChange={changeSize}
+          page={data.page}
+          pageSize={data.pageSize}
+          pageSizes={[10, 20, 50]}
+          total={data.total}
+        />
+      {/if}
+    {/if}
+  </section>
+
+  <LiveRegion message={announcement} />
 </div>

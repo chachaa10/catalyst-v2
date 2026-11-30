@@ -1,20 +1,26 @@
 <script lang="ts">
   import type { ArchiveItem, ArchiveRecord } from "@catalyst-v2/core/reporting"
-  import { goto } from "$app/navigation"
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
+  import { page } from "$app/state"
 
   import {
+    Banner,
     DataTable,
+    DataTablePagination,
     DatePicker,
     EmptyState,
     FilterBar,
     FilterSelect,
+    FilterSubmit,
+    LiveRegion,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js"
   import type { DataTableColumn } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
+  import { Label } from "#lib/components/ui/label/index.js"
   import { buildOptions } from "#lib/admin/filter-options.ts"
-  import { formatDateTime, formatStatus } from "#lib/admin/format.ts"
+  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts"
 
   import type { PageProps } from "./$types"
 
@@ -30,6 +36,8 @@
 
   const typeFilterOptions = buildOptions("All types", typeOptions, "all")
 
+  const rows = $derived(data.rows.ok ? data.rows.value : [])
+
   const filterCount = $derived(
     Number(data.filter.type !== "all") +
       Number(data.filter.from !== "") +
@@ -38,8 +46,27 @@
 
   const isFiltered = $derived(filterCount > 0)
   const countText = $derived(
-    `${data.rowCount} ${data.rowCount === 1 ? "row" : "rows"} match.`
+    matchCount(data.rowCount, "row")
   )
+  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
+
+  let announcement = $state("")
+
+  // A filter submit clears the last count, so the new count is spoken.
+  beforeNavigate((navigation) => {
+    if (navigation.type === "form") {
+      announcement = ""
+    }
+  })
+
+  // The result is spoken after a filter applies, never on first paint.
+  afterNavigate((navigation) => {
+    if (navigation.type !== "form") {
+      return
+    }
+    // The inline date error and the failure banner are alerts of their own.
+    announcement = data.dateError || !data.rows.ok ? "" : countText
+  })
 
   const chips = $derived([
     ...(data.filter.type === "all"
@@ -51,27 +78,57 @@
     ...(data.filter.to ? [{ id: "to", label: `To: ${data.filter.to}` }] : []),
   ])
 
-  /** The open link keeps the filter, so the record sits in the listed rows. */
-  const listHref = (recordId?: string) => {
+  /** The filter at one page. A changed filter starts at page 1. */
+  const viewHref = (input: {
+    page?: number
+    size?: number
+    record?: string
+    skip?: string
+  }) => {
     const params = new URLSearchParams()
-    if (data.filter.type !== "all") {
+    if (input.skip !== "type" && data.filter.type !== "all") {
       params.set("type", data.filter.type)
     }
-    if (data.filter.from) {
+    if (input.skip !== "from" && data.filter.from) {
       params.set("from", data.filter.from)
     }
-    if (data.filter.to) {
+    if (input.skip !== "to" && data.filter.to) {
       params.set("to", data.filter.to)
     }
-    if (recordId) {
-      params.set("record", recordId)
+    const size = input.size ?? data.pageSize
+    if (size !== 20) {
+      params.set("size", String(size))
+    }
+    const nextPage = input.page ?? 1
+    if (nextPage > 1) {
+      params.set("page", String(nextPage))
+    }
+    if (input.record) {
+      params.set("record", input.record)
     }
     const query = params.toString()
     return query ? `/admin/archive?${query}` : "/admin/archive"
   }
 
+  /** The open link keeps the filter and the page, so the record stays near. */
+  const listHref = (recordId?: string) =>
+    viewHref({ page: data.page, record: recordId })
+
   const openHref = (row: ArchiveItem) => listHref(row.id)
   const closeHref = $derived(listHref())
+
+  // A size change calls the size callback, then the page callback with page 1.
+  let pendingSize = 0
+
+  const changePage = (next: number) => {
+    const size = pendingSize || data.pageSize
+    pendingSize = 0
+    void goto(viewHref({ page: next, size }), { reset: false })
+  }
+
+  const changeSize = (size: number) => {
+    pendingSize = size
+  }
 
   const columns = (): DataTableColumn<ArchiveItem>[] => [
     { cell: recordCell, header: "Record", key: "title", sortable: true },
@@ -163,71 +220,120 @@
     title="Archive"
   />
 
-  <p class="sr-only" role="status">{countText}</p>
-
   <FilterBar
     activeCount={filterCount}
     {chips}
+    onRemoveChip={(id) => void goto(viewHref({ skip: id }), { reset: false })}
     onClear={() => void goto("/admin/archive")}
   >
     {#snippet children()}
-      <form class="flex flex-wrap items-end gap-3" method="get" novalidate>
-        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-type">
-          Type
+      <form class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" method="get" novalidate>
+        {#if data.pageSize !== 20}
+          <input name="size" type="hidden" value={data.pageSize} />
+        {/if}
+        <div class="grid min-w-0 gap-1.5">
+          <Label for="archive-type">Type</Label>
           <FilterSelect
-            class="w-48"
+            class="w-full"
             id="archive-type"
             name="type"
             options={typeFilterOptions}
             value={data.filter.type}
           />
-        </label>
-        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-from">
-          From
+        </div>
+        <div class="grid min-w-0 gap-1.5">
+          <Label for="archive-from">From</Label>
           <DatePicker
-            class="h-10"
+            class="h-12 w-full"
             id="archive-from"
             name="from"
             placeholder="Any date"
             value={data.filter.from}
           />
-        </label>
-        <label class="grid gap-1 text-[13px] text-muted-foreground" for="archive-to">
-          To
+        </div>
+        <div class="grid min-w-0 gap-1.5">
+          <Label for="archive-to">To</Label>
           <DatePicker
-            class="h-10"
+            class="h-12 w-full"
             id="archive-to"
             name="to"
             placeholder="Any date"
             value={data.filter.to}
           />
-        </label>
-        <div class="flex items-center gap-2">
-          <Button type="submit" variant="outline">Apply</Button>
-          {#if isFiltered}
-            <Button href="/admin/archive" variant="ghost">Clear all</Button>
-          {/if}
+        </div>
+        {#if data.dateError}
+          <p
+            class="text-sm font-medium text-danger-ink sm:col-span-2 xl:col-span-4"
+            role="alert"
+          >
+            {data.dateError}
+          </p>
+        {/if}
+        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+          <FilterSubmit class="h-12" label="Apply" />
         </div>
       </form>
     {/snippet}
   </FilterBar>
 
+  {#if data.recordFailure}
+    <Banner
+      description={data.recordFailure.message}
+      title="The archived record did not load"
+      tone="error"
+    >
+      {#snippet action()}
+        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+      {/snippet}
+    </Banner>
+  {/if}
+
   {#if data.record}
     {@render recordPanel(data.record)}
   {/if}
 
-  {#if data.rowCount === 0}
-    {@render emptyState()}
-  {:else}
-    <div class="grid gap-3">
+  {#if !data.dateError}
+    {#if !data.rows.ok}
+      <Banner
+        description={data.rows.failure.message}
+        title="The archive did not load"
+        tone="error"
+      >
+        {#snippet action()}
+          <Button href={retryHref} size="lg" variant="outline">Try again</Button>
+        {/snippet}
+      </Banner>
+    {:else}
       <p class="text-[13px] text-muted-foreground">{countText}</p>
-      <DataTable
-        caption={countText}
-        columns={columns()}
-        empty={emptyState}
-        getRowId={(row) => `${row.type}-${row.id}`}
-        rows={data.rows}
-      />
-    </div>
+      {#if data.rowCount === 0}
+        {@render emptyState()}
+      {:else}
+      <div class="grid gap-3">
+        <DataTable
+          caption={countText}
+          captionHidden
+          columns={columns()}
+          empty={emptyState}
+          getRowId={(row) => `${row.type}-${row.id}`}
+          rows={rows}
+          page={data.page}
+          pageSize={data.pageSize}
+        />
+
+        {#if data.rowCount > data.pageSize}
+          <DataTablePagination
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.rowCount}
+            pageSizes={[10, 20, 50]}
+            onPageChange={changePage}
+            onPageSizeChange={changeSize}
+          />
+        {/if}
+      </div>
+      {/if}
+    {/if}
   {/if}
+
+  <LiveRegion message={announcement} />
 </div>

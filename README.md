@@ -193,6 +193,25 @@ bun run db:seed
 
 The commit history holds no local credential. The Neon development URL stays in `.env.neon.development.local` for a rollback.
 
+## Browser tests
+
+Start the local Postgres service and install Chromium once:
+
+```bash
+bun run db:up
+bunx playwright install chromium
+```
+
+Run the spec you changed, or omit the filter to run every browser test:
+
+```bash
+bun run test:e2e:local navigation-issue-42
+```
+
+The local command uses the Docker Postgres connection without changing `.env.local`. It rebuilds the app and resets only the guarded `catalyst_e2e_*` database. Run one browser test command at a time in a checkout because the build, ports, and fixtures are shared.
+
+CI runs two Playwright shards on separate runners. Each shard uses one worker because some tests change shared records. The **Browser journeys** check passes only after both shards pass.
+
 ## Environment configuration
 
 Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation. Run `bun run env:generate` after a schema change. Commit schemas, and keep secrets in ignored env files or the deployment platform.

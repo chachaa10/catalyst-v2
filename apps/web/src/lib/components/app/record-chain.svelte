@@ -44,7 +44,7 @@
         aria-hidden="true"
       >
         {#if step.state === "done"}
-          <CheckIcon class="size-3.5" />
+          <CheckIcon class="size-4" />
         {:else}
           {index + 1}
         {/if}

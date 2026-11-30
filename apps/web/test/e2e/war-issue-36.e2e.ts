@@ -422,7 +422,7 @@ test.describe("the weekly report journey", () => {
     await expectTouchTarget(submit, "Submit signed WAR");
 
     // The file control takes keyboard focus and shows the focus ring.
-    const dropZone = page.getByRole("button", { name: /Drop the file here/u });
+    const chooseFile = page.getByRole("button", { name: "Choose a file" });
     const weekNumber = page.getByLabel("Week number");
     await weekNumber.focus();
     await expect(weekNumber).toBeFocused();
@@ -431,7 +431,7 @@ test.describe("the weekly report journey", () => {
       .poll(
         async () => {
           await page.keyboard.press("Tab");
-          return dropZone.evaluate(
+          return chooseFile.evaluate(
             (element) => element === document.activeElement
           );
         },
@@ -439,7 +439,7 @@ test.describe("the weekly report journey", () => {
       )
       .toBe(true);
 
-    const focus = await dropZone.evaluate((element) => {
+    const focus = await chooseFile.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
         boxShadow: style.boxShadow,

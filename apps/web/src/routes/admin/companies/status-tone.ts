@@ -4,7 +4,7 @@ const tones: Record<string, StatusTone> = {
   approved: "success",
   pending: "warning",
   rejected: "danger",
-  suspended: "attention",
+  suspended: "danger",
 };
 
 export const companyTone = (status: string): StatusTone =>

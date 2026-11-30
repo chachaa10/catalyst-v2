@@ -61,7 +61,7 @@
         <div class="grid gap-1.5">
           <Label for="queue-search">Search</Label>
           <Input
-            class="w-64"
+            class="h-12 w-64"
             id="queue-search"
             name="search"
             placeholder="Posting or company"
@@ -72,14 +72,14 @@
         <div class="grid gap-1.5">
           <Label for="queue-status">State</Label>
           <FilterSelect
-            class="w-48"
+            class="h-12 w-48"
             id="queue-status"
             name="status"
             options={statusOptions}
             value={data.status}
           />
         </div>
-        <Button type="submit" variant="outline">Apply</Button>
+        <Button class="h-12" type="submit" variant="outline">Apply</Button>
       </form>
     {/snippet}
   </FilterBar>

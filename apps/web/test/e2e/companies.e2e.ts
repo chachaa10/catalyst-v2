@@ -1,12 +1,11 @@
 /**
  * The companies family: companies, memberships, and verification cases.
- * A decision needs a reason, so the confirm control stays disabled until the
- * reason carries text and the dialog announces why.
+ * Suspending a company needs a reason and reports errors in place.
  */
 import { expect, test } from "@playwright/test";
 
 import { fixtures } from "./fixtures";
-import { expectHeading, expectReasonDialog, expectShell } from "./journeys";
+import { expectHeading, expectShell } from "./journeys";
 
 test.describe("companies screens", () => {
   test("the company screen asks for a reason before it suspends", async ({
@@ -19,10 +18,16 @@ test.describe("companies screens", () => {
 
     await page.goto(`/admin/companies/${fixtures().company.id}`);
     await expectHeading(page, fixtures().company.name);
-    await expect(page.getByRole("status")).toHaveText("");
+    const reason = page.getByRole("textbox", { name: "Reason" });
+    await expect(reason).toBeVisible();
+    await expect(reason).not.toHaveAttribute("aria-invalid", "true");
 
-    await page.getByRole("button", { name: "Suspend" }).click();
-    await expectReasonDialog(page, "Suspend this company?", "Suspend");
+    await page.getByRole("button", { name: "Suspend company" }).click();
+    await expect(reason).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      page.getByText("Enter a reason for the decision.")
+    ).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
   });
 
   test("the membership screen reads access and offers no decision", async ({
@@ -37,7 +42,9 @@ test.describe("companies screens", () => {
     // decision control here.
     await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
     await expect(
-      page.getByText("The Company Auditor decides", { exact: false })
+      page.getByText("Company Auditors decide these requests.", {
+        exact: false,
+      })
     ).toBeVisible();
   });
 

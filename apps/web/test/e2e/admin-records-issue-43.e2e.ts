@@ -17,14 +17,11 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { textContrast } from "./contrast";
 import { e2eDatabaseUrl, guardE2eDatabase, repositoryRoot } from "./env";
 import { fixtures } from "./fixtures";
 import { expectHeading, expectShell } from "./journeys";
 import { actAs, adviserEmail } from "./session";
-
-/** The region that names the term and the filters of the open report. */
-const filterRegion = (page: Page) =>
-  page.getByRole("region", { name: "Report filter in force" });
 
 /** The report totals. A failed read must not fill this region. */
 const totalsRegion = (page: Page) =>
@@ -79,46 +76,8 @@ const hidePlacementStatus = (): void =>
 const showPlacementStatus = (): void =>
   renamePlacementStatus("status_hidden", "status");
 
-/** One sRGB channel, as the WCAG relative luminance states it. */
-const linearChannel = (part: number): number => {
-  const ratio = part / 255;
-  return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
-};
-
-/** The WCAG relative luminance of one CSS color. */
-const luminanceOf = (color: string): number => {
-  const [red = 0, green = 0, blue = 0] =
-    color
-      .match(/[\d.]+/gu)
-      ?.slice(0, 3)
-      .map(Number) ?? [];
-  return (
-    0.2126 * linearChannel(red) +
-    0.7152 * linearChannel(green) +
-    0.0722 * linearChannel(blue)
-  );
-};
-
-/** The contrast of the text against its own fill, as WCAG states it. */
-const contrastRatio = (text: string, fill: string): number => {
-  const [bright, dark] = [luminanceOf(text), luminanceOf(fill)].toSorted(
-    (left, right) => right - left
-  );
-  return ((bright ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
-};
-
-/** The text color of the alert title and the fill behind it. */
-const alertColors = (page: Page) =>
-  page
-    .getByRole("alert")
-    .first()
-    .evaluate((node) => {
-      const title = node.querySelector("[data-slot=alert-title]") ?? node;
-      return {
-        fill: getComputedStyle(node).backgroundColor,
-        text: getComputedStyle(title as Element).color,
-      };
-    });
+const alertTitle = (page: Page) =>
+  page.getByRole("alert").locator('[data-slot="alert-title"]');
 
 /** The value of one option in a filter select, found by its label. */
 const optionValue = async (page: Page, label: string): Promise<string> => {
@@ -142,18 +101,30 @@ test.describe("the Admin report", () => {
       status: "active",
       term: fixtures().term.id,
     });
-    await page.goto(`${reportPath}?${query.toString()}`);
-    await expectHeading(page, "OJT report");
+    const program = page.getByRole("combobox", {
+      name: "Program",
+      exact: true,
+    });
+    await program.selectOption(programId);
+    await page
+      .getByLabel("Term", { exact: true })
+      .selectOption(fixtures().term.id);
+    await page.getByLabel("OJT status").selectOption("active");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page).toHaveURL((url) =>
+      [...query].every(([key, value]) => url.searchParams.get(key) === value)
+    );
+    await page.reload();
+    await expect(program).toHaveValue(programId);
+    await expect(page.getByLabel("Term", { exact: true })).toHaveValue(
+      fixtures().term.id
+    );
+    await expect(page.getByLabel("OJT status")).toHaveValue("active");
 
-    // The reader sees the term by name, not only a selected option.
-    const filter = filterRegion(page);
-    await expect(filter).toContainText(`Term: ${termLabel()}`);
-    await expect(filter).toContainText(`Program: ${firstProgramLabel()}`);
-    await expect(filter).toContainText("OJT state: Active");
-
-    // The totals answer for the same term.
-    await expect(totalsRegion(page)).toContainText(
-      fixtures().term.code.toUpperCase()
+    // The totals name the applied filters, not just the selected options.
+    const totals = totalsRegion(page);
+    await expect(totals).toContainText(
+      `${termLabel()} · ${firstProgramLabel()} · Active`
     );
   });
 
@@ -162,10 +133,9 @@ test.describe("the Admin report", () => {
     await expectHeading(page, "OJT report");
 
     // The screen names what it read, so a stale link cannot mislead.
-    const filter = filterRegion(page);
-    await expect(filter).toContainText("Term: All terms");
-    await expect(filter).toContainText("OJT state: All states");
-    await expect(totalsRegion(page)).toBeVisible();
+    await expect(totalsRegion(page)).toContainText(
+      "All terms · All programs · All statuses"
+    );
   });
 
   test("holds no link to private student work", async ({ page }) => {
@@ -184,7 +154,7 @@ test.describe("the Admin report", () => {
     expect(hrefs, "no link out of the totals").toEqual([]);
 
     // The CSV holds the same totals, and no student identity.
-    const download = page.getByRole("link", { name: "Download the CSV" });
+    const download = page.getByRole("link", { name: "Download CSV" });
     const href = await download.getAttribute("href");
     expect(href, "the CSV link").toBeTruthy();
 
@@ -207,14 +177,12 @@ test.describe("the Admin report", () => {
     await expectHeading(page, "OJT report");
 
     // The read answered. The filter holds no placement, and the screen says so.
-    await expect(filterRegion(page)).toContainText(
-      `Program: ${secondProgramLabel}`
-    );
-    await expect(
-      page.getByText("No row for this filter.", { exact: true })
-    ).toBeVisible();
+    await expect(totalsRegion(page)).toContainText(secondProgramLabel);
+    await expect(page.getByText("No matching placements")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByText("The report did not load.")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Download CSV" })).toHaveCount(
+      0
+    );
 
     // The CSV of the same filter holds one total row and no placement row.
     const csv = await page.request.get(
@@ -233,16 +201,14 @@ test.describe("a failed report read", () => {
 
       // The failure is named, so nobody reads a zero as a real count.
       const alert = page.getByRole("alert");
-      await expect(alert).toContainText("The report did not load.");
+      await expect(alert).toContainText("The report did not load");
       await expect(totalsRegion(page)).toHaveCount(0);
+      await expect(page.getByText("No matching placements")).toHaveCount(0);
       await expect(
-        page.getByText("No row for this filter.", { exact: true })
-      ).toHaveCount(0);
-      await expect(
-        page.getByRole("link", { name: "Download the CSV" })
+        page.getByRole("link", { name: "Download CSV" })
       ).toHaveCount(0);
 
-      const retry = page.getByRole("link", { name: "Retry" });
+      const retry = page.getByRole("link", { name: "Retry report" });
       await expect(retry).toBeVisible();
 
       // The read answers again, and the retry shows the true totals.
@@ -262,7 +228,7 @@ test.describe("a failed report read", () => {
     hidePlacementStatus();
     try {
       await page.goto(reportPath);
-      const retry = page.getByRole("link", { name: "Retry" });
+      const retry = page.getByRole("link", { name: "Retry report" });
       await expect(retry).toBeVisible();
       await retry.focus();
       await expect(retry).toBeFocused();
@@ -289,22 +255,18 @@ test.describe("a failed report read", () => {
     try {
       await page.goto(reportPath);
       await expect(page.getByRole("alert")).toContainText(
-        "The report did not load."
+        "The report did not load"
       );
 
-      const light = await alertColors(page);
-      expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(alertTitle(page))).toBeGreaterThanOrEqual(4.5);
 
-      // The dark theme starts before the first paint, so no color moves.
-      await page.addInitScript(() => {
-        document.documentElement.classList.add("dark");
-      });
+      await page.emulateMedia({ colorScheme: "dark" });
       await page.reload();
+      await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
       await expect(page.getByRole("alert")).toContainText(
-        "The report did not load."
+        "The report did not load"
       );
-      const dark = await alertColors(page);
-      expect(contrastRatio(dark.text, dark.fill)).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(alertTitle(page))).toBeGreaterThanOrEqual(4.5);
     } finally {
       showPlacementStatus();
     }
@@ -316,10 +278,10 @@ test.describe("a failed report read", () => {
     await expectHeading(page, "OJT report");
 
     // The term stays readable on one column.
-    await expect(filterRegion(page)).toContainText(`Term: ${termLabel()}`);
+    await expect(totalsRegion(page)).toContainText(termLabel());
 
     // The main export holds the 44 by 44 CSS pixel target.
-    const download = page.getByRole("link", { name: "Download the CSV" });
+    const download = page.getByRole("link", { name: "Download CSV" });
     await expect(download).toBeInViewport();
     const box = await download.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -334,7 +296,7 @@ test.describe("a failed report read", () => {
     hidePlacementStatus();
     try {
       await page.goto(reportPath);
-      const retry = page.getByRole("link", { name: "Retry" });
+      const retry = page.getByRole("link", { name: "Retry report" });
       await expect(retry).toBeInViewport();
       const retryBox = await retry.boundingBox();
       expect(retryBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -358,8 +320,11 @@ test.describe("the retained records", () => {
 
     // The Records destination holds the retained records of this role.
     const nav = page.getByRole("navigation", { name: "Admin navigation" });
-    await expect(nav.getByRole("link", { name: "Records" })).toBeVisible();
-    const records = page.getByRole("navigation", { name: "Records pages" });
+    await expect(nav.getByRole("button", { name: "Records" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    const records = nav.getByRole("list", { name: "Records" });
     await expect(
       records.getByRole("link", { name: "Audit trail" })
     ).toBeVisible();

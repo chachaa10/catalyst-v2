@@ -75,8 +75,12 @@ describe("admin navigation", () => {
     ]);
   });
 
-  it("keeps a readable segment in the breadcrumb", () => {
+  it("stops the breadcrumb at the list page on a form route", () => {
     const crumbs = buildBreadcrumbs("/admin/students/new");
-    expect(crumbs.at(-1)?.label).toBe("new");
+    expect(crumbs.map((crumb) => crumb.label)).toEqual([
+      "Admin",
+      "People",
+      "Students",
+    ]);
   });
 });

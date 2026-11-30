@@ -21,6 +21,12 @@ export const adminSections: readonly WorkSection[] = workSections.admin;
 const isWithin = (pathname: string, href: string): boolean =>
   pathname === href || pathname.startsWith(`${href}/`);
 
+/**
+ * A form route names its action in the page title. The crumb stops at the list,
+ * so the trail never reads "Students > new".
+ */
+const actionSegments = new Set(["import", "invite", "new"]);
+
 /** The section that owns a path. A Settings route belongs to People. */
 export const groupForPath = (pathname: string): string =>
   sectionOfPath("admin", pathname)?.id ?? "home";
@@ -48,14 +54,16 @@ export const buildBreadcrumbs = (pathname: string): AdminCrumb[] => {
   if (!page) {
     return crumbs;
   }
-  crumbs.push({ href: page.href, label: page.label });
+  if (page.label !== section.label) {
+    crumbs.push({ href: page.href, label: page.label });
+  }
 
   const rest = pathname.slice(page.href.length).split("/").filter(Boolean);
   for (const segment of rest) {
     const label = decodeURIComponent(segment);
     // A detail route ends in a row id. The page heading already names the
     // record, so the crumb stops at the list page.
-    if (isOpaqueId(label)) {
+    if (isOpaqueId(label) || actionSegments.has(label.toLowerCase())) {
       continue;
     }
     crumbs.push({ label });

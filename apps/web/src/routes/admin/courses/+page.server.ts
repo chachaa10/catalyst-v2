@@ -38,7 +38,9 @@ export const load = (async ({ request }) => {
   return {
     canUpdate: can("course", "update"),
     courses: result.value,
-    form: await superValidate({ hours: 1, id: "" }, zod4(courseHoursSchema)),
+    form: await superValidate({ hours: 1, id: "" }, zod4(courseHoursSchema), {
+      errors: false,
+    }),
   };
 }) satisfies PageServerLoad;
 

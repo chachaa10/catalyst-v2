@@ -37,14 +37,14 @@
 <Badge
   variant="secondary"
   class={cn(
-    "h-6 gap-1.5 px-2 font-medium ring-1 ring-inset",
+    "h-6 gap-1.5 px-2 text-[13px] font-medium ring-1 ring-inset",
     tones[tone],
     className
   )}
 >
   {#if icon}
     {@const Icon = icon}
-    <Icon class="size-3.5" aria-hidden="true" />
+    <Icon class="size-4" aria-hidden="true" />
   {:else}
     <span
       class={cn("size-1.5 shrink-0 rounded-full", dots[tone])}

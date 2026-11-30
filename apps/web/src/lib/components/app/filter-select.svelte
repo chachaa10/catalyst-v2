@@ -49,7 +49,7 @@
   <SelectTrigger
     {id}
     aria-label={label}
-    class={cn("w-full", className)}
+    class={cn("h-12 w-full data-[size=default]:h-12", className)}
     data-slot="filter-select-trigger"
   >
     <SelectValue placeholder={resolvedPlaceholder} />
