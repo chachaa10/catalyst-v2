@@ -9,6 +9,7 @@ import type { HolidayRow } from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
 import { z } from "zod";
 
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
@@ -99,7 +100,7 @@ const addHolidayFromForm = async (
   const parsed = addHolidaySchema.safeParse(values);
   if (!parsed.success) {
     return fail(400, {
-      error: "Check the holiday details.",
+      error: feedback.addHoliday.failure,
       errors: preserveValues
         ? z.flattenError(parsed.error).fieldErrors
         : undefined,
@@ -116,7 +117,7 @@ const addHolidayFromForm = async (
   );
   if (!result.ok) {
     return fail(appErrorStatus(result.error), {
-      error: appErrorMessage(result.error),
+      error: feedback.addHoliday.failure,
       values: preserveValues ? values : undefined,
     } satisfies HolidayFailure);
   }
@@ -134,14 +135,20 @@ const removeHolidayFromForm = async (request: Request) => {
     targetType: "holiday",
   });
   if (!parsed.success) {
-    return fail(400, { error: "Select a holiday." } satisfies HolidayFailure);
+    return fail(400, {
+      error: fill(feedback.removeHoliday.failure, {
+        reason: "Select a holiday.",
+      }),
+    } satisfies HolidayFailure);
   }
   const result = await runServerEffect(
     removeHoliday({ actor, id: parsed.data.id })
   );
   if (!result.ok) {
     return fail(appErrorStatus(result.error), {
-      error: appErrorMessage(result.error),
+      error: fill(feedback.removeHoliday.failure, {
+        reason: appErrorMessage(result.error),
+      }),
     } satisfies HolidayFailure);
   }
   return outcome(result.value, "removed", true);
