@@ -94,10 +94,8 @@
   const emptyValues = () => ({ date: "", name: "", termId: term.id });
   const addForm = createForm(() => ({
     defaultValues: initialFailure?.values ?? emptyValues(),
-    onSubmit: async ({ formApi, value }) => {
-      if (await write({ action: "add", values: value })) {
-        formApi.reset(emptyValues());
-      }
+    onSubmit: async ({ value }) => {
+      await write({ action: "add", values: value });
     },
     onSubmitInvalid: async () => {
       await tick();

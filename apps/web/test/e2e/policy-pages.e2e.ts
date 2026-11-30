@@ -63,6 +63,9 @@ test.describe("the school document pages", () => {
       baseURL,
       extraHTTPHeaders: { origin: baseURL ?? "" },
     });
+    // The shared request context carries the seeded session. Drop it so this
+    // checks the guest path, not an already accepted admin.
+    await guest.clearCookies();
     const native = await guest.post("/terms-and-conditions", {
       form: { version: "unused" },
       headers: { accept: "text/html" },

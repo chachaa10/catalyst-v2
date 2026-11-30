@@ -104,7 +104,9 @@ test("holiday writes are optimistic, reconcile and keep unchanged outcomes quiet
 
   const previous = requests.filter((path) => path === calendarPath).length;
   await page.getByRole("link", { name: "Back to terms" }).click();
+  await expect(page).toHaveURL(/\/admin\/terms$/u);
   await page.goBack();
+  await expect(page).toHaveURL(holidaysPath);
   await expect(row).toBeVisible();
   expect(requests.filter((path) => path === calendarPath)).toHaveLength(
     previous
