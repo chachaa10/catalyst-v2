@@ -7,15 +7,10 @@
   import { zod4Client } from "sveltekit-superforms/adapters";
   import type { ActionResult, SubmitFunction } from "$app/forms";
   import { enhance } from "$app/forms";
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { formatCount, formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts";
 
-  import {
-    formatCount,
-    formatDate,
-    formatDateTime,
-    formatStatus,
-  } from "#lib/admin/format.ts";
   import {
     Banner,
     ConfirmDialog,
@@ -35,7 +30,7 @@
   import { Label } from "#lib/components/ui/label/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
+  import { actionToast, withoutBracketHint } from "#lib/feedback/action-toast.ts";
   import { feedback } from "#lib/feedback/register.ts";
   import { fieldErrors } from "#lib/form-errors.ts";
 
@@ -57,6 +52,14 @@
     submitting,
   } = superform;
 
+  const savedFields = $derived(data.updateForm.data);
+  const hasChanges = $derived(
+    $updateData.code.trim().toUpperCase() !== savedFields.code.toUpperCase() ||
+    $updateData.name.trim() !== savedFields.name ||
+    $updateData.startsAt !== savedFields.startsAt ||
+    $updateData.endsAt !== savedFields.endsAt
+  );
+
   const term = $derived(data.term);
   const audit = $derived(data.audit);
 
@@ -71,31 +74,19 @@
   let restoreOpen = $state(false);
   let closeOpen = $state(false);
   let activateOpen = $state(false);
-  let saved = $state(false);
 
-  const clearSaved = () => {
-    saved = false;
-  };
-
-  /** The note clears after three seconds. An edit clears it sooner. */
-  $effect(() => {
-    if (!saved) {
+  // Wait for the form redirect before starting the shallow navigation.
+  afterNavigate(({ to, shallow, type }) => {
+    if (shallow && type === "goto") {
       return;
     }
-    const timer = setTimeout(() => {
-      saved = false;
-    }, 3000);
-    return () => {
-      clearTimeout(timer);
-    };
-  });
 
-  /** The notice named the save. The page holds the value, so it answers here. */
-  const clearNoticeParam = () => {
-    const url = new URL(page.url.href);
-    if (!url.searchParams.has("notice")) {
+    if (to?.url.searchParams.get("notice") !== "saved") {
       return;
     }
+
+    actionToast({ text: feedback.saveTerm.announce, tone: "success" });
+    const url = new URL(to.url);
     url.searchParams.delete("notice");
     void goto(url.href, {
       replace: true,
@@ -103,24 +94,10 @@
       shallow: true,
       state: page.state,
     });
-  };
-
-  $effect(() => {
-    if (data.notice !== "saved" || !page.url.searchParams.has("notice")) {
-      return;
-    }
-    saved = true;
-    clearNoticeParam();
   });
 
-  const outcomeTones: Record<string, StatusTone> = {
-    denied: "danger",
-    done: "success",
-    failed: "danger",
-  };
-
-  const outcomeTone = (outcome: string): StatusTone =>
-    outcomeTones[outcome] ?? "neutral";
+  const outcomeTones: Record<string, StatusTone> = { denied: "danger", done: "success", failed: "danger" };
+  const outcomeTone = (outcome: string): StatusTone => outcomeTones[outcome] ?? "neutral";
 
   const noticeText = $derived.by(() => {
     if (data.notice === "active") {
@@ -285,8 +262,6 @@
               method="post"
               action="?/update"
               novalidate
-              onchange={clearSaved}
-              oninput={clearSaved}
               use:updateEnhance
             >
               <Field.Field data-invalid={$errors.code ? true : undefined}>
@@ -340,17 +315,13 @@
                 <FormActions>
                   <LoadingButton
                     class="h-10"
+                    disabled={!hasChanges || $submitting}
                     loading={$submitting}
                     loadingLabel="Saving changes"
                     type="submit"
                   >
                     Save changes
                   </LoadingButton>
-                  {#if saved}
-                    <p class="text-sm font-medium text-success-ink" role="status">
-                      Saved.
-                    </p>
-                  {/if}
                 </FormActions>
               </div>
             </form>

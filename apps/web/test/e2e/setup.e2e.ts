@@ -64,4 +64,35 @@ test.describe("setup screens", () => {
     await select.selectOption(other ?? "");
     await expect(reassign).toBeEnabled();
   });
+
+  test("the term form only enables saving when the term has changes", async ({
+    page,
+  }) => {
+    await page.goto(`/admin/terms/${fixtures().term.id}`);
+    const name = page.getByLabel("Term name");
+    const save = page.getByRole("button", { name: "Save changes" });
+    const success = page.getByText("Term saved.", { exact: true });
+    const originalName = fixtures().term.name;
+
+    await expect(save).toBeDisabled();
+    await name.fill(`${originalName} edited`);
+    await expect(save).toBeEnabled();
+    await name.fill(originalName);
+    await expect(save).toBeDisabled();
+
+    const saveName = async (updatedName: string) => {
+      await name.fill(updatedName);
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expectHeading(page, updatedName);
+      await expect(success).toBeVisible();
+      await expect(save).toBeDisabled();
+      await expect(page).not.toHaveURL(/notice=/u);
+    };
+
+    await saveName(`${originalName} edited`);
+    await page.getByRole("button", { name: "Close toast" }).click();
+    await expect(success).toBeHidden();
+    await saveName(originalName);
+  });
 });
