@@ -66,7 +66,7 @@ test.describe("the school document pages", () => {
     // The shared request context carries the seeded session. Drop it so this
     // checks the guest path, not an already accepted admin.
     await guest.clearCookies();
-    const native = await guest.post("/terms-and-conditions", {
+    const native = await guest.post("/terms-and-conditions?/accept", {
       form: { version: "unused" },
       headers: { accept: "text/html" },
       maxRedirects: 0,
@@ -74,7 +74,7 @@ test.describe("the school document pages", () => {
     expect(native.status()).toBe(303);
     expect(native.headers()["location"]).toBe("/login");
 
-    const enhanced = await guest.post("/terms-and-conditions", {
+    const enhanced = await guest.post("/terms-and-conditions?/accept", {
       form: { version: "unused" },
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       maxRedirects: 0,
@@ -86,6 +86,31 @@ test.describe("the school document pages", () => {
       type: "redirect",
     });
     await guest.dispose();
+  });
+
+  test("an empty Terms acceptance stays on the Terms page", async ({
+    baseURL,
+    page,
+  }) => {
+    const response = await page.request.post("/terms-and-conditions?/accept", {
+      form: { version: "" },
+      headers: {
+        accept: "application/json",
+        origin: baseURL ?? "",
+        "x-sveltekit-action": "true",
+      },
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(400);
+    const body = await response.text();
+    const result = JSON.parse(body) as {
+      location?: string;
+      type?: string;
+    };
+    expect(result.type).toBe("failure");
+    expect(result.location).toBe("/terms-and-conditions");
+    expect(body).toContain("Reload this page and read the current Terms.");
   });
 
   test("a guest reads the privacy page and reaches the Terms", async ({

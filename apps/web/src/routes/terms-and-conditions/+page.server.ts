@@ -1,15 +1,18 @@
 import { acceptTerms, getTermsStatus } from "@catalyst-v2/core/identity";
 import { AppError } from "@catalyst-v2/core/shared/errors";
 import { fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
 import { runServerEffect } from "../../lib/server/effect-result.server";
 import type { Actions, PageServerLoad } from "./$types";
 import { acceptTermsSchema } from "./schema";
 
-const adapter = zod4(acceptTermsSchema);
-
+/**
+ * Cache policy: the published copy and the signed-in user's acceptance state
+ * are private, request-scoped reads. The page sends `private, no-store` and
+ * never uses a shared or Query cache for them. Acceptance is a write and is
+ * never cached.
+ */
 export const load: PageServerLoad = async ({ locals, setHeaders }) => {
   setHeaders({ "cache-control": "private, no-store" });
   const user = locals.session?.user;
@@ -24,27 +27,32 @@ export const load: PageServerLoad = async ({ locals, setHeaders }) => {
   const current = result.ok ? result.value.current : null;
   const pending = result.ok ? result.value.pending : null;
   return {
-    form: await superValidate({ version: pending?.version ?? "" }, adapter),
     pending: pending !== null,
     terms: current,
     termsUnavailable: !result.ok,
+    version: pending?.version ?? "",
   };
 };
 
 export const actions = {
-  default: async ({ locals, request }) => {
+  accept: async ({ locals, request }) => {
     const user = locals.session?.user;
     if (!user?.emailVerified) {
       redirect(303, "/login");
     }
 
-    const form = await superValidate(request, adapter);
-    if (!form.valid) {
-      return fail(400, { form });
+    const data = await request.formData();
+    const version = String(data.get("version") ?? "");
+    const parsed = acceptTermsSchema.safeParse({ version });
+    if (!parsed.success) {
+      return fail(400, {
+        error: "Reload this page and read the current Terms.",
+        errors: z.flattenError(parsed.error).fieldErrors,
+      });
     }
 
     const result = await runServerEffect(
-      acceptTerms({ userId: user.id, version: form.data.version })
+      acceptTerms({ userId: user.id, version: parsed.data.version })
     );
 
     if (!result.ok) {
@@ -52,11 +60,11 @@ export const actions = {
         result.error instanceof AppError &&
         result.error.code === "CONFLICT"
       ) {
-        return message(form, result.error.message, { status: 409 });
+        return fail(409, { error: result.error.message });
       }
 
-      return message(form, "Could not record your acceptance. Try again.", {
-        status: 503,
+      return fail(503, {
+        error: "Could not record your acceptance. Try again.",
       });
     }
 
