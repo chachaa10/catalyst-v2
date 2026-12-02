@@ -2,10 +2,7 @@ import {
   listOwnDataRequests,
   submitDataRequest,
 } from "@catalyst-v2/core/reporting";
-import { fail } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import type { ErrorStatus } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { error, fail } from "@sveltejs/kit";
 
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
@@ -15,6 +12,7 @@ import {
 } from "#lib/server/ojt/gateway.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
+import type { RequestFailure, RequestOutcome } from "./request-data.js";
 import { dataRequestSchema } from "./schema.js";
 
 /**
@@ -29,39 +27,62 @@ export const load = (async ({ parent }) => {
   );
 
   return {
-    form: await superValidate(zod4(dataRequestSchema), { errors: false }),
     requests,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   submit: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "student");
-    const form = await superValidate(request, zod4(dataRequestSchema));
-
-    if (!form.valid) {
-      return fail(400, { form });
+    const body = await request.formData();
+    if (body.get("assignment") !== actor.assignmentId) {
+      error(403, "The active role changed. Reopen Data requests.");
+    }
+    const values = {
+      details: String(body.get("details") ?? ""),
+      type: String(body.get("type") ?? ""),
+    };
+    const parsed = dataRequestSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: "Check the request and try again.",
+        errors: parsed.error.flatten().fieldErrors,
+        values,
+      } satisfies RequestFailure);
     }
 
     const result = await runOjt(
       submitDataRequest({
         actor,
-        details: form.data.details,
+        details: parsed.data.details,
         now: new Date(),
-        type: form.data.type,
+        type: parsed.data.type,
       })
     );
-
     if (!result.ok) {
-      return message(form, result.failure.message, {
-        status: ojtFailureStatus(result.failure) as ErrorStatus,
-      });
+      return fail(ojtFailureStatus(result.failure), {
+        error: result.failure.message,
+        values,
+      } satisfies RequestFailure);
     }
 
-    return {
-      form,
-      notice:
-        "The school received the request. The decision shows in this list.",
+    const row = result.value;
+    const outcome: RequestOutcome = {
+      status: "changed",
+      request: {
+        actionTaken: row.actionTaken ?? null,
+        createdAt: String(row.createdAt),
+        details: row.details,
+        id: row.id,
+        status: row.status,
+        type: row.type,
+      },
     };
+    return { outcome };
   },
 } satisfies Actions;

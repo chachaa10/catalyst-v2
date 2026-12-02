@@ -1,4 +1,4 @@
-import { fail } from "@sveltejs/kit";
+import { error, fail } from "@sveltejs/kit";
 
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
@@ -14,31 +14,40 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  return { records: await getOwnRecords({ actor }) };
+  return {
+    records: await getOwnRecords({ actor }),
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   upload: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+    if (body.get("assignment") !== actor.assignmentId) {
+      error(403, "The active role changed. Reopen OJT records.");
+    }
 
     if (body.get("acknowledged") !== "on") {
       return fail(400, {
-        message:
+        error:
           "Confirm that the report holds the initial documents, Ledger, signed WARs, and signed PEF.",
       });
     }
 
     const upload = await readPdfFrom(body, "file");
     if (!upload.ok) {
-      return fail(400, { message: upload.message });
+      return fail(400, { error: upload.message });
     }
 
     const result = await submitNarrativeReport({ actor, file: upload.file });
-
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+        error: result.failure.message,
       });
     }
 

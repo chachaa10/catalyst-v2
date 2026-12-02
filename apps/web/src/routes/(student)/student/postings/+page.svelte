@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createQuery } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
   import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
   import UsersIcon from "@lucide/svelte/icons/users";
@@ -16,21 +18,33 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import { formatManilaDate } from "#lib/ojt/manila.js";
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
+  import SearchForm from "../search-form.svelte";
 
+  import { postingBoardOptions } from "./posting-query.js";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  const postings = $derived(data.postings.ok ? data.postings.value : []);
-  const student = $derived(data.student.ok ? data.student.value : null);
-  const appliedIds = $derived(new Set(data.appliedPostingIds));
+  let search = $state(untrack(() => data.search));
+  const board = $derived({ ...data, search });
+  const options = $derived(
+    postingBoardOptions(
+      data.scope,
+      board,
+      search === data.search ? data : undefined
+    )
+  );
+  const query = createQuery(() => options);
+  const confirmed = $derived(query.data ?? data);
+
+  const postings = $derived(confirmed.postings.ok ? confirmed.postings.value : []);
+  const student = $derived(confirmed.student.ok ? confirmed.student.value : null);
+  const appliedIds = $derived(new Set(confirmed.appliedPostingIds));
 
   const noteFor = (posting: (typeof postings)[number]) =>
     postingEligibilityNote({
@@ -48,8 +62,8 @@
   };
 
   const postingHref = (postingId: string) =>
-    data.search.length > 0
-      ? `/student/postings/${postingId}?search=${encodeURIComponent(data.search)}`
+    search.length > 0
+      ? `/student/postings/${postingId}?search=${encodeURIComponent(search)}`
       : `/student/postings/${postingId}`;
 </script>
 
@@ -67,49 +81,63 @@
     {/snippet}
   </PageHeader>
 
-  <form class="flex flex-wrap items-end gap-3" method="get" role="search">
-    <div class="grid gap-1.5">
-      <Label for="posting-search">Search</Label>
-      <Input
-        class="w-64"
-        id="posting-search"
-        name="search"
-        placeholder="Posting title"
-        type="search"
-        value={data.search}
-      />
-    </div>
-    <Button type="submit" size="lg" variant="outline">Search</Button>
-    {#if data.search.length > 0}
-      <Button href="/student/postings" size="lg" variant="ghost">Clear the search</Button>
+  <div class="flex flex-wrap items-end gap-3">
+    <SearchForm
+      id="posting-search"
+      onSearch={(term) => {
+        search = term;
+      }}
+      placeholder="Posting title"
+      value={data.search}
+    />
+    {#if search.length > 0}
+      <Button
+        href="/student/postings"
+        size="lg"
+        variant="ghost"
+        onclick={() => {
+          search = "";
+        }}
+      >Clear the search</Button>
     {/if}
-  </form>
+  </div>
 
-  {#if !data.postings.ok}
+  {#if query.isFetching && search.length > 0}
+    <p class="text-sm text-muted-foreground" role="status">Refreshing the postings…</p>
+  {/if}
+
+  {#if !confirmed.postings.ok}
     <Banner
-      description={data.postings.failure.message}
+      description={confirmed.postings.failure.message}
       title="Postings are not available"
       tone="warning"
     />
-  {:else if !data.applicationsOk}
+  {:else if !confirmed.applicationsOk}
     <Banner
       description="The list cannot read your applications, so an applied posting may look open. Reload the page before you apply."
       title="Your application state is not available"
       tone="warning"
     />
-  {:else if !data.studentOk}
+  {:else if !confirmed.studentOk}
     <Banner
       description="The list cannot read your year level and placement state, so each card shows the posting rule only. The school checks your record when you apply."
       title="Your eligibility is not available"
       tone="warning"
     />
-  {:else if postings.length === 0 && data.search.length > 0}
+  {:else if postings.length === 0 && search.length > 0}
     <EmptyState
-      description={`No published posting matches "${data.search}". Clear the search to see every open posting for your program.`}
+      description={`No published posting matches "${search}". Clear the search to see every open posting for your program.`}
       title="No posting matches your search"
     >
       {#snippet action()}
-        <Button href="/student/postings" size="lg" variant="outline">Clear the search</Button>
+        <Button
+          href="/student/postings"
+          size="lg"
+          variant="outline"
+          onclick={() => {
+            search = "";
+          }}
+        >Clear the search</Button>
       {/snippet}
     </EmptyState>
   {:else if postings.length === 0}
@@ -164,5 +192,11 @@
         </Card>
       {/each}
     </div>
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The postings could not refresh. Reopen Find a company to check the list."
+      tone="warning"
+    />
   {/if}
 </div>

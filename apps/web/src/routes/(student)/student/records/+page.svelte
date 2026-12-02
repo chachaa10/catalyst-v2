@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
+  import { invalidateAll } from "$app/navigation";
   import DownloadIcon from "@lucide/svelte/icons/download";
 
   import {
@@ -26,10 +28,13 @@
     narrativeTone,
     statusLabel
   } from "#lib/ojt/format.js";
+  import { narrativeSchema } from "#lib/ojt/war-schema.js";
 
   import type { PageProps } from "./$types";
+  import { sendRecordUpload } from "./upload-action.js";
+  import type { RecordsFailure } from "./upload-action.js";
 
-  let { data, form }: PageProps = $props();
+  let { data, form: actionForm }: PageProps = $props();
 
   const records = $derived(data.records.ok ? data.records.value : null);
   const history = $derived(
@@ -48,10 +53,52 @@
 
   /** The send needs the signed PEF, so the send waits for the PEF gate. */
   const canSend = $derived(
-    records !== null &&
-      records.pefOpen &&
-      !accepted &&
-      !waiting
+    records !== null && records.pefOpen && !accepted && !waiting
+  );
+
+  const initialFailure = untrack(() =>
+    actionForm && "error" in actionForm
+      ? (actionForm as RecordsFailure)
+      : null
+  );
+  const initialNotice = untrack(() =>
+    actionForm && "notice" in actionForm ? String(actionForm.notice) : ""
+  );
+  let failure = $state<RecordsFailure | null>(initialFailure);
+  let notice = $state(initialNotice);
+  let element: HTMLFormElement | undefined;
+  const rememberForm = (node: HTMLFormElement) => {
+    element = node;
+    return () => {
+      element = undefined;
+    };
+  };
+
+  const editor = createForm(() => ({
+    defaultValues: { acknowledged: false },
+    onSubmit: async ({ formApi }) => {
+      if (!element) {
+        return;
+      }
+      failure = null;
+      notice = "";
+      const result = await sendRecordUpload(new FormData(element));
+      if (!result.ok) {
+        ({ failure } = result);
+        return;
+      }
+      ({ notice } = result);
+      formApi.reset({ acknowledged: false });
+      if (element) {
+        element.reset();
+      }
+      await invalidateAll();
+    },
+    validators: { onSubmit: narrativeSchema },
+  }));
+
+  const acknowledgeErrors = $derived(
+    editor.state.fieldMeta.acknowledged?.errors ?? []
   );
 </script>
 
@@ -65,11 +112,15 @@
     title="Finish OJT"
   />
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if failure}
+    <Banner description={failure.error} tone="error" />
   {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
+  {#if notice && !waiting}
+    <Banner
+      description={notice}
+      title="Receipt: the adviser holds your report"
+      tone="success"
+    />
   {/if}
   {#if !data.records.ok}
     <Banner
@@ -150,29 +201,57 @@
             tone="warning"
           />
         {:else if canSend}
-          <form
-            action="?/upload"
-            class="grid gap-4"
-            enctype="multipart/form-data"
-            method="POST"
-            use:enhance
-          >
-            <FileUpload
-              description="One PDF, up to 10 MB."
-              id="narrative-file"
-              label="Finished OJT Narrative Report"
-              name="file"
-            />
-            <div class="flex items-start gap-2">
-              <Checkbox id="narrative-ack" name="acknowledged" />
-              <Label class="text-[13px] font-normal" for="narrative-ack">
-                The report holds the initial documents, the Ledger, the signed WARs, and the signed PEF.
-              </Label>
-            </div>
-            <div class="flex justify-end">
-              <Button size="lg" type="submit">Submit the finished report</Button>
-            </div>
-          </form>
+          <editor.Field name="acknowledged">
+            {#snippet children(field)}
+              <form
+                action="?/upload"
+                {@attach rememberForm}
+                class="grid gap-4"
+                enctype="multipart/form-data"
+                method="POST"
+                novalidate
+                onsubmit={(event) => {
+                  event.preventDefault();
+                  if (!editor.state.isSubmitting) {
+                    void editor.handleSubmit();
+                  }
+                }}
+              >
+                <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+                <FileUpload
+                  description="One PDF, up to 10 MB."
+                  id="narrative-file"
+                  label="Finished OJT Narrative Report"
+                  name="file"
+                />
+                <div class="grid gap-1.5">
+                  <div class="flex items-start gap-2">
+                    <Checkbox
+                      aria-invalid={acknowledgeErrors.length > 0}
+                      id="narrative-ack"
+                      name={field.name}
+                      value="on"
+                      checked={field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked === true)}
+                    />
+                    <Label class="text-[13px] font-normal" for="narrative-ack">
+                      The report holds the initial documents, the Ledger, the signed WARs, and the signed PEF.
+                    </Label>
+                  </div>
+                  {#if acknowledgeErrors.length > 0}
+                    <p class="text-[13px] font-medium text-danger" role="alert">
+                      {String(acknowledgeErrors[0]?.message ?? acknowledgeErrors[0])}
+                    </p>
+                  {/if}
+                </div>
+                <div class="flex justify-end">
+                  <Button disabled={editor.state.isSubmitting} size="lg" type="submit">
+                    Submit the finished report
+                  </Button>
+                </div>
+              </form>
+            {/snippet}
+          </editor.Field>
         {/if}
       </CardContent>
     </Card>

@@ -1,6 +1,9 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import { fail } from "@sveltejs/kit";
+import { z } from "zod";
 
+import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
+import { fill } from "#lib/feedback/register.ts";
 import {
   checkFolderInput,
   folderFileProblem,
@@ -24,10 +27,16 @@ import type { FolderSlotInput } from "#lib/server/ojt/gateway.server.js";
 import type { UploadedFile } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
+import { studentFeedback } from "../feedback.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-const receiptNotice =
-  "The folder is with your OJT Adviser. Do not start OJT yet. The adviser must clear the folder first.";
+const receiptNotice = withoutBracketHint(studentFeedback.sendFolder.success);
+
+const folderTextSchema = z.object({
+  outsideCompanyAddress: z.string().trim().max(200),
+  outsideCompanyName: z.string().trim().max(200),
+  route: z.enum(["portal", "outside", ""]),
+});
 
 const acceptedOfferFor = async (actor: Actor) => {
   const applications = await listOwnApplications({
@@ -167,7 +176,18 @@ export const load = (async ({ parent }) => {
       }
     : null;
 
-  return { acceptedOffer, clearance, draft, placement, templates };
+  return {
+    acceptedOffer,
+    clearance,
+    draft,
+    placement,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
+    templates,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -205,6 +225,19 @@ export const actions = {
       outsideCompanyName: String(body.get("outsideCompanyName") ?? ""),
       route: String(body.get("route") ?? ""),
     };
+    const parsed = folderTextSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        draftError: withoutBracketHint(
+          fill(studentFeedback.saveFolderDraft.failure, {
+            reason:
+              parsed.error.issues[0]?.message ?? "Check the folder fields.",
+          })
+        ),
+        draftFieldErrors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      });
+    }
     const saved = await saveOwnFolderDraft({
       actor,
       companyAcceptance:
@@ -231,12 +264,20 @@ export const actions = {
 
     if (!saved.ok) {
       return fail(ojtFailureStatus(saved.failure), {
-        draftError: saved.failure.message,
+        draftError: withoutBracketHint(
+          fill(studentFeedback.saveFolderDraft.failure, {
+            reason: saved.failure.message,
+          })
+        ),
         values,
       });
     }
 
-    return { values, draftSaved: saved.value };
+    return {
+      notice: withoutBracketHint(studentFeedback.saveFolderDraft.success),
+      values,
+      draftSaved: saved.value,
+    };
   },
 
   /** Remove the own draft. It holds no file and no field after this action. */
@@ -244,9 +285,13 @@ export const actions = {
     const actor = await actorForRequest(locals.session, "student");
     const removed = await deleteOwnFolderDraft({ actor });
     return removed.ok
-      ? { draftRemoved: true }
+      ? { draftRemoved: true, notice: "The saved draft was removed." }
       : fail(ojtFailureStatus(removed.failure), {
-          draftError: removed.failure.message,
+          draftError: withoutBracketHint(
+            fill(studentFeedback.saveFolderDraft.failure, {
+              reason: removed.failure.message,
+            })
+          ),
         });
   },
 
@@ -258,7 +303,7 @@ export const actions = {
     if (current.ok && current.value?.state === "needs_review") {
       const latest = current.value.submissions.at(-1);
       if (latest?.decision === "in_review") {
-        return { notice: receiptNotice };
+        return { notice: receiptNotice, unchanged: true };
       }
     }
 
@@ -318,7 +363,11 @@ export const actions = {
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
         fieldErrors: {},
-        message: result.failure.message,
+        message: withoutBracketHint(
+          fill(studentFeedback.sendFolder.failure, {
+            reason: result.failure.message,
+          })
+        ),
         values: check.values,
       });
     }

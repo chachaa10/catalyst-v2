@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
-  import { superForm } from "sveltekit-superforms";
-  import { zod4Client } from "sveltekit-superforms/adapters";
 
   import {
     Banner,
@@ -23,24 +23,65 @@
     NativeSelectOption
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { fieldErrors } from "#lib/form-errors.js";
   import { formatDate } from "#lib/ojt/format.js";
 
-  import { dataRequestOptions, dataRequestSchema } from "./schema.js";
   import type { PageProps } from "./$types";
+  import {
+    requestOptions,
+    writeRequest
+  } from "./request-data.js";
+  import type { RequestFailure } from "./request-data.js";
+  import { dataRequestOptions, dataRequestSchema } from "./schema.js";
 
   let { data, form: actionForm }: PageProps = $props();
 
-  const form = untrack(() =>
-    superForm(data.form, { validators: zod4Client(dataRequestSchema) })
+  const client = useQueryClient();
+  const options = $derived(requestOptions(data.scope, data.requests));
+  const query = createQuery(() => options);
+  const requests = $derived(query.data ?? data.requests);
+  const initialFailure = untrack(() =>
+    actionForm && "error" in actionForm
+      ? (actionForm as RequestFailure)
+      : null
   );
-  const { form: formData, enhance, errors, message } = form;
+  let failure = $state<RequestFailure | null>(initialFailure);
+  let status = $state("");
 
-  const toneFor = (status: string): "success" | "danger" | "warning" => {
-    if (status === "approved") {
+  const form = createForm(() => ({
+    defaultValues: {
+      details: initialFailure?.values?.details ?? "",
+      type: initialFailure?.values?.type ?? "access",
+    },
+    onSubmit: async ({ formApi, value }) => {
+      failure = null;
+      status = "";
+      const result = await writeRequest(client, options, value);
+      if (!result.ok) {
+        ({ failure } = result);
+        return;
+      }
+      if (result.outcome.status === "unchanged") {
+        status = "That request is already on record. No changes made.";
+        return;
+      }
+      status = "The school received the request. The decision shows in this list.";
+      formApi.reset({ details: "", type: "access" });
+    },
+    validators: { onSubmit: dataRequestSchema },
+  }));
+
+  const messages = (errors: readonly unknown[]) =>
+    errors.map((entry) =>
+      typeof entry === "string"
+        ? entry
+        : ((entry as { message?: string })?.message ?? String(entry))
+    );
+
+  const toneFor = (value: string): "success" | "danger" | "warning" => {
+    if (value === "approved") {
       return "success";
     }
-    if (status === "rejected") {
+    if (value === "rejected") {
       return "danger";
     }
     return "warning";
@@ -57,11 +98,17 @@
     title="Data requests"
   />
 
-  {#if actionForm?.notice}
-    <Banner description={actionForm.notice} tone="success" />
+  {#if status}
+    <Banner description={status} tone="success" />
   {/if}
-  {#if $message}
-    <Banner description={$message} tone="error" />
+  {#if failure}
+    <Banner description={failure.error} tone="error" />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The requests could not refresh. Reopen the page to check the list."
+      tone="warning"
+    />
   {/if}
 
   <Card>
@@ -72,40 +119,78 @@
       </CardDescription>
     </CardHeader>
     <CardContent>
-      <form action="?/submit" class="grid gap-4" method="POST" use:enhance>
-        <Field.Field>
-          <Field.Label>Request type</Field.Label>
-          <NativeSelect class="w-full sm:w-64" bind:value={$formData.type}>
-            {#each dataRequestOptions as option (option.value)}
-              <NativeSelectOption value={option.value}>
-                {option.label}
-              </NativeSelectOption>
-            {/each}
-          </NativeSelect>
-          <Field.Error errors={fieldErrors($errors.type)} />
-        </Field.Field>
+      <form
+        action="?/submit"
+        class="grid gap-4"
+        method="POST"
+        novalidate
+        onsubmit={(event) => {
+          event.preventDefault();
+          if (!form.state.isSubmitting) {
+            void form.handleSubmit();
+          }
+        }}
+      >
+        <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+        <form.Field name="type">
+          {#snippet children(field)}
+            {@const errors = failure?.errors?.type ?? messages(field.state.meta.errors)}
+            <Field.Field data-invalid={errors.length ? true : undefined}>
+              <Field.Label for="request-type">Request type</Field.Label>
+              <NativeSelect
+                class="w-full sm:w-64"
+                id="request-type"
+                name={field.name}
+                value={field.state.value}
+                onblur={field.handleBlur}
+                onchange={(event) => field.handleChange(event.currentTarget.value)}
+              >
+                {#each dataRequestOptions as option (option.value)}
+                  <NativeSelectOption value={option.value}>
+                    {option.label}
+                  </NativeSelectOption>
+                {/each}
+              </NativeSelect>
+              {#if errors.length}
+                <Field.Error errors={errors.map((message) => ({ message }))} />
+              {/if}
+            </Field.Field>
+          {/snippet}
+        </form.Field>
 
-        <Field.Field>
-          <Field.Label>Details</Field.Label>
-          <Textarea
-            rows={3}
-            placeholder="Correct the spelling of my surname on my student record."
-            bind:value={$formData.details}
-          />
-          <Field.Description>
-            Add the record and the change. At least 10 characters.
-          </Field.Description>
-          <Field.Error errors={fieldErrors($errors.details)} />
-        </Field.Field>
+        <form.Field name="details">
+          {#snippet children(field)}
+            {@const errors = failure?.errors?.details ?? messages(field.state.meta.errors)}
+            <Field.Field data-invalid={errors.length ? true : undefined}>
+              <Field.Label for="request-details">Details</Field.Label>
+              <Textarea
+                aria-invalid={errors.length ? true : undefined}
+                id="request-details"
+                name={field.name}
+                rows={3}
+                placeholder="Correct the spelling of my surname on my student record."
+                value={field.state.value}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+              />
+              <Field.Description>
+                Add the record and the change. At least 10 characters.
+              </Field.Description>
+              {#if errors.length}
+                <Field.Error errors={errors.map((message) => ({ message }))} />
+              {/if}
+            </Field.Field>
+          {/snippet}
+        </form.Field>
 
         <div class="flex justify-end">
-          <Button type="submit">Send the request</Button>
+          <Button disabled={form.state.isSubmitting} type="submit">Send the request</Button>
         </div>
       </form>
     </CardContent>
   </Card>
 
-  {#if data.requests.length === 0}
+  {#if requests.length === 0}
     <EmptyState
       description="A request shows here after you send it."
       title="No request yet"
@@ -116,7 +201,7 @@
         <CardTitle class="text-lg font-semibold">Your requests</CardTitle>
       </CardHeader>
       <CardContent class="grid gap-3">
-        {#each data.requests as request (request.id)}
+        {#each requests as request (request.id)}
           <div class="rounded-lg border border-border bg-card p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-sm font-semibold capitalize text-foreground">

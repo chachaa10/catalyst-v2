@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
   import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
+  import { tick } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -16,7 +18,7 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
@@ -26,6 +28,7 @@
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
 
+  import { postFormAction } from "../../action-client.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
@@ -74,6 +77,83 @@
       ? `${base}?search=${encodeURIComponent(data.search)}`
       : base;
   });
+
+  const pdfFile = z.custom<File | null>(
+    (value) =>
+      typeof File !== "undefined" &&
+      value instanceof File &&
+      value.size > 0 &&
+      value.size <= 10 * 1024 * 1024 &&
+      (value.type === "application/pdf" ||
+        value.name.toLowerCase().endsWith(".pdf")),
+    { message: "Choose one PDF file, up to 10 MB." }
+  );
+  const applySchema = z.object({
+    search: z.string(),
+    consent: z.boolean().refine((value) => value, {
+      message: "Record the consent to share your resume and endorsement letter with this company.",
+    }),
+    endorsement: pdfFile,
+    resume: pdfFile,
+  });
+
+  let pending = $state(false);
+  let status = $state("");
+  let message = $state("");
+  let formElement = $state<HTMLFormElement>();
+
+  const rememberForm = (element: HTMLFormElement) => {
+    formElement = element;
+    return () => {
+      formElement = undefined;
+    };
+  };
+
+  const applyForm = createForm(() => ({
+    defaultValues: {
+      consent: false,
+      endorsement: null as File | null,
+      resume: null as File | null,
+      search: data.search,
+    },
+    validators: { onBlur: applySchema, onSubmit: applySchema },
+    onSubmit: async () => {
+      if (pending || !formElement) {
+        return;
+      }
+      pending = true;
+      message = "";
+      status = "Sending the application…";
+      const result = await postFormAction(formElement, "?/apply");
+      pending = false;
+      if (!result.ok) {
+        status = "";
+        message = "The application did not reach the server. Try again.";
+        return;
+      }
+      if (result.value.type === "failure") {
+        status = "";
+        const failure = result.value.data as { message?: string } | null;
+        message =
+          failure?.message ?? "The application was not sent. Check the files.";
+        return;
+      }
+      if (result.value.type === "error") {
+        status = "";
+        message = "The application did not reach the server. Try again.";
+        return;
+      }
+      status = "Application sent.";
+    },
+    onSubmitInvalid: async () => {
+      await tick();
+      formElement?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    },
+  }));
+  const isSubmitting = applyForm.useSelector((state) => state.isSubmitting);
+  const applyValues = applyForm.useSelector((state) => state.values);
+  const errorOf = (errors: unknown[]) =>
+    errors.map(String).filter((text) => text.length > 0);
 </script>
 
 <svelte:head>
@@ -176,37 +256,91 @@
         {#if form?.message}
           <Banner description={form.message} tone="error" />
         {/if}
+        {#if message}
+          <Banner description={message} tone="error" />
+        {/if}
+        <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">
+          {status}
+        </div>
 
         <form
           action="?/apply"
+          {@attach rememberForm}
           class="grid gap-4"
           enctype="multipart/form-data"
           method="POST"
-          use:enhance
+          novalidate
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (!pending && !applyForm.state.isSubmitting) {
+              message = "";
+              void applyForm.handleSubmit();
+            }
+          }}
         >
-          <input name="search" type="hidden" value={data.search} />
-          <FileUpload
-            description="One PDF, up to 10 MB."
-            error={form?.field === "resume" && form?.message ? form.message : ""}
-            id="apply-resume"
-            label="Resume"
-            name="resume"
-          />
-          <FileUpload
-            description="Signed by your adviser. One PDF, up to 10 MB."
-            error={form?.field === "endorsement" && form?.message ? form.message : ""}
-            id="apply-endorsement"
-            label="Endorsement letter"
-            name="endorsement"
-          />
-          <div class="flex items-start gap-2">
-            <Checkbox id="apply-consent" name="consent" />
-            <Label class="text-[13px] font-normal" for="apply-consent">
-              I agree that this company may read my resume and endorsement letter.
-            </Label>
-          </div>
+          <input name="search" type="hidden" value={applyValues.current.search} />
+
+          <applyForm.Field name="resume">
+            {#snippet children(field)}
+              {@const errors = errorOf(field.state.meta.errors)}
+              <FileUpload
+                description="One PDF, up to 10 MB."
+                error={errors[0] ??
+                  (form?.field === "resume" && form?.message ? form.message : "")}
+                id="apply-resume"
+                label="Resume"
+                name={field.name}
+                value={field.state.value}
+                onSelect={(file) => field.handleChange(file)}
+              />
+            {/snippet}
+          </applyForm.Field>
+
+          <applyForm.Field name="endorsement">
+            {#snippet children(field)}
+              {@const errors = errorOf(field.state.meta.errors)}
+              <FileUpload
+                description="Signed by your adviser. One PDF, up to 10 MB."
+                error={errors[0] ??
+                  (form?.field === "endorsement" && form?.message ? form.message : "")}
+                id="apply-endorsement"
+                label="Endorsement letter"
+                name={field.name}
+                value={field.state.value}
+                onSelect={(file) => field.handleChange(file)}
+              />
+            {/snippet}
+          </applyForm.Field>
+
+          <applyForm.Field name="consent">
+            {#snippet children(field)}
+              {@const errors = errorOf(field.state.meta.errors)}
+              <div class="flex items-start gap-2">
+                <Checkbox
+                  aria-invalid={errors.length ? "true" : undefined}
+                  checked={field.state.value}
+                  id="apply-consent"
+                  name={field.name}
+                  onCheckedChange={(checked) => field.handleChange(checked === true)}
+                />
+                <Label class="text-[13px] font-normal" for="apply-consent">
+                  I agree that this company may read my resume and endorsement letter.
+                </Label>
+                {#if errors.length}
+                  <p class="text-[13px] font-medium text-destructive" role="alert">{errors[0]}</p>
+                {/if}
+              </div>
+            {/snippet}
+          </applyForm.Field>
+
           <div class="flex justify-end">
-            <Button size="lg" type="submit">Send the application</Button>
+            <Button
+              disabled={pending || isSubmitting.current}
+              size="lg"
+              type="submit"
+            >
+              {pending ? "Sending…" : "Send the application"}
+            </Button>
           </div>
         </form>
 
