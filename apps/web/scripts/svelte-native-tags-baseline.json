@@ -49,5 +49,5 @@
     "option",
     "option"
   ],
-  "apps/web/src/routes/ai/+page.svelte": ["button", "button", "input"]
+  "apps/web/src/routes/ai/+page.svelte": ["button"]
 }

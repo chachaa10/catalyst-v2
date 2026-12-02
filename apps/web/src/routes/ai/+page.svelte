@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Chat } from "@ai-sdk/svelte";
+	import { createForm } from "@tanstack/svelte-form";
 	import { DefaultChatTransport } from "ai";
 	import { settle } from "../../lib/settle.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 
-	let input = $state("");
 	let chatError = $state<string | null>(null);
 	const chat = new Chat({
 		onError: (error) => {
@@ -15,6 +17,19 @@
 		}),
 	});
 
+	const promptForm = createForm(() => ({
+		defaultValues: { prompt: "" },
+		onSubmit: ({ value }) => {
+			const text = value.prompt.trim();
+			if (!text) {
+				return;
+			}
+			chatError = null;
+			void chat.sendMessage({ text });
+			promptForm.setFieldValue("prompt", "");
+		},
+	}));
+
 	let messagesEndElement: HTMLDivElement | null = $state(null);
 
 	$effect(() => {
@@ -24,15 +39,6 @@
 			}, 0);
 		}
 	});
-
-	const handleSubmit = (e: Event) => {
-		e.preventDefault();
-		const text = input.trim();
-		if (!text) {return;}
-		chatError = null;
-		chat.sendMessage({ text });
-		input = "";
-	}
 
 	const retry = async () => {
 		chatError = null
@@ -99,43 +105,61 @@
 		<div bind:this={messagesEndElement}></div>
 	</div>
 
-	<form novalidate
-		onsubmit={handleSubmit}
+	<form
+		action="/ai"
+		method="get"
+		novalidate
+		onsubmit={(event) => {
+			event.preventDefault();
+			void promptForm.handleSubmit();
+		}}
 		class="w-full flex items-center space-x-2 pt-2 border-t"
 	>
-		<input
-			name="prompt"
-			bind:value={input}
-			placeholder="Type your message..."
-			class="flex-1 rounded border border-neutral-600 bg-neutral-800 px-3 py-2 text-neutral-100 placeholder-neutral-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
-			autocomplete="off"
-			onkeydown={(e) => {
-				if (e.key === "Enter" && !e.shiftKey) {
-					e.preventDefault();
-					handleSubmit(e);
-				}
-			}}
-		/>
-		<button
-			type="submit"
-			disabled={!input.trim()}
-			class="inline-flex h-10 w-10 items-center justify-center rounded bg-indigo-600 text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-neutral-900 disabled:cursor-not-allowed disabled:opacity-50"
-			aria-label="Send message"
-		>
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				width="18"
-				height="18"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="m22 2-7 20-4-9-9-4Z" />
-				<path d="M22 2 11 13" />
-			</svg>
-		</button>
+		<promptForm.Field name="prompt">
+			{#snippet children(field)}
+				<Input
+					aria-label="Message"
+					autocomplete="off"
+					class="flex-1"
+					name={field.name}
+					onblur={field.handleBlur}
+					oninput={(event) => field.handleChange(event.currentTarget.value)}
+					onkeydown={(event) => {
+						if (event.key === "Enter" && !event.shiftKey) {
+							event.preventDefault();
+							if (event.isComposing || event.keyCode === 229) return;
+							void promptForm.handleSubmit();
+						}
+					}}
+					placeholder="Type your message..."
+					value={field.state.value}
+				/>
+			{/snippet}
+		</promptForm.Field>
+		<promptForm.Subscribe selector={(state) => state.values.prompt}>
+			{#snippet children(prompt)}
+				<Button
+					type="submit"
+					disabled={!prompt.trim()}
+					class="size-10"
+					aria-label="Send message"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="m22 2-7 20-4-9-9-4Z" />
+						<path d="M22 2 11 13" />
+					</svg>
+				</Button>
+			{/snippet}
+		</promptForm.Subscribe>
 	</form>
 </div>
