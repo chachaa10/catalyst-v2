@@ -180,27 +180,15 @@ Concurrent writes serialize in the single Node process:
 leave the matrix changed. Audit rows from these writes stay in `audit_event`,
 because the app wrote them. One full run added about 53 audit rows.
 
-## 7. Production comparison (blocked)
+## 7. Production comparison
 
-The recorded results are local development measurements. A production
-comparison has not been run, so do not treat these numbers as production
-baselines or use them to claim a production improvement. The comparison stays
-blocked until an isolated hosted preview environment is available. Do not run
-benchmark writes against production or a shared database.
+The like-for-like production build comparison is recorded in
+[PERFORMANCE-COMPARISON.md](../PERFORMANCE-COMPARISON.md). It compares `main`
+with the integrated branch on one disposable database in the local Docker
+Postgres container. Do not treat the older development numbers in this file as
+production baselines.
 
-### Unblock procedure
-
-1. Provision an isolated preview deployment and a disposable database with a
-   unique name. Use test data with the same shape and approximate volume for
-   each comparison.
-2. Build and run the production app against that database. Keep the database
-   URL and credentials out of committed files and logs.
-3. Run the same fetch, use-case, and mutation scripts against the local
-   production build and preview deployment. Set `BENCH_WRITES=1` only for the
-   disposable database.
-4. Record build and environment details, warm-up and run counts, p50 and p95
-   latency, response size, query counts, and mutation results. Compare like for
-   like and report variance.
-5. Remove the disposable database and preview resources. Update the benchmark
-   results and the open benchmark item in [GOAL.md](../GOAL.md) only after the
-   comparison completes.
+For a new comparison, build both variants, use the same seeded database and
+port-independent script, set `BENCH_WRITES=1` only for disposable data, and
+record warm-up, sample count, p50, p95, response size, transaction count, and
+variance. Remove the disposable database after the run.
