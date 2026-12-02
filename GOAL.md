@@ -11,15 +11,15 @@ This plan tracks completed work and the verification still needed.
 
 ## 1. Remove oRPC. Keep TanStack Svelte Query.
 
-- [ ] Confirm that no deployed consumer depends on `/rpc` or `/rpc/api-reference`. Migrate any consumer that still needs the API before retiring those routes.
-- [ ] Move QueryClient creation out of [the oRPC client module](apps/web/src/lib/orpc.ts). Keep the provider and devtools in [the root layout](apps/web/src/routes/+layout.svelte).
-- [ ] Remove the RPC and OpenAPI route, the browser and server oRPC clients, the hook bootstrap, and the RPC context and types. Remove the oRPC transport exports and `@orpc/*` dependencies from the web and core packages and the root catalog where no longer used.
-- [ ] Retire or rewrite [the oRPC benchmark](performance-benchmarks/scripts/orpc.ts). Remove obsolete `/rpc` branches in logging, rate limiting, and the Terms gate. Preserve those controls for remaining endpoints. Update [the architecture docs](docs/architecture.md) and benchmark docs.
+- [x] Confirmed no in-repo consumer depends on `/rpc` or `/rpc/api-reference`. Evidence is in [ORPC-GATE.md](ORPC-GATE.md). No consumer needed migration.
+- [x] Moved QueryClient creation into `apps/web/src/lib/query/client.ts`. The provider and devtools stay in [the root layout](apps/web/src/routes/+layout.svelte).
+- [x] Removed the RPC and OpenAPI route, the browser and server oRPC clients, the hook bootstrap, and the RPC context and types. Removed the oRPC transport exports and `@orpc/*` dependencies from the web and core packages; the root catalog entries are removed by the parent.
+- [x] Retired the oRPC benchmark. Removed obsolete `/rpc` branches in logging, rate limiting, and the Terms gate. Preserved those controls for `/api/*`. Updated [the architecture docs](docs/architecture.md) and benchmark docs.
 
 ## 2. Remove `jose`
 
-- [ ] Confirm that no deployed consumer needs [the Neon Auth verification endpoint](apps/web/src/routes/api/neon/auth/+server.ts). Migrate any remaining consumer before retiring the endpoint. Do not replace verification with unverified token decoding. Any replacement must verify the signature, issuer, and audience.
-- [ ] Retire the endpoint and its JWT verifier in [the Neon server module](apps/web/src/lib/neon.server.ts). Remove the `jose` dependency and clean up the Neon Auth health flag and environment settings if they have no other consumers. Leave Better Auth sessions and unrelated Neon integrations intact.
+- [x] Confirmed no in-repo consumer needs the Neon Auth verification endpoint. Evidence is in [NEON-GATE.md](NEON-GATE.md). No unverified token decoding was added. Any future replacement must verify the signature, issuer, and audience.
+- [x] Retired the endpoint and its JWT verifier in [the Neon server module](apps/web/src/lib/neon.server.ts). Removed the `jose` dependency, the Neon Auth health flag, and the unused environment settings. Better Auth sessions and unrelated Neon integrations stay intact.
 
 ## 3. Replace Superforms
 

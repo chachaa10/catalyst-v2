@@ -5,7 +5,7 @@ Agent instructions for this repository. Read this file and `docs/README.md` befo
 ## Repository map
 
 - `apps/web` - SvelteKit presentation, routes, form actions, and the server bridge.
-- `packages/core` - business modules, persistence adapters, and oRPC transport.
+- `packages/core` - business modules, persistence adapters, and Effect services.
 - `packages/db` - Prisma schema, migrations, and the generated client.
 - `packages/auth` - Better Auth configuration.
 - `packages/config` - shared TypeScript configuration.

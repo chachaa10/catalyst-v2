@@ -23,7 +23,6 @@ A user holds one role. A person with two roles needs two accounts. The identity 
 - **SvelteKit** - Web framework and server routes.
 - **Svelte 5** - UI components and runes.
 - **Tailwind CSS 4** - Styling.
-- **oRPC** - Type-safe API transport with OpenAPI support.
 - **Prisma 7** - Database access and schema.
 - **PostgreSQL** - Database engine.
 - **Better Auth** - Credentials, sessions, and email verification.
@@ -42,7 +41,6 @@ The app uses a modular monolith with vertical slices. Each module keeps its busi
 | Business | `packages/core/src/modules/*/domain` and `application` | Rules, use cases, ports |
 | Persistence | `packages/core/src/modules/*/persistence` | Prisma adapters |
 | Database | `packages/db/prisma` | Schema, migrations, generated client |
-| Transport | `packages/core/src/transport/orpc` | oRPC adapter |
 
 A form action validates input, calls one use case, and maps the result. A form action does not import Prisma. A module exposes only its `*.public.ts` facade to other modules. A state change and its audit row share one transaction.
 
@@ -53,7 +51,7 @@ catalyst-v2/
 ├── apps/
 │   └── web/                  # SvelteKit app, routes, form actions
 ├── packages/
-│   ├── core/                 # Business modules and oRPC transport
+│   ├── core/                 # Business modules and Effect services
 │   │   └── src/modules/
 │   │       └── identity/     # Reference vertical slice
 │   ├── auth/                 # Better Auth configuration
@@ -174,7 +172,7 @@ DATABASE_URL_UNPOOLED="postgresql://postgres:postgres@localhost:5432/neondb"
 
 The database name matches the Neon branch name. The Neon Realtime probe and the seed script read the name from the URL. Keep `NEON_BRANCH=development` in the same file, because `bun run db:seed` refuses any other value.
 
-Only the database is local. Neon Auth, Neon Realtime, object storage, and the AI gateway still use the cloud development branch. Unset those values only if you also remove the code that reads them.
+Only the database is local. Neon Realtime, object storage, and the AI gateway still use the cloud development branch. Unset those values only if you also remove the code that reads them.
 
 Stop the container and keep the data:
 
