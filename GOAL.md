@@ -32,8 +32,8 @@ This plan tracks completed work and the verification still needed.
 
 ## 4. Use one Prisma adapter
 
-- [x] Update [the existing Prisma factory](packages/db/src/index.ts) to use `@prisma/adapter-pg` for both local Docker Postgres and pooled Neon on Vercel's Node runtime. Keep Prisma in `packages/db` and the existing Effect database service in core. Do not add a second client or runtime. Keep `@prisma/adapter-neon` until hosted preview evidence passes issue #63.
-- [ ] Verify the Node build and a database read and write against an isolated Neon preview branch before removing `@prisma/adapter-neon`. Review the pool size for the deployment's concurrency. This remains blocked until issue #63 passes.
+- [x] Update [the existing Prisma factory](packages/db/src/index.ts) to use `@prisma/adapter-pg` for both local Docker Postgres and pooled Neon on Vercel's Node runtime. Keep Prisma in `packages/db` and the existing Effect database service in core. Do not add a second client or runtime. Remove `@prisma/adapter-neon` after the isolated branch check.
+- [x] Verify the Node build and a database read and write against an isolated Neon branch before removing `@prisma/adapter-neon`. Evidence is in [NEON-PREVIEW-CHECK.md](NEON-PREVIEW-CHECK.md). Pool size stays at the PrismaPg default and needs review when deployment concurrency increases.
 - [ ] Keep pooled `DATABASE_URL` for application traffic and use direct `DATABASE_URL_UNPOOLED` for deployed migrations. The [Prisma config](packages/db/prisma.config.ts) already reads these names. Keep local migrations on Docker and previews off the production database.
 
 ## 5. Finish the SvelteKit 3 review
