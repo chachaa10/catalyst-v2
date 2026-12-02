@@ -62,11 +62,11 @@
     </div>
 
     <div class="frame paths">
-      <section aria-labelledby="students-heading">
+      <section aria-labelledby="students-heading" class="rounded-xl border border-border bg-card p-5 text-card-foreground">
         <h2 id="students-heading">For students</h2>
         <p>Sign in with your student number. The OJT office provides your account.</p>
       </section>
-      <section aria-labelledby="employers-heading">
+      <section aria-labelledby="employers-heading" class="rounded-xl border border-border bg-card p-5 text-card-foreground">
         <h2 id="employers-heading">For employers</h2>
         <p>Set up your company for review. After approval, you can post openings, review applications, and make offers.</p>
       </section>
@@ -216,11 +216,6 @@
     display: grid;
     gap: 1.25rem clamp(2rem, 5vw, 5rem);
     padding-block-end: clamp(2.5rem, 5vw, 4rem);
-  }
-
-  .paths section {
-    padding-block-start: 1.125rem;
-    border-block-start: 1px solid var(--border);
   }
 
   .paths h2 {

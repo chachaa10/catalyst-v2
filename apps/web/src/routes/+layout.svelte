@@ -2,12 +2,21 @@
     import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
     import { page } from '$app/state';
     import { ModeWatcher } from 'mode-watcher';
+    import { onMount } from 'svelte';
+
     import '../app.css';
     import { Toaster } from '#lib/components/ui/sonner/index.js';
     import QueryScope from '#lib/query/scope.svelte';
     import Header from '../components/header.svelte';
 
     const { children } = $props();
+
+    // The browser checks wait for this mark before the first interaction, so a
+    // click never lands on server-rendered markup that has no handler yet.
+    onMount(() => {
+        document.documentElement.dataset.hydrated = 'true';
+    });
+
     const actor = $derived(page.data.actor);
     const queryScope = $derived(actor ? JSON.stringify([actor.userId, actor.role, actor.assignmentId]) : 'anonymous');
     const isAuth = $derived(
