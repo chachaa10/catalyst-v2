@@ -44,6 +44,7 @@
     "check:svelte-tags": "bun run --cwd apps/web check:svelte-tags",
     "fix": "ultracite fix",
     "hooks:install": "bun scripts/install-git-hooks.ts",
+    "prepare:worktree": "bun scripts/prepare-worktree.ts",
     "prepare": "bun scripts/install-git-hooks.ts",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",

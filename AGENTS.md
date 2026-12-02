@@ -26,12 +26,15 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 - `bun run check` - run Oxlint, Oxfmt, and the native element check.
 - `bun run check:svelte-tags` - run the native element check alone.
 - `bun run check-types` - run TypeScript and Svelte checks.
+- `bun run prepare:worktree` - install dependencies and generate local files in a fresh worktree.
 - `bun run test:unit` - run the unit suite.
 - `bun run test:e2e` - run the full Playwright suite in CI only.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:migrate` - create and apply a migration.
 - `bun run db:seed` - load the seed data into the local database.
 - `bun run auth:generate` - regenerate the Better Auth schema.
+
+In a fresh worktree, run `bun run prepare:worktree` before checks, builds, or tests.
 
 ## Documentation
 
