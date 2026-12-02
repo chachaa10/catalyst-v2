@@ -1,6 +1,8 @@
 <script lang="ts">
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
   import { page } from "$app/state"
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
   import type { AuditRow } from "@catalyst-v2/core/audit"
 
   import {
@@ -31,6 +33,43 @@
   const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes));
   const outcomeTones: Record<string, StatusTone> = { denied: "danger", done: "success", failed: "warning" };
   const toneFor = (outcome: string) => outcomeTones[outcome] ?? "neutral";
+
+  const filterForm = createForm(() => ({
+    defaultValues: {
+      action: data.filter.action,
+      actorId: data.filter.actorId,
+      from: data.filter.from,
+      outcome: data.filter.outcome,
+      size: String(data.pageSize),
+      targetId: data.filter.targetId,
+      targetType: data.filter.targetType,
+      to: data.filter.to,
+    },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      for (const key of ["action", "actorId", "from", "outcome", "targetId", "targetType", "to"] as const) {
+        if (value[key]) {params.set(key, value[key]);}
+      }
+      if (Number(value.size) !== 20) {params.set("size", value.size);}
+      const query = params.toString();
+      await goto(query ? `/admin/audit?${query}` : "/admin/audit");
+    },
+  }));
+
+  $effect(() => {
+    const current = data.filter;
+    const size = String(data.pageSize);
+    untrack(() => {
+      filterForm.setFieldValue("action", current.action);
+      filterForm.setFieldValue("actorId", current.actorId);
+      filterForm.setFieldValue("from", current.from);
+      filterForm.setFieldValue("outcome", current.outcome);
+      filterForm.setFieldValue("size", size);
+      filterForm.setFieldValue("targetId", current.targetId);
+      filterForm.setFieldValue("targetType", current.targetType);
+      filterForm.setFieldValue("to", current.to);
+    });
+  });
   const rows = $derived(data.rows.ok ? data.rows.value : []);
   const filterCount = $derived(Object.values(data.filter).filter((entry) => entry !== "").length);
   const countText = $derived(matchCount(data.total, "row"));
@@ -221,9 +260,21 @@
     title="Audit trail"
   />
 
-  <form method="get" class="grid gap-3">
+  <form
+    action="/admin/audit"
+    class="grid gap-3"
+    method="get"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void filterForm.handleSubmit();
+    }}
+  >
     {#if data.pageSize !== 20}
-      <input name="size" type="hidden" value={data.pageSize} />
+      <filterForm.Field name="size">
+        {#snippet children(field)}
+          <input name={field.name} type="hidden" value={field.state.value} />
+        {/snippet}
+      </filterForm.Field>
     {/if}
     <FilterBar
       activeCount={filterCount}
@@ -231,67 +282,113 @@
       onRemoveChip={removeChip}
     >
       {#if data.filter.actorId}
-        <input name="actorId" type="hidden" value={data.filter.actorId} />
+        <filterForm.Field name="actorId">
+          {#snippet children(field)}
+            <input name={field.name} type="hidden" value={field.state.value} />
+          {/snippet}
+        </filterForm.Field>
       {/if}
       {#if data.filter.targetId}
-        <input name="targetId" type="hidden" value={data.filter.targetId} />
+        <filterForm.Field name="targetId">
+          {#snippet children(field)}
+            <input name={field.name} type="hidden" value={field.state.value} />
+          {/snippet}
+        </filterForm.Field>
       {/if}
 
       <div class="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <filterForm.Field name="action">
+          {#snippet children(field)}
         <div class="grid gap-1.5 xl:col-span-2">
           <Label for="audit-action">Action</Label>
           <Input
             class="h-12 w-full"
             id="audit-action"
-            name="action"
+            name={field.name}
+            onblur={field.handleBlur}
+            oninput={(event) => field.handleChange(event.currentTarget.value)}
             placeholder="For example placement.end"
-            value={data.filter.action}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
 
+        <filterForm.Field name="targetType">
+          {#snippet children(field)}
         <div class="grid gap-1.5">
           <Label for="audit-target">Target type</Label>
           <FilterSelect
             class="h-12 w-full"
             id="audit-target"
-            name="targetType"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             options={targetTypeOptions}
-            value={data.filter.targetType}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
 
+        <filterForm.Field name="outcome">
+          {#snippet children(field)}
         <div class="grid gap-1.5">
           <Label for="audit-outcome">Outcome</Label>
           <FilterSelect
             class="h-12 w-full"
             id="audit-outcome"
-            name="outcome"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             options={outcomeOptions}
-            value={data.filter.outcome}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
 
+        <filterForm.Field name="from">
+          {#snippet children(field)}
         <div class="grid gap-1.5">
           <Label for="audit-from">From</Label>
           <DatePicker
             class="h-12 w-full"
             id="audit-from"
-            name="from"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             placeholder="Any date"
-            value={data.filter.from}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
 
+        <filterForm.Field name="to">
+          {#snippet children(field)}
         <div class="grid gap-1.5">
           <Label for="audit-to">To</Label>
           <DatePicker
             class="h-12 w-full"
             id="audit-to"
-            name="to"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             placeholder="Any date"
-            value={data.filter.to}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
 
         <div class="flex items-center gap-2 sm:col-span-2 xl:col-span-6">
           <FilterSubmit class="h-12" />

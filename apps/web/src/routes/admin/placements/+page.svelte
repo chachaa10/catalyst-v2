@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate } from "$app/navigation"
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
 
   import {
     DataTable,
@@ -95,6 +97,25 @@
   });
 
   const statusOptions = buildOptions("All states", ["active", "completed", "ended"]);
+
+  const filterForm = createForm(() => ({
+    defaultValues: { search: data.search, status: data.status },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.search.trim()) {params.set("search", value.search.trim());}
+      if (value.status) {params.set("status", value.status);}
+      const query = params.toString();
+      await goto(query ? `/admin/placements?${query}` : "/admin/placements");
+    },
+  }));
+
+  $effect(() => {
+    const { search, status } = data;
+    untrack(() => {
+      filterForm.setFieldValue("search", search);
+      filterForm.setFieldValue("status", status);
+    });
+  });
 </script>
 
 {#snippet studentCell(row: PlacementRow)}
@@ -133,19 +154,36 @@
 
   <FilterBar activeCount={Number(data.search !== "") + Number(data.status !== "")}>
     {#snippet children()}
-      <form aria-label="Filter placements" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" method="get">
+      <form
+        action="/admin/placements"
+        aria-label="Filter placements"
+        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+        method="get"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void filterForm.handleSubmit();
+        }}
+      >
+        <filterForm.Field name="search">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-2 sm:col-span-2 xl:col-span-1">
           <Label for="placements-search">Search</Label>
-          <Input class="h-12 bg-card" id="placements-search" name="search" placeholder="Student ID or company" type="search" value={data.search} />
+          <Input class="h-12 bg-card" id="placements-search" name={field.name} onblur={field.handleBlur} oninput={(event) => field.handleChange(event.currentTarget.value)} placeholder="Student ID or company" type="search" value={field.state.value} />
         </div>
+          {/snippet}
+        </filterForm.Field>
+        <filterForm.Field name="status">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-2">
           <Label for="placements-status">Status</Label>
-          <NativeSelect class="w-full bg-card [&_select]:h-12" id="placements-status" name="status" value={data.status}>
+          <NativeSelect class="w-full bg-card [&_select]:h-12" id="placements-status" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
             {#each statusOptions as option (option.value)}
               <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
             {/each}
           </NativeSelect>
         </div>
+          {/snippet}
+        </filterForm.Field>
         <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
           <FilterSubmit class="h-12" />
           {#if filtered}
