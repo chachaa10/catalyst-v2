@@ -11,10 +11,6 @@
       "typescript": "^7.0.2",
       "varlock": "1.25.0",
       "@prisma/client": "^7.10.1",
-      "@orpc/server": "^1.16.2",
-      "@orpc/client": "^1.16.2",
-      "@orpc/openapi": "^1.16.2",
-      "@orpc/zod": "^1.16.2",
       "better-auth": "1.7.20",
       "effect": "^4.1.4"
     }
