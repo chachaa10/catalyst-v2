@@ -6,7 +6,7 @@ This is the ownership map for [#49](https://github.com/chachaa10/catalyst-v2/iss
 
 For each path below, the corresponding `+page.server.ts` owns the read and any named actions. Each load uses request scope. Do not reuse authenticated results across actors or share them through an HTTP cache. URL filters, tabs, and pagination are part of the requested view. A filter is a read, not a write.
 
-For paths in the Actions column, SvelteKit actions own mutations and server validation. The adjacent page or its form component owns progressively enhanced UI. Keep existing native, Superforms, and multipart contracts until the assigned migration. Do not cache writes. Existing actions use a redirect, route refresh, or an action result to update the caller. Do not expand refresh scope. Where coverage is missing, measure and document the narrower result policy in the migration issue.
+For paths in the Actions column, SvelteKit actions own mutations and server validation. The adjacent page or its form component owns progressively enhanced UI. TanStack Form owns client form state while native forms preserve their GET, POST, and multipart contracts. Do not cache writes. Existing actions use a redirect, route refresh, or an action result to update the caller. Do not expand refresh scope. Where coverage is missing, measure and document the narrower result policy in the migration issue.
 
 | Group | Request-only loads without an action | Request-only loads with actions |
 | --- | --- | --- |

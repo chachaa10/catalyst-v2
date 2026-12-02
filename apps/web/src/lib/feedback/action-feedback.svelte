@@ -20,7 +20,7 @@
   }: {
     /** The action result. A plain string or a text and tone pair. */
     notice?: Notice;
-    /** The form failure text, for example a superforms message. */
+    /** The form failure text returned by a SvelteKit action. */
     message?: string | null;
     /** The tone of a plain string notice. */
     tone?: ActionTone;
