@@ -34,7 +34,9 @@ Do not replace verification with unverified token decoding. No consumer needs a 
 
 ## Qualification
 
-This gate covers the in-repo code in this checkout. It cannot establish whether
-an external deployed client calls the public URL. The
+This gate covers the in-repo code in this checkout. The local 404 check proves
+retirement in this build, not the absence of deployed consumers. It cannot
+establish whether an external deployed client calls the public URL. The
+external consumer gate stays open.
 [API boundary checks](apps/web/test/e2e/api-boundary.e2e.ts) verify that the
 retired endpoint returns 404 locally.
