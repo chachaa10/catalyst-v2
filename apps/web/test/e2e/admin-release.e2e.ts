@@ -22,12 +22,16 @@ test.describe("the admin screens", () => {
     const program = page.locator("select").first();
     await expect(program).toBeVisible();
     await program.selectOption({ index: 1 });
+    const selectedProgram = await program.inputValue();
     await page
       .getByRole("button", { name: /apply|filter|show/iu })
       .first()
       .click();
 
     await expectHeading(page, "OJT report");
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("program"))
+      .toBe(selectedProgram);
   });
 
   test("the students roster lists the seeded students", async ({ page }) => {
@@ -45,6 +49,26 @@ test.describe("the admin screens", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: fixtures().company.name })
     ).toBeVisible();
+  });
+});
+
+test.describe("admin report filters without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the native GET filter keeps the selected program", async ({ page }) => {
+    await page.goto("/admin/reports");
+    await expectHeading(page, "OJT report", { hydrated: false });
+
+    const program = page.getByLabel("Program", { exact: true });
+    await program.selectOption({ index: 1 });
+    const selectedProgram = await program.inputValue();
+    await page.getByRole("button", { name: "Apply filters" }).click();
+
+    await expect(page).toHaveURL(/program=/u);
+    expect(new URL(page.url()).searchParams.get("program")).toBe(
+      selectedProgram
+    );
+    await expectHeading(page, "OJT report", { hydrated: false });
   });
 });
 
