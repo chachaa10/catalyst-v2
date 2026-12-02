@@ -1,16 +1,10 @@
 <script lang="ts">
   import { PageHeader } from "#lib/components/app/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import {
-    NativeSelect,
-    NativeSelectOptGroup,
-    NativeSelectOption,
-  } from "#lib/components/ui/native-select/index.js";
 
   import type { GroupView } from "./groups.js";
   import { allowedKeys } from "./groups.js";
+  import GroupSelector from "./group-selector.svelte";
   import MatrixView from "./permissions-matrix.svelte";
 
   import type { PageProps } from "./$types";
@@ -74,28 +68,9 @@
         Only the chosen role or resource loads. Pending changes stay while you switch groups.
       </p>
     </div>
-    <form class="grid gap-3 sm:flex sm:items-end" method="get">
-      <div class="grid w-full gap-2 sm:max-w-80">
-        <Label for="matrix-view">Role or resource</Label>
-        <NativeSelect
-          class="h-12 w-full [&_select]:h-12"
-          id="matrix-view"
-          name="view"
-          value={data.view.param}
-        >
-          {#each data.groups as option (option.label)}
-            <NativeSelectOptGroup label={option.label}>
-              {#each option.options as choice (choice.value)}
-                <NativeSelectOption value={choice.value}>
-                  {choice.label}
-                </NativeSelectOption>
-              {/each}
-            </NativeSelectOptGroup>
-          {/each}
-        </NativeSelect>
-      </div>
-      <Button class="min-h-12" type="submit">Show group</Button>
-    </form>
+    {#key data.view.param}
+      <GroupSelector groups={data.groups} view={data.view.param} />
+    {/key}
   </Card.Root>
 
   {#key param}

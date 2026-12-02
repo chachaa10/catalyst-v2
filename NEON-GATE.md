@@ -8,7 +8,7 @@ Does any in-repo consumer call `POST /api/neon/auth`, the endpoint that verified
 
 ## Answer
 
-No. The gate passes. No application code calls the endpoint and no code imports its verifier. Only plans and a generated checklist name the file path.
+No in-repo consumer was found. The in-repo search gate passes, but the external deployed-consumer gate stays open. No application code calls the endpoint and no code imports its verifier. Only plans and a generated checklist name the file path.
 
 ## Evidence
 
