@@ -165,9 +165,9 @@ test.describe("the two recruitment checks", () => {
       page.getByRole("heading", { name: "This company is already on record" })
     ).toBeVisible();
     await expect(
-      page.getByText(
-        `The school already holds ${fixtures().company.name} at that address.`
-      )
+      page.getByRole("status").filter({
+        hasText: `The school already holds ${fixtures().company.name} at that address.`,
+      })
     ).toBeVisible();
     expect(
       query(
@@ -418,6 +418,7 @@ test.describe("the two recruitment checks", () => {
           expectedRevision: String(waiting + 1),
           reason: "The Admin tries to decide this review.",
         },
+        headers: { origin: baseURL },
         maxRedirects: 0,
       }
     );
