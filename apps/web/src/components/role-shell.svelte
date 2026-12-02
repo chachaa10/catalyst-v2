@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { authClient } from '#lib/auth-client.ts';
   import { Badge } from '#lib/components/ui/badge/index.js';
   import AccountUtilities from '#lib/navigation/account-utilities.svelte';
   import SectionBar from '#lib/navigation/section-bar.svelte';
@@ -35,13 +33,6 @@
     return parts.map((part) => part.charAt(0).toUpperCase()).join('');
   });
 
-  const signOut = async () => {
-    await authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => goto('/login')
-      }
-    });
-  };
 </script>
 
 <div class="flex h-svh bg-background text-foreground">
@@ -79,7 +70,7 @@
         </div>
       </div>
     </div>
-    <AccountUtilities {role} onSignOut={signOut} />
+    <AccountUtilities {role} />
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
@@ -144,7 +135,7 @@
         {role}
         onNavigate={() => (drawerOpen = false)}
       />
-      <AccountUtilities {role} onSignOut={signOut} />
+      <AccountUtilities {role} />
     </aside>
   </div>
 {/if}
