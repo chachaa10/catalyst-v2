@@ -103,6 +103,7 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 - Avoid done callbacks in async tests - use async/await instead
 - Don't use `.only` or `.skip` in committed code
 - Keep test suites reasonably flat - avoid excessive `describe` nesting
+- Use Playwright locators that match one control. Scope repeated text or buttons to a region. Use `exact` when a short phrase can match both a parent and a child. Prefer stable roles, labels, and visible text over dates derived from seed data.
 
 ## When Oxlint + Oxfmt Can't Help
 
