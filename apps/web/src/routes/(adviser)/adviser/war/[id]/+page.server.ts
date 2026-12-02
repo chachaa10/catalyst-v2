@@ -1,7 +1,6 @@
 import { fail } from "@sveltejs/kit";
 
 import { reviewBackLink } from "#lib/ojt/review-queue.js";
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   getAdviserWar,
   ojtFailureStatus,
@@ -10,10 +9,12 @@ import {
   returnWar,
 } from "#lib/server/ojt/gateway.server.js";
 
+import { adviserActor } from "../../adviser-request.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-001. The adviser records the total that the signed copy shows. */
-export const load = (async ({ parent, params, url }) => {
+export const load = (async ({ depends, parent, params, url }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   return {
@@ -22,16 +23,36 @@ export const load = (async ({ parent, params, url }) => {
       href: "/adviser/war",
       label: "Back to the queue",
     }),
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
     week: requireOjt(await getAdviserWar({ actor, submissionId: params.id })),
   };
 }) satisfies PageServerLoad;
 
+const scopeOf = async (
+  locals: Parameters<typeof adviserActor>[0],
+  request: Request
+) => {
+  const actor = await adviserActor(locals);
+  const body = await request.formData();
+  const assignment = body.get("assignment");
+  if (assignment !== null && assignment !== actor.assignmentId) {
+    return { error: "The active role changed. Reopen the report." } as const;
+  }
+  return { actor, body } as const;
+};
+
 export const actions = {
   recordHours: async ({ locals, params, request }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
-    const body = await request.formData();
-    const hours = Math.trunc(Number(body.get("hours") ?? "0"));
-    const minutes = Math.trunc(Number(body.get("minutes") ?? "0"));
+    const scoped = await scopeOf(locals, request);
+    if ("error" in scoped) {
+      return fail(403, { message: scoped.error });
+    }
+    const hours = Math.trunc(Number(scoped.body.get("hours") ?? "0"));
+    const minutes = Math.trunc(Number(scoped.body.get("minutes") ?? "0"));
 
     if (
       !Number.isFinite(hours) ||
@@ -48,7 +69,7 @@ export const actions = {
     }
 
     const result = await recordWarHours({
-      actor,
+      actor: scoped.actor,
       minutes: hours * 60 + minutes,
       submissionId: params.id,
     });
@@ -60,13 +81,16 @@ export const actions = {
     }
 
     return {
+      changed: true,
       notice: `Hours recorded: ${hours} h ${minutes} min. The student sees the new total.`,
     };
   },
   returnForCorrection: async ({ locals, params, request }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
-    const body = await request.formData();
-    const reason = String(body.get("reason") ?? "").trim();
+    const scoped = await scopeOf(locals, request);
+    if ("error" in scoped) {
+      return fail(403, { message: scoped.error });
+    }
+    const reason = String(scoped.body.get("reason") ?? "").trim();
 
     if (reason.length < 10) {
       return fail(400, {
@@ -76,7 +100,7 @@ export const actions = {
     }
 
     const result = await returnWar({
-      actor,
+      actor: scoped.actor,
       reason,
       submissionId: params.id,
     });
@@ -88,6 +112,7 @@ export const actions = {
     }
 
     return {
+      changed: true,
       notice: "The report is back with the student. Its hours do not count.",
     };
   },

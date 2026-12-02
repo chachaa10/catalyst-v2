@@ -14,5 +14,13 @@ export const load = (async ({ parent }) => {
     listOwnWarWeeks({ actor }),
   ]);
 
-  return { hours, weeks };
+  return {
+    hours,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
+    weeks,
+  };
 }) satisfies PageServerLoad;

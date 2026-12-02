@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createQuery } from "@tanstack/svelte-query";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import UploadIcon from "@lucide/svelte/icons/upload";
 
@@ -27,13 +28,19 @@
   } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
+  import { weekQueryOptions } from "./week-data.js";
 
   let { data }: PageProps = $props();
 
-  const hours = $derived(data.hours.ok ? data.hours.value : null);
+  const query = createQuery(() =>
+    weekQueryOptions(data.scope, { hours: data.hours, weeks: data.weeks })
+  );
+  /** The load data renders first. The query only replaces it on a fresh read. */
+  const current = $derived(query.data ?? { hours: data.hours, weeks: data.weeks });
+  const hours = $derived(current.hours.ok ? current.hours.value : null);
   const weeks = $derived(
-    data.weeks.ok
-      ? data.weeks.value.toSorted(
+    current.weeks.ok
+      ? current.weeks.value.toSorted(
           (left, right) => right.weekNumber - left.weekNumber
         )
       : []
@@ -85,9 +92,9 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-3">
-      {#if !data.hours.ok}
+      {#if !current.hours.ok}
         <Banner
-          description={data.hours.failure.message}
+          description={current.hours.failure.message}
           title="Hours are not available"
           tone="warning"
         />
@@ -133,9 +140,15 @@
     </p>
   </div>
 
-  {#if !data.weeks.ok}
+  {#if query.isRefetchError && current.weeks.ok}
     <Banner
-      description={data.weeks.failure.message}
+      description="The weeks could not refresh. Reopen Weekly reports to check the list."
+      title="The refresh did not finish"
+      tone="warning"
+    />
+  {:else if !current.weeks.ok}
+    <Banner
+      description={current.weeks.failure.message}
       title="Weekly reports are not available"
       tone="warning"
     />

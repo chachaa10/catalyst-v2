@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   import {
     Banner,
     PageHeader,
-    StatusBadge
+    StatusBadge,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -13,24 +14,97 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     formatDate,
     formatDateRange,
     formatDuration,
     statusLabel,
-    warTone
+    warTone,
   } from "#lib/ojt/format.js";
+
+  import { reasonSchema, warHoursSchema } from "../../adviser-schemas.js";
+  import { emptyQueuePayload } from "../../reviews/queue.js";
+  import {
+    reviewQueueOptions,
+    writeReviewCase,
+  } from "../../reviews/review-query.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
+  const feedback = $derived(form as { message?: string; notice?: string } | null);
   const week = $derived(data.week);
   const decidable = $derived(week.status === "in_review");
+
+  const client = useQueryClient();
+  const options = $derived(reviewQueueOptions(client, data.scope, emptyQueuePayload));
+  const change = $derived.by(() => ({
+    focusId: `review-war-${week.id}`,
+    pendingLabel: "Saving the decision",
+    removeOnSuccess: true,
+  }));
+
+  let failure = $state("");
+
+  const write = async (action: string, values: Record<string, string>) => {
+    const answer = await writeReviewCase(client, options, data.scope, {
+      action,
+      assignmentId: data.scope.assignmentId,
+      change,
+      values,
+    });
+    if (!answer.ok) {
+      failure = answer.error;
+      return false;
+    }
+    failure = "";
+    return true;
+  };
+
+  const hoursForm = createForm(() => ({
+    defaultValues: {
+      assignment: data.scope.assignmentId,
+      hours: "",
+      minutes: "",
+    },
+    onSubmit: async ({ value, formApi }) => {
+      if (await write("recordHours", value)) {
+        formApi.reset({ assignment: data.scope.assignmentId, hours: "", minutes: "" });
+      }
+    },
+    validators: {
+      onChange: warHoursSchema,
+      onSubmit: warHoursSchema,
+    },
+  }));
+
+  const returnForm = createForm(() => ({
+    defaultValues: { assignment: data.scope.assignmentId, reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      if (await write("returnForCorrection", value)) {
+        formApi.reset({ assignment: data.scope.assignmentId, reason: "" });
+      }
+    },
+    validators: {
+      onChange: reasonSchema,
+      onSubmit: reasonSchema,
+    },
+  }));
+
+  const hoursMeta = hoursForm.useSelector((state) => state.fieldMeta);
+  const reasonMeta = returnForm.useSelector((state) => state.fieldMeta);
+  const hoursBusy = hoursForm.useSelector((state) => state.isSubmitting);
+  const returnBusy = returnForm.useSelector((state) => state.isSubmitting);
+
+  const firstError = (meta: unknown, field: string): string =>
+    ((meta as Record<string, { errors?: readonly { message?: string }[] }> | null)?.[field]?.errors ?? [])
+      .map((error) => error?.message ?? "")
+      .find((message) => message.length > 0) ?? "";
 </script>
 
 <svelte:head>
@@ -48,11 +122,11 @@
     {/snippet}
   </PageHeader>
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if feedback?.message || failure}
+    <Banner description={failure || feedback?.message || ""} tone="error" />
   {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
+  {#if feedback?.notice}
+    <Banner description={feedback.notice} tone="success" />
   {/if}
 
   <div class="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
@@ -125,31 +199,69 @@
       </CardHeader>
       <CardContent class="space-y-6">
         {#if decidable}
-          <form action="?/recordHours" class="grid gap-3" method="POST" use:enhance>
+          <form
+            action="?/recordHours"
+            class="grid gap-3"
+            method="POST"
+            novalidate
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (!hoursBusy.current) {
+                void hoursForm.handleSubmit();
+              }
+            }}
+          >
+            <input name="assignment" type="hidden" value={data.scope.assignmentId} />
             <div class="grid gap-3 sm:grid-cols-[6rem_6rem_auto] sm:items-end">
-              <div class="grid gap-1.5">
-                <Label for="hours">Hours</Label>
-                <Input
-                  class="w-24"
-                  id="hours"
-                  max={400}
-                  min={0}
-                  name="hours"
-                  type="number"
-                />
-              </div>
-              <div class="grid gap-1.5">
-                <Label for="minutes">Minutes</Label>
-                <Input
-                  class="w-24"
-                  id="minutes"
-                  max={59}
-                  min={0}
-                  name="minutes"
-                  type="number"
-                />
-              </div>
-              <Button class="w-full sm:w-auto" size="lg" type="submit">
+              <hoursForm.Field name="hours">
+                {#snippet children(field)}
+                  {@const error = firstError(hoursMeta.current, "hours")}
+                  <Field.Field data-invalid={error ? true : undefined}>
+                    <Field.Label for="hours">Hours</Field.Label>
+                    <Input
+                      aria-describedby={error ? "hours-error" : undefined}
+                      aria-invalid={error ? "true" : undefined}
+                      class="w-24"
+                      id="hours"
+                      max={400}
+                      min={0}
+                      name={field.name}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                      type="number"
+                      value={field.state.value}
+                    />
+                    {#if error}
+                      <Field.Error id="hours-error" errors={[{ message: error }]} />
+                    {/if}
+                  </Field.Field>
+                {/snippet}
+              </hoursForm.Field>
+              <hoursForm.Field name="minutes">
+                {#snippet children(field)}
+                  {@const error = firstError(hoursMeta.current, "minutes")}
+                  <Field.Field data-invalid={error ? true : undefined}>
+                    <Field.Label for="minutes">Minutes</Field.Label>
+                    <Input
+                      aria-describedby={error ? "minutes-error" : undefined}
+                      aria-invalid={error ? "true" : undefined}
+                      class="w-24"
+                      id="minutes"
+                      max={59}
+                      min={0}
+                      name={field.name}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                      type="number"
+                      value={field.state.value}
+                    />
+                    {#if error}
+                      <Field.Error id="minutes-error" errors={[{ message: error }]} />
+                    {/if}
+                  </Field.Field>
+                {/snippet}
+              </hoursForm.Field>
+              <Button class="w-full sm:w-auto" disabled={hoursBusy.current} size="lg" type="submit">
                 Record hours
               </Button>
             </div>
@@ -162,21 +274,42 @@
             action="?/returnForCorrection"
             class="grid gap-3 border-t border-border pt-4"
             method="POST"
-            use:enhance
+            novalidate
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (!returnBusy.current) {
+                void returnForm.handleSubmit();
+              }
+            }}
           >
-            <div class="grid gap-1.5">
-              <Label for="return-reason">Return for correction</Label>
-              <Input
-                id="return-reason"
-                name="reason"
-                placeholder="The weekly total does not match the daily hours."
-              />
-              <p class="text-[13px] text-muted-foreground">
-                Name the problem. The student gets a new signature and uploads the corrected file.
-              </p>
-            </div>
+            <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+            <returnForm.Field name="reason">
+              {#snippet children(field)}
+                {@const error = firstError(reasonMeta.current, "reason")}
+                <Field.Field data-invalid={error ? true : undefined}>
+                  <Field.Label for="return-reason">Return for correction</Field.Label>
+                  <Input
+                    aria-describedby={error ? "return-reason-error" : undefined}
+                    aria-invalid={error ? "true" : undefined}
+                    id="return-reason"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    placeholder="The weekly total does not match the daily hours."
+                    value={field.state.value}
+                  />
+                  {#if error}
+                    <Field.Error id="return-reason-error" errors={[{ message: error }]} />
+                  {:else}
+                    <p class="text-[13px] text-muted-foreground">
+                      Name the problem. The student gets a new signature and uploads the corrected file.
+                    </p>
+                  {/if}
+                </Field.Field>
+              {/snippet}
+            </returnForm.Field>
             <div class="flex justify-end">
-              <Button size="lg" type="submit" variant="outline">
+              <Button disabled={returnBusy.current} size="lg" type="submit" variant="outline">
                 Return the report
               </Button>
             </div>

@@ -536,4 +536,72 @@ test.describe("the weekly report journey", () => {
     await checkTheme("light");
     await checkTheme("dark");
   });
+
+  test("an invalid upload explains the fix and keeps the other weeks", async ({
+    page,
+  }) => {
+    await actAs(page, studentEmail);
+    await page.goto("/student/war/upload");
+    const weeksBefore = await page.getByText("Week ", { exact: false }).count();
+
+    await fileInput(page).setInputFiles({
+      buffer: Buffer.from("This is not a PDF."),
+      mimeType: "text/plain",
+      name: "signed-notes.txt",
+    });
+    await page.getByLabel("Week number").fill("5");
+    await page.getByRole("button", { name: "Submit signed WAR" }).click();
+
+    await expect(page.getByText("Choose a PDF file.").first()).toBeVisible();
+    await expect(page.getByLabel("Week number")).toHaveValue("5");
+    expect(await page.getByText("Week ", { exact: false }).count()).toBe(
+      weeksBefore
+    );
+  });
+
+  test("a repeated private save stays quiet and does not refetch", async ({
+    page,
+  }) => {
+    await actAs(page, studentEmail);
+    await page.goto("/student/journal");
+    const note = "Checked the printer paper and the label maker.";
+    await page.getByLabel("What did you do?").fill(note);
+    await page.getByRole("button", { name: "Save the note" }).click();
+    await expect(
+      page.getByRole("button", { name: "Save the change" })
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+
+    let reads = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        request.url().includes("/student/journal/data")
+      ) {
+        reads += 1;
+      }
+    });
+    await page.getByRole("button", { name: "Save the change" }).click();
+    await expect(
+      page.getByText("That note is already saved. No changes made.")
+    ).toBeVisible();
+    expect(reads).toBe(0);
+    await expect(
+      page.getByRole("textbox", { name: "Note for 2026-11-30" })
+    ).toHaveValue(note);
+  });
+
+  test("a saved draft that did not change reports no new save", async ({
+    page,
+  }) => {
+    await actAs(page, studentEmail);
+    await page.goto("/student/war");
+    const draft = page.getByRole("link", { name: "Open the draft" }).first();
+    await expect(draft).toBeVisible();
+    await draft.click();
+    await page.getByRole("button", { name: "Save the draft" }).click();
+    await expect(
+      page.getByText("That draft is already saved. No changes made.")
+    ).toBeVisible();
+  });
 });

@@ -21,6 +21,7 @@ export const navGroups = [
  * read from the group control rather than from a link.
  */
 export const expectNavGroups = async (page: Page): Promise<void> => {
+  await page.locator("html[data-hydrated]").waitFor({ state: "attached" });
   const nav = page.getByRole("navigation", { name: "Admin navigation" });
   await expect(nav).toBeVisible();
   const labels = await nav
@@ -52,8 +53,13 @@ export const expectShell = async (page: Page): Promise<void> => {
 
 export const expectHeading = async (
   page: Page,
-  name: string
+  name: string,
+  options: { hydrated?: boolean } = {}
 ): Promise<void> => {
+  // A native test runs with JavaScript turned off, so the marker never appears.
+  if (options.hydrated !== false) {
+    await page.locator("html[data-hydrated]").waitFor({ state: "attached" });
+  }
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 };
 

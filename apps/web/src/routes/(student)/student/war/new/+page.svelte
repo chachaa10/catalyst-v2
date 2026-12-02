@@ -40,6 +40,7 @@
       action="?/saveDraft"
       form={data.form}
       journalNotes={data.journal}
+      scope={data.scope}
       showDelete={false}
     />
   {/if}

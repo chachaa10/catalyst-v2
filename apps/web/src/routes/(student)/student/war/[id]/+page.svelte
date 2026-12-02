@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import DownloadIcon from "@lucide/svelte/icons/download";
-  import PrinterIcon from "@lucide/svelte/icons/printer";
+  import { createForm } from "@tanstack/svelte-form";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
+  import { invalidateAll } from "$app/navigation";
 
   import {
     Banner,
@@ -28,14 +29,62 @@
 
   import WarEditor from "../war-editor.svelte";
   import type { PageProps } from "./$types";
+  import type { DraftFailure } from "../draft-action.js";
+  import { sendSignedAction } from "../signed-action-client.js";
+  import { weekQueryKey } from "../week-data.js";
 
-  let { data, form }: PageProps = $props();
+  let { data, form: actionForm }: PageProps = $props();
 
+  const client = useQueryClient();
   const detail = $derived(data.detail);
-
   const history = $derived(
     detail.history.toSorted((left, right) => right.revision - left.revision)
   );
+
+  const initialFailure = untrack(() =>
+    actionForm && "error" in actionForm
+      ? (actionForm as DraftFailure)
+      : null
+  );
+  const initialNotice = untrack(() => {
+    if (actionForm && "notice" in actionForm) {
+      return String(actionForm.notice);
+    }
+    if (actionForm && "outcome" in actionForm) {
+      return "The signed report is in review. The adviser checks it next.";
+    }
+    return "";
+  });
+
+  let notice = $state(initialNotice);
+  let failure = $state<DraftFailure | null>(initialFailure);
+
+  const signed = createForm(() => ({
+    defaultValues: { file: null as File | null },
+    onSubmit: async ({ value, formApi }) => {
+      if (!value.file) {
+        failure = { error: "The file is empty. Choose the signed report." };
+        return;
+      }
+      const body = new FormData();
+      body.set("file", value.file);
+      body.set("assignment", data.scope.assignmentId);
+      const result = await sendSignedAction(body);
+      if (!result.ok) {
+        ({ failure } = result);
+        notice = "";
+        return;
+      }
+      failure = null;
+      notice = "The signed report is in review. The adviser checks it next.";
+      formApi.reset({ file: null });
+      await invalidateAll();
+      void client.invalidateQueries({
+        exact: true,
+        queryKey: weekQueryKey(data.scope),
+      });
+    },
+  }));
 </script>
 
 <svelte:head>
@@ -56,13 +105,12 @@
     {/snippet}
   </PageHeader>
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if notice}
+    <LiveRegion message={notice} />
+    <Banner description={notice} tone="success" />
   {/if}
-
-  {#if form?.notice}
-    <LiveRegion message={form.notice} />
-    <Banner description={form.notice} tone="success" />
+  {#if failure}
+    <Banner description={failure.error} tone="error" />
   {/if}
 
   {#if detail.status === "draft"}
@@ -73,7 +121,6 @@
 
     <div class="flex flex-wrap gap-2">
       <Button href={`/student/war/${detail.id}/print`} size="lg" variant="outline">
-        <PrinterIcon class="size-4" aria-hidden="true" />
         Review for print
       </Button>
     </div>
@@ -82,6 +129,7 @@
       action="?/saveDraft"
       form={data.form}
       journalNotes={data.journal}
+      scope={data.scope}
       showDelete
     />
   {:else}
@@ -142,7 +190,6 @@
 
           {#if detail.signedFile}
             <Button href={detail.signedFile.href} size="lg" variant="outline">
-              <DownloadIcon class="size-4" aria-hidden="true" />
               Download the signed report
             </Button>
           {/if}
@@ -160,57 +207,52 @@
           </CardHeader>
         </Card>
       {:else}
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">History</CardTitle>
-          <CardDescription>
-            A returned week does not count. The hours count once after the adviser records them.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ol class="grid gap-3">
-            {#each history as entry (entry.id)}
-              <li class="rounded-lg border border-border bg-card p-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <p class="text-sm font-semibold text-foreground">
-                    Revision {entry.revision}
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-lg font-semibold">History</CardTitle>
+            <CardDescription>
+              A returned week does not count. The hours count once after the adviser records them.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol class="grid gap-3">
+              {#each history as entry (entry.id)}
+                <li class="rounded-lg border border-border bg-card p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm font-semibold text-foreground">
+                      Revision {entry.revision}
+                    </p>
+                    <StatusBadge
+                      label={statusLabel(entry.decision)}
+                      tone={warTone[entry.decision === "recorded" ? "hours_recorded" : entry.decision]}
+                    />
+                  </div>
+                  <p class="mt-1 text-[13px] text-muted-foreground">
+                    Sent {formatDate(entry.submittedAt)}
+                    {#if entry.decidedAt}
+                      · decided {formatDate(entry.decidedAt)}
+                    {/if}
                   </p>
-                  <StatusBadge
-                    label={statusLabel(entry.decision)}
-                    tone={warTone[entry.decision === "recorded" ? "hours_recorded" : entry.decision]}
-                  />
-                </div>
-                <p class="mt-1 text-[13px] text-muted-foreground">
-                  Sent {formatDate(entry.submittedAt)}
-                  {#if entry.decidedAt}
-                    · decided {formatDate(entry.decidedAt)}
+                  {#if entry.recordedMinutes !== null}
+                    <p class="text-[13px] font-medium text-foreground">
+                      {formatDuration(entry.recordedMinutes)} recorded
+                    </p>
                   {/if}
-                </p>
-                {#if entry.recordedMinutes !== null}
-                  <p class="text-[13px] font-medium text-foreground">
-                    {formatDuration(entry.recordedMinutes)} recorded
-                  </p>
-                {/if}
-                {#if entry.returnReason}
-                  <p class="text-[13px] leading-5 text-foreground">
-                    Reason: {entry.returnReason}
-                  </p>
-                {/if}
-                {#if entry.signedFile}
-                  <Button
-                    class="mt-2"
-                    href={entry.signedFile.href}
-                    size="lg"
-                    variant="ghost"
-                  >
-                    Download the file
-                  </Button>
-                {/if}
-              </li>
-            {/each}
-          </ol>
-        </CardContent>
-      </Card>
+                  {#if entry.returnReason}
+                    <p class="text-[13px] leading-5 text-foreground">
+                      Reason: {entry.returnReason}
+                    </p>
+                  {/if}
+                  {#if entry.signedFile}
+                    <Button class="mt-2" href={entry.signedFile.href} size="lg" variant="ghost">
+                      Download the file
+                    </Button>
+                  {/if}
+                </li>
+              {/each}
+            </ol>
+          </CardContent>
+        </Card>
       {/if}
     </div>
 
@@ -223,23 +265,35 @@
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form
-            action="?/uploadSigned"
-            enctype="multipart/form-data"
-            method="POST"
-            use:enhance
-            class="grid gap-4"
-          >
-            <FileUpload
-              description="One PDF, up to 10 MB. The file must carry the supervisor signature."
-              id="corrected-file"
-              label="Corrected signed report"
-              name="file"
-            />
-            <div class="flex justify-end">
-              <Button size="lg" type="submit">Submit the corrected week</Button>
-            </div>
-          </form>
+          <signed.Field name="file">
+            {#snippet children(field)}
+              <form
+                action="?/uploadSigned"
+                enctype="multipart/form-data"
+                method="POST"
+                class="grid gap-4"
+                onsubmit={(event) => {
+                  event.preventDefault();
+                  if (!signed.state.isSubmitting) {
+                    void signed.handleSubmit();
+                  }
+                }}
+              >
+                <FileUpload
+                  description="One PDF, up to 10 MB. The file must carry the supervisor signature."
+                  id="corrected-file"
+                  label="Corrected signed report"
+                  name="file"
+                  onSelect={(file) => field.handleChange(file)}
+                />
+                <div class="flex justify-end">
+                  <Button disabled={signed.state.isSubmitting} size="lg" type="submit">
+                    Submit the corrected week
+                  </Button>
+                </div>
+              </form>
+            {/snippet}
+          </signed.Field>
         </CardContent>
       </Card>
     {:else if detail.status === "in_review"}

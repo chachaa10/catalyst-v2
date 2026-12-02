@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
+
   import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -6,15 +10,15 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     formatDate,
     formatDateRange,
     statusLabel,
-    warTone
+    warTone,
   } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
@@ -22,6 +26,28 @@
   let { data }: PageProps = $props();
 
   const rows = $derived(data.queue.ok ? data.queue.value : []);
+
+  /** The search is a read. TanStack owns submit; GET keeps the no-JS path. */
+  const searchForm = createForm(() => ({
+    defaultValues: { search: data.search },
+    onSubmit: async ({ value }) => {
+      const search = value.search.trim();
+      await goto(
+        search.length > 0
+          ? `/adviser/war?search=${encodeURIComponent(search)}`
+          : "/adviser/war"
+      );
+    },
+  }));
+
+  $effect(() => {
+    const { search } = data;
+    // A field write must not become a dependency of this effect, or the field
+    // and the URL update each other on every render.
+    untrack(() => {
+      searchForm.setFieldValue("search", search);
+    });
+  });
 </script>
 
 <svelte:head>
@@ -34,19 +60,35 @@
     title="Weekly report queue"
   />
 
-  <form class="flex flex-wrap items-end gap-3" method="get">
-    <div class="grid gap-1.5">
-      <Label for="war-search">Search by student</Label>
-      <Input
-        class="w-64"
-        id="war-search"
-        name="search"
-        type="search"
-        value={data.search}
-      />
-    </div>
-    <Button size="lg" type="submit" variant="outline">Search</Button>
-  </form>
+  <Card>
+    <CardContent>
+      <form
+        class="flex flex-wrap items-end gap-3"
+        method="get"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void searchForm.handleSubmit();
+        }}
+      >
+        <searchForm.Field name="search">
+          {#snippet children(field)}
+            <Field.Field>
+              <Field.Label for="war-search">Search by student</Field.Label>
+              <Input
+                class="w-64"
+                id="war-search"
+                name={field.name}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                type="search"
+                value={field.state.value}
+              />
+            </Field.Field>
+          {/snippet}
+        </searchForm.Field>
+        <Button size="lg" type="submit" variant="outline">Search</Button>
+      </form>
+    </CardContent>
+  </Card>
 
   {#if !data.queue.ok}
     <Banner
