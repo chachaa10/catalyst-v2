@@ -2,10 +2,7 @@ export interface FieldErrorMessage {
   message: string;
 }
 
-/**
- * Convert a superforms field error to the shadcn-svelte Field.Error shape.
- * Superforms stores field errors as a list of strings.
- */
+/** Convert action field errors from strings to the Field.Error shape. */
 export const fieldErrors = (value: unknown): FieldErrorMessage[] => {
   if (!Array.isArray(value)) {
     return [];

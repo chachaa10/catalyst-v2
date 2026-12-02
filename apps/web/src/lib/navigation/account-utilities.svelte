@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
+  import SignOutForm from "#lib/auth/sign-out-form.svelte";
   import { accountUtilities } from "./work-nav.ts";
   import type { RoleKey } from "./work-nav.ts";
 
   interface Props {
-    onSignOut: () => Promise<void> | void;
     role: RoleKey;
   }
 
-  let { onSignOut, role }: Props = $props();
+  let { role }: Props = $props();
 
   const utilities = $derived(accountUtilities(role));
 </script>
@@ -32,7 +31,5 @@
       </li>
     {/each}
   </ul>
-  <Button class="mt-3 w-full" onclick={onSignOut} variant="outline">
-    Sign out
-  </Button>
+  <SignOutForm class="mt-3" variant="outline" />
 </div>
