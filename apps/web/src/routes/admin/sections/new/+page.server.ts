@@ -5,17 +5,17 @@ import {
   PROGRAMS,
 } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../../lib/feedback/register.js";
-import {
-  appErrorMessage,
-  requireAdmin,
-} from "../../../../lib/server/admin.server";
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { feedback, fill } from "#lib/feedback/register.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { runtime } from "#lib/server/runtime.server.ts";
+
+import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
@@ -26,37 +26,41 @@ export const load = (async ({ request }) => {
   const activeTerm = terms.find((term) => term.state === "active");
 
   return {
-    form: await superValidate(
-      { termCode: activeTerm?.code ?? "" },
-      zod4(createSectionSchema),
-      { errors: false }
-    ),
     programs: PROGRAMS,
     terms,
     user,
+    values: { code: "", programCode: "", termCode: activeTerm?.code ?? "" },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await superValidate(request, zod4(createSectionSchema));
-    if (!form.valid) {
-      return fail(400, { announce: undefined, form, notice: undefined });
+    const form = await request.formData();
+    const values = {
+      code: field(form, "code"),
+      programCode: field(form, "programCode"),
+      termCode: field(form, "termCode"),
+    };
+    const parsed = createSectionSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      } satisfies FormError<typeof values>);
     }
 
     const result = await runServerEffect(
-      createSection({ ...form.data, actor })
+      createSection({ ...parsed.data, actor })
     );
-
     if (!result.ok) {
-      return message(
-        form,
-        fill(feedback.saveSection.failure, {
+      return fail(400, {
+        error: fill(feedback.saveSection.failure, {
           "field error": appErrorMessage(result.error),
         }),
-        { status: 400 }
-      );
+        values,
+      } satisfies FormError<typeof values>);
     }
 
     redirect(303, `/admin/sections/${result.value.id}?notice=saved`);

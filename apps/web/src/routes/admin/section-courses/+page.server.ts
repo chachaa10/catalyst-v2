@@ -6,84 +6,108 @@ import {
 } from "@catalyst-v2/core/academics";
 import { error, fail } from "@sveltejs/kit";
 import { Effect } from "effect";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../lib/feedback/register.js";
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
-} from "../../../lib/server/admin.server";
-import { runServerEffect } from "../../../lib/server/effect-result.server";
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+
 import type { Actions, PageServerLoad } from "./$types";
 
-/**
- * The register holds no bulk row. The adviser row of the section course form is
- * the closest row, so the list reports the same text.
- */
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const entry = feedback.changeAdviser;
-
-const assignFailed = (status: number, reason: string) => {
-  const text = fill(entry.failure, { reason });
-  return fail(status, {
-    announce: text,
-    bulkResult: null,
-    message: text,
-    notice: null,
-  });
-};
 
 export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
   const search = url.searchParams.get("search") ?? "";
 
   const result = await runServerEffect(
-    Effect.gen(function* loadSectionCoursesPage() {
-      const { advisers, courses } = yield* Effect.all(
-        {
-          advisers: listAdvisers({ actor }),
-          courses: listSectionCourses({ actor, search }),
-        },
-        { concurrency: "unbounded" }
-      );
-      return { advisers, courses };
-    })
+    Effect.all(
+      {
+        advisers: listAdvisers({ actor }),
+        courses: listSectionCourses({ actor, search }),
+      },
+      { concurrency: "unbounded" }
+    )
   );
-
   if (!result.ok) {
     error(500, appErrorMessage(result.error));
   }
 
-  return { actor, ...result.value, search, user };
+  return {
+    actor,
+    ...result.value,
+    search,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
+    user,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
   bulkAssign: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
-    const ids = form
-      .getAll("ids")
-      .filter((value): value is string => typeof value === "string");
-    const parsed = bulkReassignAdvisersSchema.safeParse({
-      adviserId: String(form.get("adviserId") ?? ""),
-      ids,
-      reason: String(form.get("reason") ?? ""),
-    });
+    const values = {
+      adviserId: field(form, "adviserId"),
+      ids: form
+        .getAll("ids")
+        .filter((value): value is string => typeof value === "string"),
+      reason: field(form, "reason"),
+    };
+    const parsed = bulkReassignAdvisersSchema.safeParse(values);
     if (!parsed.success) {
-      return assignFailed(
-        400,
-        parsed.error.issues[0]?.message ?? "Check the form."
+      const reason = parsed.error.issues[0]?.message ?? "Check the form.";
+      return fail(400, {
+        announce: null,
+        error: fill(entry.failure, { reason }),
+        errors: z.flattenError(parsed.error).fieldErrors,
+        notice: null,
+        outcome: null,
+        values,
+      });
+    }
+
+    // Every selected row already holds the adviser and no note is added. The
+    // action reports an unchanged outcome and writes nothing.
+    if (parsed.data.reason.trim() === "") {
+      const current = await runServerEffect(
+        listSectionCourses({ actor, search: "" })
       );
+      if (current.ok) {
+        const selected = new Set(parsed.data.ids);
+        const unchanged = current.value
+          .filter((row) => selected.has(row.id))
+          .every((row) => row.adviserId === parsed.data.adviserId);
+        if (unchanged && current.value.some((row) => selected.has(row.id))) {
+          return {
+            announce: "Adviser unchanged. No courses changed.",
+            notice: "Adviser unchanged. No courses changed.",
+            outcome: { status: "unchanged" as const },
+          };
+        }
+      }
     }
 
     const result = await runServerEffect(
       reassignAdvisers({ ...parsed.data, actor })
     );
-
     if (!result.ok) {
-      return assignFailed(
-        appErrorStatus(result.error),
-        appErrorMessage(result.error)
-      );
+      const reason = appErrorMessage(result.error);
+      return fail(appErrorStatus(result.error), {
+        announce: null,
+        error: fill(entry.failure, { reason }),
+        notice: null,
+        outcome: null,
+        values,
+      });
     }
 
     const advisers = await runServerEffect(listAdvisers({ actor }));
@@ -91,12 +115,17 @@ export const actions = {
       ? (advisers.value.find((row) => row.id === parsed.data.adviserId)?.name ??
         parsed.data.adviserId)
       : parsed.data.adviserId;
-
+    const notice = fill(entry.success, { name: adviserName });
     return {
       announce: entry.announce,
-      bulkResult: result.value,
-      message: null,
-      notice: fill(entry.success, { name: adviserName }),
+      notice,
+      outcome: {
+        adviserId: parsed.data.adviserId,
+        adviserName,
+        failed: result.value.failed,
+        status: "changed" as const,
+        succeeded: result.value.succeeded,
+      },
     };
   },
 } satisfies Actions;

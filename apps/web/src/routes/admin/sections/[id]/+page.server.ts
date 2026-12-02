@@ -8,22 +8,20 @@ import {
   updateSectionSchema,
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../../lib/feedback/register.js";
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
-} from "../../../../lib/server/admin.server";
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+
+import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-/**
- * The register holds one row for the section form. Archive and restore have no
- * row of their own, so they report the save text with the error in its slot.
- */
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const entry = feedback.saveSection;
 
 const saveFailed = (status: number, reason: string) => {
@@ -35,26 +33,20 @@ export const load = (async ({ params, request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
   const result = await runServerEffect(getSection({ actor, id: params.id }));
-
   if (!result.ok) {
     error(500, appErrorMessage(result.error));
   }
-
   const section = result.value;
-
   if (!section) {
     error(404, "Section not found.");
   }
 
   return {
     actor,
-    notice: url.searchParams.get("notice"),
     section,
-    updateForm: await superValidate(
-      { code: section.code },
-      zod4(updateSectionSchema)
-    ),
     user,
+    values: { code: section.code },
+    notice: url.searchParams.get("notice"),
   };
 }) satisfies PageServerLoad;
 
@@ -63,7 +55,7 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
     const parsed = archiveRecordSchema.safeParse({
-      reason: String(form.get("reason") ?? ""),
+      reason: field(form, "reason"),
     });
     if (!parsed.success) {
       return saveFailed(
@@ -71,25 +63,23 @@ export const actions = {
         parsed.error.issues[0]?.message ?? "Enter a reason."
       );
     }
-
     const result = await runServerEffect(
       archiveSection({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
       return saveFailed(
         appErrorStatus(result.error),
         appErrorMessage(result.error)
       );
     }
-
     redirect(303, `/admin/sections/${params.id}?notice=archived`);
   },
+
   restore: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
     const parsed = restoreRecordSchema.safeParse({
-      reason: String(form.get("reason") ?? "Restored by an admin."),
+      reason: field(form, "reason") || "Restored by an admin.",
     });
     if (!parsed.success) {
       return saveFailed(
@@ -97,39 +87,42 @@ export const actions = {
         parsed.error.issues[0]?.message ?? "Check the reason."
       );
     }
-
     const result = await runServerEffect(
       restoreSection({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
       return saveFailed(
         appErrorStatus(result.error),
         appErrorMessage(result.error)
       );
     }
-
     redirect(303, `/admin/sections/${params.id}?notice=restored`);
   },
+
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await superValidate(request, zod4(updateSectionSchema));
-    if (!form.valid) {
-      return fail(400, { announce: undefined, form, notice: undefined });
+    const form = await request.formData();
+    const values = { code: field(form, "code") };
+    const parsed = updateSectionSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      } satisfies FormError<typeof values>);
     }
 
     const result = await runServerEffect(
-      updateSection({ ...form.data, actor, id: params.id })
+      updateSection({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
-      return message(
-        form,
-        fill(entry.failure, { "field error": appErrorMessage(result.error) }),
-        { status: 400 }
-      );
+      return fail(appErrorStatus(result.error), {
+        error: fill(entry.failure, {
+          "field error": appErrorMessage(result.error),
+        }),
+        values,
+      } satisfies FormError<typeof values>);
     }
-
     redirect(303, `/admin/sections/${params.id}?notice=saved`);
   },
 } satisfies Actions;

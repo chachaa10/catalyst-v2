@@ -406,6 +406,78 @@ test.describe("the setup states for the pull request", () => {
   });
 });
 
+test.describe("the academic setup forms", () => {
+  test("the term form keeps card surfaces, native fields and client validation", async ({
+    page,
+  }) => {
+    await actAs(page, adminCredentials.email);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/admin/terms/new");
+
+    const group = page.getByRole("region", { name: "Term details" });
+    await expect(group).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(group).toHaveCSS("background-color", "rgb(21, 31, 46)");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    const code = group.getByLabel("Term code");
+    const name = group.getByLabel("Term name");
+    // The controls are native form fields with stable names.
+    await expect(code).toHaveAttribute("name", "code");
+    await expect(name).toHaveAttribute("name", "name");
+
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") {
+        posts.push(new URL(request.url()).pathname);
+      }
+    });
+    await page.getByRole("button", { name: "Create term" }).click();
+    await expect(page.getByText("Enter a term code.").first()).toBeVisible();
+    await expect(page.getByText("Enter a term name.").first()).toBeVisible();
+    // Client validation stops the post. The server stays the source of truth.
+    expect(posts).toEqual([]);
+  });
+
+  test("the import keeps preview and commit apart", async ({ page }) => {
+    await actAs(page, adminCredentials.email);
+    await previewRoster(page);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Step 2: Preview" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save valid rows" })
+    ).toBeEnabled();
+
+    // A failed row keeps its reason on the preview, before any write.
+    await expect(
+      page
+        .getByRole("list", { name: "Failed checks" })
+        .getByText("The program is not known.")
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Checks before the import" })
+    ).toBeVisible();
+  });
+});
+
+test.describe("academic forms without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the term form shows server field errors and keeps the typed code", async ({
+    page,
+  }) => {
+    await actAs(page, adminCredentials.email);
+    await page.goto("/admin/terms/new");
+    const code = page.getByLabel("Term code");
+    await code.fill("E2E-NOJS-1");
+    await page.getByRole("button", { name: "Create term" }).click();
+    await expect(page.getByText("Enter a term name.").first()).toBeVisible();
+    await expect(code).toHaveValue("E2E-NOJS-1");
+  });
+});
+
 /**
  * The recovery state. The reactivation changes the record, so the test runs
  * last and the screenshots above keep the exception state.

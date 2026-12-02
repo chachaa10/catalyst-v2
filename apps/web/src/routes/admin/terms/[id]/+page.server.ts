@@ -12,26 +12,26 @@ import {
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { Effect } from "effect";
-import { message, superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../../lib/feedback/register.js";
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
-} from "../../../../lib/server/admin.server";
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
-import {
-  loadCan,
-  requirePermission,
-} from "../../../../lib/server/permission.js";
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { loadCan, requirePermission } from "#lib/server/permission.ts";
+
+import type { FormError } from "../form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const toISODate = (value: Date | string) =>
   new Date(value).toISOString().slice(0, 10);
 
-export const load = (async ({ params, request, url }) => {
+export const load = (async ({ depends, params, request, url }) => {
+  depends(`app:term:${params.id}`);
   const { actor } = await requireAdmin(request.headers);
   await requirePermission({
     action: "read",
@@ -71,38 +71,33 @@ export const load = (async ({ params, request, url }) => {
     canUpdate: can("term", "update"),
     notice: url.searchParams.get("notice"),
     term,
-    updateForm: await superValidate(
-      {
-        code: term.code,
-        endsAt: toISODate(term.endsAt),
-        name: term.name,
-        startsAt: toISODate(term.startsAt),
-      },
-      zod4(updateTermSchema)
-    ),
+    values: {
+      code: term.code,
+      endsAt: toISODate(term.endsAt),
+      name: term.name,
+      startsAt: toISODate(term.startsAt),
+    },
   };
 }) satisfies PageServerLoad;
 
+const requireStateWrite = async (request: Request, params: { id: string }) => {
+  const { actor } = await requireAdmin(request.headers);
+  await requirePermission({
+    action: "state",
+    actor,
+    resource: "term",
+    targetId: params.id,
+    targetType: "term",
+  });
+  return actor;
+};
+
 export const actions = {
   activate: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    await requirePermission({
-      action: "state",
-      actor,
-      resource: "term",
-      targetId: params.id,
-      targetType: "term",
-    });
-
+    const actor = await requireStateWrite(request, params);
     const result = await runServerEffect(
-      setTermState({
-        actor,
-        id: params.id,
-        note: "",
-        state: "active",
-      })
+      setTermState({ actor, id: params.id, note: "", state: "active" })
     );
-
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         message: fill(feedback.setTermActive.failure, {
@@ -110,7 +105,6 @@ export const actions = {
         }),
       });
     }
-
     redirect(303, `/admin/terms/${params.id}?notice=active`);
   },
 
@@ -118,40 +112,29 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
     const parsed = archiveRecordSchema.safeParse({
-      reason: String(form.get("reason") ?? ""),
+      reason: field(form, "reason"),
     });
     if (!parsed.success) {
       return fail(400, {
         message: parsed.error.issues[0]?.message ?? "Enter a reason.",
       });
     }
-
     const result = await runServerEffect(
       archiveTerm({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         message: appErrorMessage(result.error),
       });
     }
-
     redirect(303, `/admin/terms/${params.id}`);
   },
 
   close: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    await requirePermission({
-      action: "state",
-      actor,
-      resource: "term",
-      targetId: params.id,
-      targetType: "term",
-    });
-
+    const actor = await requireStateWrite(request, params);
     const form = await request.formData();
     const parsed = setTermStateSchema.safeParse({
-      note: String(form.get("note") ?? ""),
+      note: field(form, "note"),
       state: "closed",
     });
     if (!parsed.success) {
@@ -159,11 +142,9 @@ export const actions = {
         message: parsed.error.issues[0]?.message ?? "Enter a valid note.",
       });
     }
-
     const result = await runServerEffect(
       setTermState({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         message: fill(feedback.closeTerm.failure, {
@@ -171,7 +152,6 @@ export const actions = {
         }),
       });
     }
-
     redirect(303, `/admin/terms/${params.id}?notice=closed`);
   },
 
@@ -179,24 +159,21 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
     const parsed = restoreRecordSchema.safeParse({
-      reason: String(form.get("reason") ?? "Restored by an admin."),
+      reason: field(form, "reason") || "Restored by an admin.",
     });
     if (!parsed.success) {
       return fail(400, {
         message: parsed.error.issues[0]?.message ?? "Check the reason.",
       });
     }
-
     const result = await runServerEffect(
       restoreTerm({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         message: appErrorMessage(result.error),
       });
     }
-
     redirect(303, `/admin/terms/${params.id}`);
   },
 
@@ -210,25 +187,39 @@ export const actions = {
       targetType: "term",
     });
 
-    const updateForm = await superValidate(request, zod4(updateTermSchema));
-    if (!updateForm.valid) {
-      return fail(400, { updateForm });
+    const form = await request.formData();
+    const values = {
+      code: field(form, "code"),
+      endsAt: field(form, "endsAt"),
+      name: field(form, "name"),
+      startsAt: field(form, "startsAt"),
+    };
+    const parsed = updateTermSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      } satisfies FormError<typeof values>);
     }
 
     const result = await runServerEffect(
-      updateTerm({ ...updateForm.data, actor, id: params.id })
+      updateTerm({ ...parsed.data, actor, id: params.id })
     );
-
     if (!result.ok) {
-      return message(
-        updateForm,
-        fill(feedback.saveTerm.failure, {
+      return fail(appErrorStatus(result.error), {
+        error: fill(feedback.saveTerm.failure, {
           "field error": appErrorMessage(result.error),
         }),
-        { status: appErrorStatus(result.error) }
-      );
+        values,
+      } satisfies FormError<typeof values>);
     }
-
+    if (request.headers.get("x-sveltekit-action") === "true") {
+      return {
+        notice: feedback.saveTerm.announce,
+        values: parsed.data,
+      };
+    }
     redirect(303, `/admin/terms/${params.id}?notice=saved`);
   },
 } satisfies Actions;
