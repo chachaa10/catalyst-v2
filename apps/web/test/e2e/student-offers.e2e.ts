@@ -301,7 +301,9 @@ test.describe("the student offer journey", () => {
           .getByRole("alert")
           .getByText("The offer was not accepted. The offer expired.")
       ).toBeVisible();
-      await expect(page.getByText("Offer Expired")).toBeVisible();
+      await expect(
+        page.getByText("Offer Expired", { exact: true })
+      ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Accept the offer" })
       ).toHaveCount(0);

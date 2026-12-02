@@ -36,10 +36,11 @@ test.describe("the student workspace", () => {
 
     // The note lands in an editable field, so its text is a value.
     await expect(
-      page.getByRole("button", { name: "Save the change" })
+      page.getByRole("button", { name: "Save the change" }).first()
     ).toBeVisible();
+    await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: "Delete the note" }).click();
+    await page.getByRole("button", { name: "Delete the note" }).first().click();
 
     await expect(page.getByText("No note yet")).toBeVisible();
   });

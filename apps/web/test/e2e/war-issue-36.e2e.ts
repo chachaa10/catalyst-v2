@@ -109,7 +109,7 @@ test.describe("the weekly report journey", () => {
     await page.getByLabel("What did you do?").fill(noteBody);
     await page.getByRole("button", { name: "Save the note" }).click();
     await expect(
-      page.getByRole("button", { name: "Save the change" })
+      page.getByRole("button", { name: "Save the change" }).first()
     ).toBeVisible();
 
     // Hold the client scripts so the server-rendered form is visible first.
@@ -568,7 +568,7 @@ test.describe("the weekly report journey", () => {
     await page.getByLabel("What did you do?").fill(note);
     await page.getByRole("button", { name: "Save the note" }).click();
     await expect(
-      page.getByRole("button", { name: "Save the change" })
+      page.getByRole("button", { name: "Save the change" }).first()
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
 
