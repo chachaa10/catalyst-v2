@@ -4,6 +4,7 @@
  * because the enhanced submit does not paint its banner in the preview.
  */
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 import { baseURL } from "./env";
 import { fixtures } from "./fixtures";
@@ -21,12 +22,16 @@ test.describe("the admin screens", () => {
     const program = page.locator("select").first();
     await expect(program).toBeVisible();
     await program.selectOption({ index: 1 });
+    const selectedProgram = await program.inputValue();
     await page
       .getByRole("button", { name: /apply|filter|show/iu })
       .first()
       .click();
 
     await expectHeading(page, "OJT report");
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("program"))
+      .toBe(selectedProgram);
   });
 
   test("the students roster lists the seeded students", async ({ page }) => {
@@ -44,6 +49,26 @@ test.describe("the admin screens", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: fixtures().company.name })
     ).toBeVisible();
+  });
+});
+
+test.describe("admin report filters without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the native GET filter keeps the selected program", async ({ page }) => {
+    await page.goto("/admin/reports");
+    await expectHeading(page, "OJT report", { hydrated: false });
+
+    const program = page.getByLabel("Program", { exact: true });
+    await program.selectOption({ index: 1 });
+    const selectedProgram = await program.inputValue();
+    await page.getByRole("button", { name: "Apply filters" }).click();
+
+    await expect(page).toHaveURL(/program=/u);
+    expect(new URL(page.url()).searchParams.get("program")).toBe(
+      selectedProgram
+    );
+    await expectHeading(page, "OJT report", { hydrated: false });
   });
 });
 
@@ -87,5 +112,234 @@ test.describe("the admin release actions", () => {
 
     expect(answer.status()).toBe(200);
     expect(await answer.text()).toContain("Placement handed");
+  });
+});
+
+const groupPath = "/admin/permissions?view=resource:invitation";
+const groupApiPath = "/admin/permissions/group";
+const savePath = /\/admin\/permissions\?.*\/save/u;
+const studentRead = "student:invitation:read";
+
+const checkedCells = (page: Page): Promise<string[]> =>
+  page
+    .locator('input[name="cells"]')
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((node) => (node as HTMLInputElement).checked)
+        .map((node) => (node as HTMLInputElement).value)
+    );
+
+const postGroup = (
+  request: APIRequestContext,
+  assignment: string,
+  cells: string[]
+) => {
+  const body = new URLSearchParams({
+    assignment,
+    group: "resource:invitation",
+  });
+  for (const key of cells) {
+    body.append("cells", key);
+  }
+  return request.post("/admin/permissions?/save", {
+    data: body.toString(),
+    headers: {
+      accept: "application/json",
+      "content-type": "application/x-www-form-urlencoded",
+      origin: baseURL,
+      "x-sveltekit-action": "true",
+    },
+  });
+};
+
+test.describe("the permission matrix group", () => {
+  test("loads one group, keeps pending edits, and uses card surfaces", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/admin/permissions");
+    await expectHeading(page, "Permission matrix");
+
+    const group = page.getByRole("region", { name: "Resource: Account" });
+    await expect(group).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.evaluate(() => {
+      document.documentElement.classList.add("dark");
+    });
+    await expect(group).toHaveCSS("background-color", "rgb(21, 31, 46)");
+    await expect(
+      group.getByRole("checkbox", { name: "account read for Admin" })
+    ).toBeEnabled();
+    expect(await page.locator('input[name="cells"]').count()).toBe(125);
+
+    await page.getByLabel("Role or resource").selectOption("role:student");
+    await page.getByRole("button", { name: "Show group" }).click();
+    await expect(page).toHaveURL(/view=role(?::|%3A)student/u);
+    await expectHeading(page, "Permission matrix");
+    const student = page.getByRole("checkbox", {
+      name: "account read for Student",
+    });
+    await expect(student).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: "account read for Admin" })
+    ).toHaveCount(0);
+
+    const save = page.getByRole("button", { name: "Save changes" });
+    await expect(save).toBeDisabled();
+    // The account-read grant is enabled by default. Toggle it off to exercise
+    // the pending-change path rather than checking an already-checked box.
+    await student.uncheck();
+    await expect(save).toBeEnabled();
+    await page.getByLabel("Role or resource").selectOption("resource:account");
+    await page.getByRole("button", { name: "Show group" }).click();
+    await expectHeading(page, "Permission matrix");
+    await expect(
+      page.getByRole("checkbox", { name: "account read for Admin" })
+    ).toBeVisible();
+    await page.getByLabel("Role or resource").selectOption("role:student");
+    await page.getByRole("button", { name: "Show group" }).click();
+    await expectHeading(page, "Permission matrix");
+    await expect(
+      page.getByRole("checkbox", { name: "account read for Student" })
+    ).not.toBeChecked();
+    await expect(
+      page.getByRole("button", { name: "Save changes" })
+    ).toBeEnabled();
+
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(
+      page.getByRole("button", { name: "Save changes" })
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("checkbox", { name: "account read for Student" })
+    ).toBeChecked();
+  });
+
+  test("reconciles a save, rolls back a failure, and skips no-op refetch", async ({
+    page,
+    request,
+  }) => {
+    await page.goto(groupPath);
+    await expectHeading(page, "Permission matrix");
+    const assignment = await page
+      .locator('input[name="assignment"]')
+      .inputValue();
+    const original = await checkedCells(page);
+    const target = page.getByRole("checkbox", {
+      name: "invitation read for Student",
+    });
+    try {
+      const reads: string[] = [];
+      page.on("request", (call) => {
+        if (new URL(call.url()).pathname === groupApiPath) {
+          reads.push(call.url());
+        }
+      });
+
+      await expect(target).not.toBeChecked();
+      await target.check();
+      await expect(
+        page.getByRole("button", { name: "Save changes" })
+      ).toBeEnabled();
+
+      const release = Promise.withResolvers<undefined>();
+      await page.route(
+        savePath,
+        async (route) => {
+          await release.promise;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(target).toBeChecked();
+      await expect(
+        page.getByRole("button", { name: "Saving..." })
+      ).toBeDisabled();
+      expect(reads).toEqual([]);
+      release.resolve(undefined);
+      await expect(page.getByText("Permissions saved.").first()).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Save changes" })
+      ).toBeDisabled();
+      await expect(reads).toHaveLength(1);
+
+      const current = [...original, studentRead];
+      const noop = await postGroup(request, assignment, current);
+      expect(noop.status()).toBe(200);
+      expect(await noop.text()).toContain("unchanged");
+
+      // An unchanged answer reconciles the optimistic cell without a refresh.
+      await page.route(
+        savePath,
+        async (route) => {
+          await route.fulfill({
+            body: await noop.text(),
+            contentType: "application/json",
+            status: 200,
+          });
+        },
+        { times: 1 }
+      );
+      await target.uncheck();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        page.getByText("No permissions changed.").first()
+      ).toBeVisible();
+      await expect(target).toBeChecked();
+      await expect(reads).toHaveLength(1);
+
+      const fail = Promise.withResolvers<undefined>();
+      await page.route(
+        savePath,
+        async (route) => {
+          await fail.promise;
+          await route.abort();
+        },
+        { times: 1 }
+      );
+      await target.uncheck();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(target).not.toBeChecked();
+      fail.resolve(undefined);
+      await expect(page.getByRole("alert")).toContainText(
+        "Could not confirm the permission change."
+      );
+      await expect(target).toBeChecked();
+      await expect(reads).toHaveLength(1);
+    } finally {
+      const restore = await postGroup(request, assignment, original);
+      expect(restore.status()).toBe(200);
+    }
+  });
+});
+
+test.describe("the permission matrix without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("keeps native checkbox values and reports the saved group", async ({
+    page,
+    request,
+  }) => {
+    await page.goto(groupPath);
+    const assignment = await page
+      .locator('input[name="assignment"]')
+      .inputValue();
+    const original = await checkedCells(page);
+    try {
+      const target = page.getByRole("checkbox", {
+        name: "invitation read for Student",
+      });
+      await expect(target).not.toBeChecked();
+      await target.check();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expectHeading(page, "Permission matrix", { hydrated: false });
+      await expect(page.getByText("Permissions saved.").first()).toBeVisible();
+      await expect(target).toBeChecked();
+      await expect(page).toHaveURL(/view=resource(?::|%3A)invitation/u);
+    } finally {
+      const restore = await postGroup(request, assignment, original);
+      expect(restore.status()).toBe(200);
+    }
   });
 });

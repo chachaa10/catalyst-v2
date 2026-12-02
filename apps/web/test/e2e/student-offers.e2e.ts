@@ -192,11 +192,7 @@ test.describe("the student offer journey", () => {
       .click();
 
     await expect(
-      page
-        .getByText(
-          "You withdrew the application. The company sees that you withdrew."
-        )
-        .last()
+      page.getByText("Application withdrawn. The employer is told.").last()
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Withdraw the application" })
@@ -220,14 +216,19 @@ test.describe("the student offer journey", () => {
     await expect(dialog).toContainText("Horizon Labs");
     await expect(dialog).toContainText("QA Tester Intern");
     await expect(dialog).toContainText("does not clear you to start");
+    // The answer updates the keyed application record without a full reload.
+    await page.evaluate(() => {
+      (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
+    });
     await dialog.getByRole("button", { name: "Accept the offer" }).click();
 
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { e2eMarker?: string }).e2eMarker
+      )
+    ).toBe("kept");
     await expect(
-      page
-        .getByText(
-          "You accepted the offer. Your OJT Adviser checks the initial folder next."
-        )
-        .last()
+      page.getByText("Offer accepted. The employer is told.").last()
     ).toBeVisible();
     await expect(
       page.getByText("Offer accepted", { exact: true })
@@ -296,9 +297,13 @@ test.describe("the student offer journey", () => {
         .click();
 
       await expect(
-        page.getByRole("alert").getByText("The offer is not open.")
+        page
+          .getByRole("alert")
+          .getByText("The offer was not accepted. The offer expired.")
       ).toBeVisible();
-      await expect(page.getByText("Offer Expired")).toBeVisible();
+      await expect(
+        page.getByText("Offer Expired", { exact: true })
+      ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Accept the offer" })
       ).toHaveCount(0);
@@ -322,11 +327,11 @@ test.describe("the student offer journey", () => {
     await dialog.getByRole("button", { name: "Decline the offer" }).click();
 
     await expect(
-      page
-        .getByText("You declined the offer. The company sees the answer.")
-        .last()
+      page.getByText("Offer declined. The employer is told.").last()
     ).toBeVisible();
-    await expect(page.getByText("Offer Declined")).toBeVisible();
+    await expect(
+      page.getByText("Offer Declined", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Decline the offer" })
     ).toHaveCount(0);

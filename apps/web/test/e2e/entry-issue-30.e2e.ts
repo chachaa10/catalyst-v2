@@ -146,6 +146,90 @@ test.describe("the public entry page", () => {
     ).toBeVisible();
   });
 
+  test("an empty sign-in stays on the form and names both missing fields", async ({
+    page,
+  }) => {
+    await clearSession(page);
+    await page.goto("/login");
+
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+    expect(new URL(page.url()).pathname).toBe("/login");
+    await expect(
+      page.getByText("Enter your email or student number.").first()
+    ).toBeVisible();
+    await expect(page.getByText("Enter your password.").first()).toBeVisible();
+  });
+
+  test("an invalid employer sign-up keeps the entered values on the form", async ({
+    page,
+  }) => {
+    await clearSession(page);
+    await page.goto("/login?mode=signup");
+
+    await page.getByLabel("Company name").fill("Acme Corporation");
+    await page.getByLabel("Contact person").fill("Maria Santos");
+    await page.getByLabel("Work email").fill("not-an-email");
+    await page.getByLabel("Password", { exact: true }).fill("Qwert1234!");
+    await page.getByLabel("Industry").fill("Information technology");
+    await page.getByLabel("Office address").fill("1 Main Street, Manila");
+    await page.getByRole("button", { name: "Create company account" }).click();
+
+    expect(new URL(page.url()).pathname).toBe("/login");
+    expect(new URL(page.url()).searchParams.get("mode")).toBe("signup");
+    await expect(page.getByText("Enter a valid work email.")).toBeVisible();
+    await expect(page.getByLabel("Company name")).toHaveValue(
+      "Acme Corporation"
+    );
+  });
+
+  test("a native post to sign-in reports field errors without JavaScript", async ({
+    baseURL,
+    page,
+  }) => {
+    const response = await page.request.post("/login?/signIn", {
+      form: { identifier: "", password: "" },
+      headers: {
+        accept: "text/html",
+        origin: baseURL ?? "",
+      },
+    });
+
+    expect(response.status()).toBe(400);
+    const body = await response.text();
+    expect(body).toContain("Enter your email or student number.");
+    expect(body).toContain("Enter your password.");
+  });
+
+  test("a valid form action redirects to the role Home", async ({
+    baseURL,
+    page,
+  }) => {
+    await clearSession(page);
+    const response = await page.request.post("/login?/signIn", {
+      form: { identifier: studentEmail, password: adminCredentials.password },
+      headers: {
+        accept: "application/json",
+        origin: baseURL ?? "",
+        "x-sveltekit-action": "true",
+      },
+      maxRedirects: 0,
+    });
+
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      location: "/dashboard",
+      status: 303,
+      type: "redirect",
+    });
+
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/student$/u);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Your OJT record" })
+    ).toBeVisible();
+  });
+
   test("the entry page fits a phone and moves through both actions by keyboard", async ({
     page,
   }) => {

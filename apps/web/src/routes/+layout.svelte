@@ -1,15 +1,24 @@
 <script lang="ts">
-    import { QueryClientProvider } from '@tanstack/svelte-query';
     import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
     import { page } from '$app/state';
     import { ModeWatcher } from 'mode-watcher';
+    import { onMount } from 'svelte';
+
     import '../app.css';
     import { Toaster } from '#lib/components/ui/sonner/index.js';
-    import { createQueryClient } from '#lib/orpc.ts';
+    import QueryScope from '#lib/query/scope.svelte';
     import Header from '../components/header.svelte';
 
     const { children } = $props();
-    const queryClient = createQueryClient();
+
+    // The browser checks wait for this mark before the first interaction, so a
+    // click never lands on server-rendered markup that has no handler yet.
+    onMount(() => {
+        document.documentElement.dataset.hydrated = 'true';
+    });
+
+    const actor = $derived(page.data.actor);
+    const queryScope = $derived(actor ? JSON.stringify([actor.userId, actor.role, actor.assignmentId]) : 'anonymous');
     const isAuth = $derived(
         page.url.pathname === '/login' ||
             page.url.pathname === '/forgot-password' ||
@@ -46,7 +55,8 @@
 
 <ModeWatcher modeStorageKey="catalyst-theme" />
 
-<QueryClientProvider client={queryClient}>
+{#key queryScope}
+<QueryScope>
     <div class={shellClass}>
         {#if isAuth || isWorkspace || isBare}
             {@render children()}
@@ -69,4 +79,5 @@
         position="bottom-right"
         visibleToasts={3}
     />
-</QueryClientProvider>
+</QueryScope>
+{/key}

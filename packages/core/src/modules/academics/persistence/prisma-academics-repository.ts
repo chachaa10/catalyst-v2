@@ -15,7 +15,6 @@ import { PRACTICUM_COURSES, PROGRAMS } from "../catalog";
 import { normalizeSectionCode, sectionYearLevel } from "../domain/academics";
 import type {
   CourseRow,
-  HolidayRow,
   SectionCourseDetail,
   SectionDetail,
   TermDetail,
@@ -125,23 +124,6 @@ const readCourseRow = async (db: Database, id: string): Promise<CourseRow> => {
     name: row.name,
     programCode: row.program.code,
     programName: row.program.name,
-  };
-};
-
-const readHolidayRow = async (
-  db: Database,
-  id: string
-): Promise<HolidayRow> => {
-  const row = await db.holiday.findUniqueOrThrow({
-    include: { term: true },
-    where: { id },
-  });
-  return {
-    date: row.date,
-    id: row.id,
-    name: row.name,
-    termCode: row.term.code,
-    termId: row.termId,
   };
 };
 
@@ -364,9 +346,9 @@ export const createPrismaAcademicsRepository = (
       catch: (cause) => {
         if (
           cause instanceof Error &&
-          cause.message.includes("Unique constraint")
+          cause.message === "The date is already a holiday."
         ) {
-          return conflictError("The date is already a holiday.");
+          return conflictError(cause.message);
         }
         if (
           cause instanceof Error &&
@@ -394,23 +376,42 @@ export const createPrismaAcademicsRepository = (
           ) {
             throw new Error("The date is outside the term.");
           }
-          const holiday = await tx.holiday.create({
-            data: { date, name: input.name.trim(), termId: term.id },
+          const name = input.name.trim();
+          const [created] = await tx.holiday.createManyAndReturn({
+            data: [{ date, name, termId: term.id }],
+            select: { date: true, id: true, name: true, termId: true },
+            skipDuplicates: true,
           });
-          await appendAuditRow(tx, {
-            action: "holiday.add",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { date: schoolDayKey(date), name: holiday.name },
-            outcome: "done",
-            targetId: holiday.id,
-            targetType: "holiday",
+          if (created) {
+            await appendAuditRow(tx, {
+              action: "holiday.add",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { date: schoolDayKey(date), name },
+              outcome: "done",
+              targetId: created.id,
+              targetType: "holiday",
+            });
+            return {
+              changed: true,
+              holiday: { ...created, termCode: term.code },
+            };
+          }
+
+          // The unique constraint arbitrates concurrent adds, including identical retries.
+          const existing = await tx.holiday.findUnique({
+            select: { date: true, id: true, name: true, termId: true },
+            where: { termId_date: { date, termId: term.id } },
           });
-          return holiday.id;
+          if (existing?.name !== name) {
+            throw new Error("The date is already a holiday.");
+          }
+          return {
+            changed: false,
+            holiday: { ...existing, termCode: term.code },
+          };
         }),
-    }).pipe(
-      Effect.flatMap((id) => Effect.promise(() => readHolidayRow(db, id)))
-    ),
+    }),
 
   archiveSection: (input) =>
     Effect.tryPromise({

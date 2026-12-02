@@ -27,7 +27,10 @@ const statusLabels: Record<string, string> = {
 };
 
 export const formatStatus = (status: string) => {
-  const normalized = status.replaceAll("_", " ").replaceAll("-", " ");
+  const normalized = status
+    .replaceAll("_", " ")
+    .replaceAll("-", " ")
+    .replaceAll(".", " ");
   return (
     statusLabels[normalized] ??
     normalized.charAt(0).toUpperCase() + normalized.slice(1)

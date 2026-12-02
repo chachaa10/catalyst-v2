@@ -5,7 +5,7 @@ Agent instructions for this repository. Read this file and `docs/README.md` befo
 ## Repository map
 
 - `apps/web` - SvelteKit presentation, routes, form actions, and the server bridge.
-- `packages/core` - business modules, persistence adapters, and oRPC transport.
+- `packages/core` - business modules, persistence adapters, and Effect services.
 - `packages/db` - Prisma schema, migrations, and the generated client.
 - `packages/auth` - Better Auth configuration.
 - `packages/config` - shared TypeScript configuration.
@@ -27,7 +27,7 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 - `bun run check:svelte-tags` - run the native element check alone.
 - `bun run check-types` - run TypeScript and Svelte checks.
 - `bun run test:unit` - run the unit suite.
-- `bun run test:e2e` - run the Playwright end-to-end suite.
+- `bun run test:e2e` - run the full Playwright suite in CI only.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:migrate` - create and apply a migration.
 - `bun run db:seed` - load the seed data into the local database.
@@ -44,7 +44,7 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 Drive the app with the `agent-browser` CLI or its MCP tools when you check the app yourself. Do not use `playwright-cli` for an agent check.
 
-The Playwright suite in `apps/web/test/e2e` is the committed end-to-end test. It stays. Run it with `bun run test:e2e`.
+The Playwright suite in `apps/web/test/e2e` is the committed end-to-end test. It stays. CI runs the full suite with `bun run test:e2e`. Do not run the full suite for local changes. Run only the Playwright test that covers the change. Use a unique database in the local Docker Postgres container.
 
 ## Commits
 

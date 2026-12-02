@@ -1,25 +1,19 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-
   import { Banner, PageHeader } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import { formatCount, formatHoursTarget } from "#lib/ojt/format.js";
+
+  import ProgramTargetForm from "./program-target-form.svelte";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
-
-  const hoursOf = (minutes: number | null) =>
-    minutes === null ? "" : String(Math.round(minutes / 60));
 </script>
 
 <svelte:head>
@@ -63,27 +57,7 @@
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action="?/save" class="flex flex-wrap items-end gap-3" method="POST" use:enhance>
-              <input name="programId" type="hidden" value={program.id} />
-              <div class="grid gap-1.5">
-                <Label for={`hours-${program.id}`}>Target hours</Label>
-                <Input
-                  class="w-28"
-                  id={`hours-${program.id}`}
-                  max={2000}
-                  min={1}
-                  name="hours"
-                  type="number"
-                  value={hoursOf(program.targetMinutes)}
-                />
-              </div>
-              <Button type="submit" variant="outline">Save the target</Button>
-            </form>
-            {#if program.targetMinutes === null}
-              <p class="mt-2 text-[13px] text-muted-foreground">
-                The PEF download and the final report acceptance stay closed until the target is set.
-              </p>
-            {/if}
+            <ProgramTargetForm {program} scope={data.scope} />
           </CardContent>
         </Card>
       {/each}

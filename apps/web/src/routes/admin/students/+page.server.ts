@@ -27,9 +27,14 @@ export const load: PageServerLoad = async ({ cookies, request }) => {
   const can = await loadCan(actor);
   return {
     canCreateAccount: can("account", "create"),
-    flash: takeFlash(cookies),
     canImport: can("student", "import"),
+    flash: takeFlash(cookies),
     rows: result.value,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 };
 
@@ -39,6 +44,16 @@ export const actions: Actions = {
     const { actor } = await requireAdmin(request.headers);
     const data = await request.formData();
     const profileIds = data.getAll("profileIds").map(String);
+    if (profileIds.length === 0) {
+      return {
+        announce: "No student selected. No accounts created.",
+        batch: null,
+        message: null,
+        notice: "No student selected. No accounts created.",
+        unchanged: true,
+      };
+    }
+
     const result = await runServerEffect(
       createStudentAccounts({ actor, profileIds })
     );
@@ -82,6 +97,7 @@ export const actions: Actions = {
       batch,
       message: null,
       notice: fillCounts(feedback.createAccounts.success, counts),
+      unchanged: false,
     };
   },
 };

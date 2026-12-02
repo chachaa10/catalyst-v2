@@ -1,7 +1,4 @@
-import { fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import type { ErrorStatus } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { error, fail } from "@sveltejs/kit";
 
 import { warDraftSchema } from "#lib/ojt/war-schema.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
@@ -19,8 +16,15 @@ import {
   persistWarDraft,
 } from "#lib/server/ojt/war-draft.server.js";
 
+import type { DraftOutcome } from "../draft-action.js";
+import { draftErrors, draftFromForm, sameDraft } from "../draft-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
+/**
+ * Cache policy: load owns the first detail read. The journal selector and the
+ * draft values are part of that read. Later mutations refresh the scoped week
+ * list and this page through the action response.
+ */
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
@@ -31,12 +35,24 @@ export const load = (async ({ parent, params }) => {
 
   return {
     detail,
-    form: await superValidate(draftFormFrom(detail), zod4(warDraftSchema), {
-      errors: false,
-    }),
+    form: draftFormFrom(detail),
     journal: journal.ok ? journal.value : [],
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 }) satisfies PageServerLoad;
+
+const readActor = async (locals: App.Locals, request: Request) => {
+  const actor = await actorForRequest(locals.session, "student");
+  const body = await request.formData();
+  if (body.get("assignment") !== actor.assignmentId) {
+    error(403, "The active role changed. Reopen the report.");
+  }
+  return { actor, body };
+};
 
 export const actions = {
   deleteDraft: async ({ locals, params }) => {
@@ -45,45 +61,73 @@ export const actions = {
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+        error: result.failure.message,
       });
     }
 
-    redirect(303, "/student/war");
+    return {
+      outcome: {
+        kind: "deleted",
+        reportId: params.id,
+        status: "changed",
+      } satisfies DraftOutcome,
+    };
   },
   saveDraft: async ({ locals, params, request }) => {
-    const actor = await actorForRequest(locals.session, "student");
-    const form = await superValidate(request, zod4(warDraftSchema));
+    const { actor, body } = await readActor(locals, request);
+    const values = { ...draftFromForm(body), reportId: params.id };
 
-    if (!form.valid) {
-      return fail(400, { form });
+    // Existing drafts can predate current validation rules. A true no-op
+    // remains a no-op even when the saved draft would not pass today's schema.
+    const current = await getOwnWarWeek({ actor, reportId: params.id });
+    if (current.ok && sameDraft(draftFormFrom(current.value), values)) {
+      return {
+        outcome: {
+          kind: "saved",
+          reportId: params.id,
+          status: "unchanged",
+        } satisfies DraftOutcome,
+      };
     }
 
-    const result = await persistWarDraft(actor, {
-      ...form.data,
-      reportId: params.id,
-    });
+    const parsed = warDraftSchema.safeParse(values);
 
-    if (!result.ok) {
-      return message(form, result.failure.message, {
-        status: ojtFailureStatus(result.failure) as ErrorStatus,
+    if (!parsed.success) {
+      return fail(400, {
+        error: "Check the week before saving.",
+        errors: draftErrors(parsed.error),
+        values,
       });
     }
 
-    return { form };
+    const result = await persistWarDraft(actor, parsed.data);
+    if (!result.ok) {
+      return fail(ojtFailureStatus(result.failure), {
+        error: result.failure.message,
+        values,
+      });
+    }
+
+    return {
+      outcome: {
+        kind: "saved",
+        reportId: params.id,
+        status: "changed",
+      } satisfies DraftOutcome,
+    };
   },
   uploadSigned: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const upload = await readPdfUpload(request, "file");
 
     if (!upload.ok) {
-      return fail(400, { message: upload.message });
+      return fail(400, { error: upload.message });
     }
 
     const detail = await getOwnWarWeek({ actor, reportId: params.id });
     if (!detail.ok) {
       return fail(ojtFailureStatus(detail.failure), {
-        message: detail.failure.message,
+        error: detail.failure.message,
       });
     }
 
@@ -98,12 +142,16 @@ export const actions = {
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+        error: result.failure.message,
       });
     }
 
     return {
-      notice: "The signed report is in review. The adviser checks it next.",
+      outcome: {
+        kind: "signed",
+        reportId: params.id,
+        status: "changed",
+      } satisfies DraftOutcome,
     };
   },
 } satisfies Actions;

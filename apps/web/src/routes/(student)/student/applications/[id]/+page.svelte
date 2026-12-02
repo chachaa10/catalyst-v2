@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import type { SubmitFunction } from "$app/forms";
-  import { invalidateAll } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -16,20 +17,35 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
   import {
     applicationGuidance,
-    offerResponseGuidance
+    offerResponseGuidance,
   } from "#lib/ojt/application-guidance.js";
   import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
+  import {
+    applicationOptions,
+    writeApplication,
+  } from "./application-query.js";
+  import type { ApplicationAction } from "./application-query.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
-  const application = $derived(data.application);
+  const queryClient = useQueryClient();
+  const initialRecord = untrack(() => ({
+    application: data.application,
+    offerId: data.offerId,
+  }));
+  const options = $derived(
+    applicationOptions(data.scope, data.application.applicationId, initialRecord)
+  );
+  const query = createQuery(() => options);
+  const record = $derived(query.data ?? initialRecord);
+  const application = $derived(record.application);
   const openOffer = $derived(
     application.status === "offered" && application.offerStatus === "open"
   );
@@ -39,7 +55,7 @@
   const guidance = $derived(
     applicationGuidance({
       offerStatus: application.offerStatus,
-      status: application.status
+      status: application.status,
     })
   );
 
@@ -49,14 +65,34 @@
   let declineForm = $state<HTMLFormElement>();
   let withdrawDialogOpen = $state(false);
   let withdrawForm = $state<HTMLFormElement>();
-  let withdrawReasonInput = $state<HTMLInputElement>();
+  let status = $state("");
+  let message = $state("");
   let unknown = $state(false);
+
+  const rememberAccept = (element: HTMLFormElement) => {
+    acceptForm = element;
+    return () => {
+      acceptForm = undefined;
+    };
+  };
+  const rememberDecline = (element: HTMLFormElement) => {
+    declineForm = element;
+    return () => {
+      declineForm = undefined;
+    };
+  };
+  const rememberWithdraw = (element: HTMLFormElement) => {
+    withdrawForm = element;
+    return () => {
+      withdrawForm = undefined;
+    };
+  };
 
   const responseGuidance = $derived(
     offerResponseGuidance({
       companyName: application.companyName,
       postingTitle: application.postingTitle,
-      response: pendingResponse
+      response: pendingResponse,
     })
   );
 
@@ -71,27 +107,94 @@
     offerDialogOpen = true;
   };
 
-  const confirmOffer = () => {
-    if (pendingResponse === "accept") {
-      acceptForm?.requestSubmit();
-    } else {
-      declineForm?.requestSubmit();
+  const submitAnswer = async (
+    action: ApplicationAction,
+    response: "accept" | "decline"
+  ) => {
+    const element = response === "accept" ? acceptForm : declineForm;
+    if (!element) {
+      unknown = true;
+      return;
     }
+    status = `Saving the ${response}…`;
+    message = "";
+    unknown = false;
+    const result = await writeApplication(
+      queryClient,
+      options,
+      element,
+      action,
+      response
+    );
+    if (!result.ok) {
+      const { message: text } = result;
+      status = "";
+      message = text;
+      unknown = text.startsWith("The result is unknown");
+      return;
+    }
+    const { notice } = result;
+    status = notice;
+    offerDialogOpen = false;
+  };
+
+  const confirmOffer = () => {
+    submitAnswer("respond", pendingResponse);
   };
 
   const confirmWithdraw = (reason: string) => {
-    if (withdrawReasonInput) {
-      withdrawReasonInput.value = reason;
-    }
-    withdrawForm?.requestSubmit();
+    withdrawFormApi.setFieldValue("reason", reason);
+    void tick().then(() => withdrawFormApi.handleSubmit());
   };
 
-  /** Re-read the record after any answer, so a stale page shows the truth. */
-  const enhanceAction: SubmitFunction = () => async ({ result, update }) => {
-    unknown = result.type === "error";
-    await update();
-    await invalidateAll();
+  const submitWithdraw = async ({ value }: { value: { reason: string } }) => {
+    if (!withdrawForm) {
+      unknown = true;
+      return;
+    }
+    const reasonField = withdrawForm.elements.namedItem("reason");
+    if (reasonField instanceof HTMLInputElement) {
+      reasonField.value = value.reason;
+    }
+    status = "Withdrawing the application…";
+    message = "";
+    const result = await writeApplication(
+      queryClient,
+      options,
+      withdrawForm,
+      "withdraw",
+      "accept"
+    );
+    if (!result.ok) {
+      const { message: text } = result;
+      status = "";
+      message = text;
+      return;
+    }
+    const { notice } = result;
+    status = notice;
+    withdrawDialogOpen = false;
   };
+
+  const withdrawFormSchema = z.object({
+    reason: z.string().trim().min(5, "State the reason in 5 characters or more."),
+  });
+
+  const acceptFormApi = createForm(() => ({
+    defaultValues: { offerId: data.offerId ?? "", response: "accept" },
+    onSubmit: () => submitAnswer("respond", "accept"),
+  }));
+  const declineFormApi = createForm(() => ({
+    defaultValues: { offerId: data.offerId ?? "", response: "decline" },
+    onSubmit: () => submitAnswer("respond", "decline"),
+  }));
+  const withdrawFormApi = createForm(() => ({
+    defaultValues: { reason: "" },
+    validators: { onSubmit: withdrawFormSchema },
+    onSubmit: submitWithdraw,
+  }));
+  const withdrawValues = withdrawFormApi.useSelector((state) => state.values);
+  const isSubmitting = acceptFormApi.useSelector((state) => state.isSubmitting);
 </script>
 
 <svelte:head>
@@ -113,9 +216,10 @@
   </PageHeader>
 
   <LiveRegion
-    message={form?.notice ?? form?.message ?? (unknown
-      ? "The result is unknown. The page reloads the current state."
-      : "")}
+    message={status ||
+      form?.notice ||
+      form?.message ||
+      (unknown ? "The result is unknown. The page reloads the current state." : "")}
   />
 
   {#if unknown}
@@ -126,11 +230,22 @@
     />
   {/if}
 
-  {#if form?.notice}
+  {#if message}
+    <Banner description={message} tone="error" />
+  {:else if form?.notice}
     <Banner description={form.notice} tone="success" />
   {/if}
   {#if form?.message}
     <Banner description={form.message} tone="error" />
+  {/if}
+  {#if status && !message}
+    <Banner description={status} tone="success" />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The application could not refresh. Reopen it to check the current state."
+      tone="warning"
+    />
   {/if}
 
   {#if data.receipt}
@@ -196,7 +311,7 @@
             </span>
           {/if}
         </div>
-        {#if data.offerId}
+        {#if record.offerId}
           <div class="flex flex-wrap gap-2">
             <Button onclick={() => askOffer("accept")} size="lg" type="button">
               Accept the offer
@@ -211,23 +326,31 @@
             </Button>
           </div>
           <form
-            bind:this={acceptForm}
+            {@attach rememberAccept}
             action="?/respond"
             class="hidden"
             method="POST"
-            use:enhance={enhanceAction}
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (!isSubmitting.current) {
+                void acceptFormApi.handleSubmit();
+              }
+            }}
           >
-            <input name="offerId" type="hidden" value={data.offerId} />
+            <input name="offerId" type="hidden" value={record.offerId} />
             <input name="response" type="hidden" value="accept" />
           </form>
           <form
-            bind:this={declineForm}
+            {@attach rememberDecline}
             action="?/respond"
             class="hidden"
             method="POST"
-            use:enhance={enhanceAction}
+            onsubmit={(event) => {
+              event.preventDefault();
+              void declineFormApi.handleSubmit();
+            }}
           >
-            <input name="offerId" type="hidden" value={data.offerId} />
+            <input name="offerId" type="hidden" value={record.offerId} />
             <input name="response" type="hidden" value="decline" />
           </form>
         {:else}
@@ -319,13 +442,16 @@
           Withdraw the application
         </Button>
         <form
-          bind:this={withdrawForm}
+          {@attach rememberWithdraw}
           action="?/withdraw"
           class="hidden"
           method="POST"
-          use:enhance={enhanceAction}
+          onsubmit={(event) => {
+            event.preventDefault();
+            void withdrawFormApi.handleSubmit();
+          }}
         >
-          <input bind:this={withdrawReasonInput} name="reason" type="hidden" />
+          <input name="reason" type="hidden" value={withdrawValues.current.reason} />
         </form>
       </CardContent>
     </Card>

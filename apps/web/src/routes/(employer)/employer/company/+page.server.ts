@@ -1,9 +1,7 @@
 import { fail } from "@sveltejs/kit";
 
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   getOwnCompany,
-  listOwnMembershipRequests,
   requestCompanyMembership,
   saveOwnCompany,
   uploadRegistrationEvidence,
@@ -12,132 +10,153 @@ import {
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
+import {
+  employerActor,
+  guardCompany,
+  invalid,
+  outcome,
+  parseValues,
+} from "../employer-action.server.js";
+import { readCompany } from "../employer-reads.server.js";
+import { employerScopeOf } from "../employer-scope.js";
 import type { Actions, PageServerLoad } from "./$types";
+import { joinCompanySchema, saveCompanySchema } from "./schemas.js";
 
 /** EMP-WF-001. The Company Auditor decides both checks. The Admin repeats neither. */
 export const load = (async ({ parent }) => {
   const { actor, user } = await parent();
-
-  const [company, memberships] = await Promise.all([
-    getOwnCompany({ actor }),
-    listOwnMembershipRequests({ actor }),
-  ]);
-
   return {
-    accountName: user.name?.trim() ?? "",
-    company,
-    memberships,
+    ...(await readCompany(actor)),
+    accountName: "name" in user ? String(user.name ?? "").trim() : "",
+    scope: employerScopeOf(actor),
   };
 }) satisfies PageServerLoad;
 
-export const actions = {
-  evidence: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "employer");
-    const body = await request.formData();
-    const upload = await readPdfFrom(body, "file");
+const text = (body: FormData, name: string) => String(body.get(name) ?? "");
 
-    if (!upload.ok) {
-      return fail(400, { message: `Registration evidence: ${upload.message}` });
-    }
+const uploadAction = async (
+  locals: App.Locals,
+  request: Request,
+  kind: "registration" | "representative"
+) => {
+  const actor = await employerActor(locals);
+  const body = await request.formData();
+  guardCompany(actor, body);
+  const upload = await readPdfFrom(body, "file");
 
-    const result = await uploadRegistrationEvidence({
-      actor,
-      file: upload.file,
+  if (!upload.ok) {
+    return fail(400, { error: `${kind} evidence: ${upload.message}` });
+  }
+
+  const result =
+    kind === "registration"
+      ? await uploadRegistrationEvidence({ actor, file: upload.file })
+      : await uploadRepresentativeEvidence({ actor, file: upload.file });
+
+  if (!result.ok) {
+    return fail(ojtFailureStatus(result.failure), {
+      error: result.failure.message,
     });
+  }
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
-      });
-    }
+  return outcome(true, {
+    message:
+      kind === "registration"
+        ? "The evidence is with the Company Auditor. Recruitment opens when the company and your access both pass."
+        : "The authority evidence is with the Company Auditor. It is a second, separate check.",
+  });
+};
 
-    return {
-      notice:
-        "The evidence is with the Company Auditor. Recruitment opens when the company and your access both pass.",
-    };
-  },
+export const actions = {
+  evidence: ({ locals, request }) =>
+    uploadAction(locals, request, "registration"),
+  representative: ({ locals, request }) =>
+    uploadAction(locals, request, "representative"),
   join: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "employer");
+    const actor = await employerActor(locals);
     const body = await request.formData();
-    const companyName = String(body.get("companyName") ?? "").trim();
-    const actorName = String(body.get("actorName") ?? "").trim();
+    guardCompany(actor, body);
+    const values = {
+      actorName: text(body, "actorName"),
+      companyName: text(body, "companyName"),
+    };
+    const parsed = parseValues(joinCompanySchema, values);
+    if (!parsed.ok) {
+      return invalid(parsed.message, values, parsed.errors);
+    }
 
     const result = await requestCompanyMembership({
       actor,
-      actorName,
-      companyName,
+      actorName: parsed.values.actorName,
+      companyName: parsed.values.companyName,
     });
-
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+        error: result.failure.message,
+        values,
       });
     }
 
-    return {
-      notice:
+    return outcome(true, {
+      message:
         "The request waits for an Admin decision. It grants nothing until the Admin approves it.",
-    };
-  },
-  representative: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "employer");
-    const body = await request.formData();
-    const upload = await readPdfFrom(body, "file");
-
-    if (!upload.ok) {
-      return fail(400, {
-        message: `Authority evidence: ${upload.message}`,
-      });
-    }
-
-    const result = await uploadRepresentativeEvidence({
-      actor,
-      file: upload.file,
     });
-
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
-      });
-    }
-
-    return {
-      notice:
-        "The authority evidence is with the Company Auditor. It is a second, separate check.",
-    };
   },
   save: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "employer");
+    const actor = await employerActor(locals);
     const body = await request.formData();
-    const name = String(body.get("name") ?? "").trim();
-    const address = String(body.get("address") ?? "").trim();
-    const contactEmail = String(body.get("contactEmail") ?? "").trim();
+    guardCompany(actor, body);
+    const values = {
+      address: text(body, "address"),
+      contactEmail: text(body, "contactEmail"),
+      name: text(body, "name"),
+    };
+    const parsed = parseValues(saveCompanySchema, values);
+    if (!parsed.ok) {
+      return invalid(parsed.message, values, parsed.errors);
+    }
 
-    if (name.length < 2 || address.length < 4) {
-      return fail(400, {
-        duplicateCompanyName: null,
-        message: "Add the company name and the address.",
+    const current = await getOwnCompany({ actor });
+    if (
+      current.ok &&
+      current.value.name === parsed.values.name &&
+      current.value.address === parsed.values.address &&
+      (current.value.contactEmail ?? "") === parsed.values.contactEmail
+    ) {
+      return outcome(false, {
+        message: "The company details are already saved. No changes made.",
       });
     }
 
     const saved = await saveOwnCompany({
       actor,
-      address,
-      contactEmail,
-      name,
+      address: parsed.values.address,
+      contactEmail: parsed.values.contactEmail,
+      name: parsed.values.name,
     });
-
     if (!saved.result.ok) {
       // BR-024: one record for one company. The screen offers the join.
+      if (saved.duplicateCompanyName) {
+        return outcome(false, {
+          duplicateCompanyName: saved.duplicateCompanyName,
+          message: `The school already holds ${saved.duplicateCompanyName} at that address.`,
+          detail: saved.result.failure.message,
+        });
+      }
       return fail(ojtFailureStatus(saved.result.failure), {
         duplicateCompanyName: saved.duplicateCompanyName,
-        message: saved.result.failure.message,
+        error: saved.result.failure.message,
+        values,
       });
     }
 
-    return {
-      duplicateCompanyName: null,
-      notice: "The company record is saved.",
-    };
+    return outcome(true, {
+      data: {
+        address: parsed.values.address,
+        contactEmail: parsed.values.contactEmail,
+        name: parsed.values.name,
+      },
+      message: "The company record is saved.",
+    });
   },
 } satisfies Actions;

@@ -2,6 +2,8 @@
   import type { VerificationCaseRow } from "@catalyst-v2/core/verification";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -104,6 +106,31 @@
     "rejected",
     "closed_unapproved",
   ]);
+
+  const filterForm = createForm(() => ({
+    defaultValues: {
+      search: data.search,
+      size: String(data.pageSize),
+      status: data.status,
+    },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.search.trim()) {params.set("search", value.search.trim());}
+      if (value.status) {params.set("status", value.status);}
+      if (Number(value.size) !== 20) {params.set("size", value.size);}
+      const query = params.toString();
+      await goto(query ? `/admin/verification?${query}` : "/admin/verification");
+    },
+  }));
+
+  $effect(() => {
+    const { pageSize, search, status } = data;
+    untrack(() => {
+      filterForm.setFieldValue("search", search);
+      filterForm.setFieldValue("size", String(pageSize));
+      filterForm.setFieldValue("status", status);
+    });
+  });
 
   const ageLabel = (caseRow: VerificationCaseRow) =>
     formatCount(caseRow.ageDays, "day");
@@ -227,22 +254,43 @@
 
   <FilterBar activeCount={Number(data.search !== "") + Number(data.status !== "")}>
     {#snippet children()}
-      <form aria-label="Filter cases" class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]" method="get">
+      <form
+        action="/admin/verification"
+        aria-label="Filter cases"
+        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+        method="get"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void filterForm.handleSubmit();
+        }}
+      >
         {#if data.pageSize !== 20}
-          <input name="size" type="hidden" value={data.pageSize} />
+          <filterForm.Field name="size">
+            {#snippet children(field)}
+              <input name={field.name} type="hidden" value={field.state.value} />
+            {/snippet}
+          </filterForm.Field>
         {/if}
+        <filterForm.Field name="search">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-2 sm:col-span-2 xl:col-span-1">
           <Label for="verification-search">Search</Label>
-          <Input class="h-12 bg-card" id="verification-search" name="search" placeholder="Company, program, or term" type="search" value={data.search} />
+          <Input class="h-12 bg-card" id="verification-search" name={field.name} onblur={field.handleBlur} oninput={(event) => field.handleChange(event.currentTarget.value)} placeholder="Company, program, or term" type="search" value={field.state.value} />
         </div>
+          {/snippet}
+        </filterForm.Field>
+        <filterForm.Field name="status">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-2">
           <Label for="verification-status">Status</Label>
-          <NativeSelect class="w-full bg-card [&_select]:h-12" id="verification-status" name="status" value={data.status}>
+          <NativeSelect class="w-full bg-card [&_select]:h-12" id="verification-status" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
             {#each statusOptions as option (option.value)}
               <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
             {/each}
           </NativeSelect>
         </div>
+          {/snippet}
+        </filterForm.Field>
         <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
           <FilterSubmit class="h-12" />
           {#if filtered}

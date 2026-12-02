@@ -27,7 +27,7 @@ export const PAYLOAD_LIMIT_BYTES = 4096;
 const READ_LIMIT_BYTES = 512 * 1024;
 
 /** Routes that carry a payload worth reading. */
-const PAYLOAD_PATH = /^\/(?:api|rpc)(?:\/|$)/u;
+const PAYLOAD_PATH = /^\/api(?:\/|$)/u;
 
 /**
  * Routes that never keep a payload, with the reason stored on the event.

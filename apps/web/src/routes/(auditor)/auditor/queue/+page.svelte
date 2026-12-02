@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
+
   import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -13,10 +18,45 @@
   import { formatDate, reviewTone, statusLabel } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
+  import { auditorQueueOptions } from "./queue-query.js";
 
   let { data }: PageProps = $props();
 
-  const rows = $derived(data.queue.ok ? data.queue.value : []);
+  const client = useQueryClient();
+  const options = $derived(
+    auditorQueueOptions(
+      client,
+      data.scope,
+      data.search,
+      data.queue.ok ? data.queue.value : []
+    )
+  );
+  const queue = createQuery(() => options);
+  const rows = $derived(queue.data ?? []);
+  const requestFailure = $derived.by(() =>
+    data.queue.ok ? null : data.queue.failure.message
+  );
+
+  const filterForm = createForm(() => ({
+    defaultValues: { search: data.search },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.search.trim()) {params.set("search", value.search.trim());}
+      const search = params.toString();
+      await goto(search ? `/auditor/queue?${search}` : "/auditor/queue");
+    },
+  }));
+
+  $effect(() => {
+    const {search} = data;
+    untrack(() => filterForm.setFieldValue("search", search));
+  });
+
+  // The load owns the first render. Each navigation brings a fresh copy into
+  // the scoped cache without a second request on mount.
+  $effect(() => {
+    client.setQueryData(options.queryKey, data.queue.ok ? data.queue.value : []);
+  });
 </script>
 
 <svelte:head>
@@ -33,20 +73,38 @@
     <Banner description="You can no longer open that request. The Admin can assign another auditor." tone="success" />
   {/if}
 
-  <form class="flex flex-wrap items-end gap-3" method="get">
-    <div class="grid gap-1.5">
-      <Label for="queue-search">Search by company</Label>
-      <Input class="w-64" id="queue-search" name="search" type="search" value={data.search} />
-    </div>
+  <form
+    action="/auditor/queue"
+    class="flex flex-wrap items-end gap-3"
+    method="get"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void filterForm.handleSubmit();
+    }}
+  >
+    <filterForm.Field name="search">
+      {#snippet children(field)}
+        <div class="grid gap-1.5">
+          <Label for="queue-search">Search by company</Label>
+          <Input
+            class="w-64"
+            id="queue-search"
+            name={field.name}
+            onblur={field.handleBlur}
+            oninput={(event) => field.handleChange(event.currentTarget.value)}
+            type="search"
+            value={field.state.value}
+          />
+        </div>
+      {/snippet}
+    </filterForm.Field>
     <Button type="submit" variant="outline">Search</Button>
   </form>
 
-  {#if !data.queue.ok}
-    <Banner
-      description={data.queue.failure.message}
-      title="The queue is not available"
-      tone="warning"
-    />
+  {#if requestFailure}
+    <Banner description={requestFailure} title="The queue is not available" tone="warning" />
+  {:else if queue.isRefetchError}
+    <Banner description="The queue could not refresh. Reopen the queue to check it." tone="warning" />
   {:else if rows.length === 0}
     <EmptyState
       description={data.search
@@ -55,9 +113,9 @@
       title="No review request"
     />
   {:else}
-    <Card>
+    <Card aria-labelledby="review-queue-title">
       <CardHeader>
-        <CardTitle class="text-lg font-semibold">Requests</CardTitle>
+        <CardTitle class="text-lg font-semibold" id="review-queue-title">Requests</CardTitle>
         <CardDescription>
           There is no review timer. A request stays here until an auditor decides it.
         </CardDescription>

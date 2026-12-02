@@ -15,7 +15,7 @@ import type { Page } from "@playwright/test";
 
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { expectHeading } from "./journeys";
-import { actAs } from "./session";
+import { actAs, studentEmail } from "./session";
 
 const adviser = "e2e.adviser@lcc.edu.ph";
 /** Mark holds the adviser role and no student, so his queue is empty. */
@@ -146,6 +146,33 @@ test("the queue holds the three kinds of waiting work in the adviser scope", asy
   await expect(page.getByText("No work waits for you.")).toBeVisible();
 });
 
+/**
+ * One browser holds a private query cache for the active actor. A session
+ * change must drop that cache, so the next identity never sees another
+ * adviser's rows and a student never sees an adviser screen.
+ */
+test("a session change clears the private queue in the same browser", async ({
+  page,
+}) => {
+  await actAs(page, adviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+  await expect(rows(page).filter({ hasText: "Ana Liza Reyes" })).toHaveCount(1);
+
+  // Only the session cookie changes. The browser and the page stay the same.
+  await actAs(page, secondAdviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+  await expect(rows(page).filter({ hasText: "Ana Liza Reyes" })).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
+
+  // The adviser screen is closed to a student, even after a warm adviser read.
+  await actAs(page, studentEmail);
+  const forbidden = await page.goto("/adviser/reviews");
+  expect(forbidden?.status()).toBe(403);
+  await expect(rows(page)).toHaveCount(0);
+});
+
 test("a filter narrows the queue and keeps the totals", async ({ page }) => {
   await actAs(page, adviser);
   await page.goto("/adviser/reviews");
@@ -263,6 +290,44 @@ test("an empty queue, a filter with no match, and a failed read differ", async (
       "A folder, a signed week, or a report appears here when a student sends it."
     )
   ).toBeVisible();
+});
+
+test("the scoped queue read is not repeated on first render or on a filter", async ({
+  page,
+}) => {
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/adviser/reviews/queue") {
+      reads.push(request.url());
+    }
+  });
+
+  await actAs(page, adviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+
+  // `load` seeds the query. A fresh entry does not fetch the same queue again.
+  expect(reads).toHaveLength(0);
+  const listed = await rows(page).count();
+
+  // A filter is a view of the one queue. It changes the URL and the visible
+  // rows, but it does not run the queue read a second time.
+  await page.getByRole("link", { name: /^Initial folders/u }).click();
+  await expect(page).toHaveURL(/kind=folders/u);
+  await expect(rows(page)).toHaveCount(await countOf(page, "Initial folders"));
+  expect(reads).toHaveLength(0);
+
+  await page.getByRole("link", { name: "Clear the filter" }).click();
+  await expect(rows(page)).toHaveCount(listed);
+  expect(reads).toHaveLength(0);
+
+  // The private refresh checks the scope on every request.
+  const wrongScope = await page.request.get(
+    `${new URL(page.url()).origin}/adviser/reviews/queue?assignment=another-assignment`
+  );
+  expect(wrongScope.status()).toBe(403);
+  expect(await wrongScope.text()).toContain("The active role changed.");
 });
 
 test("the queue fits a phone and works from the keyboard", async ({ page }) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import BookOpenIcon from "@lucide/svelte/icons/book-open";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
@@ -10,7 +10,6 @@
   import {
     Banner,
     EmptyState,
-    NoticeCard,
     PageHeader,
     StatusBadge,
     SummaryCard,
@@ -33,9 +32,10 @@
   } from "#lib/ojt/format.js";
   import { nextStudentAction } from "#lib/ojt/student-home.js";
 
+  import StudentNotices from "./student-notices.svelte";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const clearance = $derived(data.clearance.ok ? data.clearance.value : null);
   const hours = $derived(data.hours.ok ? data.hours.value : null);
@@ -90,7 +90,7 @@
 
   const retryStatus = async () => {
     retrying = true;
-    await invalidateAll();
+    await refreshAll();
     retrying = false;
   };
 
@@ -304,16 +304,17 @@
     </Card>
   </div>
 
-  <NoticeCard
+  <StudentNotices
+    action="?/markRead"
+    board={{ counts: data.counts, notices: data.notices }}
+    {form}
     links={{
       "clearance_submission": { href: "/student/placement", label: "Open the initial folder" },
       "narrative_report": { href: "/student/records", label: "Open OJT records" },
       "war_submission": { href: "/student/war", label: "Open weekly reports" },
     }}
-    markReadAction="?/markRead"
-    notices={data.notices}
+    scope={data.scope}
     title="Notices"
-    unread={data.counts.unread}
   />
 
   <Card>

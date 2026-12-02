@@ -48,6 +48,15 @@ export interface IdentityRepositoryShape {
     actorRole: string;
     rows: PermissionGrantRow[];
   }) => Effect.Effect<PermissionGrantRow[], AppError>;
+  /** Atomically publish only the supplied cells, preserving all other grants. */
+  readonly publishGrants: (input: {
+    actorId: string;
+    actorRole: string;
+    rows: PermissionGrantRow[];
+  }) => Effect.Effect<
+    { rows: PermissionGrantRow[]; status: "changed" | "unchanged" | "lockout" },
+    AppError
+  >;
   /** The staff accounts and the pending invitations. */
   readonly listStaff: (
     role: StaffRole | null

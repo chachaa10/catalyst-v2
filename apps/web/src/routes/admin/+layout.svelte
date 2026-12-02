@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterNavigate, goto } from "$app/navigation";
+  import { afterNavigate } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import Bell from "@lucide/svelte/icons/bell";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -17,7 +17,7 @@
   import WorkspaceNav from "#lib/admin/components/workspace-nav.svelte";
   import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts";
   import { adminPageIcon } from "#lib/admin/page-icons.ts";
-  import { authClient } from "#lib/auth-client.ts";
+  import SignOutForm from "#lib/auth/sign-out-form.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     DropdownMenu,
@@ -36,8 +36,6 @@
 
   let mobileNav = $state<HTMLDetailsElement>();
   let offline = $state(false);
-  let signOutFailed = $state(false);
-  let signingOut = $state(false);
 
   const pathname = $derived(page.url.pathname);
   const crumbs = $derived(buildBreadcrumbs(pathname));
@@ -67,27 +65,6 @@
     }
   });
 
-  const signOut = async () => {
-    if (signingOut) {
-      return;
-    }
-    signingOut = true;
-    signOutFailed = false;
-    await authClient.signOut()
-      .then((result) => {
-      if (result.error) {
-        signOutFailed = true;
-        return;
-      }
-      return goto("/login");
-      })
-      .catch(() => {
-      signOutFailed = true;
-      })
-      .finally(() => {
-      signingOut = false;
-    });
-  };
 </script>
 
 <svelte:head>
@@ -190,9 +167,13 @@
                 </DropdownMenuItem>
               {/each}
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="min-h-11 gap-2" onclick={signOut} disabled={signingOut}>
-                <LogOut class="size-4" aria-hidden="true" />
-                {signingOut ? "Signing out…" : "Sign out"}
+              <DropdownMenuItem>
+                {#snippet child({ props })}
+                  <div {...props} class="flex min-h-11 items-center gap-2">
+                    <LogOut class="size-4" aria-hidden="true" />
+                    <SignOutForm variant="ghost" />
+                  </div>
+                {/snippet}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -215,11 +196,6 @@
         <p role="status" class="mb-6 flex items-start gap-2 rounded-md bg-warning-soft p-4 text-warning-ink">
           <WifiOff class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           <span><strong>You are offline.</strong> Keep this page open and wait until you reconnect before submitting changes.</span>
-        </p>
-      {/if}
-      {#if signOutFailed}
-        <p role="alert" class="mb-6 rounded-md bg-danger-soft p-4 text-danger-ink">
-          You are still signed in. Check your connection and try signing out again from the account menu.
         </p>
       {/if}
       {@render children()}

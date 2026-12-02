@@ -32,6 +32,29 @@ test.describe("output screens", () => {
     ).toBeVisible();
   });
 
+  test("the AI form sends a TanStack Form prompt through the chat transport", async ({
+    page,
+  }) => {
+    let requestBody: unknown;
+    await page.route("**/api/ai", async (route) => {
+      requestBody = route.request().postDataJSON();
+      await route.abort();
+    });
+
+    await page.goto("/ai");
+    const prompt = page.getByRole("textbox", { name: "Message" });
+    await prompt.fill("Explain the OJT workflow");
+    await page.getByRole("button", { name: "Send message" }).click();
+
+    await expect(page.getByText("Explain the OJT workflow")).toBeVisible();
+    await expect(
+      page.getByText("The assistant failed to answer.")
+    ).toBeVisible();
+    expect(requestBody).toMatchObject({
+      messages: [expect.objectContaining({ role: "user" })],
+    });
+  });
+
   test("the archive shows the row count and offers no restore control", async ({
     page,
   }) => {

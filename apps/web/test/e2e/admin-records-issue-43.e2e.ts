@@ -349,6 +349,72 @@ test.describe("the retained records", () => {
   });
 });
 
+test.describe("the Admin home action outcomes", () => {
+  test("a side-effect-only action reports its result without a refetch", async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (
+        url.pathname === "/admin/home" ||
+        url.pathname.endsWith("__data.json")
+      ) {
+        requests.push(url.pathname);
+      }
+    });
+
+    await page.goto("/admin");
+    await expectHeading(page, "Home");
+    expect(requests).toEqual([]);
+
+    const run = page.getByRole("button", { name: "Run the daily jobs" });
+    await run.focus();
+    await expect(run).toBeFocused();
+    const ring = await run.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { outline: style.outlineStyle, shadow: style.boxShadow };
+    });
+    expect(ring.outline !== "none" || ring.shadow !== "none").toBe(true);
+    await run.press("Enter");
+
+    await expect(
+      page.getByText(/Expired \d+ offers and delivered \d+ notices/u)
+    ).toBeVisible();
+    // A side effect reports its own outcome. No queue or load data is refetched.
+    expect(requests).toEqual([]);
+  });
+
+  test("a decision writes an audit row that the trail can read", async ({
+    page,
+  }) => {
+    const { id } = fixtures().dataRequest;
+    const restore = `UPDATE "data_subject_request" SET status = 'submitted', decision = NULL, "actionTaken" = NULL, "decidedById" = NULL, "decidedAt" = NULL WHERE id = '${id}';`;
+    try {
+      await page.goto("/admin/data-requests");
+      await page.waitForLoadState("networkidle");
+      await expectHeading(page, "Data requests");
+      const row = page
+        .getByRole("row")
+        .filter({ hasText: fixtures().student.studentId });
+      await row.getByRole("button", { name: /Decide the request/u }).click();
+      await page.getByLabel("Action taken").fill("Sent a copy of the record.");
+      await page.getByLabel("Reason").fill("The school answered the request.");
+      await page.getByRole("button", { name: "Approve the request" }).click();
+      await expect(
+        page.getByText("Request approved. The student is told.")
+      ).toBeVisible();
+
+      await page.goto(`/admin/audit?targetType=data_request&targetId=${id}`);
+      await expectHeading(page, "Audit trail");
+      await expect(page.getByText("Data request decide").first()).toBeVisible();
+      await expect(page.getByText("Done").first()).toBeVisible();
+    } finally {
+      psql(restore);
+    }
+  });
+});
+
 /**
  * The PR screenshots. Set ISSUE43_SHOTS=1 to write one image for each state.
  * Set ISSUE43_SHOTS_PREFIX to name the run, so the before and after pair of a

@@ -24,6 +24,7 @@
     max,
     captionLayout = "dropdown",
     class: className,
+    onValueChange,
   }: {
     value?: string;
     id: string;
@@ -35,6 +36,7 @@
     max?: string;
     captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
     class?: string;
+    onValueChange?: (value: string) => void;
   } = $props();
 
   const isoDay = /^\d{4}-\d{2}-\d{2}$/u;
@@ -110,6 +112,7 @@
       maxValue={maxDay}
       onValueChange={(next) => {
         value = next ? next.toString().slice(0, 10) : "";
+        onValueChange?.(value);
         open = false;
       }}
       placeholder={firstView}

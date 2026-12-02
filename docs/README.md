@@ -7,6 +7,8 @@ Read this index before you change the architecture or a module boundary.
 | Document | Purpose |
 | --- | --- |
 | [Architecture](architecture.md) | System shape, module map, layer rules, and core flows |
+| [Data path policies](data-path-policies.md) | Freshness and outcome policy for every read and mutation outside forms |
+| [Web data inventory](web-data-inventory.md) | Fetch and mutation inventory for the web app |
 | [UI system](ui-system.md) | Components, form patterns, and theme tokens |
 | [LCC OJT workflow](shared/lcc-ojt-workflow.md) | Current release scope, school workflow, and benefits to check |
 | [LCC OJT coverage check](shared/lcc-ojt-coverage.md) | Both placement routes, correction cases, and pilot inputs |

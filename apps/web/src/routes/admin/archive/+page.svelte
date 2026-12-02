@@ -2,6 +2,8 @@
   import type { ArchiveItem, ArchiveRecord } from "@catalyst-v2/core/reporting"
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
   import { page } from "$app/state"
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -70,6 +72,35 @@
       : [],
     ...data.filter.to ? [{ id: "to", label: `To: ${data.filter.to}` }] : []
   ]);
+
+  const filterForm = createForm(() => ({
+    defaultValues: {
+      from: data.filter.from,
+      size: String(data.pageSize),
+      to: data.filter.to,
+      type: data.filter.type,
+    },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.type !== "all") {params.set("type", value.type);}
+      if (value.from) {params.set("from", value.from);}
+      if (value.to) {params.set("to", value.to);}
+      if (Number(value.size) !== 20) {params.set("size", value.size);}
+      const query = params.toString();
+      await goto(query ? `/admin/archive?${query}` : "/admin/archive");
+    },
+  }));
+
+  $effect(() => {
+    const { from, to, type } = data.filter;
+    const size = String(data.pageSize);
+    untrack(() => {
+      filterForm.setFieldValue("from", from);
+      filterForm.setFieldValue("size", size);
+      filterForm.setFieldValue("to", to);
+      filterForm.setFieldValue("type", type);
+    });
+  });
 
   /** The filter at one page. A changed filter starts at page 1. */
   const viewHref = (input: {
@@ -221,40 +252,77 @@
     onClear={() => void goto("/admin/archive")}
   >
     {#snippet children()}
-      <form class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" method="get" novalidate>
+      <form
+        action="/admin/archive"
+        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+        method="get"
+        novalidate
+        onsubmit={(event) => {
+          event.preventDefault();
+          void filterForm.handleSubmit();
+        }}
+      >
         {#if data.pageSize !== 20}
-          <input name="size" type="hidden" value={data.pageSize} />
+          <filterForm.Field name="size">
+            {#snippet children(field)}
+              <input name={field.name} type="hidden" value={field.state.value} />
+            {/snippet}
+          </filterForm.Field>
         {/if}
+        <filterForm.Field name="type">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-1.5">
           <Label for="archive-type">Type</Label>
           <FilterSelect
             class="w-full"
             id="archive-type"
-            name="type"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             options={typeFilterOptions}
-            value={data.filter.type}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
+        <filterForm.Field name="from">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-1.5">
           <Label for="archive-from">From</Label>
           <DatePicker
             class="h-12 w-full"
             id="archive-from"
-            name="from"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             placeholder="Any date"
-            value={data.filter.from}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
+        <filterForm.Field name="to">
+          {#snippet children(field)}
         <div class="grid min-w-0 gap-1.5">
           <Label for="archive-to">To</Label>
           <DatePicker
             class="h-12 w-full"
             id="archive-to"
-            name="to"
+            name={field.name}
+            onValueChange={(value) => {
+              field.handleBlur();
+              field.handleChange(value);
+            }}
             placeholder="Any date"
-            value={data.filter.to}
+            value={field.state.value}
           />
         </div>
+          {/snippet}
+        </filterForm.Field>
         {#if data.dateError}
           <p
             class="text-sm font-medium text-danger-ink sm:col-span-2 xl:col-span-4"

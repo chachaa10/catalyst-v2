@@ -2,9 +2,8 @@
   import type { DataRequestRow } from "@catalyst-v2/core/reporting"
   import CheckIcon from "@lucide/svelte/icons/check"
   import XIcon from "@lucide/svelte/icons/x"
-  import { tick, untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
+  import { createForm } from "@tanstack/svelte-form"
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query"
 
   import {
     Banner,
@@ -34,31 +33,21 @@
   import { formatCount, formatDate, formatStatus, matchCount } from "#lib/admin/format.ts"
   import { buildOptions } from "#lib/admin/filter-options.ts"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
-  import { fieldErrors } from "#lib/form-errors.ts"
 
   import type { DataRequestChoice } from "./schema.js"
   import { dataRequestDecisionSchema } from "./schema.js"
+  import { dataRequestOptions, writeDecision } from "./decision-query.js"
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
 
-  /** The sentence the action returned, without the bracket hint. */
-  const noticeText = (body: unknown): string => {
-    if (body === null || typeof body !== "object") {
-      return ""
-    }
-    const { notice } = body as { notice?: unknown }
-    if (notice === null || typeof notice !== "object") {
-      return ""
-    }
-    const { text } = notice as { text?: unknown }
-    // The feedback register adds a full stop. A reason may already end one.
-    return typeof text === "string"
-      ? withoutBracketHint(text).replace(/\.{2,}$/u, ".")
-      : ""
-  }
+  const client = useQueryClient()
+  const options = $derived(
+    dataRequestOptions(client, data.scope, data.status, data.rows)
+  )
+  const query = createQuery(() => options)
+  const rows = $derived(query.data ?? data.rows)
 
-  // State lives above the form so the action callbacks can read it.
   let drawerOpen = $state(false)
   let activeRow = $state<DataRequestRow | null>(null)
   let pageRoot = $state<HTMLDivElement | null>(null)
@@ -71,54 +60,44 @@
   let failureText = $state("")
   let successText = $state("")
   let sheetHeight = $state<number | null>(null)
-
-  // A plain flag: the drawer closes after the row list reloads, not before.
-  let closeAfterUpdate = false
-  // A success closes the drawer onto its own inline result.
-  let closeToResult = false
-  // The row button that opened the drawer, so focus can return to it.
   let triggerEl: HTMLElement | null = null
 
-  const superform = untrack(() =>
-    superForm(data.decisionForm, {
-      validators: zod4Client(dataRequestDecisionSchema),
-      // A field reports only when the person leaves it, never per keystroke.
-      validationMethod: "onblur",
-      // The drawer owns the fields. A close clears them, not the form reset.
-      resetForm: false,
-      onUpdate: ({ result }) => {
-        if (submittingChoice === null) {
-          return
-        }
-        if (result.type === "success") {
-          successText = noticeText(result.data) || "The request is decided."
-          closeAfterUpdate = true
-          return
-        }
-        if (result.type === "failure") {
-          failureText = noticeText(result.data)
-        }
-      },
-      onUpdated: () => {
-        if (!closeAfterUpdate) {
-          return
-        }
-        closeAfterUpdate = false
-        closeToResult = true
+  const decisionForm = createForm(() => ({
+    defaultValues: data.values,
+    onSubmit: async ({ value, formApi }) => {
+      const result = await writeDecision(client, options, data.scope, {
+        actionTaken: value.actionTaken,
+        decision: value.decision,
+        id: value.id,
+        reason: value.reason,
+      })
+      submittingChoice = null
+      if (result.type === "success" && result.data && "notice" in result.data) {
+        successText = withoutBracketHint(result.data.notice?.text ?? "The request is decided.").replace(/\.{2,}$/u, ".")
         drawerOpen = false
-      },
-    })
-  )
+        formApi.reset(data.values)
+        return
+      }
+      failureText =
+        result.type === "failure" && result.data && "error" in result.data
+          ? withoutBracketHint(result.data.error ?? "")
+          : "The request was not decided. Try again."
+    },
+    onSubmitInvalid: () => {
+      queueMicrotask(() => {
+        actionTakenEl?.focus()
+      })
+    },
+    validators: { onBlur: dataRequestDecisionSchema, onSubmit: dataRequestDecisionSchema },
+  }))
+  const submitting = decisionForm.useSelector((state) => state.isSubmitting)
 
-  const {
-    form: decisionData,
-    enhance,
-    errors,
-    submitting,
-    submit,
-    validate,
-    validateForm,
-  } = superform
+  const messages = (errors: unknown[]) =>
+    errors.map((entry) =>
+      typeof entry === "object" && entry !== null && "message" in entry
+        ? String((entry as { message: unknown }).message ?? "")
+        : String(entry ?? "")
+    ).filter(Boolean)
 
   const stateTones: Record<string, StatusTone> = {
     approved: "success",
@@ -134,29 +113,12 @@
   ])
 
   const isFiltered = $derived(data.status !== "")
-  const countText = $derived(matchCount(data.rows.length, "request"))
+  const countText = $derived(matchCount(rows.length, "request"))
 
   const chips = $derived(
     isFiltered
       ? [{ id: "status", label: `State: ${formatStatus(data.status)}` }]
       : []
-  )
-
-  const actionTakenErrors = $derived(fieldErrors($errors.actionTaken))
-  const reasonErrors = $derived(fieldErrors($errors.reason))
-
-  const actionTakenDescribedBy = $derived(
-    actionTakenErrors.length > 0
-      ? "action-taken-hint action-taken-error"
-      : "action-taken-hint"
-  )
-  const reasonDescribedBy = $derived(
-    reasonErrors.length > 0 ? "reason-hint reason-error" : "reason-hint"
-  )
-
-  // An outside click must not throw away typed words.
-  const hasDraft = $derived(
-    $decisionData.actionTaken.trim() !== "" || $decisionData.reason.trim() !== ""
   )
 
   const openDrawer = (row: DataRequestRow, event: MouseEvent) => {
@@ -166,18 +128,15 @@
     failureText = ""
     successText = ""
     submittingChoice = null
-    $decisionData.actionTaken = ""
-    $decisionData.reason = ""
-    $decisionData.decision = "approved"
-    $decisionData.id = row.id
-    // A fresh decision starts with no error from the last one.
-    errors.set({}, { force: true })
+    decisionForm.setFieldValue("actionTaken", "")
+    decisionForm.setFieldValue("reason", "")
+    decisionForm.setFieldValue("decision", "approved")
+    decisionForm.setFieldValue("id", row.id)
     drawerOpen = true
   }
 
   const handleOpenChange = (next: boolean) => {
-    // A running request must finish where it started.
-    if (!next && $submitting) {
+    if (!next && submitting.current) {
       return
     }
     drawerOpen = next
@@ -198,9 +157,7 @@
     event.preventDefault()
     const origin = triggerEl
     triggerEl = null
-    if (closeToResult) {
-      closeToResult = false
-      // The row button leaves when the row is decided. Its result takes focus.
+    if (successText) {
       const result = document.querySelector<HTMLElement>("#decision-result")
       if (result) {
         result.focus()
@@ -215,29 +172,15 @@
   }
 
   const decide = async (choice: DataRequestChoice) => {
-    if ($submitting) {
+    if (submitting.current) {
       return
     }
     failureText = ""
-
-    const checked = await validateForm({ focusOnError: false, update: true })
-    if (!checked.valid) {
-      if (fieldErrors(checked.errors.actionTaken).length > 0) {
-        actionTakenEl?.focus()
-      } else {
-        reasonEl?.focus()
-      }
-      return
-    }
-
-    $decisionData.decision = choice
+    decisionForm.setFieldValue("decision", choice)
     submittingChoice = choice
-    await tick()
-    submit()
+    await decisionForm.handleSubmit()
   }
 
-  // On a narrow screen the sheet fills the visual viewport, so the footer sits
-  // above the on-screen keyboard.
   $effect(() => {
     if (!drawerOpen) {
       sheetHeight = null
@@ -409,17 +352,38 @@
     {/snippet}
   </FilterBar>
 
-  <form method="POST" action="?/decide" use:enhance>
-    <input
-      bind:value={$decisionData.actionTaken}
-      name="actionTaken"
-      type="hidden"
-    />
-    <input bind:value={$decisionData.decision} name="decision" type="hidden" />
-    <input bind:value={$decisionData.id} name="id" type="hidden" />
-    <input bind:value={$decisionData.reason} name="reason" type="hidden" />
+  <form
+    method="POST"
+    action="?/decide"
+    onsubmit={(event) => {
+      event.preventDefault()
+      if (!submitting.current) {
+        void decisionForm.handleSubmit()
+      }
+    }}
+  >
+    <decisionForm.Field name="actionTaken">
+      {#snippet children(field)}
+        <input name={field.name} type="hidden" value={field.state.value} />
+      {/snippet}
+    </decisionForm.Field>
+    <decisionForm.Field name="decision">
+      {#snippet children(field)}
+        <input name={field.name} type="hidden" value={field.state.value} />
+      {/snippet}
+    </decisionForm.Field>
+    <decisionForm.Field name="id">
+      {#snippet children(field)}
+        <input name={field.name} type="hidden" value={field.state.value} />
+      {/snippet}
+    </decisionForm.Field>
+    <decisionForm.Field name="reason">
+      {#snippet children(field)}
+        <input name={field.name} type="hidden" value={field.state.value} />
+      {/snippet}
+    </decisionForm.Field>
 
-    {#if data.rows.length === 0}
+    {#if rows.length === 0}
       {@render emptyState()}
     {:else}
       <div class="grid gap-3">
@@ -429,16 +393,16 @@
           empty={emptyState}
           getRowId={(row) => row.id}
           mobileCard={mobileCard}
-          rows={data.rows}
+          rows={rows}
           {page}
           {pageSize}
         />
 
-        {#if data.rows.length > pageSize}
+        {#if rows.length > pageSize}
           <DataTablePagination
             bind:page
             bind:pageSize
-            total={data.rows.length}
+            total={rows.length}
             pageSizes={[10, 20, 50]}
           />
         {/if}
@@ -450,10 +414,10 @@
 <Sheet open={drawerOpen} onOpenChange={handleOpenChange}>
   <SheetContent
     bind:ref={contentEl}
-    aria-busy={$submitting ? "true" : undefined}
+    aria-busy={submitting.current ? "true" : undefined}
     class="gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:max-w-full sm:data-[side=right]:max-w-[30rem]"
-    escapeKeydownBehavior={$submitting ? "ignore" : "close"}
-    interactOutsideBehavior={hasDraft || $submitting ? "ignore" : "close"}
+    escapeKeydownBehavior={submitting.current ? "ignore" : "close"}
+    interactOutsideBehavior={submitting.current ? "ignore" : "close"}
     onCloseAutoFocus={restoreFocus}
     onOpenAutoFocus={focusActionTaken}
     showCloseButton={false}
@@ -473,7 +437,7 @@
       </div>
       <SheetClose>
         {#snippet child({ props })}
-          <Button {...props} disabled={$submitting} size="icon-lg" variant="ghost">
+          <Button {...props} disabled={submitting.current} size="icon-lg" variant="ghost">
             <XIcon class="size-4" aria-hidden="true" />
             <span class="sr-only">Close</span>
           </Button>
@@ -485,7 +449,7 @@
       {#if activeRow}
         <section
           aria-labelledby="request-summary-heading"
-          class="grid gap-2 rounded-lg border border-border bg-muted/40 p-3"
+          class="grid gap-2 rounded-lg border border-border bg-card p-3"
         >
           <h3 class="text-sm font-semibold text-foreground" id="request-summary-heading">
             Request summary
@@ -518,49 +482,65 @@
         </section>
       {/if}
 
-      <Field.Field
-        data-invalid={actionTakenErrors.length > 0 ? true : undefined}
-      >
-        <Field.Label for="action-taken">
-          Action taken <span aria-hidden="true">*</span>
-        </Field.Label>
-        <Textarea
-          aria-describedby={actionTakenDescribedBy}
-          aria-invalid={actionTakenErrors.length > 0 ? true : undefined}
-          aria-required="true"
-          bind:ref={actionTakenEl}
-          bind:value={$decisionData.actionTaken}
-          id="action-taken"
-          onblur={() => void validate("actionTaken")}
-          placeholder="For example: sent a copy of the record."
-          required
-        />
-        <Field.Description id="action-taken-hint">
-          One short sentence on what the school did.
-        </Field.Description>
-        <Field.Error errors={actionTakenErrors} id="action-taken-error" />
-      </Field.Field>
+      <decisionForm.Field name="actionTaken">
+        {#snippet children(field)}
+          {@const errors = messages(field.state.meta.errors)}
+          <Field.Field data-invalid={errors.length ? true : undefined}>
+            <Field.Label for="action-taken">
+              Action taken <span aria-hidden="true">*</span>
+            </Field.Label>
+            <Textarea
+              aria-describedby={errors.length ? "action-taken-hint action-taken-error" : "action-taken-hint"}
+              aria-invalid={errors.length ? true : undefined}
+              aria-required="true"
+              bind:ref={actionTakenEl}
+              id="action-taken"
+              name={field.name}
+              onblur={field.handleBlur}
+              oninput={(event) => field.handleChange(event.currentTarget.value)}
+              placeholder="For example: sent a copy of the record."
+              required
+              value={field.state.value}
+            />
+            <Field.Description id="action-taken-hint">
+              One short sentence on what the school did.
+            </Field.Description>
+            {#if errors.length}
+              <Field.Error errors={errors.map((message) => ({ message }))} id="action-taken-error" />
+            {/if}
+          </Field.Field>
+        {/snippet}
+      </decisionForm.Field>
 
-      <Field.Field data-invalid={reasonErrors.length > 0 ? true : undefined}>
-        <Field.Label for="reason">
-          Reason <span aria-hidden="true">*</span>
-        </Field.Label>
-        <Textarea
-          aria-describedby={reasonDescribedBy}
-          aria-invalid={reasonErrors.length > 0 ? true : undefined}
-          aria-required="true"
-          bind:ref={reasonEl}
-          bind:value={$decisionData.reason}
-          id="reason"
-          onblur={() => void validate("reason")}
-          placeholder="At least 10 characters. The student sees this reason."
-          required
-        />
-        <Field.Description id="reason-hint">
-          The student sees the reason and the action taken.
-        </Field.Description>
-        <Field.Error errors={reasonErrors} id="reason-error" />
-      </Field.Field>
+      <decisionForm.Field name="reason">
+        {#snippet children(field)}
+          {@const errors = messages(field.state.meta.errors)}
+          <Field.Field data-invalid={errors.length ? true : undefined}>
+            <Field.Label for="reason">
+              Reason <span aria-hidden="true">*</span>
+            </Field.Label>
+            <Textarea
+              aria-describedby={errors.length ? "reason-hint reason-error" : "reason-hint"}
+              aria-invalid={errors.length ? true : undefined}
+              aria-required="true"
+              bind:ref={reasonEl}
+              id="reason"
+              name={field.name}
+              onblur={field.handleBlur}
+              oninput={(event) => field.handleChange(event.currentTarget.value)}
+              placeholder="At least 10 characters. The student sees this reason."
+              required
+              value={field.state.value}
+            />
+            <Field.Description id="reason-hint">
+              The student sees the reason and the action taken.
+            </Field.Description>
+            {#if errors.length}
+              <Field.Error errors={errors.map((message) => ({ message }))} id="reason-error" />
+            {/if}
+          </Field.Field>
+        {/snippet}
+      </decisionForm.Field>
 
       {#if failureText}
         <Banner description={failureText} tone="error" />
@@ -573,8 +553,8 @@
       <div class="grid w-full gap-2 sm:grid-cols-2">
         <LoadingButton
           class="w-full whitespace-normal px-3 leading-tight"
-          disabled={$submitting}
-          loading={$submitting && submittingChoice === "rejected"}
+          disabled={submitting.current}
+          loading={submitting.current && submittingChoice === "rejected"}
           loadingLabel="Rejecting the request"
           onclick={() => void decide("rejected")}
           size="lg"
@@ -586,8 +566,8 @@
         </LoadingButton>
         <LoadingButton
           class="w-full whitespace-normal px-3 leading-tight"
-          disabled={$submitting}
-          loading={$submitting && submittingChoice === "approved"}
+          disabled={submitting.current}
+          loading={submitting.current && submittingChoice === "approved"}
           loadingLabel="Approving the request"
           onclick={() => void decide("approved")}
           size="lg"

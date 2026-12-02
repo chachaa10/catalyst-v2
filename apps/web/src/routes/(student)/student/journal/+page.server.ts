@@ -1,4 +1,4 @@
-import { fail } from "@sveltejs/kit";
+import { error, fail } from "@sveltejs/kit";
 
 import { journalEntrySchema } from "#lib/ojt/journal-schema.js";
 import { todayIso } from "#lib/ojt/week.js";
@@ -12,6 +12,15 @@ import {
 } from "#lib/server/ojt/gateway.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
+import type { JournalFailure, JournalOutcome } from "./journal-data.js";
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+const unchanged = (id: string): JournalOutcome => ({
+  id,
+  kind: "saved",
+  status: "unchanged",
+});
 
 /** STU-WF-002 step 1. A private note. The journal is not evidence of hours. */
 export const load = (async ({ parent }) => {
@@ -26,50 +35,80 @@ export const load = (async ({ parent }) => {
     journal,
     placement: placement.ok ? placement.value : null,
     placementFailure: placement.ok ? null : placement.failure,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
     today: todayIso(),
   };
 }) satisfies PageServerLoad;
 
+const readActor = async (locals: App.Locals, request: Request) => {
+  const actor = await actorForRequest(locals.session, "student");
+  const form = await request.formData();
+  if (form.get("assignment") !== actor.assignmentId) {
+    error(403, "The active role changed. Reopen the journal.");
+  }
+  return { actor, form };
+};
+
 export const actions = {
   delete: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "student");
-    const body = await request.formData();
-    const result = await deleteJournalEntry({
-      actor,
-      entryId: String(body.get("entryId") ?? ""),
-    });
+    const { actor, form } = await readActor(locals, request);
+    const entryId = field(form, "entryId");
+    const result = await deleteJournalEntry({ actor, entryId });
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        errors: {} as Record<string, string[]>,
-        message: result.failure.message,
-      });
+        error: result.failure.message,
+      } satisfies JournalFailure);
     }
 
     return {
-      errors: {} as Record<string, string[]>,
-      notice: "The note was deleted.",
+      outcome: {
+        entry: null,
+        id: entryId,
+        kind: "deleted",
+        status: "changed",
+      } satisfies JournalOutcome,
     };
   },
   save: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "student");
-    const body = await request.formData();
-    const entryId = String(body.get("entryId") ?? "");
+    const { actor, form } = await readActor(locals, request);
+    const entryId = field(form, "entryId");
+    const values = {
+      body: field(form, "body"),
+      entryDate: field(form, "entryDate"),
+      entryId,
+    };
     const parsed = journalEntrySchema.safeParse({
-      body: body.get("body") ?? "",
-      entryDate: body.get("entryDate") ?? "",
+      body: values.body,
+      entryDate: values.entryDate,
     });
 
     if (!parsed.success) {
       return fail(400, {
+        error: "The note was not saved.",
         errors: parsed.error.flatten().fieldErrors,
-        message: "The note was not saved.",
-        values: {
-          body: String(body.get("body") ?? ""),
-          entryDate: String(body.get("entryDate") ?? ""),
-          entryId,
-        },
-      });
+        values,
+      } satisfies JournalFailure);
+    }
+
+    // A save that repeats the stored text is a no-op. It writes no row and
+    // leaves the cached list alone.
+    if (entryId.length > 0) {
+      const current = await listOwnJournal({ actor });
+      const stored = current.ok
+        ? current.value.find((row) => row.id === entryId)
+        : undefined;
+      if (
+        stored &&
+        stored.body === parsed.data.body &&
+        stored.entryDate === parsed.data.entryDate
+      ) {
+        return { outcome: unchanged(entryId) };
+      }
     }
 
     const result = await saveJournalEntry({
@@ -81,14 +120,18 @@ export const actions = {
 
     if (!result.ok) {
       return fail(ojtFailureStatus(result.failure), {
-        errors: {} as Record<string, string[]>,
-        message: result.failure.message,
-      });
+        error: result.failure.message,
+        values,
+      } satisfies JournalFailure);
     }
 
     return {
-      errors: {} as Record<string, string[]>,
-      notice: "The note was saved. Only you can read it.",
+      outcome: {
+        entry: result.value,
+        id: result.value.id,
+        kind: "saved",
+        status: "changed",
+      } satisfies JournalOutcome,
     };
   },
 } satisfies Actions;

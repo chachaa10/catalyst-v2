@@ -5,6 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { adminCredentials } from "./env";
 import { fixtures } from "./fixtures";
 import { expectHeading, expectShell } from "./journeys";
 
@@ -94,5 +95,70 @@ test.describe("setup screens", () => {
     await page.getByRole("button", { name: "Close toast" }).click();
     await expect(success).toBeHidden();
     await saveName(originalName);
+  });
+});
+
+/**
+ * A sign-out revokes the session token on the server. This test keeps its own
+ * context, so the stored session that the other specs share stays valid.
+ */
+test.describe("the actor change", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("a private read is not restored after the actor changes", async ({
+    baseURL,
+    page,
+  }) => {
+    const admin = await page.request.post("/api/login", {
+      data: {
+        identifier: adminCredentials.email,
+        password: adminCredentials.password,
+      },
+    });
+    expect(admin.ok(), "sign in as the admin").toBe(true);
+
+    await page.goto("/admin/holidays");
+    await expect(
+      page.getByRole("heading", { name: "Dates in the term" })
+    ).toBeVisible();
+
+    // Sign out while the calendar read may still be in flight.
+    const signedOut = await page.request.post("/api/auth/sign-out", {
+      headers: { origin: baseURL ?? "" },
+    });
+    expect(signedOut.ok(), "sign out clears the session").toBe(true);
+    await page.goto("/login");
+    await expect(page).toHaveURL(/\/login$/u);
+
+    const student = await page.request.post("/api/login", {
+      data: {
+        identifier: fixtures().students.ana.email,
+        password: adminCredentials.password,
+      },
+    });
+    expect(student.ok(), "sign in as another actor").toBe(true);
+    await page.goto("/admin/holidays");
+    await expect(
+      page.getByRole("heading", { name: "Dates in the term" })
+    ).toHaveCount(0);
+
+    // Sign in as the first actor again. The page loads fresh, private data.
+    const ended = await page.request.post("/api/auth/sign-out", {
+      headers: { origin: baseURL ?? "" },
+    });
+    expect(ended.ok(), "sign out of the second actor").toBe(true);
+    await page.goto("/login");
+    await expect(page).toHaveURL(/\/login$/u);
+    const again = await page.request.post("/api/login", {
+      data: {
+        identifier: adminCredentials.email,
+        password: adminCredentials.password,
+      },
+    });
+    expect(again.ok(), "sign in as the admin again").toBe(true);
+    await page.goto("/admin/holidays");
+    await expect(
+      page.getByRole("heading", { name: "Dates in the term" })
+    ).toBeVisible();
   });
 });

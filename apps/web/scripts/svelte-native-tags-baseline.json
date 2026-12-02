@@ -12,7 +12,6 @@
   "apps/web/src/lib/components/app/file-upload.svelte": ["input"],
   "apps/web/src/lib/components/app/filter-bar.svelte": ["button"],
   "apps/web/src/lib/components/app/search-input.svelte": ["button", "label"],
-  "apps/web/src/routes/admin/courses/+page.svelte": ["label"],
   "apps/web/src/routes/admin/section-courses/+page.svelte": [
     "option",
     "option"
@@ -36,7 +35,6 @@
     "option",
     "option"
   ],
-  "apps/web/src/routes/admin/staff/invite/+page.svelte": ["option"],
   "apps/web/src/routes/admin/students/[id]/+page.svelte": [
     "option",
     "option",
@@ -51,6 +49,5 @@
     "option",
     "option"
   ],
-  "apps/web/src/routes/ai/+page.svelte": ["button", "button", "input"],
-  "apps/web/src/routes/dashboard/+page.svelte": ["button"]
+  "apps/web/src/routes/ai/+page.svelte": ["button"]
 }

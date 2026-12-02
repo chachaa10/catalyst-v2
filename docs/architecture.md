@@ -37,8 +37,7 @@ catalyst-v2/
 │           │   ├── (employer)/employer/
 │           │   ├── (auditor)/auditor/
 │           │   ├── (adviser)/adviser/
-│           │   ├── (admin)/admin/
-│           │   └── rpc/[...rest]/+server.ts
+│           │   └── (admin)/admin/
 │           └── lib/
 │               ├── server/
 │               │   ├── action.ts
@@ -65,7 +64,6 @@ catalyst-v2/
 │   │       │   ├── notifications/
 │   │       │   ├── audit/
 │   │       │   └── reporting/
-│   │       ├── transport/orpc/
 │   │       ├── layers.ts
 │   │       └── index.ts
 │   ├── db/
@@ -148,8 +146,7 @@ Enforce rules 1 to 8 with `dependency-cruiser`. Use package exports to hide inte
   "exports": {
     ".": "./src/index.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
-    "./layers": "./src/layers.ts",
-    "./transport/orpc": "./src/transport/orpc/router.ts"
+    "./layers": "./src/layers.ts"
   }
 }
 ```
@@ -169,7 +166,6 @@ SvelteKit owns the presentation layer.
 - `/dashboard` redirects each verified actor to the role home.
 - The server checks the role again in each action.
 - The UI hides controls, but the UI is not a security boundary.
-- oRPC is a second adapter. It calls the same use cases.
 
 Use `apps/web/src/lib/server/action.ts` for the Effect bridge. Use `apps/web/src/lib/server/actor.ts` for session and role checks.
 
@@ -307,10 +303,10 @@ Read [Role matrix](design/shared/permissions-matrix.md) for the full table.
 - Write one evlog wide event per action.
 - Include `requestId`, `module`, `useCase`, `actorId`, `role`, `outcome`, and `durationMs`.
 - Never log names, emails, or document contents.
-- Log request and response metadata for every route. Log a payload only on `/api/*` and `/rpc/*`, redacted and clipped at 4 KB. Keep credential routes out. See `apps/web/src/lib/server/evlog-capture.server.ts`.
+- Log request and response metadata for every route. Log a payload only on `/api/*`, redacted and clipped at 4 KB. Keep credential routes out. See `apps/web/src/lib/server/evlog-capture.server.ts`.
 - Check record access before giving a file download. Use short-lived links for private files. Do not display uploads inline.
 - Check the allowed file types and size limits. Follow the [file decision](design/shared/design-decisions.md#sys-dd-004-file-check-without-a-scan).
-- Rate-limit `/api/*` and `/rpc/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
+- Rate-limit `/api/*` at the HTTP boundary. Use 100 requests per minute for general routes, 6 for AI, and 10 for auth. Key by user, then client IP.
 - Audit each account change, each permission change, and each override.
 - Audit each term state change, section course adviser change, company suspension, weekly report supersession, and verification reopen.
 - Record consent before you share student data with an employer.
@@ -353,7 +349,6 @@ Ship one role journey per phase. Run the role end-to-end tests at each phase.
 - Files in Postgres.
 - Personal data in logs.
 - Offset pagination for large lists.
-- A second business path in oRPC.
 - Auditors who review every posting. Verify the company once unless the institution needs more.
 - A role change on an existing account. Deactivate the account and create a new one.
 - An adviser on the section. The section course holds the adviser.
@@ -361,7 +356,7 @@ Ship one role journey per phase. Run the role end-to-end tests at each phase.
 
 ## Current scaffold
 
-- `packages/core` holds the shared actor, error type, database service, identity slice, and oRPC transport.
+- `packages/core` holds the shared actor, error type, database service, and identity slice.
 - `packages/db` holds the domain schema files.
 - `apps/web` holds the runtime bridge, actor helpers, action result mapping, the root actor load, the role guard, the shared role shell, and the role dashboards.
 - The schema includes records from earlier OJT designs. Their presence does not make them first-release features.

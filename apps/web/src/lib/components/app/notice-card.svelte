@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { applyAction, deserialize } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -11,8 +13,16 @@
   } from "#lib/components/ui/card/index.js";
   import StatusBadge from "./status-badge.svelte";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
+  import { settle } from "#lib/settle.ts";
+  import { cn } from "#lib/utils.js";
 
   import type { NoticeView } from "#lib/ojt/views.js";
+
+  interface NoticeScope {
+    assignmentId: string;
+    role: string;
+    userId: string;
+  }
 
   interface NoticeLink {
     href: string;
@@ -22,17 +32,144 @@
   interface Props {
     /** Where the role opens the records of one related type. */
     links: Record<string, NoticeLink>;
+    /** SvelteKit action feedback from the current page. */
+    actionResult: Record<string, unknown> | null;
     markReadAction: string;
     notices:
       | { failure: { message: string }; ok: false }
       | { ok: true; value: NoticeView[] };
     title: string;
     unread: number;
+    scope: NoticeScope;
   }
 
-  let { links, markReadAction, notices, title, unread }: Props = $props();
+  let { actionResult, links, markReadAction, notices, title, unread, scope }: Props = $props();
 
-  const rows = $derived(notices.ok ? notices.value.slice(0, 5) : []);
+  interface NoticeBoard {
+    notices: NoticeView[];
+    unread: number;
+  }
+
+  const queryClient = useQueryClient();
+  const queryKey = $derived([
+    "adviser",
+    "notices",
+    scope.userId,
+    scope.role,
+    scope.assignmentId,
+  ] as const);
+  const search = $derived(
+    new URLSearchParams({ assignment: scope.assignmentId })
+  );
+  const initialBoard = $derived<NoticeBoard>({
+    notices: notices.ok ? notices.value : [],
+    unread,
+  });
+  const boardQuery = createQuery(() => ({
+    gcTime: 5 * 60_000,
+    initialData: initialBoard,
+    queryFn: async ({ signal }): Promise<NoticeBoard> => {
+      const response = await fetch(`/adviser/notices?${search}`, { signal });
+      if (!response.ok || response.redirected) {
+        throw new Error("The notice board could not refresh. Reopen Adviser Home.");
+      }
+      return response.json();
+    },
+    queryKey,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: false,
+    staleTime: 60_000,
+  }));
+  const board = $derived(boardQuery.data ?? initialBoard);
+  const rows = $derived(board.notices.slice(0, 5));
+
+  let formElement = $state<HTMLFormElement>();
+  let pending = $state(false);
+  let transportError = $state("");
+
+  const rememberForm = (element: HTMLFormElement) => {
+    formElement = element;
+    return () => {
+      formElement = undefined;
+    };
+  };
+
+  const markReadForm = createForm(() => ({
+    defaultValues: {},
+    onSubmit: async () => {
+      if (pending || !formElement) {
+        return;
+      }
+
+      pending = true;
+      transportError = "";
+
+      const filter = { exact: true, queryKey };
+      const entry = queryClient.getQueryCache().find(filter);
+      await queryClient.cancelQueries(filter);
+      const previous = queryClient.getQueryState<NoticeBoard>(queryKey);
+      const snapshot = previous?.data;
+      const stillCurrent = () =>
+        entry !== undefined && queryClient.getQueryCache().find(filter) === entry;
+      const restore = () => {
+        if (snapshot && previous && stillCurrent()) {
+          queryClient.setQueryData(queryKey, snapshot, {
+            updatedAt: previous.dataUpdatedAt,
+          });
+        }
+      };
+
+      if (snapshot && stillCurrent()) {
+        const now = new Date().toISOString();
+        queryClient.setQueryData<NoticeBoard>(
+          queryKey,
+          {
+            notices: snapshot.notices.map((notice) => ({
+              ...notice,
+              readAt: notice.readAt ?? now,
+            })),
+            unread: 0,
+          },
+          { updatedAt: previous?.dataUpdatedAt }
+        );
+      }
+
+      const sent = await settle(async () => {
+        const response = await fetch(markReadAction, {
+          body: new FormData(formElement),
+          headers: { accept: "application/json", "x-sveltekit-action": "true" },
+          method: "POST",
+        });
+        return deserialize(await response.text());
+      });
+
+      if (!sent.ok) {
+        restore();
+        transportError = "The notices were not marked as read. Try again.";
+        pending = false;
+        return;
+      }
+
+      await applyAction(sent.value);
+      if (sent.value.type === "failure" || sent.value.type === "error") {
+        restore();
+      } else if (sent.value.type === "success") {
+        const resultData = sent.value.data as
+          | { unchanged?: unknown }
+          | null
+          | undefined;
+        if (resultData?.unchanged === true) {
+          restore();
+        } else {
+          await queryClient.invalidateQueries(filter);
+        }
+      }
+      pending = false;
+    },
+  }));
+
+  const isSubmitting = markReadForm.useSelector((state) => state.isSubmitting);
 
   const relatedLabel = (notice: NoticeView) => {
     if (!notice.relatedType) {
@@ -53,13 +190,21 @@
           this card.
         </CardDescription>
       </div>
-      {#if unread > 0}
-        <StatusBadge label={`${unread} unread`} tone="attention" />
+      {#if board.unread > 0}
+        <StatusBadge label={`${board.unread} unread`} tone="attention" />
       {/if}
     </div>
   </CardHeader>
   <CardContent class="space-y-3">
-    {#if !notices.ok}
+    {#if transportError}
+      <p class="text-sm text-destructive" role="alert">{transportError}</p>
+    {/if}
+    {#if boardQuery.isRefetchError}
+      <p class="text-sm text-destructive" role="alert">
+        The notice board could not refresh. Reopen Adviser Home.
+      </p>
+    {/if}
+    {#if !notices.ok && rows.length === 0}
       <p class="text-sm text-muted-foreground">{notices.failure.message}</p>
     {:else if rows.length === 0}
       <p class="text-sm text-muted-foreground">
@@ -71,10 +216,7 @@
           {@const link = notice.relatedType ? links[notice.relatedType] : undefined}
           <li class="rounded-lg border border-border p-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
-              <p
-                class="text-sm font-semibold text-foreground"
-                class:opacity-70={notice.readAt !== null}
-              >
+              <p class={cn("text-sm font-semibold text-foreground", notice.readAt !== null && "opacity-70")}>
                 {notice.subject}
               </p>
               <span class="text-[12px] font-medium text-muted-foreground">
@@ -96,13 +238,29 @@
         {/each}
       </ul>
 
-      {#if unread > 0}
-        <form action={markReadAction} method="POST" use:enhance>
-          <Button class="w-full sm:w-auto" type="submit" variant="outline">
-            Mark the notices as read
+      {#if board.unread > 0}
+        <form
+          action={markReadAction}
+          {@attach rememberForm}
+          method="POST"
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (!pending && !isSubmitting.current) {
+              void markReadForm.handleSubmit();
+            }
+          }}
+        >
+          <Button class="w-full sm:w-auto" disabled={pending} type="submit" variant="outline">
+            {pending ? "Marking as read…" : "Mark the notices as read"}
           </Button>
         </form>
       {/if}
+    {/if}
+    {#if actionResult && "notice" in actionResult && typeof actionResult.notice === "string"}
+      <p class="text-sm text-success" role="status">{actionResult.notice}</p>
+    {/if}
+    {#if actionResult && "message" in actionResult && typeof actionResult.message === "string"}
+      <p class="text-sm text-destructive" role="alert">{actionResult.message}</p>
     {/if}
   </CardContent>
 </Card>

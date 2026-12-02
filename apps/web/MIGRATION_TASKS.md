@@ -189,7 +189,6 @@ Use `Response.json(...)` and `new Response(text)` instead.
 - [ ] `src/routes/api/ai/+server.ts`
 - [ ] `src/routes/api/login/+server.ts`
 - [ ] `src/routes/api/neon/ai/+server.ts`
-- [ ] `src/routes/api/neon/auth/+server.ts`
 - [ ] `src/routes/api/neon/functions/+server.ts`
 - [ ] `src/routes/api/neon/health/+server.ts`
 - [ ] `src/routes/api/neon/realtime/+server.ts`

@@ -257,7 +257,7 @@ describe("holidays", () => {
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
-      const holiday = await run(
+      const { changed, holiday } = await run(
         addHoliday({
           actor: seed.adminActor,
           date: day("2026-11-04"),
@@ -269,6 +269,7 @@ describe("holidays", () => {
       const rows = await run(
         listHolidays({ actor: seed.adminActor, termId: seed.termId })
       );
+      expect(changed).toBe(true);
       expect(rows).toHaveLength(1);
       expect(rows[0]?.id).toBe(holiday.id);
       expect(rows[0]?.name).toBe("School foundation day");
@@ -303,6 +304,34 @@ describe("holidays", () => {
       expect(rows).toHaveLength(0);
     }));
 
+  it("leaves an identical holiday unchanged and does not write a second audit row", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+      const input = {
+        actor: seed.adminActor,
+        date: day("2026-11-04"),
+        name: "School foundation day",
+        termId: seed.termId,
+      };
+      await run(addHoliday(input));
+      const retry = await run(
+        addHoliday({ ...input, name: ` ${input.name} ` })
+      );
+
+      expect(retry).toMatchObject({
+        changed: false,
+        holiday: { name: input.name },
+      });
+      expect(await db.holiday.count({ where: { termId: seed.termId } })).toBe(
+        1
+      );
+      expect(
+        await db.auditEvent.count({
+          where: { action: "holiday.add", actorId: seed.adminActor.userId },
+        })
+      ).toBe(1);
+    }));
+
   it("refuses a second holiday on the same date", () =>
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
@@ -333,7 +362,7 @@ describe("holidays", () => {
   it("removes a holiday and writes an audit row", () =>
     withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
-      const holiday = await run(
+      const { holiday } = await run(
         addHoliday({
           actor: seed.adminActor,
           date: day("2026-11-04"),

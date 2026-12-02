@@ -13,8 +13,7 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import SearchForm from "../search-form.svelte";
   import { applicationGuidance } from "#lib/ojt/application-guidance.js";
   import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
@@ -47,23 +46,16 @@
     {/snippet}
   </PageHeader>
 
-  <form class="flex flex-wrap items-end gap-3" method="get" role="search">
-    <div class="grid gap-1.5">
-      <Label for="application-search">Search</Label>
-      <Input
-        class="w-64"
-        id="application-search"
-        name="search"
-        placeholder="Posting or company"
-        type="search"
-        value={data.search}
-      />
-    </div>
-    <Button type="submit" size="lg" variant="outline">Search</Button>
+  <div class="flex flex-wrap items-end gap-3">
+    <SearchForm
+      id="application-search"
+      placeholder="Posting or company"
+      value={data.search}
+    />
     {#if data.search.length > 0}
       <Button href="/student/applications" size="lg" variant="ghost">Clear the search</Button>
     {/if}
-  </form>
+  </div>
 
   {#if !data.applications.ok}
     <Banner

@@ -107,6 +107,10 @@ Date: 2026-11-18
 
 Status: Confirmed.
 
+Update: The oRPC part of this decision is superseded by #49. The app keeps
+SvelteKit `load`, form actions, and SvelteKit endpoints for HTTP APIs. The
+hosting and managed-service choices in this decision stay in force.
+
 ### SYS-DD-003 Email transport
 
 Topic: The service that sends the notices.

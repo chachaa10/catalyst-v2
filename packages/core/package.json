@@ -23,7 +23,6 @@
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
     "./shared/keys": "./src/shared/keys.ts",
-    "./transport/orpc": "./src/transport/orpc/index.ts",
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {
@@ -33,10 +32,6 @@
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
-    "@orpc/client": "catalog:",
-    "@orpc/openapi": "catalog:",
-    "@orpc/server": "catalog:",
-    "@orpc/zod": "catalog:",
     "effect": "catalog:",
     "zod": "catalog:"
   },

@@ -1,5 +1,5 @@
+import type { ActionResult } from "$app/forms";
 import { getTermsStatus } from "@catalyst-v2/core/identity";
-import { error, redirect } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 
 import { runServerEffect } from "./effect-result.server";
@@ -23,9 +23,7 @@ const isUnder = (path: string, root: string): boolean =>
 export const termsGate: Handle = async ({ event, resolve }) => {
   const { session } = event.locals;
   const path = event.route.id?.replaceAll(routeGroup, "") ?? "";
-  const rpcRequest = isUnder(path, "/rpc");
-  const needsCheck =
-    rpcRequest || workspacePaths.some((root) => isUnder(path, root));
+  const needsCheck = workspacePaths.some((root) => isUnder(path, root));
 
   if (!session?.user.emailVerified || !needsCheck) {
     return resolve(event);
@@ -33,26 +31,28 @@ export const termsGate: Handle = async ({ event, resolve }) => {
 
   const state = await runServerEffect(getTermsStatus(session.user.id));
   if (!state.ok) {
-    if (rpcRequest) {
-      return Response.json(
-        { error: "Could not check Terms acceptance." },
-        { status: 503 }
-      );
-    }
-
-    error(503, "Could not check Terms acceptance.");
+    return new Response("Could not check Terms acceptance.", { status: 503 });
   }
 
   if (state.value.pending === null) {
     return resolve(event);
   }
 
-  if (rpcRequest) {
-    return Response.json(
-      { error: "Accept the Terms and Conditions.", termsUrl: termsPath },
-      { status: 403 }
-    );
+  // A hook response bypasses the action serializer. Enhanced forms still
+  // need the redirect result so the client can navigate to the Terms page.
+  if (
+    event.request.method === "POST" &&
+    event.request.headers.get("x-sveltekit-action") === "true"
+  ) {
+    return Response.json({
+      location: termsPath,
+      status: 303,
+      type: "redirect",
+    } satisfies ActionResult);
   }
 
-  redirect(303, termsPath);
+  return new Response(null, {
+    headers: { location: termsPath },
+    status: 303,
+  });
 };

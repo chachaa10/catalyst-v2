@@ -1,14 +1,8 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
-  import { authClient } from '#lib/auth-client.ts';
+  import SignOutForm from '#lib/auth/sign-out-form.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
-
-  const signOut = async () => {
-    await authClient.signOut();
-    await goto('/login');
-  };
 </script>
 
 <svelte:head><title>Dashboard · Catalyst</title></svelte:head>
@@ -31,13 +25,7 @@
       Signed in as {data.user.name} · {data.user.email}
     </p>
     <div class="mt-8 flex flex-wrap gap-3">
-      <button
-        type="button"
-        class="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover"
-        onclick={signOut}
-      >
-        Sign out
-      </button>
+      <SignOutForm variant="default" />
       <a
         href="/"
         class="inline-flex items-center rounded-lg border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:border-primary hover:text-link"

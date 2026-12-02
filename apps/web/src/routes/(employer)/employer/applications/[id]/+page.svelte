@@ -1,14 +1,11 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import type { SubmitFunction } from "$app/forms";
-  import { invalidateAll } from "$app/navigation";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import {
     Banner,
-    ConfirmDialog,
     LiveRegion,
     PageHeader,
-    StatusBadge
+    StatusBadge,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -16,32 +13,43 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import {
-    NativeSelect,
-    NativeSelectOption
-  } from "#lib/components/ui/native-select/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import {
-    employerActionConfirm,
-    employerNextAction
-  } from "#lib/ojt/employer-application-guidance.js";
-  import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
+  import { employerNextAction } from "#lib/ojt/employer-application-guidance.js";
+  import { applicationTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
+  import { employerKey } from "../../employer-scope.js";
+  import type { EmployerResult } from "../../employer-query.js";
+  import { employerOptions } from "../../employer-query.js";
+  import ApplicationInterviewOfferActions from "./application-interview-offer-actions.svelte";
+  import ApplicationReviewActions from "./application-review-actions.svelte";
 
   let { data, form }: PageProps = $props();
 
-  const application = $derived(data.application);
+  const client = useQueryClient();
+  const scope = $derived(data.scope);
+  const options = $derived(
+    employerOptions({
+      client,
+      initialData: { application: data.application, offerId: data.offerId },
+      params: { application: data.application.applicationId },
+      parts: ["application", data.application.applicationId],
+      scope,
+      url: `/employer/data/applications/${data.application.applicationId}`,
+    })
+  );
+  const query = createQuery(() => options);
+  const confirmed: {
+    application: PageProps["data"]["application"];
+    offerId: string | null;
+  } = $derived(query.data ?? { application: data.application, offerId: data.offerId });
+  const application = $derived(confirmed.application);
+  const listKey = $derived(employerKey(scope, "applications", "", ""));
+  const alsoInvalidate = $derived([listKey]);
   const closed = $derived(
     application.status === "rejected" || application.status === "withdrawn"
-  );
-  const openOffer = $derived(
-    application.status === "offered" && application.offerStatus === "open"
   );
   const next = $derived(
     employerNextAction({
@@ -54,85 +62,51 @@
   );
 
   let unknown = $state(false);
-  let offerDialogOpen = $state(false);
-  let offerForm = $state<HTMLFormElement>();
   let offerDeadlineValue = $state("");
-  let offerProblem = $state("");
-  let rejectDialogOpen = $state(false);
-  let rejectForm = $state<HTMLFormElement>();
-  let rejectNoteInput = $state<HTMLInputElement>();
-  let withdrawDialogOpen = $state(false);
-  let withdrawForm = $state<HTMLFormElement>();
-  let withdrawReasonInput = $state<HTMLInputElement>();
-
-  const record = $derived({
-    companyName: application.companyName,
-    postingTitle: application.postingTitle,
-    studentName: application.studentName
+  let feedback = $state("");
+  let problem = $state("");
+  const actionForm: Record<string, unknown> = $derived(
+    (form ?? {}) as Record<string, unknown>
+  );
+  const serverMessage = $derived.by(() => {
+    if ("message" in actionForm && actionForm.message) {
+      return String(actionForm.message);
+    }
+    if ("outcome" in actionForm && actionForm.outcome) {
+      const value = actionForm.outcome as Record<string, unknown>;
+      return "message" in value ? String(value.message ?? "") : "";
+    }
+    return "";
   });
-
-  const offerConfirm = $derived(
-    employerActionConfirm({
-      ...record,
-      deadline:
-        offerDeadlineValue.length > 0 ? formatManilaDate(offerDeadlineValue) : null,
-      effect: "send_offer"
-    })
+  const liveMessage = $derived(
+    feedback ||
+      serverMessage ||
+      (unknown ? "The result is unknown. Check the state before you act again." : "")
   );
 
-  const rejectConfirm = $derived(
-    employerActionConfirm({ ...record, deadline: null, effect: "reject_application" })
-  );
-
-  const withdrawConfirm = $derived(
-    employerActionConfirm({ ...record, deadline: null, effect: "withdraw_offer" })
-  );
-
-  /** A sent offer needs the answer deadline first, so no empty offer leaves. */
-  const askOffer = () => {
-    if (offerDeadlineValue.length === 0) {
-      offerProblem = "Pick the answer deadline before you send the offer.";
+  const report = (result: EmployerResult) => {
+    if (result.ok) {
+      feedback =
+        result.outcome.status === "unchanged"
+          ? "The application state is already saved."
+          : (result.outcome.message ?? "The change is saved.");
+      problem = "";
       return;
     }
-    offerProblem = "";
-    offerDialogOpen = true;
-  };
-
-  const confirmOffer = () => {
-    offerForm?.requestSubmit();
-  };
-
-  const confirmReject = (reason: string) => {
-    if (rejectNoteInput) {
-      rejectNoteInput.value = reason;
-    }
-    rejectForm?.requestSubmit();
-  };
-
-  const confirmWithdraw = (reason: string) => {
-    if (withdrawReasonInput) {
-      withdrawReasonInput.value = reason;
-    }
-    withdrawForm?.requestSubmit();
-  };
-
-  /**
-   * A lost reply keeps the screen as it stands, so the employer checks the
-   * record before a second send. Every other result reloads the record.
-   */
-  const enhanceAction: SubmitFunction = () => async ({ result, update }) => {
-    if (result.type === "error") {
-      unknown = true;
-      return;
-    }
-    await update();
-    await invalidateAll();
+    feedback = "";
+    problem =
+      "transport" in result
+        ? "The result is unknown. Check the state before you act again."
+        : result.failure.error;
+    unknown = "transport" in result;
   };
 
   const checkState = async () => {
     unknown = false;
-    await invalidateAll();
+    problem = "";
+    await query.refetch();
   };
+
 </script>
 
 <svelte:head>
@@ -153,10 +127,7 @@
     {/snippet}
   </PageHeader>
 
-  <LiveRegion
-    message={form?.message ??
-      (unknown ? "The result is unknown. The page reloads the current state." : "")}
-  />
+  <LiveRegion message={liveMessage} />
 
   {#if unknown}
     <Banner
@@ -172,8 +143,18 @@
     </Banner>
   {/if}
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if serverMessage && !feedback}
+    <Banner description={serverMessage} tone="success" />
+  {/if}
+  {#if problem}
+    <Banner description={problem} tone="error" />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The application could not refresh. Reopen the application to check the state."
+      title="The refresh failed"
+      tone="warning"
+    />
   {/if}
 
   <section aria-label="Next action" class="rounded-xl border border-border bg-card">
@@ -235,227 +216,22 @@
   </Card>
 
   {#if !closed}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">The answer</CardTitle>
-        <CardDescription>
-          The first useful response stops the delay flag. The state decides what the student sees.
-          A rejection needs the record and the reason first.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        <form action="?/review" class="grid gap-3" method="POST" use:enhance={enhanceAction}>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="grid gap-1.5">
-              <Label for="review-status">State</Label>
-              <NativeSelect class="w-full" id="review-status" name="status">
-                <NativeSelectOption value="under_review">Under review</NativeSelectOption>
-                <NativeSelectOption value="shortlisted">Shortlisted</NativeSelectOption>
-                <NativeSelectOption value="interview">Interview</NativeSelectOption>
-              </NativeSelect>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="review-note">Note for the student</Label>
-              <Input id="review-note" name="note" />
-            </div>
-          </div>
-          <div class="flex justify-end">
-            <Button type="submit">Save the state</Button>
-          </div>
-        </form>
-
-        <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <Button
-            onclick={() => (rejectDialogOpen = true)}
-            size="lg"
-            type="button"
-            variant="outline"
-          >
-            Reject the application
-          </Button>
-          <span class="text-[13px] text-muted-foreground">
-            The student reads the reason. This closes the application.
-          </span>
-        </div>
-        <form
-          bind:this={rejectForm}
-          action="?/review"
-          class="hidden"
-          method="POST"
-          use:enhance={enhanceAction}
-        >
-          <input name="status" type="hidden" value="rejected" />
-          <input bind:this={rejectNoteInput} name="note" type="hidden" />
-        </form>
-      </CardContent>
-    </Card>
-
-    <div class="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Interview</CardTitle>
-          <CardDescription>
-            {application.interview
-              ? `Set for ${formatManilaDateTime(application.interview.scheduledAt)} · ${application.interview.mode}`
-              : "Record or reschedule the interview."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form action="?/interview" class="grid gap-3" method="POST" use:enhance={enhanceAction}>
-            <div class="grid gap-1.5">
-              <Label for="interview-at">Date and time</Label>
-              <Input id="interview-at" name="scheduledAt" type="datetime-local" />
-              <p class="text-[13px] text-muted-foreground">Philippine time.</p>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="interview-mode">Mode</Label>
-              <NativeSelect class="w-full" id="interview-mode" name="mode">
-                <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
-                <NativeSelectOption value="phone">Phone</NativeSelectOption>
-                <NativeSelectOption value="video">Video</NativeSelectOption>
-              </NativeSelect>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="interview-notes">Notes</Label>
-              <Textarea
-                id="interview-notes"
-                rows={2}
-                value={application.interview?.notes ?? ""}
-                name="notes"
-              />
-            </div>
-            <div class="flex justify-end">
-              <Button class="w-full sm:w-auto" type="submit" variant="outline">
-                Save the interview
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Offer</CardTitle>
-          <CardDescription>
-            {application.offerStatus
-              ? `Offer ${statusLabel(application.offerStatus)}`
-              : "Send one open offer with a deadline."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          {#if application.offerStatus}
-            <StatusBadge
-              label={`Offer ${statusLabel(application.offerStatus)}`}
-              tone={offerTone[application.offerStatus]}
-            />
-            {#if application.offerDeadline}
-              <p class="text-[13px] text-muted-foreground">
-                Answer by {formatManilaDate(application.offerDeadline)}
-              </p>
-            {/if}
-            {#if openOffer}
-              {#if data.offerId}
-                <div class="flex flex-wrap gap-2">
-                  <Button
-                    onclick={() => (withdrawDialogOpen = true)}
-                    size="lg"
-                    type="button"
-                    variant="outline"
-                  >
-                    Withdraw the offer
-                  </Button>
-                </div>
-                <form
-                  bind:this={withdrawForm}
-                  action="?/withdrawOffer"
-                  class="hidden"
-                  method="POST"
-                  use:enhance={enhanceAction}
-                >
-                  <input name="offerId" type="hidden" value={data.offerId} />
-                  <input bind:this={withdrawReasonInput} name="reason" type="hidden" />
-                </form>
-              {:else}
-                <Banner
-                  description="Catalyst cannot find the offer record for this application. Reload the page before you withdraw."
-                  title="The offer record is missing"
-                  tone="warning"
-                />
-              {/if}
-            {:else}
-              <p class="text-[13px] text-muted-foreground">
-                The answer is on record. Record the next state above.
-              </p>
-            {/if}
-          {:else}
-            <form
-              bind:this={offerForm}
-              action="?/offer"
-              class="grid gap-3 sm:flex sm:flex-wrap sm:items-end"
-              method="POST"
-              use:enhance={enhanceAction}
-            >
-              <div class="grid gap-1.5">
-                <Label for="offer-deadline">Answer deadline</Label>
-                <Input
-                  bind:value={offerDeadlineValue}
-                  id="offer-deadline"
-                  name="responseDeadline"
-                  required
-                  type="date"
-                />
-                <p class="text-[13px] text-muted-foreground">Philippine date.</p>
-              </div>
-              <Button
-                class="w-full sm:w-auto"
-                onclick={askOffer}
-                size="lg"
-                type="button"
-              >
-                Send the offer
-              </Button>
-            </form>
-            {#if offerProblem}
-              <p class="text-[13px] text-danger-ink" role="status">{offerProblem}</p>
-            {/if}
-            <p class="text-[13px] text-muted-foreground">
-              Acceptance does not clear the student to start. The adviser checks the folder.
-            </p>
-          {/if}
-        </CardContent>
-      </Card>
-    </div>
+    <ApplicationReviewActions
+      {alsoInvalidate}
+      {application}
+      onResult={report}
+      queryKey={options.queryKey}
+      {scope}
+    />
+    <ApplicationInterviewOfferActions
+      {alsoInvalidate}
+      {application}
+      offerDeadlineValue={offerDeadlineValue}
+      offerId={confirmed.offerId}
+      onDeadlineChange={(value) => (offerDeadlineValue = value)}
+      onResult={report}
+      queryKey={options.queryKey}
+      {scope}
+    />
   {/if}
 </div>
-
-<ConfirmDialog
-  bind:open={offerDialogOpen}
-  confirmLabel={offerConfirm.confirmLabel}
-  description={offerConfirm.detail}
-  onConfirm={confirmOffer}
-  title={offerConfirm.title}
-/>
-
-<ConfirmDialog
-  bind:open={rejectDialogOpen}
-  confirmLabel={rejectConfirm.confirmLabel}
-  danger
-  description={rejectConfirm.detail}
-  onConfirm={confirmReject}
-  reason="required"
-  reasonLabel="Reason for the student"
-  reasonPlaceholder="Why does this application stop here?"
-  title={rejectConfirm.title}
-/>
-
-<ConfirmDialog
-  bind:open={withdrawDialogOpen}
-  confirmLabel={withdrawConfirm.confirmLabel}
-  danger
-  description={withdrawConfirm.detail}
-  onConfirm={confirmWithdraw}
-  reason="required"
-  reasonLabel="Withdraw reason"
-  reasonPlaceholder="Why do you withdraw the offer?"
-  title={withdrawConfirm.title}
-/>

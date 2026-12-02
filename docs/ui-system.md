@@ -5,8 +5,8 @@ This document is the persistent guide for UI components and forms. It replaces a
 ## Stack
 
 - UI base is `shadcn-svelte` with Svelte 5 runes and Tailwind CSS v4.
-- Form state is `sveltekit-superforms` v2 with `zod4` and `zod4Client` adapters.
-- Field primitives use `formsnap` through `apps/web/src/lib/components/ui/form`.
+- Form state is TanStack Svelte Form with `createForm`. SvelteKit actions own every write.
+- Field primitives are native controls with shadcn `Field`, `Input`, `Textarea`, `Select` and `Button`.
 - Validation schemas use `zod` v4. Define each schema once and share it between load, action, and client.
 - Icons use `lucide-svelte`. Do not extend `apps/web/src/lib/ui/icons.ts` for new work.
 - Brand colors live in `apps/web/src/app.css` as theme tokens. Use the tokens from `DESIGN.md`. Do not hard-code hex colors in components.
@@ -94,7 +94,7 @@ bun x shadcn-svelte@latest add button input label textarea checkbox select card 
 | Legacy file | Replacement | Note |
 | --- | --- | --- |
 | `lib/ui/button.svelte` | `components/ui/button` | Keep wrapper with `variant` and `size` props during migration |
-| `lib/ui/field.svelte` | `components/ui/form` `Form.Field`, `Form.Control`, `Form.Label`, `Form.Description`, `Form.FieldErrors` | Wrapper stays for non-Superforms pages |
+| `lib/ui/field.svelte` | `components/ui/field` with native controls | Wrapper stays for legacy pages |
 | `lib/ui/controls.ts` | `components/ui/input`, `textarea`, `select`, `checkbox` | Delete after last import goes away |
 | `lib/ui/notice.svelte` | `components/ui/alert` | Map `tone` to `variant` |
 | `lib/ui/panel.svelte` | `components/ui/card` | Map `padding` to `CardContent` classes |
@@ -138,7 +138,7 @@ It skips `apps/web/src/lib/components/ui/**` because the primitives wrap native 
 | `progress`, `meter` | `Progress` |
 | `hr` | `Separator` |
 
-`input type="hidden"` stays legal because Superforms needs it. `svelte:element` fails the check.
+`input type="hidden"` stays legal for scope fields that named actions read. `svelte:element` fails the check.
 
 Oxlint reads only the `<script>` block of a Svelte file. The rule in `apps/web/scripts/svelte-tags.ts` reads the markup instead. The CLI wrapper is `apps/web/scripts/check-svelte-tags.ts`. Known sites live in `apps/web/scripts/svelte-native-tags-baseline.json`. The check fails on a new site only. The test is `apps/web/test/svelte-tags.test.ts`.
 
@@ -155,15 +155,16 @@ To trim the baseline after a migration, run `bun run check:svelte-tags --write`.
 
 ### Architecture
 
-Each server form follows one pattern.
+Every mutation form follows one pattern.
 
-1. Define a zod4 schema in `apps/web/src/lib/schemas/<name>.ts` or next to the route as `schema.ts`.
-2. `load` calls `superValidate(zod4(schema))` and returns `{ form }`. Edit pages pass row data as first arg.
-3. `+page.svelte` calls `superForm(data.form, { validators: zod4Client(schema) })` and uses `enhance`.
-4. `actions` calls `superValidate(event, zod4(schema))`. On failure return `fail(400, { form })`. On success call the use case, then return `message(form, "...")` or redirect.
-5. Markup uses `Form.Field`, `Form.Control`, `Form.Label`, `Description`, and `FieldErrors` with shadcn `Input`, `Textarea`, `Select`, `Checkbox`, and `Button`.
+1. Define a zod schema once, next to the route or in a shared module. Both the client and the server import it.
+2. `load` owns the initial data. It returns the row or list the page needs on first render.
+3. `+page.svelte` creates the form with `createForm` from `@tanstack/svelte-form`. The markup keeps a native `<form method="post" action="?/…">` with named controls, so the form still works without JavaScript.
+4. Named SvelteKit actions parse `FormData` with the same schema. They own validation, authorization, audit records and outcome text. Failure preserves values and returns field errors; success returns the confirmed record or a redirect.
+5. With JavaScript, `onsubmit` calls the form handler and posts through a small action transport that deserializes the action result and applies it. No separate JSON API replaces the action.
+6. Interactive reads use TanStack Svelte Query with scoped keys. Initial page data is never fetched again through Query. Writes cancel in-flight reads, apply an optimistic change, reconcile with the authoritative result, roll back only the failed change, and skip refetch for a confirmed no-op.
 
-Client-only auth forms use Superforms SPA mode with `defaults(zod4(schema))` and `SPA: true`. They keep Better Auth calls in `onUpdate`. They do not post to SvelteKit actions.
+Sign-out is a named action on `/login`. Shared chrome posts to it through `lib/auth/sign-out-form.svelte`. Do not call `authClient.signOut()` from an `onclick` handler in a shared component.
 
 ### Minimal server form
 
@@ -183,20 +184,17 @@ export type FormSchema = typeof formSchema;
 
 ```ts
 import { fail } from "@sveltejs/kit";
-import { superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
 
 import { formSchema } from "./schema";
 
-export const load = async () => ({
-  form: await superValidate(zod4(formSchema)),
-});
-
 export const actions = {
-  default: async (event) => {
-    const form = await superValidate(event, zod4(formSchema));
-    if (!form.valid) return fail(400, { form });
-    return { form };
+  default: async ({ request }) => {
+    const values = Object.fromEntries(await request.formData());
+    const parsed = formSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, { error: "Check the email.", values });
+    }
+    return { outcome: parsed.data };
   },
 };
 ```
@@ -205,74 +203,71 @@ export const actions = {
 
 ```svelte
 <script lang="ts">
-  import * as Form from "$lib/components/ui/form/index.js";
-  import { Input } from "$lib/components/ui/input/index.js";
-  import { type SuperValidated, type Infer, superForm } from "sveltekit-superforms";
-  import { zod4Client } from "sveltekit-superforms/adapters";
-  import type { FormSchema } from "./schema";
+  import { createForm } from "@tanstack/svelte-form";
+
+  import { Input } from "#lib/components/ui/input/index.js";
   import { formSchema } from "./schema";
 
-  let { form: initialForm }: { form: SuperValidated<Infer<FormSchema>> } = $props();
-  const form = superForm(initialForm, { validators: zod4Client(formSchema) });
-  const { form: formData, enhance } = form;
+  let { form }: PageProps = $props();
+
+  const formApi = createForm(() => ({
+    defaultValues: { email: "" },
+    validators: { onSubmit: formSchema },
+    onSubmit: async ({ value }) => {
+      // Post through the action transport, then apply the result.
+    },
+  }));
 </script>
 
-<form method="POST" use:enhance>
-  <Form.Field {form} name="email">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>Email</Form.Label>
-        <Input {...props} bind:value={$formData.email} />
-      {/snippet}
-    </Form.Control>
-    <Form.Description>Use the email on your account.</Form.Description>
-    <Form.FieldErrors />
-  </Form.Field>
-  <Form.Button>Submit</Form.Button>
+<form method="post" onsubmit={(event) => {
+  event.preventDefault();
+  void formApi.handleSubmit();
+}}>
+  <formApi.Field name="email">
+    {#snippet children(field)}
+      <Input name={field.name} value={field.state.value}
+        onblur={field.handleBlur}
+        oninput={(event) => field.handleChange(event.currentTarget.value)} />
+    {/snippet}
+  </formApi.Field>
+  <button type="submit">Submit</button>
 </form>
 ```
 
 ### Route inventory
 
-| Route group | Current state | Target |
-| --- | --- | --- |
-| `/login`, sign-in and sign-up forms | TanStack `createForm` with `fetch` to `/api/*` | Superforms SPA mode with `zod4Client`, keep `/api` calls in `onUpdate` |
-| `/forgot-password`, `/reset-password` | TanStack `createForm` with `authClient` | Superforms SPA mode with `authClient` in `onUpdate` |
-| `/admin/students/new`, `/admin/advisers/new`, `/admin/auditors/new`, `/admin/sections/new`, `/admin/terms/new`, `/admin/section-courses/new` | Plain `<form method="post">` with manual `FormData` parsing | Server Superforms with zod4 schema per route |
-| `/admin/*/\[id\]` edit pages | Plain `<form method="post">` with manual parsing | Server Superforms prefilled with `superValidate(row, zod4(schema))` |
-| `/admin/companies`, `/admin/memberships`, `/admin/placements`, `/admin/moas`, `/admin/verification`, `/admin/permissions`, `/admin/settings` | Mixed plain forms and filters | Server Superforms for mutations, plain GET forms for filters |
-| `/admin/audit`, `/admin/reports`, `/admin/catalog`, `/admin/approvals`, `/admin/archive`, `/admin/data-requests` | Read-only or stub pages | No form change, update display components to shadcn |
+Every app form uses TanStack Svelte Form. This covers public entry and recovery, Terms acceptance, all five role workspaces, Admin setup and operations, shared sign-out, and filter forms. Read-only GET filters that only navigate stay load-driven. Use the same schema on both sides and keep native controls.
 
 ### Schema rules
 
-- Define the schema outside `load`. This keeps the adapter cache valid.
-- Use `z.email()` and current zod4 APIs. Do not use deprecated `z.string().email()`.
+- Define the schema outside `load` so both paths import one copy.
+- Use current zod v4 APIs such as `z.email()`. Do not use deprecated string email helpers.
 - Keep business rules in the core use case. Keep shape and message rules in the zod schema.
-- Return `{ form }` on every path. Never drop the form object after `superValidate`.
-- Use `message(form, "...")` for success text. Use `setError` for field errors from the server.
-- Use `untrack(() => data.form)` only when the linter proves a reactive loop. Default is direct `data.form`.
+- Return field errors and the submitted values on failure. Never drop the user's entries unless the value is unsafe to keep.
+- Use the exact feedback text from `apps/web/src/lib/feedback/register.ts` for registered actions.
+- Keep a pending state on sensitive writes. Do not show an unconfirmed decision as final.
 
 ### Auth special case
 
-Better Auth owns credentials. Superforms owns validation and UX. Keep this split.
+Better Auth owns credentials and sessions. TanStack Form owns validation and UX. Keep this split.
 
-- Sign-in, sign-up, forgot password, and reset password stay client-driven.
-- Validate with `zod4Client` on the client.
-- Call `authClient` or `/api/*` inside `onUpdate` only when `form.valid` is true.
-- Show server errors with `Alert` variant `destructive` and `role="alert"`.
+- Sign-in, sign-up, forgot password and reset password post to named SvelteKit actions. Those actions call the existing auth handlers and forward session cookies.
+- Validate with the shared zod schemas on both sides.
+- Show server errors with `role="alert"` and keep the entered values where safe.
 - Keep rate limit messages. The limiter returns 429. Show a wait message.
+- A sign-out or actor change discards the root Query scope so no private cache survives the identity change.
 
 ## Migration workflow
 
-1. Add deps and shadcn components with the CLI.
+1. Add shadcn components with the CLI when a new primitive is needed.
 2. Update semantic tokens for both themes in `app.css`.
 3. Rewrite `lib/ui/*` wrappers on top of shadcn primitives.
-4. Migrate auth forms to Superforms SPA mode.
-5. Migrate one admin create page end to end. Copy the pattern to the rest.
-6. Delete `controls.ts`, custom icons, and TanStack form code when no import remains.
+4. Define one zod schema and use it in the action and the TanStack Form client.
+5. Keep the native `<form method="post">` markup and named inputs.
+6. Add scoped Query only for reads that refresh while the page is open.
 7. Run `bun run check`, `bun run check-types`, and `bunx ultracite fix`.
 
-Do not mix TanStack `createForm` and `superForm` on one page. Do not submit JSON with `fetch` from a server Superform. Use `use:enhance` and form actions.
+Do not post JSON to a separate endpoint when a named SvelteKit action owns the write. Do not fetch the same data through both `load` and Query.
 
 ## Checks
 

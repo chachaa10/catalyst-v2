@@ -6,18 +6,15 @@ import {
   reassignPlacementAdviser,
 } from "@catalyst-v2/core/placements";
 import { error, fail } from "@sveltejs/kit";
-import { superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../../lib/feedback/register";
-import { loadAdminActor } from "../../../../lib/server/admin-actor";
-import {
-  appErrorMessage,
-  appErrorStatus,
-} from "../../../../lib/server/admin.server";
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
-import { loadCan, requirePermission } from "../../../../lib/server/permission";
-import { runtime } from "../../../../lib/server/runtime.server";
+import { feedback, fill } from "#lib/feedback/register.ts";
+import { loadAdminActor } from "#lib/server/admin-actor.js";
+import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
+import { runServerEffect } from "#lib/server/effect-result.server.js";
+import { loadCan, requirePermission } from "#lib/server/permission.js";
+import { runtime } from "#lib/server/runtime.server.js";
+
 import type { Actions, PageServerLoad } from "./$types";
 import { endPlacementSchema, reassignPlacementSchema } from "./schema.js";
 
@@ -37,7 +34,7 @@ export const load = (async ({ params, request }) => {
   const placement = await runtime.runPromise(
     getPlacement({ actor, placementId: params.id })
   );
-  const can = await loadCan(actor);
+  const can = loadCan(actor);
   const advisers = can("placement", "move")
     ? await runtime.runPromise(listAdvisers({ actor }))
     : [];
@@ -52,46 +49,46 @@ export const load = (async ({ params, request }) => {
   if (!read.ok) {
     error(appErrorStatus(read.error), appErrorMessage(read.error));
   }
-  const [endForm, moveForm] = await Promise.all([
-    superValidate(
-      { effectiveDate: "", placementId: placement.id, reason: "" },
-      zod4(endPlacementSchema),
-      { errors: false }
-    ),
-    superValidate(
-      { adviserId: "", placementId: placement.id, reason: "" },
-      zod4(reassignPlacementSchema),
-      { errors: false }
-    ),
-  ]);
   return {
     advisers,
     canEnd: can("placement", "end"),
     canMove: can("placement", "move"),
-    endForm,
-    moveForm,
     placement,
+    values: {
+      end: { effectiveDate: "", placementId: placement.id, reason: "" },
+      move: { adviserId: "", placementId: placement.id, reason: "" },
+    },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   end: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const endForm = await superValidate(request, zod4(endPlacementSchema));
-    if (!endForm.valid) {
-      return fail(400, { endForm, notice: null });
+    const form = await request.formData();
+    const parsed = endPlacementSchema.safeParse({
+      effectiveDate: String(form.get("effectiveDate") ?? ""),
+      placementId: String(form.get("placementId") ?? ""),
+      reason: String(form.get("reason") ?? ""),
+    });
+    if (!parsed.success) {
+      return fail(400, {
+        errors: z.flattenError(parsed.error).fieldErrors,
+        notice: null,
+      });
     }
     const result = await runServerEffect(
       endPlacement({
         actor,
-        effectiveDate: endForm.data.effectiveDate,
-        placementId: endForm.data.placementId,
-        reason: endForm.data.reason,
+        effectiveDate: parsed.data.effectiveDate,
+        placementId: parsed.data.placementId,
+        reason: parsed.data.reason,
       })
     );
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
-        endForm,
+        error: fill(feedback.endPlacement.failure, {
+          reason: appErrorMessage(result.error),
+        }),
         notice: notice(
           fill(feedback.endPlacement.failure, {
             reason: appErrorMessage(result.error),
@@ -100,48 +97,59 @@ export const actions = {
         ),
       });
     }
+    const placement = await runtime.runPromise(
+      getPlacement({ actor, placementId: parsed.data.placementId })
+    );
     return {
-      endForm,
+      announce: feedback.endPlacement.announce,
       notice: notice(feedback.endPlacement.success, "success"),
+      placement,
     };
   },
 
   reassign: async ({ request }) => {
     const { actor } = await loadAdminActor(request.headers);
-    const moveForm = await superValidate(
-      request,
-      zod4(reassignPlacementSchema)
-    );
-    if (!moveForm.valid) {
-      return fail(400, { moveForm, notice: null });
+    const form = await request.formData();
+    const parsed = reassignPlacementSchema.safeParse({
+      adviserId: String(form.get("adviserId") ?? ""),
+      placementId: String(form.get("placementId") ?? ""),
+      reason: String(form.get("reason") ?? ""),
+    });
+    if (!parsed.success) {
+      return fail(400, {
+        errors: z.flattenError(parsed.error).fieldErrors,
+        notice: null,
+      });
     }
     const result = await runServerEffect(
       reassignPlacementAdviser({
         actor,
-        adviserId: moveForm.data.adviserId,
-        placementId: moveForm.data.placementId,
-        reason: moveForm.data.reason,
+        adviserId: parsed.data.adviserId,
+        placementId: parsed.data.placementId,
+        reason: parsed.data.reason,
       })
     );
     if (!result.ok) {
+      const text = fill(feedback.movePlacement.failure, {
+        reason: appErrorMessage(result.error),
+      });
       return fail(appErrorStatus(result.error), {
-        moveForm,
-        notice: notice(
-          fill(feedback.movePlacement.failure, {
-            reason: appErrorMessage(result.error),
-          }),
-          "error"
-        ),
+        error: text,
+        notice: notice(text, "error"),
       });
     }
+    const placement = await runtime.runPromise(
+      getPlacement({ actor, placementId: parsed.data.placementId })
+    );
     return {
-      moveForm,
+      announce: feedback.movePlacement.announce,
       notice: notice(
         fill(feedback.movePlacement.success, {
           name: result.value.adviserName,
         }),
         "success"
       ),
+      placement,
     };
   },
 } satisfies Actions;

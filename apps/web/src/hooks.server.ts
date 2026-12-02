@@ -23,7 +23,6 @@ import { createDevDrain } from "./lib/server/evlog-dev-print.server";
 import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import { settle } from "./lib/settle.ts";
-import "./lib/orpc.server";
 import { auth, db } from "./services";
 
 // SvelteKit loads `evlog` as an external server dependency, so the

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { SubmitFunction } from "$app/forms"
-  import { enhance } from "$app/forms"
   import type { StaffAccount, StaffRole } from "@catalyst-v2/core/identity"
+  import { deactivateAccountSchema, staffRoleSchema } from "@catalyst-v2/core/identity/contract"
   import UserPlusIcon from "@lucide/svelte/icons/user-plus"
-  import { staffRoleSchema } from "@catalyst-v2/core/identity/contract"
-  import type { StatusTone, DataTableColumn } from "#lib/components/app/index.js"
+  import { createForm } from "@tanstack/svelte-form"
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query"
+
   import {
     DataTable,
     DataTablePagination,
@@ -15,13 +15,18 @@
     StatusBadge,
     UndoBar,
   } from "#lib/components/app/index.js"
+  import type { StatusTone, DataTableColumn } from "#lib/components/app/index.js"
   import { matchCount } from "#lib/admin/format.ts"
   import { Button } from "#lib/components/ui/button/index.js"
+  import * as Field from "#lib/components/ui/field/index.js"
   import { Label } from "#lib/components/ui/label/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
   import ActionFeedback from "#lib/feedback/action-feedback.svelte"
   import type { PageProps } from "./$types"
+  import { failureText } from "../admin-action-transport.js"
+  import { staffRowsOptions, writeStaff } from "./staff-query.js"
+  import { reactivateAccountSchema } from "./schema.js"
 
   const reasonMinLength = 10
   const undoReason = "Undo the reactivation."
@@ -29,16 +34,22 @@
 
   let { data, form }: PageProps = $props()
 
+  const client = useQueryClient()
+  const options = $derived(staffRowsOptions(client, data.scope, data))
+  const query = createQuery(() => options)
+  const rows = $derived(query.data?.rows ?? data.rows)
+  const blockedStaff = $derived(query.data?.blockedStaff ?? data.blockedStaff)
+  const setupLoaded = $derived(query.data?.setupLoaded ?? data.setupLoaded)
+
   let roleFilter = $state<"all" | StaffRole>("all")
   let stateFilter = $state("all")
   let panelKey = $state("")
-  let panelReason = $state("")
   let panelError = $state("")
   let undoOpen = $state(false)
   let undoRow = $state<StaffAccount | null>(null)
-  let undoForm = $state<HTMLFormElement | null>(null)
   let page = $state(1)
   let pageSize = $state(20)
+  let resultFailure = $state("")
 
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
@@ -54,15 +65,15 @@
 
   const stateChoices = $derived([
     { label: "All states", value: "all" },
-    ...[...new Set(data.rows.map((row) => row.state))].toSorted().map((state) => ({
+    ...[...new Set(rows.map((row) => row.state))].toSorted().map((state) => ({
       label: stateLabel(state),
       value: state,
     })),
   ])
   const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
 
-  const rows = $derived(
-    data.rows.filter(
+  const filteredRows = $derived(
+    rows.filter(
       (row) =>
         (roleFilter === "all" || row.role === roleFilter) &&
         (stateFilter === "all" || row.state === stateFilter)
@@ -84,101 +95,94 @@
 
   const message = $derived(form?.message ?? null)
 
-  const failed = $derived(form && "ok" in form && !form.ok ? message : null)
-  const announcement = $derived(matchCount(rows.length, "account"))
+  const failed = $derived(
+    resultFailure || (form && "ok" in form && !form.ok ? message : null)
+  )
+  const announcement = $derived(matchCount(filteredRows.length, "account"))
 
   const panelReasonId = (row: StaffAccount) =>
     `deactivate-reason-${rowKey(row)}`
   const panelHintId = (row: StaffAccount) => `deactivate-hint-${rowKey(row)}`
   const panelErrorId = (row: StaffAccount) => `deactivate-error-${rowKey(row)}`
 
+  const submit = (
+    action: "deactivate" | "reactivate",
+    values: Record<string, string>
+  ) => {
+    resultFailure = ""
+    return writeStaff(client, options, data.scope, action, values)
+  }
+
+  const deactivateForm = createForm(() => ({
+    defaultValues: { reason: "", userId: "" },
+    onSubmit: async ({ formApi, value }) => {
+      const result = await submit("deactivate", {
+        reason: value.reason,
+        userId: value.userId,
+      })
+      if (result.type === "success" && result.data.ok) {
+        panelKey = ""
+        formApi.reset({ reason: "", userId: "" })
+        panelError = ""
+        return
+      }
+      if (result.type === "failure") {
+        panelError = withoutBracketHint(
+          failureText(result.data, "The account was not deactivated. Try again.")
+        )
+        return
+      }
+      panelError = "The account was not deactivated. Try again."
+    },
+    validators: { onBlur: deactivateAccountSchema, onSubmit: deactivateAccountSchema },
+  }))
+  const deactivating = deactivateForm.useSelector((state) => state.isSubmitting)
+
+  const reactivateForm = createForm(() => ({
+    defaultValues: { userId: "" },
+    onSubmit: async ({ formApi, value }) => {
+      const row = rows.find((account) => account.id === value.userId) ?? null
+      const result = await submit("reactivate", { userId: value.userId })
+      formApi.reset({ userId: "" })
+      if (result.type === "success" && result.data.ok) {
+        undoRow = row
+        undoOpen = row !== null && data.canReactivate
+      }
+    },
+    validators: { onSubmit: reactivateAccountSchema },
+  }))
+  const reactivating = reactivateForm.useSelector((state) => state.isSubmitting)
+
   const openDeactivate = (row: StaffAccount) => {
     panelKey = rowKey(row)
-    panelReason = ""
+    deactivateForm.setFieldValue("userId", row.id)
+    deactivateForm.setFieldValue("reason", "")
     panelError = ""
   }
 
   const closeDeactivate = () => {
     panelKey = ""
-    panelReason = ""
+    deactivateForm.reset({ reason: "", userId: "" })
     panelError = ""
-  }
-
-  const failureText = (body: unknown, fallback: string) => {
-    if (body === null || typeof body !== "object") {
-      return fallback
-    }
-    const text = (body as { message?: unknown }).message
-    if (typeof text !== "string" || text.trim() === "") {
-      return fallback
-    }
-    return withoutBracketHint(text) || fallback
-  }
-
-  const deactivateEnhance: SubmitFunction = ({ cancel, formData }) => {
-    if (String(formData.get("reason") ?? "").trim().length < reasonMinLength) {
-      panelError = `The reason needs at least ${reasonMinLength} characters.`
-      cancel()
-      return
-    }
-
-    panelError = ""
-    return async ({ result, update }) => {
-      if (result.type === "failure") {
-        panelError = failureText(
-          result.data,
-          "The account was not deactivated. Try again."
-        )
-        return
-      }
-      closeDeactivate()
-      await update()
-    }
-  }
-
-  const reactivateEnhance: SubmitFunction = ({ formData }) => {
-    const userId = String(formData.get("userId") ?? "")
-    const row = data.rows.find((account) => account.id === userId) ?? null
-    return async ({ result, update }) => {
-      if (result.type === "failure") {
-        await update()
-        return
-      }
-      undoRow = row
-      undoOpen = row !== null && data.canDeactivate
-      await update()
-    }
-  }
-
-  const undoEnhance: SubmitFunction = ({ formData }) => {
-    const reason = String(formData.get("reason") ?? "")
-    return async ({ result, update }) => {
-      const row = undoRow
-      if (result.type === "failure" && row) {
-        const inView = rows.some(
-          (account) => rowKey(account) === rowKey(row)
-        )
-        if (inView) {
-          undoOpen = false
-          panelKey = rowKey(row)
-          panelReason = reason
-          panelError = failureText(
-            result.data,
-            "The account was not deactivated. Try again."
-          )
-          return
-        }
-      }
-      undoOpen = false
-      undoRow = null
-      await update()
-    }
   }
 
   const undoReactivation = () => {
+    const row = undoRow
+    if (!row) {
+      return
+    }
     undoOpen = false
-    undoForm?.requestSubmit()
+    deactivateForm.setFieldValue("userId", row.id)
+    deactivateForm.setFieldValue("reason", undoReason)
+    void deactivateForm.handleSubmit()
   }
+
+  const reasonError = (field: { state: { meta: { errors: unknown[] } } }) =>
+    field.state.meta.errors.map((entry) =>
+      typeof entry === "object" && entry !== null && "message" in entry
+        ? String((entry as { message: unknown }).message ?? "")
+        : String(entry ?? "")
+    ).filter(Boolean)
 
   const roleName = (role: string) => {
     if (role === "auditor") {
@@ -190,7 +194,7 @@
     return roleLabel(role)
   }
 
-  const workOf = (row: (typeof data.blockedStaff)[number]) =>
+  const workOf = (row: (typeof blockedStaff)[number]) =>
     [
       row.courseIds.length > 0
         ? `${row.courseIds.length} ${row.courseIds.length === 1 ? "section course" : "section courses"}`
@@ -225,6 +229,31 @@
   <StatusBadge label={stateLabel(row.state)} tone={stateTone(row.state)} />
 {/snippet}
 
+{#snippet reactivateButton(rowId: string, label: string, variant: "outline" | "ghost" = "ghost")}
+  <form
+    action="?/reactivate"
+    method="post"
+    onsubmit={(event) => {
+      event.preventDefault()
+      if (!reactivating.current) {
+        reactivateForm.setFieldValue("userId", rowId)
+        void reactivateForm.handleSubmit()
+      }
+    }}
+  >
+    <input name="userId" type="hidden" value={rowId} />
+    <Button
+      class="min-h-11"
+      disabled={reactivating.current}
+      size="sm"
+      type="submit"
+      {variant}
+    >
+      {label}
+    </Button>
+  </form>
+{/snippet}
+
 {#snippet actionCell(row: StaffAccount)}
   {#if row.state === "invited"}
     <span class="text-[13px] text-muted-foreground">
@@ -232,87 +261,100 @@
     </span>
   {:else if row.state === "active"}
     {#if data.canDeactivate}
-      <form
-        action="?/deactivate"
-        class="grid gap-2"
-        method="post"
-        use:enhance={deactivateEnhance}
-      >
-        <input type="hidden" name="userId" value={row.id} />
-        {#if panelKey === rowKey(row)}
-          <div
-            class="grid w-72 gap-2 rounded-lg border border-border bg-surface-subtle p-3"
-          >
-            <Label class="font-semibold text-foreground" for={panelReasonId(row)}>
-              Reason
-            </Label>
-            <Textarea
-              aria-describedby={panelError
-                ? `${panelHintId(row)} ${panelErrorId(row)}`
-                : panelHintId(row)}
-              aria-invalid={panelError ? "true" : undefined}
-              aria-required="true"
-              bind:value={panelReason}
-              id={panelReasonId(row)}
-              maxlength={500}
-              name="reason"
-              placeholder="Why does this account lose access?"
-            />
-            <p
-              class="text-[13px] leading-5 text-muted-foreground"
-              id={panelHintId(row)}
-            >
-              Required. Use {reasonMinLength} characters or more. The reason
-              stays on the audit row.
-            </p>
-            {#if panelError}
-              <p
-                class="text-sm font-medium text-danger-ink"
-                id={panelErrorId(row)}
-                role="alert"
-              >
-                {panelError}
-              </p>
-            {/if}
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                class="min-h-11"
-                disabled={panelReason.trim().length < reasonMinLength}
-                type="submit"
-                variant="destructive"
-              >
-                Deactivate account
-              </Button>
-              <Button
-                class="min-h-11"
-                onclick={closeDeactivate}
-                type="button"
-                variant="ghost"
-              >
-                Cancel
-              </Button>
-            </div>
+      {#if panelKey === rowKey(row)}
+        <form
+          action="?/deactivate"
+          class="grid gap-2"
+          method="post"
+          onsubmit={(event) => {
+            event.preventDefault()
+            if (!deactivating.current) {
+              void deactivateForm.handleSubmit()
+            }
+          }}
+        >
+          <deactivateForm.Field name="userId">
+            {#snippet children(field)}
+              <input name={field.name} type="hidden" value={field.state.value} />
+            {/snippet}
+          </deactivateForm.Field>
+          <div class="grid w-72 gap-2 rounded-lg border border-border bg-card p-3">
+            <deactivateForm.Field name="reason">
+              {#snippet children(field)}
+                {@const errors = panelError ? [panelError] : reasonError(field)}
+                <Label class="font-semibold text-foreground" for={panelReasonId(row)}>
+                  Reason
+                </Label>
+                <Textarea
+                  aria-describedby={errors.length
+                    ? `${panelHintId(row)} ${panelErrorId(row)}`
+                    : panelHintId(row)}
+                  aria-invalid={errors.length ? "true" : undefined}
+                  aria-required="true"
+                  id={panelReasonId(row)}
+                  maxlength={500}
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => {
+                    field.handleChange(event.currentTarget.value)
+                    panelError = ""
+                  }}
+                  placeholder="Why does this account lose access?"
+                  value={field.state.value}
+                />
+                <p
+                  class="text-[13px] leading-5 text-muted-foreground"
+                  id={panelHintId(row)}
+                >
+                  Required. Use {reasonMinLength} characters or more. The reason
+                  stays on the audit row.
+                </p>
+                {#if errors.length}
+                  <p
+                    class="text-sm font-medium text-danger-ink"
+                    id={panelErrorId(row)}
+                    role="alert"
+                  >
+                    {errors[0]}
+                  </p>
+                {/if}
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button
+                    class="min-h-11"
+                    disabled={deactivating.current ||
+                      field.state.value.trim().length < reasonMinLength}
+                    type="submit"
+                    variant="destructive"
+                  >
+                    Deactivate account
+                  </Button>
+                  <Button
+                    class="min-h-11"
+                    onclick={closeDeactivate}
+                    type="button"
+                    variant="ghost"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              {/snippet}
+            </deactivateForm.Field>
           </div>
-        {:else}
-          <Button
-            class="min-h-11 text-danger-ink hover:bg-danger-soft hover:text-danger-ink"
-            onclick={() => openDeactivate(row)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Deactivate
-          </Button>
-        {/if}
-      </form>
+        </form>
+      {:else}
+        <Button
+          class="min-h-11 text-danger-ink hover:bg-danger-soft hover:text-danger-ink"
+          onclick={() => openDeactivate(row)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Deactivate
+        </Button>
+      {/if}
     {/if}
   {:else if data.canReactivate}
-    <form action="?/reactivate" method="post" use:enhance={reactivateEnhance}>
-      <input type="hidden" name="userId" value={row.id} />
-      <Button class="min-h-11" size="sm" type="submit" variant="ghost">
-        Reactivate
-      </Button>
-    </form>
+    {@render reactivateButton(row.id, "Reactivate")}
   {/if}
 {/snippet}
 
@@ -357,7 +399,7 @@
 
   <p role="status" class="sr-only">{announcement}</p>
 
-  {#if data.rows.length === 0}
+  {#if rows.length === 0}
     <EmptyState
       title="No staff account yet. Invite one."
       description="The invitation sends one link that expires in 48 hours."
@@ -410,12 +452,12 @@
     <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
       <h2 class="text-lg font-semibold tracking-tight">All staff</h2>
       <p class="text-sm text-muted-foreground tabular-nums">
-        {rows.length} {rows.length === 1 ? "account" : "accounts"}
+        {filteredRows.length} {filteredRows.length === 1 ? "account" : "accounts"}
       </p>
     </div>
 
     <DataTable
-      rows={rows}
+      rows={filteredRows}
       columns={[
         { key: "name", header: "Name", cell: nameCell, sortable: true },
         { key: "role", header: "Role", cell: roleCell, sortable: true },
@@ -432,11 +474,11 @@
       {pageSize}
     />
 
-    {#if rows.length > pageSize}
+    {#if filteredRows.length > pageSize}
       <DataTablePagination
         bind:page
         bind:pageSize
-        total={rows.length}
+        total={filteredRows.length}
         pageSizes={[10, 20, 50]}
       />
     {/if}
@@ -457,19 +499,19 @@
       </p>
     </div>
 
-    {#if !data.setupLoaded}
+    {#if !setupLoaded}
       <EmptyState
         title="The access status did not load."
         description="Retry the screen. Do not reactivate an account on a guess."
       />
-    {:else if data.blockedStaff.length === 0}
+    {:else if blockedStaff.length === 0}
       <EmptyState
         title="No access exception waits."
         description="Every staff account can sign in, or its work waits on nobody."
       />
     {:else}
       <ul aria-label="Staff with an access exception" class="grid gap-3">
-        {#each data.blockedStaff as row (row.userId)}
+        {#each blockedStaff as row (row.userId)}
           <li class="grid gap-2 rounded-lg border border-border bg-surface-subtle p-3">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <div class="min-w-0">
@@ -483,16 +525,7 @@
             </p>
             <div class="flex flex-wrap items-center gap-2">
               {#if data.canReactivate}
-                <form
-                  action="?/reactivate"
-                  method="post"
-                  use:enhance={reactivateEnhance}
-                >
-                  <input type="hidden" name="userId" value={row.userId} />
-                  <Button type="submit" variant="outline">
-                    Reactivate {row.name}
-                  </Button>
-                </form>
+                {@render reactivateButton(row.userId, `Reactivate ${row.name}`, "outline")}
               {/if}
               {#each row.placementIds as placementId (placementId)}
                 <Button
@@ -534,12 +567,17 @@
   />
 
   <form
-    bind:this={undoForm}
     action="?/deactivate"
+    class="hidden"
     method="post"
-    use:enhance={undoEnhance}
+    onsubmit={(event) => {
+      event.preventDefault()
+      if (!deactivating.current) {
+        void deactivateForm.handleSubmit()
+      }
+    }}
   >
-    <input type="hidden" name="userId" value={undoRow?.id ?? ""} />
-    <input type="hidden" name="reason" value={undoReason} />
+    <input name="userId" type="hidden" value={undoRow?.id ?? ""} />
+    <input name="reason" type="hidden" value={undoReason} />
   </form>
 </div>

@@ -6,8 +6,7 @@ export type RateLimitKind = "ai" | "api";
  * Match a request path to one budget.
  *
  * Auth routes return null because Better Auth applies its own rule. Every
- * other API and RPC route uses the general budget. Page requests stay
- * unlimited.
+ * other API route uses the general budget. Page requests stay unlimited.
  */
 export const rateLimitKindFor = (pathname: string): RateLimitKind | null => {
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
@@ -18,12 +17,7 @@ export const rateLimitKindFor = (pathname: string): RateLimitKind | null => {
     return "ai";
   }
 
-  if (
-    pathname === "/api" ||
-    pathname.startsWith("/api/") ||
-    pathname === "/rpc" ||
-    pathname.startsWith("/rpc/")
-  ) {
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
     return "api";
   }
 

@@ -1,17 +1,20 @@
 import { createTerm, createTermSchema } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { feedback, fill } from "../../../../lib/feedback/register.js";
+import { feedback, fill } from "#lib/feedback/register.ts";
 import {
   appErrorMessage,
   appErrorStatus,
   requireAdmin,
-} from "../../../../lib/server/admin.server";
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
-import { requirePermission } from "../../../../lib/server/permission.js";
+} from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { requirePermission } from "#lib/server/permission.ts";
+
+import type { FormError } from "../form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
@@ -22,7 +25,9 @@ export const load: PageServerLoad = async ({ request }) => {
     targetType: "term",
   });
 
-  return { form: await superValidate(zod4(createTermSchema)) };
+  return {
+    values: { code: "", endsAt: "", name: "", startsAt: "" },
+  };
 };
 
 export const actions = {
@@ -35,21 +40,30 @@ export const actions = {
       targetType: "term",
     });
 
-    const form = await superValidate(request, zod4(createTermSchema));
-    if (!form.valid) {
-      return fail(400, { form });
+    const form = await request.formData();
+    const values = {
+      code: field(form, "code"),
+      endsAt: field(form, "endsAt"),
+      name: field(form, "name"),
+      startsAt: field(form, "startsAt"),
+    };
+    const parsed = createTermSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      } satisfies FormError<typeof values>);
     }
 
-    const result = await runServerEffect(createTerm({ ...form.data, actor }));
-
+    const result = await runServerEffect(createTerm({ ...parsed.data, actor }));
     if (!result.ok) {
-      return message(
-        form,
-        fill(feedback.saveTerm.failure, {
+      return fail(appErrorStatus(result.error), {
+        error: fill(feedback.saveTerm.failure, {
           "field error": appErrorMessage(result.error),
         }),
-        { status: appErrorStatus(result.error) }
-      );
+        values,
+      } satisfies FormError<typeof values>);
     }
 
     redirect(303, `/admin/terms/${result.value.id}?saved=1`);

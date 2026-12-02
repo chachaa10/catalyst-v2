@@ -1,9 +1,9 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import {
     Banner,
-    NoticeCard,
     PageHeader,
     StatusBadge,
     SummaryCard,
@@ -24,23 +24,76 @@
   } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
+  import EmployerNotices from "./employer-notices.svelte";
+  import { employerOptions } from "./employer-query.js";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
+  const client = useQueryClient();
+  const scope = $derived(data.scope);
+  const postingOptions = $derived(
+    employerOptions({
+      client,
+      initialData: data.postings,
+      params: { search: "" },
+      parts: ["postings", ""],
+      scope,
+      url: "/employer/data/postings",
+    })
+  );
+  const applicationOptions = $derived(
+    employerOptions({
+      client,
+      initialData: data.applications,
+      params: {},
+      parts: ["applications", "", ""],
+      scope,
+      url: "/employer/data/applications",
+    })
+  );
+  const placementOptions = $derived(
+    employerOptions({
+      client,
+      initialData: data.placements,
+      params: { search: "" },
+      parts: ["placements", ""],
+      scope,
+      url: "/employer/data/placements",
+    })
+  );
+  const postingQuery = createQuery(() => postingOptions);
+  const applicationQuery = createQuery(() => applicationOptions);
+  const placementQuery = createQuery(() => placementOptions);
+
+  const postings: PageProps["data"]["postings"] = $derived(
+    postingQuery.data ?? data.postings
+  );
+  const applications: PageProps["data"]["applications"] = $derived(
+    applicationQuery.data ?? data.applications
+  );
+  const placements: PageProps["data"]["placements"] = $derived(
+    placementQuery.data ?? data.placements
+  );
   const company = $derived(data.company.ok ? data.company.value : null);
-  const postings = $derived(data.postings.ok ? data.postings.value : []);
-  const applications = $derived(
-    data.applications.ok ? data.applications.value : []
-  );
-  const placements = $derived(
-    data.placements.ok ? data.placements.value : []
-  );
+  const postingRows = $derived(postings.ok ? postings.value : []);
+  const applicationRows = $derived(applications.ok ? applications.value : []);
+  const placementRows = $derived(placements.ok ? placements.value : []);
 
   const openApplications = $derived(
-    applications.filter(
+    applicationRows.filter(
       (row) => !["rejected", "withdrawn", "accepted"].includes(row.status)
     )
   );
+  const actionForm: Record<string, unknown> = $derived(
+    (form ?? {}) as Record<string, unknown>
+  );
+  const noticesFeedback = $derived.by(() => {
+    if (!("outcome" in actionForm)) {
+      return "";
+    }
+    const value = actionForm.outcome as Record<string, unknown> | null;
+    return value && "message" in value ? String(value.message) : "";
+  });
 </script>
 
 <svelte:head>
@@ -59,6 +112,10 @@
       </Button>
     {/snippet}
   </PageHeader>
+
+  {#if noticesFeedback}
+    <Banner description={noticesFeedback} tone="success" />
+  {/if}
 
   {#if !data.company.ok && data.company.failure.code === "VALIDATION"}
     <Banner
@@ -108,7 +165,7 @@
     <SummaryCard
       hint="Postings that accept applications now."
       label="Published postings"
-      value={String(postings.filter((row) => row.status === "published").length)}
+      value={String(postingRows.filter((row) => row.status === "published").length)}
     />
     <SummaryCard
       hint="No useful answer yet."
@@ -120,22 +177,21 @@
       hint="Offers that wait for the student."
       label="Offers open"
       value={String(
-        applications.filter((row) => row.offerStatus === "open").length
+        applicationRows.filter((row) => row.offerStatus === "open").length
       )}
     />
-    <SummaryCard hint="Students the school cleared." label="Hosted students" value={String(placements.length)} />
+    <SummaryCard hint="Students the school cleared." label="Hosted students" value={String(placementRows.length)} />
   </div>
 
-  <NoticeCard
+  <EmployerNotices
+    counts={data.counts}
     links={{
       "application": { href: "/employer/applications", label: "Open the application queue" },
       "offer": { href: "/employer/applications", label: "Open the application queue" },
       "company_document": { href: "/employer/company", label: "Open the company record" },
     }}
-    markReadAction="?/markRead"
     notices={data.notices}
-    title="Notices"
-    unread={data.counts.unread}
+    {scope}
   />
 
   <Card>
@@ -146,12 +202,12 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-3">
-      {#if !data.applications.ok}
-        <Banner description={data.applications.failure.message} tone="warning" />
-      {:else if applications.length === 0}
+      {#if !applications.ok}
+        <Banner description={applications.failure.message} tone="warning" />
+      {:else if applicationRows.length === 0}
         <p class="text-sm text-muted-foreground">No application yet.</p>
       {:else}
-        {#each applications.slice(0, 5) as application (application.applicationId)}
+        {#each applicationRows.slice(0, 5) as application (application.applicationId)}
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
             <div class="min-w-0">
               <p class="text-sm font-semibold text-foreground">

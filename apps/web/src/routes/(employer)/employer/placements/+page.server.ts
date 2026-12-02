@@ -1,5 +1,5 @@
-import { listCompanyPlacements } from "#lib/server/ojt/employer.server.js";
-
+import { readPlacements } from "../employer-reads.server.js";
+import { employerScopeOf } from "../employer-scope.js";
 import type { PageServerLoad } from "./$types";
 
 /**
@@ -10,9 +10,8 @@ import type { PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const search = (url.searchParams.get("search") ?? "").trim();
-
   return {
-    placements: await listCompanyPlacements({ actor, search }),
-    search,
+    ...(await readPlacements(actor, search)),
+    scope: employerScopeOf(actor),
   };
 }) satisfies PageServerLoad;

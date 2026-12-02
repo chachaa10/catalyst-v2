@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
 
   import {
@@ -20,7 +20,7 @@
   }: {
     /** The action result. A plain string or a text and tone pair. */
     notice?: Notice;
-    /** The form failure text, for example a superforms message. */
+    /** The form failure text returned by a SvelteKit action. */
     message?: string | null;
     /** The tone of a plain string notice. */
     tone?: ActionTone;
@@ -85,12 +85,7 @@
     if (clearParam && page.url.searchParams.has(clearParam)) {
       const url = new URL(page.url.href);
       url.searchParams.delete(clearParam);
-      void goto(url.href, {
-        replace: true,
-        reset: false,
-        shallow: true,
-        state: page.state,
-      });
+      void replaceState(url.href, page.state);
     }
   });
 </script>

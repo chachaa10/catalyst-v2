@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import type { SubmitFunction } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FolderUpIcon from "@lucide/svelte/icons/folder-up";
@@ -16,7 +16,7 @@
     LoadingButton,
     PageHeader,
     StatusBadge,
-    UndoBar
+    UndoBar,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -24,31 +24,30 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
     RadioGroup,
-    RadioGroupItem
+    RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.js";
   import {
     checkFolderInput,
     clearanceDocumentRules,
     folderSlotKinds,
-    folderSlotMarkers
+    folderSlotMarkers,
   } from "#lib/ojt/clearance.js";
   import type { FolderRoute, FolderSlotKey } from "#lib/ojt/clearance.js";
-  import {
-    clearanceTone,
-    formatDate,
-    statusLabel
-  } from "#lib/ojt/format.js";
+  import { clearanceTone, formatDate, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
   import type { FolderDraftFileView, FolderDraftView } from "#lib/ojt/views.js";
   import { cn } from "#lib/utils.js";
+  import { settle } from "#lib/settle.ts";
 
+  import { folderOptions, writeFolder } from "./folder-query.js";
+  import type { FolderPredicted } from "./folder-query.js";
   import type { PageProps } from "./$types";
 
   interface FolderValuesView {
@@ -64,6 +63,7 @@
     fieldErrors?: Record<string, string>;
     message?: string;
     notice?: string;
+    unchanged?: boolean;
     values?: FolderValuesView;
   }
 
@@ -77,11 +77,23 @@
   let { data, form }: PageProps = $props();
 
   const actionForm = $derived(form as FolderFormResult | null);
-  const fieldErrors = $derived({
-    ...actionForm?.draftFieldErrors,
-    ...actionForm?.fieldErrors
+  const queryClient = useQueryClient();
+  const initialFolder = untrack(() => ({
+    clearance: data.clearance,
+    draft: data.draft,
+  }));
+  const options = $derived(folderOptions(data.scope, initialFolder));
+  const query = createQuery(() => options);
+  const folder = $derived(query.data ?? initialFolder);
+
+  const fieldErrors = $derived.by(() => {
+    const fromServer = {
+      ...actionForm?.draftFieldErrors,
+      ...actionForm?.fieldErrors,
+    };
+    return { ...fromServer, ...clientErrors };
   });
-  const clearance = $derived(data.clearance.ok ? data.clearance.value : null);
+  const clearance = $derived(folder.clearance.ok ? folder.clearance.value : null);
   const placement = $derived(data.placement.ok ? data.placement.value : null);
   const acceptedOffer = $derived(data.acceptedOffer);
   const templates = $derived(data.templates.ok ? data.templates.value : []);
@@ -91,21 +103,17 @@
   );
 
   const canSubmit = $derived(
-    data.clearance.ok &&
+    folder.clearance.ok &&
       (clearance === null ||
         clearance.state === "none" ||
         clearance.state === "returned")
   );
 
-  /**
-   * The draft that the last load restored. It comes from the server, so the
-   * screen never fills the editor from browser storage.
-   */
   const restoredDraft: FolderDraftView | null = untrack(() =>
     data.draft.ok && data.draft.value.restore ? data.draft.value.draft : null
   );
 
-  const initialRoute = (): FolderRoute => {
+  const initialRoute = (): FolderRoute | "" => {
     const saved = actionForm?.values?.route;
     if (saved === "outside" || saved === "portal") {
       return saved;
@@ -116,24 +124,6 @@
     return acceptedOffer ? "portal" : "outside";
   };
 
-  let route = $state<string>(untrack(initialRoute));
-  let outsideCompanyName = $state(
-    untrack(
-      () =>
-        actionForm?.values?.outsideCompanyName ??
-        restoredDraft?.outsideCompanyName ??
-        ""
-    )
-  );
-  let outsideCompanyAddress = $state(
-    untrack(
-      () =>
-        actionForm?.values?.outsideCompanyAddress ??
-        restoredDraft?.outsideCompanyAddress ??
-        ""
-    )
-  );
-
   const savedFileFor = (key: FolderSlotKey): FolderDraftFileView | null =>
     restoredDraft?.files.find((file) => file.kind === folderSlotKinds[key]) ??
     null;
@@ -142,31 +132,35 @@
     companyAcceptance: {
       file: null,
       pickerOpen: false,
-      saved: savedFileFor("companyAcceptance")
+      saved: savedFileFor("companyAcceptance"),
     },
     memorandum: {
       file: null,
       pickerOpen: false,
-      saved: savedFileFor("memorandum")
+      saved: savedFileFor("memorandum"),
     },
     statementOfCoResponsibility: {
       file: null,
       pickerOpen: false,
-      saved: savedFileFor("statementOfCoResponsibility")
-    }
+      saved: savedFileFor("statementOfCoResponsibility"),
+    },
   });
   let lastChosen = $state<Record<FolderSlotKey, File | null>>({
     companyAcceptance: null,
     memorandum: null,
-    statementOfCoResponsibility: null
+    statementOfCoResponsibility: null,
   });
 
   let sending = $state(false);
   let savingDraft = $state(false);
   let unknown = $state(false);
+  let checkingSend = $state(false);
   let slow = $state(false);
   let draftOutage = $state(false);
   let savedAt = $state(restoredDraft?.savedAt ?? "");
+  let clientErrors = $state<Record<string, string>>({});
+  let status = $state("");
+  let submitAction = $state<"submit" | "saveDraft" | "removeDraft">("submit");
   let undo = $state<{
     fileName: string;
     previous: SlotState;
@@ -210,10 +204,6 @@
     undoOpen = true;
   };
 
-  /**
-   * The file control asks for a removal. Unsent work leaves the form only, so
-   * the same bar offers Undo for the last removal.
-   */
   const onSlotSelect = (key: FolderSlotKey, file: File | null) => {
     if (file) {
       lastChosen[key] = file;
@@ -224,7 +214,7 @@
     const previous: SlotState = {
       file: lastChosen[key],
       pickerOpen: false,
-      saved: slots[key].saved
+      saved: slots[key].saved,
     };
     slots[key] = { file: null, pickerOpen: false, saved: null };
     lastChosen[key] = null;
@@ -256,7 +246,7 @@
       slots[row.field] = {
         file: null,
         pickerOpen: false,
-        saved: files.find((file) => file.kind === folderSlotKinds[row.field]) ?? null
+        saved: files.find((file) => file.kind === folderSlotKinds[row.field]) ?? null,
       };
       lastChosen[row.field] = null;
     }
@@ -264,72 +254,176 @@
     undoOpen = false;
   };
 
-  const enhanceSubmit: SubmitFunction = ({ submitter }) => {
-    const draftAction = submitter?.getAttribute("formaction") ?? "";
-    const savesDraft = draftAction === "?/saveDraft";
-    const removesDraft = draftAction === "?/removeDraft";
+  const kept = (): FolderSlotKey[] =>
+    folderSlotMarkers
+      .filter(
+        (row) =>
+          slots[row.field].saved !== null && slots[row.field].file === null
+      )
+      .map((row) => row.field);
 
-    if (savesDraft || removesDraft) {
-      savingDraft = true;
-      draftOutage = false;
-    } else {
-      sending = true;
-      unknown = false;
-      slow = false;
-      clearTimeout(slowTimer);
-      slowTimer = setTimeout(() => {
-        if (sending) {
-          slow = true;
-        }
-      }, 8000);
-    }
+  const predicted = (value: {
+    outsideCompanyAddress: string;
+    outsideCompanyName: string;
+    route: string;
+  }): FolderPredicted => ({
+    outsideCompanyAddress: value.outsideCompanyAddress,
+    outsideCompanyName: value.outsideCompanyName,
+    route: value.route,
+    savedAt: new Date().toISOString(),
+  });
 
-    return async ({ result, update }) => {
-      if (savesDraft || removesDraft) {
-        savingDraft = false;
-        if (result.type === "error") {
-          // The draft did not reach the server. The tab still holds the work.
-          draftOutage = true;
+  const folderForm = createForm(() => ({
+    defaultValues: {
+      companyAcceptance: null as File | null,
+      memorandum: null as File | null,
+      outsideCompanyAddress: untrack(
+        () =>
+          actionForm?.values?.outsideCompanyAddress ??
+          restoredDraft?.outsideCompanyAddress ??
+          ""
+      ),
+      outsideCompanyName: untrack(
+        () =>
+          actionForm?.values?.outsideCompanyName ??
+          restoredDraft?.outsideCompanyName ??
+          ""
+      ),
+      route: untrack(initialRoute) as string,
+      statementOfCoResponsibility: null as File | null,
+    },
+    onSubmit: async ({ value }) => {
+      const action = submitAction;
+      clientErrors = {};
+      if (action === "submit") {
+        const check = checkFolderInput(
+          {
+            companyAcceptance: value.companyAcceptance,
+            memorandum: value.memorandum,
+            outsideCompanyAddress: value.outsideCompanyAddress,
+            outsideCompanyName: value.outsideCompanyName,
+            route: value.route,
+            statementOfCoResponsibility: value.statementOfCoResponsibility,
+          },
+          { hasAcceptedOffer: acceptedOffer !== null, kept: kept() }
+        );
+        if (!check.ok) {
+          clientErrors = check.fieldErrors;
+          status = "";
           return;
         }
-        if (result.type === "failure") {
-          draftOutage = false;
-          await update({ reset: false });
-          return;
-        }
-        if (result.type === "success") {
-          const saved = (result.data as FolderFormResult | null)?.draftSaved;
-          if (saved) {
-            applySavedDraft(saved);
-          } else if (removesDraft) {
-            applySavedDraft({
-              files: [],
-              outsideCompanyAddress: "",
-              outsideCompanyName: "",
-              route: null,
-              savedAt: ""
-            });
-          }
-          await update({ reset: false });
-        }
-        return;
       }
-
-      clearTimeout(slowTimer);
-      sending = false;
-      slow = false;
-      if (result.type === "error") {
-        // The server may have saved the folder. Check before a retry.
+      if (!formElement) {
         unknown = true;
         return;
       }
-      if (result.type === "failure") {
-        await update({ reset: false });
+
+      const draftAction = action === "submit";
+      if (draftAction) {
+        sending = true;
+        unknown = false;
+        slow = false;
+        clearTimeout(slowTimer);
+        slowTimer = setTimeout(() => {
+          if (sending) {
+            slow = true;
+          }
+        }, 8000);
+      } else {
+        savingDraft = true;
+        draftOutage = false;
+      }
+      status = draftAction ? "Sending the folder…" : "Saving the draft…";
+
+      const result = await writeFolder(
+        queryClient,
+        options,
+        data.scope,
+        formElement,
+        action,
+        action === "saveDraft" ? predicted(value) : null
+      );
+
+      clearTimeout(slowTimer);
+      sending = false;
+      savingDraft = false;
+      slow = false;
+      if (!result.ok) {
+        const { message: text } = result;
+        status = "";
+        if (action === "submit") {
+          unknown = text.includes("did not reach");
+          draftError = unknown ? "" : text;
+        } else {
+          if (text.includes("did not reach")) {
+            draftOutage = true;
+          }
+          draftError = text;
+        }
         return;
       }
-      savedAt = "";
-      await update();
+      draftError = "";
+      status = result.notice;
+      if (result.draft !== undefined) {
+        applySavedDraft(
+          result.draft ?? {
+            files: [],
+            outsideCompanyAddress: "",
+            outsideCompanyName: "",
+            route: null,
+            savedAt: "",
+          }
+        );
+      }
+    },
+  }));
+
+  const folderValues = folderForm.useSelector((state) => state.values);
+
+  let formElement = $state<HTMLFormElement>();
+  let draftError = $state("");
+
+  const rememberForm = (element: HTMLFormElement) => {
+    formElement = element;
+    return () => {
+      formElement = undefined;
     };
+  };
+
+  const checkSend = async (event: MouseEvent) => {
+    event.preventDefault();
+    if (checkingSend) {
+      return;
+    }
+    checkingSend = true;
+    const checked = await settle(() => query.refetch());
+    checkingSend = false;
+    if (
+      checked.ok &&
+      checked.value.isSuccess &&
+      checked.value.data.clearance.ok
+    ) {
+      unknown = false;
+      status = "";
+    }
+  };
+
+  const onFormSubmit = (event: SubmitEvent) => {
+    const action = (event.submitter as HTMLButtonElement | null)?.getAttribute(
+      "formaction"
+    );
+    if (action === "?/saveDraft") {
+      submitAction = "saveDraft";
+    } else if (action === "?/removeDraft") {
+      submitAction = "removeDraft";
+    } else {
+      submitAction = "submit";
+    }
+    event.preventDefault();
+    if (sending || savingDraft || folderForm.state.isSubmitting) {
+      return;
+    }
+    void folderForm.handleSubmit();
   };
 </script>
 
@@ -364,9 +458,12 @@
         ? "Saving the draft."
         : unknown
           ? "The send result is unknown. Check the send before you try again."
-          : (actionForm?.notice ?? "")}
+          : (status || actionForm?.notice || "")}
   />
 
+  {#if draftError && !actionForm?.message}
+    <Banner description={draftError} title="The folder was not changed" tone="error" />
+  {/if}
   {#if actionForm?.message}
     <Banner
       description={actionForm.message}
@@ -374,7 +471,14 @@
       tone="error"
     />
   {/if}
-  {#if actionForm?.notice}
+  {#if Object.keys(clientErrors).length > 0 && !actionForm?.message}
+    <Banner
+      description="Check the marked fields. Your other entries stay."
+      title="The folder was not sent"
+      tone="error"
+    />
+  {/if}
+  {#if actionForm?.notice && !status}
     <Banner description={actionForm.notice} tone="success" />
   {/if}
   {#if unknown}
@@ -384,7 +488,12 @@
       tone="warning"
     >
       {#snippet action()}
-        <Button href="/student/placement" variant="outline">
+        <Button
+          aria-busy={checkingSend}
+          href="/student/placement"
+          onclick={checkSend}
+          variant="outline"
+        >
           Check the send
         </Button>
       {/snippet}
@@ -409,9 +518,9 @@
       tone="error"
     />
   {/if}
-  {#if !data.clearance.ok}
+  {#if !folder.clearance.ok}
     <Banner
-      description={data.clearance.failure.message}
+      description={folder.clearance.failure.message}
       title="The folder record is not available"
       tone="warning"
     />
@@ -421,6 +530,12 @@
       description={`Your saved work from ${formatManilaDateTime(restoredDraft.savedAt)} is below. Add the missing papers, then send one folder. A draft is not a submission.`}
       title="Draft restored"
       tone="info"
+    />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The folder could not refresh. Reopen the initial folder to check the state."
+      tone="warning"
     />
   {/if}
 
@@ -578,10 +693,12 @@
   {#if canSubmit}
     <form
       action="?/submit"
+      {@attach rememberForm}
       class="grid gap-6"
       enctype="multipart/form-data"
       method="POST"
-      use:enhance={enhanceSubmit}
+      novalidate
+      onsubmit={onFormSubmit}
     >
       <Card>
         <CardHeader>
@@ -592,118 +709,131 @@
           </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
-          <Field.Set>
-            <Field.Legend>Placement route</Field.Legend>
-            <RadioGroup
-              bind:value={route}
-              class="grid gap-3 sm:grid-cols-2"
-              name="route"
-            >
-              <Label
-                class={cn(
-                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
-                  route === "portal" && "border-primary bg-primary-soft",
-                  !acceptedOffer && "cursor-not-allowed opacity-60"
-                )}
-                for="route-portal"
-              >
-                <RadioGroupItem
-                  class="mt-1"
-                  disabled={!acceptedOffer}
-                  id="route-portal"
-                  value="portal"
-                />
-                <span class="grid gap-0.5">
-                  <span class="text-sm font-semibold text-foreground">
-                    Catalyst offer
-                  </span>
-                  <span class="text-[13px] leading-5 text-muted-foreground">
-                    {#if acceptedOffer}
-                      {acceptedOffer.companyName} · {acceptedOffer.postingTitle}
-                    {:else}
-                      No accepted offer yet. Accept an offer first, or choose an
-                      outside company.
-                    {/if}
-                  </span>
-                </span>
-              </Label>
+          <folderForm.Field name="route">
+            {#snippet children(field)}
+              <Field.Set>
+                <Field.Legend>Placement route</Field.Legend>
+                <RadioGroup
+                  value={field.state.value}
+                  class="grid gap-3 sm:grid-cols-2"
+                  name={field.name}
+                  onValueChange={(value) => field.handleChange(value)}
+                >
+                  <Label
+                    class={cn(
+                      "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
+                      field.state.value === "portal" && "border-primary bg-primary-soft",
+                      !acceptedOffer && "cursor-not-allowed opacity-60"
+                    )}
+                    for="route-portal"
+                  >
+                    <RadioGroupItem
+                      class="mt-1"
+                      disabled={!acceptedOffer}
+                      id="route-portal"
+                      value="portal"
+                    />
+                    <span class="grid gap-0.5">
+                      <span class="text-sm font-semibold text-foreground">
+                        Catalyst offer
+                      </span>
+                      <span class="text-[13px] leading-5 text-muted-foreground">
+                        {#if acceptedOffer}
+                          {acceptedOffer.companyName} · {acceptedOffer.postingTitle}
+                        {:else}
+                          No accepted offer yet. Accept an offer first, or choose an
+                          outside company.
+                        {/if}
+                      </span>
+                    </span>
+                  </Label>
 
-              <Label
-                class={cn(
-                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
-                  route === "outside" && "border-primary bg-primary-soft"
-                )}
-                for="route-outside"
-              >
-                <RadioGroupItem
-                  class="mt-1"
-                  id="route-outside"
-                  value="outside"
-                />
-                <span class="grid gap-0.5">
-                  <span class="text-sm font-semibold text-foreground">
-                    Outside company
-                  </span>
-                  <span class="text-[13px] leading-5 text-muted-foreground">
-                    The company needs no Catalyst account. Enter its name and
-                    address.
-                  </span>
-                </span>
-              </Label>
-            </RadioGroup>
-            {#if errorFor("route")}
-              <Field.Error>{errorFor("route")}</Field.Error>
-            {/if}
-          </Field.Set>
+                  <Label
+                    class={cn(
+                      "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3",
+                      field.state.value === "outside" && "border-primary bg-primary-soft"
+                    )}
+                    for="route-outside"
+                  >
+                    <RadioGroupItem
+                      class="mt-1"
+                      id="route-outside"
+                      value="outside"
+                    />
+                    <span class="grid gap-0.5">
+                      <span class="text-sm font-semibold text-foreground">
+                        Outside company
+                      </span>
+                      <span class="text-[13px] leading-5 text-muted-foreground">
+                        The company needs no Catalyst account. Enter its name and
+                        address.
+                      </span>
+                    </span>
+                  </Label>
+                </RadioGroup>
+                {#if errorFor("route")}
+                  <Field.Error>{errorFor("route")}</Field.Error>
+                {/if}
+              </Field.Set>
+            {/snippet}
+          </folderForm.Field>
 
-          {#if route === "outside"}
+          {#if folderValues.current.route === "outside"}
             <div class="grid gap-3 sm:grid-cols-2">
-              <div class="grid gap-1.5">
-                <Label for="outside-name">Outside company name</Label>
-                <Input
-                  aria-describedby={errorFor("outsideCompanyName")
-                    ? "outside-name-error"
-                    : undefined}
-                  aria-invalid={errorFor("outsideCompanyName")
-                    ? "true"
-                    : undefined}
-                  bind:value={outsideCompanyName}
-                  id="outside-name"
-                  name="outsideCompanyName"
-                />
-                {#if errorFor("outsideCompanyName")}
-                  <p
-                    class="text-[13px] font-medium text-destructive"
-                    id="outside-name-error"
-                    role="alert"
-                  >
-                    {errorFor("outsideCompanyName")}
-                  </p>
-                {/if}
-              </div>
-              <div class="grid gap-1.5">
-                <Label for="outside-address">Outside company address</Label>
-                <Input
-                  aria-describedby={errorFor("outsideCompanyAddress")
-                    ? "outside-address-error"
-                    : undefined}
-                  aria-invalid={errorFor("outsideCompanyAddress")
-                    ? "true"
-                    : undefined}
-                  bind:value={outsideCompanyAddress}
-                  id="outside-address"
-                  name="outsideCompanyAddress"
-                />
-                {#if errorFor("outsideCompanyAddress")}
-                  <p
-                    class="text-[13px] font-medium text-destructive"
-                    id="outside-address-error"
-                    role="alert"
-                  >
-                    {errorFor("outsideCompanyAddress")}
-                  </p>
-                {/if}
-              </div>
+              <folderForm.Field name="outsideCompanyName">
+                {#snippet children(field)}
+                  <div class="grid gap-1.5">
+                    <Label for="outside-name">Outside company name</Label>
+                    <Input
+                      aria-describedby={errorFor("outsideCompanyName")
+                        ? "outside-name-error"
+                        : undefined}
+                      aria-invalid={errorFor("outsideCompanyName") ? "true" : undefined}
+                      id="outside-name"
+                      name={field.name}
+                      value={field.state.value}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    />
+                    {#if errorFor("outsideCompanyName")}
+                      <p
+                        class="text-[13px] font-medium text-destructive"
+                        id="outside-name-error"
+                        role="alert"
+                      >
+                        {errorFor("outsideCompanyName")}
+                      </p>
+                    {/if}
+                  </div>
+                {/snippet}
+              </folderForm.Field>
+              <folderForm.Field name="outsideCompanyAddress">
+                {#snippet children(field)}
+                  <div class="grid gap-1.5">
+                    <Label for="outside-address">Outside company address</Label>
+                    <Input
+                      aria-describedby={errorFor("outsideCompanyAddress")
+                        ? "outside-address-error"
+                        : undefined}
+                      aria-invalid={errorFor("outsideCompanyAddress") ? "true" : undefined}
+                      id="outside-address"
+                      name={field.name}
+                      value={field.state.value}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    />
+                    {#if errorFor("outsideCompanyAddress")}
+                      <p
+                        class="text-[13px] font-medium text-destructive"
+                        id="outside-address-error"
+                        role="alert"
+                      >
+                        {errorFor("outsideCompanyAddress")}
+                      </p>
+                    {/if}
+                  </div>
+                {/snippet}
+              </folderForm.Field>
             </div>
           {/if}
         </CardContent>
@@ -807,37 +937,34 @@
                         The saved file stays until you choose a new one.
                       </p>
                     {/if}
-                    {#if row.field === "companyAcceptance"}
-                      <FileUpload
-                        bind:value={slots[row.field].file}
-                        description="One PDF, up to 10 MB. The company representative signs this form."
-                        error={errorFor(row.field)}
-                        id="company-acceptance"
-                        label="Company acceptance form file"
-                        name="companyAcceptance"
-                        onSelect={(file) => onSlotSelect(row.field, file)}
-                      />
-                    {:else if row.field === "memorandum"}
-                      <FileUpload
-                        bind:value={slots[row.field].file}
-                        description="One PDF, up to 10 MB. The signed MOA carries the attorney seal."
-                        error={errorFor(row.field)}
-                        id="moa"
-                        label="MOA file"
-                        name="memorandum"
-                        onSelect={(file) => onSlotSelect(row.field, file)}
-                      />
-                    {:else}
-                      <FileUpload
-                        bind:value={slots[row.field].file}
-                        description="One PDF, up to 10 MB. The signed SCR carries the attorney seal and the guardian permission."
-                        error={errorFor(row.field)}
-                        id="scr"
-                        label="SCR file"
-                        name="statementOfCoResponsibility"
-                        onSelect={(file) => onSlotSelect(row.field, file)}
-                      />
-                    {/if}
+                    <folderForm.Field name={row.field}>
+                      {#snippet children(field)}
+                        <FileUpload
+                          value={field.state.value}
+                          description={row.field === "companyAcceptance"
+                            ? "One PDF, up to 10 MB. The company representative signs this form."
+                            : row.field === "memorandum"
+                              ? "One PDF, up to 10 MB. The signed MOA carries the attorney seal."
+                              : "One PDF, up to 10 MB. The signed SCR carries the attorney seal and the guardian permission."}
+                          error={errorFor(row.field)}
+                          id={row.field === "companyAcceptance"
+                            ? "company-acceptance"
+                            : row.field === "memorandum"
+                              ? "moa"
+                              : "scr"}
+                          label={row.field === "companyAcceptance"
+                            ? "Company acceptance form file"
+                            : row.field === "memorandum"
+                              ? "MOA file"
+                              : "SCR file"}
+                          name={field.name}
+                          onSelect={(file) => {
+                            field.handleChange(file);
+                            onSlotSelect(row.field, file);
+                          }}
+                        />
+                      {/snippet}
+                    </folderForm.Field>
                   {/if}
 
                   {#if !slots[row.field].file && slotSavedFile(row.field)}

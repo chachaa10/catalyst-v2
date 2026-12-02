@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
+
   import {
     Banner,
     EmptyState,
@@ -18,12 +23,44 @@
   import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
+  import { employerOptions } from "../employer-query.js";
 
   let { data }: PageProps = $props();
 
-  const placements = $derived(
-    data.placements.ok ? data.placements.value : []
+  const client = useQueryClient();
+  const options = $derived(
+    employerOptions({
+      client,
+      initialData: { placements: data.placements, search: data.search },
+      params: { search: data.search },
+      parts: ["placements", data.search],
+      scope: data.scope,
+      url: "/employer/data/placements",
+    })
   );
+  const query = createQuery(() => options);
+  const confirmed: {
+    placements: PageProps["data"]["placements"];
+    search: string;
+  } = $derived(query.data ?? { placements: data.placements, search: data.search });
+  const placements = $derived(
+    confirmed.placements.ok ? confirmed.placements.value : []
+  );
+
+  const filterForm = createForm(() => ({
+    defaultValues: { search: data.search },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.search.trim()) {params.set("search", value.search.trim());}
+      const search = params.toString();
+      await goto(search ? `/employer/placements?${search}` : "/employer/placements");
+    },
+  }));
+
+  $effect(() => {
+    const {search} = data;
+    untrack(() => filterForm.setFieldValue("search", search));
+  });
 
   const toneFor = (status: string): "success" | "active" | "neutral" => {
     if (status === "active") {
@@ -47,33 +84,55 @@
     Every row belongs to your company. Another company never reads these records.
   </p>
 
-  <form class="flex flex-wrap items-end gap-3" method="get">
-    <div class="grid gap-1.5">
-      <Label for="hosted-search">Search</Label>
-      <Input
-        class="w-full sm:w-64"
-        id="hosted-search"
-        name="search"
-        placeholder="Student or program"
-        type="search"
-        value={data.search}
-      />
-    </div>
+  <form
+    action="/employer/placements"
+    class="flex flex-wrap items-end gap-3"
+    method="get"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void filterForm.handleSubmit();
+    }}
+  >
+    <filterForm.Field name="search">
+      {#snippet children(field)}
+        <div class="grid gap-1.5">
+          <Label for="hosted-search">Search</Label>
+          <Input
+            class="w-full sm:w-64"
+            id="hosted-search"
+            name={field.name}
+            onblur={field.handleBlur}
+            oninput={(event) => field.handleChange(event.currentTarget.value)}
+            placeholder="Student or program"
+            type="search"
+            value={field.state.value}
+          />
+        </div>
+      {/snippet}
+    </filterForm.Field>
     <Button type="submit" variant="outline">Search</Button>
   </form>
 
-  {#if !data.placements.ok}
+  {#if query.isRefetchError}
     <Banner
-      description={data.placements.failure.message}
+      description="The hosted students could not refresh. Reopen the hosted students to check the list."
+      title="The refresh failed"
+      tone="warning"
+    />
+  {/if}
+
+  {#if !confirmed.placements.ok}
+    <Banner
+      description={confirmed.placements.failure.message}
       title="The hosted students are not available"
       tone="warning"
     />
   {:else if placements.length === 0}
     <EmptyState
-      description={data.search
+      description={confirmed.search
         ? "No student at your company matches this search."
         : "A student appears here after the adviser clears the folder and the placement starts."}
-      title={data.search ? "No match" : "No student yet"}
+      title={confirmed.search ? "No match" : "No student yet"}
     />
   {:else}
     <div class="grid gap-3">
