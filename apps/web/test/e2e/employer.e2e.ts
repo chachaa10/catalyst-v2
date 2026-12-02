@@ -2,11 +2,37 @@
  * The Employer workspace, route by route, on the seeded rows.
  * The employer acts on Marco's application and the own company only.
  */
+import { execFileSync } from "node:child_process";
+
 import { expect, test } from "@playwright/test";
 
+import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
+
+/** Read one e2e row. The guard refuses any other database. */
+const query = (sql: string): string => {
+  const output = execFileSync(
+    "psql",
+    [guardE2eDatabase(e2eDatabaseUrl()), "-A", "-t", "-c", sql],
+    { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }
+  );
+  return output.trim();
+};
+
+/** The active assignment and company of one employer account. */
+const scopeOf = (email: string) => {
+  const [assignment = "", company = ""] = query(
+    `SELECT ra.id, ra."scopeId"
+FROM user_role_assignment ra
+JOIN "user" u ON u.id = ra."userId"
+WHERE u.email = '${email}' AND ra.role = 'EMPLOYER' AND ra."revokedAt" IS NULL
+ORDER BY ra."grantedAt" DESC
+LIMIT 1`
+  ).split("|");
+  return { assignment, company };
+};
 
 test.beforeEach(async ({ page }) => {
   await actAs(page, employerEmail);
@@ -86,5 +112,92 @@ test.describe("the employer workspace", () => {
     await page.goto("/employer/company");
     await expectHeading(page, "Company record");
     await expect(page.getByText(fixtures().company.name).first()).toBeVisible();
+  });
+
+  test("a data read belongs to one company and one assignment", async ({
+    page,
+  }) => {
+    const scope = scopeOf(employerEmail);
+    expect(scope.assignment).not.toBe("");
+    expect(scope.company).toBe(fixtures().company.id);
+    await actAs(page, employerEmail);
+
+    const own = await page.request.get(
+      `/employer/data/placements?company=${scope.company}&assignment=${scope.assignment}`
+    );
+    expect(own.status()).toBe(200);
+    const body = await own.json();
+    const rows = body.placements.value;
+    expect(Array.isArray(rows)).toBe(true);
+    for (const row of rows) {
+      expect(row.companyName).toBe(fixtures().company.name);
+    }
+
+    // Another company's cache key cannot read this company's rows.
+    const otherCompany = await page.request.get(
+      `/employer/data/placements?company=another-company&assignment=${scope.assignment}`
+    );
+    expect(otherCompany.status()).toBe(403);
+    const otherAssignment = await page.request.get(
+      `/employer/data/placements?company=${scope.company}&assignment=another-assignment`
+    );
+    expect(otherAssignment.status()).toBe(403);
+  });
+
+  test("a native post still saves the application state", async ({ page }) => {
+    await page.goto("/employer/applications");
+    await page.getByRole("link", { name: "Open", exact: true }).first().click();
+    await expectHeading(page, "Marco Diaz");
+    await page.locator("#review-status").selectOption("interview");
+    await page.getByRole("button", { name: "Save the state" }).click();
+    await expect(
+      page.getByText("The application state is saved. The student sees it.")
+    ).toBeVisible();
+  });
+
+  test("company details keep the native post and exact unchanged feedback", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+    });
+    const page = await context.newPage();
+
+    try {
+      await actAs(page, employerEmail);
+      await page.goto("/employer/company");
+      await expectHeading(page, "Company record", { hydrated: false });
+
+      await page.getByRole("button", { name: "Save the details" }).click();
+      await expectHeading(page, "Company record", { hydrated: false });
+      await expect(
+        page.getByText(
+          "The company details are already saved. No changes made."
+        )
+      ).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("the important groups sit on a card in both themes", async ({
+    page,
+  }) => {
+    await actAs(page, employerEmail);
+    await page.goto("/employer/company");
+    await expectHeading(page, "Company record");
+    const registration = page
+      .getByRole("region", {
+        name: "Check 1 · Company registration",
+      })
+      .locator('[data-slot="card"]');
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(registration).toHaveCSS(
+      "background-color",
+      "rgb(255, 255, 255)"
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(registration).toHaveCSS("background-color", "rgb(21, 31, 46)");
   });
 });

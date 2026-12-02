@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-  import type { SubmitFunction } from "$app/forms";
-  import { refreshAll } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import {
     Banner,
     ConfirmDialog,
     LiveRegion,
     PageHeader,
-    StatusBadge
+    StatusBadge,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -16,13 +15,13 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     NativeSelect,
-    NativeSelectOption
+    NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
@@ -33,10 +32,38 @@
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
+  import {
+    interviewDraftSchema,
+    offerDraftSchema,
+    reviewDraftSchema,
+    withdrawDraftSchema,
+  } from "./schemas.js";
+  import { employerKey } from "../../employer-scope.js";
+  import type { EmployerResult } from "../../employer-query.js";
+  import { employerBody, employerOptions, employerWrite } from "../../employer-query.js";
 
   let { data, form }: PageProps = $props();
 
-  const application = $derived(data.application);
+  const client = useQueryClient();
+  const scope = $derived(data.scope);
+  const options = $derived(
+    employerOptions({
+      client,
+      initialData: { application: data.application, offerId: data.offerId },
+      params: { application: data.application.applicationId },
+      parts: ["application", data.application.applicationId],
+      scope,
+      url: `/employer/data/applications/${data.application.applicationId}`,
+    })
+  );
+  const query = createQuery(() => options);
+  const confirmed: {
+    application: PageProps["data"]["application"];
+    offerId: string | null;
+  } = $derived(query.data ?? { application: data.application, offerId: data.offerId });
+  const application = $derived(confirmed.application);
+  const listKey = $derived(employerKey(scope, "applications", "", ""));
+  const alsoInvalidate = $derived([listKey]);
   const closed = $derived(
     application.status === "rejected" || application.status === "withdrawn"
   );
@@ -55,42 +82,211 @@
 
   let unknown = $state(false);
   let offerDialogOpen = $state(false);
-  let offerForm = $state<HTMLFormElement>();
-  let offerDeadlineValue = $state("");
   let offerProblem = $state("");
   let rejectDialogOpen = $state(false);
-  let rejectForm = $state<HTMLFormElement>();
-  let rejectNoteInput = $state<HTMLInputElement>();
   let withdrawDialogOpen = $state(false);
-  let withdrawForm = $state<HTMLFormElement>();
-  let withdrawReasonInput = $state<HTMLInputElement>();
+  let feedback = $state("");
+  let problem = $state("");
+  const actionForm: Record<string, unknown> = $derived(
+    (form ?? {}) as Record<string, unknown>
+  );
+  const serverMessage = $derived.by(() => {
+    if ("message" in actionForm && actionForm.message) {
+      return String(actionForm.message);
+    }
+    if ("outcome" in actionForm && actionForm.outcome) {
+      const value = actionForm.outcome as Record<string, unknown>;
+      return "message" in value ? String(value.message ?? "") : "";
+    }
+    return "";
+  });
+  const liveMessage = $derived(
+    feedback ||
+      serverMessage ||
+      (unknown ? "The result is unknown. Check the state before you act again." : "")
+  );
+
+  type DetailType = PageProps["data"]["application"];
+  type CacheData = Omit<PageProps["data"], "scope">;
 
   const record = $derived({
     companyName: application.companyName,
     postingTitle: application.postingTitle,
     studentName: application.studentName
   });
+  const rejectConfirm = $derived(
+    employerActionConfirm({ ...record, deadline: null, effect: "reject_application" })
+  );
+  const withdrawConfirm = $derived(
+    employerActionConfirm({ ...record, deadline: null, effect: "withdraw_offer" })
+  );
+
+  const report = (result: EmployerResult) => {
+    if (result.ok) {
+      feedback =
+        result.outcome.status === "unchanged"
+          ? "The application state is already saved."
+          : (result.outcome.message ?? "The change is saved.");
+      problem = "";
+      return true;
+    }
+    feedback = "";
+    problem = "transport" in result
+      ? "The result is unknown. Check the state before you act again."
+      : result.failure.error;
+    unknown = "transport" in result;
+    return false;
+  };
+
+  const checkState = async () => {
+    unknown = false;
+    problem = "";
+    await query.refetch();
+  };
+
+  const reviewForm = createForm(() => ({
+    defaultValues: {
+      applicationId: application.applicationId,
+      note: application.nextStepNote ?? "",
+      status: "under_review" as "under_review" | "shortlisted" | "interview" | "rejected",
+    },
+    onSubmit: async ({ value }) => {
+      const result = await employerWrite<CacheData>({
+        action: "review",
+        alsoInvalidate,
+        body: employerBody(scope, {
+          applicationId: value.applicationId,
+          note: value.note.trim(),
+          status: value.status,
+        }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          application: {
+            ...current.application,
+            nextStepNote: value.note.trim() || null,
+            status: value.status,
+          },
+        }),
+        queryKey: options.queryKey,
+        reconcile: (snapshot, raw) => {
+          const saved = raw.data as DetailType | undefined;
+          return saved ? { ...snapshot, application: { ...snapshot.application, ...saved } } : snapshot;
+        },
+      });
+      report(result);
+    },
+    validators: { onSubmit: reviewDraftSchema },
+  }));
+  const reviewSubmitting = reviewForm.useSelector((state) => state.isSubmitting);
+
+  const interviewForm = createForm(() => ({
+    defaultValues: {
+      mode: application.interview?.mode ?? ("onsite" as "onsite" | "phone" | "video"),
+      notes: application.interview?.notes ?? "",
+      scheduledAt: "",
+    },
+    onSubmit: async ({ value }) => {
+      const result = await employerWrite<CacheData>({
+        action: "interview",
+        alsoInvalidate,
+        body: employerBody(scope, {
+          applicationId: application.applicationId,
+          mode: value.mode,
+          notes: value.notes.trim(),
+          scheduledAt: value.scheduledAt,
+        }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          application: {
+            ...current.application,
+            interview: {
+              id: "pending-interview",
+              mode: value.mode,
+              notes: value.notes.trim() || null,
+              scheduledAt: value.scheduledAt,
+            },
+          },
+        }),
+        queryKey: options.queryKey,
+        reconcile: (snapshot, raw) => {
+          const saved = raw.data as DetailType | undefined;
+          return saved ? { ...snapshot, application: { ...snapshot.application, ...saved } } : snapshot;
+        },
+      });
+      report(result);
+    },
+    validators: { onBlur: interviewDraftSchema, onSubmit: interviewDraftSchema },
+  }));
+  const interviewSubmitting = interviewForm.useSelector((state) => state.isSubmitting);
+
+  const offerForm = createForm(() => ({
+    defaultValues: {
+      applicationId: application.applicationId,
+      responseDeadline: "",
+    },
+    onSubmit: async ({ value }) => {
+      const result = await employerWrite<CacheData>({
+        action: "offer",
+        alsoInvalidate,
+        body: employerBody(scope, {
+          applicationId: value.applicationId,
+          responseDeadline: value.responseDeadline,
+        }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          application: {
+            ...current.application,
+            offerDeadline: value.responseDeadline,
+            offerStatus: "open",
+            status: "offered",
+          },
+        }),
+        queryKey: options.queryKey,
+        reconcile: (snapshot, raw) => {
+          const saved = raw.data as
+            | { offerDeadline: string; offerId: string }
+            | undefined;
+          if (!saved) {
+            return snapshot;
+          }
+          return {
+            ...snapshot,
+            application: {
+              ...snapshot.application,
+              offerDeadline: saved.offerDeadline,
+              offerId: saved.offerId,
+              offerStatus: "open",
+              status: "offered",
+            },
+            offerId: saved.offerId,
+          };
+        },
+      });
+      report(result);
+    },
+    validators: { onSubmit: offerDraftSchema },
+  }));
+  const offerSubmitting = offerForm.useSelector((state) => state.isSubmitting);
+  const offerDeadline = offerForm.useSelector(
+    (state) => state.values.responseDeadline
+  );
 
   const offerConfirm = $derived(
     employerActionConfirm({
       ...record,
       deadline:
-        offerDeadlineValue.length > 0 ? formatManilaDate(offerDeadlineValue) : null,
+        offerDeadline.current.length > 0
+          ? formatManilaDate(offerDeadline.current)
+          : null,
       effect: "send_offer"
     })
   );
 
-  const rejectConfirm = $derived(
-    employerActionConfirm({ ...record, deadline: null, effect: "reject_application" })
-  );
-
-  const withdrawConfirm = $derived(
-    employerActionConfirm({ ...record, deadline: null, effect: "withdraw_offer" })
-  );
-
-  /** A sent offer needs the answer deadline first, so no empty offer leaves. */
   const askOffer = () => {
-    if (offerDeadlineValue.length === 0) {
+    if (offerDeadline.current.length === 0) {
       offerProblem = "Pick the answer deadline before you send the offer.";
       return;
     }
@@ -98,40 +294,50 @@
     offerDialogOpen = true;
   };
 
+  const withdrawForm = createForm(() => ({
+    defaultValues: {
+      offerId: confirmed.offerId ?? "",
+      reason: "",
+    },
+    onSubmit: async ({ value }) => {
+      const result = await employerWrite<CacheData>({
+        action: "withdrawOffer",
+        alsoInvalidate,
+        body: employerBody(scope, { offerId: value.offerId, reason: value.reason.trim() }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          application: {
+            ...current.application,
+            offerId: null,
+            offerStatus: "withdrawn",
+            status: "shortlisted",
+          },
+          offerId: null,
+        }),
+        queryKey: options.queryKey,
+      });
+      report(result);
+    },
+    validators: { onSubmit: withdrawDraftSchema },
+  }));
+  const withdrawSubmitting = withdrawForm.useSelector(
+    (state) => state.isSubmitting
+  );
+
   const confirmOffer = () => {
-    offerForm?.requestSubmit();
+    void offerForm.handleSubmit();
   };
 
   const confirmReject = (reason: string) => {
-    if (rejectNoteInput) {
-      rejectNoteInput.value = reason;
-    }
-    rejectForm?.requestSubmit();
+    reviewForm.setFieldValue("status", "rejected");
+    reviewForm.setFieldValue("note", reason);
+    void reviewForm.handleSubmit();
   };
 
   const confirmWithdraw = (reason: string) => {
-    if (withdrawReasonInput) {
-      withdrawReasonInput.value = reason;
-    }
-    withdrawForm?.requestSubmit();
-  };
-
-  /**
-   * A lost reply keeps the screen as it stands, so the employer checks the
-   * record before a second send. Every other result reloads the record.
-   */
-  const enhanceAction: SubmitFunction = () => async ({ result, update }) => {
-    if (result.type === "error") {
-      unknown = true;
-      return;
-    }
-    await update();
-    await refreshAll();
-  };
-
-  const checkState = async () => {
-    unknown = false;
-    await refreshAll();
+    withdrawForm.setFieldValue("reason", reason);
+    void withdrawForm.handleSubmit();
   };
 </script>
 
@@ -153,10 +359,7 @@
     {/snippet}
   </PageHeader>
 
-  <LiveRegion
-    message={form?.message ??
-      (unknown ? "The result is unknown. The page reloads the current state." : "")}
-  />
+  <LiveRegion message={liveMessage} />
 
   {#if unknown}
     <Banner
@@ -172,8 +375,18 @@
     </Banner>
   {/if}
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if serverMessage && !feedback}
+    <Banner description={serverMessage} tone="success" />
+  {/if}
+  {#if problem}
+    <Banner description={problem} tone="error" />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The application could not refresh. Reopen the application to check the state."
+      title="The refresh failed"
+      tone="warning"
+    />
   {/if}
 
   <section aria-label="Next action" class="rounded-xl border border-border bg-card">
@@ -244,23 +457,55 @@
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
-        <form action="?/review" class="grid gap-3" method="POST" use:enhance={enhanceAction}>
+        <form
+          action="?/review"
+          class="grid gap-3"
+          method="POST"
+          novalidate
+          onsubmit={(event) => {
+            event.preventDefault();
+            void reviewForm.handleSubmit();
+          }}
+        >
+          <input name="assignment" type="hidden" value={scope.assignmentId} />
+          <input name="company" type="hidden" value={scope.companyId} />
+          <input name="applicationId" type="hidden" value={application.applicationId} />
           <div class="grid gap-3 sm:grid-cols-2">
-            <div class="grid gap-1.5">
-              <Label for="review-status">State</Label>
-              <NativeSelect class="w-full" id="review-status" name="status">
-                <NativeSelectOption value="under_review">Under review</NativeSelectOption>
-                <NativeSelectOption value="shortlisted">Shortlisted</NativeSelectOption>
-                <NativeSelectOption value="interview">Interview</NativeSelectOption>
-              </NativeSelect>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="review-note">Note for the student</Label>
-              <Input id="review-note" name="note" />
-            </div>
+            <reviewForm.Field name="status">
+              {#snippet children(field)}
+                <div class="grid gap-1.5">
+                  <Field.Label for="review-status">State</Field.Label>
+                  <NativeSelect
+                    class="w-full"
+                    id="review-status"
+                    name={field.name}
+                    onchange={(event) => field.handleChange(event.currentTarget.value as "under_review" | "shortlisted" | "interview" | "rejected")}
+                    value={field.state.value}
+                  >
+                    <NativeSelectOption value="under_review">Under review</NativeSelectOption>
+                    <NativeSelectOption value="shortlisted">Shortlisted</NativeSelectOption>
+                    <NativeSelectOption value="interview">Interview</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+              {/snippet}
+            </reviewForm.Field>
+            <reviewForm.Field name="note">
+              {#snippet children(field)}
+                <div class="grid gap-1.5">
+                  <Field.Label for="review-note">Note for the student</Field.Label>
+                  <Input
+                    id="review-note"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    value={field.state.value}
+                  />
+                </div>
+              {/snippet}
+            </reviewForm.Field>
           </div>
           <div class="flex justify-end">
-            <Button type="submit">Save the state</Button>
+            <Button disabled={reviewSubmitting.current} type="submit">Save the state</Button>
           </div>
         </form>
 
@@ -277,16 +522,6 @@
             The student reads the reason. This closes the application.
           </span>
         </div>
-        <form
-          bind:this={rejectForm}
-          action="?/review"
-          class="hidden"
-          method="POST"
-          use:enhance={enhanceAction}
-        >
-          <input name="status" type="hidden" value="rejected" />
-          <input bind:this={rejectNoteInput} name="note" type="hidden" />
-        </form>
       </CardContent>
     </Card>
 
@@ -301,31 +536,80 @@
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action="?/interview" class="grid gap-3" method="POST" use:enhance={enhanceAction}>
-            <div class="grid gap-1.5">
-              <Label for="interview-at">Date and time</Label>
-              <Input id="interview-at" name="scheduledAt" type="datetime-local" />
-              <p class="text-[13px] text-muted-foreground">Philippine time.</p>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="interview-mode">Mode</Label>
-              <NativeSelect class="w-full" id="interview-mode" name="mode">
-                <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
-                <NativeSelectOption value="phone">Phone</NativeSelectOption>
-                <NativeSelectOption value="video">Video</NativeSelectOption>
-              </NativeSelect>
-            </div>
-            <div class="grid gap-1.5">
-              <Label for="interview-notes">Notes</Label>
-              <Textarea
-                id="interview-notes"
-                rows={2}
-                value={application.interview?.notes ?? ""}
-                name="notes"
-              />
-            </div>
+          <form
+            action="?/interview"
+            class="grid gap-3"
+            method="POST"
+            novalidate
+            onsubmit={(event) => {
+              event.preventDefault();
+              void interviewForm.handleSubmit();
+            }}
+          >
+            <input name="assignment" type="hidden" value={scope.assignmentId} />
+            <input name="company" type="hidden" value={scope.companyId} />
+            <input name="applicationId" type="hidden" value={application.applicationId} />
+            <interviewForm.Field name="scheduledAt">
+              {#snippet children(field)}
+                {@const errors = field.state.meta.errors.map((entry) => entry?.message ?? "")}
+                <div class="grid gap-1.5">
+                  <Field.Label for="interview-at">Date and time</Field.Label>
+                  <Input
+                    aria-invalid={errors.length ? "true" : undefined}
+                    id="interview-at"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    type="datetime-local"
+                    value={field.state.value}
+                  />
+                  <p class="text-[13px] text-muted-foreground">Philippine time.</p>
+                  {#if errors.length}
+                    <Field.Error errors={errors.map((item) => ({ message: item }))} />
+                  {/if}
+                </div>
+              {/snippet}
+            </interviewForm.Field>
+            <interviewForm.Field name="mode">
+              {#snippet children(field)}
+                <div class="grid gap-1.5">
+                  <Field.Label for="interview-mode">Mode</Field.Label>
+                  <NativeSelect
+                    class="w-full"
+                    id="interview-mode"
+                    name={field.name}
+                    onchange={(event) => field.handleChange(event.currentTarget.value as "onsite" | "phone" | "video")}
+                    value={field.state.value}
+                  >
+                    <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
+                    <NativeSelectOption value="phone">Phone</NativeSelectOption>
+                    <NativeSelectOption value="video">Video</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+              {/snippet}
+            </interviewForm.Field>
+            <interviewForm.Field name="notes">
+              {#snippet children(field)}
+                <div class="grid gap-1.5">
+                  <Field.Label for="interview-notes">Notes</Field.Label>
+                  <Textarea
+                    id="interview-notes"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    rows={2}
+                    value={field.state.value}
+                  />
+                </div>
+              {/snippet}
+            </interviewForm.Field>
             <div class="flex justify-end">
-              <Button class="w-full sm:w-auto" type="submit" variant="outline">
+              <Button
+                class="w-full sm:w-auto"
+                disabled={interviewSubmitting.current}
+                type="submit"
+                variant="outline"
+              >
                 Save the interview
               </Button>
             </div>
@@ -354,7 +638,7 @@
               </p>
             {/if}
             {#if openOffer}
-              {#if data.offerId}
+              {#if confirmed.offerId}
                 <div class="flex flex-wrap gap-2">
                   <Button
                     onclick={() => (withdrawDialogOpen = true)}
@@ -365,16 +649,6 @@
                     Withdraw the offer
                   </Button>
                 </div>
-                <form
-                  bind:this={withdrawForm}
-                  action="?/withdrawOffer"
-                  class="hidden"
-                  method="POST"
-                  use:enhance={enhanceAction}
-                >
-                  <input name="offerId" type="hidden" value={data.offerId} />
-                  <input bind:this={withdrawReasonInput} name="reason" type="hidden" />
-                </form>
               {:else}
                 <Banner
                   description="Catalyst cannot find the offer record for this application. Reload the page before you withdraw."
@@ -389,25 +663,38 @@
             {/if}
           {:else}
             <form
-              bind:this={offerForm}
               action="?/offer"
               class="grid gap-3 sm:flex sm:flex-wrap sm:items-end"
               method="POST"
-              use:enhance={enhanceAction}
+              novalidate
+              onsubmit={(event) => {
+                event.preventDefault();
+                void offerForm.handleSubmit();
+              }}
             >
-              <div class="grid gap-1.5">
-                <Label for="offer-deadline">Answer deadline</Label>
-                <Input
-                  bind:value={offerDeadlineValue}
-                  id="offer-deadline"
-                  name="responseDeadline"
-                  required
-                  type="date"
-                />
-                <p class="text-[13px] text-muted-foreground">Philippine date.</p>
-              </div>
+              <input name="assignment" type="hidden" value={scope.assignmentId} />
+              <input name="company" type="hidden" value={scope.companyId} />
+              <input name="applicationId" type="hidden" value={application.applicationId} />
+              <offerForm.Field name="responseDeadline">
+                {#snippet children(field)}
+                  <div class="grid gap-1.5">
+                    <Field.Label for="offer-deadline">Answer deadline</Field.Label>
+                    <Input
+                      id="offer-deadline"
+                      name={field.name}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                      required
+                      type="date"
+                      value={field.state.value}
+                    />
+                    <p class="text-[13px] text-muted-foreground">Philippine date.</p>
+                  </div>
+                {/snippet}
+              </offerForm.Field>
               <Button
                 class="w-full sm:w-auto"
+                disabled={offerSubmitting.current}
                 onclick={askOffer}
                 size="lg"
                 type="button"

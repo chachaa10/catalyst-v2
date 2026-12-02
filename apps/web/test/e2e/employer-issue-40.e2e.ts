@@ -291,6 +291,80 @@ test.describe("the employer opening", () => {
   });
 });
 
+test.describe("the application cache", () => {
+  test("a no-op keeps the saved state and sends no refresh", async ({
+    page,
+  }) => {
+    await actAs(page, rows.email);
+    await openPage(page, `/employer/applications/${rows.offerApplicationId}`);
+    await expect(
+      nextAction(page).getByText("In review", { exact: true })
+    ).toBeVisible();
+
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      const urlPath = new URL(request.url()).pathname;
+      if (
+        request.method() === "GET" &&
+        urlPath === `/employer/data/applications/${rows.offerApplicationId}`
+      ) {
+        reads.push(urlPath);
+      }
+    });
+
+    // The record already holds this state. The answer must stay quiet.
+    await page.locator("#review-status").selectOption("under_review");
+    await page.getByRole("button", { name: "Save the state" }).click();
+    await expect(
+      page.getByText("The application state is already saved.")
+    ).toBeVisible();
+    expect(reads).toEqual([]);
+    await expect(
+      nextAction(page).getByText("In review", { exact: true })
+    ).toBeVisible();
+  });
+
+  test("a lost write rolls the optimistic state back", async ({ page }) => {
+    await actAs(page, rows.email);
+    await openPage(page, `/employer/applications/${rows.offerApplicationId}`);
+    await expect(
+      nextAction(page).getByText("In review", { exact: true })
+    ).toBeVisible();
+
+    const release = Promise.withResolvers<undefined>();
+    await page.route(
+      /\/employer\/applications\/[^/]+\?\/review$/u,
+      async (route) => {
+        await release.promise;
+        await route.abort();
+      },
+      { times: 1 }
+    );
+
+    await page.locator("#review-status").selectOption("shortlisted");
+    await page.getByRole("button", { name: "Save the state" }).click();
+    // The next action changes before the answer arrives.
+    await expect(
+      nextAction(page).getByText("Record the interview or send one offer.")
+    ).toBeVisible();
+    release.resolve(undefined);
+    await expect(
+      nextAction(page).getByText("In review", { exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByText("The answer result is unknown", { exact: true })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Check the state" }).click();
+    await expect(
+      page.getByText("The answer result is unknown", { exact: true })
+    ).toHaveCount(0);
+    await expect(
+      nextAction(page).getByText("In review", { exact: true })
+    ).toBeVisible();
+  });
+});
+
 test.describe("the employer screens on a phone and a keyboard", () => {
   test("the offer control keeps a 44 pixel target at 320 pixels", async ({
     page,

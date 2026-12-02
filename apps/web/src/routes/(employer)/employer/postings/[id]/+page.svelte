@@ -1,30 +1,81 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
-  import { Banner, FormActions, PageHeader, StatusBadge } from "#lib/components/app/index.js";
+  import {
+    Banner,
+    FormActions,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     NativeSelect,
-    NativeSelectOption
+    NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { postingTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
+  import { closePostingDraftSchema, postingDraftSchema } from "../schemas.js";
+  import { employerKey } from "../../employer-scope.js";
+  import { employerBody, employerOptions, employerWrite } from "../../employer-query.js";
 
   let { data, form }: PageProps = $props();
 
-  const posting = $derived(data.posting);
+  const client = useQueryClient();
+  const scope = $derived(data.scope);
+  const options = $derived(
+    employerOptions({
+      client,
+      initialData: {
+        canEdit: data.canEdit,
+        lock: data.lock,
+        posting: data.posting,
+        programLabel: data.programLabel,
+        publishBlock: data.publishBlock,
+        recruitmentBlock: data.recruitmentBlock,
+        values: data.values,
+      },
+      params: { posting: data.posting.id },
+      parts: ["posting", data.posting.id],
+      scope,
+      url: `/employer/data/postings/${data.posting.id}`,
+    })
+  );
+  const query = createQuery(() => options);
+  const confirmed: {
+    canEdit: boolean;
+    lock: PageProps["data"]["lock"];
+    posting: PageProps["data"]["posting"];
+    programLabel: string;
+    publishBlock: PageProps["data"]["publishBlock"];
+    recruitmentBlock: string | null;
+    values: PageProps["data"]["values"];
+  } = $derived(
+    query.data ?? {
+      canEdit: data.canEdit,
+      lock: data.lock,
+      posting: data.posting,
+      programLabel: data.programLabel,
+      publishBlock: data.publishBlock,
+      recruitmentBlock: data.recruitmentBlock,
+      values: data.values,
+    }
+  );
+  const posting = $derived(confirmed.posting);
+  const listKey = $derived(employerKey(scope, "postings", ""));
+  const alsoInvalidate = $derived([listKey]);
   const primary = $derived.by(() => {
     if (posting.status === "draft") {
       return "publish";
@@ -34,10 +85,152 @@
     }
     return "reopen";
   });
-  /** A draft publishes only when no block stands in the way. */
-  const blocked = $derived(data.publishBlock !== null || data.recruitmentBlock !== null);
-  // A failed send returns the typed fields, so the form shows them again.
-  const kept = $derived(form && "values" in form ? form.values : undefined);
+  const blocked = $derived(
+    confirmed.publishBlock !== null || confirmed.recruitmentBlock !== null
+  );
+  const actionForm: Record<string, unknown> = $derived(
+    (form ?? {}) as Record<string, unknown>
+  );
+  const kept = $derived(
+    "values" in actionForm
+      ? (actionForm.values as Record<string, string> | undefined)
+      : undefined
+  );
+  const failure = $derived(
+    "error" in actionForm ? String(actionForm.error) : ""
+  );
+  const keptDraft = $derived("kept" in actionForm && actionForm.kept === true);
+
+  let publishProblem = $state("");
+  let publishFailed = $state(false);
+  let actionProblem = $state("");
+  let updateProblem = $state("");
+  let updateMessage = $state("");
+
+  type Detail = PageProps["data"]["posting"];
+  type CacheData = Omit<PageProps["data"], "actor" | "scope" | "user">;
+
+  const statusWrite = async (
+    action: string,
+    status: "published" | "closed",
+    reason = ""
+  ) => {
+    actionProblem = "";
+    const result = await employerWrite<CacheData>({
+      action,
+      alsoInvalidate,
+      body: employerBody(scope, { postingId: posting.id, reason }),
+      client,
+      optimistic: (current) => ({ ...current, posting: { ...current.posting, status } }),
+      queryKey: options.queryKey,
+      reconcile: (snapshot, raw) => {
+        const saved = raw.data as Detail | undefined;
+        return saved ? { ...snapshot, posting: { ...snapshot.posting, ...saved } } : snapshot;
+      },
+    });
+    if (result.ok) {
+      actionProblem = "";
+      return;
+    }
+    actionProblem = "transport" in result
+      ? "The result is unknown. Reopen the posting before you act again."
+      : result.failure.error;
+  };
+
+  const publishForm = createForm(() => ({
+    defaultValues: { postingId: posting.id },
+    onSubmit: async () => {
+      publishProblem = "";
+      publishFailed = false;
+      const result = await employerWrite<CacheData>({
+        action: "publish",
+        alsoInvalidate,
+        body: employerBody(scope, { postingId: posting.id }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          posting: { ...current.posting, status: "published" as const },
+        }),
+        queryKey: options.queryKey,
+        reconcile: (snapshot, raw) => {
+          const saved = raw.data as Detail | undefined;
+          return saved ? { ...snapshot, posting: { ...snapshot.posting, ...saved } } : snapshot;
+        },
+      });
+      if (result.ok) {
+        return;
+      }
+      publishFailed = true;
+      publishProblem = "transport" in result
+        ? "The result is unknown. Reopen the posting before you act again."
+        : result.failure.error;
+    },
+  }));
+
+  const closeForm = createForm(() => ({
+    defaultValues: { postingId: posting.id, reason: "" },
+    onSubmit: ({ value }) => statusWrite("close", "closed", value.reason.trim()),
+    validators: { onSubmit: closePostingDraftSchema },
+  }));
+
+  const reopenForm = createForm(() => ({
+    defaultValues: { postingId: posting.id },
+    onSubmit: () => statusWrite("reopen", "published"),
+  }));
+
+  const updateForm = createForm(() => ({
+    defaultValues: {
+      applicationDeadline: kept?.applicationDeadline ?? data.values.applicationDeadline,
+      conditions: kept?.conditions ?? data.values.conditions,
+      description: kept?.description ?? data.values.description,
+      endsAt: kept?.endsAt ?? data.values.endsAt,
+      location: kept?.location ?? data.values.location,
+      programId: posting.programId,
+      slots: String(kept?.slots ?? data.values.slots),
+      startsAt: kept?.startsAt ?? data.values.startsAt,
+      title: kept?.title ?? data.values.title,
+      workMode: posting.workMode,
+    },
+    onSubmit: async ({ value }) => {
+      updateProblem = "";
+      updateMessage = "";
+      const result = await employerWrite<CacheData>({
+        action: "update",
+        alsoInvalidate,
+        body: employerBody(scope, {
+          ...value,
+          applicationDeadline: value.applicationDeadline,
+          endsAt: value.endsAt,
+          startsAt: value.startsAt,
+        }),
+        client,
+        optimistic: (current) => ({
+          ...current,
+          posting: {
+            ...current.posting,
+            conditions: value.conditions.length > 0 ? value.conditions : null,
+            description: value.description,
+            location: value.location,
+            slots: Number(value.slots),
+            title: value.title,
+            workMode: value.workMode,
+          },
+        }),
+        queryKey: options.queryKey,
+      });
+      if (result.ok) {
+        updateMessage =
+          result.outcome.status === "unchanged"
+            ? "The posting is already saved. No changes made."
+            : (result.outcome.message ?? "The posting is saved.");
+        return;
+      }
+      updateProblem = "transport" in result
+        ? "The result is unknown. Reopen the posting before you act again."
+        : result.failure.error;
+    },
+    validators: { onBlur: postingDraftSchema, onSubmit: postingDraftSchema },
+  }));
 </script>
 
 <svelte:head>
@@ -55,11 +248,26 @@
     {/snippet}
   </PageHeader>
 
-  {#if form?.message}
+  {#if failure}
     <Banner
-      description={form.message}
-      title={"kept" in form && form.kept ? "The draft stays unpublished" : undefined}
+      description={failure}
+      title={keptDraft || kept ? "The draft stays unpublished" : undefined}
       tone="error"
+    />
+  {/if}
+  {#if publishFailed}
+    <Banner description={publishProblem} title="The draft stays unpublished" tone="error" />
+  {:else if publishProblem}
+    <Banner description={publishProblem} tone="error" />
+  {/if}
+  {#if actionProblem}
+    <Banner description={actionProblem} tone="error" />
+  {/if}
+  {#if query.isRefetchError}
+    <Banner
+      description="The posting could not refresh. Reopen the posting to check its state."
+      title="The refresh failed"
+      tone="warning"
     />
   {/if}
 
@@ -109,17 +317,17 @@
       {#if primary === "publish"}
         {#if blocked}
           <Banner
-            description={data.publishBlock
-              ? data.publishBlock.message
-              : (data.recruitmentBlock ?? "")}
+            description={confirmed.publishBlock
+              ? confirmed.publishBlock.message
+              : (confirmed.recruitmentBlock ?? "")}
             title="The exact block"
             tone="warning"
           />
           <div class="space-y-1 text-sm text-foreground">
             <p class="font-medium">What clears the block</p>
             <p class="text-muted-foreground">
-              {data.publishBlock
-                ? data.publishBlock.fix
+              {confirmed.publishBlock
+                ? confirmed.publishBlock.fix
                 : "Send the evidence that the Company Auditor asks for on the company screen."}
             </p>
           </div>
@@ -132,8 +340,20 @@
             A student in your program sees this posting after the publish. The deadline and the
             free slot both pass the school rule.
           </p>
-          <form action="?/publish" method="POST" use:enhance>
-            <Button size="lg" type="submit">Publish the posting</Button>
+          <form
+            action="?/publish"
+            method="POST"
+            onsubmit={(event) => {
+              event.preventDefault();
+              void publishForm.handleSubmit();
+            }}
+          >
+            <input name="assignment" type="hidden" value={scope.assignmentId} />
+            <input name="company" type="hidden" value={scope.companyId} />
+            <input name="postingId" type="hidden" value={posting.id} />
+            <Button disabled={publishForm.state.isSubmitting} size="lg" type="submit">
+              Publish the posting
+            </Button>
           </form>
         {/if}
       {:else if primary === "close"}
@@ -141,19 +361,53 @@
           An edit after the first application is blocked. Close the posting with a reason when you
           take no more applications.
         </p>
-        <form action="?/close" class="flex flex-wrap items-end gap-3" method="POST" use:enhance>
-          <div class="grid gap-1.5">
-            <Label for="close-reason">Close reason</Label>
-            <Input class="w-full sm:w-72" id="close-reason" name="reason" />
-          </div>
-          <Button type="submit" variant="outline">Close the posting</Button>
+        <form
+          action="?/close"
+          class="flex flex-wrap items-end gap-3"
+          method="POST"
+          novalidate
+          onsubmit={(event) => {
+            event.preventDefault();
+            void closeForm.handleSubmit();
+          }}
+        >
+          <input name="assignment" type="hidden" value={scope.assignmentId} />
+          <input name="company" type="hidden" value={scope.companyId} />
+          <closeForm.Field name="reason">
+            {#snippet children(field)}
+              <div class="grid gap-1.5">
+                <Field.Label for="close-reason">Close reason</Field.Label>
+                <Input
+                  id="close-reason"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                />
+              </div>
+            {/snippet}
+          </closeForm.Field>
+          <input name="postingId" type="hidden" value={posting.id} />
+          <Button disabled={closeForm.state.isSubmitting} type="submit" variant="outline">
+            Close the posting
+          </Button>
         </form>
       {:else}
         <p class="text-sm text-foreground">
           A closed posting reopens before its deadline while the term is active.
         </p>
-        <form action="?/reopen" method="POST" use:enhance>
-          <Button type="submit">Reopen the posting</Button>
+        <form
+          action="?/reopen"
+          method="POST"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void reopenForm.handleSubmit();
+          }}
+        >
+          <input name="assignment" type="hidden" value={scope.assignmentId} />
+          <input name="company" type="hidden" value={scope.companyId} />
+          <input name="postingId" type="hidden" value={posting.id} />
+          <Button disabled={reopenForm.state.isSubmitting} type="submit">Reopen the posting</Button>
         </form>
       {/if}
     </div>
@@ -162,20 +416,20 @@
   <Card>
     <CardHeader>
       <CardTitle class="text-lg font-semibold">
-        {data.lock.locked ? "What you can still do" : "Edit the posting"}
+        {confirmed.lock.locked ? "What you can still do" : "Edit the posting"}
       </CardTitle>
       <CardDescription>
-        {#if data.canEdit}
+        {#if confirmed.canEdit}
           The program stays fixed. The dates use Philippine time.
         {:else}
-          {data.lock.reason}
+          {confirmed.lock.reason}
         {/if}
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-4">
-      {#if data.lock.locked}
+      {#if confirmed.lock.locked}
         <ul class="grid gap-1.5 text-sm text-foreground">
-          {#each data.lock.stillAllowed as step (step)}
+          {#each confirmed.lock.stillAllowed as step (step)}
             <li class="flex gap-2">
               <span aria-hidden="true" class="text-muted-foreground">•</span>
               <span>{step}</span>
@@ -183,122 +437,196 @@
           {/each}
         </ul>
       {/if}
-      <form action="?/update" class="grid gap-4" method="POST" use:enhance>
+      <form
+        action="?/update"
+        class="grid gap-4"
+        method="POST"
+        novalidate
+        onsubmit={(event) => {
+          event.preventDefault();
+          if (updateForm.state.isSubmitting) {
+            return;
+          }
+          void updateForm.handleSubmit();
+        }}
+      >
+        <input name="assignment" type="hidden" value={scope.assignmentId} />
+        <input name="company" type="hidden" value={scope.companyId} />
         <input name="programId" type="hidden" value={posting.programId} />
 
         <div class="grid gap-3 sm:grid-cols-2">
-          <div class="grid gap-1.5">
-            <Label for="edit-title">Title</Label>
-            <Input
-              disabled={!data.canEdit}
-              id="edit-title"
-              name="title"
-              value={kept?.title ?? data.values.title}
-            />
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="edit-location">Place</Label>
-            <Input
-              disabled={!data.canEdit}
-              id="edit-location"
-              name="location"
-              value={kept?.location ?? data.values.location}
-            />
-          </div>
+          <updateForm.Field name="title">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-title">Title</Field.Label>
+                <Input
+                  disabled={!confirmed.canEdit}
+                  id="edit-title"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                />
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
+          <updateForm.Field name="location">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-location">Place</Field.Label>
+                <Input
+                  disabled={!confirmed.canEdit}
+                  id="edit-location"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                />
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
         </div>
 
-        <div class="grid gap-1.5">
-          <Label for="edit-description">Description</Label>
-          <Textarea
-            disabled={!data.canEdit}
-            id="edit-description"
-            name="description"
-            rows={3}
-            value={kept?.description ?? data.values.description}
-          />
-        </div>
+        <updateForm.Field name="description">
+          {#snippet children(field)}
+            <Field.Field>
+              <Field.Label for="edit-description">Description</Field.Label>
+              <Textarea
+                disabled={!confirmed.canEdit}
+                id="edit-description"
+                name={field.name}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                rows={3}
+                value={field.state.value}
+              />
+            </Field.Field>
+          {/snippet}
+        </updateForm.Field>
 
-        <div class="grid gap-1.5">
-          <Label for="edit-conditions">Conditions</Label>
-          <Input
-            disabled={!data.canEdit}
-            id="edit-conditions"
-            name="conditions"
-            value={kept?.conditions ?? data.values.conditions}
-          />
-        </div>
+        <updateForm.Field name="conditions">
+          {#snippet children(field)}
+            <Field.Field>
+              <Field.Label for="edit-conditions">Conditions</Field.Label>
+              <Input
+                disabled={!confirmed.canEdit}
+                id="edit-conditions"
+                name={field.name}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                value={field.state.value}
+              />
+            </Field.Field>
+          {/snippet}
+        </updateForm.Field>
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="grid gap-1.5">
-            <Label for="edit-mode">Work mode</Label>
-            <NativeSelect
-              class="w-full"
-              disabled={!data.canEdit}
-              id="edit-mode"
-              name="workMode"
-              value={posting.workMode}
-            >
-              <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
-              <NativeSelectOption value="remote">Remote</NativeSelectOption>
-              <NativeSelectOption value="hybrid">Hybrid</NativeSelectOption>
-            </NativeSelect>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="edit-slots">Slots</Label>
-            <Input
-              disabled={!data.canEdit}
-              id="edit-slots"
-              min={1}
-              name="slots"
-              type="number"
-              value={kept?.slots ?? data.values.slots}
-            />
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="edit-start">Starts</Label>
-            <Input
-              disabled={!data.canEdit}
-              id="edit-start"
-              name="startsAt"
-              type="date"
-              value={kept?.startsAt ?? data.values.startsAt}
-            />
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="edit-end">Ends</Label>
-            <Input
-              disabled={!data.canEdit}
-              id="edit-end"
-              name="endsAt"
-              type="date"
-              value={kept?.endsAt ?? data.values.endsAt}
-            />
-          </div>
+          <updateForm.Field name="workMode">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-mode">Work mode</Field.Label>
+                <NativeSelect
+                  class="w-full"
+                  disabled={!confirmed.canEdit}
+                  id="edit-mode"
+                  name={field.name}
+                  onchange={(event) => field.handleChange(event.currentTarget.value as "onsite" | "remote" | "hybrid")}
+                  value={field.state.value}
+                >
+                  <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
+                  <NativeSelectOption value="remote">Remote</NativeSelectOption>
+                  <NativeSelectOption value="hybrid">Hybrid</NativeSelectOption>
+                </NativeSelect>
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
+          <updateForm.Field name="slots">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-slots">Slots</Field.Label>
+                <Input
+                  disabled={!confirmed.canEdit}
+                  id="edit-slots"
+                  min={1}
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  type="number"
+                  value={field.state.value}
+                />
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
+          <updateForm.Field name="startsAt">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-start">Starts</Field.Label>
+                <Input
+                  disabled={!confirmed.canEdit}
+                  id="edit-start"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  type="date"
+                  value={field.state.value}
+                />
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
+          <updateForm.Field name="endsAt">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="edit-end">Ends</Field.Label>
+                <Input
+                  disabled={!confirmed.canEdit}
+                  id="edit-end"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  type="date"
+                  value={field.state.value}
+                />
+              </Field.Field>
+            {/snippet}
+          </updateForm.Field>
         </div>
 
-        <div class="grid gap-1.5 sm:max-w-56">
-          <Label for="edit-deadline">Application deadline</Label>
-          <Input
-            disabled={!data.canEdit}
-            id="edit-deadline"
-            name="applicationDeadline"
-            type="date"
-            value={kept?.applicationDeadline ?? data.values.applicationDeadline}
-          />
-        </div>
+        <updateForm.Field name="applicationDeadline">
+          {#snippet children(field)}
+            <Field.Field>
+              <Field.Label for="edit-deadline">Application deadline</Field.Label>
+              <Input
+                class="sm:max-w-56"
+                disabled={!confirmed.canEdit}
+                id="edit-deadline"
+                name={field.name}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                type="date"
+                value={field.state.value}
+              />
+            </Field.Field>
+          {/snippet}
+        </updateForm.Field>
 
         <FormActions>
-          <Button disabled={!data.canEdit} type="submit" variant="outline">
+          <Button disabled={!confirmed.canEdit || updateForm.state.isSubmitting} type="submit" variant="outline">
             Save the change
           </Button>
         </FormActions>
+        {#if updateMessage}
+          <p class="text-[13px] font-medium text-success" role="status">{updateMessage}</p>
+        {/if}
+        {#if updateProblem}
+          <p class="text-[13px] font-medium text-destructive" role="alert">{updateProblem}</p>
+        {/if}
       </form>
     </CardContent>
   </Card>
 
-  {#if data.programLabel}
+  {#if confirmed.programLabel}
     <p class="text-[13px] text-muted-foreground">
-      Program: {posting.programCode.toUpperCase()} · {data.programLabel}
+      Program: {posting.programCode.toUpperCase()} · {confirmed.programLabel}
     </p>
   {/if}
 </div>

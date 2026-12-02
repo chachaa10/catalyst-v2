@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+
   import {
     Banner,
     EmptyState,
@@ -22,11 +24,39 @@
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
+  import { employerOptions } from "../employer-query.js";
 
   let { data }: PageProps = $props();
 
+  const client = useQueryClient();
+  const options = $derived(
+    employerOptions({
+      client,
+      initialData: {
+        applications: data.applications,
+        search: data.search,
+        status: data.status,
+      },
+      params: { search: data.search, status: data.status },
+      parts: ["applications", data.search, data.status],
+      scope: data.scope,
+      url: "/employer/data/applications",
+    })
+  );
+  const query = createQuery(() => options);
+  const confirmed: {
+    applications: PageProps["data"]["applications"];
+    search: string;
+    status: string;
+  } = $derived(
+    query.data ?? {
+      applications: data.applications,
+      search: data.search,
+      status: data.status,
+    }
+  );
   const applications = $derived(
-    data.applications.ok ? data.applications.value : []
+    confirmed.applications.ok ? confirmed.applications.value : []
   );
 
   const statusOptions = buildOptions("All states", [
@@ -84,9 +114,17 @@
     {/snippet}
   </FilterBar>
 
-  {#if !data.applications.ok}
+  {#if query.isRefetchError}
     <Banner
-      description={data.applications.failure.message}
+      description="The queue could not refresh. Reopen the application queue to check the list."
+      title="The refresh failed"
+      tone="warning"
+    />
+  {/if}
+
+  {#if !confirmed.applications.ok}
+    <Banner
+      description={confirmed.applications.failure.message}
       title="The queue is not available"
       tone="warning"
     />
