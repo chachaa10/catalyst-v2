@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { deserialize } from "$app/forms"
   import { inviteStaffSchema, staffRoleSchema } from "@catalyst-v2/core/identity/contract"
-  import { untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
+  import { createForm } from "@tanstack/svelte-form"
 
   import {
     FormActions,
@@ -12,30 +11,84 @@
   import { Button } from "#lib/components/ui/button/index.js"
   import * as Field from "#lib/components/ui/field/index.js"
   import { Input } from "#lib/components/ui/input/index.js"
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js"
-  import { fieldErrors } from "#lib/form-errors.ts"
+  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js"
+  import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
   import ActionFeedback from "#lib/feedback/action-feedback.svelte"
-  import { feedback, fill } from "#lib/feedback/register.ts"
   import type { PageProps } from "./$types"
+  import { failureText } from "../../admin-action-transport.js"
 
   let { data, form }: PageProps = $props()
 
-  const superform = untrack(() =>
-    superForm(data.form, {
-      validationMethod: "onblur",
-      validators: zod4Client(inviteStaffSchema),
-    })
+  interface InviteResult extends Record<string, unknown> {
+    email?: string;
+    error?: string;
+    errors?: Record<string, string[] | undefined>;
+    success?: string;
+  }
+
+  let serverError = $state("")
+  let serverErrors: Record<string, string[] | undefined> = $state({})
+  let sent = $state("")
+
+  const pageError = $derived(
+    form && "error" in form && form.error
+      ? withoutBracketHint(form.error)
+      : ""
   )
-  const { form: fields, enhance, message, errors, submitting } = superform
+
+  const submit = async (action: string, values: Record<string, string>) => {
+    const body = new URLSearchParams(values);
+    const response = await fetch(`?/${action}`, {
+      body,
+      headers: { accept: "application/json", "x-sveltekit-action": "true" },
+      method: "POST",
+    });
+    return deserialize<InviteResult, Record<string, unknown>>(
+      await response.text()
+    );
+  }
+
+  const inviteForm = createForm(() => ({
+    defaultValues: data.values,
+    onSubmit: async ({ formApi, value }) => {
+      serverError = "";
+      serverErrors = {};
+      const result = await submit("invite", value);
+      if (result.type === "success" && result.data?.success) {
+        sent = result.data.success;
+        formApi.reset(data.values);
+        return;
+      }
+      if (result.type === "failure" && result.data) {
+        const fieldErrors = result.data["errors"];
+        serverErrors =
+          fieldErrors && typeof fieldErrors === "object"
+            ? (fieldErrors as Record<string, string[] | undefined>)
+            : {};
+        serverError = withoutBracketHint(
+          failureText(result.data, "The invitation was not sent.")
+        );
+      }
+    },
+    validators: { onBlur: inviteStaffSchema, onSubmit: inviteStaffSchema },
+  }));
+  const submitting = inviteForm.useSelector((state) => state.isSubmitting);
+
+  const messages = (fieldName: string, errors: unknown[]) => {
+    const parsed = errors.map((entry) =>
+      typeof entry === "object" && entry !== null && "message" in entry
+        ? String((entry as { message: unknown }).message ?? "")
+        : String(entry ?? "")
+    ).filter(Boolean);
+    return parsed.length > 0 ? parsed : (serverErrors[fieldName] ?? []);
+  };
 
   const roleLabel = (role: string) =>
-    role.charAt(0).toUpperCase() + role.slice(1)
+    role.charAt(0).toUpperCase() + role.slice(1);
 
-  const sent = $derived(form && "email" in form ? form.email : null)
-
-  const invitation = $derived(
-    sent ? fill(feedback.sendInvitation.success, { email: sent }) : null
-  )
+  const notice = $derived(
+    sent || (form && "success" in form && form.success ? form.success : "")
+  );
 </script>
 
 <svelte:head>
@@ -54,68 +107,103 @@
     {/snippet}
   </PageHeader>
 
-  <ActionFeedback message={$message} notice={invitation} />
+  <ActionFeedback message={serverError || pageError} notice={notice} title="Invitation sent" />
 
   <form
+    action="?/invite"
     class="grid gap-8 xl:grid-cols-[minmax(0,40rem)_minmax(14rem,1fr)]"
     method="post"
     novalidate
-    use:enhance
+    onsubmit={(event) => {
+      event.preventDefault();
+      if (!submitting.current) {
+        void inviteForm.handleSubmit();
+      }
+    }}
   >
     <div class="grid min-w-0 content-start gap-8">
-      <fieldset class="min-w-0">
+      <fieldset class="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5">
         <legend class="text-xl font-semibold text-foreground">Account</legend>
 
         <div class="mt-4 grid gap-5">
-          <Field.Field data-invalid={$errors.name ? true : undefined}>
-            <Field.Label for="name">Full name</Field.Label>
-            <Input
-              aria-invalid={$errors.name ? true : undefined}
-              autocomplete="name"
-              bind:value={$fields.name}
-              id="name"
-              name="name"
-            />
-            <Field.Error errors={fieldErrors($errors.name)} />
-          </Field.Field>
+          <inviteForm.Field name="name">
+            {#snippet children(field)}
+              {@const errors = messages("name", field.state.meta.errors)}
+              <Field.Field data-invalid={errors.length ? true : undefined}>
+                <Field.Label for="name">Full name</Field.Label>
+                <Input
+                  aria-describedby={errors.length ? "name-error" : undefined}
+                  aria-invalid={errors.length ? true : undefined}
+                  autocomplete="name"
+                  id="name"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                />
+                {#if errors.length}
+                  <Field.Error errors={errors.map((message) => ({ message }))} id="name-error" />
+                {/if}
+              </Field.Field>
+            {/snippet}
+          </inviteForm.Field>
 
-          <Field.Field data-invalid={$errors.email ? true : undefined}>
-            <Field.Label for="email">School email</Field.Label>
-            <Input
-              aria-invalid={$errors.email ? true : undefined}
-              autocomplete="email"
-              bind:value={$fields.email}
-              id="email"
-              name="email"
-              type="email"
-            />
-            <Field.Error errors={fieldErrors($errors.email)} />
-          </Field.Field>
+          <inviteForm.Field name="email">
+            {#snippet children(field)}
+              {@const errors = messages("email", field.state.meta.errors)}
+              <Field.Field data-invalid={errors.length ? true : undefined}>
+                <Field.Label for="email">School email</Field.Label>
+                <Input
+                  aria-describedby={errors.length ? "email-error" : undefined}
+                  aria-invalid={errors.length ? true : undefined}
+                  autocomplete="email"
+                  id="email"
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  type="email"
+                  value={field.state.value}
+                />
+                {#if errors.length}
+                  <Field.Error errors={errors.map((message) => ({ message }))} id="email-error" />
+                {/if}
+              </Field.Field>
+            {/snippet}
+          </inviteForm.Field>
 
-          <Field.Field data-invalid={$errors.role ? true : undefined}>
-            <Field.Label for="role">Role</Field.Label>
-            <NativeSelect
-              aria-invalid={$errors.role ? true : undefined}
-              bind:value={$fields.role}
-              id="role"
-              name="role"
-            >
-              {#each staffRoleSchema.options as role (role)}
-                <option value={role}>{roleLabel(role)}</option>
-              {/each}
-            </NativeSelect>
-            <Field.Description>
-              Assign the sections after the account accepts the invitation.
-            </Field.Description>
-            <Field.Error errors={fieldErrors($errors.role)} />
-          </Field.Field>
+          <inviteForm.Field name="role">
+            {#snippet children(field)}
+              {@const errors = messages("role", field.state.meta.errors)}
+              <Field.Field data-invalid={errors.length ? true : undefined}>
+                <Field.Label for="role">Role</Field.Label>
+                <NativeSelect
+                  aria-describedby={errors.length ? "role-error" : undefined}
+                  aria-invalid={errors.length ? true : undefined}
+                  id="role"
+                  name={field.name}
+                  onchange={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                >
+                  {#each staffRoleSchema.options as role (role)}
+                    <NativeSelectOption value={role}>{roleLabel(role)}</NativeSelectOption>
+                  {/each}
+                </NativeSelect>
+                <Field.Description>
+                  Assign the sections after the account accepts the invitation.
+                </Field.Description>
+                {#if errors.length}
+                  <Field.Error errors={errors.map((message) => ({ message }))} id="role-error" />
+                {/if}
+              </Field.Field>
+            {/snippet}
+          </inviteForm.Field>
         </div>
       </fieldset>
 
       <FormActions>
         <Button href="/admin/staff" variant="secondary">Cancel</Button>
         <LoadingButton
-          loading={$submitting}
+          loading={submitting.current}
           loadingLabel="Sending invitation"
           type="submit"
         >
@@ -124,7 +212,7 @@
       </FormActions>
     </div>
 
-    <aside class="grid min-w-0 content-start gap-4 border-t border-border pt-4">
+    <aside class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 class="text-xl font-semibold text-foreground">Before you start</h2>
       <ul class="grid gap-4 text-sm leading-6 text-muted-foreground">
         <li>The link shows once. The account holder sets the password.</li>

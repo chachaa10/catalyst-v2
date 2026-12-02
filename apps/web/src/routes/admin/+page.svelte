@@ -8,8 +8,8 @@
   import InboxIcon from "@lucide/svelte/icons/inbox"
   import MailExclamationIcon from "@lucide/svelte/icons/mail-exclamation-point"
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check"
-  import type { SubmitFunction } from "$app/forms"
-  import { enhance } from "$app/forms"
+  import { createForm } from "@tanstack/svelte-form"
+  import { createQuery } from "@tanstack/svelte-query"
 
   import {
     ConfirmDialog,
@@ -31,15 +31,36 @@
   import type { AdminSetupCheck } from "#lib/admin/home.ts"
 
   import type { PageProps } from "./$types"
+  import { postAdminAction } from "./admin-action-transport.js"
+  import { adminHomeOptions } from "./home-query.js"
+  import type { AdminHomeView } from "./home-view.js"
 
   let { data, form }: PageProps = $props()
 
+  interface Notice extends Record<string, unknown> {
+    text: string
+    tone: "error" | "success"
+  }
+
+  interface ActionOutcome extends Record<string, unknown> {
+    announce: string
+    notice: Notice
+  }
+
+  const query = createQuery(() => adminHomeOptions(data.scope, data))
+  const home: AdminHomeView = $derived(query.data ?? data)
+  const counts: AdminQueueCounts = $derived(home.counts)
+  const term: AdminTerm | null = $derived(home.term)
+
   let pending = $state<NotificationRow | null>(null)
   let dialogOpen = $state(false)
-  let resendForm = $state<HTMLFormElement | null>(null)
   let resending = $state(false)
-  let jobsRunning = $state(false)
-  let settleResend: (() => void) | null = null
+  let feedback = $state<ActionOutcome | null>(null)
+  let announcement = $state("")
+
+  const shownNotice = $derived(
+    feedback?.notice ?? (form && "notice" in form ? form.notice : null)
+  )
 
   const cardIcons: Record<AdminHomeCard["key"], IconComponent> = {
     "data-requests": InboxIcon,
@@ -68,8 +89,6 @@
     "verification-cases": "attention",
   }
 
-  const counts: AdminQueueCounts = $derived(data.counts)
-  const term: AdminTerm | null = $derived(data.term)
   const queuedChecks = $derived(
     counts.pendingCompanies +
       counts.verificationCases +
@@ -100,7 +119,7 @@
   const blockedRoleLabel = (role: string) =>
     role === "auditor" ? "Company Auditor" : "OJT Adviser"
 
-  const blockedWork = (row: (typeof data.blockedStaff)[number]) =>
+  const blockedWork = (row: (typeof home.blockedStaff)[number]) =>
     [
       row.courseIds.length > 0
         ? `${row.courseIds.length} ${row.courseIds.length === 1 ? "section course" : "section courses"}`
@@ -122,8 +141,45 @@
   }
   const toneFor = (status: string) => noticeTones[status] ?? "neutral"
 
+  const showOutcome = (outcome: ActionOutcome) => {
+    feedback = outcome
+    announcement = outcome.announce
+  }
+
+  /** The daily sweep is a side effect. No query key changes on this write. */
+  const jobsForm = createForm(() => ({
+    defaultValues: {},
+    onSubmit: async () => {
+      const result = await postAdminAction<ActionOutcome>("runJobs", {})
+      if (result.type === "success") {
+        showOutcome(result.data)
+        return
+      }
+      announcement = "The daily jobs did not finish. Try again."
+    },
+  }))
+  const jobsRunning = jobsForm.useSelector((state) => state.isSubmitting)
+
+  const resendForm = createForm(() => ({
+    defaultValues: { noticeId: "" },
+    onSubmit: async ({ value }) => {
+      const result = await postAdminAction<ActionOutcome>("resend", {
+        noticeId: value.noticeId,
+      })
+      resending = false
+      if (result.type === "success") {
+        showOutcome(result.data)
+        dialogOpen = false
+        pending = null
+        return
+      }
+      announcement = "The notice was not sent. The email service refused it."
+    },
+  }))
+
   const openResend = (row: NotificationRow) => {
     pending = row
+    resendForm.setFieldValue("noticeId", row.id)
     dialogOpen = true
   }
 
@@ -136,34 +192,13 @@
     return `Notice: ${pending.subject}. Recipient: ${pending.recipientEmail}. Last failure: ${failure}. A resend sends a new copy and keeps the failed row.`
   })
 
-  const runJobsEnhance: SubmitFunction = () => {
-    jobsRunning = true
-    return async ({ update }) => {
-      await update()
-      jobsRunning = false
-    }
-  }
-
-  /** The dialog stays open while the resend runs, then closes on the answer. */
-  const resendEnhance: SubmitFunction = () => {
-    resending = true
-    return async ({ update }) => {
-      resending = false
-      settleResend?.()
-      settleResend = null
-      await update()
-    }
-  }
-
   const confirmResend = async () => {
-    const element = resendForm
-    if (!pending || resending || !element) {
+    if (!pending || resending || !pending.id) {
       return false
     }
-    const { promise, resolve } = Promise.withResolvers<unknown>()
-    settleResend = () => resolve(undefined)
-    element.requestSubmit()
-    await promise
+    resending = true
+    await resendForm.handleSubmit()
+    return true
   }
 
   const columns = (): DataTableColumn<NotificationRow>[] => [
@@ -231,8 +266,8 @@
   />
 
   <ActionFeedback
-    notice={form?.notice}
-    title={form?.notice?.tone === "error" ? "Daily jobs failed" : "Daily jobs done"}
+    notice={shownNotice}
+    title={shownNotice?.tone === "error" ? "Daily jobs failed" : "Daily jobs done"}
   />
 
   <section
@@ -270,13 +305,13 @@
       <h2 id="home-queues" class="text-xl font-semibold tracking-tight">Queues</h2>
       <p class="text-sm text-muted-foreground tabular-nums">
         {queuedChecks} {queuedChecks === 1 ? "item waits" : "items wait"}.
-        {data.unreadNotices} unread
-        {data.unreadNotices === 1 ? " notice" : " notices"}.
+        {home.unreadNotices} unread
+        {home.unreadNotices === 1 ? " notice" : " notices"}.
       </p>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {#each data.cards as card (card.key)}
+      {#each home.cards as card (card.key)}
         <SummaryCard
           hint={cardHints[card.key]}
           href={card.href}
@@ -300,30 +335,30 @@
           Next setup step
         </p>
         <h2 id="next-action-title" class="text-xl font-semibold tracking-tight text-foreground">
-          {data.nextAction.title}
+          {home.nextAction.title}
         </h2>
         <p class="max-w-[70ch] text-sm leading-6 text-foreground">
-          {data.nextAction.description}
+          {home.nextAction.description}
         </p>
       </div>
-      <StatusBadge label={data.nextAction.label} tone={data.nextAction.tone} />
+      <StatusBadge label={home.nextAction.label} tone={home.nextAction.tone} />
     </div>
 
-    {#if data.nextAction.retry}
+    {#if home.nextAction.retry}
       <div>
         <Button href="/admin" size="lg" variant="outline">Retry the read</Button>
       </div>
-    {:else if data.nextAction.action}
+    {:else if home.nextAction.action}
       <div>
-        <Button href={data.nextAction.action.href} size="lg">
-          {data.nextAction.action.label}
+        <Button href={home.nextAction.action.href} size="lg">
+          {home.nextAction.action.label}
         </Button>
       </div>
     {/if}
 
-    {#if data.setupChecks.length > 0}
+    {#if home.setupChecks.length > 0}
       <ul aria-label="Setup checks" class="grid overflow-hidden rounded-lg border border-border sm:grid-cols-2">
-        {#each data.setupChecks as check, index (check.label)}
+        {#each home.setupChecks as check, index (check.label)}
           <li
             class={[
               "border-border",
@@ -351,13 +386,13 @@
       </ul>
     {/if}
 
-    {#if data.blockedStaff.length > 0}
+    {#if home.blockedStaff.length > 0}
       <div class="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3">
         <h3 class="text-sm font-semibold text-warning-ink">
           Staff who cannot sign in
         </h3>
         <ul aria-label="Staff access exceptions" class="grid gap-1">
-          {#each data.blockedStaff as row (row.userId)}
+          {#each home.blockedStaff as row (row.userId)}
             <li class="text-sm text-foreground">
               {row.name} · {blockedRoleLabel(row.role)} · {blockedWork(row)}
             </li>
@@ -392,16 +427,16 @@
       </div>
     </div>
 
-    {#if data.failedNotices.length === 0}
+    {#if home.failedNotices.length === 0}
       {@render emptyNotices()}
     {:else}
       <DataTable
-        caption={`${data.failedNotices.length} failed ${data.failedNotices.length === 1 ? "notice" : "notices"} listed.`}
+        caption={`${home.failedNotices.length} failed ${home.failedNotices.length === 1 ? "notice" : "notices"} listed.`}
         captionHidden
         columns={columns()}
         empty={emptyNotices}
         getRowId={(row) => row.id}
-        rows={data.failedNotices}
+        rows={home.failedNotices}
       />
     {/if}
   </section>
@@ -417,10 +452,19 @@
         The schedule runs outside this screen.
       </p>
     </div>
-    <form action="?/runJobs" method="POST" use:enhance={runJobsEnhance}>
+    <form
+      action="?/runJobs"
+      method="post"
+      onsubmit={(event) => {
+        event.preventDefault();
+        if (!jobsRunning.current) {
+          void jobsForm.handleSubmit();
+        }
+      }}
+    >
       <LoadingButton
-        disabled={jobsRunning}
-        loading={jobsRunning}
+        disabled={jobsRunning.current}
+        loading={jobsRunning.current}
         loadingLabel="Running the daily jobs"
         type="submit"
         variant="outline"
@@ -431,8 +475,24 @@
   </section>
 </div>
 
-<form bind:this={resendForm} method="POST" action="?/resend" class="hidden" use:enhance={resendEnhance}>
-  <input name="noticeId" type="hidden" value={pending?.id ?? ""} />
+<div class="sr-only" role="status">{announcement}</div>
+
+<form
+  action="?/resend"
+  class="hidden"
+  method="post"
+  onsubmit={(event) => {
+    event.preventDefault();
+    if (!resending) {
+      void resendForm.handleSubmit();
+    }
+  }}
+>
+  <resendForm.Field name="noticeId">
+    {#snippet children(field)}
+      <input name={field.name} type="hidden" value={field.state.value} />
+    {/snippet}
+  </resendForm.Field>
 </form>
 
 <ConfirmDialog

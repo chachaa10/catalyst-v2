@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { csvColumns, importCsvSchema } from "@catalyst-v2/core/students/contract"
-  import type { ImportRowResult } from "@catalyst-v2/core/students/contract"
-  import { tick, untrack } from "svelte"
-  import { superForm } from "sveltekit-superforms"
-  import { zod4Client } from "sveltekit-superforms/adapters"
+  import { csvColumns, importCsvSchema } from "@catalyst-v2/core/students/contract";
+  import type { ImportRowResult } from "@catalyst-v2/core/students/contract";
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
 
   import {
     DataTable,
@@ -12,161 +11,166 @@
     FormActions,
     PageHeader,
     StatusBadge,
-  } from "#lib/components/app/index.js"
-  import type {
-    DataTableColumn,
-    StatusTone,
-  } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import { rosterChecks } from "#lib/admin/roster-checks.ts"
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte"
-  import { fillCounts } from "#lib/feedback/counts.ts"
-  import { feedback } from "#lib/feedback/register.ts"
-  import type { PageProps } from "./$types"
+  } from "#lib/components/app/index.js";
+  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { rosterChecks } from "#lib/admin/roster-checks.ts";
+  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
+  import { fillCounts } from "#lib/feedback/counts.ts";
+  import { feedback } from "#lib/feedback/register.ts";
 
-  let { data, form }: PageProps = $props()
+  import { submitValues } from "../../terms/form-action.js";
 
-  const superform = untrack(() =>
-    superForm(data.form, {
-      validationMethod: "onblur",
-      validators: zod4Client(importCsvSchema),
-    })
-  )
-  const { form: fields, enhance, submitting } = superform
+  import type { PageProps } from "./$types";
 
-  let file = $state<File | null>(null)
-  // The chosen file text. The screen keeps it apart from the superforms store,
-  // so a later step still holds the same file after a server response.
-  let csvText = $state("")
-  let saveForm = $state<HTMLFormElement | null>(null)
+  let { data, form }: PageProps = $props();
 
-  const preview = $derived(form && "preview" in form ? form.preview : null)
-  const saved = $derived(form && "result" in form ? form.result : null)
-  const notice = $derived(form && "notice" in form ? form.notice : null)
+  const initial = untrack(() =>
+    (form && "error" in form && typeof form.error === "string"
+      ? form
+      : null) as { error?: string; values?: { csv: string } } | null
+  );
+
+  let file = $state<File | null>(null);
+  // The chosen file text stays apart from the TanStack form so a later step
+  // still holds the same file after a server response.
+  let csvText = $state(initial?.values?.csv ?? "");
+  let failure = $state(initial?.error ?? "");
+
+  const preview = $derived(form && "preview" in form ? form.preview : null);
+  const saved = $derived(form && "result" in form ? form.result : null);
+  const notice = $derived(form && "notice" in form ? form.notice : null);
 
   const step = $derived.by(() => {
     if (saved) {
-      return 3
+      return 3;
     }
     if (preview) {
-      return 2
+      return 2;
     }
-    return 1
-  })
+    return 1;
+  });
 
   const steps = [
     { label: "Choose a file", number: 1 },
     { label: "Preview the rows", number: 2 },
     { label: "Result", number: 3 },
-  ] as const
+  ] as const;
 
   const rowsInFile = $derived(
     csvText.trim() === ""
       ? 0
       : Math.max(0, csvText.trim().split(/\r?\n/u).length - 1)
-  )
+  );
 
   const loadedMessage = $derived(
     rowsInFile === 0
       ? null
       : fillCounts(feedback.uploadCsv.success, [rowsInFile])
-  )
+  );
 
   const announcement = $derived.by(() => {
     if (form?.announce) {
-      return form.announce
+      return form.announce;
     }
     if (rowsInFile === 0) {
-      return feedback.importStudents.announce
+      return feedback.importStudents.announce;
     }
-    return fillCounts(feedback.uploadCsv.announce, [rowsInFile])
-  })
+    return fillCounts(feedback.uploadCsv.announce, [rowsInFile]);
+  });
 
   const rows = $derived<ImportRowResult[]>(
     saved ? saved.rows : (preview?.rows ?? [])
-  )
+  );
 
   // The same checks serve the preview and the commit, so a failed row keeps
   // its reason after the commit writes the valid rows.
-  const checks = $derived(rosterChecks(rows))
-  const committed = $derived(saved !== null)
+  const checks = $derived(rosterChecks(rows));
+  const committed = $derived(saved !== null);
 
   /** The page shows the committed rows, so the save answers next to them. */
-  let savedNote = $state(false)
+  let savedNote = $state(false);
 
   /** The note clears after three seconds. A new file clears it sooner. */
   $effect(() => {
     if (!committed) {
-      savedNote = false
-      return
+      savedNote = false;
+      return;
     }
-    savedNote = true
+    savedNote = true;
     const timer = setTimeout(() => {
-      savedNote = false
-    }, 3000)
+      savedNote = false;
+    }, 3000);
     return () => {
-      clearTimeout(timer)
-    }
-  })
+      clearTimeout(timer);
+    };
+  });
 
-  const statusTone = (status: string): StatusTone => {
-    if (status === "created" || status === "updated") {
-      return "success"
-    }
-    if (status === "skipped") {
-      return "attention"
-    }
-    return "danger"
-  }
+  const previewForm = createForm(() => ({
+    defaultValues: { csv: csvText },
+    onSubmit: async ({ value }) => {
+      failure = (await submitValues("?/preview", value)) ?? "";
+    },
+    validators: { onSubmit: importCsvSchema },
+  }));
+  const isPreviewing = previewForm.useSelector((state) => state.isSubmitting);
+
+  const saveForm = createForm(() => ({
+    defaultValues: { csv: csvText },
+    onSubmit: async ({ value }) => {
+      failure = (await submitValues("?/save", value)) ?? "";
+    },
+    validators: { onSubmit: importCsvSchema },
+  }));
+  const isSaving = saveForm.useSelector((state) => state.isSubmitting);
 
   const loadFile = async (next: File | null) => {
-    savedNote = false
+    savedNote = false;
     if (!next) {
-      csvText = ""
-      $fields.csv = ""
-      return
+      csvText = "";
+      previewForm.setFieldValue("csv", "");
+      saveForm.setFieldValue("csv", "");
+      return;
     }
-    csvText = await next.text()
-    $fields.csv = csvText
-  }
+    csvText = await next.text();
+    previewForm.setFieldValue("csv", csvText);
+    saveForm.setFieldValue("csv", csvText);
+  };
 
-  /**
-   * Save the valid rows. The store holds the chosen file again, so the client
-   * check passes and the commit reads the same file as the preview.
-   */
-  const saveRows = async () => {
-    $fields.csv = csvText
-    await tick()
-    saveForm?.requestSubmit()
-  }
+  /** Save the valid rows. The form holds the chosen file from the preview. */
+  const saveRows = () => {
+    if (isSaving.current || isPreviewing.current) {
+      return;
+    }
+    saveForm.setFieldValue("csv", csvText);
+    void saveForm.handleSubmit();
+  };
 
   const downloadTemplate = () => {
     const blob = new Blob([`${csvColumns.join(",")}\n`], {
       type: "text/csv;charset=utf-8",
-    })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = "student-import-template.csv"
-    link.click()
-    URL.revokeObjectURL(url)
-  }
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "student-import-template.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const statusTone = (status: string): StatusTone => {
+    if (status === "created" || status === "updated") {
+      return "success";
+    }
+    if (status === "skipped") {
+      return "attention";
+    }
+    return "danger";
+  };
 
   const columns = (): DataTableColumn<ImportRowResult>[] => [
-    {
-      key: "line",
-      header: "Row",
-      class: "tabular-nums",
-      cell: lineCell,
-      sortable: true,
-    },
-    {
-      key: "studentId",
-      header: "Student ID",
-      class: "tabular-nums",
-      cell: studentIdCell,
-      sortable: true,
-    },
+    { key: "line", header: "Row", class: "tabular-nums", cell: lineCell, sortable: true },
+    { key: "studentId", header: "Student ID", class: "tabular-nums", cell: studentIdCell, sortable: true },
     {
       key: "status",
       header: "State",
@@ -176,7 +180,7 @@
       filterLabel: (value) => value.charAt(0).toUpperCase() + value.slice(1),
     },
     { key: "error", header: "Error", cell: errorCell, class: "whitespace-normal" },
-  ]
+  ];
 </script>
 
 {#snippet lineCell(row: ImportRowResult)}
@@ -211,9 +215,7 @@
       </Button>
     {/snippet}
     {#snippet actions()}
-      <Button variant="secondary" onclick={downloadTemplate}>
-        Download the template
-      </Button>
+      <Button variant="secondary" onclick={downloadTemplate}>Download the template</Button>
     {/snippet}
   </PageHeader>
 
@@ -233,9 +235,7 @@
         <span
           class={[
             "grid size-5 place-items-center rounded-full text-[12px] font-semibold tabular-nums",
-            current || done
-              ? "bg-primary text-primary-foreground"
-              : "bg-muted",
+            current || done ? "bg-primary text-primary-foreground" : "bg-muted",
           ].join(" ")}
         >
           {done ? "✓" : item.number}
@@ -249,16 +249,31 @@
   </ol>
 
   <ActionFeedback notice={notice?.tone === "error" ? notice : null} />
+  {#if failure}
+    <p class="text-sm text-destructive" role="alert">{failure}</p>
+  {/if}
+  <p role="status" class="sr-only">{announcement}</p>
 
   {#if loadedMessage}
     <p class="text-sm text-muted-foreground">{loadedMessage}</p>
   {/if}
 
-  <form method="post" action="?/preview" use:enhance class="grid gap-6">
-    <input type="hidden" name="csv" value={csvText} />
+  <form
+    method="post"
+    action="?/preview"
+    novalidate
+    onsubmit={(event) => {
+      event.preventDefault();
+      if (!isPreviewing.current) {
+        void previewForm.handleSubmit();
+      }
+    }}
+    class="grid gap-6"
+  >
+    <input name="csv" type="hidden" value={csvText} />
 
     <section
-      class="grid gap-3 rounded-xl border border-border bg-card p-4 sm:p-5"
+      class="grid gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
       aria-labelledby="step-one"
     >
       <div class="grid gap-1">
@@ -285,7 +300,7 @@
     <FormActions>
       <Button href="/admin/students" variant="secondary">Cancel</Button>
       <div class="grid gap-1.5">
-        <Button type="submit" disabled={$submitting || csvText.trim() === ""}>
+        <Button type="submit" disabled={isPreviewing.current || csvText.trim() === ""}>
           Preview the rows
         </Button>
         {#if csvText.trim() === ""}
@@ -299,7 +314,7 @@
 
   {#if rows.length > 0}
     <section
-      class="grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+      class="grid gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
       aria-labelledby="step-two"
     >
       <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -318,9 +333,7 @@
             {checks.valid} valid · {checks.failed} errors · {checks.duplicate} duplicate
           </p>
           {#if savedNote}
-            <p class="text-sm font-medium text-success-ink" role="status">
-              Saved.
-            </p>
+            <p class="text-sm font-medium text-success-ink" role="status">Saved.</p>
           {/if}
         </div>
       </div>
@@ -343,22 +356,10 @@
           {committed ? "Counts after the commit" : "Checks before the import"}
         </h3>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-          <div>
-            <dt class="text-muted-foreground">Rows read</dt>
-            <dd class="font-semibold tabular-nums">{checks.rows}</dd>
-          </div>
-          <div>
-            <dt class="text-muted-foreground">Ready</dt>
-            <dd class="font-semibold tabular-nums">{checks.valid}</dd>
-          </div>
-          <div>
-            <dt class="text-muted-foreground">Failed</dt>
-            <dd class="font-semibold tabular-nums">{checks.failed}</dd>
-          </div>
-          <div>
-            <dt class="text-muted-foreground">Duplicate IDs</dt>
-            <dd class="font-semibold tabular-nums">{checks.duplicate}</dd>
-          </div>
+          <div><dt class="text-muted-foreground">Rows read</dt><dd class="font-semibold tabular-nums">{checks.rows}</dd></div>
+          <div><dt class="text-muted-foreground">Ready</dt><dd class="font-semibold tabular-nums">{checks.valid}</dd></div>
+          <div><dt class="text-muted-foreground">Failed</dt><dd class="font-semibold tabular-nums">{checks.failed}</dd></div>
+          <div><dt class="text-muted-foreground">Duplicate IDs</dt><dd class="font-semibold tabular-nums">{checks.duplicate}</dd></div>
         </dl>
         <p class="text-[13px] text-muted-foreground">{checks.summary}</p>
 
@@ -374,16 +375,22 @@
       </section>
 
       {#if preview}
-        <form bind:this={saveForm} method="post" action="?/save" use:enhance>
-          <input type="hidden" name="csv" value={csvText} />
+        <form
+          method="post"
+          action="?/save"
+          novalidate
+          onsubmit={(event) => {
+            event.preventDefault();
+            saveRows();
+          }}
+        >
+          <input name="csv" type="hidden" value={csvText} />
           <FormActions>
-            <Button href="/admin/students" variant="secondary">
-              Choose another file
-            </Button>
+            <Button href="/admin/students" variant="secondary">Choose another file</Button>
             <div class="grid gap-1.5">
               <Button
                 type="button"
-                disabled={$submitting || preview.valid === 0}
+                disabled={isSaving.current || isPreviewing.current || preview.valid === 0}
                 onclick={saveRows}
               >
                 Save valid rows

@@ -4,16 +4,16 @@ import {
   isDataRequestStatus,
   listDataRequests,
 } from "@catalyst-v2/core/reporting";
+import type { DataRequestRow } from "@catalyst-v2/core/reporting";
 import { error, fail } from "@sveltejs/kit";
-import { superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
 import { feedback, fill } from "#lib/feedback/register.js";
-import { loadAdminActor } from "#lib/server/admin-actor.js";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
 import { runServerEffect } from "#lib/server/effect-result.server.js";
 import { loadCan, requirePermission } from "#lib/server/permission.js";
 
+import { requestAdminActor } from "../home.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 import { dataRequestDecisionSchema } from "./schema.js";
 
@@ -22,8 +22,12 @@ const entries = {
   rejected: feedback.rejectDataRequest,
 } as const;
 
-export const load = (async ({ request, url }) => {
-  const { actor } = await loadAdminActor(request.headers);
+export const load = (async ({ parent, url }) => {
+  const layout = await parent();
+  const { actor } = layout;
+  if (!actor) {
+    error(401, "Unauthorized");
+  }
   await requirePermission({
     action: "read",
     actor,
@@ -42,55 +46,66 @@ export const load = (async ({ request, url }) => {
   }
 
   const can = loadCan(actor);
-
   return {
     canDecide: can("data_request", "decide"),
-    decisionForm: await superValidate(
-      { actionTaken: "", decision: "approved", id: "", reason: "" },
-      zod4(dataRequestDecisionSchema),
-      { errors: false }
-    ),
     limit: dataRequestSchoolDayLimit,
     rows: listed.value,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
     status,
+    values: { actionTaken: "", decision: "approved", id: "", reason: "" },
   };
 }) satisfies PageServerLoad;
 
+const fieldText = (form: FormData, name: string) =>
+  String(form.get(name) ?? "");
+
 export const actions = {
-  decide: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const decisionForm = await superValidate(
-      request,
-      zod4(dataRequestDecisionSchema)
-    );
+  decide: async ({ locals, request }) => {
+    const actor = await requestAdminActor(locals);
+    const form = await request.formData();
+    const parsed = dataRequestDecisionSchema.safeParse({
+      actionTaken: fieldText(form, "actionTaken"),
+      decision: fieldText(form, "decision"),
+      id: fieldText(form, "id"),
+      reason: fieldText(form, "reason"),
+    });
     await requirePermission({
       action: "decide",
       actor,
       resource: "data_request",
-      targetId: decisionForm.data.id || null,
+      targetId: parsed.success ? parsed.data.id : null,
       targetType: "data_request",
     });
-
-    if (!decisionForm.valid) {
-      return fail(400, { announce: "", decisionForm, notice: null });
+    if (!parsed.success) {
+      return fail(400, {
+        announce: "",
+        errors: z.flattenError(parsed.error).fieldErrors,
+        notice: null,
+      });
     }
 
     const result = await runServerEffect(
       decideDataRequest({
-        actionTaken: decisionForm.data.actionTaken,
+        actionTaken: parsed.data.actionTaken,
         actor,
-        decision: decisionForm.data.decision,
-        id: decisionForm.data.id,
+        decision: parsed.data.decision,
+        id: parsed.data.id,
         now: new Date(),
-        reason: decisionForm.data.reason,
+        reason: parsed.data.reason,
       })
     );
 
-    const entry = entries[decisionForm.data.decision];
+    const entry = entries[parsed.data.decision];
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         announce: "",
-        decisionForm,
+        error: fill(entry.failure, {
+          reason: appErrorMessage(result.error),
+        }),
         notice: {
           text: fill(entry.failure, {
             reason: appErrorMessage(result.error),
@@ -102,8 +117,11 @@ export const actions = {
 
     return {
       announce: entry.announce,
-      decisionForm,
       notice: { text: entry.success, tone: "success" as const },
+      outcome: {
+        row: result.value as DataRequestRow,
+        status: "changed" as const,
+      },
     };
   },
 } satisfies Actions;

@@ -1,25 +1,43 @@
-import { expireOffers } from "@catalyst-v2/core/applications";
-import {
-  deliverNoticeOutbox,
-  sendQueuedNotices,
-  retryNotice,
-} from "@catalyst-v2/core/notifications";
-import { readAdminHome } from "@catalyst-v2/core/reporting";
 import { error, fail } from "@sveltejs/kit";
-import { Effect } from "effect";
-import { superValidate } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
-import { adminSetupChecks, nextAdminAction } from "#lib/admin/home.js";
-import { feedback, fill } from "#lib/feedback/register.js";
-import { loadAdminActor } from "#lib/server/admin-actor.js";
-import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
-import { readAdminSetup } from "#lib/server/admin/setup-facts.server.js";
-import { runServerEffect } from "#lib/server/effect-result.server.js";
-import { loadCan, requirePermission } from "#lib/server/permission.js";
+import { feedback, fill } from "#lib/feedback/register.ts";
+import { loadCan, requirePermission } from "#lib/server/permission.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+import {
+  readAdminHomeView,
+  requestAdminActor,
+  resendFailedNotice,
+  runDailyJobs,
+} from "./home.server.js";
 import { resendNoticeSchema } from "./schema.js";
+
+/**
+ * The root layout already resolved the session and the actor. The admin
+ * layout checked the role. Reuse that actor here instead of reading both
+ * again for this page.
+ */
+export const load = (async ({ parent, url }) => {
+  const layout = await parent();
+  const { actor } = layout;
+  if (!actor) {
+    error(401, "Unauthorized");
+  }
+  const view = await readAdminHomeView(actor);
+  const can = loadCan(actor);
+  return {
+    ...view,
+    canResend: can("account", "update"),
+    // The failed notice card links back here with the filter in the URL.
+    noticeFilter: url.searchParams.get("notice") === "failed" ? "failed" : "",
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
+  };
+}) satisfies PageServerLoad;
 
 type NoticeTone = "error" | "success";
 
@@ -28,144 +46,64 @@ interface Notice {
   tone: NoticeTone;
 }
 
-const notice = (text: string, tone: NoticeTone): Notice => ({ text, tone });
-
-export const load = (async ({ request, url }) => {
-  const { actor } = await loadAdminActor(request.headers);
-  await requirePermission({
-    action: "read",
-    actor,
-    resource: "report",
-    targetType: "report",
-  });
-
-  const result = await runServerEffect(
-    readAdminHome({ actor, now: new Date() })
-  );
-  if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
-  }
-
-  const home = result.value;
-  const can = loadCan(actor);
-  // The setup read is separate, so a failed setup read still shows the queues.
-  // A failed setup read names no setup step. See lib/admin/home.ts.
-  const setup = await readAdminSetup({ actor, term: home.term });
-  const setupInput = {
-    facts: setup.ok
-      ? { ok: true as const, value: setup.value.facts }
-      : { ok: false as const },
-    term: home.term,
-  };
-
-  return {
-    blockedStaff: setup.ok ? setup.value.blocked : [],
-    canResend: can("account", "update"),
-    cards: home.cards,
-    counts: home.counts,
-    failedNotices: home.failedNotices,
-    nextAction: nextAdminAction(setupInput),
-    // The failed notice card links back here with the filter in the URL.
-    noticeFilter: url.searchParams.get("notice") === "failed" ? "failed" : "",
-    resendForm: await superValidate(
-      { noticeId: "" },
-      zod4(resendNoticeSchema),
-      { errors: false }
-    ),
-    setupChecks: adminSetupChecks(setupInput),
-    term: home.term,
-    unreadNotices: home.unreadNotices,
-  };
-}) satisfies PageServerLoad;
-
 export const actions = {
   /**
    * The daily sweep. An outside scheduler may call this action with an Admin
    * session. Nothing runs on a timer inside the app.
    */
-  runJobs: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    await requirePermission({
-      action: "update",
-      actor,
-      resource: "account",
-      targetId: actor.userId,
-      targetType: "user",
-    });
-    const now = new Date();
-    // The outbox drain runs before the send, so a queued notice becomes an
-    // email in the same daily action.
-    const sweep = await runServerEffect(
-      Effect.gen(function* dailyJobs() {
-        const expired = yield* expireOffers({
-          actor,
-          now: now.toISOString(),
-        });
-        const notices = yield* deliverNoticeOutbox({ now });
-        const emails = yield* sendQueuedNotices({ now });
-        return { emails, expired, notices };
-      })
-    );
-    if (!sweep.ok) {
-      return fail(appErrorStatus(sweep.error), {
-        announce: "",
-        notice: notice(
-          fill(feedback.runDailyJobs.failure, {
-            reason: appErrorMessage(sweep.error),
-          }),
-          "error"
-        ),
+  runJobs: async ({ locals }) => {
+    const actor = await requestAdminActor(locals);
+    await requireHomeWrite(actor);
+    const result = await runDailyJobs(actor);
+    if (result.status !== 200) {
+      return fail(result.status, {
+        announce: result.announce,
+        notice: result.notice satisfies Notice,
       });
     }
-    const { emails, expired, notices } = sweep.value;
     return {
-      announce: feedback.runDailyJobs.announce,
-      notice: notice(
-        fill(feedback.runDailyJobs.success, {
-          emails: String(emails.sent),
-          failed: String(emails.failed),
-          notices: String(notices.length),
-          offers: String(expired.expired),
-        }),
-        "success"
-      ),
+      announce: result.announce,
+      notice: result.notice satisfies Notice,
     };
   },
-  resend: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const resendForm = await superValidate(request, zod4(resendNoticeSchema));
-    await requirePermission({
-      action: "update",
-      actor,
-      resource: "account",
-      targetId: actor.userId,
-      targetType: "user",
-    });
-
-    if (!resendForm.valid) {
-      return fail(400, { announce: "", notice: null, resendForm });
-    }
-
-    const result = await runServerEffect(
-      retryNotice({
-        actor,
-        id: resendForm.data.noticeId,
-        now: new Date(),
-      })
+  resend: async ({ locals, request }) => {
+    const actor = await requestAdminActor(locals);
+    await requireHomeWrite(actor);
+    const parsed = resendNoticeSchema.safeParse(
+      Object.fromEntries(await request.formData())
     );
-
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
+    if (!parsed.success) {
+      return fail(400, {
         announce: "",
-        notice: notice(feedback.resendFailedNotice.failure, "error"),
-        resendForm,
+        error: fill(feedback.resendFailedNotice.failure, {
+          reason: "Choose a failed notice.",
+        }),
+        notice: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
       });
     }
-
+    const result = await resendFailedNotice(actor, parsed.data.noticeId);
+    if (result.status !== 200) {
+      return fail(result.status, {
+        announce: result.announce,
+        notice: result.notice satisfies Notice,
+      });
+    }
     return {
-      announce: feedback.resendFailedNotice.announce,
-      notice: notice(feedback.resendFailedNotice.success, "success"),
-      resendForm,
+      announce: result.announce,
+      notice: result.notice satisfies Notice,
     };
   },
 } satisfies Actions;
+
+/** The two Home actions share one permission check on the actor. */
+const requireHomeWrite = (
+  actor: Parameters<typeof requirePermission>[0]["actor"]
+) =>
+  requirePermission({
+    action: "update",
+    actor,
+    resource: "account",
+    targetId: actor.userId,
+    targetType: "user",
+  });

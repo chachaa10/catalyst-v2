@@ -4,9 +4,7 @@ import {
   studentFormSchema,
 } from "@catalyst-v2/core/students";
 import { error, fail, redirect } from "@sveltejs/kit";
-import { message, superValidate } from "sveltekit-superforms";
-import type { ErrorStatus } from "sveltekit-superforms";
-import { zod4 } from "sveltekit-superforms/adapters";
+import { z } from "zod";
 
 import { feedback, fill } from "#lib/feedback/register.ts";
 import {
@@ -17,7 +15,10 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
+import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
@@ -26,29 +27,55 @@ export const load: PageServerLoad = async ({ request }) => {
     error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
   return {
-    form: await superValidate(zod4(studentFormSchema)),
     options: result.value,
+    values: {
+      email: "",
+      extensionName: "",
+      firstName: "",
+      middleName: "",
+      programId: "",
+      sectionCourseId: "",
+      studentId: "",
+      surname: "",
+      yearLevel: "",
+    },
   };
 };
 
 export const actions: Actions = {
   default: async (event) => {
-    const form = await superValidate(event.request, zod4(studentFormSchema));
-    if (!form.valid) {
-      return fail(400, { announce: undefined, form, notice: undefined });
-    }
     const { actor } = await requireAdmin(event.request.headers);
-    const result = await runServerEffect(saveStudent({ actor, ...form.data }));
+    const form = await event.request.formData();
+    const values = {
+      email: field(form, "email"),
+      extensionName: field(form, "extensionName"),
+      firstName: field(form, "firstName"),
+      middleName: field(form, "middleName"),
+      programId: field(form, "programId"),
+      sectionCourseId: field(form, "sectionCourseId"),
+      studentId: field(form, "studentId"),
+      surname: field(form, "surname"),
+      yearLevel: field(form, "yearLevel"),
+    };
+    const parsed = studentFormSchema.safeParse(values);
+    if (!parsed.success) {
+      return fail(400, {
+        error: null,
+        errors: z.flattenError(parsed.error).fieldErrors,
+        values,
+      } satisfies FormError<typeof values>);
+    }
+
+    const result = await runServerEffect(
+      saveStudent({ actor, ...parsed.data })
+    );
     if (!result.ok) {
-      return message(
-        form,
-        fill(feedback.saveStudent.failure, {
+      return fail(appErrorStatus(result.error), {
+        error: fill(feedback.saveStudent.failure, {
           "field error": appErrorMessage(result.error),
         }),
-        {
-          status: appErrorStatus(result.error) as ErrorStatus,
-        }
-      );
+        values,
+      } satisfies FormError<typeof values>);
     }
     setFlash(event.cookies, feedback.saveStudent.success);
     redirect(303, "/admin/students");

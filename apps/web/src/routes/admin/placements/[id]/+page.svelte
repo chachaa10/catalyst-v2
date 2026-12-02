@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import History from "@lucide/svelte/icons/history";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left"
+  import History from "@lucide/svelte/icons/history"
   import {
     EmptyState,
     PageHeader,
@@ -29,18 +29,40 @@
 
   let { data, form }: PageProps = $props()
 
-  const placement = $derived(data.placement)
-  const notice = $derived(form?.notice ?? null)
+  type Placement = PageProps["data"]["placement"]
+
+  let savedPlacement = $state<Placement | null>(null)
+  let localNotice = $state<{ text: string; tone: "error" | "success" } | null>(null)
+  let announce = $state("")
+
+  const placement = $derived(savedPlacement ?? data.placement)
+  const notice = $derived(
+    form && "notice" in form && form.notice
+      ? form.notice
+      : localNotice
+  )
   // A failure belongs under the field that owns it, not in a toast.
   const failureNotice = $derived(
     notice && notice.tone === "error" ? withoutBracketHint(notice.text) : ""
   )
-  const endFailure = $derived(
-    form && "endForm" in form ? failureNotice : ""
-  )
-  const moveFailure = $derived(
-    form && "moveForm" in form ? failureNotice : ""
-  )
+  const endFailure = $derived(failureNotice)
+  const moveFailure = $derived(failureNotice)
+
+  const onResult = (result: Record<string, unknown>) => {
+    const next = result["placement"]
+    if (next && typeof next === "object") {
+      savedPlacement = next as Placement
+    }
+    const nextNotice = result["notice"]
+    if (nextNotice && typeof nextNotice === "object") {
+      const { text, tone } = nextNotice as { text?: unknown; tone?: unknown }
+      if (typeof text === "string" && (tone === "error" || tone === "success")) {
+        localNotice = { text, tone }
+      }
+    }
+    const nextAnnounce = result["announce"]
+    announce = typeof nextAnnounce === "string" ? nextAnnounce : ""
+  }
 
   let tab = $state("record")
 
@@ -86,9 +108,10 @@
     {/snippet}
   </PageHeader>
 
+  <p aria-live="polite" class="sr-only">{announce}</p>
   <ActionFeedback notice={failureNotice ? null : notice} />
 
-  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 border-b border-border pb-6 sm:grid-cols-4">
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-4">
     <div class="min-w-0">
       <dt class="text-sm font-medium text-muted-foreground">State</dt>
       <dd class="mt-1">
@@ -186,7 +209,7 @@
       </Card>
 
       {#if placement.status === "active" && data.canEnd}
-        <EndPlacementCard failure={endFailure} form={data.endForm} />
+        <EndPlacementCard failure={endFailure} onResult={onResult} values={data.values.end} />
       {/if}
 
       {#if placement.status === "active" && data.canMove}
@@ -194,7 +217,8 @@
           advisers={data.advisers}
           currentAdviser={placement.adviserName}
           failure={moveFailure}
-          form={data.moveForm}
+          onResult={onResult}
+          values={data.values.move}
         />
       {/if}
     </TabsContent>
@@ -208,7 +232,7 @@
         />
       {:else}
         {#each placement.evaluations as evaluation (evaluation.id)}
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
             <p class="text-sm font-medium text-foreground">
               {formatStatus(evaluation.evaluatorRole)} evaluation
             </p>
@@ -224,7 +248,7 @@
     <TabsContent class="grid gap-3 pt-4" value="completion">
       <Card class="gap-3 py-4">
         <CardHeader class="px-4">
-          <h2 class="text-xl leading-snug font-semibold">Completion</h2>
+          <h2 class="text-xl font-semibold">Completion</h2>
         </CardHeader>
         <CardContent class="grid gap-2 px-4 text-sm">
           <div class="flex justify-between gap-4">

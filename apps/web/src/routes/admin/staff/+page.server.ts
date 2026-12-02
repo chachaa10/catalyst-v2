@@ -1,51 +1,69 @@
 import {
   deactivateAccount,
-  listStaffAccounts,
   reactivateAccount,
 } from "@catalyst-v2/core/identity";
+import { deactivateAccountSchema } from "@catalyst-v2/core/identity/contract";
 import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
-import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
+import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { loadCan } from "#lib/server/permission.ts";
 
+import { requestAdminActor } from "../home.server.js";
 import type { Actions, PageServerLoad } from "./$types";
+import { reactivateAccountSchema } from "./schema.js";
+import { readStaffData } from "./staff-data.server.js";
 
-export const load: PageServerLoad = async ({ request }) => {
-  const { actor } = await requireAdmin(request.headers);
-  const result = await runServerEffect(listStaffAccounts({ actor }));
-  if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
+/** The root and admin layouts already resolved the actor and the role. */
+export const load: PageServerLoad = async ({ parent }) => {
+  const layout = await parent();
+  const { actor } = layout;
+  if (!actor) {
+    error(401, "Unauthorized");
   }
-  const can = await loadCan(actor);
-  // The access exceptions name the staff member and the live work. The read
-  // takes no term, because a placement or a review can wait outside a term.
-  const setup = await readAdminSetup({ actor, term: null });
+  const data = await readStaffData(actor);
+  const can = loadCan(actor);
   return {
-    blockedStaff: setup.ok ? setup.value.blocked : [],
+    ...data,
     canDeactivate: can("account", "deactivate"),
     canInvite: can("invitation", "create"),
     canReactivate: can("account", "update"),
-    rows: result.value,
-    setupLoaded: setup.ok,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 };
 
+const fieldText = (form: FormData, name: string) =>
+  String(form.get(name) ?? "");
+
 export const actions: Actions = {
-  deactivate: async ({ request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const data = await request.formData();
+  deactivate: async ({ locals, request }) => {
+    const actor = await requestAdminActor(locals);
+    const form = await request.formData();
+    const checked = deactivateAccountSchema.safeParse({
+      reason: fieldText(form, "reason"),
+      userId: fieldText(form, "userId"),
+    });
+    if (!checked.success) {
+      return fail(400, {
+        action: "deactivate" as const,
+        announce: "",
+        error: "Check the reason.",
+        errors: z.flattenError(checked.error).fieldErrors,
+        message: feedback.deactivateAccount.failure,
+        ok: false,
+      });
+    }
     const result = await runServerEffect(
       deactivateAccount({
         actor,
-        reason: String(data.get("reason") ?? ""),
-        userId: String(data.get("userId") ?? ""),
+        reason: checked.data.reason,
+        userId: checked.data.userId,
       })
     );
     if (!result.ok) {
@@ -55,6 +73,7 @@ export const actions: Actions = {
       return fail(appErrorStatus(result.error), {
         action: "deactivate" as const,
         announce: text,
+        error: text,
         message: text,
         ok: false,
       });
@@ -64,19 +83,38 @@ export const actions: Actions = {
       announce: feedback.deactivateAccount.announce,
       message: feedback.deactivateAccount.success,
       ok: true,
+      outcome: {
+        state: "deactivated" as const,
+        status: "changed" as const,
+        userId: checked.data.userId,
+      },
     };
   },
-  reactivate: async ({ request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const data = await request.formData();
+  reactivate: async ({ locals, request }) => {
+    const actor = await requestAdminActor(locals);
+    const form = await request.formData();
+    const checked = reactivateAccountSchema.safeParse({
+      userId: fieldText(form, "userId"),
+    });
+    if (!checked.success) {
+      return fail(400, {
+        action: "reactivate" as const,
+        announce: "",
+        error: "Choose an account.",
+        message: "Choose an account.",
+        ok: false,
+      });
+    }
     const result = await runServerEffect(
-      reactivateAccount({ actor, userId: String(data.get("userId") ?? "") })
+      reactivateAccount({ actor, userId: checked.data.userId })
     );
     if (!result.ok) {
+      const text = appErrorMessage(result.error);
       return fail(appErrorStatus(result.error), {
         action: "reactivate" as const,
-        announce: appErrorMessage(result.error),
-        message: appErrorMessage(result.error),
+        announce: text,
+        error: text,
+        message: text,
         ok: false,
       });
     }
@@ -85,6 +123,11 @@ export const actions: Actions = {
       announce: "Account reactivated.",
       message: "Account reactivated.",
       ok: true,
+      outcome: {
+        state: "active" as const,
+        status: "changed" as const,
+        userId: checked.data.userId,
+      },
     };
   },
 };
