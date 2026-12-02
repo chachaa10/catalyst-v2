@@ -29,11 +29,16 @@ I also searched `apps/web/test`, the core tests, and deployment config for
 `/rpc` and `orpc`. Those searches returned no callers. No e2e test targets the
 route. No external API client exists in the repository.
 
-The evidence is in-repo. No consumer outside the repository can be confirmed
-from these files alone. The local 404 checks prove retirement in this build.
-They do not prove that deployed consumers are absent. The external consumer
-gate stays open. The route was not used by any app screen, so retiring it
-removes no in-repo feature.
+The evidence is in-repo. The local 404 checks prove retirement in this build.
+They do not prove that deployed consumers are absent on their own.
+
+The deployment owner confirmed on 2026-12-02 that no deployed client,
+scheduled job, script, or health monitor uses `/rpc` or `/rpc/api-reference`.
+Vercel request logs for both production projects returned zero records for
+both paths in the available 30-minute window. Longer retention needs
+Observability Plus, but the owner confirmation closes the external consumer
+gate. The route was not used by any app screen, so retiring it removes no
+in-repo feature.
 
 ## What the change does
 

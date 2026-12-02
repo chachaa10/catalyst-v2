@@ -8,7 +8,7 @@ Does any in-repo consumer call `POST /api/neon/auth`, the endpoint that verified
 
 ## Answer
 
-No in-repo consumer was found. The in-repo search gate passes, but the external deployed-consumer gate stays open. No application code calls the endpoint and no code imports its verifier. Only plans and a generated checklist name the file path.
+No in-repo consumer was found. No application code calls the endpoint and no code imports its verifier. Only plans and a generated checklist name the file path. The deployment owner confirmed on 2026-12-02 that no deployed client, scheduled job, script, or health monitor uses the endpoint. The consumer gate is closed.
 
 ## Evidence
 
@@ -34,9 +34,10 @@ Do not replace verification with unverified token decoding. No consumer needs a 
 
 ## Qualification
 
-This gate covers the in-repo code in this checkout. The local 404 check proves
-retirement in this build, not the absence of deployed consumers. It cannot
-establish whether an external deployed client calls the public URL. The
-external consumer gate stays open.
+This gate covers the in-repo code and the deployment owner confirmation. The
+local 404 check proves retirement in this build.
 [API boundary checks](apps/web/test/e2e/api-boundary.e2e.ts) verify that the
-retired endpoint returns 404 locally.
+retired endpoint returns 404 locally. Vercel request logs for both production
+projects returned zero records for this path in the available 30-minute
+window. Longer retention needs Observability Plus. The owner confirmation
+closes the external consumer gate.

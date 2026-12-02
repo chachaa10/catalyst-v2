@@ -12,7 +12,7 @@ This plan tracks completed work and the verification still needed.
 ## 1. Remove oRPC. Keep TanStack Svelte Query.
 
 - [x] The in-repo search found no consumer for `/rpc` or `/rpc/api-reference`. Evidence is in [ORPC-GATE.md](ORPC-GATE.md).
-- [ ] Confirmed that no deployed consumer uses `/rpc` or `/rpc/api-reference`. The external gate stays open.
+- [x] Confirmed that no deployed consumer uses `/rpc` or `/rpc/api-reference`. Owner sign-off is recorded in [ORPC-GATE.md](ORPC-GATE.md).
 - [x] Moved QueryClient creation into `apps/web/src/lib/query/client.ts`. The provider and devtools stay in [the root layout](apps/web/src/routes/+layout.svelte).
 - [x] Removed the RPC and OpenAPI route, the browser and server oRPC clients, the hook bootstrap, and the RPC context and types. Removed the oRPC transport exports and `@orpc/*` dependencies from the web and core packages; the root catalog entries are removed by the parent.
 - [x] Retired the oRPC benchmark. Removed obsolete `/rpc` branches in logging, rate limiting, and the Terms gate. Preserved those controls for `/api/*`. Updated [the architecture docs](docs/architecture.md) and benchmark docs.
@@ -20,7 +20,7 @@ This plan tracks completed work and the verification still needed.
 ## 2. Remove `jose`
 
 - [x] The in-repo search found no consumer for the Neon Auth verification endpoint. Evidence is in [NEON-GATE.md](NEON-GATE.md). No unverified token decoding was added.
-- [ ] Confirmed that no deployed consumer uses the Neon Auth verification endpoint. The external gate stays open. Any future replacement must verify the signature, issuer, and audience.
+- [x] Confirmed that no deployed consumer uses the Neon Auth verification endpoint. Owner sign-off is recorded in [NEON-GATE.md](NEON-GATE.md). Any future replacement must verify the signature, issuer, and audience.
 - [x] Retired the endpoint and its JWT verifier in [the Neon server module](apps/web/src/lib/neon.server.ts). Removed the `jose` dependency, the Neon Auth health flag, and the unused environment settings. Better Auth sessions and unrelated Neon integrations stay intact.
 
 ## 3. Replace Superforms
