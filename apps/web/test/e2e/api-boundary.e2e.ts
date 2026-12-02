@@ -18,20 +18,27 @@ import {
   guardE2eDatabase,
 } from "./env";
 
-/** Run one statement against the guarded e2e database. */
-const sql = (statement: string): void => {
+/** The documented general API budget. One more GET crosses the window. */
+const apiRequestBudget = 100;
+
+/** One seeded account owns this API budget check, so no API test shares it. */
+const budgetUserEmail = "e2e.auditor@lcc.edu.ph";
+
+/** Run one statement against the guarded e2e database and return trimmed stdout. */
+const sql = (statement: string): string =>
   execFileSync(
     "psql",
     [
       guardE2eDatabase(e2eDatabaseUrl()),
       "-v",
       "ON_ERROR_STOP=1",
+      "-t",
+      "-A",
       "-c",
       statement,
     ],
-    { stdio: "pipe" }
-  );
-};
+    { encoding: "utf-8", stdio: "pipe" }
+  ).trim();
 
 /** Sign in through the retained password endpoint and keep the session. */
 const signIn = async (email: string): Promise<APIRequestContext> => {
@@ -85,6 +92,58 @@ test("retained API reads carry the right rate limit budget", async ({
   expectNoSharedCache(disabled.headers(), "/api/neon/storage");
 
   await guest.dispose();
+});
+
+test("an exhausted API budget returns a bounded 429 without a shared cache", async () => {
+  const userId = sql(
+    `SELECT "id" FROM "user" WHERE "email" = '${budgetUserEmail}'`
+  );
+  expect(userId, "the dedicated user is seeded").not.toBe("");
+
+  const budgetKey = `api:user:${userId}`;
+  const clearBudget = (): void => {
+    sql(`DELETE FROM "rate_limit" WHERE "key" = '${budgetKey}'`);
+  };
+
+  clearBudget();
+  let budgetUser: APIRequestContext | undefined;
+  try {
+    const client = await signIn(budgetUserEmail);
+    budgetUser = client;
+    const path = "/api/neon/health";
+    const spendBudget = async (requestNumber: number): Promise<void> => {
+      if (requestNumber > apiRequestBudget) {
+        return;
+      }
+      const allowed = await client.get(path);
+      expect(
+        allowed.status(),
+        `request ${requestNumber} stays within the budget`
+      ).toBe(200);
+      if (requestNumber === apiRequestBudget) {
+        expect(
+          allowed.headers()["x-ratelimit-remaining"],
+          "the last allowed request reports an empty budget"
+        ).toBe("0");
+      }
+      await spendBudget(requestNumber + 1);
+    };
+
+    await spendBudget(1);
+
+    const exhausted = await budgetUser.get(path);
+    expect(exhausted.status(), "one more request crosses the budget").toBe(429);
+    expect(exhausted.headers()["x-ratelimit-limit"]).toBe("100");
+    expect(exhausted.headers()["x-ratelimit-remaining"]).toBe("0");
+    expect(
+      Number(exhausted.headers()["retry-after"]),
+      "Retry-After is a positive number of seconds"
+    ).toBeGreaterThan(0);
+    expectNoSharedCache(exhausted.headers(), path);
+  } finally {
+    await budgetUser?.dispose();
+    clearBudget();
+  }
 });
 
 test("retired transports no longer serve requests", async ({
