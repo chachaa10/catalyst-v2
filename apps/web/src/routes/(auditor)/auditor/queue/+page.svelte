@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+
   import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -13,10 +15,30 @@
   import { formatDate, reviewTone, statusLabel } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
+  import { auditorQueueOptions } from "./queue-query.js";
 
   let { data }: PageProps = $props();
 
-  const rows = $derived(data.queue.ok ? data.queue.value : []);
+  const client = useQueryClient();
+  const options = $derived(
+    auditorQueueOptions(
+      client,
+      data.scope,
+      data.search,
+      data.queue.ok ? data.queue.value : []
+    )
+  );
+  const queue = createQuery(() => options);
+  const rows = $derived(queue.data ?? []);
+  const requestFailure = $derived.by(() =>
+    data.queue.ok ? null : data.queue.failure.message
+  );
+
+  // The load owns the first render. Each navigation brings a fresh copy into
+  // the scoped cache without a second request on mount.
+  $effect(() => {
+    client.setQueryData(options.queryKey, data.queue.ok ? data.queue.value : []);
+  });
 </script>
 
 <svelte:head>
@@ -41,12 +63,10 @@
     <Button type="submit" variant="outline">Search</Button>
   </form>
 
-  {#if !data.queue.ok}
-    <Banner
-      description={data.queue.failure.message}
-      title="The queue is not available"
-      tone="warning"
-    />
+  {#if requestFailure}
+    <Banner description={requestFailure} title="The queue is not available" tone="warning" />
+  {:else if queue.isRefetchError}
+    <Banner description="The queue could not refresh. Reopen the queue to check it." tone="warning" />
   {:else if rows.length === 0}
     <EmptyState
       description={data.search
@@ -55,9 +75,9 @@
       title="No review request"
     />
   {:else}
-    <Card>
+    <Card aria-labelledby="review-queue-title">
       <CardHeader>
-        <CardTitle class="text-lg font-semibold">Requests</CardTitle>
+        <CardTitle class="text-lg font-semibold" id="review-queue-title">Requests</CardTitle>
         <CardDescription>
           There is no review timer. A request stays here until an auditor decides it.
         </CardDescription>
