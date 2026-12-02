@@ -84,7 +84,7 @@ const defaultInputRule: Rule = {
   reason: "from $lib/components/ui/input",
 };
 
-/** `type="hidden"` stays legal. Superforms and native form posts need it. */
+/** `type="hidden"` stays legal for scope fields in native form posts. */
 const allowedInputTypes = new Set(["hidden"]);
 
 const staticAttributeValue = (

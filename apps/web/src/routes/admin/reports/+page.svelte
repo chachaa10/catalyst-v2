@@ -1,6 +1,9 @@
 <script lang="ts">
   import DownloadIcon from "@lucide/svelte/icons/download"
+  import { goto } from "$app/navigation";
   import { page } from "$app/state"
+  import { createForm } from "@tanstack/svelte-form";
+  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -60,6 +63,31 @@
 
   let csvFailure = $state<{ href: string; message: string } | null>(null)
   let csvBusy = $state(false)
+
+  const filterForm = createForm(() => ({
+    defaultValues: {
+      program: data.program,
+      status: data.status,
+      term: data.term,
+    },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.program) {params.set("program", value.program);}
+      if (value.term) {params.set("term", value.term);}
+      if (value.status) {params.set("status", value.status);}
+      const query = params.toString();
+      await goto(query ? `/admin/reports?${query}` : "/admin/reports");
+    },
+  }));
+
+  $effect(() => {
+    const { program, status, term } = data;
+    untrack(() => {
+      filterForm.setFieldValue("program", program);
+      filterForm.setFieldValue("status", status);
+      filterForm.setFieldValue("term", term);
+    });
+  });
 
   // A new filter saves a new file, so the last failure no longer applies.
   const csvNotice = $derived(
@@ -130,16 +158,19 @@
   </div>
 {/snippet}
 
-{#snippet filterField(id: string, name: string, label: string, all: string, value: string, options: { value: string; label: string }[])}
+{#snippet filterField(field: { name: "program" | "term" | "status"; state: { value: string }; handleBlur: () => void; handleChange: (value: string) => void }, id: string, label: string, all: string, options: { value: string; label: string }[])}
   <div class="grid min-w-0 gap-2">
     <Label for={id}>{label}</Label>
-    <NativeSelect class="h-12 w-full [&_select]:h-12" {id} {name} {value}>
+    <NativeSelect class="h-12 w-full [&_select]:h-12" {id} name={field.name} onblur={field.handleBlur} onchange={(event) => {
+      field.handleBlur();
+      field.handleChange(event.currentTarget.value);
+    }} value={field.state.value}>
       <NativeSelectOption value="">{all}</NativeSelectOption>
       {#each options as option (option.value)}
         <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
       {/each}
-      {#if value && !options.some((option) => option.value === value)}
-        <NativeSelectOption value={value}>{label} filter applied</NativeSelectOption>
+      {#if field.state.value && !options.some((option) => option.value === field.state.value)}
+        <NativeSelectOption value={field.state.value}>{label} filter applied</NativeSelectOption>
       {/if}
     </NativeSelect>
   </div>
@@ -184,13 +215,30 @@
           </p>
         </div>
         <form
+          action="/admin/reports"
           aria-labelledby="report-filters"
           class="grid w-full gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           method="get"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void filterForm.handleSubmit();
+          }}
         >
-          {@render filterField("report-program", "program", "Program", "All programs", data.program, data.programOptions)}
-          {@render filterField("report-term", "term", "Term", "All terms", data.term, data.termOptions)}
-          {@render filterField("report-status", "status", "OJT status", "All statuses", data.status, data.statusOptions)}
+          <filterForm.Field name="program">
+            {#snippet children(field)}
+              {@render filterField(field, "report-program", "Program", "All programs", data.programOptions)}
+            {/snippet}
+          </filterForm.Field>
+          <filterForm.Field name="term">
+            {#snippet children(field)}
+              {@render filterField(field, "report-term", "Term", "All terms", data.termOptions)}
+            {/snippet}
+          </filterForm.Field>
+          <filterForm.Field name="status">
+            {#snippet children(field)}
+              {@render filterField(field, "report-status", "OJT status", "All statuses", data.statusOptions)}
+            {/snippet}
+          </filterForm.Field>
           <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
             <FilterSubmit class="min-h-12" />
             {#if filtered}

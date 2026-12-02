@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createForm } from "@tanstack/svelte-form";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -44,6 +47,21 @@
     confirmed.placements.ok ? confirmed.placements.value : []
   );
 
+  const filterForm = createForm(() => ({
+    defaultValues: { search: data.search },
+    onSubmit: async ({ value }) => {
+      const params = new URLSearchParams();
+      if (value.search.trim()) {params.set("search", value.search.trim());}
+      const search = params.toString();
+      await goto(search ? `/employer/placements?${search}` : "/employer/placements");
+    },
+  }));
+
+  $effect(() => {
+    const {search} = data;
+    untrack(() => filterForm.setFieldValue("search", search));
+  });
+
   const toneFor = (status: string): "success" | "active" | "neutral" => {
     if (status === "active") {
       return "success";
@@ -66,18 +84,32 @@
     Every row belongs to your company. Another company never reads these records.
   </p>
 
-  <form class="flex flex-wrap items-end gap-3" method="get">
-    <div class="grid gap-1.5">
-      <Label for="hosted-search">Search</Label>
-      <Input
-        class="w-full sm:w-64"
-        id="hosted-search"
-        name="search"
-        placeholder="Student or program"
-        type="search"
-        value={data.search}
-      />
-    </div>
+  <form
+    action="/employer/placements"
+    class="flex flex-wrap items-end gap-3"
+    method="get"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void filterForm.handleSubmit();
+    }}
+  >
+    <filterForm.Field name="search">
+      {#snippet children(field)}
+        <div class="grid gap-1.5">
+          <Label for="hosted-search">Search</Label>
+          <Input
+            class="w-full sm:w-64"
+            id="hosted-search"
+            name={field.name}
+            onblur={field.handleBlur}
+            oninput={(event) => field.handleChange(event.currentTarget.value)}
+            placeholder="Student or program"
+            type="search"
+            value={field.state.value}
+          />
+        </div>
+      {/snippet}
+    </filterForm.Field>
     <Button type="submit" variant="outline">Search</Button>
   </form>
 
