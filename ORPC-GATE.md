@@ -30,8 +30,10 @@ I also searched `apps/web/test`, the core tests, and deployment config for
 route. No external API client exists in the repository.
 
 The evidence is in-repo. No consumer outside the repository can be confirmed
-from these files alone. The route was not used by any app screen, so retiring
-it removes no in-repo feature.
+from these files alone. The local 404 checks prove retirement in this build.
+They do not prove that deployed consumers are absent. The external consumer
+gate stays open. The route was not used by any app screen, so retiring it
+removes no in-repo feature.
 
 ## What the change does
 

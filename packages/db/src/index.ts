@@ -1,4 +1,3 @@
-import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../prisma/generated/client";
@@ -26,19 +25,12 @@ export const pointsToLocalDatabase = (url: string): boolean => {
 /**
  * Create the Prisma client.
  *
- * A local Postgres uses the TCP adapter. Neon uses the serverless adapter.
+ * Use the TCP adapter for local Postgres and pooled Neon on Node.
  */
-export const createPrismaClient = (env: DatabaseConfig) => {
-  if (pointsToLocalDatabase(env.DATABASE_URL)) {
-    return new PrismaClient({
-      adapter: new PrismaPg(env.DATABASE_URL),
-    });
-  }
-
-  return new PrismaClient({
-    adapter: new PrismaNeon({ connectionString: env.DATABASE_URL }),
+export const createPrismaClient = (env: DatabaseConfig) =>
+  new PrismaClient({
+    adapter: new PrismaPg(env.DATABASE_URL),
   });
-};
 
 export type Database = ReturnType<typeof createPrismaClient>;
 

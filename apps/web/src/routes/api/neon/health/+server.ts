@@ -3,14 +3,15 @@ import type { RequestHandler } from "@sveltejs/kit";
 import { ENV } from "../../../../env.server";
 import { db } from "../../../../services";
 
-const startedAt = Date.now();
-
 export const GET: RequestHandler = async () => {
+  const startedAt = Date.now();
   const rows = await db.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok`;
+  const latencyMs = Date.now() - startedAt;
+
   return Response.json({
     database: {
       branch: ENV.NEON_BRANCH_ID,
-      latencyMs: Date.now() - startedAt,
+      latencyMs,
     },
     ok: rows[0]?.ok === 1,
     services: {
