@@ -17,7 +17,6 @@ export const GET: RequestHandler = async () => {
       aiGateway: Boolean(
         ENV.NEON_AI_GATEWAY_BASE_URL && ENV.NEON_AI_GATEWAY_TOKEN
       ),
-      auth: Boolean(ENV.NEON_AUTH_BASE_URL && ENV.NEON_AUTH_JWKS_URL),
       functions: Boolean(ENV.NEON_FUNCTION_HOST_SUFFIX),
       objectStorage: Boolean(ENV.AWS_ENDPOINT_URL_S3 && ENV.AWS_REGION),
       realtime: Boolean(ENV.NEON_REALTIME_URL && ENV.NEON_REALTIME_SECRET),

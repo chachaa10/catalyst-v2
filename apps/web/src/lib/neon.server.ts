@@ -3,8 +3,6 @@ import { createRealtime, rawSql } from "@neon/realtime/server";
 import type { RawSqlQuery, RealtimeDirectServer } from "@neon/realtime/server";
 import { Files } from "files-sdk";
 import { neon as neonStorageAdapter } from "files-sdk/neon";
-import { createRemoteJWKSet, jwtVerify } from "jose";
-import type { JWTPayload } from "jose";
 
 import { ENV } from "../env.server";
 
@@ -53,25 +51,6 @@ export const getStorage = (): Files => {
     }),
   });
   return storageClient;
-};
-
-let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
-
-/** Neon Auth issues tokens with the branch origin as both issuer and audience. */
-const authOrigin = (): string =>
-  parseUrl(ENV.NEON_AUTH_BASE_URL, "NEON_AUTH_BASE_URL").origin;
-
-export const verifyNeonAuthToken = async (
-  token: string
-): Promise<JWTPayload> => {
-  jwks ??= createRemoteJWKSet(
-    parseUrl(ENV.NEON_AUTH_JWKS_URL, "NEON_AUTH_JWKS_URL")
-  );
-  const { payload } = await jwtVerify(token, jwks, {
-    audience: authOrigin(),
-    issuer: authOrigin(),
-  });
-  return payload;
 };
 
 export const neonFunctionUrl = (name: string, path = ""): string =>
