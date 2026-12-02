@@ -1,6 +1,7 @@
 # Permission matrix benchmark
 
-This records the before and after numbers for issue #52. Run
+This records shared local development-server before and after numbers for issue
+#52. They are diagnostic evidence only, not production performance evidence. Run
 `BENCH_LOCAL=1 bun performance-benchmarks/scripts/permissions-baseline.ts`
 against the local dev server and local Docker Postgres. The script signs in as
 the seeded admin, warms the route twice, waits for the database counters, and
@@ -8,9 +9,11 @@ takes 12 sequential samples. It never writes.
 
 The dev server was shared with other agents during this run. The absolute
 latencies are higher than the quiet figures in
-[performance-benchmarks/README.md](performance-benchmarks/README.md). Compare
-the two runs in this table because they used the same script and the same
-machine.
+[performance-benchmarks/README.md](performance-benchmarks/README.md). The table
+shows local development measurements from the same script and machine. It does
+not establish production performance or a reliable before-and-after effect.
+The production-build comparison remains blocked. See the open production gate
+in [GOAL.md](GOAL.md#6-improve-data-fetching-mutations-and-caching).
 
 ## Page loads
 
@@ -26,14 +29,15 @@ Transactions are the median number of Postgres commits and rollbacks per load.
 | `?view=role:admin` | before | 7,554,122 | 3,434.5 | 4,288.6 | 21.3 |
 | `?view=role:admin` | after | 1,255,001 | 225.2 | 752.6 | 19.3 |
 
-The default view now loads one resource group. It renders 125 cells instead of
-4,250. HTML falls by 94.3%, p50 by 95.1%, and p95 by 95.2%. A role group loads
-825 cells, so it stays larger than a resource group but still falls by 83.4% in
-bytes and 93.4% in p50.
+In this shared development run, the default view loaded one resource group. It
+rendered 125 cells instead of 4,250. The observed response was 94.3% smaller.
+The observed p50 and p95 were 95.1% and 95.2% lower. Treat these as run-specific
+observations, not reliable effect estimates. A role group rendered 825 cells.
+Its response was 83.4% smaller, and its observed p50 was 93.4% lower.
 
-The earlier quiet baseline in the benchmark README records 7,377 KB, 978.8 ms
-p50, and 1,207.9 ms p95 for this route. The before run above is noisier, but
-the ranking matches the README: this route was the clear outlier.
+The earlier local development baseline in the benchmark README records 7,377
+KB, 978.8 ms p50, and 1,207.9 ms p95 for this route. These measurements are
+also local development data, not production evidence.
 
 ## Mutations and cache calls
 

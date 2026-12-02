@@ -11,19 +11,21 @@ This plan tracks completed work and the verification still needed.
 
 ## 1. Remove oRPC. Keep TanStack Svelte Query.
 
-- [x] Confirmed no in-repo consumer depends on `/rpc` or `/rpc/api-reference`. Evidence is in [ORPC-GATE.md](ORPC-GATE.md). No consumer needed migration.
+- [x] The in-repo search found no consumer for `/rpc` or `/rpc/api-reference`. Evidence is in [ORPC-GATE.md](ORPC-GATE.md).
+- [ ] Confirmed that no deployed consumer uses `/rpc` or `/rpc/api-reference`. The external gate stays open.
 - [x] Moved QueryClient creation into `apps/web/src/lib/query/client.ts`. The provider and devtools stay in [the root layout](apps/web/src/routes/+layout.svelte).
 - [x] Removed the RPC and OpenAPI route, the browser and server oRPC clients, the hook bootstrap, and the RPC context and types. Removed the oRPC transport exports and `@orpc/*` dependencies from the web and core packages; the root catalog entries are removed by the parent.
 - [x] Retired the oRPC benchmark. Removed obsolete `/rpc` branches in logging, rate limiting, and the Terms gate. Preserved those controls for `/api/*`. Updated [the architecture docs](docs/architecture.md) and benchmark docs.
 
 ## 2. Remove `jose`
 
-- [x] Confirmed no in-repo consumer needs the Neon Auth verification endpoint. Evidence is in [NEON-GATE.md](NEON-GATE.md). No unverified token decoding was added. Any future replacement must verify the signature, issuer, and audience.
+- [x] The in-repo search found no consumer for the Neon Auth verification endpoint. Evidence is in [NEON-GATE.md](NEON-GATE.md). No unverified token decoding was added.
+- [ ] Confirmed that no deployed consumer uses the Neon Auth verification endpoint. The external gate stays open. Any future replacement must verify the signature, issuer, and audience.
 - [x] Retired the endpoint and its JWT verifier in [the Neon server module](apps/web/src/lib/neon.server.ts). Removed the `jose` dependency, the Neon Auth health flag, and the unused environment settings. Better Auth sessions and unrelated Neon integrations stay intact.
 
 ## 3. Replace Superforms
 
-- [ ] Migrate one form at a time. The review found Superforms in 43 web source files. TanStack Svelte Form is installed but not yet used.
+- [ ] Migrate one form at a time. The review found Superforms in 43 web source files. TanStack Svelte Form is now in use, but the migration remains incomplete.
 - [ ] Standardize every app form on TanStack Svelte Form, including simple forms and forms that do not currently use Superforms. Keep native form controls and SvelteKit form actions. Server validation and authorization remain the source of truth.
 - [ ] Preserve field and form errors, submitted values, pending states, success feedback, redirects, and multipart uploads where applicable. Preserve progressive enhancement for forms that work without JavaScript today.
 - [ ] Remove Superforms adapters, helpers, and the dependency once no callers remain. Verify representative flows, including Terms acceptance, admin forms, and the student WAR editor.
