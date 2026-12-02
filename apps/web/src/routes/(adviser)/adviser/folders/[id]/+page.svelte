@@ -1,31 +1,44 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
-  import { Banner, ConfirmDialog, PageHeader, StatusBadge } from "#lib/components/app/index.js";
+  import {
+    Banner,
+    ConfirmDialog,
+    PageHeader,
+    StatusBadge,
+  } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     checkClearanceDecision,
-    clearanceDecisionEffect
+    clearanceDecisionEffect,
   } from "#lib/ojt/clearance-decision.js";
   import {
     clearanceTone,
     formatDate,
-    statusLabel
+    statusLabel,
   } from "#lib/ojt/format.js";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
 
+  import { clearanceDecisionSchema } from "../../adviser-schemas.js";
+  import { emptyQueuePayload } from "../../reviews/queue.js";
+  import {
+    reviewQueueOptions,
+    writeReviewCase,
+  } from "../../reviews/review-query.js";
+
   import type { PageProps } from "./$types";
 
-  interface DecisionFormResult {
+  interface DecisionResult {
     fieldErrors?: Record<string, string>;
     message?: string;
     notice?: string;
@@ -33,54 +46,113 @@
 
   let { data, form }: PageProps = $props();
 
-  const result = $derived(form as DecisionFormResult | null);
+  const result = $derived(form as DecisionResult | null);
   const folder = $derived(data.folder);
   const submissions = $derived(folder.clearance.submissions);
   const latest = $derived(submissions.at(-1) ?? null);
   // A copy waits for the check. That copy alone accepts a decision.
   const waits = $derived(folder.state === "needs_review");
 
-  let startsAt = $state("");
-  let endsAt = $state("");
-  let supervisorName = $state("");
-  let reason = $state("");
-  let clearOpen = $state(false);
-  let localErrors = $state<Record<string, string>>({});
-  let clearForm = $state<HTMLFormElement>();
+  const client = useQueryClient();
+  const options = $derived(reviewQueueOptions(client, data.scope, emptyQueuePayload));
+  const change = $derived.by(() => ({
+    focusId: `review-folders-${folder.id}`,
+    pendingLabel: "Saving the decision",
+    removeOnSuccess: true,
+  }));
 
-  const errorFor = (field: string) =>
-    result?.fieldErrors?.[field] ?? localErrors[field] ?? "";
+  let clearOpen = $state(false);
+  let clearApproved = $state(false);
+  let failure = $state("");
+
+  const write = async (values: Record<string, string>) => {
+    const answer = await writeReviewCase(client, options, data.scope, {
+      action: "decide",
+      assignmentId: data.scope.assignmentId,
+      change,
+      values,
+    });
+    if (!answer.ok) {
+      failure = answer.error;
+      return false;
+    }
+    failure = "";
+    return true;
+  };
+
+  const defaults = () => ({
+    assignment: data.scope.assignmentId,
+    decision: "cleared",
+    endsAt: "",
+    expectedRevision: String(folder.revision),
+    reason: "",
+    startsAt: "",
+    supervisorName: "",
+  });
 
   /** The tone of one earlier copy. A copy in review waited for the adviser. */
   const copyTone = (decision: "cleared" | "in_review" | "returned") =>
     clearanceTone[decision === "returned" ? "returned" : "needs_review"];
 
+  const clearForm = createForm(() => ({
+    defaultValues: defaults(),
+    onSubmit: async ({ value }) => {
+      if (value.decision !== "cleared" || !clearApproved) {
+        clearOpen = true;
+        return;
+      }
+      clearApproved = false;
+      await write(value);
+    },
+    onSubmitInvalid: () => {
+      clearApproved = false;
+    },
+    validators: {
+      onChange: clearanceDecisionSchema,
+      onSubmit: clearanceDecisionSchema,
+    },
+  }));
+
+  const clearValues = clearForm.useSelector((state) => state.values);
   const effect = $derived(
     clearanceDecisionEffect({
       companyName: folder.clearance.hostName,
       decision: "cleared",
-      endsAt,
-      startsAt,
-      studentName: folder.studentName ?? "The student"
+      endsAt: clearValues.current.endsAt,
+      startsAt: clearValues.current.startsAt,
+      studentName: folder.studentName ?? "The student",
     })
   );
 
-  /** Check the fields, then name the record and the effect before the clear. */
-  const review = () => {
-    const check = checkClearanceDecision({
-      decision: "cleared",
-      endsAt,
-      // The screen names the copy that waits. The hidden field posts the same.
-      expectedRevision: folder.revision,
-      reason,
-      startsAt,
-      supervisorName
-    });
-    localErrors = check.fieldErrors;
-    if (check.ok) {
-      clearOpen = true;
-    }
+  const returnForm = createForm(() => ({
+    defaultValues: { ...defaults(), decision: "returned" },
+    onSubmit: async ({ value, formApi }) => {
+      if (await write(value)) {
+        formApi.reset({ ...defaults(), decision: "returned" });
+      }
+    },
+    validators: {
+      onChange: clearanceDecisionSchema,
+      onSubmit: clearanceDecisionSchema,
+    },
+  }));
+
+  const clearErrors = clearForm.useSelector((state) => state.fieldMeta);
+  const returnErrors = returnForm.useSelector((state) => state.fieldMeta);
+  const clearBusy = clearForm.useSelector((state) => state.isSubmitting);
+  const returnBusy = returnForm.useSelector((state) => state.isSubmitting);
+
+  const messagesOf = (meta: unknown, field: string): string[] => {
+    const entry = (meta as Record<string, { errors?: readonly { message?: string }[] }> | null)?.[field];
+    return (entry?.errors ?? [])
+      .map((error) => error?.message ?? "")
+      .filter((message) => message.length > 0);
   };
+
+  const clearError = (field: string) =>
+    messagesOf(clearErrors.current, field)[0] ?? result?.fieldErrors?.[field] ?? "";
+  const returnError = (field: string) =>
+    messagesOf(returnErrors.current, field)[0] ?? result?.fieldErrors?.[field] ?? "";
 </script>
 
 <svelte:head>
@@ -98,8 +170,8 @@
     {/snippet}
   </PageHeader>
 
-  {#if result?.message}
-    <Banner description={result.message} tone="error" />
+  {#if result?.message || failure}
+    <Banner description={failure || result?.message || ""} tone="error" />
   {/if}
   {#if result?.notice}
     <Banner description={result.notice} tone="success" />
@@ -206,72 +278,97 @@
         {:else}
           <form
             action="?/decide"
-            bind:this={clearForm}
             class="grid gap-3"
             method="POST"
-            use:enhance
+            novalidate
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (!clearBusy.current) {
+                void clearForm.handleSubmit();
+              }
+            }}
           >
             <input name="decision" type="hidden" value="cleared" />
-            <input name="expectedRevision" type="hidden" value={folder.revision} />
+            <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+            <clearForm.Field name="expectedRevision">
+              {#snippet children(field)}
+                <input name={field.name} type="hidden" value={field.state.value} />
+              {/snippet}
+            </clearForm.Field>
             <p class="text-sm font-semibold text-foreground">
               Start of OJT
             </p>
             <div class="grid gap-3 sm:grid-cols-2">
-              <div class="grid gap-1.5">
-                <Label for="clear-start">Start date</Label>
-                <Input
-                  aria-describedby={errorFor("startsAt") ? "clear-start-error" : undefined}
-                  aria-invalid={errorFor("startsAt") ? "true" : undefined}
-                  bind:value={startsAt}
-                  id="clear-start"
-                  name="startsAt"
-                  type="date"
-                />
-                {#if errorFor("startsAt")}
-                  <p class="text-[13px] font-medium text-destructive" id="clear-start-error" role="alert">
-                    {errorFor("startsAt")}
-                  </p>
-                {/if}
-              </div>
-              <div class="grid gap-1.5">
-                <Label for="clear-end">End date</Label>
-                <Input
-                  aria-describedby={errorFor("endsAt") ? "clear-end-error" : undefined}
-                  aria-invalid={errorFor("endsAt") ? "true" : undefined}
-                  bind:value={endsAt}
-                  id="clear-end"
-                  name="endsAt"
-                  type="date"
-                />
-                {#if errorFor("endsAt")}
-                  <p class="text-[13px] font-medium text-destructive" id="clear-end-error" role="alert">
-                    {errorFor("endsAt")}
-                  </p>
-                {/if}
-              </div>
+              <clearForm.Field name="startsAt">
+                {#snippet children(field)}
+                  {@const error = clearError("startsAt")}
+                  <Field.Field data-invalid={error ? true : undefined}>
+                    <Field.Label for="clear-start">Start date</Field.Label>
+                    <Input
+                      aria-describedby={error ? "clear-start-error" : undefined}
+                      aria-invalid={error ? "true" : undefined}
+                      id="clear-start"
+                      name={field.name}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                      type="date"
+                      value={field.state.value}
+                    />
+                    {#if error}
+                      <Field.Error id="clear-start-error" errors={[{ message: error }]} />
+                    {/if}
+                  </Field.Field>
+                {/snippet}
+              </clearForm.Field>
+              <clearForm.Field name="endsAt">
+                {#snippet children(field)}
+                  {@const error = clearError("endsAt")}
+                  <Field.Field data-invalid={error ? true : undefined}>
+                    <Field.Label for="clear-end">End date</Field.Label>
+                    <Input
+                      aria-describedby={error ? "clear-end-error" : undefined}
+                      aria-invalid={error ? "true" : undefined}
+                      id="clear-end"
+                      name={field.name}
+                      onblur={field.handleBlur}
+                      oninput={(event) => field.handleChange(event.currentTarget.value)}
+                      type="date"
+                      value={field.state.value}
+                    />
+                    {#if error}
+                      <Field.Error id="clear-end-error" errors={[{ message: error }]} />
+                    {/if}
+                  </Field.Field>
+                {/snippet}
+              </clearForm.Field>
             </div>
-            <div class="grid gap-1.5">
-              <Label for="clear-supervisor">Company supervisor</Label>
-              <Input
-                aria-describedby={errorFor("supervisorName") ? "clear-supervisor-error" : undefined}
-                aria-invalid={errorFor("supervisorName") ? "true" : undefined}
-                bind:value={supervisorName}
-                id="clear-supervisor"
-                name="supervisorName"
-                placeholder="Maria Cruz"
-              />
-              {#if errorFor("supervisorName")}
-                <p class="text-[13px] font-medium text-destructive" id="clear-supervisor-error" role="alert">
-                  {errorFor("supervisorName")}
-                </p>
-              {:else}
-                <p class="text-[13px] text-muted-foreground">
-                  The supervisor signs the weekly reports. That person needs no Catalyst account.
-                </p>
-              {/if}
-            </div>
+            <clearForm.Field name="supervisorName">
+              {#snippet children(field)}
+                {@const error = clearError("supervisorName")}
+                <Field.Field data-invalid={error ? true : undefined}>
+                  <Field.Label for="clear-supervisor">Company supervisor</Field.Label>
+                  <Input
+                    aria-describedby={error ? "clear-supervisor-error" : undefined}
+                    aria-invalid={error ? "true" : undefined}
+                    id="clear-supervisor"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    placeholder="Maria Cruz"
+                    value={field.state.value}
+                  />
+                  {#if error}
+                    <Field.Error id="clear-supervisor-error" errors={[{ message: error }]} />
+                  {:else}
+                    <p class="text-[13px] text-muted-foreground">
+                      The supervisor signs the weekly reports. That person needs no Catalyst account.
+                    </p>
+                  {/if}
+                </Field.Field>
+              {/snippet}
+            </clearForm.Field>
             <div class="flex justify-end">
-              <Button onclick={review} type="button">Review the clearance</Button>
+              <Button disabled={clearBusy.current} type="submit">Review the clearance</Button>
             </div>
           </form>
 
@@ -279,7 +376,10 @@
             bind:open={clearOpen}
             confirmLabel="Clear the student to start"
             description={effect}
-            onConfirm={() => clearForm?.requestSubmit()}
+            onConfirm={() => {
+              clearApproved = true;
+              void clearForm.handleSubmit();
+            }}
             title={`Clear ${folder.studentName ?? "the student"} to start OJT?`}
           />
 
@@ -287,32 +387,48 @@
             action="?/decide"
             class="grid gap-3 border-t border-border pt-4"
             method="POST"
-            use:enhance
+            novalidate
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (!returnBusy.current) {
+                void returnForm.handleSubmit();
+              }
+            }}
           >
             <input name="decision" type="hidden" value="returned" />
-            <input name="expectedRevision" type="hidden" value={folder.revision} />
-            <div class="grid gap-1.5">
-              <Label for="return-reason">Return the full set</Label>
-              <Input
-                aria-describedby={errorFor("reason") ? "return-reason-error" : undefined}
-                aria-invalid={errorFor("reason") ? "true" : undefined}
-                bind:value={reason}
-                id="return-reason"
-                name="reason"
-                placeholder="The MOA has no attorney seal."
-              />
-              {#if errorFor("reason")}
-                <p class="text-[13px] font-medium text-destructive" id="return-reason-error" role="alert">
-                  {errorFor("reason")}
-                </p>
-              {:else}
-                <p class="text-[13px] text-muted-foreground">
-                  The student reads this reason and brings the corrected set.
-                </p>
-              {/if}
-            </div>
+            <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+            <returnForm.Field name="expectedRevision">
+              {#snippet children(field)}
+                <input name={field.name} type="hidden" value={field.state.value} />
+              {/snippet}
+            </returnForm.Field>
+            <returnForm.Field name="reason">
+              {#snippet children(field)}
+                {@const error = returnError("reason")}
+                <Field.Field data-invalid={error ? true : undefined}>
+                  <Field.Label for="return-reason">Return the full set</Field.Label>
+                  <Input
+                    aria-describedby={error ? "return-reason-error" : undefined}
+                    aria-invalid={error ? "true" : undefined}
+                    id="return-reason"
+                    name={field.name}
+                    onblur={field.handleBlur}
+                    oninput={(event) => field.handleChange(event.currentTarget.value)}
+                    placeholder="The MOA has no attorney seal."
+                    value={field.state.value}
+                  />
+                  {#if error}
+                    <Field.Error id="return-reason-error" errors={[{ message: error }]} />
+                  {:else}
+                    <p class="text-[13px] text-muted-foreground">
+                      The student reads this reason and brings the corrected set.
+                    </p>
+                  {/if}
+                </Field.Field>
+              {/snippet}
+            </returnForm.Field>
             <div class="flex justify-end">
-              <Button type="submit" variant="outline">Return the folder</Button>
+              <Button disabled={returnBusy.current} type="submit" variant="outline">Return the folder</Button>
             </div>
           </form>
         {/if}

@@ -6,7 +6,8 @@ import {
 
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ parent }) => {
+export const load = (async ({ depends, parent }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   const [placements, clearances, narratives] = await Promise.all([

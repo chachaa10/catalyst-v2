@@ -1,11 +1,8 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
-
   import {
     Banner,
-    ConfirmDialog,
     PageHeader,
-    StatusBadge
+    StatusBadge,
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -13,10 +10,8 @@
     CardContent,
     CardDescription,
     CardHeader,
-    CardTitle
+    CardTitle,
   } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     clearanceTone,
     formatDate,
@@ -25,8 +20,10 @@
     formatHoursTarget,
     narrativeTone,
     statusLabel,
-    warTone
+    warTone,
   } from "#lib/ojt/format.js";
+
+  import NarrativeDecisionForm from "./narrative-decision-form.svelte";
 
   import type { PageProps } from "./$types";
 
@@ -36,14 +33,6 @@
   const openNarratives = $derived(
     placement.narratives.filter((row) => row.status === "in_review")
   );
-
-  /** The accept dialog names the student and the effect before the commit. */
-  let acceptDialogOpen = $state(false);
-  let acceptForm = $state<HTMLFormElement | null>(null);
-
-  const confirmAccept = () => {
-    acceptForm?.requestSubmit();
-  };
 </script>
 
 <svelte:head>
@@ -157,44 +146,13 @@
             </Button>
 
             {#if narrative.status === "in_review"}
-              <div class="mt-3 grid gap-3 border-t border-border pt-3">
-                <p class="text-[13px] leading-5 text-muted-foreground">
-                  An acceptance completes OJT for {placement.studentName}.
-                </p>
-                <form
-                  action="?/decideNarrative"
-                  bind:this={acceptForm}
-                  method="POST"
-                  use:enhance
-                >
-                  <input name="submissionId" type="hidden" value={narrative.id} />
-                  <input name="decision" type="hidden" value="accepted" />
-                  <Button
-                    disabled={!placement.narrativeGate.open}
-                    onclick={() => {
-                      acceptDialogOpen = true;
-                    }}
-                    type="button"
-                  >
-                    Accept the finished report
-                  </Button>
-                </form>
-                <form action="?/decideNarrative" class="grid gap-2" method="POST" use:enhance>
-                  <input name="submissionId" type="hidden" value={narrative.id} />
-                  <input name="decision" type="hidden" value="returned" />
-                  <div class="grid gap-1.5">
-                    <Label for={`reason-${narrative.id}`}>Return with a reason</Label>
-                    <Input
-                      id={`reason-${narrative.id}`}
-                      name="reason"
-                      placeholder="The signed PEF is missing."
-                    />
-                  </div>
-                  <div class="flex justify-end">
-                    <Button type="submit" variant="outline">Return the report</Button>
-                  </div>
-                </form>
-              </div>
+              <NarrativeDecisionForm
+                disabled={false}
+                gateOpen={placement.narrativeGate.open}
+                {narrative}
+                scope={data.scope}
+                studentName={placement.studentName}
+              />
             {/if}
           </div>
         {/each}
@@ -243,11 +201,3 @@
     </Card>
   {/if}
 </div>
-
-<ConfirmDialog
-  bind:open={acceptDialogOpen}
-  confirmLabel="Accept and complete OJT"
-  description={`This completes OJT for ${placement.studentName}. The decision is final, and the official grade stays with the school.`}
-  onConfirm={confirmAccept}
-  title="Accept the finished Narrative Report?"
-/>

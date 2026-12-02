@@ -1,6 +1,5 @@
 import { fail } from "@sveltejs/kit";
 
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import { readAdviserDashboard } from "#lib/server/ojt/gateway.server.js";
 import {
   listOwnNoticesFor,
@@ -10,8 +9,10 @@ import {
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
+import { adviserActor } from "./adviser-request.server.js";
 
-export const load = (async ({ parent }) => {
+export const load = (async ({ depends, parent }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   const [dashboard, notices, counts] = await Promise.all([
@@ -24,12 +25,17 @@ export const load = (async ({ parent }) => {
     counts: counts.ok ? counts.value : { failed: 0, unread: 0 },
     dashboard,
     notices,
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   markRead: async ({ locals }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
+    const actor = await adviserActor(locals);
     const result = await markOwnNoticesRead({ actor });
 
     if (!result.ok) {
@@ -38,6 +44,9 @@ export const actions = {
       });
     }
 
-    return { notice: "The notices are marked as read." };
+    return {
+      notice: "The notices are marked as read.",
+      unchanged: result.value.marked === 0,
+    };
   },
 } satisfies Actions;

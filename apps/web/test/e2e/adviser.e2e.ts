@@ -267,6 +267,46 @@ test.describe("the adviser workspace", () => {
     ).toBeVisible();
   });
 
+  test("the program target posts without JavaScript and reports an unchanged save", async ({
+    page,
+  }) => {
+    await page.goto("/adviser/programs");
+    await expectHeading(page, "Program hours target");
+    const program = page
+      .locator('div[data-slot="card"]')
+      .filter({ hasText: "BS Computer Science" });
+    const programId = await program
+      .locator('input[name="programId"]')
+      .first()
+      .inputValue();
+    const assignment = await program
+      .locator('input[name="assignment"]')
+      .first()
+      .inputValue();
+    expect(programId).not.toBe("");
+    expect(assignment).not.toBe("");
+
+    // A plain POST is the no-JavaScript path. The seeded 10 h target is a
+    // no-op, so the action reports the real outcome without a new write.
+    const response = await page.request.post(
+      `${new URL(page.url()).origin}/adviser/programs?/save`,
+      {
+        form: { assignment, hours: "10", programId },
+        headers: {
+          accept: "application/json",
+          origin: new URL(page.url()).origin,
+        },
+      }
+    );
+    expect(response.ok()).toBe(true);
+    const body = await response.text();
+    expect(body).toContain('"type":"success"');
+    const envelope = JSON.parse(body) as { data: string };
+    const serialized = JSON.parse(envelope.data) as unknown[];
+    expect(serialized[1]).toBe(false);
+    expect(envelope.data).toContain("The target is saved for the program.");
+  });
+
   test("the section courses screen holds the assigned section course", async ({
     page,
   }) => {

@@ -1,7 +1,6 @@
 import { fail } from "@sveltejs/kit";
 
 import { reviewBackLink } from "#lib/ojt/review-queue.js";
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   decideNarrativeReport,
   getAdviserPlacement,
@@ -9,10 +8,12 @@ import {
   requireOjt,
 } from "#lib/server/ojt/gateway.server.js";
 
+import { adviserActor } from "../../adviser-request.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-002. Adviser acceptance completes OJT. */
-export const load = (async ({ parent, params, url }) => {
+export const load = (async ({ depends, parent, params, url }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   return {
@@ -24,13 +25,24 @@ export const load = (async ({ parent, params, url }) => {
     placement: requireOjt(
       await getAdviserPlacement({ actor, placementId: params.id })
     ),
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   decideNarrative: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
+    const actor = await adviserActor(locals);
     const body = await request.formData();
+    const assignment = body.get("assignment");
+    if (assignment !== null && assignment !== actor.assignmentId) {
+      return fail(403, {
+        message: "The active role changed. Reopen the report.",
+      });
+    }
     const submissionId = String(body.get("submissionId") ?? "");
     const decision =
       body.get("decision") === "returned" ? "returned" : "accepted";
@@ -57,6 +69,7 @@ export const actions = {
     }
 
     return {
+      changed: true,
       notice:
         decision === "accepted"
           ? "The finished report is accepted. OJT is complete. The official grade stays with the school."

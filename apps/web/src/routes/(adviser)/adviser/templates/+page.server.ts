@@ -1,6 +1,5 @@
 import { fail } from "@sveltejs/kit";
 
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   listAdviserSectionCourses,
   listAdviserTemplates,
@@ -9,10 +8,13 @@ import {
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
+import { adviserActor } from "../adviser-request.server.js";
+import { fieldErrorsOf, templatePublishSchema } from "../adviser-schemas.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-004. The adviser publishes one version of one school form. */
-export const load = (async ({ parent }) => {
+export const load = (async ({ depends, parent }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   const [templates, sections] = await Promise.all([
@@ -21,6 +23,11 @@ export const load = (async ({ parent }) => {
   ]);
 
   return {
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
     sections: sections.ok ? sections.value : [],
     templates,
   };
@@ -28,22 +35,24 @@ export const load = (async ({ parent }) => {
 
 export const actions = {
   publish: async ({ locals, request }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
+    const actor = await adviserActor(locals);
     const body = await request.formData();
-
-    const kind = String(body.get("kind") ?? "");
-    const sectionCourseId = String(body.get("sectionCourseId") ?? "");
-    const instructions = String(body.get("instructions") ?? "").trim();
-
-    if (sectionCourseId.length === 0) {
-      return fail(400, { message: "Choose the section course." });
+    const assignment = body.get("assignment");
+    if (assignment !== null && assignment !== actor.assignmentId) {
+      return fail(403, {
+        message: "The active role changed. Reopen School forms.",
+      });
     }
-    if (kind.length === 0) {
-      return fail(400, { message: "Choose the school form." });
-    }
-    if (instructions.length < 10) {
+    const parsed = templatePublishSchema.safeParse({
+      assignment: String(body.get("assignment") ?? ""),
+      instructions: String(body.get("instructions") ?? ""),
+      kind: String(body.get("kind") ?? ""),
+      sectionCourseId: String(body.get("sectionCourseId") ?? ""),
+    });
+    if (!parsed.success) {
       return fail(400, {
-        message: "Write the instructions with 10 characters or more.",
+        fieldErrors: fieldErrorsOf(parsed),
+        message: parsed.error.issues[0]?.message ?? "Check the form details.",
       });
     }
 
@@ -55,9 +64,9 @@ export const actions = {
     const result = await publishSectionTemplate({
       actor,
       file: upload.file,
-      instructions,
-      kind,
-      sectionCourseId,
+      instructions: parsed.data.instructions,
+      kind: parsed.data.kind,
+      sectionCourseId: parsed.data.sectionCourseId,
     });
 
     if (!result.ok) {
@@ -67,6 +76,7 @@ export const actions = {
     }
 
     return {
+      changed: true,
       notice:
         "The new version is live for the section course. The earlier version retires.",
     };

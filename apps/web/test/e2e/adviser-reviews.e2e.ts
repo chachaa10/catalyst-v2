@@ -265,6 +265,44 @@ test("an empty queue, a filter with no match, and a failed read differ", async (
   ).toBeVisible();
 });
 
+test("the scoped queue read is not repeated on first render or on a filter", async ({
+  page,
+}) => {
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/adviser/reviews/queue") {
+      reads.push(request.url());
+    }
+  });
+
+  await actAs(page, adviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+
+  // `load` seeds the query. A fresh entry does not fetch the same queue again.
+  expect(reads).toHaveLength(0);
+  const listed = await rows(page).count();
+
+  // A filter is a view of the one queue. It changes the URL and the visible
+  // rows, but it does not run the queue read a second time.
+  await page.getByRole("link", { name: /^Initial folders/u }).click();
+  await expect(page).toHaveURL(/kind=folders/u);
+  await expect(rows(page)).toHaveCount(await countOf(page, "Initial folders"));
+  expect(reads).toHaveLength(0);
+
+  await page.getByRole("link", { name: "Clear the filter" }).click();
+  await expect(rows(page)).toHaveCount(listed);
+  expect(reads).toHaveLength(0);
+
+  // The private refresh checks the scope on every request.
+  const wrongScope = await page.request.get(
+    `${new URL(page.url()).origin}/adviser/reviews/queue?assignment=another-assignment`
+  );
+  expect(wrongScope.status()).toBe(403);
+  expect(await wrongScope.text()).toContain("The active role changed.");
+});
+
 test("the queue fits a phone and works from the keyboard", async ({ page }) => {
   await actAs(page, adviser);
   await page.setViewportSize({ height: 800, width: 320 });

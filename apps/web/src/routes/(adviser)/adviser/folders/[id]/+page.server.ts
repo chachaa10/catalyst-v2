@@ -7,7 +7,6 @@ import {
 } from "#lib/ojt/clearance-decision.js";
 import { manilaDateToIso } from "#lib/ojt/manila.js";
 import { reviewBackLink } from "#lib/ojt/review-queue.js";
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   decideClearance,
   getAdviserClearance,
@@ -15,10 +14,12 @@ import {
   requireOjt,
 } from "#lib/server/ojt/gateway.server.js";
 
+import { adviserActor } from "../../adviser-request.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 /** ADV-WF-004. The adviser alone clears the student to start. */
-export const load = (async ({ parent, params, url }) => {
+export const load = (async ({ depends, parent, params, url }) => {
+  depends("app:adviser");
   const { actor } = await parent();
 
   return {
@@ -30,13 +31,25 @@ export const load = (async ({ parent, params, url }) => {
     folder: requireOjt(
       await getAdviserClearance({ actor, clearanceId: params.id })
     ),
+    scope: {
+      assignmentId: actor.assignmentId,
+      role: actor.role,
+      userId: actor.userId,
+    },
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
   decide: async ({ locals, params, request }) => {
-    const actor = await actorForRequest(locals.session, "adviser");
+    const actor = await adviserActor(locals);
     const body = await request.formData();
+    const assignment = body.get("assignment");
+    if (assignment !== null && assignment !== actor.assignmentId) {
+      return fail(403, {
+        message: "The active role changed. Reopen the folder.",
+      });
+    }
+
     const check = checkClearanceDecision({
       decision: body.get("decision"),
       endsAt: body.get("endsAt"),
@@ -89,6 +102,9 @@ export const actions = {
       });
     }
 
-    return { notice: clearanceDecisionNotice(check.values.decision) };
+    return {
+      changed: true,
+      notice: clearanceDecisionNotice(check.values.decision),
+    };
   },
 } satisfies Actions;

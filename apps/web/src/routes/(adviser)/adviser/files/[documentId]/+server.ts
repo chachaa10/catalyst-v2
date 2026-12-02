@@ -1,10 +1,10 @@
 import { error } from "@sveltejs/kit";
 
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import { readAdviserFile } from "#lib/server/ojt/adviser.server.js";
 import { privateDownload } from "#lib/server/ojt/private-download.server.js";
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
 
+import { adviserActor } from "../../adviser-request.server.js";
 import type { RequestHandler } from "./$types";
 
 /**
@@ -12,7 +12,7 @@ import type { RequestHandler } from "./$types";
  * The core checks the adviser of record and writes the read audit row.
  */
 export const GET: RequestHandler = async ({ locals, params }) => {
-  const actor = await actorForRequest(locals.session, "adviser");
+  const actor = await adviserActor(locals);
 
   const grant = await readAdviserFile({ actor, documentId: params.documentId });
 

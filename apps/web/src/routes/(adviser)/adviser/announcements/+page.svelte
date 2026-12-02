@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { enhance } from "$app/forms";
+  import { createForm } from "@tanstack/svelte-form";
 
   import {
     Banner,
@@ -15,8 +15,8 @@
     CardHeader,
     CardTitle,
   } from "#lib/components/ui/card/index.js";
+  import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import {
     NativeSelect,
     NativeSelectOption,
@@ -25,13 +25,23 @@
   import {
     formatManilaDate,
     formatManilaDateTime,
-    toManilaDateTimeInput,
   } from "#lib/ojt/manila.js";
+
+  import { postAdviserAction } from "../adviser-action.js";
+  import { announcementPostSchema } from "../adviser-schemas.js";
+
+  import NoticeForms from "./notice-forms.svelte";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
+  interface ActionFeedback {
+    fieldErrors?: Record<string, string>;
+    message?: string;
+    notice?: string;
+  }
+  const feedback = $derived(form as ActionFeedback | null);
   const notices = $derived(data.announcements.ok ? data.announcements.value : []);
 
   /**
@@ -52,6 +62,54 @@
       ? { label: "Ended", tone: "neutral" as const }
       : { label: "Posted", tone: "success" as const };
   };
+
+  let failure = $state("");
+
+  const postForm = createForm(() => ({
+    defaultValues: {
+      assignment: data.scope.assignmentId,
+      body: "",
+      endsAt: "",
+      sectionCourseId: "",
+      title: "",
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const parsed = announcementPostSchema.safeParse(value);
+      if (!parsed.success) {
+        return;
+      }
+      const answer = await postAdviserAction("post", value, data.scope.assignmentId);
+      if (!answer.ok) {
+        failure = answer.message;
+        return;
+      }
+      failure = "";
+      formApi.reset({
+        assignment: data.scope.assignmentId,
+        body: "",
+        endsAt: "",
+        sectionCourseId: "",
+        title: "",
+      });
+    },
+    validators: {
+      onChange: announcementPostSchema,
+      onSubmit: announcementPostSchema,
+    },
+  }));
+
+  const postMeta = postForm.useSelector((state) => state.fieldMeta);
+  const postBusy = postForm.useSelector((state) => state.isSubmitting);
+  const errorOf = (field: string): string => {
+    const meta = postMeta.current as unknown as Record<
+      string,
+      { errors?: readonly { message?: string }[] }
+    >;
+    const local = (meta[field]?.errors ?? [])
+      .map((entry: { message?: string }) => entry.message ?? "")
+      .find((message: string) => message.length > 0);
+    return local ?? feedback?.fieldErrors?.[field] ?? "";
+  };
 </script>
 
 <svelte:head>
@@ -64,11 +122,11 @@
     title="Announcements"
   />
 
-  {#if form?.message}
-    <Banner description={form.message} tone="error" />
+  {#if feedback?.message || failure}
+    <Banner description={failure || feedback?.message || ""} tone="error" />
   {/if}
-  {#if form?.notice}
-    <Banner description={form.notice} tone="success" />
+  {#if feedback?.notice}
+    <Banner description={feedback.notice} tone="success" />
   {/if}
 
   <Card>
@@ -88,51 +146,117 @@
         />
       {/if}
 
-      <form action="?/post" class="grid gap-4" method="POST" use:enhance>
+      <form
+        action="?/post"
+        class="grid gap-4"
+        method="POST"
+        novalidate
+        onsubmit={(event) => {
+          event.preventDefault();
+          if (!postBusy.current) {
+            void postForm.handleSubmit();
+          }
+        }}
+      >
+        <postForm.Field name="assignment">
+          {#snippet children(field)}
+            <input name={field.name} type="hidden" value={field.state.value} />
+          {/snippet}
+        </postForm.Field>
         <div class="grid gap-3 sm:grid-cols-2">
-          <div class="grid gap-1.5">
-            <Label for="notice-section">Section course</Label>
-            <NativeSelect class="w-full" id="notice-section" name="sectionCourseId">
-              <NativeSelectOption value="">Select the section course</NativeSelectOption>
-              {#each data.sections as section (section.id)}
-                <NativeSelectOption value={section.id}>
-                  {section.code} · {section.programCode}
-                </NativeSelectOption>
-              {/each}
-            </NativeSelect>
-          </div>
-          <div class="grid gap-1.5">
-            <Label for="notice-ends">Ends on</Label>
-            <Input
-              id="notice-ends"
-              min={data.today}
-              name="endsAt"
-              type="datetime-local"
-            />
-            <p class="text-[13px] text-muted-foreground">
-              Philippine time. Leave it empty to keep the notice posted.
-            </p>
-          </div>
+          <postForm.Field name="sectionCourseId">
+            {#snippet children(field)}
+              {@const error = errorOf("sectionCourseId")}
+              <Field.Field data-invalid={error ? true : undefined}>
+                <Field.Label for="notice-section">Section course</Field.Label>
+                <input name={field.name} type="hidden" value={field.state.value} />
+                <NativeSelect
+                  class="w-full"
+                  id="notice-section"
+                  onchange={(event) => field.handleChange(event.currentTarget.value)}
+                  value={field.state.value}
+                >
+                  <NativeSelectOption value="">Select the section course</NativeSelectOption>
+                  {#each data.sections as section (section.id)}
+                    <NativeSelectOption value={section.id}>
+                      {section.code} · {section.programCode}
+                    </NativeSelectOption>
+                  {/each}
+                </NativeSelect>
+                {#if error}
+                  <Field.Error errors={[{ message: error }]} />
+                {/if}
+              </Field.Field>
+            {/snippet}
+          </postForm.Field>
+          <postForm.Field name="endsAt">
+            {#snippet children(field)}
+              <Field.Field>
+                <Field.Label for="notice-ends">Ends on</Field.Label>
+                <Input
+                  id="notice-ends"
+                  min={data.today}
+                  name={field.name}
+                  onblur={field.handleBlur}
+                  oninput={(event) => field.handleChange(event.currentTarget.value)}
+                  type="datetime-local"
+                  value={field.state.value}
+                />
+                <p class="text-[13px] text-muted-foreground">
+                  Philippine time. Leave it empty to keep the notice posted.
+                </p>
+              </Field.Field>
+            {/snippet}
+          </postForm.Field>
         </div>
 
-        <div class="grid gap-1.5">
-          <Label for="notice-title">Title</Label>
-          <Input id="notice-title" name="title" maxlength={data.limits.titleMax} />
-        </div>
+        <postForm.Field name="title">
+          {#snippet children(field)}
+            {@const error = errorOf("title")}
+            <Field.Field data-invalid={error ? true : undefined}>
+              <Field.Label for="notice-title">Title</Field.Label>
+              <Input
+                aria-describedby={error ? "notice-title-error" : undefined}
+                aria-invalid={error ? "true" : undefined}
+                id="notice-title"
+                maxlength={data.limits.titleMax}
+                name={field.name}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                value={field.state.value}
+              />
+              {#if error}
+                <Field.Error id="notice-title-error" errors={[{ message: error }]} />
+              {/if}
+            </Field.Field>
+          {/snippet}
+        </postForm.Field>
 
-        <div class="grid gap-1.5">
-          <Label for="notice-body">Notice</Label>
-          <Textarea
-            id="notice-body"
-            maxlength={data.limits.bodyMax}
-            name="body"
-            rows={3}
-            placeholder="Bring the signed weekly reports on Friday, 2 pm."
-          />
-        </div>
+        <postForm.Field name="body">
+          {#snippet children(field)}
+            {@const error = errorOf("body")}
+            <Field.Field data-invalid={error ? true : undefined}>
+              <Field.Label for="notice-body">Notice</Field.Label>
+              <Textarea
+                aria-describedby={error ? "notice-body-error" : undefined}
+                aria-invalid={error ? "true" : undefined}
+                id="notice-body"
+                maxlength={data.limits.bodyMax}
+                name={field.name}
+                onblur={field.handleBlur}
+                oninput={(event) => field.handleChange(event.currentTarget.value)}
+                placeholder="Bring the signed weekly reports on Friday, 2 pm."
+                value={field.state.value}
+              />
+              {#if error}
+                <Field.Error id="notice-body-error" errors={[{ message: error }]} />
+              {/if}
+            </Field.Field>
+          {/snippet}
+        </postForm.Field>
 
         <div class="flex justify-end">
-          <Button disabled={data.sections.length === 0} type="submit">
+          <Button disabled={data.sections.length === 0 || postBusy.current} type="submit">
             Post the notice
           </Button>
         </div>
@@ -170,61 +294,7 @@
           <CardContent class="space-y-4">
             <p class="text-sm leading-6 text-muted-foreground">{notice.body}</p>
 
-            <form action="?/update" class="grid gap-3 border-t border-border pt-3" method="POST" use:enhance>
-              <input name="announcementId" type="hidden" value={notice.id} />
-              <div class="grid gap-1.5">
-                <Label for={`title-${notice.id}`}>Title</Label>
-                <Input
-                  id={`title-${notice.id}`}
-                  maxlength={data.limits.titleMax}
-                  name="title"
-                  value={notice.title}
-                />
-              </div>
-              <div class="grid gap-1.5">
-                <Label for={`body-${notice.id}`}>Notice</Label>
-                <Textarea
-                  id={`body-${notice.id}`}
-                  maxlength={data.limits.bodyMax}
-                  name="body"
-                  rows={3}
-                  value={notice.body}
-                />
-              </div>
-              <div class="grid gap-1.5 sm:max-w-64">
-                <Label for={`ends-${notice.id}`}>Ends on</Label>
-                <Input
-                  id={`ends-${notice.id}`}
-                  name="endsAt"
-                  type="datetime-local"
-                  value={toManilaDateTimeInput(notice.endsAt)}
-                />
-                <p class="text-[13px] text-muted-foreground">
-                  Leave it empty to remove the end date.
-                </p>
-              </div>
-              <div class="flex justify-end">
-                <Button type="submit" variant="outline">Save the change</Button>
-              </div>
-            </form>
-
-            <form action="?/remove" class="grid gap-3 border-t border-border pt-3" method="POST" use:enhance>
-              <input name="announcementId" type="hidden" value={notice.id} />
-              <div class="grid gap-1.5">
-                <Label for={`reason-${notice.id}`}>Remove the notice</Label>
-                <Input
-                  id={`reason-${notice.id}`}
-                  name="reason"
-                  placeholder="The hours check moved to next week."
-                />
-                <p class="text-[13px] text-muted-foreground">
-                  Write a reason with {data.limits.reasonMin} characters or more. It stays on record.
-                </p>
-              </div>
-              <div class="flex justify-end">
-                <Button type="submit" variant="ghost">Remove the notice</Button>
-              </div>
-            </form>
+            <NoticeForms {notice} scope={data.scope} />
 
             {#if notice.status === "removed"}
               <p class="text-[13px] text-muted-foreground">

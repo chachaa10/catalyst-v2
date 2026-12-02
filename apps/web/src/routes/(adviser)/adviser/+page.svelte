@@ -29,7 +29,7 @@
 
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const dashboard = $derived(data.dashboard.ok ? data.dashboard.value : null);
 </script>
@@ -58,7 +58,9 @@
       "clearance_submission": { href: "/adviser/placements", label: "Open the students" },
     }}
     markReadAction="?/markRead"
+    actionResult={form}
     notices={data.notices}
+    scope={data.scope}
     title="Notices"
     unread={data.counts.unread}
   />
