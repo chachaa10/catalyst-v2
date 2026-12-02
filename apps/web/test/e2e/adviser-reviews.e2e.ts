@@ -15,7 +15,7 @@ import type { Page } from "@playwright/test";
 
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { expectHeading } from "./journeys";
-import { actAs } from "./session";
+import { actAs, studentEmail } from "./session";
 
 const adviser = "e2e.adviser@lcc.edu.ph";
 /** Mark holds the adviser role and no student, so his queue is empty. */
@@ -144,6 +144,33 @@ test("the queue holds the three kinds of waiting work in the adviser scope", asy
   await expectHeading(page, "Review queue");
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByText("No work waits for you.")).toBeVisible();
+});
+
+/**
+ * One browser holds a private query cache for the active actor. A session
+ * change must drop that cache, so the next identity never sees another
+ * adviser's rows and a student never sees an adviser screen.
+ */
+test("a session change clears the private queue in the same browser", async ({
+  page,
+}) => {
+  await actAs(page, adviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+  await expect(rows(page).filter({ hasText: "Ana Liza Reyes" })).toHaveCount(1);
+
+  // Only the session cookie changes. The browser and the page stay the same.
+  await actAs(page, secondAdviser);
+  await page.goto("/adviser/reviews");
+  await expectHeading(page, "Review queue");
+  await expect(rows(page).filter({ hasText: "Ana Liza Reyes" })).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
+
+  // The adviser screen is closed to a student, even after a warm adviser read.
+  await actAs(page, studentEmail);
+  const forbidden = await page.goto("/adviser/reviews");
+  expect(forbidden?.status()).toBe(403);
+  await expect(rows(page)).toHaveCount(0);
 });
 
 test("a filter narrows the queue and keeps the totals", async ({ page }) => {
