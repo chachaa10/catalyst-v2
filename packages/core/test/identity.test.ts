@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   listPermissionMatrix,
+  savePermissionGroup,
   savePermissionMatrix,
 } from "../src/modules/identity/application/permission-matrix";
 import {
@@ -365,6 +366,37 @@ describe("permission matrix", () => {
       expect(cell(after, "student", "account", "create")?.allowed).toBe(false);
       expect(audits).toHaveLength(1);
       expect(audits[0]?.outcome).toBe("done");
+    }));
+
+  it("creates only the permission needed for a changed group grant", () =>
+    withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+
+      const result = await run(
+        savePermissionGroup({
+          actor: seed.adminActor,
+          rows: [
+            {
+              action: "update",
+              allowed: true,
+              resource: "term",
+              role: "student",
+            },
+            {
+              action: "create",
+              allowed: false,
+              resource: "account",
+              role: "student",
+            },
+          ],
+        })
+      );
+      const permissions = await db.permission.findMany({
+        select: { action: true, resource: true },
+      });
+
+      expect(result.status).toBe("changed");
+      expect(permissions).toEqual([{ action: "update", resource: "term" }]);
     }));
 
   it("refuses the save to a role without permission: update", () =>

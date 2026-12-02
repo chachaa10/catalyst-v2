@@ -22,6 +22,7 @@ import type {
   PermissionResource,
 } from "../domain/permissions";
 import {
+  blocksAdminLockout,
   defaultGrantsFor,
   grantKey,
   isPermissionAction,
@@ -280,6 +281,7 @@ export const createPrismaIdentityRepository = (
       catch: () => databaseError("Could not save the permissions."),
       try: () =>
         db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(73192041)::text AS lock`;
           const wanted = input.rows.filter(
             (row) =>
               isPermissionResource(row.resource) &&
@@ -385,6 +387,174 @@ export const createPrismaIdentityRepository = (
               })
             )
           );
+        }),
+    }),
+
+  publishGrants: (input) =>
+    Effect.tryPromise({
+      catch: () => databaseError("Could not save the permissions."),
+      try: () =>
+        db.$transaction(async (tx) => {
+          // Serialize publication decisions so concurrent submissions cannot
+          // both pass no-op and Admin lockout checks against stale state.
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(73192041)::text AS lock`;
+          const storedRows = await tx.rolePermission.findMany({
+            include: {
+              permission: { select: { action: true, resource: true } },
+            },
+          });
+          const stored = new Map(
+            storedRows.map((row) => [
+              `${roleToDomain[row.role]}:${row.permission.resource}:${row.permission.action}`,
+              row.allowed,
+            ])
+          );
+          const current = roles.flatMap((role) =>
+            permissionResources.flatMap((resource) =>
+              permissionActions.map((action) => {
+                const saved = stored.get(`${role}:${resource}:${action}`);
+                return {
+                  action,
+                  allowed:
+                    saved ??
+                    defaultSets.get(role)?.has(grantKey(resource, action)) ??
+                    false,
+                  resource,
+                  role,
+                } satisfies PermissionGrantRow;
+              })
+            )
+          );
+          const wanted = new Map(
+            input.rows.map((row) => [
+              `${row.role}:${row.resource}:${row.action}`,
+              row,
+            ])
+          );
+          const next = current.map(
+            (row) =>
+              wanted.get(`${row.role}:${row.resource}:${row.action}`) ?? row
+          );
+          if (blocksAdminLockout(next)) {
+            return { rows: current, status: "lockout" as const };
+          }
+          const changedRows = input.rows.filter((row) => {
+            const key = `${row.role}:${row.resource}:${row.action}`;
+            const prior =
+              stored.get(key) ??
+              defaultSets
+                .get(row.role)
+                ?.has(grantKey(row.resource, row.action)) ??
+              false;
+            return prior !== row.allowed;
+          });
+          if (changedRows.length === 0) {
+            return { rows: current, status: "unchanged" as const };
+          }
+
+          const changedDeviations = changedRows.filter((row) => {
+            const defaultAllowed =
+              defaultSets
+                .get(row.role)
+                ?.has(grantKey(row.resource, row.action)) ?? false;
+            return row.allowed !== defaultAllowed;
+          });
+          const changedPairs = [
+            ...new Map(
+              changedRows.map((row) => [
+                `${row.resource}:${row.action}`,
+                { action: row.action, resource: row.resource },
+              ])
+            ).values(),
+          ];
+          const permissions =
+            changedPairs.length > 0
+              ? await tx.permission.findMany({
+                  select: { action: true, id: true, resource: true },
+                  where: {
+                    OR: changedPairs.map(({ action, resource }) => ({
+                      action,
+                      resource,
+                    })),
+                  },
+                })
+              : [];
+          const permissionId = new Map(
+            permissions.map((row) => [`${row.resource}:${row.action}`, row.id])
+          );
+          const missing = changedDeviations.filter(
+            (row) => !permissionId.has(`${row.resource}:${row.action}`)
+          );
+          if (missing.length > 0) {
+            await tx.permission.createMany({
+              data: missing.map(({ action, resource }) => ({
+                action,
+                resource,
+              })),
+              skipDuplicates: true,
+            });
+            const refreshed = await tx.permission.findMany({
+              select: { action: true, id: true, resource: true },
+              where: {
+                OR: missing.map(({ action, resource }) => ({
+                  action,
+                  resource,
+                })),
+              },
+            });
+            for (const row of refreshed) {
+              permissionId.set(`${row.resource}:${row.action}`, row.id);
+            }
+          }
+          const stale = changedRows.flatMap((row) => {
+            const id = permissionId.get(`${row.resource}:${row.action}`);
+            const defaultAllowed =
+              defaultSets
+                .get(row.role)
+                ?.has(grantKey(row.resource, row.action)) ?? false;
+            return id && row.allowed === defaultAllowed
+              ? [
+                  {
+                    permissionId: id,
+                    role: roleToDatabase[row.role],
+                  },
+                ]
+              : [];
+          });
+          if (stale.length > 0) {
+            await tx.rolePermission.deleteMany({
+              where: { OR: stale },
+            });
+          }
+          const deviations = changedDeviations.flatMap((row) => {
+            const id = permissionId.get(`${row.resource}:${row.action}`);
+            return id
+              ? [
+                  {
+                    allowed: row.allowed,
+                    permissionId: id,
+                    role: roleToDatabase[row.role],
+                  },
+                ]
+              : [];
+          });
+          if (deviations.length > 0) {
+            await tx.rolePermission.createMany({
+              data: deviations,
+              skipDuplicates: true,
+            });
+          }
+          await tx.auditEvent.create({
+            data: {
+              action: "permission.update",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { cells: changedRows.length },
+              outcome: "done",
+              targetType: "permission",
+            },
+          });
+          return { rows: next, status: "changed" as const };
         }),
     }),
 

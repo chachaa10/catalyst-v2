@@ -14,6 +14,7 @@ export { getActor } from "./application/get-actor";
 export { acceptTerms, getTermsStatus } from "./application/terms";
 export {
   listPermissionMatrix,
+  savePermissionGroup,
   savePermissionMatrix,
 } from "./application/permission-matrix";
 export type {
