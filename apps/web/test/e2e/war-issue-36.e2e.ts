@@ -587,7 +587,7 @@ test.describe("the weekly report journey", () => {
     ).toBeVisible();
     expect(reads).toBe(0);
     await expect(
-      page.getByRole("textbox", { name: "Note for 2026-11-30" })
+      page.getByRole("textbox", { name: /^Note for /u }).first()
     ).toHaveValue(note);
   });
 

@@ -519,7 +519,7 @@ test.describe("the employer application actions", () => {
       nextAction(page).getByText("Wait for the student answer.")
     ).toBeVisible();
     await expect(
-      page.getByText(`Answer by ${offerDeadlineText}`)
+      nextAction(page).getByText(`Answer by ${offerDeadlineText}`).first()
     ).toBeVisible();
   });
 
