@@ -1,6 +1,6 @@
 import { deserialize } from "$app/forms";
-import { isDataRequestStatus } from "@catalyst-v2/core/reporting";
-import type { DataRequestRow } from "@catalyst-v2/core/reporting";
+import { isDataRequestStatus } from "@catalyst-v2/core/reporting/contract";
+import type { DataRequestRow } from "@catalyst-v2/core/reporting/contract";
 import type { QueryClient } from "@tanstack/svelte-query";
 import { queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
