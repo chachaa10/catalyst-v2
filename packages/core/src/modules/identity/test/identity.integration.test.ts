@@ -335,6 +335,27 @@ describe("staff accounts", () => {
 });
 
 describe("permission matrix", () => {
+  it("ignores a stored cell outside the current vocabulary", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const seed = await seedMinimum(db);
+
+      const stale = await db.permission.create({
+        data: { action: "write", resource: "catalog" },
+      });
+
+      await db.rolePermission.create({
+        data: { allowed: true, permissionId: stale.id, role: "ADMIN" },
+      });
+
+      const rows = await run(listPermissionMatrix({ actor: seed.adminActor }));
+
+      expect(rows).toHaveLength(
+        roles.length * permissionResources.length * permissionActions.length
+      );
+      expect(cell(rows, "admin", "account", "read")?.allowed).toBeTruthy();
+    });
+  });
+
   it("lists the full 34 resource vocabulary for 5 roles and 25 actions", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
