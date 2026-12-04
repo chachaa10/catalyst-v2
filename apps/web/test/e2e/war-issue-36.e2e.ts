@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { baseURL } from "./env";
+import { expectHeading } from "./journeys";
 import { actAs, adviserEmail, studentEmail } from "./session";
 
 const noteBody = "Cleaned 2 office computers and checked the network cable.";
@@ -551,11 +552,16 @@ test.describe("the weekly report journey", () => {
   }) => {
     await actAs(page, studentEmail);
     await page.goto("/student/journal");
+    await expectHeading(page, "Private journal");
     const note = "Checked the printer paper and the label maker.";
     await page.getByLabel("What did you do?").fill(note);
+    await expect(page.getByLabel("What did you do?")).toHaveValue(note);
     await page.getByRole("button", { name: "Save the note" }).click();
     await expect(
       page.getByRole("button", { name: "Save the change" }).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText("The note was saved. Only you can read it.")
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
 
