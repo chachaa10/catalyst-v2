@@ -85,25 +85,30 @@ const toDomain = (row: UserRoleAssignmentRow) => ({
   userId: row.userId,
 });
 
-const toGrantRow = (row: {
-  allowed: boolean;
-  permission: { action: string; resource: string };
-  role: UserRole;
-}) => {
-  if (
-    !isPermissionAction(row.permission.action) ||
-    !isPermissionResource(row.permission.resource)
-  ) {
-    throw new Error("A stored permission cell is unknown.");
-  }
+const toGrantRows = (
+  rows: {
+    allowed: boolean;
+    permission: { action: string; resource: string };
+    role: UserRole;
+  }[]
+) =>
+  rows.flatMap((row) => {
+    if (
+      !isPermissionResource(row.permission.resource) ||
+      !isPermissionAction(row.permission.action)
+    ) {
+      return [];
+    }
 
-  return {
-    action: row.permission.action,
-    allowed: row.allowed,
-    resource: row.permission.resource,
-    role: roleToDomain[row.role],
-  };
-};
+    return [
+      {
+        action: row.permission.action,
+        allowed: row.allowed,
+        resource: row.permission.resource,
+        role: roleToDomain[row.role],
+      } satisfies PermissionGrantRow,
+    ];
+  });
 
 const defaultSets = new Map<Role, Set<PermissionGrant>>(
   roles.map((role) => [role, new Set(defaultGrantsFor(role))])
@@ -356,17 +361,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
             permission: { select: { action: true, resource: true } },
           },
         }),
-    }).pipe(
-      Effect.map((rows) =>
-        rows
-          .map(toGrantRow)
-          .filter(
-            (row) =>
-              isPermissionResource(row.resource) &&
-              isPermissionAction(row.action)
-          )
-      )
-    ),
+    }).pipe(Effect.map(toGrantRows)),
 
     saveGrants: (input) =>
       Effect.tryPromise({
