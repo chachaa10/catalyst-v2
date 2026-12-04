@@ -60,6 +60,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@catalyst-v2/db": "workspace:*",
     "@effect/tsgo": "^0.74.4",
     "@interfere/landmines": "^0.1.1",
     "@playwright/test": "^1.65.2",
