@@ -33,4 +33,4 @@ Where the print instructions ask for it, replace red example text, change the te
 3. **Paper steps and final evidence.** The PEF instructions say to return the scored form before binding. The draft MOA also names an employer Certificate of Completion, but the Narrative Report guide does not list it. Confirm the paper steps and what must be in the final upload. Do not add a portal gate from either note alone.
 4. **Sensitive attachments.** The Narrative Report guide includes work samples or photos. Confirm what the school and company allow students to include before a real-record pilot. Follow the [privacy and Terms release checks](privacy-and-terms.md).
 
-See the [LCC OJT workflow](lcc-ojt-workflow.md) and [coverage check](lcc-ojt-coverage.md).
+See the [LCC OJT workflow](lcc-ojt-workflow.md) and [pilot readiness](pilot-readiness.md).
