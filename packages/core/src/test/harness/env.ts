@@ -1,8 +1,14 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { LOCAL_DATABASE_URL } from "@catalyst-v2/db";
+import { inject } from "vitest";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    testDatabaseUrls: string[];
+  }
+}
 
 export const repositoryRoot = path.resolve(
   import.meta.dirname,
@@ -35,17 +41,18 @@ loadEnvFile(path.resolve(repositoryRoot, "apps/web/.env.local"));
 
 loadEnvFile(path.resolve(repositoryRoot, ".env"));
 
-const checkoutKey = createHash("sha1").update(repositoryRoot).digest("hex");
-
-export const testDatabaseName =
-  process.env.TEST_DATABASE_NAME ?? `catalyst_test_${checkoutKey.slice(0, 8)}`;
-
 export const databaseUrl = () =>
   process.env.TEST_DATABASE_URL ?? LOCAL_DATABASE_URL;
 
 export const testDatabaseUrl = () => {
-  const url = new URL(databaseUrl());
-  url.pathname = `/${testDatabaseName}`;
+  const worker = Number(process.env.VITEST_POOL_ID);
+  const url = inject("testDatabaseUrls")?.[worker - 1];
 
-  return url.toString();
+  if (url === undefined) {
+    throw new Error(
+      "No database for this Vitest worker. Use an integration test file."
+    );
+  }
+
+  return url;
 };

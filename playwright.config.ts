@@ -26,7 +26,7 @@ export default defineConfig({
     trace: "off",
   },
   webServer: {
-    command: `bun run build && bun run preview -- --port ${e2ePort}`,
+    command: `bun scripts/run-vite.ts build && bun run preview -- --port ${e2ePort}`,
     cwd: "apps/web",
     env: {
       AWS_ACCESS_KEY_ID: "e2e-storage-key",

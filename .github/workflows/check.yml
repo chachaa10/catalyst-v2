@@ -9,16 +9,14 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
-# Each database job holds its own Postgres. These local placeholders keep CI
-# away from Neon and prevent it from sending email.
-env:
-  PGPASSWORD: postgres
-  TEST_DATABASE_NAME: catalyst_test_ci
-
 jobs:
-  check:
-    name: Lint, format, and types
+  static:
+    name: Static checks (${{ matrix.check }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, types]
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -32,19 +30,35 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Patch Oxlint with Effect diagnostics
+        if: matrix.check == 'lint'
         run: bunx effect-tsgo patch --no-typescript --oxlint
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
 
       - name: Generate the Prisma client
+        if: matrix.check == 'lint'
         run: bun run db:generate
 
       - name: Run type-aware Oxlint, Oxfmt, and native tags
+        if: matrix.check == 'lint'
         run: bun run check
 
       - name: Run TypeScript and Svelte checks
+        if: matrix.check == 'types'
         run: bun run check-types
+
+  check:
+    name: Lint, format, and types
+    needs: static
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check lint and types passed
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+        run: test "$STATIC_RESULT" = success
 
   test:
     name: Unit tests
@@ -78,21 +92,6 @@ jobs:
       - name: Generate the Prisma client
         run: bun run db:generate
 
-      - name: Create the test database
-        run: |
-          psql -h localhost -U postgres -d postgres \
-            -v ON_ERROR_STOP=1 \
-            -c "CREATE DATABASE \"$TEST_DATABASE_NAME\""
-
-      - name: Migrate the test database
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/${{ env.TEST_DATABASE_NAME }}
-          DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/${{ env.TEST_DATABASE_NAME }}
-        run: bunx prisma migrate deploy
-        working-directory: packages/db
-
-      # The suite connects to the database named by TEST_DATABASE_NAME, so a
-      # local secret is not needed and no run is skipped.
       - name: Run the unit and integration tests
         env:
           NODE_ENV: test
@@ -100,13 +99,13 @@ jobs:
         run: bun run test:unit -- --run
 
   e2e-shard:
-    name: Browser journeys (${{ matrix.shard }}/2)
+    name: Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:17
@@ -136,7 +135,7 @@ jobs:
         run: bun run db:generate
 
       - name: Install the browser
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps --only-shell chromium
 
       # The shard runs on its own runner with its own database and test ports.
       # Keep one worker because tests within a shard can alter shared records.
@@ -144,7 +143,7 @@ jobs:
         env:
           E2E_DATABASE_NAME: catalyst_e2e_ci_${{ matrix.shard }}
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/2
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bunx playwright test --shard="$PLAYWRIGHT_SHARD"
 
       - name: Keep the failure artifacts
@@ -164,7 +163,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check both shards passed
+      - name: Check all shards passed
         env:
           SHARD_RESULT: ${{ needs.e2e-shard.result }}
         run: test "$SHARD_RESULT" = success

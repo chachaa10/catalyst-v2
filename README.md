@@ -20,7 +20,11 @@ Check the development database settings before running database commands. Keep t
 
 ## Checks
 
-See [package scripts](package.json) for checks and tests. For browser behavior, run only the affected spec locally against Docker Postgres:
+See [package scripts](package.json) for checks and tests.
+
+Run `bun run test:unit -- --run` for the full Vitest suite. Use `--project unit` for tests that do not need Postgres. Use `--project integration` for database tests. Name database tests `*.integration.test.ts`. The integration project migrates one temporary database, clones it for each worker, and cleans up its own databases. Start local Postgres with `bun run db:up` before this project. Set `TEST_DATABASE_URL` only to use another test Postgres server.
+
+For browser behavior, run only the affected spec locally against Docker Postgres:
 
 ```sh
 bunx playwright install chromium
@@ -28,6 +32,8 @@ bun run test:e2e:local navigation-issue-42
 ```
 
 Run one browser command at a time per checkout. The [Playwright config](playwright.config.ts) builds the app and uses a guarded test database. Do not point it at an existing app database. CI runs the full suite.
+
+CI runs eight Playwright shards on separate runners. Each shard uses one worker because some tests change shared records. The **Browser journeys** check passes only after all shards pass. Browser jobs build the production bundle. The separate **Lint, format, and types** check verifies TypeScript and Svelte.
 
 ## Environment and deployment
 

@@ -1,6 +1,7 @@
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const aliases = {
   "@": fileURLToPath(new URL("apps/web/src", import.meta.url)),
@@ -9,20 +10,42 @@ const aliases = {
   "@db": fileURLToPath(new URL("packages/db/src", import.meta.url)),
 };
 
+const roots = [
+  "apps/web/src",
+  "apps/web/test",
+  "packages/core/src",
+  "packages/core/test",
+  "packages/db/src",
+];
+
+const tests = roots.map((root) => `${root}/**/*.test.ts`);
+
+const integrationTests = roots.map(
+  (root) => `${root}/**/*.integration.test.ts`
+);
+
 export default defineConfig({
   resolve: { alias: aliases },
   test: {
     environment: "node",
-
-    fileParallelism: false,
-    globalSetup: ["packages/core/src/test/harness/global-setup.ts"],
-    include: [
-      "apps/web/src/**/*.test.ts",
-      "apps/web/test/**/*.test.ts",
-      "packages/core/src/**/*.test.ts",
-      "packages/core/test/**/*.test.ts",
-      "packages/db/src/**/*.test.ts",
+    maxWorkers: Math.min(4, availableParallelism()),
+    projects: [
+      {
+        test: {
+          exclude: [...configDefaults.exclude, ...integrationTests],
+          include: tests,
+          isolate: false,
+          name: "unit",
+          pool: "threads",
+        },
+      },
+      {
+        test: {
+          globalSetup: ["packages/core/src/test/harness/global-setup.ts"],
+          include: integrationTests,
+          name: "integration",
+        },
+      },
     ],
-    pool: "forks",
   },
 });
