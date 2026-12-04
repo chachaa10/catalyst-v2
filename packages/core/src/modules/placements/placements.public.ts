@@ -1,22 +1,43 @@
+import type { AnnouncementRepository } from "./application/ports/announcement-repository";
+import type { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
+import type { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
+import type { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
+
+export type AnnouncementRepositoryContract =
+  typeof AnnouncementRepository.Service;
+
+export type OjtTemplateRepositoryContract =
+  typeof OjtTemplateRepository.Service;
+
+export type PlacementReadsRepositoryContract =
+  typeof PlacementReadsRepository.Service;
+
+export type PlacementWorkflowRepositoryContract =
+  typeof PlacementWorkflowRepository.Service;
+
 export {
   decideClearance,
   listClearances,
   requestClearance,
 } from "./application/clearance";
+
 export {
   deleteFolderDraft,
   readFolderDraft,
   saveFolderDraft,
 } from "./application/folder-draft";
+
 export type {
   FolderDraftHeldReason,
   FolderDraftRead,
 } from "./application/folder-draft";
+
 export {
   deleteJournalEntry,
   listJournal,
   saveJournalEntry,
 } from "./application/journal";
+
 export {
   decideNarrativeReport,
   listNarrativeQueue,
@@ -24,6 +45,7 @@ export {
   readPlacementProgress,
   submitNarrativeReport,
 } from "./application/narrative";
+
 export {
   decideWar,
   deleteWarDraft,
@@ -33,7 +55,9 @@ export {
   submitSignedWar,
   warWeekEnd,
 } from "./application/war";
+
 export { reassignPlacementAdviser } from "./application/reassign-placement";
+
 export {
   listAdviserAnnouncements,
   listSectionAnnouncements,
@@ -41,14 +65,17 @@ export {
   removeAnnouncement,
   updateAnnouncement,
 } from "./application/announcements";
+
 export { AnnouncementRepository } from "./application/ports/announcement-repository";
-export type { AnnouncementRepositoryShape } from "./application/ports/announcement-repository";
+
 export type {
   AnnouncementFields,
   AnnouncementRow,
   AnnouncementStatus,
 } from "./domain/announcement";
+
 export type { AnnouncementUpdateField } from "./domain/announcement";
+
 export {
   announcementBodyMaxLength,
   announcementEndsAtProblem,
@@ -63,6 +90,7 @@ export {
   announcementTitleMaxLength,
   announcementTitleMinLength,
 } from "./domain/announcement";
+
 export {
   listAdviserPlacements,
   listNarrativeHistory,
@@ -74,24 +102,28 @@ export {
   readStudentPlacement,
   readWarWeek,
 } from "./application/placement-reads";
+
 export {
   listOjtTemplates,
   openOjtTemplate,
   publishOjtTemplate,
 } from "./application/ojt-templates";
+
 export { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
+
 export type {
   OjtTemplateFile,
-  OjtTemplateRepositoryShape,
   OjtTemplateRow,
   PublishTemplateInput,
 } from "./application/ports/ojt-template-repository";
+
 export { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
+
 export type {
   AdviserQueueRead,
   AdviserScopedRead,
-  PlacementReadsRepositoryShape,
 } from "./application/ports/placement-reads-repository";
+
 export type {
   AdviserPlacementRow,
   AdviserQueue,
@@ -114,6 +146,7 @@ export type {
   WarTimeRangeView,
   WarWeekView,
 } from "./domain/placement-views";
+
 export {
   mayReadDraftText,
   narrativeStatusOf,
@@ -121,7 +154,9 @@ export {
   redactWarWeeks,
   warWeekStatus,
 } from "./domain/placement-views";
+
 export type { OjtTemplateKind } from "./domain/ojt-template";
+
 export {
   isOjtTemplateKind,
   nextTemplateVersion,
@@ -132,6 +167,7 @@ export {
   templateInstructionsMinLength,
   templateInstructionsProblem,
 } from "./domain/ojt-template";
+
 export {
   ojtTemplateKindSchema,
   openTemplateSchema,
@@ -144,6 +180,7 @@ export {
   reportIdQuerySchema,
   warSubmissionsQuerySchema,
 } from "./placement-reads.contract";
+
 export type {
   OpenTemplatePayload,
   PostAnnouncementPayload,
@@ -152,7 +189,9 @@ export type {
   RemoveAnnouncementPayload,
   UpdateAnnouncementPayload,
 } from "./placement-reads.contract";
+
 export { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
+
 export type {
   ClearanceDetail,
   ClearanceEvidenceInput,
@@ -165,13 +204,14 @@ export type {
   NarrativeRow,
   OutsideHostInput,
   PlacementProgress,
-  PlacementWorkflowRepositoryShape,
   WarDayRow,
   WarQueueRow,
   WarReportRow,
   WarSubmissionRow,
 } from "./application/ports/placement-workflow-repository";
+
 export { folderDraftRoutes } from "./application/ports/placement-workflow-repository";
+
 export type {
   ClearanceDecision,
   ClearanceEvidenceKind,
@@ -185,6 +225,7 @@ export type {
   WarDecision,
   WarSubmissionStatus,
 } from "./domain/lcc-workflow";
+
 export {
   clearanceDecisionIsComplete,
   clearanceEvidenceKinds,
@@ -206,6 +247,7 @@ export {
   weekMinutes,
   weekNumberFor,
 } from "./domain/lcc-workflow";
+
 export {
   clearanceDecisionSchema,
   clearanceEvidenceKindSchema,
@@ -224,6 +266,7 @@ export {
   warDecisionSchema,
   warDraftSchema,
 } from "./placement-workflow.contract";
+
 export type {
   DecideClearancePayload,
   DecideNarrativePayload,
@@ -234,10 +277,15 @@ export type {
   SubmitSignedWarPayload,
   WarDraftPayload,
 } from "./placement-workflow.contract";
+
 export { endPlacement } from "./application/end-placement";
+
 export { getPlacement } from "./application/get-placement";
+
 export { listAdvisers } from "./application/list-advisers";
+
 export { listPlacements } from "./application/list-placements";
+
 export type {
   AdviserOption,
   EvaluationSummary,
@@ -245,16 +293,20 @@ export type {
   PlacementRow,
   PlacementTimeTotals,
 } from "./application/ports/placements-repository";
+
 export { canEndPlacement } from "./domain/placement-policy";
+
 export type {
   EvaluationFacts,
   PlacementStatus,
 } from "./domain/placement-policy";
+
 export {
   endPlacementSchema,
   placementListQuerySchema,
   placementStatusSchema,
 } from "./placements.contract";
+
 export type {
   EndPlacementInput,
   PlacementListQuery,

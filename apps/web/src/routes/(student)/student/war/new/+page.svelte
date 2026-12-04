@@ -2,7 +2,7 @@
   import { Banner, PageHeader } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
 
-  import WarEditor from "../war-editor.svelte";
+  import WarEditor from "@/routes/(student)/student/war/war-editor.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();

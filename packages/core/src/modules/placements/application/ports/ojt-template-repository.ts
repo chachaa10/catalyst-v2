@@ -1,11 +1,9 @@
+import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
+import type { FileRef } from "@core/modules/placements/domain/placement-views";
+import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { AppError } from "../../../../shared/errors";
-import type { OjtTemplateKind } from "../../domain/ojt-template";
-import type { FileRef } from "../../domain/placement-views";
-
-/** One current template. A retired version never appears in this shape. */
 export interface OjtTemplateRow {
   document: FileRef;
   instructions: string;
@@ -14,7 +12,6 @@ export interface OjtTemplateRow {
   version: number;
 }
 
-/** The download needs the store key. The web layer signs the short link. */
 export interface OjtTemplateFile extends OjtTemplateRow {
   declaredType: string;
   documentId: string;
@@ -31,7 +28,7 @@ export interface PublishTemplateInput {
   sectionCourseId: string;
 }
 
-export interface OjtTemplateRepositoryShape {
+export interface OjtTemplateRepositoryContract {
   readonly findCurrentTemplate: (input: {
     kind: OjtTemplateKind;
     sectionCourseIds: readonly string[];
@@ -39,11 +36,11 @@ export interface OjtTemplateRepositoryShape {
   readonly listCurrentTemplates: (input: {
     sectionCourseIds: readonly string[];
   }) => Effect.Effect<OjtTemplateRow[], AppError>;
-  /** Publish one version and retire the previous current version. */
+
   readonly publishTemplate: (
     input: PublishTemplateInput
   ) => Effect.Effect<OjtTemplateRow, AppError>;
-  /** The section courses of the actor: own enrollment, or own assignment. */
+
   readonly scopedSectionCourseIds: (input: {
     role: "adviser" | "student";
     userId: string;
@@ -52,5 +49,5 @@ export interface OjtTemplateRepositoryShape {
 
 export class OjtTemplateRepository extends Context.Service<
   OjtTemplateRepository,
-  OjtTemplateRepositoryShape
+  OjtTemplateRepositoryContract
 >()("catalyst-v2/placements/OjtTemplateRepository") {}

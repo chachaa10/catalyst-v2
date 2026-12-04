@@ -2,11 +2,12 @@
 	import { Chat } from "@ai-sdk/svelte";
 	import { createForm } from "@tanstack/svelte-form";
 	import { DefaultChatTransport } from "ai";
-	import { settle } from "../../lib/settle.ts";
+	import { settle } from "@/lib/settle.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 
 	let chatError = $state<string | null>(null);
+
 	const chat = new Chat({
 		onError: (error) => {
 			chatError = error.message;
@@ -21,9 +22,11 @@
 		defaultValues: { prompt: "" },
 		onSubmit: ({ value }) => {
 			const text = value.prompt.trim();
+
 			if (!text) {
 				return;
 			}
+
 			chatError = null;
 			void chat.sendMessage({ text });
 			promptForm.setFieldValue("prompt", "");
@@ -42,9 +45,11 @@
 
 	const retry = async () => {
 		chatError = null
+
 		const result = await settle(async () => {
 			await chat.regenerate()
 		})
+
 		if (!result.ok) {
 			chatError =
 				result.error instanceof Error

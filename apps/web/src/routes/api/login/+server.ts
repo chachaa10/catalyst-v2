@@ -1,9 +1,9 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { Effect } from "effect";
+import { Data, Effect, Predicate } from "effect";
 import { z } from "zod";
 
-import { runServerEffect } from "../../../lib/server/effect-result.server";
-import { auth, db } from "../../../services";
+import { runServerEffect } from "@/lib/server/effect-result.server";
+import { auth, db } from "@/services";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
@@ -12,11 +12,18 @@ const loginSchema = z.object({
 
 const GENERIC_ERROR = "The account or password is incorrect.";
 
-const jsonError = (message: string, status: number): Response =>
+class SignInFailure extends Data.TaggedError("SignInFailure")<{
+  cause?: unknown;
+}> {}
+
+const signInFailure = ({ cause }: { cause?: unknown }) =>
+  new SignInFailure({ cause });
+
+const jsonError = (message: string, status: number) =>
   Response.json({ message }, { status });
 
 export const POST: RequestHandler = async ({ request }) => {
-  const body = await request.json().catch(() => null);
+  const body: unknown = await request.json().catch(() => null);
   const parsed = loginSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -56,6 +63,7 @@ export const POST: RequestHandler = async ({ request }) => {
     select: { deactivatedAt: true },
     where: { email },
   });
+
   if (account?.deactivatedAt) {
     return Response.json(
       {
@@ -68,9 +76,9 @@ export const POST: RequestHandler = async ({ request }) => {
 
   const signedIn = await runServerEffect(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () =>
-        auth.api.signInEmail({
+      catch: (error) => signInFailure({ cause: error }),
+      try: async () =>
+        await auth.api.signInEmail({
           asResponse: true,
           body: { email, password },
           headers: request.headers,
@@ -89,11 +97,13 @@ export const POST: RequestHandler = async ({ request }) => {
   }
 
   if (response.status === 403) {
-    const payload = (await response.json().catch(() => null)) as {
-      code?: string;
-    } | null;
+    const payload: unknown = await response.json().catch(() => null);
 
-    if (payload?.code === "EMAIL_NOT_VERIFIED") {
+    if (
+      Predicate.isObject(payload) &&
+      Predicate.hasProperty(payload, "code") &&
+      payload.code === "EMAIL_NOT_VERIFIED"
+    ) {
       return Response.json(
         {
           code: "EMAIL_NOT_VERIFIED",

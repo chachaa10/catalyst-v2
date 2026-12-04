@@ -6,6 +6,7 @@
   import ClockIcon from "@lucide/svelte/icons/clock";
   import GraduationCapIcon from "@lucide/svelte/icons/graduation-cap";
   import RotateCwIcon from "@lucide/svelte/icons/rotate-cw";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -31,20 +32,201 @@
     weekLabel
   } from "#lib/ojt/format.js";
   import { nextStudentAction } from "#lib/ojt/student-home.js";
+  import type { ReadResult } from "#lib/ojt/student-home.js";
+  import type { ClearanceView } from "#lib/ojt/views.js";
 
   import StudentNotices from "./student-notices.svelte";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
-  const clearance = $derived(data.clearance.ok ? data.clearance.value : null);
-  const hours = $derived(data.hours.ok ? data.hours.value : null);
-  const placement = $derived(data.placement.ok ? data.placement.value : null);
-  const weeks = $derived(data.warWeeks.ok ? data.warWeeks.value : []);
+  const failureSchema = z.object({
+    code: z.enum([
+      "UNAVAILABLE",
+      "VALIDATION",
+      "UNAUTHORIZED",
+      "FORBIDDEN",
+      "NOT_FOUND",
+      "CONFLICT",
+      "DATABASE",
+      "INTERNAL",
+    ]),
+    message: z.string(),
+  });
+
+  const failureOf = (result: { ok: boolean }) => {
+    const parsed = failureSchema.safeParse(
+      "failure" in result ? result.failure : undefined
+    );
+
+    return parsed.success ? parsed.data : null;
+  };
+
+  const readResultOf = <T>(result: { ok: boolean; value?: T | null }) => {
+    if (!result.ok || !("value" in result) || result.value === undefined) {
+      return { ok: false } satisfies ReadResult<T | null>;
+    }
+
+    return { ok: true, value: result.value } satisfies ReadResult<T | null>;
+  };
+
+  const toneSchema = z.enum([
+    "active",
+    "attention",
+    "danger",
+    "neutral",
+    "success",
+    "warning",
+  ]);
+
+  const toneOf = (value: string) => {
+    const parsed = toneSchema.safeParse(value);
+
+    return parsed.success ? parsed.data : undefined;
+  };
+
+  const fileRefSchema = z.object({
+    fileName: z.string(),
+    href: z.string(),
+    sizeBytes: z.number(),
+  });
+
+  const clearanceViewSchema = z.object({
+    adviserName: z.string().nullable(),
+    hostName: z.string(),
+    requiredKinds: z.array(
+      z.enum([
+        "company_acceptance",
+        "memorandum_of_agreement",
+        "statement_of_co_responsibility",
+      ])
+    ),
+    route: z.enum(["outside", "portal"]),
+    state: z.enum(["cleared", "needs_review", "none", "returned"]),
+    submissions: z.array(
+      z.object({
+        decidedAt: z.string().nullable(),
+        decision: z.enum(["cleared", "in_review", "returned"]),
+        evidence: z.array(
+          z.object({
+            file: fileRefSchema,
+            kind: z.enum([
+              "company_acceptance",
+              "memorandum_of_agreement",
+              "statement_of_co_responsibility",
+            ]),
+          })
+        ),
+        id: z.string(),
+        returnReason: z.string().nullable(),
+        revision: z.number(),
+        submittedAt: z.string(),
+      })
+    ),
+  });
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
+  const warWeekSchema = z.object({
+    decidedAt: z.string().nullable(),
+    id: z.string(),
+    returnReason: z.string().nullable(),
+    revision: z.number(),
+    signedFile: fileRefSchema.nullable(),
+    status: warStatusSchema,
+    studentName: z.string(),
+    submittedAt: z.string().nullable(),
+    totalMinutes: z.number().nullable(),
+    weekEnd: z.string(),
+    weekNumber: z.number(),
+    weekStart: z.string(),
+  });
+
+  interface WarWeekSource {
+    decidedAt: string | null;
+    id: string;
+    returnReason: string | null;
+    revision: number;
+    signedFile: unknown;
+    status: string;
+    studentName: string;
+    submittedAt: string | null;
+    totalMinutes: number | null;
+    weekEnd: string;
+    weekNumber: number;
+    weekStart: string;
+  }
+
+  const warWeeksOf = (
+    value: readonly WarWeekSource[] | null | undefined
+  ) => {
+    const parsed = z.array(warWeekSchema).safeParse(value);
+
+    return parsed.success ? parsed.data : [];
+  };
+
+  const warToneOf = (status: string) => {
+    const parsed = warStatusSchema.safeParse(status);
+
+    return parsed.success ? warTone[parsed.data] : undefined;
+  };
+
+  const clearanceResult = $derived.by(() => {
+    const source = data.clearance;
+
+    if (!source.ok || !("value" in source)) {
+      return { ok: false } satisfies ReadResult<ClearanceView | null>;
+    }
+
+    if (source.value === null) {
+      return { ok: true, value: null } satisfies ReadResult<ClearanceView | null>;
+    }
+
+    const parsed = clearanceViewSchema.safeParse(source.value);
+
+    return parsed.success
+      ? ({ ok: true, value: parsed.data } satisfies ReadResult<ClearanceView | null>)
+      : ({ ok: false } satisfies ReadResult<ClearanceView | null>);
+  });
+
+  const clearance = $derived(clearanceResult.ok ? clearanceResult.value : null);
+
+  const hoursResult = $derived(readResultOf(data.hours));
+
+  const hours = $derived(hoursResult.ok ? hoursResult.value : null);
+
+  const placementResult = $derived(readResultOf(data.placement));
+
+  const placement = $derived(placementResult.ok ? placementResult.value : null);
+
+  const warWeeksResult = $derived(readResultOf(data.warWeeks));
+
+  const weeks = $derived(
+    warWeeksOf(warWeeksResult.ok ? warWeeksResult.value : [])
+  );
+
+  const hoursFailure = $derived(failureOf(data.hours));
+
+  const warFailure = $derived(failureOf(data.warWeeks));
+
+  const announcementFailure = $derived(failureOf(data.announcements));
+
+  const announcementsResult = $derived(readResultOf(data.announcements));
+
+  const announcements = $derived(
+    announcementsResult.ok ? (announcementsResult.value ?? []) : []
+  );
 
   const recordedWeeks = $derived(
     weeks.filter((week) => week.status === "hours_recorded")
   );
+
   const openWeeks = $derived(
     weeks.filter((week) => week.status === "in_review")
   );
@@ -55,10 +237,7 @@
       hours.recordedMinutes >= hours.targetMinutes
   );
 
-  /**
-   * A past end time ends a notice without a sweep. The core list already hides
-   * an ended row, so this guards the time between the query and the render.
-   */
+  
   const announcementIsEnded = (notice: {
     endsAt: string | null;
     status: "posted" | "removed" | "expired";
@@ -67,13 +246,9 @@
     (notice.endsAt !== null &&
       new Date(notice.endsAt).getTime() <= Date.now());
 
-  /**
-   * The latest folder status decides the one next action. A failed status read
-   * holds its own state, so the screen never asks for a second folder.
-   */
   const nextAction = $derived(
     nextStudentAction({
-      clearance: data.clearance,
+      clearance: clearanceResult,
       hasPlacement: placement !== null,
       ojtComplete: placement?.status === "completed",
       targetReached,
@@ -81,7 +256,8 @@
     })
   );
 
-  /** The main control needs a real route. A retry holds no route. */
+  const nextTone = $derived(toneOf(nextAction.tone));
+
   const opensTheFolder = $derived(
     nextAction.action?.href === "/student/placement"
   );
@@ -119,7 +295,7 @@
     <Card>
       <CardHeader class="gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <StatusBadge label={nextAction.label} tone={nextAction.tone} />
+          <StatusBadge label={nextAction.label} tone={nextTone} />
           <span class="text-[12px] font-medium text-muted-foreground">Next action</span>
         </div>
         <h2 class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance">
@@ -156,9 +332,9 @@
     </Card>
   </section>
 
-  {#if !data.hours.ok && data.hours.failure.code !== "NOT_FOUND"}
+  {#if hoursFailure !== null && hoursFailure.code !== "NOT_FOUND"}
     <Banner
-      description={data.hours.failure.message}
+      description={hoursFailure.message}
       title="Hours are not available"
       tone="warning"
     />
@@ -224,7 +400,7 @@
           <div class="grid gap-2 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Status</span>
-              <StatusBadge label={nextAction.label} tone={nextAction.tone} />
+              <StatusBadge label={nextAction.label} tone={nextTone} />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Host</span>
@@ -270,7 +446,7 @@
       </CardHeader>
       <CardContent class="space-y-4">
         {#if !data.warWeeks.ok}
-          <p class="text-sm text-muted-foreground">{data.warWeeks.failure.message}</p>
+          <p class="text-sm text-muted-foreground">{warFailure?.message}</p>
         {:else if recentWeeks.length === 0}
           <EmptyState
             description="A week shows here after you save a draft or upload a signed report."
@@ -292,7 +468,7 @@
                 </div>
                 <StatusBadge
                   label={statusLabel(week.status)}
-                  tone={warTone[week.status]}
+                  tone={warToneOf(week.status)}
                 />
               </li>
             {/each}
@@ -325,17 +501,17 @@
       </CardDescription>
     </CardHeader>
     <CardContent>
-      {#if !data.announcements.ok && data.announcements.failure.code !== "UNAVAILABLE"}
+      {#if announcementFailure !== null && announcementFailure.code !== "UNAVAILABLE"}
         <p class="text-sm text-muted-foreground">
-          {data.announcements.failure.message}
+          {announcementFailure.message}
         </p>
-      {:else if !data.announcements.ok || data.announcements.value.length === 0}
+      {:else if !data.announcements.ok || announcements.length === 0}
         <p class="text-sm text-muted-foreground">
           No announcement yet. Read the forms and instructions while you wait.
         </p>
       {:else}
         <ul class="grid gap-3">
-          {#each data.announcements.value as announcement (announcement.id)}
+          {#each announcements as announcement (announcement.id)}
             {@const ended = announcementIsEnded(announcement)}
             <li class="rounded-lg border border-border bg-card p-3">
               <div class="flex flex-wrap items-start justify-between gap-2">

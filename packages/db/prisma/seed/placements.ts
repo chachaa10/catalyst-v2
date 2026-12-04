@@ -1,4 +1,5 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import type { Prisma } from "../generated/client";
 import {
   ClearanceDocumentKind,
@@ -10,9 +11,9 @@ import {
   TimeEntryStatus,
   WeeklyReportStatus,
 } from "../generated/client";
-import { EVALUATIONS, WEEKLY_REPORTS } from "./fixtures";
-import { CLEARANCES } from "./ojt-fixtures";
-import type { ClearanceFixture } from "./ojt-fixtures";
+import { CLEARANCES } from "./ojt.fixture";
+import type { ClearanceFixture } from "./ojt.fixture";
+import { EVALUATIONS, WEEKLY_REPORTS } from "./seed.fixture";
 import type {
   ApplicationView,
   CompanyView,
@@ -30,15 +31,11 @@ const evidenceType: Record<ClearanceDocumentKind, DocumentType> = {
     DocumentType.statement_of_co_responsibility,
 };
 
-const timeEntryRowsFor = (
-  placement: PlacementView,
-  now: Date
-): Prisma.TimeEntryCreateManyInput[] => {
+const timeEntryRowsFor = (placement: PlacementView, now: Date) => {
   const rows: Prisma.TimeEntryCreateManyInput[] = [];
   const employerId = placement.company?.employer.id;
 
   if (employerId === undefined) {
-    // An outside host has no Catalyst account, so it has no earlier daily entries.
     return rows;
   }
 
@@ -58,6 +55,7 @@ const timeEntryRowsFor = (
         8
       )
     );
+
     const endsAt = new Date(startsAt.getTime() + 9 * 60 * 60 * 1000);
 
     rows.push({
@@ -84,7 +82,7 @@ const seedReports = async (
   db: Database,
   placements: PlacementMap,
   now: Date
-): Promise<void> => {
+) => {
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
   const reportRows: Prisma.WeeklyReportCreateManyInput[] = [];
 
@@ -101,9 +99,11 @@ const seedReports = async (
     const weekStart = startOfUtcWeek(addDays(now, fixture.weekOffset));
     const weekEnd = addDays(weekStart, 6);
     const documentId = newId();
+
     const decided =
       fixture.status === WeeklyReportStatus.approved ||
       fixture.status === WeeklyReportStatus.superseded;
+
     const week = weekStart.toISOString().slice(0, 10);
 
     documentRows.push({
@@ -126,8 +126,18 @@ const seedReports = async (
       decidedById: decided ? employerId : null,
       documentId,
       employerComment: fixture.employerComment ?? null,
-      employerCommentedAt: fixture.employerComment ? addDays(weekEnd, 2) : null,
-      employerCommentedById: fixture.employerComment ? employerId : null,
+      employerCommentedAt:
+        fixture.employerComment === null ||
+        fixture.employerComment === undefined ||
+        fixture.employerComment.length === 0
+          ? null
+          : addDays(weekEnd, 2),
+      employerCommentedById:
+        fixture.employerComment === null ||
+        fixture.employerComment === undefined ||
+        fixture.employerComment.length === 0
+          ? null
+          : employerId,
       id: newId(),
       placementId: placement.id,
       rejectionReason: fixture.rejectionReason ?? null,
@@ -147,7 +157,7 @@ const seedEvaluations = async (
   db: Database,
   placements: PlacementMap,
   now: Date
-): Promise<void> => {
+) => {
   const evaluationRows: Prisma.EvaluationCreateManyInput[] = [];
   const scoreRows: Prisma.EvaluationScoreCreateManyInput[] = [];
 
@@ -200,7 +210,7 @@ const seedCompletions = async (
   db: Database,
   placements: PlacementMap,
   now: Date
-): Promise<void> => {
+) => {
   const completed = getOrThrow(placements, "jose-bluehorizon-ops");
   const employerId = completed.company?.employer.id;
 
@@ -315,7 +325,7 @@ const placementRowFor = (
   clearanceId: string,
   placementId: string,
   now: Date
-): Prisma.PlacementCreateManyInput | null => {
+) => {
   const { placement } = fixture;
 
   if (placement === undefined) {
@@ -363,14 +373,17 @@ const buildClearanceRows = (
 
   for (const fixture of CLEARANCES) {
     const student = getOrThrow(students, fixture.studentKey);
+
     const application =
       fixture.applicationKey === undefined
         ? null
         : getOrThrow(applications, fixture.applicationKey);
+
     const company =
       fixture.companyKey === undefined
         ? null
         : getOrThrow(companies, fixture.companyKey);
+
     const clearanceId = newId();
 
     clearanceRows.push({
@@ -393,6 +406,7 @@ const buildClearanceRows = (
     evidenceRows.push(...revisions.evidence);
 
     const placementId = newId();
+
     const placementRow = placementRowFor(
       fixture,
       student,
@@ -432,10 +446,11 @@ export const seedPlacements = async (
   companies: Map<string, CompanyView>,
   students: StudentView[],
   now: Date
-): Promise<PlacementMap> => {
+) => {
   const studentMap = new Map(
     students.map((student) => [student.fixture.key, student])
   );
+
   const built = buildClearanceRows(studentMap, applications, companies, now);
 
   await db.placementClearance.createMany({ data: built.clearanceRows });

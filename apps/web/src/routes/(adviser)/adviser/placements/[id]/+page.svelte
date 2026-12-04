@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { z } from "zod";
+
   import {
     Banner,
     PageHeader,
@@ -30,9 +32,37 @@
   let { data, form }: PageProps = $props();
 
   const placement = $derived(data.placement);
+
   const openNarratives = $derived(
     placement.narratives.filter((row) => row.status === "in_review")
   );
+
+  const clearanceStateSchema = z.enum([
+    "cleared",
+    "needs_review",
+    "none",
+    "returned",
+  ]);
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
+  const clearanceToneFor = (state: string) => {
+    const parsed = clearanceStateSchema.safeParse(state);
+
+    return parsed.success ? clearanceTone[parsed.data] : undefined;
+  };
+
+  const warToneFor = (status: string) => {
+    const parsed = warStatusSchema.safeParse(status);
+
+    return parsed.success ? warTone[parsed.data] : undefined;
+  };
 </script>
 
 <svelte:head>
@@ -47,7 +77,7 @@
     {#snippet actions()}
       <StatusBadge
         label={statusLabel(placement.clearanceState)}
-        tone={clearanceTone[placement.clearanceState]}
+        tone={clearanceToneFor(placement.clearanceState)}
       />
       <Button href={data.back.href} variant="outline">{data.back.label}</Button>
     {/snippet}
@@ -82,7 +112,7 @@
                 {/if}
               </p>
             </div>
-            <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
+            <StatusBadge label={statusLabel(week.status)} tone={warToneFor(week.status)} />
           </div>
         {/each}
       {/if}

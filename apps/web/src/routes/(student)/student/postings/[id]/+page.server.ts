@@ -12,9 +12,12 @@ import {
 } from "#lib/server/ojt/marketplace.server.js";
 import { getOwnStudentFacts } from "#lib/server/ojt/student-facts.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
+import { studentFeedback } from "@/routes/(student)/student/feedback.js";
 
-import { studentFeedback } from "../../feedback.js";
 import type { Actions, PageServerLoad } from "./$types";
+
+const isTextField = (value: unknown): value is string =>
+  typeof value === "string";
 
 const applyFormSchema = z.object({
   search: z.string().trim().max(120),
@@ -24,11 +27,6 @@ const applyFormSchema = z.object({
   ),
 });
 
-/**
- * The posting, and the own application to it when one exists.
- * The apply form sends the resume and the adviser-signed endorsement letter.
- * The search term travels with the page, so the back link keeps the list view.
- */
 export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
   const search = (url.searchParams.get("search") ?? "").trim();
@@ -36,6 +34,7 @@ export const load = (async ({ parent, params, url }) => {
   const posting = requireOjt(
     await getOpenPosting({ actor, postingId: params.id })
   );
+
   const [applications, student] = await Promise.all([
     listOwnApplications({ actor, search: "" }),
     getOwnStudentFacts({ actor }),
@@ -59,12 +58,14 @@ export const actions = {
   apply: async ({ locals, params, request, url }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+    const consent = body.get("consent");
+    const search = body.get("search") ?? url.searchParams.get("search") ?? "";
+
     const parsed = applyFormSchema.safeParse({
-      consent: String(body.get("consent") ?? ""),
-      search: String(
-        body.get("search") ?? url.searchParams.get("search") ?? ""
-      ),
+      consent: isTextField(consent) ? consent : "",
+      search: isTextField(search) ? search : "",
     });
+
     if (!parsed.success) {
       return fail(400, {
         field: "consent",
@@ -78,7 +79,8 @@ export const actions = {
     }
 
     const resume = await readPdfFrom(body, "resume");
-    if (!resume.ok) {
+
+    if (!resume.ok || resume.file === undefined) {
       return fail(400, {
         field: "resume",
         message: `Resume: ${resume.message}`,
@@ -86,7 +88,8 @@ export const actions = {
     }
 
     const endorsement = await readPdfFrom(body, "endorsement");
-    if (!endorsement.ok) {
+
+    if (!endorsement.ok || endorsement.file === undefined) {
       return fail(400, {
         field: "endorsement",
         message: `Endorsement letter: ${endorsement.message}`,
@@ -114,10 +117,12 @@ export const actions = {
     }
 
     const query = new URLSearchParams({ receipt: "1" });
+
     if (parsed.data.search.length > 0) {
       query.set("search", parsed.data.search);
     }
-    redirect(
+
+    return redirect(
       303,
       `/student/applications/${result.value.applicationId}?${query}`
     );

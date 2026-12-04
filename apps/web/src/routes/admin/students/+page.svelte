@@ -45,9 +45,11 @@
   let status = $state("");
   let createFormElement = $state<HTMLFormElement | null>(null);
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
     createFormElement = element;
+
     return () => {
       formElement = undefined;
       createFormElement = null;
@@ -57,30 +59,36 @@
   const accounts = ["active", "deactivated", "none"] as const;
 
   const programOptions = $derived([...new Set(data.rows.map((row) => row.programCode))]);
+
   const programChoices = $derived([
     { label: "All programs", value: "all" },
     ...programOptions.map((option) => ({ label: option, value: option })),
   ]);
+
   const sectionChoices = $derived([
     { label: "All sections", value: "" },
     ...[...new Set(data.rows.map((row) => row.sectionCode))]
       .toSorted()
       .map((value) => ({ label: value, value })),
   ]);
+
   const placementChoices = $derived([
     { label: "All placements", value: "" },
     ...[...new Set(data.rows.map((row) => row.placementState))]
       .toSorted()
       .map((value) => ({ label: statusOf(value), value })),
   ]);
+
   const accountChoices = $derived([
     { label: "All accounts", value: "all" },
     ...accounts.map((option) => ({ label: statusOf(option), value: option })),
   ]);
 
   const allRows = $derived(query.data ?? data.rows);
+
   const rows = $derived.by(() => {
     const term = queryText.trim().toLowerCase();
+
     return allRows.filter((row) => {
       const matchesQuery =
         term === "" ||
@@ -88,6 +96,7 @@
           .join(" ")
           .toLowerCase()
           .includes(term);
+
       return (
         matchesQuery &&
         (program === "all" || row.programCode === program) &&
@@ -99,6 +108,7 @@
   });
 
   const lastPage = $derived(Math.max(1, Math.ceil(rows.length / pageSize)));
+
   const activeFilters = $derived(
     (queryText.trim() === "" ? 0 : 1) +
       (program === "all" ? 0 : 1) +
@@ -115,9 +125,11 @@
     if (selectedIds.length > 0) {
       return fillCounts(feedback.selectRows.announce, [selectedIds.length]);
     }
+
     if (activeFilters === 0) {
       return "";
     }
+
     return rows.length === 1
       ? "1 student matches."
       : fillCounts(feedback.filterStudents.announce, [rows.length]);
@@ -127,6 +139,7 @@
     page = 1;
     selectedIds = [];
   };
+
   const reset = () => {
     queryText = "";
     program = "all";
@@ -141,52 +154,69 @@
       ? "No account"
       : state.replaceAll("_", " ").replace(/^./u, (initial) => initial.toUpperCase());
 
-  const accountTone = (state: string): StatusTone => {
+  const accountTone = (state: string) => {
     if (state === "active") {
-      return "active";
+      return "active" satisfies StatusTone;
     }
+
     if (state === "deactivated") {
-      return "danger";
+      return "danger" satisfies StatusTone;
     }
-    return "attention";
-  };
-  const placementTone = (state: string): StatusTone => {
-    if (state === "active") {
-      return "active";
-    }
-    if (state === "completed") {
-      return "success";
-    }
-    if (state === "ended") {
-      return "neutral";
-    }
-    return "warning";
+
+    return "attention" satisfies StatusTone;
   };
 
+  const placementTone = (state: string) => {
+    if (state === "active") {
+      return "active" satisfies StatusTone;
+    }
+
+    if (state === "completed") {
+      return "success" satisfies StatusTone;
+    }
+
+    if (state === "ended") {
+      return "neutral" satisfies StatusTone;
+    }
+
+    return "warning" satisfies StatusTone;
+  };
+
+  const profileIds: string[] = [];
+  const accountDefaults = { profileIds } satisfies { profileIds: string[] };
+
   const accountsForm = createForm(() => ({
-    defaultValues: { profileIds: [] as string[] },
+    defaultValues: accountDefaults,
     onSubmit: async () => {
       if (selectedIds.length === 0) {
         return;
       }
+
       status = "Creating accounts…";
       const result = await createAccounts(client, options, selectedIds);
+
       if (!result.ok) {
         status = "";
+
         return;
       }
+
       status =
-        result.data?.["unchanged"] === true ? "No accounts created." : "";
+        "data" in result && result.data?.["unchanged"] === true
+          ? "No accounts created."
+          : "";
       selectedIds = [];
     },
   }));
+
   const isCreating = accountsForm.useSelector((state) => state.isSubmitting);
 
-  const confirmCreate = () => {
+  const confirmCreate = async () => {
     if (!createFormElement || isCreating.current || selectedIds.length === 0) {
       return;
     }
-    void accountsForm.handleSubmit();
+
+    await accountsForm.handleSubmit();
   };
 
   const toggleMobileRow = (id: string, checked: boolean | "indeterminate") => {

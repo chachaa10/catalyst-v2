@@ -13,23 +13,28 @@
 
   let pending = $state<Record<string, string[]>>({});
 
-  const view = $derived.by((): GroupView => {
+  const view = $derived.by(()=> {
     if (form?.status === "failure" && form.group === data.view.param) {
       const wanted = new Set(form.values);
+
       const cells = data.view.cells.map((cell) => ({
         ...cell,
         allowed: wanted.has(cell.key),
       }));
+
       return {
         ...data.view,
         allowed: cells.filter((cell) => cell.allowed).length,
         cells,
       };
     }
+
     return data.view;
   });
+
   const param = $derived(view.param);
   const currentPending = $derived(pending[param] ?? allowedKeys(view.cells));
+
   const pendingCount = $derived(
     currentPending.filter((key) => !allowedKeys(view.cells).includes(key))
       .length +

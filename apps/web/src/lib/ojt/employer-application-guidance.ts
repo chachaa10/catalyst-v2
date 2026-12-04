@@ -1,12 +1,5 @@
 import type { ApplicationStatus, OfferStatus } from "./views.js";
 
-/**
- * The next valid action for one application, as the Employer reads it.
- *
- * The server keeps the state rules. This file only names the one action that
- * moves the record on, and the words that a costly action confirms with. The
- * confirm names the record and the effect before the employer commits.
- */
 export type EmployerNextKey =
   | "decide"
   | "interview"
@@ -16,11 +9,10 @@ export type EmployerNextKey =
   | "wait";
 
 export interface EmployerNextAction {
-  /** The short state word on the badge. */
   label: string;
-  /** The one action. */
+
   action: string;
-  /** Who acts, and what follows. */
+
   detail: string;
   key: EmployerNextKey;
 }
@@ -41,19 +33,20 @@ const closed: EmployerNextAction = {
 };
 
 export const employerNextAction = (input: {
-  /** The answer deadline, already formatted for the screen. */
   offerDeadline: string | null;
   offerStatus: OfferStatus | null;
   status: ApplicationStatus;
-}): EmployerNextAction => {
+}) => {
   switch (input.status) {
     case "accepted": {
       return accepted;
     }
+
     case "rejected":
     case "withdrawn": {
       return closed;
     }
+
     case "offered": {
       if (input.offerStatus !== "open") {
         return {
@@ -64,6 +57,7 @@ export const employerNextAction = (input: {
           label: "Offer closed",
         };
       }
+
       return {
         action: "Wait for the student answer.",
         detail:
@@ -74,6 +68,7 @@ export const employerNextAction = (input: {
         label: "Offer open",
       };
     }
+
     case "interview": {
       return {
         action: "Send one open offer.",
@@ -83,6 +78,7 @@ export const employerNextAction = (input: {
         label: "Interview set",
       };
     }
+
     case "shortlisted": {
       return {
         action: "Record the interview or send one offer.",
@@ -92,6 +88,7 @@ export const employerNextAction = (input: {
         label: "Shortlisted",
       };
     }
+
     case "submitted": {
       return {
         action: "Review the application.",
@@ -101,6 +98,7 @@ export const employerNextAction = (input: {
         label: "New",
       };
     }
+
     case "under_review": {
       return {
         action: "Review the application.",
@@ -110,14 +108,13 @@ export const employerNextAction = (input: {
         label: "In review",
       };
     }
+
     default: {
-      // Every state holds an answer. A new state still names one next step.
       return closed;
     }
   }
 };
 
-/** The costly actions that confirm before the employer commits. */
 export type EmployerCostlyEffect =
   | "reject_application"
   | "send_offer"
@@ -129,16 +126,16 @@ export interface EmployerActionConfirm {
   title: string;
 }
 
-/** The confirm names the record and the effect. */
 export const employerActionConfirm = (input: {
   companyName: string;
-  /** The answer deadline for a sent offer, already formatted. */
+
   deadline?: string | null;
   effect?: EmployerCostlyEffect;
   postingTitle: string;
   studentName: string;
-}): EmployerActionConfirm => {
+}) => {
   const record = `${input.studentName} for ${input.postingTitle} at ${input.companyName}`;
+
   if (input.effect === "withdraw_offer") {
     return {
       confirmLabel: "Withdraw the offer",
@@ -146,6 +143,7 @@ export const employerActionConfirm = (input: {
       title: "Withdraw this offer?",
     };
   }
+
   if (input.effect === "reject_application") {
     return {
       confirmLabel: "Reject the application",
@@ -153,6 +151,7 @@ export const employerActionConfirm = (input: {
       title: "Reject this application?",
     };
   }
+
   return {
     confirmLabel: "Send the offer",
     detail:

@@ -31,6 +31,7 @@
       if (pending) {
         return;
       }
+
       pending = true;
       failure = "";
 
@@ -40,20 +41,24 @@
           headers: { accept: "application/json", "x-sveltekit-action": "true" },
           method: "POST",
         });
+
         return deserialize(await response.text());
       });
 
       pending = false;
+
       if (!sent.ok || sent.value.type === "error") {
         failure = "Could not sign out. Try again.";
+
         return;
       }
+
       await applyAction(sent.value);
     },
   }));
 </script>
 
-<!-- The native post keeps sign-out working without JavaScript. -->
+
 <form
   action="/login?/signOut"
   class={className}

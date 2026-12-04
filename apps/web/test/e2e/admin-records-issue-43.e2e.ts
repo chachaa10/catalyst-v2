@@ -1,15 +1,3 @@
-/**
- * The Admin records journey. Ticket #43.
- *
- * The report names the term and every filter in force, tells a filter with no
- * row apart from a failed read, and holds no link to private student work. The
- * archive, the audit trail, and the privacy requests stay one step from the
- * report and keep the existing permissions.
- *
- * The failed read hides one column, so the write to the database is undone in
- * a finally block. The file writes no row of its own, because the journey reads
- * the seeded school records.
- */
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -18,16 +6,14 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { textContrast } from "./contrast";
+import { fixtures } from "./e2e.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase, repositoryRoot } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading, expectShell } from "./journeys";
 import { actAs, adviserEmail } from "./session";
 
-/** The report totals. A failed read must not fill this region. */
 const totalsRegion = (page: Page) =>
   page.getByRole("region", { name: "OJT totals" });
 
-/** The report data region. */
 const reportPath = "/admin/reports";
 
 const termLabel = () =>
@@ -37,10 +23,11 @@ const secondProgramLabel = "BSIS · BS Information Systems";
 
 const firstProgramLabel = () => {
   const code = "bscs";
+
   return `${code.toUpperCase()} · BS Computer Science`;
 };
 
-const psql = (statement: string): void => {
+const psql = (statement: string) => {
   execFileSync(
     "psql",
     [
@@ -54,12 +41,7 @@ const psql = (statement: string): void => {
   );
 };
 
-/**
- * Rename the placement state column, so the totals read fails for every
- * request. The rename runs only when the column that the last call left is
- * there, so a second call changes nothing.
- */
-const renamePlacementStatus = (from: string, to: string): void => {
+const renamePlacementStatus = (from: string, to: string) => {
   psql(`DO $$
 BEGIN
   IF EXISTS (
@@ -71,22 +53,26 @@ BEGIN
 END $$;`);
 };
 
-const hidePlacementStatus = (): void =>
+const hidePlacementStatus = () => {
   renamePlacementStatus("status", "status_hidden");
-const showPlacementStatus = (): void =>
+};
+
+const showPlacementStatus = () => {
   renamePlacementStatus("status_hidden", "status");
+};
 
 const alertTitle = (page: Page) =>
   page.getByRole("alert").locator('[data-slot="alert-title"]');
 
-/** The value of one option in a filter select, found by its label. */
-const optionValue = async (page: Page, label: string): Promise<string> => {
+const optionValue = async (page: Page, label: string) => {
   const option = page
     .locator("select option")
     .filter({ hasText: label })
     .first();
+
   const value = await option.getAttribute("value");
   expect(value, `the filter value for ${label}`).toBeTruthy();
+
   return value ?? "";
 };
 
@@ -96,15 +82,18 @@ test.describe("the Admin report", () => {
     await expectHeading(page, "OJT report");
 
     const programId = await optionValue(page, firstProgramLabel());
+
     const query = new URLSearchParams({
       program: programId,
       status: "active",
       term: fixtures().term.id,
     });
+
     const program = page.getByRole("combobox", {
       name: "Program",
       exact: true,
     });
+
     await program.selectOption(programId);
     await page
       .getByLabel("Term", { exact: true })
@@ -121,7 +110,6 @@ test.describe("the Admin report", () => {
     );
     await expect(page.getByLabel("OJT status")).toHaveValue("active");
 
-    // The totals name the applied filters, not just the selected options.
     const totals = totalsRegion(page);
     await expect(totals).toContainText(
       `${termLabel()} · ${firstProgramLabel()} · Active`
@@ -132,7 +120,6 @@ test.describe("the Admin report", () => {
     await page.goto(`${reportPath}?term=no-such-term&status=unknown`);
     await expectHeading(page, "OJT report");
 
-    // The screen names what it read, so a stale link cannot mislead.
     await expect(totalsRegion(page)).toContainText(
       "All terms · All programs · All statuses"
     );
@@ -145,21 +132,20 @@ test.describe("the Admin report", () => {
     const totals = totalsRegion(page);
     await expect(totals).toBeVisible();
 
-    // A total is a count. It never opens a student row or a folder.
     const hrefs = await totals
       .getByRole("link")
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute("href") ?? "")
       );
-    expect(hrefs, "no link out of the totals").toEqual([]);
 
-    // The CSV holds the same totals, and no student identity.
+    expect(hrefs, "no link out of the totals").toStrictEqual([]);
+
     const download = page.getByRole("link", { name: "Download CSV" });
     const href = await download.getAttribute("href");
     expect(href, "the CSV link").toBeTruthy();
 
     const csv = await page.request.get(href ?? "");
-    expect(csv.ok(), "the CSV read").toBe(true);
+    expect(csv.ok(), "the CSV read").toBeTruthy();
     const body = await csv.text();
     expect(body).toContain("Recorded minutes");
     expect(body).not.toContain(fixtures().student.studentId);
@@ -176,7 +162,6 @@ test.describe("the Admin report", () => {
     await page.goto(`${reportPath}?program=${programId}`);
     await expectHeading(page, "OJT report");
 
-    // The read answered. The filter holds no placement, and the screen says so.
     await expect(totalsRegion(page)).toContainText(secondProgramLabel);
     await expect(page.getByText("No matching placements")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
@@ -184,11 +169,11 @@ test.describe("the Admin report", () => {
       0
     );
 
-    // The CSV of the same filter holds one total row and no placement row.
     const csv = await page.request.get(
       `${reportPath}/export?program=${programId}`
     );
-    expect(csv.ok()).toBe(true);
+
+    expect(csv.ok()).toBeTruthy();
     expect(await csv.text()).toContain("Total,All programs,0,0,0,0,0");
   });
 });
@@ -196,10 +181,10 @@ test.describe("the Admin report", () => {
 test.describe("a failed report read", () => {
   test("offers a retry and shows no false zero", async ({ page }) => {
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
 
-      // The failure is named, so nobody reads a zero as a real count.
       const alert = page.getByRole("alert");
       await expect(alert).toContainText("The report did not load");
       await expect(totalsRegion(page)).toHaveCount(0);
@@ -211,7 +196,6 @@ test.describe("a failed report read", () => {
       const retry = page.getByRole("link", { name: "Retry report" });
       await expect(retry).toBeVisible();
 
-      // The read answers again, and the retry shows the true totals.
       showPlacementStatus();
       await retry.click();
       await expectHeading(page, "OJT report");
@@ -226,6 +210,7 @@ test.describe("a failed report read", () => {
     page,
   }) => {
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
       const retry = page.getByRole("link", { name: "Retry report" });
@@ -235,11 +220,12 @@ test.describe("a failed report read", () => {
 
       const ring = await retry.evaluate((node) => {
         const style = getComputedStyle(node);
+
         return { outline: style.outlineStyle, shadow: style.boxShadow };
       });
-      expect(ring.outline !== "none" || ring.shadow !== "none").toBe(true);
 
-      // Enter runs the same read again, without a pointer.
+      expect(ring.outline !== "none" || ring.shadow !== "none").toBeTruthy();
+
       showPlacementStatus();
       await page.keyboard.press("Enter");
       await expect(totalsRegion(page)).toBeVisible();
@@ -252,6 +238,7 @@ test.describe("a failed report read", () => {
     page,
   }) => {
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
       await expect(page.getByRole("alert")).toContainText(
@@ -277,23 +264,21 @@ test.describe("a failed report read", () => {
     await page.goto(`${reportPath}?term=${fixtures().term.id}`);
     await expectHeading(page, "OJT report");
 
-    // The term stays readable on one column.
     await expect(totalsRegion(page)).toContainText(termLabel());
 
-    // The main export holds the 44 by 44 CSS pixel target.
     const download = page.getByRole("link", { name: "Download CSV" });
     await expect(download).toBeInViewport();
     const box = await download.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // The page reflows at 320 pixels and asks for no sideways scroll.
     const width = await page.evaluate(
       () => document.documentElement.scrollWidth
     );
+
     expect(width).toBeLessThanOrEqual(320);
 
-    // The recovery control holds the same target on the same phone.
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
       const retry = page.getByRole("link", { name: "Retry report" });
@@ -304,6 +289,7 @@ test.describe("a failed report read", () => {
       const failedWidth = await page.evaluate(
         () => document.documentElement.scrollWidth
       );
+
       expect(failedWidth).toBeLessThanOrEqual(320);
     } finally {
       showPlacementStatus();
@@ -318,7 +304,6 @@ test.describe("the retained records", () => {
     await page.goto(reportPath);
     await expectShell(page);
 
-    // The Records destination holds the retained records of this role.
     const nav = page.getByRole("navigation", { name: "Admin navigation" });
     await expect(nav.getByRole("button", { name: "Records" })).toHaveAttribute(
       "aria-expanded",
@@ -330,7 +315,6 @@ test.describe("the retained records", () => {
     ).toBeVisible();
     await expect(records.getByRole("link", { name: "Archive" })).toBeVisible();
 
-    // A privacy request is one click from the report.
     await records.getByRole("link", { name: "Data requests" }).click();
     await expectHeading(page, "Data requests");
     await expectShell(page);
@@ -340,7 +324,6 @@ test.describe("the retained records", () => {
   test("another role cannot open the retained records", async ({ page }) => {
     await actAs(page, adviserEmail);
 
-    // The permission still decides the screen, not the navigation.
     const audit = await page.goto("/admin/audit");
     expect(audit?.status(), "/admin/audit is refused").toBe(403);
 
@@ -356,6 +339,7 @@ test.describe("the Admin home action outcomes", () => {
     const requests: string[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
+
       if (
         url.pathname === "/admin/home" ||
         url.pathname.endsWith("__data.json")
@@ -366,23 +350,26 @@ test.describe("the Admin home action outcomes", () => {
 
     await page.goto("/admin");
     await expectHeading(page, "Home");
-    expect(requests).toEqual([]);
+    expect(requests).toStrictEqual([]);
 
     const run = page.getByRole("button", { name: "Run the daily jobs" });
     await run.focus();
     await expect(run).toBeFocused();
+
     const ring = await run.evaluate((node) => {
       const style = getComputedStyle(node);
+
       return { outline: style.outlineStyle, shadow: style.boxShadow };
     });
-    expect(ring.outline !== "none" || ring.shadow !== "none").toBe(true);
+
+    expect(ring.outline !== "none" || ring.shadow !== "none").toBeTruthy();
     await run.press("Enter");
 
     await expect(
       page.getByText(/Expired \d+ offers and delivered \d+ notices/u)
     ).toBeVisible();
-    // A side effect reports its own outcome. No queue or load data is refetched.
-    expect(requests).toEqual([]);
+
+    expect(requests).toStrictEqual([]);
   });
 
   test("a decision writes an audit row that the trail can read", async ({
@@ -390,13 +377,16 @@ test.describe("the Admin home action outcomes", () => {
   }) => {
     const { id } = fixtures().dataRequest;
     const restore = `UPDATE "data_subject_request" SET status = 'submitted', decision = NULL, "actionTaken" = NULL, "decidedById" = NULL, "decidedAt" = NULL WHERE id = '${id}';`;
+
     try {
       await page.goto("/admin/data-requests");
       await page.waitForLoadState("networkidle");
       await expectHeading(page, "Data requests");
+
       const row = page
         .getByRole("row")
         .filter({ hasText: fixtures().student.studentId });
+
       await row.getByRole("button", { name: /Decide the request/u }).click();
       await page.getByLabel("Action taken").fill("Sent a copy of the record.");
       await page.getByLabel("Reason").fill("The school answered the request.");
@@ -415,34 +405,25 @@ test.describe("the Admin home action outcomes", () => {
   });
 });
 
-/**
- * The PR screenshots. Set ISSUE43_SHOTS=1 to write one image for each state.
- * Set ISSUE43_SHOTS_PREFIX to name the run, so the before and after pair of a
- * state sits side by side. A normal test run skips this block.
- *
- * The capture waits for a page frame, so the same block also reads the screen
- * from before this ticket. That gives one before and after pair per state.
- */
 const evidenceDir = path.join(repositoryRoot, "tmp", "issue-43-evidence");
 
-const capture = async (page: Page, name: string): Promise<void> => {
+const capture = async (page: Page, name: string) => {
   mkdirSync(evidenceDir, { recursive: true });
-  const prefix = process.env["ISSUE43_SHOTS_PREFIX"] ?? "after";
+  const prefix = process.env.ISSUE43_SHOTS_PREFIX ?? "after";
   await page.screenshot({
     fullPage: true,
     path: path.join(evidenceDir, `${prefix}-${name}.png`),
   });
 };
 
-const settled = async (page: Page): Promise<void> => {
-  // The heading is the first frame of the page. The error page holds one too.
+const settled = async (page: Page) => {
   await expect(page.locator("h1").first()).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async () => await document.fonts.ready);
 };
 
 test.describe("the records states for the pull request", () => {
   test.skip(
-    !process.env["ISSUE43_SHOTS"],
+    process.env.ISSUE43_SHOTS === undefined || process.env.ISSUE43_SHOTS === "",
     "Set ISSUE43_SHOTS=1 to write the screenshots."
   );
 
@@ -497,6 +478,7 @@ test.describe("the records states for the pull request", () => {
   test("the report after a failed read", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1100 });
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
       await settled(page);
@@ -509,6 +491,7 @@ test.describe("the records states for the pull request", () => {
   test("the report after a failed read on a phone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 1400 });
     hidePlacementStatus();
+
     try {
       await page.goto(reportPath);
       await settled(page);

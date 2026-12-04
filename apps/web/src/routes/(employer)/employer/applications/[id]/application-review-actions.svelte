@@ -2,6 +2,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { useQueryClient } from "@tanstack/svelte-query";
   import type { QueryKey } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import { ConfirmDialog, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -22,9 +23,13 @@
 
   import type { PageProps } from "./$types";
   import { reviewDraftSchema } from "./schemas.js";
-  import type { EmployerScope } from "../../employer-scope.js";
-  import { employerBody, employerWrite } from "../../employer-query.js";
-  import type { EmployerResult } from "../../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
+  import type {
+    EmployerFailure,
+    EmployerOutcome,
+    EmployerResult,
+  } from "@/routes/(employer)/employer/employer-query.js";
 
   interface Props {
     alsoInvalidate: QueryKey[];
@@ -36,25 +41,50 @@
 
   let { alsoInvalidate, application, onResult, queryKey, scope }: Props =
     $props();
+
   const client = useQueryClient();
   let rejectDialogOpen = $state(false);
+
   interface CacheData {
     application: PageProps["data"]["application"];
     offerId: string | null;
   }
 
+  type ReviewStatus = "under_review" | "shortlisted" | "interview" | "rejected";
+
+  interface ReviewValues {
+    applicationId: string;
+    note: string;
+    status: ReviewStatus;
+  }
+
+  const reviewDefaults: () => ReviewValues = () => ({
+    applicationId: application.applicationId,
+    note: application.nextStepNote ?? "",
+    status: "under_review",
+  });
+
+  const employerResultSchema = z.union([
+    z.object({
+      ok: z.literal(true),
+      outcome: z.custom<EmployerOutcome>(),
+    }),
+    z.object({
+      ok: z.literal(false),
+      failure: z.custom<EmployerFailure>(),
+    }),
+    z.object({
+      ok: z.literal(false),
+      transport: z.literal(true),
+    }),
+  ]);
+
+  const savedApplicationSchema = z.looseObject({ applicationId: z.string() });
+
   const reviewForm = createForm(() => ({
-    defaultValues: {
-      applicationId: application.applicationId,
-      note: application.nextStepNote ?? "",
-      status: "under_review" as
-        | "under_review"
-        | "shortlisted"
-        | "interview"
-        | "rejected",
-    },
+    defaultValues: reviewDefaults(),
     onSubmit: async ({ value }) => {
-      const result = await employerWrite<CacheData>({
+      const written: unknown = await employerWrite<CacheData>({
         action: "review",
         alsoInvalidate,
         body: employerBody(scope, {
@@ -73,20 +103,30 @@
         }),
         queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as PageProps["data"]["application"] | undefined;
-          return saved
+          const saved = savedApplicationSchema.safeParse(raw.data);
+
+          return saved.success
             ? {
                 ...snapshot,
-                application: { ...snapshot.application, ...saved },
+                application: { ...snapshot.application, ...saved.data },
               }
             : snapshot;
         },
       });
-      onResult(result);
+
+      const parsedResult = employerResultSchema.safeParse(written);
+
+      onResult(
+        parsedResult.success
+          ? parsedResult.data
+          : { ok: false, transport: true }
+      );
     },
     validators: { onSubmit: reviewDraftSchema },
   }));
+
   const reviewSubmitting = reviewForm.useSelector((state) => state.isSubmitting);
+
   const rejectConfirm = $derived(
     employerActionConfirm({
       companyName: application.companyName,
@@ -101,6 +141,8 @@
     reviewForm.setFieldValue("status", "rejected");
     reviewForm.setFieldValue("note", reason);
     void reviewForm.handleSubmit();
+
+    return Promise.resolve();
   };
 </script>
 

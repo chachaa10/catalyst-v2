@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
 
@@ -9,6 +10,7 @@
     PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/types.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -33,17 +35,53 @@
   import type { RequestFailure } from "./request-data.js";
   import { dataRequestOptions, dataRequestSchema } from "./schema.js";
 
+  const requestFailureSchema = z.object({
+    error: z.string(),
+    errors: z.record(z.string(), z.array(z.string())).optional(),
+    values: z.object({ details: z.string(), type: z.string() }).optional(),
+  });
+
+  interface RequestFailureSource {
+    error?: string;
+    errors?: Record<string, string[]>;
+    values?: { details: string; type: string };
+  }
+
+  const failureOf = (value: RequestFailureSource | null | undefined) => {
+    const parsed = requestFailureSchema.safeParse(value);
+
+    return parsed.success ? (parsed.data satisfies RequestFailure) : null;
+  };
+
+  const requestStatusSchema = z.enum([
+    "approved",
+    "pending",
+    "rejected",
+    "submitted",
+  ]);
+
+  const requestTones = {
+    approved: "success",
+    pending: "warning",
+    rejected: "danger",
+    submitted: "warning",
+  } satisfies Partial<Record<z.infer<typeof requestStatusSchema>, StatusTone>>;
+
+  const toneFor = (status: string) => {
+    const parsed = requestStatusSchema.safeParse(status);
+
+    return parsed.success ? requestTones[parsed.data] ?? "neutral" : "neutral";
+  };
+
   let { data, form: actionForm }: PageProps = $props();
 
   const client = useQueryClient();
   const options = $derived(requestOptions(data.scope, data.requests));
   const query = createQuery(() => options);
   const requests = $derived(query.data ?? data.requests);
-  const initialFailure = untrack(() =>
-    actionForm && "error" in actionForm
-      ? (actionForm as RequestFailure)
-      : null
-  );
+
+  const initialFailure = untrack(() => failureOf(actionForm ?? null));
+
   let failure = $state<RequestFailure | null>(initialFailure);
   let status = $state("");
 
@@ -56,35 +94,49 @@
       failure = null;
       status = "";
       const result = await writeRequest(client, options, value);
+
       if (!result.ok) {
-        ({ failure } = result);
+        failure = failureOf(result.failure ?? null);
+
         return;
       }
-      if (result.outcome.status === "unchanged") {
+
+      if (result.outcome?.status === "unchanged") {
         status = "That request is already on record. No changes made.";
+
         return;
       }
+
       status = "The school received the request. The decision shows in this list.";
       formApi.reset({ details: "", type: "access" });
     },
     validators: { onSubmit: dataRequestSchema },
   }));
 
-  const messages = (errors: readonly unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "string"
-        ? entry
-        : ((entry as { message?: string })?.message ?? String(entry))
-    );
+  const formErrorSchema = z.union([
+    z.string(),
+    z.object({ message: z.string() }).loose(),
+  ]);
 
-  const toneFor = (value: string): "success" | "danger" | "warning" => {
-    if (value === "approved") {
-      return "success";
+  const formErrorsSchema = z.array(formErrorSchema);
+
+  type FormErrors = z.infer<typeof formErrorsSchema>;
+
+  const isTextFieldError = (entry: FormErrors[number]): entry is string =>
+    z.string().safeParse(entry).success;
+
+  type MessageEntries = readonly unknown[] | null | undefined;
+
+  const messages = (errors: MessageEntries) => {
+    const parsed = formErrorsSchema.safeParse(errors ?? []);
+
+    if (!parsed.success) {
+      return [];
     }
-    if (value === "rejected") {
-      return "danger";
-    }
-    return "warning";
+
+    return parsed.data.map((entry) =>
+      isTextFieldError(entry) ? entry : entry.message
+    );
   };
 </script>
 

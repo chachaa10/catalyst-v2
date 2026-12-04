@@ -6,8 +6,6 @@ import { resolveProdDatabaseUrl } from "./prod-database";
 const dbDir = path.join(import.meta.dirname, "..", "packages", "db");
 const command = "db:migrate:prod";
 
-// Neon recommends a direct connection for schema migrations. Pooled
-// connections can fail on session state and prepared statements.
 const { host, url } = resolveProdDatabaseUrl(command, [
   "DATABASE_URL_UNPOOLED",
   "DATABASE_URL",

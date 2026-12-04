@@ -1,7 +1,3 @@
-/**
- * A student data subject request.
- * The admin decides within 10 school days with a reason and the action taken.
- */
 export const dataRequestTypes = [
   "access",
   "correction",
@@ -40,58 +36,60 @@ export interface DataRequestRow {
   details: string;
   id: string;
   overdue: boolean;
-  /// Empty when the request came by email with no student record.
+
   profileId: string | null;
   status: DataRequestStatus;
-  /// Empty when the request came by email with no student record.
+
   studentId: string | null;
   studentName: string;
   type: DataRequestType;
 }
 
-/** The school day key. A holiday on the key does not count. */
-export const schoolDayKey = (date: Date): string =>
-  date.toISOString().slice(0, 10);
+export const schoolDayKey = (date: Date) => date.toISOString().slice(0, 10);
 
-/**
- * Count the school days after the start day and up to the end day.
- * Saturday and Sunday do not count. A holiday does not count.
- */
 export const schoolDaysBetween = (
   start: Date,
   end: Date,
   holidays: ReadonlySet<string>
-): number => {
+) => {
   const cursor = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())
   );
+
   const last = Date.UTC(
     end.getUTCFullYear(),
     end.getUTCMonth(),
     end.getUTCDate()
   );
+
   let days = 0;
   cursor.setUTCDate(cursor.getUTCDate() + 1);
+
   while (cursor.getTime() <= last) {
     const weekday = cursor.getUTCDay();
     const key = schoolDayKey(cursor);
+
     if (weekday !== 0 && weekday !== 6 && !holidays.has(key)) {
       days += 1;
     }
+
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
+
   return days;
 };
 
+const dataRequestTypeStrings: readonly string[] = dataRequestTypes;
+const dataRequestStatusStrings: readonly string[] = dataRequestStatuses;
+const dataRequestDecisionStrings: readonly string[] = dataRequestDecisions;
+
 export const isDataRequestType = (value: string): value is DataRequestType =>
-  (dataRequestTypes as readonly string[]).includes(value);
+  dataRequestTypeStrings.includes(value);
 
 export const isDataRequestStatus = (
   value: string
-): value is DataRequestStatus =>
-  (dataRequestStatuses as readonly string[]).includes(value);
+): value is DataRequestStatus => dataRequestStatusStrings.includes(value);
 
 export const isDataRequestDecision = (
   value: string
-): value is DataRequestDecision =>
-  (dataRequestDecisions as readonly string[]).includes(value);
+): value is DataRequestDecision => dataRequestDecisionStrings.includes(value);

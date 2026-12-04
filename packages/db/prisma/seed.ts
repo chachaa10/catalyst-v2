@@ -1,6 +1,6 @@
-import { Cause, Effect, Exit } from "effect";
+import { createPrismaClient, pointsToLocalDatabase } from "@db/index";
+import { Cause, Data, Effect, Exit } from "effect";
 
-import { createPrismaClient, pointsToLocalDatabase } from "../src/index";
 import { seedAcademics } from "./seed/academics";
 import {
   seedAccounts,
@@ -13,6 +13,10 @@ import { seedOjt } from "./seed/ojt";
 import { seedOrganizations } from "./seed/organizations";
 import { seedPlacements } from "./seed/placements";
 import { seedPlatform } from "./seed/platform";
+
+class SeedFailed extends Data.TaggedError("SeedFailed")<{
+  cause: unknown;
+}> {}
 
 const TRUNCATE_SQL = `
   TRUNCATE TABLE
@@ -94,12 +98,10 @@ if (isProduction && isDevelopment) {
 const target = isProduction ? "production" : "development";
 const connectionString = process.env.DATABASE_URL;
 
-if (!connectionString) {
+if (connectionString === undefined || connectionString.length === 0) {
   throw new Error("DATABASE_URL is not set");
 }
 
-// A local Docker database needs no Neon branch. A remote database must match
-// the seed target, so a mistyped run cannot clear the wrong branch.
 if (
   !pointsToLocalDatabase(connectionString) &&
   process.env.NEON_BRANCH !== target
@@ -118,17 +120,19 @@ if (args.has("--check-target")) {
 const db = createPrismaClient({ DATABASE_URL: connectionString });
 const now = new Date();
 
-const emptyDatabase = async (): Promise<void> => {
+const emptyDatabase = async () => {
   await db.$executeRawUnsafe(TRUNCATE_SQL);
 };
 
-const main = async (): Promise<void> => {
+const main = async () => {
   await emptyDatabase();
 
   const people = await seedAccounts(db);
+
   const academics = await seedAcademics(db, people, now, {
     syntheticTargets: !isProduction,
   });
+
   const students = await seedStudentProfiles(db, people, academics);
   const { companies, employers } = await seedCompanies(db, people, now);
 
@@ -164,7 +168,7 @@ const main = async (): Promise<void> => {
 
 const exit = await Effect.runPromiseExit(
   Effect.tryPromise({
-    catch: (error) => error,
+    catch: (cause) => new SeedFailed({ cause }),
     try: main,
   })
 );
@@ -172,8 +176,14 @@ const exit = await Effect.runPromiseExit(
 if (Exit.isSuccess(exit)) {
   process.stdout.write("Seed data is ready.\n");
 } else {
-  const error = Cause.squash(exit.cause);
-  const message = error instanceof Error ? error.message : String(error);
+  const raw: unknown = Cause.squash(exit.cause);
+
+  const failure =
+    raw instanceof SeedFailed ? raw : new SeedFailed({ cause: raw });
+
+  const cause: unknown = failure.cause;
+  const message = cause instanceof Error ? cause.message : String(cause);
+
   process.stderr.write(`Seed failed: ${message}\n`);
   process.exitCode = 1;
 }

@@ -1,8 +1,3 @@
-/**
- * The recruitment checks from the LCC OJT baseline.
- * The Company Auditor approves the company and each person who acts for it.
- * The two checks are separate requests with one decision owner each.
- */
 export const recruitmentReviewKinds = [
   "company_registration",
   "representative_authority",
@@ -35,83 +30,66 @@ export type RecruitmentDecision = (typeof recruitmentDecisions)[number];
 export const isRecruitmentDecision = (
   value: string
 ): value is RecruitmentDecision =>
-  (recruitmentDecisions as readonly string[]).includes(value);
+  recruitmentDecisions.some((decision) => decision === value);
 
 export const isRecruitmentReviewKind = (
   value: string
 ): value is RecruitmentReviewKind =>
-  (recruitmentReviewKinds as readonly string[]).includes(value);
+  recruitmentReviewKinds.some((kind) => kind === value);
 
 export const recruitmentReasonMinLength = 5;
 export const recruitmentReasonMaxLength = 2000;
 export const recruitmentEvidenceLimit = 8;
 
-/** The submission state that one auditor decision writes. */
-export const statusForDecision = (
-  decision: RecruitmentDecision
-): RecruitmentSubmissionStatus => {
+export const statusForDecision = (decision: RecruitmentDecision) => {
   if (decision === "approve") {
     return "approved";
   }
+
   if (decision === "reject") {
     return "rejected";
   }
+
   return "returned";
 };
 
-/**
- * A returned submission keeps the request open, so the correction stays in it.
- * A rejection ends the request.
- */
-export const closesRequest = (decision: RecruitmentDecision): boolean =>
+export const closesRequest = (decision: RecruitmentDecision) =>
   decision !== "return";
 
-/** One request, reduced to what the assignment and decision rules read. */
 export interface ReviewRequestFacts {
   auditorId: string | null;
-  /** The request holds a declared conflict for this auditor. */
+
   conflicted: boolean;
   closedAt: Date | null;
   latestStatus: RecruitmentSubmissionStatus | null;
-  /** Set when an auditor or the admin puts another auditor on the request. */
+
   requestId: string;
 }
 
-/**
- * A request takes a new submission while it is open.
- * A decided request is closed, so a later correction needs a new request.
- */
-export const acceptsSubmission = (request: ReviewRequestFacts): boolean =>
+export const acceptsSubmission = (request: ReviewRequestFacts) =>
   request.closedAt === null;
 
-/** Only the assigned auditor decides. */
 export const canDecideRequest = (
   request: ReviewRequestFacts,
   auditorId: string
-): boolean => request.closedAt === null && request.auditorId === auditorId;
+) => request.closedAt === null && request.auditorId === auditorId;
 
-/** The first claim wins. A conflict blocks the claim. */
 export const canClaimRequest = (
   request: ReviewRequestFacts,
   auditorId: string
-): boolean =>
+) =>
   request.closedAt === null &&
   request.auditorId === null &&
   !request.conflicted &&
   auditorId.length > 0;
 
-/** The admin assigns an unclaimed request. */
-export const canAssignRequest = (request: ReviewRequestFacts): boolean =>
+export const canAssignRequest = (request: ReviewRequestFacts) =>
   request.closedAt === null && request.auditorId === null;
 
-/** Read access before a claim, and the claim itself, both need no conflict. */
-export const hasConflict = (request: ReviewRequestFacts): boolean =>
-  request.conflicted;
+export const hasConflict = (request: ReviewRequestFacts) => request.conflicted;
 
-export const nextRevision = (current: number | null): number =>
-  (current ?? 0) + 1;
+export const nextRevision = (current: number | null) => (current ?? 0) + 1;
 
-/** The gate codes explain why an employer cannot recruit yet. */
 export const recruitmentGateCodes = [
   "allowed",
   "company_suspended",
@@ -133,55 +111,75 @@ export interface RecruitmentGate {
   code: RecruitmentGateCode;
 }
 
+const gateCodes: Record<
+  RecruitmentReviewKind,
+  {
+    missing: RecruitmentGateCode;
+    statuses: Record<RecruitmentSubmissionStatus, RecruitmentGateCode>;
+  }
+> = {
+  company_registration: {
+    missing: "company_review_missing",
+    statuses: {
+      approved: "allowed",
+      in_review: "company_review_open",
+      rejected: "company_review_rejected",
+      returned: "company_review_returned",
+    },
+  },
+  representative_authority: {
+    missing: "representative_review_missing",
+    statuses: {
+      approved: "allowed",
+      in_review: "representative_review_open",
+      rejected: "representative_review_rejected",
+      returned: "representative_review_returned",
+    },
+  },
+};
+
 const reviewGateCode = (
   status: RecruitmentSubmissionStatus | null,
   kind: RecruitmentReviewKind
-): RecruitmentGateCode => {
-  const prefix =
-    kind === "company_registration"
-      ? "company_review"
-      : "representative_review";
-  if (status === "approved") {
-    return "allowed";
-  }
-  if (status === null) {
-    return `${prefix}_missing` as RecruitmentGateCode;
-  }
-  return `${prefix}_${status === "in_review" ? "open" : status}` as RecruitmentGateCode;
+) => {
+  const codes = gateCodes[kind];
+
+  return status === null ? codes.missing : codes.statuses[status];
 };
 
-/**
- * The company and one representative both need approval before the person can
- * recruit in Catalyst. A suspended company cannot publish or receive applications.
- */
 export const evaluateRecruitmentGate = (input: {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
   membershipActive: boolean;
   representativeReview: RecruitmentSubmissionStatus | null;
-}): RecruitmentGate => {
+}) => {
   if (input.companySuspended) {
     return { allowed: false, code: "company_suspended" };
   }
+
   if (!input.membershipActive) {
     return { allowed: false, code: "membership_inactive" };
   }
+
   const company = reviewGateCode(input.companyReview, "company_registration");
+
   if (company !== "allowed") {
     return { allowed: false, code: company };
   }
+
   const representative = reviewGateCode(
     input.representativeReview,
     "representative_authority"
   );
+
   if (representative !== "allowed") {
     return { allowed: false, code: representative };
   }
+
   return { allowed: true, code: "allowed" };
 };
 
-/** A short message for the employer. It names the next step, not a person. */
-export const recruitmentGateMessage = (code: RecruitmentGateCode): string => {
+export const recruitmentGateMessage = (code: RecruitmentGateCode) => {
   const messages: Record<RecruitmentGateCode, string> = {
     allowed: "The company can recruit.",
     company_review_missing:
@@ -204,5 +202,6 @@ export const recruitmentGateMessage = (code: RecruitmentGateCode): string => {
     representative_review_returned:
       "The Company Auditor returned this representative's authority. Correct the evidence.",
   };
+
   return messages[code];
 };

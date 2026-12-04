@@ -1,7 +1,6 @@
+import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 
 export interface EffectiveTerms {
   readonly version: string;
@@ -14,7 +13,7 @@ export interface TermsStatus {
   readonly pending: EffectiveTerms | null;
 }
 
-export interface TermsRepositoryShape {
+export interface TermsRepositoryContract {
   readonly status: (
     userId: string | null
   ) => Effect.Effect<TermsStatus, AppError>;
@@ -26,5 +25,5 @@ export interface TermsRepositoryShape {
 
 export class TermsRepository extends Context.Service<
   TermsRepository,
-  TermsRepositoryShape
+  TermsRepositoryContract
 >()("catalyst-v2/identity/TermsRepository") {}

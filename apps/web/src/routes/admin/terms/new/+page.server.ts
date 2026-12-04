@@ -11,10 +11,22 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { requirePermission } from "#lib/server/permission.ts";
 
-import type { FormError } from "../form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+interface FormError<T> {
+  error: string | null;
+  errors?: Partial<Record<keyof T, string[]>> | undefined;
+  values: T;
+}
+
+const isTextField = (value: unknown): value is string =>
+  typeof value === "string";
+
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+
+  return isTextField(value) ? value : "";
+};
 
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
@@ -41,13 +53,16 @@ export const actions = {
     });
 
     const form = await request.formData();
+
     const values = {
       code: field(form, "code"),
       endsAt: field(form, "endsAt"),
       name: field(form, "name"),
       startsAt: field(form, "startsAt"),
     };
+
     const parsed = createTermSchema.safeParse(values);
+
     if (!parsed.success) {
       return fail(400, {
         error: null,
@@ -57,6 +72,7 @@ export const actions = {
     }
 
     const result = await runServerEffect(createTerm({ ...parsed.data, actor }));
+
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         error: fill(feedback.saveTerm.failure, {
@@ -66,6 +82,6 @@ export const actions = {
       } satisfies FormError<typeof values>);
     }
 
-    redirect(303, `/admin/terms/${result.value.id}?saved=1`);
+    return redirect(303, `/admin/terms/${result.value.id}?saved=1`);
   },
 } satisfies Actions;

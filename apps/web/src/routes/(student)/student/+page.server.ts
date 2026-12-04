@@ -1,18 +1,34 @@
 import { fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import { markOwnNoticesRead } from "#lib/server/ojt/notices.server.js";
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
+import type { OjtFailure } from "#lib/server/ojt/result.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
 import { loadStudentHome } from "./home.server.js";
 
-/**
- * STU-WF-001 to STU-WF-004 overview.
- * One batched request-scoped read feeds every card. No session or actor is
- * read twice, and each card keeps its own failure state.
- */
+const ojtFailureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const fallbackFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} satisfies OjtFailure;
+
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
   const home = await loadStudentHome(actor);
@@ -33,8 +49,16 @@ export const actions = {
     const result = await markOwnNoticesRead({ actor });
 
     if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+      const parsedFailure = ojtFailureSchema.safeParse(
+        "failure" in result ? result.failure : undefined
+      );
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        message: failure.message,
       });
     }
 

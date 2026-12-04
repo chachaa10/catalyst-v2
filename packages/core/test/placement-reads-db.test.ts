@@ -1,7 +1,4 @@
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
-import { expireOffers } from "../src/modules/applications/applications.public";
+import { expireOffers } from "@core/modules/applications/applications.public";
 import {
   listOjtTemplates,
   openOjtTemplate,
@@ -9,11 +6,13 @@ import {
   readStudentPlacement,
   readWarWeek,
   listWarWeeks,
-} from "../src/modules/placements/placements.public";
-import { withTestDatabase } from "./harness/database";
-import type { TestSuite } from "./harness/database";
-import { uniqueSlug } from "./harness/fixtures";
-import { seedLivePlacement } from "./harness/workflow-fixtures";
+} from "@core/modules/placements/placements.public";
+import { withTestDatabase } from "@core/test/harness/database";
+import type { TestSuite } from "@core/test/harness/database";
+import { uniqueSlug } from "@core/test/harness/minimum.fixture";
+import { seedLivePlacement } from "@core/test/harness/workflow.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
 
 const codeOf = <A, E extends { code: string }, R>(
   effect: Effect.Effect<A, E, R>
@@ -39,6 +38,7 @@ const week = (weeksFromStart: number) => {
   const weekStart = new Date(
     Date.UTC(2026, 8, 7) + weeksFromStart * 7 * 86_400_000
   );
+
   return {
     weekEnd: new Date(weekStart.getTime() + 6 * 86_400_000),
     weekNumber: weeksFromStart + 1,
@@ -46,14 +46,6 @@ const week = (weeksFromStart: number) => {
   };
 };
 
-interface WarSeed {
-  readonly recordedMinutes: number;
-  readonly reportId: string;
-  readonly submissionId: string;
-  readonly weekStart: Date;
-}
-
-/** One signed and recorded WAR, written straight to the tables. */
 const seedRecordedWar = async (
   suite: TestSuite,
   seed: Awaited<ReturnType<typeof seedLivePlacement>>,
@@ -64,9 +56,10 @@ const seedRecordedWar = async (
     submittedById: string;
     weeksFromStart: number;
   }
-): Promise<WarSeed> => {
+) => {
   const { db } = suite;
   const dates = week(input.weeksFromStart);
+
   const document = await db.document.create({
     data: {
       declaredType: "application/pdf",
@@ -81,31 +74,40 @@ const seedRecordedWar = async (
     },
     select: { id: true },
   });
-  const report = await db.weeklyAccomplishmentReport.create({
-    data: {
-      placementId: seed.placementId,
-      ...dates,
-      ...(input.draftText
-        ? {
-            draft: {
-              create: {
-                supervisorName: "Robin Supervisor",
-                days: {
-                  create: [
-                    {
-                      accomplishments: input.draftText,
-                      netMinutes: input.recordedMinutes,
-                      workDate: dates.weekStart,
-                    },
-                  ],
-                },
+
+  const reportData = {
+    placementId: seed.placementId,
+    ...dates,
+  };
+
+  if (
+    input.draftText !== null &&
+    input.draftText !== undefined &&
+    input.draftText !== ""
+  ) {
+    Object.assign(reportData, {
+      draft: {
+        create: {
+          supervisorName: "Robin Supervisor",
+          days: {
+            create: [
+              {
+                accomplishments: input.draftText,
+                netMinutes: input.recordedMinutes,
+                workDate: dates.weekStart,
               },
-            },
-          }
-        : {}),
-    },
+            ],
+          },
+        },
+      },
+    });
+  }
+
+  const report = await db.weeklyAccomplishmentReport.create({
+    data: reportData,
     select: { id: true },
   });
+
   const submission = await db.warSubmission.create({
     data: {
       contentSha256: `${dates.weekNumber}`.padStart(64, "a").slice(0, 64),
@@ -122,6 +124,7 @@ const seedRecordedWar = async (
     },
     select: { id: true },
   });
+
   return {
     recordedMinutes: input.recordedMinutes,
     reportId: report.id,
@@ -130,7 +133,7 @@ const seedRecordedWar = async (
   };
 };
 
-const seedTemplate = (
+const seedTemplate = async (
   suite: TestSuite,
   seed: Awaited<ReturnType<typeof seedLivePlacement>>,
   input: {
@@ -139,7 +142,8 @@ const seedTemplate = (
   }
 ) => {
   const { db } = suite;
-  return db.document.create({
+
+  return await db.document.create({
     data: {
       declaredType: "application/pdf",
       fileName: input.fileName,
@@ -156,8 +160,8 @@ const seedTemplate = (
 };
 
 describe("placement reads against Postgres", () => {
-  it("reads the own placement with the recorded hours", () =>
-    withTestDatabase(async (suite) => {
+  it("reads the own placement with the recorded hours", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
       await seedRecordedWar(suite, seed, {
@@ -171,21 +175,29 @@ describe("placement reads against Postgres", () => {
         readStudentPlacement({ actor: seed.student })
       );
 
-      expect(placement.id).toBe(seed.placementId);
-      expect(placement.hours).toEqual({
-        recordedMinutes: 480,
-        targetMinutes: 600,
+      expect({
+        adviserName: placement.adviserName,
+        hours: placement.hours,
+        id: placement.id,
+        pefOpen: placement.pefOpen,
+        route: placement.route,
+        status: placement.status,
+      }).toStrictEqual({
+        adviserName: "Ada Adviser",
+        hours: { recordedMinutes: 480, targetMinutes: 600 },
+        id: seed.placementId,
+        pefOpen: false,
+        route: "outside",
+        status: "active",
       });
-      expect(placement.pefOpen).toBe(false);
-      expect(placement.adviserName).toBe("Ada Adviser");
-      expect(placement.route).toBe("outside");
-      expect(placement.status).toBe("active");
-    }));
+    });
+  });
 
-  it("gives the adviser the week summary and no draft text", () =>
-    withTestDatabase(async (suite) => {
+  it("gives the adviser the week summary and no draft text", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const war = await seedRecordedWar(suite, seed, {
         decidedById: seed.adviserActor.userId,
         draftText: "Cleaned 1 computer and filed 12 forms.",
@@ -197,34 +209,42 @@ describe("placement reads against Postgres", () => {
       const weekView = await run(
         readWarWeek({ actor: seed.adviserActor, reportId: war.reportId })
       );
+
       const studentWeek = await run(
         readWarWeek({ actor: seed.student, reportId: war.reportId })
       );
 
-      expect(weekView.id).toBe(war.reportId);
-      expect(weekView.draftDays).toBeNull();
-      expect(weekView.draft).toEqual({
-        dayCount: 1,
-        updatedAt: expect.any(String),
-        weeklyMinutes: 480,
+      expect({
+        draft: weekView.draft,
+        draftDays: weekView.draftDays,
+        fileName: weekView.signedFile?.fileName,
+        id: weekView.id,
+        status: weekView.status,
+        studentAccomplishments: studentWeek.draftDays?.[0]?.accomplishments,
+      }).toMatchObject({
+        draft: { dayCount: 1, weeklyMinutes: 480 },
+        draftDays: null,
+        fileName: "war-1.pdf",
+        id: war.reportId,
+        status: "recorded",
+        studentAccomplishments: "Cleaned 1 computer and filed 12 forms.",
       });
-      expect(weekView.status).toBe("recorded");
-      expect(weekView.signedFile?.fileName).toBe("war-1.pdf");
-      expect(studentWeek.draftDays?.[0]?.accomplishments).toBe(
-        "Cleaned 1 computer and filed 12 forms."
-      );
-    }));
+      expect(weekView.draft?.updatedAt).toBeTypeOf("string");
+    });
+  });
 
-  it("keeps another student out of the rows", () =>
-    withTestDatabase(async (suite) => {
+  it("keeps another student out of the rows", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const war = await seedRecordedWar(suite, seed, {
         decidedById: seed.adviserActor.userId,
         recordedMinutes: 480,
         submittedById: seed.student.userId,
         weeksFromStart: 0,
       });
+
       const strangerId = `stranger-${Math.random().toString(36).slice(2, 8)}`;
       await db.user.create({
         data: {
@@ -245,6 +265,7 @@ describe("placement reads against Postgres", () => {
           yearLevel: 4,
         },
       });
+
       const assignment = await db.userRoleAssignment.create({
         data: {
           grantedBy: strangerId,
@@ -255,6 +276,7 @@ describe("placement reads against Postgres", () => {
         },
         select: { id: true },
       });
+
       const otherStudent = {
         assignmentId: assignment.id,
         role: "student" as const,
@@ -268,22 +290,26 @@ describe("placement reads against Postgres", () => {
           listWarWeeks({ actor: otherStudent, placementId: seed.placementId })
         )
       );
+
       const weekRead = await run(
         codeOf(readWarWeek({ actor: otherStudent, reportId: war.reportId }))
       );
 
       expect(warRead).toBe("NOT_FOUND");
       expect(weekRead).toBe("NOT_FOUND");
-    }));
+    });
+  });
 
-  it("keeps the PEF closed below the target and opens it at the target", () =>
-    withTestDatabase(async (suite) => {
+  it("keeps the PEF closed below the target and opens it at the target", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const pef = await seedTemplate(suite, seed, {
         fileName: "pef-v1.pdf",
         kind: "performance_evaluation_form",
       });
+
       await run(
         publishOjtTemplate({
           actor: seed.adviserActor,
@@ -308,8 +334,11 @@ describe("placement reads against Postgres", () => {
           })
         )
       );
-      expect(closed).toContain("do not reach the program target");
-      expect(closed).toContain("8 h");
+
+      expect({
+        hasTargetMessage: closed.includes("do not reach the program target"),
+        hasHours: closed.includes("8 h"),
+      }).toStrictEqual({ hasHours: true, hasTargetMessage: true });
 
       await seedRecordedWar(suite, seed, {
         decidedById: seed.adviserActor.userId,
@@ -317,6 +346,7 @@ describe("placement reads against Postgres", () => {
         submittedById: seed.student.userId,
         weeksFromStart: 1,
       });
+
       const opened = await run(
         openOjtTemplate({
           actor: seed.student,
@@ -324,24 +354,37 @@ describe("placement reads against Postgres", () => {
         })
       );
 
-      expect(opened.expiresIn).toBe(300);
-      expect(opened.version).toBe(1);
-      expect(opened.storageKey).toBe("template-pef-v1.pdf");
+      expect({
+        expiresIn: opened.expiresIn,
+        storageKey: opened.storageKey,
+        version: opened.version,
+      }).toStrictEqual({
+        expiresIn: 300,
+        storageKey: "template-pef-v1.pdf",
+        version: 1,
+      });
+
       const placement = await run(
         readStudentPlacement({ actor: seed.student })
       );
-      expect(placement.hours.recordedMinutes).toBe(600);
-      expect(placement.pefOpen).toBe(true);
-    }));
 
-  it("keeps the latest template version and hides the retired one", () =>
-    withTestDatabase(async (suite) => {
+      expect({
+        recordedMinutes: placement.hours.recordedMinutes,
+        pefOpen: placement.pefOpen,
+      }).toStrictEqual({ pefOpen: true, recordedMinutes: 600 });
+    });
+  });
+
+  it("keeps the latest template version and hides the retired one", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const first = await seedTemplate(suite, seed, {
         fileName: "endorsement-v1.pdf",
         kind: "endorsement_letter",
       });
+
       const second = await seedTemplate(suite, seed, {
         fileName: "endorsement-v2.pdf",
         kind: "endorsement_letter",
@@ -357,6 +400,7 @@ describe("placement reads against Postgres", () => {
           sectionCourseId: seed.sectionCourseId,
         })
       );
+
       const next = await run(
         publishOjtTemplate({
           actor: seed.adviserActor,
@@ -368,35 +412,52 @@ describe("placement reads against Postgres", () => {
         })
       );
 
-      expect(published.version).toBe(1);
-      expect(next.version).toBe(2);
       const rows = await run(listOjtTemplates({ actor: seed.student }));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]?.version).toBe(2);
-      expect(rows[0]?.label).toBe("Endorsement letter");
+      expect({
+        publishedVersion: published.version,
+        rows: rows.map((row) => ({ label: row.label, version: row.version })),
+        nextVersion: next.version,
+      }).toStrictEqual({
+        nextVersion: 2,
+        publishedVersion: 1,
+        rows: [{ label: "Endorsement letter", version: 2 }],
+      });
+
       const retired = await db.ojtTemplate.findFirst({
         select: { retiredAt: true, version: true },
         where: { version: 1 },
       });
-      expect(retired?.retiredAt).not.toBeNull();
+
       const opened = await run(
         openOjtTemplate({ actor: seed.student, kind: "endorsement_letter" })
       );
-      expect(opened.version).toBe(2);
-      expect(opened.fileName).toBe("endorsement-v2.pdf");
+
+      expect({
+        fileName: opened.fileName,
+        retired: retired?.retiredAt !== null,
+        version: opened.version,
+      }).toStrictEqual({
+        fileName: "endorsement-v2.pdf",
+        retired: true,
+        version: 2,
+      });
+
       const audits = await db.auditEvent.findMany({
         where: { action: "ojt_template.publish" },
       });
+
       expect(audits).toHaveLength(2);
-    }));
+    });
+  });
 });
 
 describe("offer expiry against Postgres", () => {
-  it("expires the past offer, returns the application, and keeps the rest", () =>
-    withTestDatabase(async (suite) => {
+  it("expires the past offer, returns the application, and keeps the rest", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
       const now = new Date("2026-11-20T00:00:00.000Z");
+
       const resume = await db.document.create({
         data: {
           declaredType: "application/pdf",
@@ -411,6 +472,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const posting = await db.posting.create({
         data: {
           slug: uniqueSlug("posting"),
@@ -430,6 +492,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const application = await db.application.create({
         data: {
           consentAt: new Date("2026-10-01T00:00:00.000Z"),
@@ -440,6 +503,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const due = await db.offer.create({
         data: {
           applicationId: application.id,
@@ -449,6 +513,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const secondPosting = await db.posting.create({
         data: {
           slug: uniqueSlug("posting"),
@@ -468,6 +533,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const liveApplication = await db.application.create({
         data: {
           consentAt: new Date("2026-10-02T00:00:00.000Z"),
@@ -478,6 +544,7 @@ describe("offer expiry against Postgres", () => {
         },
         select: { id: true },
       });
+
       const live = await db.offer.create({
         data: {
           applicationId: liveApplication.id,
@@ -492,33 +559,49 @@ describe("offer expiry against Postgres", () => {
         expireOffers({ actor: seed.adminActor, now: now.toISOString() })
       );
 
-      expect(outcome.expired).toBe(1);
-      expect(outcome.offers[0]?.offerId).toBe(due.id);
-      expect(outcome.offers[0]?.applicationStatus).toBe("shortlisted");
       const expiredOffer = await db.offer.findUniqueOrThrow({
         select: { status: true },
         where: { id: due.id },
       });
-      expect(expiredOffer.status).toBe("expired");
+
       const moved = await db.application.findUniqueOrThrow({
         select: { nextStepAt: true, status: true },
         where: { id: application.id },
       });
-      expect(moved).toEqual({ nextStepAt: null, status: "shortlisted" });
+
       const untouched = await db.offer.findUniqueOrThrow({
         select: { status: true },
         where: { id: live.id },
       });
-      expect(untouched.status).toBe("open");
+
       const audits = await db.auditEvent.findMany({
         select: { actorRole: true, targetId: true },
         where: { action: "offer.expire" },
       });
-      expect(audits).toEqual([{ actorRole: "admin", targetId: due.id }]);
-    }));
 
-  it("keeps the sweep away from an adviser", () =>
-    withTestDatabase(async (suite) => {
+      expect({
+        application: moved,
+        audits,
+        expired: outcome.expired,
+        expiredOffer: expiredOffer.status,
+        offers: outcome.offers.map((offer) => ({
+          applicationStatus: offer.applicationStatus,
+          offerId: offer.offerId,
+        })),
+        untouchedOffer: untouched.status,
+      }).toStrictEqual({
+        application: { nextStepAt: null, status: "shortlisted" },
+        audits: [{ actorRole: "admin", targetId: due.id }],
+        expired: 1,
+        expiredOffer: "expired",
+        offers: [{ applicationStatus: "shortlisted", offerId: due.id }],
+        untouchedOffer: "open",
+      });
+    });
+  });
+
+  it("keeps the sweep away from an adviser", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
 
@@ -527,8 +610,9 @@ describe("offer expiry against Postgres", () => {
       );
 
       expect(outcome).toBe("FORBIDDEN");
-      expect(
-        await db.auditEvent.count({ where: { action: "offer.expire" } })
-      ).toBe(0);
-    }));
+      await expect(
+        db.auditEvent.count({ where: { action: "offer.expire" } })
+      ).resolves.toBe(0);
+    });
+  });
 });

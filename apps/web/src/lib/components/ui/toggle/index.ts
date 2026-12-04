@@ -1,5 +1,5 @@
-import Root from "./toggle.svelte";
-import { toggleVariants } from "./variants.js";
+export { default as Root, default as Toggle } from "./toggle.svelte";
 
-export { Root, Root as Toggle, toggleVariants };
+export { toggleVariants } from "./variants.js";
+
 export type { ToggleSize, ToggleVariant, ToggleVariants } from "./variants.js";

@@ -4,15 +4,10 @@ import type {
   OfferStatus,
 } from "./application-policy";
 
-/**
- * One application as a list row.
- * The row holds the narrow student fields from the permissions matrix: name,
- * program, and year level. It holds no email and no student ID.
- */
 export interface ApplicationRow {
   applicationId: string;
   companyName: string;
-  /** ISO 8601. */
+
   submittedAt: string;
   nextStepAt: string | null;
   nextStepNote: string | null;
@@ -27,7 +22,6 @@ export interface ApplicationRow {
 }
 
 export interface ApplicationDetail extends ApplicationRow {
-  /** The current offer, when one exists. A response names this id. */
   offerId: string | null;
   consentAt: string;
   endorsementDocumentId: string | null;

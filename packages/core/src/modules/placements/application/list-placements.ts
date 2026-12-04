@@ -1,8 +1,8 @@
 import { authorize } from "@catalyst-v2/core/identity";
+import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import type { PlacementStatus } from "../domain/placement-policy";
 import { PlacementsRepository } from "./ports/placements-repository";
 
 export const listPlacements = Effect.fn("placements.listPlacements")(
@@ -19,6 +19,7 @@ export const listPlacements = Effect.fn("placements.listPlacements")(
       targetType: "placement",
     });
     const repository = yield* PlacementsRepository;
+
     return yield* repository.listPlacements({
       search: input.search,
       status: input.status,

@@ -10,6 +10,7 @@
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -23,11 +24,12 @@
   import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
-  import { employerOptions } from "../employer-query.js";
+  import { employerOptions } from "@/routes/(employer)/employer/employer-query.js";
 
   let { data }: PageProps = $props();
 
   const client = useQueryClient();
+
   const options = $derived(
     employerOptions({
       client,
@@ -38,11 +40,14 @@
       url: "/employer/data/placements",
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: {
     placements: PageProps["data"]["placements"];
     search: string;
   } = $derived(query.data ?? { placements: data.placements, search: data.search });
+
   const placements = $derived(
     confirmed.placements.ok ? confirmed.placements.value : []
   );
@@ -51,7 +56,9 @@
     defaultValues: { search: data.search },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       const search = params.toString();
       await goto(search ? `/employer/placements?${search}` : "/employer/placements");
     },
@@ -62,12 +69,15 @@
     untrack(() => filterForm.setFieldValue("search", search));
   });
 
-  const toneFor = (status: string): "success" | "active" | "neutral" => {
-    if (status === "active") {
-      return "success";
-    }
-    return status === "completed" ? "active" : "neutral";
-  };
+  const toneByStatus = {
+    active: "success",
+    completed: "active",
+  } as const satisfies Partial<Record<string, StatusTone>>;
+
+  const toneFor = (status: string) =>
+    status === "active" || status === "completed"
+      ? (toneByStatus[status] satisfies StatusTone)
+      : ("neutral" satisfies StatusTone);
 </script>
 
 <svelte:head>
@@ -121,7 +131,7 @@
     />
   {/if}
 
-  {#if !confirmed.placements.ok}
+  {#if "failure" in confirmed.placements}
     <Banner
       description={confirmed.placements.failure.message}
       title="The hosted students are not available"

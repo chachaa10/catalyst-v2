@@ -11,7 +11,6 @@ import {
 export const postingStatusSchema = z.enum(postingStatuses);
 export const workModeSchema = z.enum(workModes);
 
-/** The browser sends ISO 8601 strings. The use case reads the dates. */
 export const postingFormSchema = z.object({
   applicationDeadline: z.string().trim().min(1, "Enter the deadline."),
   conditions: z.string().trim().max(2000).nullable().default(null),
@@ -62,5 +61,7 @@ export const postingListQuerySchema = z.object({
 });
 
 export type PostingFormPayload = z.infer<typeof postingFormSchema>;
+
 export type ClosePostingPayload = z.infer<typeof closePostingSchema>;
+
 export type PostingListQuery = z.infer<typeof postingListQuerySchema>;

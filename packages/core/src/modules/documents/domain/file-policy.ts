@@ -1,13 +1,5 @@
-/**
- * The file check from SYS-DD-011.
- * The browser uploads direct to the store. The server records the file, checks
- * the declared type and the size, and waits for the ready state before a
- * download. A file downloads and never shows inline. No malware scan runs in
- * the first release (SYS-DD-004).
- */
 export const maxFileBytes = 10 * 1024 * 1024;
 
-/** A signed download link lasts five minutes. */
 export const signedLinkSeconds = 300;
 
 export const scanStatuses = [
@@ -41,7 +33,6 @@ export type DocumentType = (typeof documentTypes)[number];
 const pdf = ["application/pdf"] as const;
 const scan = ["application/pdf", "image/jpeg", "image/png"] as const;
 
-/** The declared type that each document kind accepts. */
 export const fileTypesFor: Record<DocumentType, readonly string[]> = {
   business_license: scan,
   company_acceptance: scan,
@@ -60,7 +51,6 @@ export const fileTypesFor: Record<DocumentType, readonly string[]> = {
 };
 
 export interface UploadFacts {
-  /** The type the browser sends. */
   declaredType: string;
   sizeBytes: number;
   type: DocumentType;
@@ -71,10 +61,10 @@ export interface UploadCheck {
   problems: string[];
 }
 
-/** The file type and the size, checked before the record is written. */
-export const checkUpload = (facts: UploadFacts): UploadCheck => {
+export const checkUpload = (facts: UploadFacts) => {
   const problems: string[] = [];
   const types = fileTypesFor[facts.type];
+
   if (!types.includes(facts.declaredType.toLowerCase())) {
     problems.push(
       types.length === 1 && types[0] === "application/pdf"
@@ -82,12 +72,15 @@ export const checkUpload = (facts: UploadFacts): UploadCheck => {
         : "Upload a PDF, JPG, or PNG file."
     );
   }
+
   if (!Number.isInteger(facts.sizeBytes) || facts.sizeBytes <= 0) {
     problems.push("The file is empty.");
   }
+
   if (facts.sizeBytes > maxFileBytes) {
     problems.push("The file is larger than 10 MB.");
   }
+
   return { allowed: problems.length === 0, problems };
 };
 
@@ -100,16 +93,13 @@ const fileHeaders = [
   },
 ] as const;
 
-/** Check the stored format. This check does not scan for malware. */
 export const detectFileType = (body: Uint8Array) =>
   fileHeaders.find(({ bytes }) =>
     bytes.every((value, index) => body[index] === value)
   )?.type ?? null;
 
-/** A download waits for the ready state. */
-export const canDownloadFile = (scanStatus: ScanStatus): boolean =>
+export const canDownloadFile = (scanStatus: ScanStatus) =>
   scanStatus === "ready";
 
-/** A scan that failed never downloads. */
-export const isFileBlocked = (scanStatus: ScanStatus): boolean =>
+export const isFileBlocked = (scanStatus: ScanStatus) =>
   scanStatus === "rejected";

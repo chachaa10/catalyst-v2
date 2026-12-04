@@ -27,37 +27,58 @@
     formatManilaDateTime,
   } from "#lib/ojt/manila.js";
 
-  import { postAdviserAction } from "../adviser-action.js";
-  import { announcementPostSchema } from "../adviser-schemas.js";
+  import { postAdviserAction } from "@/routes/(adviser)/adviser/adviser-action.js";
+  import { announcementPostSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
 
   import NoticeForms from "./notice-forms.svelte";
+
+  import { z } from "zod";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
-  interface ActionFeedback {
-    fieldErrors?: Record<string, string>;
-    message?: string;
-    notice?: string;
-  }
-  const feedback = $derived(form as ActionFeedback | null);
+  const actionFeedbackSchema = z.object({
+    fieldErrors: z.record(z.string(), z.string()).optional(),
+    message: z.string().optional(),
+    notice: z.string().optional(),
+  });
+
+  const fieldErrorSchema = z.object({ message: z.string().optional() });
+  const fieldErrorsSchema = z.array(fieldErrorSchema);
+  const fieldMetaSchema = z.record(z.string(), z.unknown());
+  const messageFailureSchema = z.object({ message: z.string() });
+
+  const feedback = $derived(actionFeedbackSchema.safeParse(form).data ?? null);
   const notices = $derived(data.announcements.ok ? data.announcements.value : []);
 
-  /**
-   * A live notice, a notice that ended, or one that a removal closed.
-   * A past end time hides the notice without a sweep, so the screen reads the
-   * clock as well as the row status.
-   */
+  const failureMessage = (
+    value: { ok: boolean; failure?: unknown },
+    fallback: string
+  ) => {
+    if (value.ok) {
+      return "";
+    }
+
+    const { failure } = value;
+    const parsed = messageFailureSchema.safeParse(failure);
+
+    return parsed.success ? parsed.data.message : fallback;
+  };
+
+  
   const stateOf = (notice: (typeof notices)[number]) => {
     if (notice.status === "removed") {
       return { label: "Removed", tone: "neutral" as const };
     }
+
     if (notice.status === "expired") {
       return { label: "Ended", tone: "neutral" as const };
     }
+
     const ended =
       notice.endsAt !== null && new Date(notice.endsAt).getTime() <= Date.now();
+
     return ended
       ? { label: "Ended", tone: "neutral" as const }
       : { label: "Posted", tone: "success" as const };
@@ -75,14 +96,19 @@
     },
     onSubmit: async ({ value, formApi }) => {
       const parsed = announcementPostSchema.safeParse(value);
+
       if (!parsed.success) {
         return;
       }
+
       const answer = await postAdviserAction("post", value, data.scope.assignmentId);
+
       if (!answer.ok) {
-        failure = answer.message;
+        failure = answer.message ?? "";
+
         return;
       }
+
       failure = "";
       formApi.reset({
         assignment: data.scope.assignmentId,
@@ -100,14 +126,18 @@
 
   const postMeta = postForm.useSelector((state) => state.fieldMeta);
   const postBusy = postForm.useSelector((state) => state.isSubmitting);
-  const errorOf = (field: string): string => {
-    const meta = postMeta.current as unknown as Record<
-      string,
-      { errors?: readonly { message?: string }[] }
-    >;
-    const local = (meta[field]?.errors ?? [])
-      .map((entry: { message?: string }) => entry.message ?? "")
-      .find((message: string) => message.length > 0);
+
+  const errorOf = (field: string)=> {
+    const parsedMeta = fieldMetaSchema.safeParse(postMeta.current);
+
+    const entries = parsedMeta.success
+      ? fieldErrorsSchema.safeParse(parsedMeta.data[field])
+      : null;
+
+    const local = (entries?.success ? entries.data : [])
+      .map((entry) => entry.message ?? "")
+      .find((message) => message.length > 0);
+
     return local ?? feedback?.fieldErrors?.[field] ?? "";
   };
 </script>
@@ -133,8 +163,8 @@
     <CardHeader>
       <CardTitle class="text-lg font-semibold">Post a notice</CardTitle>
       <CardDescription>
-        Title {data.limits.titleMin} to {data.limits.titleMax} characters. Notice{" "}
-        {data.limits.bodyMin} to {data.limits.bodyMax} characters. The end time
+        Title {data.limits.titleMin} to {data.limits.titleMax} characters. Notice {data.limits.bodyMin} to {data.limits.bodyMax} characters.
+        The end time
         must follow now. Keep personal documents out of the message.
       </CardDescription>
     </CardHeader>
@@ -266,7 +296,10 @@
 
   {#if !data.announcements.ok}
     <Banner
-      description={data.announcements.failure.message}
+      description={failureMessage(
+        data.announcements,
+        "The notices are not available."
+      )}
       title="The notices are not available"
       tone="warning"
     />

@@ -8,8 +8,9 @@
   import { Label } from "#lib/components/ui/label/index.js";
 
   import { closePostingDraftSchema } from "./schemas.js";
-  import type { EmployerScope } from "../employer-scope.js";
-  import { employerBody, employerWrite } from "../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
+  import type { EmployerFailure } from "@/routes/(employer)/employer/employer-query.js";
   import type { PageProps } from "./$types";
 
   type PostingData = PageProps["data"]["postings"];
@@ -24,13 +25,30 @@
     scope: EmployerScope;
   } = $props();
 
+  const hasFailure = (result: {
+    ok: boolean;
+    failure?: EmployerFailure;
+  }): result is { ok: false; failure: EmployerFailure } =>
+    !result.ok && result.failure !== undefined;
+
   const client = useQueryClient();
   let problem = $state("");
+
+  const isClosedPosting = (
+    value: unknown
+  ): value is { id: string; status: "closed" } =>
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "status" in value &&
+    value.status === "closed";
 
   const closeForm = createForm(() => ({
     defaultValues: { postingId, reason: "" },
     onSubmit: async ({ value }) => {
       problem = "";
+
       const result = await employerWrite<PostingData>({
         action: "close",
         body: employerBody(scope, {
@@ -42,6 +60,7 @@
           if (!current.ok) {
             return current;
           }
+
           return {
             ok: true as const,
             value: current.value.map((row) =>
@@ -51,10 +70,12 @@
         },
         queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as { id: string; status: "closed" } | undefined;
-          if (!saved || !snapshot.ok) {
+          const saved: unknown = raw.data;
+
+          if (!isClosedPosting(saved) || !snapshot.ok) {
             return snapshot;
           }
+
           return {
             ok: true as const,
             value: snapshot.value.map((row) =>
@@ -63,12 +84,14 @@
           };
         },
       });
-      if (!result.ok && "failure" in result) {
+
+      if (hasFailure(result)) {
         problem = result.failure.error;
       }
     },
     validators: { onSubmit: closePostingDraftSchema },
   }));
+
   const submitting = closeForm.useSelector((state) => state.isSubmitting);
 </script>
 

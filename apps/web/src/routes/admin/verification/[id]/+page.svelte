@@ -10,10 +10,10 @@
   import { formatCount, formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
 
-  import { caseTone } from "../status-tone.js"
+  import { caseTone } from "@/routes/admin/verification/status-tone.js"
   import { assignAuditorSchema, reopenCaseSchema } from "./schema.js"
   import type { PageProps } from "./$types"
-  import { failureText } from "../../admin-action-transport.js"
+  import { failureText } from "@/routes/admin/admin-action-transport.js"
 
   let { data, form }: PageProps = $props()
 
@@ -29,16 +29,37 @@
   const audit = $derived(savedAudit ?? data.audit)
   const canAssignNow = $derived(caseRow.status === "submitted")
   const assignMode = $derived(caseRow.auditorId ? "reassign" : "assign")
+
   const auditorChoices = $derived(
     data.auditors.filter((auditor) => auditor.id !== caseRow.auditorId)
   )
 
+  const isMessageCarrier = (value: unknown): value is { message: unknown } =>
+    typeof value === "object" && value !== null && "message" in value;
+
+  const isText = (value: unknown): value is string =>
+    typeof value === "string";
+
   const messages = (errors: unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+    errors.flatMap((entry) => {
+      if (isMessageCarrier(entry)) {
+        const text = isText(entry.message)
+          ? entry.message
+          : (JSON.stringify(entry.message) ?? "");
+
+        return text ? [text] : [];
+      }
+
+      const text = String(entry ?? "");
+
+      return text ? [text] : [];
+    })
+
+  interface VerificationFailureData {
+    readonly [key: string]: string | undefined;
+    error?: string;
+    message?: string;
+  }
 
   const send = async (action: string, values: Record<string, string>) => {
     const response = await fetch(`?/${action}`, {
@@ -46,13 +67,14 @@
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       method: "POST",
     })
+
     return deserialize<
       {
         audit?: PageProps["data"]["audit"];
         caseRow?: VerifiedCase;
         notice?: string;
       },
-      Record<string, unknown>
+      VerificationFailureData
     >(await response.text())
   }
 
@@ -60,50 +82,65 @@
     defaultValues: data.values,
     onSubmit: async ({ value }) => {
       failure = ""
+
       if (assignMode === "reassign" && value.reason.trim().length === 0) {
         failure = "Enter a reason for the reassignment."
+
         return
       }
+
       const result = await send("assign", {
         auditorId: value.auditorId,
         mode: assignMode,
         reason: value.reason,
       })
+
       if (result.type === "success" && result.data) {
         if (result.data.caseRow) {
           savedCase = result.data.caseRow
         }
+
         if (result.data.audit) {
           savedAudit = result.data.audit
         }
+
         notice = result.data.notice ?? ""
         announce = "Case assigned."
+
         return
       }
+
       failure = result.type === "failure" && result.data
         ? withoutBracketHint(failureText(result.data, "The case was not assigned."))
         : "The case was not assigned."
     },
     validators: { onBlur: assignAuditorSchema, onSubmit: assignAuditorSchema },
   }))
+
   const assignValues = assignForm.useSelector((state) => state.values)
+
   const reopenForm = createForm(() => ({
     defaultValues: { reason: "" },
     onSubmit: async ({ value, formApi }) => {
       failure = ""
       const result = await send("reopen", { reason: value.reason })
+
       if (result.type === "success" && result.data) {
         if (result.data.caseRow) {
           savedCase = result.data.caseRow
         }
+
         if (result.data.audit) {
           savedAudit = result.data.audit
         }
+
         notice = result.data.notice ?? ""
         announce = "Case reopened."
         formApi.reset({ reason: "" })
+
         return
       }
+
       failure = result.type === "failure" && result.data
         ? withoutBracketHint(failureText(result.data, "The case was not reopened."))
         : "The case was not reopened."
@@ -111,14 +148,24 @@
     validators: { onBlur: reopenCaseSchema, onSubmit: reopenCaseSchema },
   }))
 
-  const serverNotice = $derived(
-    form && "notice" in form && typeof form.notice === "string" ? form.notice : ""
-  )
+  const isNoticeCarrier = (value: unknown): value is { notice: string } =>
+    typeof value === "object" &&
+    value !== null &&
+    "notice" in value &&
+    typeof value.notice === "string";
+
+  const isErrorCarrier = (value: unknown): value is { error: string } =>
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "string";
+
+  const serverNotice = $derived(isNoticeCarrier(form) ? form.notice : "")
+
   const serverFailure = $derived(
-    form && "error" in form && typeof form.error === "string"
-      ? withoutBracketHint(form.error)
-      : ""
+    isErrorCarrier(form) ? withoutBracketHint(form.error) : ""
   )
+
   const shownNotice = $derived(notice || serverNotice)
   const shownFailure = $derived(failure || serverFailure)
 </script>

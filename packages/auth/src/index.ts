@@ -3,7 +3,8 @@ import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { Cause, Effect } from "effect";
+import { Cause, Data, Effect } from "effect";
+import { z } from "zod";
 
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy";
 
@@ -22,6 +23,15 @@ export type RenderAuthEmail = (input: {
   url: string;
 }) => AuthEmailContent;
 
+class RateLimitStorageFailure extends Data.TaggedError(
+  "RateLimitStorageFailure"
+)<{ cause: unknown }> {}
+
+const passwordBodySchema = z.object({
+  newPassword: z.string().optional(),
+  password: z.string().optional(),
+});
+
 export type SendEmail = (message: {
   html?: string;
   to: string;
@@ -36,11 +46,9 @@ export interface AuthConfig {
   sendEmail?: SendEmail;
 }
 
-/**
- * Create the auth instance.
- */
 export const createAuth = (env: AuthConfig, database: Database) => {
   const { renderEmail, sendEmail } = env;
+
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     database: prismaAdapter(database, {
@@ -62,35 +70,36 @@ export const createAuth = (env: AuthConfig, database: Database) => {
             subject: "Reset your Catalyst OJT password",
             text: `Open this link to reset your Catalyst OJT password: ${url}\n\nIf you did not request this, ignore this email.`,
           };
+
           await sendEmail({ ...content, to: user.email });
         },
       }),
     },
     hooks: {
-      before: createAuthMiddleware((ctx) => {
+      before: createAuthMiddleware(async (ctx) => {
         if (
           ctx.path !== "/sign-up/email" &&
           ctx.path !== "/reset-password" &&
           ctx.path !== "/change-password"
         ) {
-          return Promise.resolve();
+          return;
         }
 
-        const body = ctx.body as
-          | { newPassword?: unknown; password?: unknown }
-          | undefined;
-        const password =
-          typeof body?.newPassword === "string"
-            ? body.newPassword
-            : body?.password;
+        const body = passwordBodySchema.safeParse(ctx.body);
 
-        if (typeof password === "string" && !isPasswordValid(password)) {
+        const password = body.success
+          ? (body.data.newPassword ?? body.data.password)
+          : undefined;
+
+        const candidate = z.string().safeParse(password);
+
+        if (candidate.success && !isPasswordValid(candidate.data)) {
           throw new APIError("BAD_REQUEST", {
             message: PASSWORD_POLICY_MESSAGE,
           });
         }
 
-        return Promise.resolve();
+        await Promise.resolve();
       }),
     },
     ...(sendEmail && {
@@ -106,6 +115,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
             subject: "Verify your Catalyst OJT email",
             text: `Open this link to verify your Catalyst OJT email: ${url}\n\nIf you did not create this account, ignore this email.`,
           };
+
           await sendEmail({ ...content, to: user.email });
         },
       },
@@ -113,12 +123,12 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     plugins: [],
     rateLimit: {
       customStorage: {
-        consume: (key, rule) =>
-          Effect.runPromise(
+        consume: async (key, rule) =>
+          await Effect.runPromise(
             Effect.matchCause(
               Effect.tryPromise({
-                catch: (error) => error,
-                try: () => consumeRateLimit(database, key, rule),
+                catch: (error) => new RateLimitStorageFailure({ cause: error }),
+                try: async () => await consumeRateLimit(database, key, rule),
               }),
               {
                 onFailure: (cause) => {
@@ -126,6 +136,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
                     "Rate limit storage failed",
                     Cause.squash(cause)
                   );
+
                   return { allowed: true, retryAfter: null };
                 },
                 onSuccess: (state) => ({

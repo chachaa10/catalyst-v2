@@ -1,15 +1,14 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   AuditFilter,
   AuditInput,
   AuditPage,
   AuditRow,
-} from "../../domain/audit";
+} from "@core/modules/audit/domain/audit";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
-export interface AuditRepositoryShape {
+export interface AuditRepositoryContract {
   readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AppError>;
   readonly list: (
     filter: AuditFilter & { limit: number; page: number }
@@ -23,5 +22,5 @@ export interface AuditRepositoryShape {
 
 export class AuditRepository extends Context.Service<
   AuditRepository,
-  AuditRepositoryShape
+  AuditRepositoryContract
 >()("catalyst-v2/audit/AuditRepository") {}

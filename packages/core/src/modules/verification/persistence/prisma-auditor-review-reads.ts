@@ -1,12 +1,20 @@
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
-
-import { databaseError } from "../../../shared/errors";
-import { appendAuditRow } from "../../audit/audit.public";
+import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   AuditorReviewDetail,
-  RecruitmentReviewRepositoryShape,
-} from "../application/ports/recruitment-review-repository";
+  RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
+} from "@core/modules/verification/application/ports/recruitment-review-repository";
+import { databaseError } from "@core/shared/errors";
+import type { Context } from "effect";
+import { Effect } from "effect";
+
+type RecruitmentReviewRepositoryPort =
+  typeof RecruitmentReviewRepositoryKey extends Context.Key<
+    infer _Identifier,
+    infer Service
+  >
+    ? Service
+    : never;
 
 const visibleToAuditor = (auditorId: string, id: string) => ({
   conflicts: { none: { auditorId } },
@@ -16,8 +24,12 @@ const visibleToAuditor = (auditorId: string, id: string) => ({
 
 const readyDocument = { archivedAt: null, scanStatus: "ready" } as const;
 
-const findRequest = (db: Database, auditorId: string, requestId: string) =>
-  db.recruitmentReviewRequest.findFirst({
+const findRequest = async (
+  db: Database,
+  auditorId: string,
+  requestId: string
+) =>
+  await db.recruitmentReviewRequest.findFirst({
     select: {
       auditorId: true,
       closedAt: true,
@@ -61,15 +73,23 @@ const reviewerAccounts = async (db: Database, request: AuditorRequest) => {
   const latest = request.submissions.at(-1);
   const representativeId = request.membership?.userId ?? latest?.submittedById;
   const accountIds = new Set<string>();
-  if (representativeId) {
+
+  if (
+    representativeId !== null &&
+    representativeId !== undefined &&
+    representativeId !== ""
+  ) {
     accountIds.add(representativeId);
   }
-  if (request.auditorId) {
+
+  if (request.auditorId !== null && request.auditorId !== "") {
     accountIds.add(request.auditorId);
   }
+
   for (const submission of request.submissions) {
     accountIds.add(submission.submittedById);
-    if (submission.decidedById) {
+
+    if (submission.decidedById !== null && submission.decidedById !== "") {
       accountIds.add(submission.decidedById);
     }
   }
@@ -78,6 +98,7 @@ const reviewerAccounts = async (db: Database, request: AuditorRequest) => {
     select: { email: true, id: true, name: true },
     where: { id: { in: [...accountIds] } },
   });
+
   return { accounts, representativeId };
 };
 
@@ -86,6 +107,7 @@ const reviewHistory = (
   names: ReadonlyMap<string, string>
 ) => {
   const history: AuditorReviewDetail["history"] = [];
+
   for (const submission of request.submissions) {
     history.push({
       action: "submitted",
@@ -94,9 +116,11 @@ const reviewHistory = (
       id: `${submission.id}:submitted`,
       reason: null,
     });
+
     if (
-      submission.decidedAt &&
-      submission.decidedById &&
+      submission.decidedAt !== null &&
+      submission.decidedById !== null &&
+      submission.decidedById !== "" &&
       submission.status !== "in_review"
     ) {
       history.push({
@@ -115,13 +139,15 @@ const reviewHistory = (
 const reviewRow = (
   request: AuditorRequest,
   names: ReadonlyMap<string, string>
-): AuditorReviewDetail["row"] => {
+) => {
   const latest = request.submissions.at(-1);
+
   return {
     auditorId: request.auditorId,
-    auditorName: request.auditorId
-      ? (names.get(request.auditorId) ?? null)
-      : null,
+    auditorName:
+      request.auditorId !== null && request.auditorId !== ""
+        ? (names.get(request.auditorId) ?? null)
+        : null,
     closedAt: request.closedAt?.toISOString() ?? null,
     companyId: request.companyId,
     companyName: request.company.name,
@@ -135,15 +161,16 @@ const reviewRow = (
     membershipId: request.membershipId,
     registrationNumber: latest?.registrationNumber ?? null,
     submittedAt: latest?.submittedAt.toISOString() ?? null,
-  };
+  } satisfies AuditorReviewDetail["row"];
 };
 
 const requestDetail = async (
   db: Database,
   auditorId: string,
   requestId: string
-): Promise<AuditorReviewDetail | null> => {
+) => {
   const request = await findRequest(db, auditorId, requestId);
+
   if (!request) {
     return null;
   }
@@ -152,6 +179,7 @@ const requestDetail = async (
   const names = new Map(accounts.map((account) => [account.id, account.name]));
   const representative = accounts.find(({ id }) => id === representativeId);
   const latest = request.submissions.at(-1);
+
   return {
     evidence: request.submissions.flatMap((submission) =>
       submission.evidence.map(({ document }) => ({
@@ -168,53 +196,61 @@ const requestDetail = async (
   };
 };
 
-export const auditorReviewReads = (
-  db: Database
-): Pick<
-  RecruitmentReviewRepositoryShape,
-  "readAuditorDetail" | "readAuditorEvidence"
-> => ({
-  readAuditorDetail: ({ auditorId, requestId }) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the review request."),
-      try: () => requestDetail(db, auditorId, requestId),
-    }),
-  readAuditorEvidence: ({ auditorId, documentId, requestId }) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the evidence file."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const document = await tx.document.findFirst({
-            select: { detectedType: true, fileName: true, storageKey: true },
-            where: {
-              ...readyDocument,
-              id: documentId,
-              recruitmentEvidence: {
-                some: {
-                  submission: {
-                    request: visibleToAuditor(auditorId, requestId),
+export const auditorReviewReads = (db: Database) =>
+  ({
+    readAuditorDetail: ({ auditorId, requestId }) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the review request."),
+        try: async () => await requestDetail(db, auditorId, requestId),
+      }),
+    readAuditorEvidence: ({ auditorId, documentId, requestId }) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the evidence file."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const document = await tx.document.findFirst({
+              select: { detectedType: true, fileName: true, storageKey: true },
+              where: {
+                ...readyDocument,
+                id: documentId,
+                recruitmentEvidence: {
+                  some: {
+                    submission: {
+                      request: visibleToAuditor(auditorId, requestId),
+                    },
                   },
                 },
               },
-            },
-          });
-          if (!document?.detectedType) {
-            return null;
-          }
-          await appendAuditRow(tx, {
-            action: "company_document.read",
-            actorId: auditorId,
-            actorRole: "auditor",
-            metadata: { reviewRequestId: requestId },
-            outcome: "done",
-            targetId: documentId,
-            targetType: "document",
-          });
-          return {
-            contentType: document.detectedType,
-            fileName: document.fileName,
-            storageKey: document.storageKey,
-          };
-        }),
-    }),
-});
+            });
+
+            if (document === null) {
+              return null;
+            }
+
+            const { detectedType } = document;
+
+            if (detectedType === null || detectedType === "") {
+              return null;
+            }
+
+            await appendAuditRow(tx, {
+              action: "company_document.read",
+              actorId: auditorId,
+              actorRole: "auditor",
+              metadata: { reviewRequestId: requestId },
+              outcome: "done",
+              targetId: documentId,
+              targetType: "document",
+            });
+
+            return {
+              contentType: detectedType,
+              fileName: document.fileName,
+              storageKey: document.storageKey,
+            };
+          }),
+      }),
+  }) satisfies Pick<
+    RecruitmentReviewRepositoryPort,
+    "readAuditorDetail" | "readAuditorEvidence"
+  >;

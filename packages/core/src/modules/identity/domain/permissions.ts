@@ -1,9 +1,5 @@
-import type { Role } from "../../../shared/roles";
+import type { Role } from "@core/shared/roles";
 
-/**
- * The fixed permission vocabulary.
- * A new resource or action needs a design change, not a code edit.
- */
 export const permissionResources = [
   "account",
   "permission",
@@ -73,18 +69,17 @@ export const permissionActions = [
 
 export type PermissionAction = (typeof permissionActions)[number];
 
-/** One grant key: `resource:action`. */
 export type PermissionGrant = `${PermissionResource}:${PermissionAction}`;
 
 export const grantKey = (
   resource: PermissionResource,
   action: PermissionAction
-): PermissionGrant => `${resource}:${action}`;
+) => `${resource}:${action}` satisfies PermissionGrant;
 
 const grantSet = (
   resources: readonly PermissionResource[],
   actions: readonly PermissionAction[]
-): PermissionGrant[] =>
+) =>
   resources.flatMap((resource) =>
     actions.map((action) => grantKey(resource, action))
   );
@@ -92,11 +87,6 @@ const grantSet = (
 const allResources = permissionResources;
 const readOnly = ["read"] as const;
 
-/**
- * The default grant set from the shared permission matrix.
- * The admin edits the grant rows on the matrix screen. This set seeds the rows
- * and covers a role while the rows are absent.
- */
 const matrix: Record<
   Role,
   Partial<Record<PermissionResource, readonly PermissionAction[]>>
@@ -210,14 +200,18 @@ const matrix: Record<
   },
 };
 
-export const defaultGrantsFor = (role: Role): PermissionGrant[] => {
+export const defaultGrantsFor = (role: Role) => {
   const entries = matrix[role];
-  return Object.entries(entries).flatMap(([resource, actions]) =>
-    grantSet([resource as PermissionResource], actions as PermissionAction[])
-  );
+
+  return Object.entries(entries).flatMap(([resource, actions]) => {
+    if (!isPermissionResource(resource)) {
+      return [];
+    }
+
+    return grantSet([resource], actions.filter(isPermissionAction));
+  });
 };
 
-/** One cell in the permission matrix. */
 export interface PermissionGrantRow {
   action: PermissionAction;
   allowed: boolean;
@@ -225,7 +219,6 @@ export interface PermissionGrantRow {
   role: Role;
 }
 
-/** The admin must keep these grants, or the school locks itself out. */
 export const lockoutCriticalGrants: readonly PermissionGrant[] = [
   grantKey("account", "read"),
   grantKey("account", "create"),
@@ -235,7 +228,6 @@ export const lockoutCriticalGrants: readonly PermissionGrant[] = [
   grantKey("permission", "update"),
 ];
 
-/** A save that drops a critical admin grant would lock out every admin. */
 export const blocksAdminLockout = (
   grants: readonly {
     action: string;
@@ -243,29 +235,32 @@ export const blocksAdminLockout = (
     resource: string;
     role: string;
   }[]
-): boolean => {
+) => {
   const admin = new Set(
-    grants
-      .filter((grant) => grant.role.toLowerCase() === "admin" && grant.allowed)
-      .map((grant) => `${grant.resource}:${grant.action}`)
+    grants.flatMap((grant) =>
+      grant.role.toLowerCase() === "admin" &&
+      grant.allowed &&
+      isPermissionResource(grant.resource) &&
+      isPermissionAction(grant.action)
+        ? [`${grant.resource}:${grant.action}`]
+        : []
+    )
   );
+
   return lockoutCriticalGrants.some((grant) => !admin.has(grant));
 };
 
 export const isPermissionResource = (
   value: string
 ): value is PermissionResource =>
-  (permissionResources as readonly string[]).includes(value);
+  permissionResources.some((resource) => resource === value);
 
 export const isPermissionAction = (value: string): value is PermissionAction =>
-  (permissionActions as readonly string[]).includes(value);
+  permissionActions.some((action) => action === value);
 
-/** Every grant key, in matrix order. */
 export const allGrantKeys: readonly PermissionGrant[] = grantSet(allResources, [
   ...permissionActions,
 ]);
 
-export const grantKeysForResource = (
-  resource: PermissionResource
-): readonly PermissionGrant[] =>
+export const grantKeysForResource = (resource: PermissionResource) =>
   permissionActions.map((action) => grantKey(resource, action));

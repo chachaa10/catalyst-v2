@@ -9,7 +9,6 @@ export const decideMembershipSchema = z.object({
 
 export type DecideMembershipInput = z.infer<typeof decideMembershipSchema>;
 
-/** One button on a membership row. A revoke or a reject needs a reason. */
 export interface MembershipDecisionOption {
   danger: boolean;
   decision: MembershipDecision;
@@ -17,23 +16,19 @@ export interface MembershipDecisionOption {
   reason: "none" | "required";
 }
 
-/**
- * A pending request waits for approve or reject.
- * An active membership holds access, so the only decision is a revoke.
- */
-export const membershipDecisionOptions = (
-  status: string
-): MembershipDecisionOption[] => {
+export const membershipDecisionOptions = (status: string) => {
   if (status === "pending") {
     return [
       { danger: false, decision: "approve", label: "Approve", reason: "none" },
       { danger: true, decision: "reject", label: "Reject", reason: "required" },
-    ];
+    ] satisfies MembershipDecisionOption[];
   }
+
   if (status === "active") {
     return [
       { danger: true, decision: "revoke", label: "Revoke", reason: "required" },
-    ];
+    ] satisfies MembershipDecisionOption[];
   }
-  return [];
+
+  return [] satisfies MembershipDecisionOption[];
 };

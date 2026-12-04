@@ -12,7 +12,7 @@
   const utilities = $derived(accountUtilities(role));
 </script>
 
-<!-- The account and privacy links. They stay outside the work destinations. -->
+
 <div class="border-t border-border p-4">
   <p
     class="px-1 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase"

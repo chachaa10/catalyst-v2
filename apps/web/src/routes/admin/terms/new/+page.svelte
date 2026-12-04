@@ -2,6 +2,7 @@
   import { createTermSchema } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     FormActions,
@@ -12,20 +13,85 @@
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
 
-  import type { FormError } from "../form-action.js";
-  import { fieldMessages, submitValues } from "../form-action.js";
+  import { postAction } from "@/routes/admin/terms/form-action.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  interface FormError<V> {
+    error: string | null;
+    errors?: Partial<Record<keyof V, string[]>>;
+    values?: V;
+  }
+
+  const valuesSchema = z.object({
+    code: z.string(),
+    endsAt: z.string(),
+    name: z.string(),
+    startsAt: z.string(),
+  }) satisfies z.ZodType<Values>;
+
+  const formErrorSchema = z.object({
+    error: z.string().nullable(),
+    errors: z.record(z.string(), z.array(z.string())).optional(),
+    values: valuesSchema.optional(),
+  }) satisfies z.ZodType<FormError<Values>>;
+
+  const isFormError = (value: unknown): value is FormError<Values> =>
+    formErrorSchema.safeParse(value).success;
+
+  const fieldMessageSchema = z.union([
+    z.string(),
+    z.number().transform(String),
+    z.bigint().transform(String),
+    z.boolean().transform(String),
+    z
+      .looseObject({ message: z.string() })
+      .transform(({ message }) => message),
+  ]);
+
+  const messages = (errors: readonly unknown[]) => {
+    const parsed = z.array(fieldMessageSchema).safeParse(errors);
+
+    return parsed.success ? [...parsed.data] : [];
+  };
+
+  const submitValues = async (values: Values) => {
+    const result = await postAction("", values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const payload = result.type === "failure" ? result.data : undefined;
+
+      const parsed = z
+        .looseObject({
+          error: z.string().optional(),
+          message: z.string().optional(),
+        })
+        .safeParse(payload);
+
+      const text = parsed.success
+        ? (parsed.data.error ?? parsed.data.message ?? "")
+        : "";
+
+      return text === "" ? "Could not save. Try again." : text;
+    }
+
+    return null;
+  };
+
+  const initial = untrack(() => (isFormError(form) ? form : null));
   let failure = $state(initial?.error ?? "");
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -34,7 +100,7 @@
   const termForm = createForm(() => ({
     defaultValues: initial?.values ?? data.values,
     onSubmit: async ({ value }) => {
-      failure = (await submitValues("", value)) ?? "";
+      failure = (await submitValues(value)) ?? "";
     },
     onSubmitInvalid: async () => {
       await tick();
@@ -44,10 +110,12 @@
     },
     validators: { onBlur: createTermSchema, onSubmit: createTermSchema },
   }));
+
   const isSubmitting = termForm.useSelector((state) => state.isSubmitting);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+
     if (!isSubmitting.current) {
       void termForm.handleSubmit();
     }
@@ -94,7 +162,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.code ??
-                fieldMessages(field.state.meta.errors)}
+                messages(field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="code">Term code</Field.Label>
                 <Input
@@ -124,7 +192,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.name ??
-                fieldMessages(field.state.meta.errors)}
+                messages(field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="name">Term name</Field.Label>
                 <Input
@@ -149,7 +217,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.startsAt ??
-                fieldMessages(field.state.meta.errors)}
+                messages(field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="startsAt">Start date</Field.Label>
                 <Input
@@ -174,7 +242,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.endsAt ??
-                fieldMessages(field.state.meta.errors)}
+                messages(field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="endsAt">End date</Field.Label>
                 <Input

@@ -53,6 +53,7 @@
   const checkConnection = () => {
     offline = !navigator.onLine;
   };
+
   onMount(checkConnection);
 
   afterNavigate(({ shallow, type }) => {

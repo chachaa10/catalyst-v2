@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { z } from "zod";
+
   import { Banner, PageHeader } from "#lib/components/app/index.js";
   import {
     Card,
@@ -14,6 +16,18 @@
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+
+  const failureSchema = z.object({
+    failure: z.object({ message: z.string() }),
+  });
+
+  type ProgramResult = PageProps["data"]["programs"];
+
+  const failureMessage = (value: ProgramResult) => {
+    const parsed = failureSchema.safeParse(value);
+
+    return parsed.success ? parsed.data.failure.message : "";
+  };
 </script>
 
 <svelte:head>
@@ -34,7 +48,7 @@
   {/if}
   {#if !data.programs.ok}
     <Banner
-      description={data.programs.failure.message}
+      description={failureMessage(data.programs)}
       title="The program list is not available"
       tone="warning"
     />

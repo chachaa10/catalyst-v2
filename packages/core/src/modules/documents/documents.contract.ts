@@ -10,10 +10,6 @@ import {
 export const documentTypeSchema = z.enum(documentTypes);
 export const scanStatusSchema = z.enum(scanStatuses);
 
-/**
- * The browser uploads the body direct to the store.
- * This schema covers the metadata that the server records.
- */
 export const uploadRecordSchema = z.object({
   declaredType: z.string().trim().min(1).max(120),
   fileName: z.string().trim().min(1).max(200),
@@ -28,7 +24,6 @@ export const privateFileSchema = z.object({
   documentId: z.string().trim().min(1),
 });
 
-/** The signed link lifetime in seconds, from SYS-DD-011. */
 export const signedLinkSecondsSchema = z
   .number()
   .int()
@@ -36,4 +31,5 @@ export const signedLinkSecondsSchema = z
   .default(signedLinkSeconds);
 
 export type UploadRecordPayload = z.infer<typeof uploadRecordSchema>;
+
 export type PrivateFilePayload = z.infer<typeof privateFileSchema>;

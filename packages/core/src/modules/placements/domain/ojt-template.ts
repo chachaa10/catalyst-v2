@@ -1,8 +1,3 @@
-/**
- * The seven school templates from the LCC OJT workflow.
- * The adviser publishes one current version for each kind to one section course.
- * A retired version stays out of every list and every download.
- */
 export const ojtTemplateKinds = [
   "endorsement_letter",
   "company_acceptance",
@@ -15,7 +10,6 @@ export const ojtTemplateKinds = [
 
 export type OjtTemplateKind = (typeof ojtTemplateKinds)[number];
 
-/** The label from section 6 of the LCC OJT workflow. */
 export const ojtTemplateLabels: Record<OjtTemplateKind, string> = {
   apprentice_ledger: "Ledger",
   company_acceptance: "Company acceptance form",
@@ -27,28 +21,27 @@ export const ojtTemplateLabels: Record<OjtTemplateKind, string> = {
 };
 
 export const isOjtTemplateKind = (value: string): value is OjtTemplateKind =>
-  (ojtTemplateKinds as readonly string[]).includes(value);
+  ojtTemplateKinds.some((kind) => kind === value);
 
-/** The PEF is the one template that waits for the hours target. */
-export const requiresHoursTarget = (kind: OjtTemplateKind): boolean =>
+export const requiresHoursTarget = (kind: OjtTemplateKind) =>
   kind === "performance_evaluation_form";
 
 export const templateInstructionsMinLength = 10;
 export const templateInstructionsMaxLength = 2000;
 
-export const templateInstructionsProblem = (
-  instructions: string
-): string | null => {
+export const templateInstructionsProblem = (instructions: string) => {
   const text = instructions.trim();
+
   if (text.length < templateInstructionsMinLength) {
     return `Write the instructions with ${templateInstructionsMinLength} characters or more.`;
   }
+
   if (text.length > templateInstructionsMaxLength) {
     return `Keep the instructions to ${templateInstructionsMaxLength} characters.`;
   }
+
   return null;
 };
 
-/** The next version of one kind for one section course. */
-export const nextTemplateVersion = (current: number | null): number =>
+export const nextTemplateVersion = (current: number | null) =>
   (current ?? 0) + 1;

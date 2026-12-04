@@ -1,36 +1,27 @@
-import { Effect } from "effect";
-
 import {
   badAddressReason,
   notificationAddressPattern,
-} from "../domain/notification";
+} from "@core/modules/notifications/domain/notification";
+import { Effect } from "effect";
+
 import { NoticeMailer } from "./ports/notice-mailer";
 import { NotificationsRepository } from "./ports/notifications-repository";
 
 export interface NoticeSendResult {
-  /** Rows that the transport accepted. */
   readonly sent: number;
-  /** Rows that the transport refused, or that hold a bad address. */
+
   readonly failed: number;
 }
 
-/**
- * Send the queued notices through the email transport.
- *
- * A bad address is not retried: the row turns failed with the reason, and the
- * resend control shows it. A transport failure keeps the message in the row,
- * so the Admin reads why the send stopped.
- */
-/** One daily run sends this many notices. The rest wait for the next run. */
 const noticeSendLimit = 50;
 
-/** The row keeps a short reason. The server keeps the full reply. */
 const reasonMaxLength = 200;
 
 export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
   function* sendQueuedNotices(input: { limit?: number; now: Date }) {
     const repository = yield* NotificationsRepository;
     const mailer = yield* NoticeMailer;
+
     const rows = yield* repository.listNotifications({
       limit: Math.min(
         Math.max(input.limit ?? noticeSendLimit, 1),
@@ -64,7 +55,10 @@ export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
           Effect.match({
             onFailure: (error) =>
               ({
-                error: error.message.slice(0, reasonMaxLength),
+                error:
+                  error instanceof Error
+                    ? error.message.slice(0, reasonMaxLength)
+                    : "",
                 ok: false,
               }) as const,
             onSuccess: () => ({ ok: true }) as const,

@@ -1,21 +1,19 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   RecruitmentDecision,
   RecruitmentReviewKind,
   RecruitmentSubmissionStatus,
-} from "../../domain/recruitment-review";
+} from "@core/modules/verification/domain/recruitment-review";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
-/** One Review Request as a list row and as a decision result. */
 export interface RecruitmentReviewRow {
   auditorId: string | null;
   auditorName: string | null;
   closedAt: string | null;
   companyId: string;
   companyName: string;
-  /** The auditor on the request declared a conflict. */
+
   conflicted: boolean;
   createdAt: string;
   decisionReason: string | null;
@@ -57,11 +55,10 @@ export interface RecruitmentEvidenceDownload {
   readonly storageKey: string;
 }
 
-/** The evidence facts that the gates read. No personal data leaves here. */
 export interface RecruitmentClearance {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
-  /** The acting person holds an active membership for the company. */
+
   membershipActive: boolean;
   representativeReview: RecruitmentSubmissionStatus | null;
 }
@@ -69,12 +66,12 @@ export interface RecruitmentClearance {
 export interface SubmitEvidenceInput {
   actorId: string;
   actorRole: string;
-  /** The legal identity at this revision. A contact edit does not change it. */
+
   companyName: string | null;
   companyId: string;
   documentIds: readonly string[];
   kind: RecruitmentReviewKind;
-  /** The membership that the authority check covers. */
+
   membershipId: string | null;
   registrationNumber: string | null;
 }
@@ -92,13 +89,13 @@ export interface DecideRequestInput {
   auditorId: string;
   decision: RecruitmentDecision;
   decisionItem: string | null;
-  /** The copy that the screen read. A newer copy refuses this decision. */
+
   expectedRevision: number;
   reason: string | null;
   requestId: string;
 }
 
-export interface RecruitmentReviewRepositoryShape {
+export interface RecruitmentReviewRepositoryContract {
   readonly assignRequest: (input: {
     actorId: string;
     actorRole: string;
@@ -134,10 +131,7 @@ export interface RecruitmentReviewRepositoryShape {
     documentId: string;
     requestId: string;
   }) => Effect.Effect<RecruitmentEvidenceDownload | null, AppError>;
-  /**
-   * The gate read for another module. It holds no names and no file data.
-   * A missing representative check reads as `null`.
-   */
+
   readonly readClearance: (input: {
     companyId: string;
     userId: string | null;
@@ -149,5 +143,5 @@ export interface RecruitmentReviewRepositoryShape {
 
 export class RecruitmentReviewRepository extends Context.Service<
   RecruitmentReviewRepository,
-  RecruitmentReviewRepositoryShape
+  RecruitmentReviewRepositoryContract
 >()("catalyst-v2/verification/RecruitmentReviewRepository") {}

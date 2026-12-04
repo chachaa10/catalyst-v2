@@ -9,12 +9,7 @@ const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 
 export const newId = () => randomUUID();
 
-/**
- * The readable URL key of a seeded record. The runtime builds the same shape in
- * `packages/core/src/shared/keys.ts`. The seed keeps its own copy because the
- * database package must not depend on the core package.
- */
-export const slugify = (text: string, maxLength = 48): string => {
+export const slugify = (text: string, maxLength = 48) => {
   const slug = text
     .normalize("NFKD")
     .replaceAll(ASCII, "")
@@ -23,20 +18,21 @@ export const slugify = (text: string, maxLength = 48): string => {
     .replaceAll(EDGES, "")
     .slice(0, maxLength)
     .replaceAll(EDGES, "");
+
   return slug.length > 0 ? slug : "record";
 };
 
-/** The first record keeps the plain key, and a later one takes a number. */
-export const numberedKey = (base: string, position: number): string =>
+export const numberedKey = (base: string, position: number) =>
   position === 1 ? base : `${base}-${position}`;
 
-/** A short stable key for a record that has no name to read. */
-export const shortKey = (prefix: string, length = 6): string => {
+export const shortKey = (prefix: string, length = 6) => {
   const bytes = randomBytes(length);
   let code = "";
+
   for (const byte of bytes) {
     code += ALPHABET[byte % ALPHABET.length];
   }
+
   return `${prefix}-${code}`;
 };
 
@@ -51,10 +47,11 @@ export const startOfUtcDay = (date: Date) =>
 export const startOfUtcWeek = (date: Date) => {
   const day = date.getUTCDay();
   const offset = day === 0 ? -6 : 1 - day;
+
   return startOfUtcDay(addDays(date, offset));
 };
 
-export const getOrThrow = <T>(map: Map<string, T>, key: string): T => {
+export const getOrThrow = <T>(map: Map<string, T>, key: string) => {
   const value = map.get(key);
 
   if (value === undefined) {
@@ -64,7 +61,7 @@ export const getOrThrow = <T>(map: Map<string, T>, key: string): T => {
   return value;
 };
 
-export const getAt = <T>(items: readonly T[], index: number): T => {
+export const getAt = <T>(items: readonly T[], index: number) => {
   const item = items[index];
 
   if (item === undefined) {

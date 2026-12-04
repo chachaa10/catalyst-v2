@@ -2,6 +2,7 @@
   import { applyAction, deserialize } from "$app/forms";
   import { createForm } from "@tanstack/svelte-form";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -29,11 +30,16 @@
     label: string;
   }
 
+  interface NoticeActionResult {
+    message?: string;
+    notice?: string;
+  }
+
   interface Props {
-    /** Where the role opens the records of one related type. */
-    links: Record<string, NoticeLink>;
-    /** SvelteKit action feedback from the current page. */
-    actionResult: Record<string, unknown> | null;
+    
+    links: ReadonlyMap<string, NoticeLink>;
+    
+    actionResult: NoticeActionResult | null;
     markReadAction: string;
     notices:
       | { failure: { message: string }; ok: false }
@@ -45,12 +51,28 @@
 
   let { actionResult, links, markReadAction, notices, title, unread, scope }: Props = $props();
 
-  interface NoticeBoard {
-    notices: NoticeView[];
-    unread: number;
-  }
+  const noticeBoardSchema = z.object({
+    notices: z.array(
+      z.object({
+        createdAt: z.string(),
+        id: z.string(),
+        readAt: z.string().nullable(),
+        relatedId: z.string().nullable(),
+        relatedType: z.string().nullable(),
+        status: z.enum(["queued", "sent", "failed"]),
+        subject: z.string(),
+        template: z.string(),
+      })
+    ),
+    unread: z.number(),
+  });
+
+  const unchangedSchema = z.object({ unchanged: z.boolean() });
+
+  type NoticeBoard = z.infer<typeof noticeBoardSchema>;
 
   const queryClient = useQueryClient();
+
   const queryKey = $derived([
     "adviser",
     "notices",
@@ -58,22 +80,27 @@
     scope.role,
     scope.assignmentId,
   ] as const);
+
   const search = $derived(
     new URLSearchParams({ assignment: scope.assignmentId })
   );
+
   const initialBoard = $derived<NoticeBoard>({
     notices: notices.ok ? notices.value : [],
     unread,
   });
+
   const boardQuery = createQuery(() => ({
     gcTime: 5 * 60_000,
     initialData: initialBoard,
-    queryFn: async ({ signal }): Promise<NoticeBoard> => {
+    queryFn: async ({ signal }) => {
       const response = await fetch(`/adviser/notices?${search}`, { signal });
+
       if (!response.ok || response.redirected) {
         throw new Error("The notice board could not refresh. Reopen Adviser Home.");
       }
-      return response.json();
+
+      return noticeBoardSchema.parse(await response.json());
     },
     queryKey,
     refetchOnReconnect: false,
@@ -81,8 +108,35 @@
     retry: false,
     staleTime: 60_000,
   }));
+
   const board = $derived(boardQuery.data ?? initialBoard);
   const rows = $derived(board.notices.slice(0, 5));
+
+  const applyMarkReadResult = async (
+    result: Awaited<ReturnType<typeof deserialize>>,
+    restore: () => void,
+    filter: { exact: boolean; queryKey: typeof queryKey }
+  ) => {
+    await applyAction(result);
+
+    if (result.type === "failure" || result.type === "error") {
+      restore();
+
+      return;
+    }
+
+    if (result.type === "success") {
+      const parsed = unchangedSchema.safeParse(result.data);
+
+      if (parsed.success && parsed.data.unchanged) {
+        restore();
+
+        return;
+      }
+    }
+
+    await queryClient.invalidateQueries(filter);
+  };
 
   let formElement = $state<HTMLFormElement>();
   let pending = $state(false);
@@ -90,6 +144,7 @@
 
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -110,8 +165,10 @@
       await queryClient.cancelQueries(filter);
       const previous = queryClient.getQueryState<NoticeBoard>(queryKey);
       const snapshot = previous?.data;
+
       const stillCurrent = () =>
         entry !== undefined && queryClient.getQueryCache().find(filter) === entry;
+
       const restore = () => {
         if (snapshot && previous && stillCurrent()) {
           queryClient.setQueryData(queryKey, snapshot, {
@@ -141,6 +198,7 @@
           headers: { accept: "application/json", "x-sveltekit-action": "true" },
           method: "POST",
         });
+
         return deserialize(await response.text());
       });
 
@@ -148,23 +206,12 @@
         restore();
         transportError = "The notices were not marked as read. Try again.";
         pending = false;
+
         return;
       }
 
-      await applyAction(sent.value);
-      if (sent.value.type === "failure" || sent.value.type === "error") {
-        restore();
-      } else if (sent.value.type === "success") {
-        const resultData = sent.value.data as
-          | { unchanged?: unknown }
-          | null
-          | undefined;
-        if (resultData?.unchanged === true) {
-          restore();
-        } else {
-          await queryClient.invalidateQueries(filter);
-        }
-      }
+      await applyMarkReadResult(sent.value, restore, filter);
+
       pending = false;
     },
   }));
@@ -175,7 +222,9 @@
     if (!notice.relatedType) {
       return "Portal notice";
     }
-    const link = links[notice.relatedType];
+
+    const link = links.get(notice.relatedType);
+
     return link ? link.label : notice.relatedType.replaceAll("_", " ");
   };
 </script>
@@ -213,7 +262,7 @@
     {:else}
       <ul class="grid gap-2">
         {#each rows as notice (notice.id)}
-          {@const link = notice.relatedType ? links[notice.relatedType] : undefined}
+          {@const link = notice.relatedType ? links.get(notice.relatedType) : undefined}
           <li class="rounded-lg border border-border p-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <p class={cn("text-sm font-semibold text-foreground", notice.readAt !== null && "opacity-70")}>

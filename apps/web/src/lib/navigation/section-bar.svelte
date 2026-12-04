@@ -11,7 +11,7 @@
   let { pathname, section }: Props = $props();
 </script>
 
-<!-- The pages of one section. An old link keeps its place in this bar. -->
+
 {#if section && section.pages.length > 1}
   <nav
     aria-label={`${section.label} pages`}

@@ -5,6 +5,7 @@
   import { archiveRecordSchema } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import { formatCount } from "#lib/admin/format.ts";
   import {
@@ -25,22 +26,91 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 
-  import { fieldMessages, postAction, submitValues } from "../../terms/form-action.js";
-  import { reassignDraftSchema } from "../draft-schemas.js";
-  import type { FormError } from "../../terms/form-action.js";
+  import { fieldMessages, postAction } from "@/routes/admin/terms/form-action.js";
+  import { reassignDraftSchema } from "@/routes/admin/section-courses/draft-schemas.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   const course = $derived(data.course);
+
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  interface FormError<V> {
+    error: string | null;
+    errors?: Partial<Record<keyof V, string[]>>;
+    values?: V;
+  }
+
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const payload = result.type === "failure" ? result.data : undefined;
+
+      const parsed = z
+        .object({
+          error: z.string().optional(),
+          message: z.string().optional(),
+        })
+        .safeParse(payload);
+
+      if (parsed.success) {
+        if (parsed.data.error) {
+          return parsed.data.error;
+        }
+
+        if (parsed.data.message) {
+          return parsed.data.message;
+        }
+      }
+
+      return "Could not save. Try again.";
+    }
+
+    return null;
+  };
+
+  const runtimeValueSchema = z.union([
+    z.string(),
+    z.number(),
+    z.bigint(),
+    z.boolean(),
+    z.null(),
+    z.undefined(),
+    z.array(z.union([z.string(), z.number(), z.bigint(), z.boolean()])),
+  ]);
+
+  const fieldErrors = (errors: readonly unknown[]) => {
+    const parsed = runtimeValueSchema.safeParse(errors);
+
+    return parsed.success ? fieldMessages(parsed.data) : [];
+  };
+
+  const messages = (name: keyof Values, errors: readonly unknown[]) => {
+    const server = initial?.errors?.[name];
+
+    return server && server.length > 0 ? server : fieldErrors(errors);
+  };
+
+  const isFormError = (value: unknown): value is FormError<Values> =>
+    typeof value === "object" &&
+    value !== null &&
+    "values" in value &&
+    typeof value.values === "object" &&
+    value.values !== null;
+
+  const initial = untrack(() => (isFormError(form) ? form : null));
   let updateError = $state(initial?.error ?? "");
   let reassignElement: HTMLFormElement | undefined;
+
   const rememberReassign = (element: HTMLFormElement) => {
     reassignElement = element;
+
     return () => {
       reassignElement = undefined;
     };
@@ -60,6 +130,7 @@
       onSubmit: reassignDraftSchema,
     },
   }));
+
   const isReassigning = reassignForm.useSelector((state) => state.isSubmitting);
 
   let archivePanelOpen = $state(false);
@@ -71,14 +142,23 @@
     if (data.notice === "reassigned") {
       return "Adviser changed.";
     }
+
     if (data.notice === "archived") {
       return "Section course archived.";
     }
+
     if (data.notice === "restored") {
       return "Section course restored.";
     }
+
     return null;
   });
+
+  const isMessagePayload = (value: unknown): value is { message: string } =>
+    typeof value === "object" &&
+    value !== null &&
+    "message" in value &&
+    typeof value.message === "string";
 
   const failureText = (
     result: Awaited<ReturnType<typeof postAction>>,
@@ -87,31 +167,38 @@
     if (!result || result.type !== "failure") {
       return fallback;
     }
-    const payload = result.data as { message?: unknown } | undefined;
-    return typeof payload?.message === "string" && payload.message.trim() !== ""
-      ? withoutBracketHint(payload.message)
+
+    const payload = result.data;
+    const message = isMessagePayload(payload) ? payload.message : null;
+
+    return message !== null && message.trim() !== ""
+      ? withoutBracketHint(message)
       : fallback;
   };
 
   const confirm = async (
     action: "restore" | "archive",
     reason: string
-  ): Promise<{ error?: string; ok: boolean }> => {
+  )=> {
     if (confirmPending) {
       return { error: "Wait for the current change to finish.", ok: false };
     }
+
     confirmPending = true;
     const result = await postAction(`?/${action}`, { reason });
     confirmPending = false;
+
     if (result?.type === "redirect") {
       return { ok: true };
     }
+
     if (!result || result.type === "failure" || result.type === "error") {
       return {
         error: failureText(result, "The action did not run. Try again."),
         ok: false,
       };
     }
+
     return { ok: true };
   };
 
@@ -119,15 +206,19 @@
     defaultValues: { reason: "" },
     onSubmit: async ({ value }) => {
       const result = await postAction("?/archive", value);
+
       if (result?.type === "redirect") {
         archivePanelOpen = false;
         archiveError = "";
+
         return;
       }
+
       archiveError = failureText(result, "The course was not archived. Try again.");
     },
     validators: { onSubmit: archiveRecordSchema },
   }));
+
   const isArchiving = archiveForm.useSelector((state) => state.isSubmitting);
   const reassignValues = reassignForm.useSelector((state) => state.values);
 
@@ -231,7 +322,7 @@
         >
           <reassignForm.Field name="adviserId">
             {#snippet children(field)}
-              {@const errors = initial?.errors?.adviserId ?? fieldMessages(field.state.meta.errors)}
+              {@const errors = messages("adviserId", field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="adviserId">New adviser</Field.Label>
                 <NativeSelect
@@ -260,7 +351,7 @@
 
           <reassignForm.Field name="reason">
             {#snippet children(field)}
-              {@const errors = initial?.errors?.reason ?? fieldMessages(field.state.meta.errors)}
+              {@const errors = messages("reason", field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="reassign-reason">Reason</Field.Label>
                 <Textarea
@@ -303,7 +394,7 @@
             <h2 class="text-xl leading-snug font-semibold">Restore section course</h2>
             <p class="max-w-prose leading-relaxed text-muted-foreground">Restored courses return to the section course list.</p>
           </header>
-          <!-- Native no-JS fallback. JavaScript opens the confirmation dialog instead. -->
+          
           <form action="?/restore" method="post">
             <Button
               class="h-10"
@@ -332,7 +423,7 @@
             }}>
               <archiveForm.Field name="reason">
                 {#snippet children(field)}
-                  {@const errors = fieldMessages(field.state.meta.errors)}
+                  {@const errors = fieldErrors(field.state.meta.errors)}
                   <div class="grid gap-1.5">
                     <Label class="font-semibold text-foreground" for="archive-reason">Reason</Label>
                     <Textarea

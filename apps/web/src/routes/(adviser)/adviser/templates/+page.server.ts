@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import {
   listAdviserSectionCourses,
@@ -6,13 +7,44 @@ import {
   publishSectionTemplate,
 } from "#lib/server/ojt/adviser.server.js";
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
+import type { OjtFailure } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
+import { adviserActor } from "@/routes/(adviser)/adviser/adviser-request.server.js";
+import {
+  fieldErrorsOf,
+  templatePublishSchema,
+} from "@/routes/(adviser)/adviser/adviser-schemas.js";
 
-import { adviserActor } from "../adviser-request.server.js";
-import { fieldErrorsOf, templatePublishSchema } from "../adviser-schemas.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-/** ADV-WF-004. The adviser publishes one version of one school form. */
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const fallbackFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} satisfies OjtFailure;
+
+const isTextField = (value: unknown): value is string =>
+  typeof value === "string";
+
+const text = (body: FormData, name: string) => {
+  const value = body.get(name);
+
+  return isTextField(value) ? value : "";
+};
+
 export const load = (async ({ depends, parent }) => {
   depends("app:adviser");
   const { actor } = await parent();
@@ -38,17 +70,20 @@ export const actions = {
     const actor = await adviserActor(locals);
     const body = await request.formData();
     const assignment = body.get("assignment");
+
     if (assignment !== null && assignment !== actor.assignmentId) {
       return fail(403, {
         message: "The active role changed. Reopen School forms.",
       });
     }
+
     const parsed = templatePublishSchema.safeParse({
-      assignment: String(body.get("assignment") ?? ""),
-      instructions: String(body.get("instructions") ?? ""),
-      kind: String(body.get("kind") ?? ""),
-      sectionCourseId: String(body.get("sectionCourseId") ?? ""),
+      assignment: text(body, "assignment"),
+      instructions: text(body, "instructions"),
+      kind: text(body, "kind"),
+      sectionCourseId: text(body, "sectionCourseId"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrorsOf(parsed),
@@ -57,7 +92,8 @@ export const actions = {
     }
 
     const upload = await readPdfFrom(body, "file");
-    if (!upload.ok) {
+
+    if (!upload.ok || upload.file === undefined) {
       return fail(400, { message: upload.message });
     }
 
@@ -69,10 +105,14 @@ export const actions = {
       sectionCourseId: parsed.data.sectionCourseId,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
-      });
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), { message: failure.message });
     }
 
     return {

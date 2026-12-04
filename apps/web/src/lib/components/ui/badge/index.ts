@@ -1,5 +1,5 @@
-import Badge from "./badge.svelte";
-import { badgeVariants } from "./variants.js";
+export { default as Badge } from "./badge.svelte";
 
-export { Badge, badgeVariants };
+export { badgeVariants } from "./variants.js";
+
 export type { BadgeVariant } from "./variants.js";

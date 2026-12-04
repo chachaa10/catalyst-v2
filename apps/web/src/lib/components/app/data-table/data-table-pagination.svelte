@@ -29,6 +29,7 @@
 
   const pages = $derived.by(() => {
     const max = 5;
+
     if (pageCount <= max) {
       return Array.from({ length: pageCount }, (_, index) => index + 1);
     }
@@ -45,15 +46,21 @@
 
   const go = (next: number) => {
     const value = Math.min(pageCount, Math.max(1, next));
+
     if (value === page) {
       return;
     }
+
     page = value;
     onPageChange?.(value);
   };
 
   const changeSize = (event: Event) => {
-    const value = Number((event.currentTarget as HTMLSelectElement).value);
+    const target = event.currentTarget;
+
+    const value =
+      target instanceof HTMLSelectElement ? Number(target.value) : pageSize;
+
     pageSize = value;
     page = 1;
     onPageSizeChange?.(value);

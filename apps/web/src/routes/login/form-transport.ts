@@ -5,7 +5,6 @@ import { settle } from "#lib/settle.ts";
 
 export type FormValues = Record<string, string | boolean>;
 
-/** The form data shared by every public auth action result. */
 export interface AuthFormState {
   error?: string;
   errors?: Record<string, string[] | undefined>;
@@ -17,16 +16,23 @@ export interface AuthFormState {
   done?: boolean;
 }
 
-/** Keep one copy of each message. Client validators can repeat a rule. */
-export const unique = (messages: string[]): string[] => [
+export const unique = (messages: string[]) => [
   ...new Set(messages.filter(Boolean)),
 ];
 
-/** Read the action data after `postAction` applied the result. */
-export const stateOf = (result: ActionResult): AuthFormState | null => {
+const isAuthFormState = (value: unknown): value is AuthFormState =>
+  typeof value === "object" && value !== null;
+
+const isBooleanValue = (value: string | boolean): value is boolean =>
+  typeof value === "boolean";
+
+export const stateOf = (result: ActionResult) => {
   if (result.type === "failure" || result.type === "success") {
-    return (result.data ?? null) as AuthFormState | null;
+    const data: unknown = result.data ?? null;
+
+    return isAuthFormState(data) ? data : null;
   }
+
   return null;
 };
 
@@ -34,21 +40,11 @@ export type PostOutcome =
   | { readonly ok: true; readonly result: ActionResult }
   | { readonly ok: false; readonly error: string };
 
-/**
- * Submit a native form through a SvelteKit action.
- *
- * The form still posts to the action without JavaScript. With JavaScript,
- * TanStack Form calls this helper. The action result stays the source of
- * truth: `applyAction` carries success and failure data into the `form` prop
- * and follows a redirect from the action.
- */
-export const postAction = async (
-  action: string,
-  values: FormValues
-): Promise<PostOutcome> => {
+export const postAction = async (action: string, values: FormValues) => {
   const body = new URLSearchParams();
+
   for (const [name, value] of Object.entries(values)) {
-    body.set(name, typeof value === "boolean" ? String(value) : value);
+    body.set(name, isBooleanValue(value) ? String(value) : value);
   }
 
   const sent = await settle(async () => {
@@ -57,18 +53,27 @@ export const postAction = async (
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       method: "POST",
     });
+
     return deserialize(await response.text());
   });
 
   if (!sent.ok) {
-    return { error: "The service is unavailable. Try again.", ok: false };
+    return {
+      error: "The service is unavailable. Try again.",
+      ok: false,
+    } satisfies PostOutcome;
   }
 
   const result = sent.value;
+
   if (result.type === "error") {
-    return { error: "The service is unavailable. Try again.", ok: false };
+    return {
+      error: "The service is unavailable. Try again.",
+      ok: false,
+    } satisfies PostOutcome;
   }
 
   await applyAction(result);
-  return { ok: true, result };
+
+  return { ok: true, result } satisfies PostOutcome;
 };

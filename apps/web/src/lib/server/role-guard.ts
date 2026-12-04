@@ -13,7 +13,7 @@ interface GuardData<User extends GuardUser> {
 export const guardRole = <User extends GuardUser>(
   data: GuardData<User>,
   role: Role
-): { actor: Actor; user: User } => {
+) => {
   if (!data.user) {
     redirect(307, "/login");
   }

@@ -1,8 +1,9 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listHolidays = Effect.fn("academics.listHolidays")(
@@ -15,6 +16,7 @@ export const listHolidays = Effect.fn("academics.listHolidays")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.listHolidays(input.termId);
   }
 );
@@ -33,10 +35,13 @@ export const addHoliday = Effect.fn("academics.addHoliday")(
       targetId: input.termId,
       targetType: "term",
     });
+
     if (Number.isNaN(input.date.getTime())) {
-      return yield* validationError("Enter a valid date.");
+      return yield* validationError("Enter a valid date.") satisfies AppError;
     }
+
     const repository = yield* AcademicsRepository;
+
     return yield* repository.addHoliday({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -57,6 +62,7 @@ export const removeHoliday = Effect.fn("academics.removeHoliday")(
       targetType: "holiday",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.removeHoliday({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

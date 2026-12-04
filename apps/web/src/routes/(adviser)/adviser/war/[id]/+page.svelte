@@ -2,12 +2,14 @@
   import { createForm } from "@tanstack/svelte-form";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import {
     Banner,
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/types.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -26,23 +28,48 @@
     warTone,
   } from "#lib/ojt/format.js";
 
-  import { reasonSchema, warHoursSchema } from "../../adviser-schemas.js";
-  import { emptyQueuePayload } from "../../reviews/queue.js";
+  import { reasonSchema, warHoursSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
+  import { emptyQueuePayload } from "@/routes/(adviser)/adviser/reviews/queue.js";
   import {
     reviewQueueOptions,
     writeReviewCase,
-  } from "../../reviews/review-query.js";
+  } from "@/routes/(adviser)/adviser/reviews/review-query.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
-  const feedback = $derived(form as { message?: string; notice?: string } | null);
+  const feedbackSchema = z.object({
+    message: z.string().optional(),
+    notice: z.string().optional(),
+  });
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
+  const fieldMetaSchema = z.record(
+    z.string(),
+    z.object({ errors: z.array(z.object({ message: z.string().optional() })) })
+  );
+
+  const parsedFeedback = $derived(feedbackSchema.safeParse(form));
+  const feedback = $derived(parsedFeedback.success ? parsedFeedback.data : null);
   const week = $derived(data.week);
-  const decidable = $derived(week.status === "in_review");
+  const weekStatus = $derived(warStatusSchema.safeParse(week.status));
+  const decidable = $derived(weekStatus.success && weekStatus.data === "in_review");
+
+  const weekTone = $derived(
+    (weekStatus.success ? warTone[weekStatus.data] : "neutral") satisfies StatusTone
+  );
 
   const client = useQueryClient();
   const options = $derived(reviewQueueOptions(client, data.scope, emptyQueuePayload));
+
   const change = $derived.by(() => ({
     focusId: `review-war-${week.id}`,
     pendingLabel: "Saving the decision",
@@ -58,11 +85,15 @@
       change,
       values,
     });
+
     if (!answer.ok) {
       failure = answer.error;
+
       return false;
     }
+
     failure = "";
+
     return true;
   };
 
@@ -98,13 +129,29 @@
 
   const hoursMeta = hoursForm.useSelector((state) => state.fieldMeta);
   const reasonMeta = returnForm.useSelector((state) => state.fieldMeta);
+  const parsedHoursMeta = $derived(fieldMetaSchema.safeParse(hoursMeta.current));
+  const parsedReasonMeta = $derived(fieldMetaSchema.safeParse(reasonMeta.current));
   const hoursBusy = hoursForm.useSelector((state) => state.isSubmitting);
   const returnBusy = returnForm.useSelector((state) => state.isSubmitting);
 
-  const firstError = (meta: unknown, field: string): string =>
-    ((meta as Record<string, { errors?: readonly { message?: string }[] }> | null)?.[field]?.errors ?? [])
-      .map((error) => error?.message ?? "")
-      .find((message) => message.length > 0) ?? "";
+  const firstError = (
+    parsed: ReturnType<typeof fieldMetaSchema.safeParse>,
+    field: string
+  ) => {
+    if (!parsed.success) {
+      return "";
+    }
+
+    for (const error of parsed.data[field]?.errors ?? []) {
+      const message = error.message ?? "";
+
+      if (message.length > 0) {
+        return message;
+      }
+    }
+
+    return "";
+  };
 </script>
 
 <svelte:head>
@@ -117,7 +164,7 @@
     title="Review the signed report"
   >
     {#snippet actions()}
-      <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
+      <StatusBadge label={statusLabel(week.status)} tone={weekTone} />
       <Button href={data.back.href} size="lg" variant="outline">{data.back.label}</Button>
     {/snippet}
   </PageHeader>
@@ -215,7 +262,7 @@
             <div class="grid gap-3 sm:grid-cols-[6rem_6rem_auto] sm:items-end">
               <hoursForm.Field name="hours">
                 {#snippet children(field)}
-                  {@const error = firstError(hoursMeta.current, "hours")}
+                  {@const error = firstError(parsedHoursMeta, "hours")}
                   <Field.Field data-invalid={error ? true : undefined}>
                     <Field.Label for="hours">Hours</Field.Label>
                     <Input
@@ -239,7 +286,7 @@
               </hoursForm.Field>
               <hoursForm.Field name="minutes">
                 {#snippet children(field)}
-                  {@const error = firstError(hoursMeta.current, "minutes")}
+                  {@const error = firstError(parsedHoursMeta, "minutes")}
                   <Field.Field data-invalid={error ? true : undefined}>
                     <Field.Label for="minutes">Minutes</Field.Label>
                     <Input
@@ -285,7 +332,7 @@
             <input name="assignment" type="hidden" value={data.scope.assignmentId} />
             <returnForm.Field name="reason">
               {#snippet children(field)}
-                {@const error = firstError(reasonMeta.current, "reason")}
+                {@const error = firstError(parsedReasonMeta, "reason")}
                 <Field.Field data-invalid={error ? true : undefined}>
                   <Field.Label for="return-reason">Return for correction</Field.Label>
                   <Input

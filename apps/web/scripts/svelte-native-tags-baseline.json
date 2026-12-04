@@ -39,11 +39,9 @@
     "option",
     "option",
     "option",
-    "option",
     "option"
   ],
   "apps/web/src/routes/admin/students/new/+page.svelte": [
-    "option",
     "option",
     "option",
     "option",

@@ -1,5 +1,4 @@
 import { listPermissionMatrix } from "@catalyst-v2/core/identity";
-import type { PermissionGrantRow } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
 import {
@@ -21,15 +20,16 @@ export const requireMatrixReader = async (request: Request) => {
     targetId: null,
     targetType: "permission",
   });
+
   return actor;
 };
 
-export const loadMatrix = async (
-  actor: AdminActor
-): Promise<PermissionGrantRow[]> => {
+export const loadMatrix = async (actor: AdminActor) => {
   const result = await runServerEffect(listPermissionMatrix({ actor }));
+
   if (!result.ok) {
     error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
+
   return result.value;
 };

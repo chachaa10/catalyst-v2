@@ -4,6 +4,7 @@ import type { Locator } from "@playwright/test";
 const dateInTerm = async (input: Locator, offset: number) => {
   const day = new Date(`${await input.getAttribute("min")}T00:00:00.000Z`);
   day.setUTCDate(day.getUTCDate() + offset);
+
   return day.toISOString().slice(0, 10);
 };
 
@@ -18,6 +19,7 @@ test("holiday writes are optimistic, reconcile and keep unchanged outcomes quiet
   const requests: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
+
     if (path === calendarPath || path.endsWith("/__data.json")) {
       requests.push(path);
     }

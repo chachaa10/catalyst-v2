@@ -2,13 +2,7 @@ import type { RateLimitState } from "@catalyst-v2/db";
 
 export type RateLimitKind = "ai" | "api";
 
-/**
- * Match a request path to one budget.
- *
- * Auth routes return null because Better Auth applies its own rule. Every
- * other API route uses the general budget. Page requests stay unlimited.
- */
-export const rateLimitKindFor = (pathname: string): RateLimitKind | null => {
+export const rateLimitKindFor = (pathname: string) => {
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return null;
   }
@@ -24,30 +18,25 @@ export const rateLimitKindFor = (pathname: string): RateLimitKind | null => {
   return null;
 };
 
-/**
- * Build the counter key.
- *
- * Signed-in users get one bucket per user and route kind. Anonymous requests
- * get one bucket per client address and route kind.
- */
 export const rateLimitKey = (
   kind: RateLimitKind,
   session: { user: { id: string } } | null,
   clientAddress: string
-): string => {
+) => {
   const userId = session?.user.id;
-  return userId ? `${kind}:user:${userId}` : `${kind}:ip:${clientAddress}`;
+
+  return userId === undefined || userId.length === 0
+    ? `${kind}:ip:${clientAddress}`
+    : `${kind}:user:${userId}`;
 };
 
-export const rateLimitHeaders = (
-  state: RateLimitState
-): Record<string, string> => ({
+export const rateLimitHeaders = (state: RateLimitState) => ({
   "X-RateLimit-Limit": String(state.limit),
   "X-RateLimit-Remaining": String(state.remaining),
   "X-RateLimit-Reset": String(Math.ceil(state.resetAt / 1000)),
 });
 
-export const tooManyRequests = (state: RateLimitState): Response =>
+export const tooManyRequests = (state: RateLimitState) =>
   new Response("Too many requests. Try again later.", {
     headers: {
       ...rateLimitHeaders(state),

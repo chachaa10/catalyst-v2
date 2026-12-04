@@ -7,6 +7,7 @@
 
   const { children }: { children: Snippet } = $props();
   const client = createQueryClient();
+
   onDestroy(() => client.clear());
 </script>
 

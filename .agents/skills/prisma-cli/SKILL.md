@@ -20,7 +20,6 @@ Do not confuse the stable ORM command (`prisma`) with the public-beta Platform p
 ## When to Apply
 
 Reference this skill when:
-
 - Setting up an explicitly selected Prisma 7 project (`prisma init`)
 - Generating Prisma Client (`prisma generate`)
 - Running database migrations (`prisma migrate`)
@@ -32,7 +31,7 @@ Reference this skill when:
 ## Rule Categories by Priority
 
 | Priority | Category | Impact | Prefix |
-| --- | --- | --- | --- |
+|----------|----------|--------|--------|
 | 1 | Setup | HIGH | `init` |
 | 2 | Generation | HIGH | `generate` |
 | 3 | Development | HIGH | `dev` |
@@ -43,7 +42,7 @@ Reference this skill when:
 ## Command Categories
 
 | Category | Commands | Purpose |
-| --- | --- | --- |
+|----------|----------|---------|
 | Setup | `init` | Initialize a Prisma project |
 | Generation | `generate` | Generate Prisma Client |
 | Validation | `validate`, `format` | Schema validation and formatting |
@@ -206,19 +205,19 @@ Read `references/agent-safety.md` before any destructive Prisma command.
 Use `prisma.config.ts` for CLI configuration:
 
 ```typescript
-import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import 'dotenv/config'
+import { defineConfig, env } from 'prisma/config'
 
 export default defineConfig({
-  schema: "prisma/schema.prisma",
+  schema: 'prisma/schema.prisma',
   migrations: {
-    path: "prisma/migrations",
-    seed: "tsx prisma/seed.ts",
+    path: 'prisma/migrations',
+    seed: 'tsx prisma/seed.ts',
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    url: env('DATABASE_URL'),
   },
-});
+})
 ```
 
 ### Current Command Behavior
@@ -233,8 +232,10 @@ Load environment variables explicitly in `prisma.config.ts`, commonly with `dote
 
 ```typescript
 // prisma.config.ts
-import "dotenv/config";
+import 'dotenv/config'
 ```
+
+`prisma init` writes the placeholder `DATABASE_URL="postgresql://user:password@localhost:5432/mydb"`. If `DATABASE_URL` still holds it, is unset, or names a server that cannot be reached, follow [No working database](../prisma-orm-setup/SKILL.md#no-working-database) in `prisma-orm-setup` before running `migrate` or `db` commands.
 
 ## Rule Files
 

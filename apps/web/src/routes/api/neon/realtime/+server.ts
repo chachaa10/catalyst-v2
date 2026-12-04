@@ -1,12 +1,13 @@
 import type { RequestHandler } from "@sveltejs/kit";
 
-import { getRealtime, realtimePingsQuery } from "../../../../lib/neon.server";
-import { db } from "../../../../services";
+import { getRealtime, realtimePingsQuery } from "@/lib/neon.server";
+import { db } from "@/services";
 
 const PROBE_TIMEOUT_MS = 15_000;
 
 export const POST: RequestHandler = async () => {
   const sealed = await getRealtime().seal({ query: realtimePingsQuery });
+
   return Response.json({ ok: true, query: sealed });
 };
 
@@ -21,6 +22,7 @@ export const GET: RequestHandler = async () => {
       PROBE_TIMEOUT_MS
     );
     const snapshot = subscription.getSnapshot();
+
     return Response.json({
       inserted: { id: ping.id, message },
       ok: true,

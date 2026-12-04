@@ -4,6 +4,7 @@
   import { page } from "$app/state"
   import { createForm } from "@tanstack/svelte-form";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -25,39 +26,46 @@
 
   let { data }: PageProps = $props()
 
+  const csvFailureSchema = z.object({ message: z.string().min(1) });
+
   const csvHref = $derived(
     `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}&status=${encodeURIComponent(data.status)}`
   )
+
   const filtered = $derived(Boolean(data.program || data.term || data.status))
+
   const activeFilters = $derived(
     Number(Boolean(data.program)) +
       Number(Boolean(data.term)) +
       Number(Boolean(data.status))
   )
+
   const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
 
-  // The CSV holds the rows of the report. An empty report has no file to save.
+  
   const canExport = $derived(
     Boolean(data.aggregate && data.aggregate.totals.placements > 0)
   )
 
   const csvFailureText = "The CSV did not download. Try again."
 
-  /** The name that the export sets for itself, so the saved file keeps it. */
+  
   const csvFileName = (response: Response) => {
     const disposition = response.headers.get("content-disposition") ?? ""
+
     return /filename="(?<name>[^"]+)"/u.exec(disposition)?.groups?.name ?? "ojt-report.csv"
   }
 
-  /** The message of a failed read, or the named fallback when none arrives. */
+  
   const csvFailureMessage = async (response: Response) => {
-    const body = await settle(
-      async () => (await response.json()) as { message?: unknown }
-    )
-    return body.ok &&
-      typeof body.value.message === "string" &&
-      body.value.message.length > 0
-      ? body.value.message
+    const body = await settle(async () => {
+      const value: unknown = await response.json()
+
+      return csvFailureSchema.safeParse(value)
+    })
+
+    return body.ok && body.value.success
+      ? body.value.data.message
       : csvFailureText
   }
 
@@ -72,9 +80,13 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.program) {params.set("program", value.program);}
+
       if (value.term) {params.set("term", value.term);}
+
       if (value.status) {params.set("status", value.status);}
+
       const query = params.toString();
       await goto(query ? `/admin/reports?${query}` : "/admin/reports");
     },
@@ -89,12 +101,12 @@
     });
   });
 
-  // A new filter saves a new file, so the last failure no longer applies.
+  
   const csvNotice = $derived(
     csvFailure && csvFailure.href === csvHref ? csvFailure.message : null
   )
 
-  /** A modified click opens the link itself, so the browser keeps the choice. */
+  
   const opensElsewhere = (event: MouseEvent) =>
     event.button !== 0 ||
     event.metaKey ||
@@ -102,42 +114,51 @@
     event.shiftKey ||
     event.altKey
 
-  /**
-   * The download is a read, so a failure stays on the page. A link without
-   * JavaScript still saves the file through the browser.
-   */
+  
   const downloadCsv = async (event: MouseEvent) => {
     if (opensElsewhere(event)) {
       return
     }
+
     if (csvBusy) {
       event.preventDefault()
+
       return
     }
+
     event.preventDefault()
     const href = csvHref
     csvBusy = true
     csvFailure = null
+
     const response = await settle(() =>
       fetch(href, { headers: { accept: "application/json" } })
     )
+
     if (!response.ok) {
       csvBusy = false
       csvFailure = { href, message: csvFailureText }
+
       return
     }
+
     if (!response.value.ok) {
       const message = await csvFailureMessage(response.value)
       csvBusy = false
       csvFailure = { href, message }
+
       return
     }
+
     const file = await settle(() => response.value.blob())
     csvBusy = false
+
     if (!file.ok) {
       csvFailure = { href, message: csvFailureText }
+
       return
     }
+
     const url = URL.createObjectURL(file.value)
     const link = document.createElement("a")
     link.href = url

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -23,19 +24,89 @@
   } from "#lib/components/ui/native-select/index.js";
   import { formatDate } from "#lib/ojt/format.js";
 
-  import { postAdviserForm } from "../adviser-action.js";
-  import { templatePublishSchema } from "../adviser-schemas.js";
+  import { postAdviserForm } from "@/routes/(adviser)/adviser/adviser-action.js";
+  import { templatePublishSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   interface ActionFeedback {
-    fieldErrors?: Record<string, string>;
+    fieldErrors?: ReadonlyMap<string, string>;
     message?: string;
     notice?: string;
   }
-  const feedback = $derived(form as ActionFeedback | null);
+
+  const isRecord = <T>(value: T): value is T & object =>
+    typeof value === "object" && value !== null;
+
+  const fieldErrorsSchema = z.record(
+    z.string(),
+    z.union([z.string(), z.array(z.string())])
+  );
+
+  const textSchema = z.string();
+
+  const messageSchema = z.object({ message: z.string() });
+
+  const errorListSchema = z.array(
+    z.union([z.string(), z.object({ message: z.string() })])
+  );
+
+  const fieldMetaSchema = z.record(
+    z.string(),
+    z.object({ errors: errorListSchema })
+  );
+
+  const fieldErrorsOf = (value: PageProps["form"]) => {
+    const errors = new Map<string, string>();
+
+    const raw =
+      value === null || value === undefined || !("fieldErrors" in value)
+        ? null
+        : fieldErrorsSchema.safeParse(value.fieldErrors);
+
+    if (!raw?.success) {
+      return errors;
+    }
+
+    for (const [key, entry] of Object.entries(raw.data)) {
+      if (Array.isArray(entry)) {
+        const [first] = entry;
+
+        if (first !== undefined) {
+          errors.set(key, first);
+        }
+      } else {
+        errors.set(key, entry);
+      }
+    }
+
+    return errors;
+  };
+
+  const feedbackOf = (value: PageProps["form"]) => {
+    if (!isRecord(value)) {
+      return null;
+    }
+
+    const fieldErrors = fieldErrorsOf(value);
+
+    const message =
+      "message" in value ? textSchema.safeParse(value.message) : null;
+
+    const notice =
+      "notice" in value ? textSchema.safeParse(value.notice) : null;
+
+    return {
+      fieldErrors,
+      message: message?.success ? message.data : undefined,
+      notice: notice?.success ? notice.data : undefined,
+    } satisfies ActionFeedback;
+  };
+
+  const feedback = $derived(feedbackOf(form));
+
   const templates = $derived(
     data.templates.ok
       ? data.templates.value.toSorted((left, right) =>
@@ -68,11 +139,15 @@
       if (!formElement) {
         return;
       }
+
       const answer = await postAdviserForm("publish", formElement, data.scope.assignmentId);
+
       if (!answer.ok) {
-        failure = answer.message;
+        failure = answer.message ?? "Could not publish the form. Try again.";
+
         return;
       }
+
       failure = "";
       formApi.reset({
         assignment: data.scope.assignmentId,
@@ -89,15 +164,24 @@
 
   const meta = publishForm.useSelector((state) => state.fieldMeta);
   const busy = publishForm.useSelector((state) => state.isSubmitting);
-  const errorOf = (field: string): string => {
-    const fields = meta.current as unknown as Record<
-      string,
-      { errors?: readonly { message?: string }[] }
-    >;
-    const local = (fields[field]?.errors ?? [])
-      .map((entry: { message?: string }) => entry.message ?? "")
-      .find((message: string) => message.length > 0);
-    return local ?? feedback?.fieldErrors?.[field] ?? "";
+
+  const errorOf = (field: string) => {
+    const current = fieldMetaSchema.safeParse(meta.current);
+    const fieldMeta = current.success ? current.data[field]?.errors : undefined;
+
+    const errors = errorListSchema.safeParse(fieldMeta);
+
+    const local = errors.success
+      ? errors.data
+          .map((item) => {
+            const text = textSchema.safeParse(item);
+
+            return text.success ? text.data : messageSchema.parse(item).message;
+          })
+          .find((message) => message.length > 0)
+      : undefined;
+
+    return local ?? feedback?.fieldErrors?.get(field) ?? "";
   };
 </script>
 
@@ -245,7 +329,7 @@
     </CardContent>
   </Card>
 
-  {#if !data.templates.ok}
+  {#if "failure" in data.templates}
     <Banner
       description={data.templates.failure.message}
       title="The forms are not available"

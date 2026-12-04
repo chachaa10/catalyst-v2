@@ -24,7 +24,7 @@
     title="Section courses"
   />
 
-  {#if !data.sections.ok}
+  {#if "failure" in data.sections}
     <Banner
       description={data.sections.failure.message}
       title="The section courses are not available"

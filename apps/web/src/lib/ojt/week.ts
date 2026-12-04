@@ -18,17 +18,16 @@ export const weekdayLabels = [
   "Sunday",
 ] as const;
 
-/** The seven dated rows of one reporting week. */
 export const weekDays = (weekStart: string) =>
   weekdayLabels.map((label, index) => ({
     date: addDays(weekStart, index),
     label,
   }));
 
-/** The Monday of the week that holds the given day. */
 export const mondayOf = (value: string) => {
   const date = parseIsoDate(value);
   const offset = (date.getUTCDay() + 6) % 7;
+
   return addDays(value, -offset);
 };
 

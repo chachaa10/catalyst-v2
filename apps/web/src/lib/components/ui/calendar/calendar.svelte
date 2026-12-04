@@ -16,7 +16,7 @@
 	import CalendarNav from "./calendar-nav.svelte";
 	import CalendarNextButton from "./calendar-next-button.svelte";
 	import CalendarPrevButton from "./calendar-prev-button.svelte";
-	import type { ButtonVariant } from "../button/variants.js";
+	import type { ButtonVariant } from "@/lib/components/ui/button/variants.js";
 	import type { Snippet } from "svelte";
 
 	let {
@@ -52,10 +52,7 @@
 	});
 </script>
 
-<!--
-Discriminated Unions + Destructing (required for bindable) do not
-get along, so we shut typescript up by casting `value` to `never`.
--->
+
 <CalendarPrimitive.Root
 	bind:value={value as never}
 	bind:ref

@@ -10,7 +10,7 @@
     size = "md",
     type = "button",
     disabled = false,
-    // Style hooks pass last.
+    
     class: className = "",
     onclick,
     title,

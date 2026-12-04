@@ -1,12 +1,3 @@
-/**
- * The before and after images for ticket #42.
- *
- * Set NAV_SHOTS=1 to write the images. Set NAV_SHOTS_DIR to choose the folder
- * and NAV_SHOTS_PREFIX to name the run. The runner is the same for the build
- * before this ticket and the build after it, so one pair holds one journey.
- *
- * The folder stays out of Git.
- */
 import path from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -16,15 +7,15 @@ import { adminCredentials, repositoryRoot } from "./env";
 import { actAs, studentEmail } from "./session";
 
 const shotsDir =
-  process.env["NAV_SHOTS_DIR"] ??
+  process.env.NAV_SHOTS_DIR ??
   path.join(repositoryRoot, "tmp", "issue-42-evidence");
 
-const shotsPrefix = process.env["NAV_SHOTS_PREFIX"] ?? "state";
+const shotsPrefix = process.env.NAV_SHOTS_PREFIX ?? "state";
 
 const desktop = { height: 900, width: 1280 };
 const phone = { height: 720, width: 320 };
 
-const shot = async (page: Page, name: string): Promise<void> => {
+const shot = async (page: Page, name: string) => {
   await page.screenshot({
     fullPage: true,
     path: path.join(shotsDir, `${shotsPrefix}-${name}.png`),
@@ -33,7 +24,7 @@ const shot = async (page: Page, name: string): Promise<void> => {
 
 test.describe("the role navigation for the pull request", () => {
   test.skip(
-    !process.env["NAV_SHOTS"],
+    process.env.NAV_SHOTS === undefined || process.env.NAV_SHOTS === "",
     "Set NAV_SHOTS=1 to write the screenshots."
   );
 
@@ -62,7 +53,7 @@ test.describe("the role navigation for the pull request", () => {
     await actAs(page, studentEmail);
     await page.goto("/student");
     await page.getByRole("button", { name: "Open navigation" }).click();
-    // The drawer names its close control the same way in both builds.
+
     await expect(
       page.getByRole("button", { name: "Close", exact: true })
     ).toBeVisible();
@@ -96,9 +87,12 @@ test.describe("the role navigation for the pull request", () => {
     await page.getByRole("button", { name: "Open navigation" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
-    // The slide-in moves the sheet. Wait for the settled frame before the shot.
+
     await expect
-      .poll(() => sheet.evaluate((node) => getComputedStyle(node).opacity))
+      .poll(
+        async () =>
+          await sheet.evaluate((node) => getComputedStyle(node).opacity)
+      )
       .toBe("1");
     await shot(page, "admin-sheet-phone");
   });

@@ -20,6 +20,8 @@
     statusLabel,
     warTone,
   } from "#lib/ojt/format.js";
+  import type { WarStatus } from "#lib/ojt/views.js";
+  import { z } from "zod";
 
   import type { PageProps } from "./$types";
 
@@ -27,7 +29,37 @@
 
   const rows = $derived(data.queue.ok ? data.queue.value : []);
 
-  /** The search is a read. TanStack owns submit; GET keeps the no-JS path. */
+  const warStatuses = [
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ] as const satisfies readonly WarStatus[];
+
+  const isWarStatus = (value: string): value is WarStatus =>
+    warStatuses.some((status) => status === value);
+
+  const toneFor = (status: string) =>
+    isWarStatus(status) ? warTone[status] : undefined;
+
+  const messageFailureSchema = z.object({ message: z.string() });
+
+  const failureMessage = (
+    value: { ok: boolean; failure?: unknown },
+    fallback: string
+  ) => {
+    if (value.ok) {
+      return "";
+    }
+
+    const { failure } = value;
+    const parsed = messageFailureSchema.safeParse(failure);
+
+    return parsed.success ? parsed.data.message : fallback;
+  };
+
+  
   const searchForm = createForm(() => ({
     defaultValues: { search: data.search },
     onSubmit: async ({ value }) => {
@@ -42,8 +74,8 @@
 
   $effect(() => {
     const { search } = data;
-    // A field write must not become a dependency of this effect, or the field
-    // and the URL update each other on every render.
+    
+    
     untrack(() => {
       searchForm.setFieldValue("search", search);
     });
@@ -92,7 +124,7 @@
 
   {#if !data.queue.ok}
     <Banner
-      description={data.queue.failure.message}
+      description={failureMessage(data.queue, "The queue is not available.")}
       title="The queue is not available"
       tone="warning"
     />
@@ -124,7 +156,7 @@
                   Arrived {formatDate(row.submittedAt)} · revision {row.revision}
                 </p>
               </div>
-              <StatusBadge label={statusLabel(row.status)} tone={warTone[row.status]} />
+              <StatusBadge label={statusLabel(row.status)} tone={toneFor(row.status)} />
             </div>
             {#if row.returnReason}
               <p class="mt-2 text-[13px] leading-5 text-foreground">

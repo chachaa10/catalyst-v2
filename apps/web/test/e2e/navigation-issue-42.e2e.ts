@@ -1,17 +1,9 @@
-/**
- * The role navigation. Ticket #42.
- *
- * Every role reads at most five work destinations. One destination marks the
- * current section. An old link still opens its page inside its section. The
- * account and privacy utilities stay outside the work destinations.
- *
- * The phone, keyboard, contrast, and recovery checks sit beside the journeys.
- */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { roleLabels, workSections } from "../../src/lib/navigation/work-nav";
-import type { RoleKey } from "../../src/lib/navigation/work-nav";
+import { roleLabels, workSections } from "@/lib/navigation/work-nav";
+import type { RoleKey } from "@/lib/navigation/work-nav";
+
 import { textContrast } from "./contrast";
 import { adminCredentials } from "./env";
 import {
@@ -36,7 +28,6 @@ const roles: RoleFacts[] = [
   { email: adminCredentials.email, home: "/admin", role: "admin" },
 ];
 
-/** Every page of every role, with the destination that must mark it. */
 const linkChecks = roles.flatMap((facts) =>
   workSections[facts.role].flatMap((section) =>
     section.pages.map((page) => ({
@@ -48,31 +39,21 @@ const linkChecks = roles.flatMap((facts) =>
   )
 );
 
-/** The work navigation of one role. The drawer holds the same name. */
 const workNav = (page: Page, role: RoleKey) =>
   page.getByRole("navigation", { name: `${roleLabels[role]} navigation` });
 
-/** The section bar of one section. */
 const sectionBar = (page: Page, label: string) =>
   page.getByRole("navigation", { name: `${label} pages` });
 
-/** The one destination that marks the current section. */
 const currentDestination = (page: Page, role: RoleKey) =>
   workNav(page, role).locator('a[aria-current="page"]');
 
-interface FocusState {
-  href: string;
-  inNav: boolean;
-  outline: string;
-  shadow: string;
-  text: string;
-}
-
-/** Read the focused control, and say whether it sits in the work navigation. */
-const focusState = (page: Page, role: RoleKey): Promise<FocusState> =>
-  page.evaluate((label) => {
-    const node = document.activeElement as HTMLElement | null;
+const focusState = async (page: Page, role: RoleKey) =>
+  await page.evaluate((label) => {
+    const active = document.activeElement;
+    const node = active instanceof HTMLElement ? active : null;
     const style = node ? getComputedStyle(node) : null;
+
     return {
       href: node?.getAttribute("href") ?? "",
       inNav: Boolean(node?.closest(`nav[aria-label="${label} navigation"]`)),
@@ -83,18 +64,16 @@ const focusState = (page: Page, role: RoleKey): Promise<FocusState> =>
     };
   }, roleLabels[role]);
 
-/** Press Tab until the focus lands in the work navigation, or the budget ends. */
-const tabIntoNav = async (
-  page: Page,
-  role: RoleKey,
-  budget: number
-): Promise<FocusState> => {
+const tabIntoNav = async (page: Page, role: RoleKey, budget: number) => {
   const state = await focusState(page, role);
+
   if (state.inNav || budget === 0) {
     return state;
   }
+
   await page.keyboard.press("Tab");
-  return tabIntoNav(page, role, budget - 1);
+
+  return await tabIntoNav(page, role, budget - 1);
 };
 
 for (const facts of roles) {
@@ -107,10 +86,12 @@ for (const facts of roles) {
 
     const nav = workNav(page, facts.role);
     await expect(nav).toBeVisible();
+
     const destinations =
       facts.role === "admin"
         ? nav.locator(":scope > ul > li > :is(a, button)")
         : nav.getByRole("link");
+
     await expect(destinations).toHaveText(
       workSections[facts.role].map((section) => section.label)
     );
@@ -131,6 +112,7 @@ for (const facts of roles) {
       await expect(
         menu.getByRole("menuitem", { name: "Terms and conditions" })
       ).toHaveAttribute("href", "/terms-and-conditions");
+
       return;
     }
 
@@ -141,6 +123,7 @@ for (const facts of roles) {
     await expect(
       shell.getByRole("link", { name: "Terms and conditions" })
     ).toHaveAttribute("href", "/terms-and-conditions");
+
     if (facts.role === "student") {
       await expect(
         shell.getByRole("link", { name: "Data requests" })
@@ -269,7 +252,11 @@ test("a small phone reads the whole navigation in the drawer", async ({
     workSections.student.map((section) => section.label)
   );
   const nodes = await links.all();
-  const boxes = await Promise.all(nodes.map((link) => link.boundingBox()));
+
+  const boxes = await Promise.all(
+    nodes.map(async (link) => await link.boundingBox())
+  );
+
   for (const box of boxes) {
     expect(box?.height ?? 0, "one 44 pixel target").toBeGreaterThanOrEqual(44);
     expect(box?.width ?? 0, "one 44 pixel target").toBeGreaterThanOrEqual(44);
@@ -279,6 +266,7 @@ test("a small phone reads the whole navigation in the drawer", async ({
     client: document.documentElement.clientWidth,
     scroll: document.documentElement.scrollWidth,
   }));
+
   expect(reflow.scroll, "no sideways scroll at 320 pixels").toBeLessThanOrEqual(
     reflow.client + 1
   );
@@ -349,6 +337,7 @@ test("a student reads no admin destination and recovers after a refusal", async 
   const texts = await workNav(page, "student")
     .getByRole("link")
     .allTextContents();
+
   const labels = texts.map((label) => label.trim());
   expect(labels).not.toContain("Admin");
   expect(labels).not.toContain("People");

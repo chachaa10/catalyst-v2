@@ -4,6 +4,7 @@
   import XIcon from "@lucide/svelte/icons/x"
   import { createForm } from "@tanstack/svelte-form"
   import { createQuery, useQueryClient } from "@tanstack/svelte-query"
+  import { Schema } from "effect"
 
   import {
     Banner,
@@ -42,9 +43,11 @@
   let { data }: PageProps = $props()
 
   const client = useQueryClient()
+
   const options = $derived(
     dataRequestOptions(client, data.scope, data.status, data.rows)
   )
+
   const query = createQuery(() => options)
   const rows = $derived(query.data ?? data.rows)
 
@@ -71,13 +74,17 @@
         id: value.id,
         reason: value.reason,
       })
+
       submittingChoice = null
+
       if (result.type === "success" && result.data && "notice" in result.data) {
         successText = withoutBracketHint(result.data.notice?.text ?? "The request is decided.").replace(/\.{2,}$/u, ".")
         drawerOpen = false
         formApi.reset(data.values)
+
         return
       }
+
       failureText =
         result.type === "failure" && result.data && "error" in result.data
           ? withoutBracketHint(result.data.error ?? "")
@@ -90,21 +97,36 @@
     },
     validators: { onBlur: dataRequestDecisionSchema, onSubmit: dataRequestDecisionSchema },
   }))
+
   const submitting = decisionForm.useSelector((state) => state.isSubmitting)
 
-  const messages = (errors: unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+  const isText = (value: unknown): value is string =>
+    Schema.is(Schema.String)(value)
 
-  const stateTones: Record<string, StatusTone> = {
+  const messages = (errors: unknown[]) =>
+    errors.flatMap((entry) => {
+      if (
+        Schema.is(Schema.Record(Schema.String, Schema.Unknown))(entry) &&
+        "message" in entry
+      ) {
+        return isText(entry.message) && entry.message !== ""
+          ? [entry.message]
+          : []
+      }
+
+      const text = entry === null || entry === undefined ? "" : String(entry)
+
+      return text === "" ? [] : [text]
+    })
+
+  const stateTones = {
     approved: "success",
     rejected: "danger",
     submitted: "warning",
-  }
-  const toneFor = (status: string) => stateTones[status] ?? "neutral"
+  } satisfies Partial<Record<DataRequestRow["status"], StatusTone>>
+
+  const toneFor = (status: DataRequestRow["status"]) =>
+    stateTones[status] ?? "neutral"
 
   const statusOptions = buildOptions("All states", [
     "submitted",
@@ -139,6 +161,7 @@
     if (!next && submitting.current) {
       return
     }
+
     drawerOpen = next
   }
 
@@ -147,8 +170,10 @@
     requestAnimationFrame(() => {
       if (actionTakenEl) {
         actionTakenEl.focus()
+
         return
       }
+
       contentEl?.focus()
     })
   }
@@ -157,17 +182,23 @@
     event.preventDefault()
     const origin = triggerEl
     triggerEl = null
+
     if (successText) {
       const result = document.querySelector<HTMLElement>("#decision-result")
+
       if (result) {
         result.focus()
+
         return
       }
     }
+
     if (origin?.isConnected) {
       origin.focus()
+
       return
     }
+
     pageRoot?.focus()
   }
 
@@ -175,6 +206,7 @@
     if (submitting.current) {
       return
     }
+
     failureText = ""
     decisionForm.setFieldValue("decision", choice)
     submittingChoice = choice
@@ -184,33 +216,41 @@
   $effect(() => {
     if (!drawerOpen) {
       sheetHeight = null
+
       return
     }
+
     const viewport = window.visualViewport
+
     if (!viewport) {
       return
     }
+
     const narrow = window.matchMedia("(max-width: 639px)")
+
     const measure = () => {
       sheetHeight = narrow.matches ? Math.round(viewport.height) : null
     }
+
     measure()
     viewport.addEventListener("resize", measure)
     narrow.addEventListener("change", measure)
+
     return () => {
       viewport.removeEventListener("resize", measure)
       narrow.removeEventListener("change", measure)
     }
   })
 
-  const columns = (): DataTableColumn<DataRequestRow>[] => [
-    { cell: studentCell, header: "Student", key: "studentName", sortable: true },
+  const columns = () =>
+    [
+      { cell: studentCell, header: "Student", key: "studentName", sortable: true },
     { cell: typeCell, header: "Type", key: "type", sortable: true, filterable: true, filterLabel: formatStatus },
     { cell: stateCell, header: "State", key: "status", sortable: true },
     { cell: ageCell, header: "Age", key: "ageSchoolDays", sortable: true },
     { cell: decisionCell, header: "Decision", key: "decision", sortable: true },
-    { align: "right", cell: actionCell, header: "Action", key: "action" },
-  ]
+      { align: "right", cell: actionCell, header: "Action", key: "action" },
+    ] satisfies DataTableColumn<DataRequestRow>[]
 </script>
 
 {#snippet studentCell(row: DataRequestRow)}
@@ -328,28 +368,26 @@
   {/if}
 
   <FilterBar class="sm:max-w-xl" activeCount={Number(isFiltered)} {chips}>
-    {#snippet children()}
-      <form class="grid w-full min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" method="get" novalidate>
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="request-status">State</Label>
-          <FilterSelect
-            class="w-full"
-            id="request-status"
-            name="status"
-            options={statusOptions}
-            value={data.status}
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Button class="h-12" type="submit" variant="outline">Apply</Button>
-          {#if isFiltered}
-            <Button href="/admin/data-requests" variant="ghost">
-              Clear all
-            </Button>
-          {/if}
-        </div>
-      </form>
-    {/snippet}
+    <form class="grid w-full min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" method="get" novalidate>
+      <div class="grid min-w-0 gap-1.5">
+        <Label for="request-status">State</Label>
+        <FilterSelect
+          class="w-full"
+          id="request-status"
+          name="status"
+          options={statusOptions}
+          value={data.status}
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button class="h-12" type="submit" variant="outline">Apply</Button>
+        {#if isFiltered}
+          <Button href="/admin/data-requests" variant="ghost">
+            Clear all
+          </Button>
+        {/if}
+      </div>
+    </form>
   </FilterBar>
 
   <form

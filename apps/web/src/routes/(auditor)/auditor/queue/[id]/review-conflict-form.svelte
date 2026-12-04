@@ -23,6 +23,7 @@
     onSubmit: () => onConflict(),
     validators: { onSubmit: conflictSchema },
   }));
+
   const submitting = conflictForm.useSelector((state) => state.isSubmitting);
 </script>
 

@@ -4,6 +4,7 @@
   import UserPlusIcon from "@lucide/svelte/icons/user-plus"
   import { createForm } from "@tanstack/svelte-form"
   import { createQuery, useQueryClient } from "@tanstack/svelte-query"
+  import { z } from "zod"
 
   import {
     DataTable,
@@ -24,7 +25,7 @@
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
   import ActionFeedback from "#lib/feedback/action-feedback.svelte"
   import type { PageProps } from "./$types"
-  import { failureText } from "../admin-action-transport.js"
+  import { failureText } from "@/routes/admin/admin-action-transport.js"
   import { staffRowsOptions, writeStaff } from "./staff-query.js"
   import { reactivateAccountSchema } from "./schema.js"
 
@@ -51,15 +52,22 @@
   let pageSize = $state(20)
   let resultFailure = $state("")
 
+  const failureDataSchema = z.object({
+    error: z.string().optional(),
+    message: z.string().optional(),
+  })
+
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
   const roleOptions = ["all", ...staffRoleSchema.options] as const
+
   const roleChoices = $derived(
     roleOptions.map((role) => ({
       label: role === "all" ? "All roles" : roleLabel(role),
       value: role,
     }))
   )
+
   const stateLabel = (state: string) =>
     state.charAt(0).toUpperCase() + state.slice(1)
 
@@ -70,6 +78,7 @@
       value: state,
     })),
   ])
+
   const rowKey = (row: StaffAccount) => `${row.id}-${row.role}`
 
   const filteredRows = $derived(
@@ -80,13 +89,15 @@
     )
   )
 
-  const stateTone = (state: string): StatusTone => {
+  const stateTone = (state: string)=> {
     if (state === "active") {
       return "active"
     }
+
     if (state === "invited") {
       return "attention"
     }
+
     return "danger"
   }
 
@@ -98,10 +109,12 @@
   const failed = $derived(
     resultFailure || (form && "ok" in form && !form.ok ? message : null)
   )
+
   const announcement = $derived(matchCount(filteredRows.length, "account"))
 
   const panelReasonId = (row: StaffAccount) =>
     `deactivate-reason-${rowKey(row)}`
+
   const panelHintId = (row: StaffAccount) => `deactivate-hint-${rowKey(row)}`
   const panelErrorId = (row: StaffAccount) => `deactivate-error-${rowKey(row)}`
 
@@ -110,6 +123,7 @@
     values: Record<string, string>
   ) => {
     resultFailure = ""
+
     return writeStaff(client, options, data.scope, action, values)
   }
 
@@ -120,22 +134,33 @@
         reason: value.reason,
         userId: value.userId,
       })
-      if (result.type === "success" && result.data.ok) {
+
+      if (result.type === "success") {
         panelKey = ""
         formApi.reset({ reason: "", userId: "" })
         panelError = ""
+
         return
       }
+
       if (result.type === "failure") {
+        const parsedFailure = failureDataSchema.safeParse(result.data)
+
         panelError = withoutBracketHint(
-          failureText(result.data, "The account was not deactivated. Try again.")
+          failureText(
+            parsedFailure.success ? parsedFailure.data : {},
+            "The account was not deactivated. Try again."
+          )
         )
+
         return
       }
+
       panelError = "The account was not deactivated. Try again."
     },
     validators: { onBlur: deactivateAccountSchema, onSubmit: deactivateAccountSchema },
   }))
+
   const deactivating = deactivateForm.useSelector((state) => state.isSubmitting)
 
   const reactivateForm = createForm(() => ({
@@ -144,13 +169,15 @@
       const row = rows.find((account) => account.id === value.userId) ?? null
       const result = await submit("reactivate", { userId: value.userId })
       formApi.reset({ userId: "" })
-      if (result.type === "success" && result.data.ok) {
+
+      if (result.type === "success") {
         undoRow = row
         undoOpen = row !== null && data.canReactivate
       }
     },
     validators: { onSubmit: reactivateAccountSchema },
   }))
+
   const reactivating = reactivateForm.useSelector((state) => state.isSubmitting)
 
   const openDeactivate = (row: StaffAccount) => {
@@ -168,29 +195,53 @@
 
   const undoReactivation = () => {
     const row = undoRow
+
     if (!row) {
       return
     }
+
     undoOpen = false
     deactivateForm.setFieldValue("userId", row.id)
     deactivateForm.setFieldValue("reason", undoReason)
     void deactivateForm.handleSubmit()
   }
 
+  type TextFieldValue = bigint | boolean | number | string;
+
+  const isTextFieldValue = (value: unknown): value is TextFieldValue =>
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint";
+
+  const isMessageCarrier = (value: unknown): value is { message: unknown } =>
+    typeof value === "object" && value !== null && "message" in value;
+
+  const textOf = (value: TextFieldValue | null | undefined) =>
+    value === null || value === undefined ? "" : String(value);
+
   const reasonError = (field: { state: { meta: { errors: unknown[] } } }) =>
-    field.state.meta.errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+    field.state.meta.errors
+      .map((entry) => {
+        if (isMessageCarrier(entry)) {
+          return textOf(
+            isTextFieldValue(entry.message) ? entry.message : null
+          );
+        }
+
+        return textOf(isTextFieldValue(entry) ? entry : null);
+      })
+      .filter(Boolean)
 
   const roleName = (role: string) => {
     if (role === "auditor") {
       return "Company Auditor"
     }
+
     if (role === "adviser") {
       return "OJT Adviser"
     }
+
     return roleLabel(role)
   }
 

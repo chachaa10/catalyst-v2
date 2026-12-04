@@ -6,8 +6,9 @@
   import { FileUpload } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
 
-  import type { EmployerScope } from "../employer-scope.js";
-  import { employerWrite } from "../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import type { EmployerFailure, EmployerOutcome } from "@/routes/(employer)/employer/employer-query.js";
+  import { employerWrite } from "@/routes/(employer)/employer/employer-query.js";
 
   let {
     action,
@@ -27,40 +28,59 @@
     scope: EmployerScope;
   } = $props();
 
+  const hasOutcome = (result: {
+    ok: boolean;
+    outcome?: EmployerOutcome;
+  }): result is { ok: true; outcome: EmployerOutcome } =>
+    result.ok && result.outcome !== undefined;
+
+  const hasFailure = (result: {
+    ok: boolean;
+    failure?: EmployerFailure;
+  }): result is { ok: false; failure: EmployerFailure } =>
+    !result.ok && result.failure !== undefined;
+
   const client = useQueryClient();
   let file = $state<File | null>(null);
   let message = $state("");
   let problem = $state("");
 
   const uploadForm = createForm(() => ({
-    defaultValues: { file: null as File | null },
+    defaultValues: { file: null satisfies File | null },
     onSubmit: async () => {
       if (!file) {
         problem = "Choose a PDF file first.";
+
         return;
       }
+
       problem = "";
       message = "";
       const body = new FormData();
       body.set("assignment", scope.assignmentId);
       body.set("company", scope.companyId);
       body.set("file", file);
+
       const result = await employerWrite({
         action,
         body,
         client,
         queryKey,
       });
-      if (result.ok) {
+
+      if (hasOutcome(result)) {
         message = result.outcome.message ?? "The evidence was sent.";
         file = null;
+
         return;
       }
-      problem = "transport" in result
-        ? "The result is unknown. Open the company record again."
-        : result.failure.error;
+
+      problem = hasFailure(result)
+        ? result.failure.error
+        : "The result is unknown. Open the company record again.";
     },
   }));
+
   const submitting = uploadForm.useSelector((state) => state.isSubmitting);
 </script>
 

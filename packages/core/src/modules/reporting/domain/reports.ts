@@ -1,7 +1,3 @@
-/**
- * The five reports from the reporting design (R-01 to R-05).
- * The column list is fixed. The screen and the CSV read the same list.
- */
 export const reportSlugs = [
   "student-progress",
   "company-engagement",
@@ -27,12 +23,11 @@ export const reportFilterKeys = [
 export type ReportFilterKey = (typeof reportFilterKeys)[number];
 
 export interface ReportColumn {
-  /** The row key. It is also the CSV key. */
   key: string;
   label: string;
-  /** A date prints as ISO 8601 in the CSV. */
+
   format?: "date" | "datetime" | "integer" | "text";
-  /** A text field that always carries quotes in the CSV. */
+
   quoted?: boolean;
 }
 
@@ -45,7 +40,6 @@ export interface ReportDefinition {
   title: string;
 }
 
-/** The export cap from the reporting design. Above it the screen emails a link. */
 export const reportExportRowLimit = 50_000;
 
 export const reportDefinitions: readonly ReportDefinition[] = [
@@ -154,39 +148,38 @@ export const reportDefinitions: readonly ReportDefinition[] = [
   },
 ];
 
-export const findReportDefinition = (
-  slug: string
-): ReportDefinition | undefined =>
+export const findReportDefinition = (slug: string) =>
   reportDefinitions.find((report) => report.slug === slug);
 
 export const isReportSlug = (value: string): value is ReportSlug =>
-  (reportSlugs as readonly string[]).includes(value);
+  reportSlugs.some((slug) => slug === value);
 
 export interface ReportFilter {
   adviserId?: string | null;
-  /** True reads every term. False or absent reads the active term. */
+
   allTerms?: boolean;
   auditorId?: string | null;
   companyId?: string | null;
-  /** The start of the range, on or after. */
+
   from?: string | null;
   programId?: string | null;
   sectionCourseId?: string | null;
   status?: string | null;
   termId?: string | null;
-  /** The end of the range, on or before. */
+
   to?: string | null;
 }
 
-/** A filter change reloads the report and stays in the URL. */
-export const reportFilterSearchParams = (filter: ReportFilter): string => {
+export const reportFilterSearchParams = (filter: ReportFilter) => {
   const params = new URLSearchParams();
+
   const add = (key: string, value: string | null | undefined) => {
-    if (value) {
+    if (value !== null && value !== undefined && value !== "") {
       params.set(key, value);
     }
   };
-  add("allTerms", filter.allTerms ? "1" : null);
+
+  add("allTerms", filter.allTerms === true ? "1" : null);
   add("term", filter.termId);
   add("program", filter.programId);
   add("sectionCourse", filter.sectionCourseId);
@@ -196,10 +189,11 @@ export const reportFilterSearchParams = (filter: ReportFilter): string => {
   add("status", filter.status);
   add("from", filter.from);
   add("to", filter.to);
+
   return params.toString();
 };
 
-export const reportFileName = (slug: ReportSlug, now: Date): string =>
+export const reportFileName = (slug: ReportSlug, now: Date) =>
   `${slug}-${now.toISOString().slice(0, 10)}.csv`;
 
 export interface ReportPage<Row> {

@@ -1,7 +1,3 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   AdviserOption,
   ArchiveInput,
@@ -20,17 +16,20 @@ import type {
   TermDetail,
   TermRow,
   UpdateTermInput,
-} from "../../domain/academics";
-import type { SchoolCalendar } from "../../domain/school-days";
+} from "@core/modules/academics/domain/academics";
+import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
-export interface AcademicsRepositoryShape {
+export interface AcademicsRepositoryContract {
   readonly listTerms: (filter: {
     archive?: string;
     search: string;
     state: string;
   }) => Effect.Effect<TermRow[], AppError>;
   readonly getTerm: (id: string) => Effect.Effect<TermDetail | null, AppError>;
-  readonly findActiveTerm: () => Effect.Effect<TermDetail | null, AppError>;
+  readonly findActiveTerm: Effect.Effect<TermDetail | null, AppError>;
   readonly createTerm: (
     input: CreateTermInput & { actorId: string; actorRole: string }
   ) => Effect.Effect<TermDetail, AppError>;
@@ -108,7 +107,7 @@ export interface AcademicsRepositoryShape {
     targetType: string,
     targetId: string
   ) => Effect.Effect<AuditRow[], AppError>;
-  readonly listPrograms: () => Effect.Effect<ProgramRow[], AppError>;
+  readonly listPrograms: Effect.Effect<ProgramRow[], AppError>;
   readonly setProgramHoursTarget: (input: {
     actorId: string;
     actorRole: string;
@@ -121,7 +120,7 @@ export interface AcademicsRepositoryShape {
     id: string;
     ojtStartYear: number;
   }) => Effect.Effect<ProgramRow, AppError>;
-  readonly listCourses: () => Effect.Effect<CourseRow[], AppError>;
+  readonly listCourses: Effect.Effect<CourseRow[], AppError>;
   readonly updateCourseHours: (input: {
     actorId: string;
     actorRole: string;
@@ -143,11 +142,11 @@ export interface AcademicsRepositoryShape {
     actorRole: string;
     id: string;
   }) => Effect.Effect<HolidayRow, AppError>;
-  readonly readSchoolCalendar: () => Effect.Effect<SchoolCalendar, AppError>;
-  readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
+  readonly readSchoolCalendar: Effect.Effect<SchoolCalendar, AppError>;
+  readonly listAdvisers: Effect.Effect<AdviserOption[], AppError>;
 }
 
 export class AcademicsRepository extends Context.Service<
   AcademicsRepository,
-  AcademicsRepositoryShape
+  AcademicsRepositoryContract
 >()("catalyst-v2/academics/AcademicsRepository") {}

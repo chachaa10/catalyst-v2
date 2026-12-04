@@ -17,17 +17,21 @@ import { cellKey, groupParam, title } from "./groups.js";
 const roleValues = new Set<string>(roles);
 const resourceValues = new Set<string>(permissionResources);
 
-export const parseGroup = (raw: string | null | undefined): Group | null => {
-  if (!raw) {
+export const parseGroup = (raw: string | null | undefined) => {
+  if (raw === null || raw === undefined || raw === "") {
     return null;
   }
+
   const [kind, value] = raw.split(":");
+
   if (kind === "role" && value && roleValues.has(value)) {
-    return { kind, value };
+    return { kind, value } satisfies Group;
   }
+
   if (kind === "resource" && value && resourceValues.has(value)) {
-    return { kind, value };
+    return { kind, value } satisfies Group;
   }
+
   return null;
 };
 
@@ -50,39 +54,38 @@ export const groupOptions: GroupOptionSet[] = [
   },
 ];
 
-export const keysForGroup = (group: Group): string[] => {
+export const keysForGroup = (group: Group) => {
   if (group.kind === "role") {
     return permissionResources.flatMap((resource) =>
       permissionActions.map((action) => cellKey(group.value, resource, action))
     );
   }
+
   return permissionActions.flatMap((action) =>
     roles.map((role) => cellKey(role, group.value, action))
   );
 };
 
-/** Build the one group the screen needs. The other groups never reach HTML. */
 export const buildGroupView = (
   matrix: readonly PermissionGrantRow[],
   group: Group
-): GroupView => {
+) => {
   const stored = new Map(
     matrix.map(
       (cell) =>
         [cellKey(cell.role, cell.resource, cell.action), cell.allowed] as const
     )
   );
-  const find = (
-    role: string,
-    resource: string,
-    action: string
-  ): PermissionCell => ({
-    action,
-    allowed: stored.get(cellKey(role, resource, action)) ?? false,
-    key: cellKey(role, resource, action),
-    resource,
-    role,
-  });
+
+  const find = (role: string, resource: string, action: string) =>
+    ({
+      action,
+      allowed: stored.get(cellKey(role, resource, action)) ?? false,
+      key: cellKey(role, resource, action),
+      resource,
+      role,
+    }) satisfies PermissionCell;
+
   const cells =
     group.kind === "role"
       ? permissionResources.flatMap((resource) =>
@@ -91,6 +94,7 @@ export const buildGroupView = (
       : permissionActions.flatMap((action) =>
           roles.map((role) => find(role, group.value, action))
         );
+
   const rows: MatrixRow[] =
     group.kind === "resource"
       ? permissionActions.map((action) => ({
@@ -105,10 +109,12 @@ export const buildGroupView = (
           key: resource,
           label: title(resource),
         }));
+
   const columns =
     group.kind === "resource"
       ? roles.map((key) => ({ key, label: title(key) }))
       : permissionActions.map((key) => ({ key, label: title(key) }));
+
   return {
     allowed: cells.filter((cell) => cell.allowed).length,
     cells,
@@ -121,5 +127,5 @@ export const buildGroupView = (
     param: groupParam(group),
     rows,
     total: cells.length,
-  };
+  } satisfies GroupView;
 };

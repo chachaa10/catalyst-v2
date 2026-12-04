@@ -6,7 +6,9 @@ export const companyStatusSchema = z.enum([
   "rejected",
   "suspended",
 ]);
+
 export const membershipStatusSchema = z.enum(["pending", "active", "revoked"]);
+
 export const moaStatusSchema = z.enum([
   "pending",
   "active",
@@ -20,10 +22,10 @@ export const companyDecisionSchema = z.enum([
   "suspend",
   "reinstate",
 ]);
+
 export const membershipDecisionSchema = z.enum(["approve", "reject", "revoke"]);
 export const moaDecisionSchema = z.enum(["approve", "reject"]);
 
-/** The company fields that the employer writes at signup and on a resubmit. */
 export const companyProfileSchema = z.object({
   address: z.string().trim().min(1).max(300),
   contactEmail: z.email(),
@@ -77,16 +79,23 @@ export const resubmitCompanySchema = z.object({
 });
 
 export type CompanyListQuery = z.infer<typeof companyListQuerySchema>;
+
 export type MembershipListQuery = z.infer<typeof membershipListQuerySchema>;
+
 export type MoaListQuery = z.infer<typeof moaListQuerySchema>;
+
 export type CompanyProfile = z.infer<typeof companyProfileSchema>;
+
 export type DecideCompanyInput = z.infer<typeof decideCompanySchema>;
+
 export type DecideMembershipInput = z.infer<typeof decideMembershipSchema>;
+
 export type DecideMoaInput = z.infer<typeof decideMoaSchema>;
+
 export type SignupEmployerInput = z.infer<typeof signupEmployerSchema>;
+
 export type ResubmitCompanyInput = z.infer<typeof resubmitCompanySchema>;
 
-/** The employer asks to act for an existing company. */
 export const requestMembershipSchema = z.object({
   companyId: z.string().trim().min(1, "Choose the company to join."),
 });

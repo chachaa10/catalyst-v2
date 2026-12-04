@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+  import { z } from "zod";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
   import FileCheckIcon from "@lucide/svelte/icons/file-check";
   import FolderCheckIcon from "@lucide/svelte/icons/folder-check";
@@ -12,6 +13,7 @@
     StatusBadge,
     SummaryCard,
   } from "#lib/components/app/index.js";
+  import type { StatusTone } from "#lib/components/app/types.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -26,12 +28,99 @@
     statusLabel,
     warTone
   } from "#lib/ojt/format.js";
+  import type { AdviserDashboardView, NoticeView } from "#lib/ojt/views.js";
 
   import type { PageProps } from "./$types";
 
+  const noticeSchema = z.object({
+    createdAt: z.string(),
+    id: z.string(),
+    readAt: z.string().nullable(),
+    relatedId: z.string().nullable(),
+    relatedType: z.string().nullable(),
+    status: z.enum(["queued", "sent", "failed"]),
+    subject: z.string(),
+    template: z.string(),
+  }) satisfies z.ZodType<NoticeView>;
+
+  const hasDashboardValue = (result: {
+    ok: boolean;
+    value?: unknown;
+  }): result is { ok: true; value: AdviserDashboardView } =>
+    result.ok && "value" in result && result.value !== undefined;
+
+  const hasFailure = (result: {
+    ok: boolean;
+    failure?: { message: unknown };
+  }): result is { ok: false; failure: { message: string } } =>
+    !result.ok &&
+    "failure" in result &&
+    result.failure !== undefined &&
+    typeof result.failure.message === "string";
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
   let { data, form }: PageProps = $props();
 
-  const dashboard = $derived(data.dashboard.ok ? data.dashboard.value : null);
+  const dashboard = $derived(
+    hasDashboardValue(data.dashboard) ? data.dashboard.value : null
+  );
+
+  const dashboardFailure = $derived(
+    hasFailure(data.dashboard)
+      ? data.dashboard.failure.message
+      : "The queue is not available."
+  );
+
+  const notices = $derived.by(() => {
+    const board = z
+      .object({ ok: z.literal(true), value: z.array(noticeSchema) })
+      .safeParse(data.notices);
+
+    if (board.success) {
+      return { ok: true as const, value: board.data.value };
+    }
+
+    const failure = z
+      .object({ failure: z.object({ message: z.string() }) })
+      .safeParse(data.notices);
+
+    return {
+      ok: false as const,
+      failure: {
+        message: failure.success
+          ? failure.data.failure.message
+          : "The notices are not available.",
+      },
+    };
+  });
+
+  const noticeLinks = new Map<string, { href: string; label: string }>([
+    [
+      "war_submission",
+      { href: "/adviser/war", label: "Open the weekly report queue" },
+    ],
+    [
+      "narrative_report",
+      { href: "/adviser/placements", label: "Open the students" },
+    ],
+    [
+      "clearance_submission",
+      { href: "/adviser/placements", label: "Open the students" },
+    ],
+  ]);
+
+  const weekTone = (status: string) => {
+    const parsed = warStatusSchema.safeParse(status);
+
+    return (parsed.success ? warTone[parsed.data] : "neutral") satisfies StatusTone;
+  };
 </script>
 
 <svelte:head>
@@ -52,22 +141,18 @@
   </PageHeader>
 
   <NoticeCard
-    links={{
-      "war_submission": { href: "/adviser/war", label: "Open the weekly report queue" },
-      "narrative_report": { href: "/adviser/placements", label: "Open the students" },
-      "clearance_submission": { href: "/adviser/placements", label: "Open the students" },
-    }}
+    links={noticeLinks}
     markReadAction="?/markRead"
     actionResult={form}
-    notices={data.notices}
+    notices={notices}
     scope={data.scope}
     title="Notices"
     unread={data.counts.unread}
   />
 
-  {#if !data.dashboard.ok}
+  {#if !dashboard}
     <Banner
-      description={data.dashboard.failure.message}
+      description={dashboardFailure}
       title="The queue is not available"
       tone="warning"
     />
@@ -116,7 +201,7 @@
                 </p>
               </div>
               <div class="flex items-center gap-2">
-                <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
+                <StatusBadge label={statusLabel(week.status)} tone={weekTone(week.status)} />
                 <Button href={`/adviser/war/${week.id}`} size="sm" variant="outline">
                   Review
                 </Button>

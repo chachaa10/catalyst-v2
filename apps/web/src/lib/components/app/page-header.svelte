@@ -25,8 +25,8 @@
     class?: string;
   } = $props();
 
-  // The admin shell provides a page mark through context. Other roles leave it
-  // empty, so the header keeps its plain title.
+  
+  
   const pageMark = getContext<PageMark | undefined>("admin-page-icon");
   const mark = $derived(icon ?? pageMark?.current);
 </script>

@@ -1,8 +1,8 @@
-import { Effect, Schedule } from "effect";
+import { Effect, Predicate, Schedule } from "effect";
 import { createTransport } from "nodemailer";
 import type { Transporter } from "nodemailer";
 
-import { ENV } from "../env.server";
+import { ENV } from "@/env.server";
 
 export interface MailMessage {
   html?: string;
@@ -25,6 +25,9 @@ const TRANSIENT_CODES = new Set([
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
+const hasText = (value: string | null | undefined): value is string =>
+  value !== null && value !== undefined && value !== "";
+
 export class MailError extends Error {
   readonly code: string;
   readonly retryable: boolean;
@@ -42,39 +45,41 @@ export class MailError extends Error {
   }
 }
 
-const toMailError = (error: unknown): MailError => {
+const toMailError = ({ cause: error }: { cause?: unknown }) => {
   if (error instanceof MailError) {
     return error;
   }
 
-  const record =
-    typeof error === "object" && error !== null
-      ? (error as {
-          code?: unknown;
-          message?: unknown;
-          responseCode?: unknown;
-        })
-      : {};
+  const fields = Predicate.isObject(error)
+    ? error
+    : { code: null, message: null, responseCode: null };
 
-  const code = typeof record.code === "string" ? record.code : "EUNKNOWN";
+  const code =
+    Predicate.hasProperty(fields, "code") && Predicate.isString(fields.code)
+      ? fields.code
+      : "EUNKNOWN";
+
   const responseCode =
-    typeof record.responseCode === "number" ? record.responseCode : undefined;
+    Predicate.hasProperty(fields, "responseCode") &&
+    Predicate.isNumber(fields.responseCode)
+      ? fields.responseCode
+      : undefined;
 
-  // SMTP 4xx replies are temporary. SMTP 5xx replies and auth errors are final.
   const retryable =
     responseCode === undefined
       ? TRANSIENT_CODES.has(code)
       : responseCode >= 400 && responseCode < 500;
 
   const message =
-    typeof record.message === "string"
-      ? record.message
+    Predicate.hasProperty(fields, "message") &&
+    Predicate.isString(fields.message)
+      ? fields.message
       : "The email could not be sent.";
 
   return new MailError({ cause: error, code, message, retryable });
 };
 
-const assertMessage = ({ subject, text, to }: MailMessage): void => {
+const assertMessage = ({ subject, text, to }: MailMessage) => {
   if (!EMAIL_PATTERN.test(to)) {
     throw new MailError({
       code: "EINVALID",
@@ -110,11 +115,11 @@ const retrySchedule = Schedule.exponential("500 millis").pipe(
 let transport: Transporter | null = null;
 let verified = false;
 
-const getTransport = (): Transporter => {
+const getTransport = () => {
   const user = ENV.SMTP_USER;
   const password = ENV.SMTP_PASSWORD;
 
-  if (!(user && password)) {
+  if (!hasText(user) || !hasText(password)) {
     throw new MailError({
       code: "ECONFIG",
       message: "SMTP_USER and SMTP_PASSWORD are not set.",
@@ -122,7 +127,7 @@ const getTransport = (): Transporter => {
     });
   }
 
-  const port = ENV.SMTP_PORT ? Number(ENV.SMTP_PORT) : 587;
+  const port = hasText(ENV.SMTP_PORT) ? Number(ENV.SMTP_PORT) : 587;
   const secure = port === 465;
 
   transport ??= createTransport({
@@ -140,12 +145,15 @@ const getTransport = (): Transporter => {
   return transport;
 };
 
-const fromAddress = (): string => {
+const fromAddress = () => {
   const user = ENV.SMTP_USER;
-  const from =
-    ENV.MAIL_FROM?.trim() || (user ? `Catalyst OJT <${user}>` : undefined);
+  let from = ENV.MAIL_FROM?.trim();
 
-  if (!from?.includes("@")) {
+  if (!hasText(from)) {
+    from = hasText(user) ? `Catalyst OJT <${user}>` : undefined;
+  }
+
+  if (from === undefined || !from.includes("@")) {
     throw new MailError({
       code: "ECONFIG",
       message: "MAIL_FROM or SMTP_USER must contain a valid sender address.",
@@ -156,7 +164,7 @@ const fromAddress = (): string => {
   return from;
 };
 
-const ensureTransport = async (): Promise<Transporter> => {
+const ensureTransport = async () => {
   const mailer = getTransport();
 
   if (verified) {
@@ -165,34 +173,24 @@ const ensureTransport = async (): Promise<Transporter> => {
 
   await mailer.verify();
   verified = true;
+
   return mailer;
 };
 
-/**
- * Send one email with bounded retries for temporary SMTP failures.
- *
- * A retry can duplicate a message when the network drops the SMTP response.
- * The account and password emails tolerate a duplicate better than a lost email.
- */
-export const sendMail = async ({
-  html,
-  subject,
-  text,
-  to,
-}: MailMessage): Promise<string | undefined> => {
+export const sendMail = async ({ html, subject, text, to }: MailMessage) => {
   assertMessage({ html, subject, text, to });
 
   const info = await Effect.runPromise(
     Effect.gen(function* sendMailEffect() {
       const mailer = yield* Effect.tryPromise({
-        catch: toMailError,
+        catch: (cause) => toMailError({ cause }),
         try: ensureTransport,
       });
 
       return yield* Effect.tryPromise({
-        catch: toMailError,
-        try: () =>
-          mailer.sendMail({
+        catch: (cause) => toMailError({ cause }),
+        try: async () =>
+          await mailer.sendMail({
             from: fromAddress(),
             html,
             subject,

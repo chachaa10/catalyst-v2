@@ -1,11 +1,12 @@
+import type {
+  DocumentType,
+  ScanStatus,
+} from "@core/modules/documents/domain/file-policy";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { Actor } from "../../../../shared/actor";
-import type { AppError } from "../../../../shared/errors";
-import type { DocumentType, ScanStatus } from "../../domain/file-policy";
-
-/** The file metadata that a private download reads. No file body passes here. */
 export interface PrivateFile {
   declaredType: string;
   fileName: string;
@@ -18,15 +19,10 @@ export interface PrivateFile {
   type: DocumentType;
 }
 
-/**
- * The record scope of one file.
- * `allowed` says the actor reaches the record. The scan state decides whether
- * the file may leave the store.
- */
 export interface FileAccess {
   allowed: boolean;
   file: PrivateFile | null;
-  /** The scope name that the audit row records. It holds no personal data. */
+
   scope: string;
 }
 
@@ -48,7 +44,7 @@ export interface DocumentUploadInput extends DocumentOwnerQuery {
   type: DocumentType;
 }
 
-export interface DocumentsRepositoryShape {
+export interface DocumentsRepositoryContract {
   readonly createDocument: (
     input: DocumentUploadInput
   ) => Effect.Effect<{ id: string; scanStatus: ScanStatus }, AppError>;
@@ -58,7 +54,7 @@ export interface DocumentsRepositoryShape {
   readonly resolveUploadOwner: (
     input: DocumentOwnerQuery
   ) => Effect.Effect<string | null, AppError>;
-  /** The record scope for the actor. It joins the record that owns the file. */
+
   readonly resolveAccess: (input: {
     actor: Actor;
     documentId: string;
@@ -67,5 +63,5 @@ export interface DocumentsRepositoryShape {
 
 export class DocumentsRepository extends Context.Service<
   DocumentsRepository,
-  DocumentsRepositoryShape
+  DocumentsRepositoryContract
 >()("catalyst-v2/documents/DocumentsRepository") {}

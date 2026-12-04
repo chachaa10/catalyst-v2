@@ -7,6 +7,7 @@ Read this index before you change the architecture or a module boundary.
 | Document | Purpose |
 | --- | --- |
 | [Architecture](architecture.md) | System shape, module map, layer rules, and core flows |
+| [Coding standards](../CODING_STANDARDS.md) | Review rules that lints cannot enforce |
 | [Data path policies](data-path-policies.md) | Freshness and outcome policy for every read and mutation outside forms |
 | [Web data inventory](web-data-inventory.md) | Fetch and mutation inventory for the web app |
 | [UI system](ui-system.md) | Components, form patterns, and theme tokens |
@@ -31,6 +32,7 @@ Read this index before you change the architecture or a module boundary.
 | [Auditor](05-auditor/01-overview-and-permissions.md) | Auditor role, stories, workflows, data, and decisions |
 | [Domain notes](agents/domain.md) | The domain document rules |
 | [Dev sign in](agents/dev-login.md) | The seed account for the local app |
+| [Toolchain](agents/toolchain.md) | The TypeScript 6 and 7 split in the web app |
 | [Issue tracker](agents/issue-tracker.md) | The GitHub issue workflow |
 | [Triage labels](agents/triage-labels.md) | The label mapping |
 

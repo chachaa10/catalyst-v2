@@ -20,6 +20,7 @@ export const load: PageServerLoad = () => ({
 const invite: Action = async ({ request }) => {
   const values = Object.fromEntries(await request.formData());
   const parsed = inviteStaffSchema.safeParse(values);
+
   if (!parsed.success) {
     return fail(400, {
       error: "Check the invitation details.",
@@ -27,7 +28,9 @@ const invite: Action = async ({ request }) => {
       values,
     });
   }
+
   const { actor } = await requireAdmin(request.headers);
+
   const result = await runServerEffect(
     inviteStaff({
       actor,
@@ -36,6 +39,7 @@ const invite: Action = async ({ request }) => {
       role: parsed.data.role,
     })
   );
+
   if (!result.ok) {
     return fail(appErrorStatus(result.error), {
       error: fill(feedback.sendInvitation.failure, {
@@ -44,12 +48,14 @@ const invite: Action = async ({ request }) => {
       values,
     });
   }
+
   const sent = await sendInvitationEmail({
     email: result.value.email,
     link: invitationLink(result.value.token),
     name: result.value.name,
     role: result.value.role,
   });
+
   if (!sent) {
     return fail(502, {
       error: fill(feedback.sendInvitation.failure, {
@@ -58,6 +64,7 @@ const invite: Action = async ({ request }) => {
       values,
     });
   }
+
   return {
     email: result.value.email,
     success: fill(feedback.sendInvitation.success, {

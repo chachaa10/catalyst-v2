@@ -1,12 +1,3 @@
-/**
- * Durable agent harness for this repository.
- *
- * The harness keeps one conversation in `.pi-durable/session.sqlite`.
- * A run that stops before its answer continues on the next start.
- *
- * Run: bun run durable "your question"
- */
-
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -26,25 +17,46 @@ import { CodingTools } from "@earendil-works/pi-durable/tools";
 
 const PROVIDER = "opencode-go";
 const DEFAULT_MODEL = "deepseek-v4.1-flash";
+
 const STORAGE_PATH = path.join(
   process.cwd(),
   ".pi-durable",
   process.env.PI_DURABLE_STORAGE ?? "session.sqlite"
 );
+
 const PI_AUTH_FILE = path.join(homedir(), ".pi/agent/auth.json");
 
-type PiAuth = Record<string, { key?: string } | undefined>;
+interface PiAuth {
+  readonly [provider: string]: { readonly key?: string } | undefined;
+}
+
+interface JsonObject {
+  readonly [key: string]: JsonValue;
+}
+
+type JsonValue =
+  | boolean
+  | number
+  | string
+  | readonly JsonValue[]
+  | JsonObject
+  | null;
+
+const isJsonObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null;
+
+const isAuthEntry = (value: JsonValue): value is { key: string } =>
+  typeof value === "object" &&
+  value !== null &&
+  "key" in value &&
+  typeof value.key === "string";
 
 interface TextBlock {
   type: "text";
   text: string;
 }
 
-/**
- * Get the OpenCode Go key.
- * Read it from the environment first, then from the Pi auth file.
- */
-const readOpenCodeKey = async (): Promise<string | undefined> => {
+const readOpenCodeKey = async () => {
   const fromEnv = process.env.OPENCODE_API_KEY;
 
   if (fromEnv !== undefined && fromEnv.length > 0) {
@@ -52,10 +64,20 @@ const readOpenCodeKey = async (): Promise<string | undefined> => {
   }
 
   if (!existsSync(PI_AUTH_FILE)) {
-    return undefined;
+    return "";
   }
 
-  const auth = JSON.parse(await readFile(PI_AUTH_FILE, "utf-8")) as PiAuth;
+  const parsed: unknown = JSON.parse(await readFile(PI_AUTH_FILE, "utf-8"));
+
+  const record: JsonObject = isJsonObject(parsed) ? { ...parsed } : {};
+
+  const auth: PiAuth = {};
+
+  for (const [name, value] of Object.entries(record)) {
+    if (isAuthEntry(value)) {
+      auth[name] = { key: value.key };
+    }
+  }
 
   return auth[PROVIDER]?.key;
 };
@@ -82,14 +104,13 @@ const readAnswerText = (entry: {
 
 const key = await readOpenCodeKey();
 
-if (key === undefined) {
+if (key === undefined || key.length === 0) {
   console.error(
     "No OpenCode Go key found. Set OPENCODE_API_KEY or run the Pi login."
   );
   process.exit(1);
 }
 
-// The provider reads the key from the environment at request time.
 process.env.OPENCODE_API_KEY = key;
 
 const context = BACKGROUND_CONTEXT;
@@ -97,11 +118,12 @@ const models = createModels();
 
 models.setProvider(opencodeGoProvider());
 
-// The conversation needs file and shell access to do repository work.
 const registry = createRegistry();
+
 registry.install(CodingTools);
 
 const storage = await openNodeSqliteStorage(STORAGE_PATH);
+
 const harness = await Harness.open(
   storage,
   {
@@ -112,7 +134,6 @@ const harness = await Harness.open(
   context
 );
 
-// The root conversation is created on the first start and reused after that.
 const root = await harness.root(context, {
   agent: {
     cwd: process.env.PI_DURABLE_CWD ?? process.cwd(),
@@ -123,7 +144,6 @@ const root = await harness.root(context, {
   },
 });
 
-// Continue work that the last process left unfinished.
 harness.resume();
 
 const prompt = process.argv.slice(2).join(" ").trim();
@@ -143,7 +163,7 @@ const settled = await submission.wait(context);
 
 if (settled.status === "done" && settled.answer !== undefined) {
   const answer = await root.commit(
-    (tx) => tx.entry(AssistantEntry, settled.answer),
+    async (tx) => await tx.entry(AssistantEntry, settled.answer),
     context
   );
 

@@ -1,4 +1,3 @@
-// Routes use these adapters to call the business modules.
 export {
   getOwnPlacement,
   getOwnHours,
@@ -21,7 +20,6 @@ export {
   submitNarrativeReport,
 } from "./student.server.js";
 
-// The marketplace screens and the student posting screens share one adapter.
 export {
   applyToPosting,
   getOpenPosting,
@@ -31,6 +29,7 @@ export {
   respondToOwnOffer,
   withdrawOwnApplication,
 } from "./marketplace.server.js";
+
 export {
   readAdviserDashboard,
   listAdviserWarQueue,
@@ -54,6 +53,7 @@ export {
   removeAnnouncement,
   publishSectionTemplate,
 } from "./adviser.server.js";
+
 export {
   getOwnCompany,
   saveOwnCompany,
@@ -64,6 +64,7 @@ export {
   readApplicantFile,
   listCompanyPlacements,
 } from "./employer.server.js";
+
 export {
   closeOwnPosting,
   getCompanyApplication,
@@ -79,6 +80,7 @@ export {
   sendOffer,
   withdrawCompanyOffer,
 } from "./marketplace.server.js";
+
 export {
   listAuditorQueue,
   getReviewRequest,
@@ -87,6 +89,7 @@ export {
   declareConflict,
   readEvidenceFile,
 } from "./auditor.server.js";
+
 export {
   runOjt,
   unavailableMessage,
@@ -94,6 +97,7 @@ export {
   requireOjt,
   ojtFailureStatus,
 } from "./result.server.js";
+
 export type {
   ActorInput,
   OjtFailureCode,
@@ -102,6 +106,7 @@ export type {
   DownloadedFile,
   UploadedFile,
 } from "./result.server.js";
+
 export type {
   FolderSavedSlot,
   FolderSlot,

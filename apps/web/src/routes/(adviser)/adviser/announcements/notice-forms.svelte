@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
 
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
@@ -8,11 +9,11 @@
   import { toManilaDateTimeInput } from "#lib/ojt/manila.js";
   import type { AnnouncementView } from "#lib/ojt/views.js";
 
-  import { postAdviserAction } from "../adviser-action.js";
+  import { postAdviserAction } from "@/routes/(adviser)/adviser/adviser-action.js";
   import {
     announcementRemoveSchema,
     announcementUpdateSchema,
-  } from "../adviser-schemas.js";
+  } from "@/routes/(adviser)/adviser/adviser-schemas.js";
 
   let { notice, scope }: {
     notice: AnnouncementView;
@@ -39,7 +40,7 @@
     defaultValues: updateDefaults(),
     onSubmit: async ({ value }) => {
       const answer = await postAdviserAction("update", value, scope.assignmentId);
-      updateFailure = answer.ok ? "" : answer.message;
+      updateFailure = answer.ok ? "" : (answer.message ?? "");
     },
     validators: {
       onChange: announcementUpdateSchema,
@@ -55,10 +56,13 @@
     },
     onSubmit: async ({ value, formApi }) => {
       const answer = await postAdviserAction("remove", value, scope.assignmentId);
+
       if (!answer.ok) {
-        removeFailure = answer.message;
+        removeFailure = answer.message ?? "";
+
         return;
       }
+
       removeFailure = "";
       formApi.reset({
         assignment: scope.assignmentId,
@@ -77,14 +81,26 @@
   const updateBusy = updateForm.useSelector((state) => state.isSubmitting);
   const removeBusy = removeForm.useSelector((state) => state.isSubmitting);
 
-  const errorOf = (meta: unknown, field: string): string => {
-    const fields = meta as unknown as Record<
-      string,
-      { errors?: readonly { message?: string }[] }
-    >;
-    return (fields[field]?.errors ?? [])
-      .map((entry: { message?: string }) => entry?.message ?? "")
-      .find((message: string) => message.length > 0) ?? "";
+  const fieldMessagesSchema = z.array(
+    z.object({ message: z.string().optional() }).loose()
+  );
+
+  const fieldMetaSchema = z.record(z.string(), fieldMessagesSchema);
+
+  type FieldMetaInput = Parameters<typeof fieldMetaSchema.safeParse>[0];
+
+  const errorOf = (meta: FieldMetaInput, field: string) => {
+    const parsed = fieldMetaSchema.safeParse(meta ?? {});
+
+    if (!parsed.success) {
+      return "";
+    }
+
+    return (
+      parsed.data[field]
+        ?.map((entry) => entry.message ?? "")
+        .find((message) => message.length > 0) ?? ""
+    );
   };
 </script>
 

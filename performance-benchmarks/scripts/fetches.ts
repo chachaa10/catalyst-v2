@@ -1,13 +1,5 @@
-/**
- * Fetch benchmark: every role's SSR page loads.
- *
- * Reports latency, response size, and database queries per page load. The
- * query count comes from the Postgres transaction counter. It needs a one
- * second settle time before the read.
- *
- * Run from the repo root:
- *   bun performance-benchmarks/scripts/fetches.ts
- */
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Role } from "./lib.ts";
 import {
   BASE,
@@ -18,6 +10,8 @@ import {
   sql,
   stats,
 } from "./lib.ts";
+
+const sleep: (milliseconds: number) => Promise<void> = delay;
 
 const ROUTES: Record<Role, string[]> = {
   admin: [
@@ -86,24 +80,18 @@ const load = async (path: string, cookie: string) => {
     headers: { cookie, ...ORIGIN },
     redirect: "manual",
   });
+
   const bytes = (await response.arrayBuffer()).byteLength;
+
   return { bytes, status: response.status };
 };
 
-/**
- * Count the transactions of one page load.
- *
- * The Postgres counter settles about a second late, so each window waits
- * before it reads. The request before the window also lands in the counter
- * late, so the first window is a primer. Two further windows agree to within a
- * few transactions when the database is quiet. The result reports their mean
- * and their spread, so a busy database shows up as a wide spread.
- */
 const countOnce = async (path: string, cookie: string) => {
-  await Bun.sleep(1500);
+  await sleep(1500);
   const before = transactions();
   await load(path, cookie);
-  await Bun.sleep(1500);
+  await sleep(1500);
+
   return transactions() - before;
 };
 
@@ -122,22 +110,27 @@ const rows: Row[] = [];
 
 console.log("role\tpath\tstatus\tp50\tmean\tp95\tKB\tqueries\tspread");
 
-for (const role of Object.keys(ROUTES) as Role[]) {
+for (const role of Object.keys(ROUTES).filter((value): value is Role =>
+  Object.hasOwn(ROUTES, value)
+)) {
   const cookie = await login(role);
 
   for (const path of ROUTES[role]) {
     let status = 0;
     let bytes = 0;
+
     const samples = await sequential(
       async () => {
         const started = performance.now();
         const result = await load(path, cookie);
         status = result.status;
         bytes = result.bytes;
+
         return performance.now() - started;
       },
       { samples: 9, warmup: 2 }
     );
+
     const summary = stats(samples);
 
     const counted =
@@ -158,6 +151,7 @@ for (const role of Object.keys(ROUTES) as Role[]) {
 }
 
 console.log("\n-- slowest by p50 --");
+
 for (const row of rows.toSorted((a, b) => b.p50 - a.p50).slice(0, 8)) {
   console.log(
     `${row.path.padEnd(26)} ${row.p50.toFixed(0).padStart(5)}ms  ${String(row.sizeKb).padStart(5)}KB  ${String(row.queries).padStart(3)} queries`
@@ -165,6 +159,7 @@ for (const row of rows.toSorted((a, b) => b.p50 - a.p50).slice(0, 8)) {
 }
 
 console.log("\n-- most queries --");
+
 for (const row of rows.toSorted((a, b) => b.queries - a.queries).slice(0, 8)) {
   console.log(
     `${row.path.padEnd(26)} ${String(row.queries).padStart(3)} queries  ${row.p50.toFixed(0)}ms`

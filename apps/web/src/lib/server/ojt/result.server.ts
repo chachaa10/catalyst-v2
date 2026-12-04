@@ -1,10 +1,12 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { AppServices } from "@catalyst-v2/core/layers";
-import { AppError } from "@catalyst-v2/core/shared/errors";
+import { AppError, errorCodes } from "@catalyst-v2/core/shared/errors";
+import type { ErrorCode } from "@catalyst-v2/core/shared/errors";
 import { error } from "@sveltejs/kit";
 import type { Effect } from "effect";
+import { z } from "zod";
 
-import { runServerEffect } from "../effect-result.server.js";
+import { runServerEffect } from "@/lib/server/effect-result.server.js";
 
 export interface ActorInput {
   actor: Actor;
@@ -35,7 +37,6 @@ export interface DownloadedFile {
   fileName: string;
 }
 
-/** A file that the browser sends in a multipart form. */
 export interface UploadedFile {
   bytes: Uint8Array;
   contentType: string;
@@ -43,46 +44,60 @@ export interface UploadedFile {
   sizeBytes: number;
 }
 
-const codeByAppError: Record<string, OjtFailureCode> = {
+const appErrorCode = z.enum(errorCodes);
+const appErrorMessage = z.string();
+
+const codeByAppError = {
   CONFLICT: "CONFLICT",
   DATABASE: "DATABASE",
   FORBIDDEN: "FORBIDDEN",
   NOT_FOUND: "NOT_FOUND",
   UNAUTHORIZED: "UNAUTHORIZED",
+  UNAVAILABLE: "INTERNAL",
   VALIDATION: "VALIDATION",
-};
+} satisfies Record<ErrorCode, OjtFailureCode>;
 
-const failureOf = (cause: unknown): OjtFailure => {
+const failureOf = (cause: unknown) => {
   if (cause instanceof AppError) {
-    return {
-      code: codeByAppError[cause.code] ?? "INTERNAL",
-      message: cause.message,
+    const rawCode: unknown = cause.code;
+    const rawMessage: unknown = cause.message;
+    const parsedCode = appErrorCode.safeParse(rawCode);
+    const parsedMessage = appErrorMessage.safeParse(rawMessage);
+
+    const failure: OjtFailure = {
+      code: parsedCode.success ? codeByAppError[parsedCode.data] : "INTERNAL",
+      message: parsedMessage.success
+        ? parsedMessage.data
+        : "The request failed. Try again.",
     };
+
+    return failure;
   }
 
-  return {
+  const failure: OjtFailure = {
     code: "INTERNAL",
     message: "The request failed. Try again.",
   };
+
+  return failure;
 };
 
-/** Run one core operation and return a plain result. */
 export const runOjt = async <A, E>(
   effect: Effect.Effect<A, E, AppServices>
-): Promise<OjtResult<A>> => {
+) => {
   const result = await runServerEffect(effect);
 
-  return result.ok
+  const ojtResult: OjtResult<A> = result.ok
     ? { ok: true, value: result.value }
     : { failure: failureOf(result.error), ok: false };
+
+  return ojtResult;
 };
 
-/**
- * A stop for an operation that the server cannot serve yet.
- * The message states the truth: nothing was saved.
- */
-export const unwired = <T>(operation: string): Promise<OjtResult<T>> =>
-  Promise.resolve({
+export const unwired: <T>(operation: string) => Promise<OjtResult<T>> = async (
+  operation
+) =>
+  await Promise.resolve({
     failure: {
       code: "UNAVAILABLE",
       message: `The ${operation} step is not connected to the server yet. Nothing was saved. Ask the school to finish the server setup, then try again.`,
@@ -106,18 +121,13 @@ const statusByCode: Record<OjtFailureCode, number> = {
   VALIDATION: 400,
 };
 
-/**
- * Use this in `load`. It turns a failure into a SvelteKit error page with the
- * real code and message. An unwired step fails closed with 503.
- */
-export const requireOjt = <T>(result: OjtResult<T>): T => {
+export const requireOjt = <T>(result: OjtResult<T>) => {
   if (result.ok) {
     return result.value;
   }
 
-  error(statusByCode[result.failure.code], result.failure.message);
+  return error(statusByCode[result.failure.code], result.failure.message);
 };
 
-/** Use this in an action when a failure blocks the write. */
 export const ojtFailureStatus = (failure: OjtFailure) =>
   statusByCode[failure.code];

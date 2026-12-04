@@ -1,18 +1,11 @@
 import type { Session } from "@catalyst-v2/auth";
-import type { Actor, Role } from "@catalyst-v2/core/identity";
+import type { Role } from "@catalyst-v2/core/identity";
 import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
-import { runtime } from "../runtime.server.js";
+import { runtime } from "@/lib/server/runtime.server.js";
 
-/**
- * Resolve the actor for a `+server.ts` route. A download route has no page
- * load, so it reads the session from the locals that the hook sets.
- */
-export const actorForRequest = async (
-  session: Session | null,
-  role: Role
-): Promise<Actor> => {
+export const actorForRequest = async (session: Session | null, role: Role) => {
   if (!session) {
     error(401, "Sign in first.");
   }

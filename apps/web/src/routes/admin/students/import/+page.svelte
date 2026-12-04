@@ -3,6 +3,7 @@
   import type { ImportRowResult } from "@catalyst-v2/core/students/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     DataTable,
@@ -19,21 +20,63 @@
   import { fillCounts } from "#lib/feedback/counts.ts";
   import { feedback } from "#lib/feedback/register.ts";
 
-  import { submitValues } from "../../terms/form-action.js";
+  import { postAction } from "@/routes/admin/terms/form-action.js";
 
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
-  const initial = untrack(() =>
-    (form && "error" in form && typeof form.error === "string"
-      ? form
-      : null) as { error?: string; values?: { csv: string } } | null
-  );
+  type Values = typeof data.values;
+
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const payload = result.type === "failure" ? result.data : undefined;
+
+      const parsed = z
+        .object({
+          error: z.string().optional(),
+          message: z.string().optional(),
+        })
+        .safeParse(payload);
+
+      if (parsed.success) {
+        if (parsed.data.error) {
+          return parsed.data.error;
+        }
+
+        if (parsed.data.message) {
+          return parsed.data.message;
+        }
+      }
+
+      return "Could not save. Try again.";
+    }
+
+    return null;
+  };
+
+  interface ImportFormState {
+    error?: string;
+    values?: { csv: string };
+  }
+
+  const isImportFormState = (value: unknown): value is ImportFormState =>
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "string";
+
+  const initial = untrack(() => (isImportFormState(form) ? form : null));
 
   let file = $state<File | null>(null);
-  // The chosen file text stays apart from the TanStack form so a later step
-  // still holds the same file after a server response.
+  
+  
   let csvText = $state(initial?.values?.csv ?? "");
   let failure = $state(initial?.error ?? "");
 
@@ -45,9 +88,11 @@
     if (saved) {
       return 3;
     }
+
     if (preview) {
       return 2;
     }
+
     return 1;
   });
 
@@ -73,9 +118,11 @@
     if (form?.announce) {
       return form.announce;
     }
+
     if (rowsInFile === 0) {
       return feedback.importStudents.announce;
     }
+
     return fillCounts(feedback.uploadCsv.announce, [rowsInFile]);
   });
 
@@ -83,24 +130,28 @@
     saved ? saved.rows : (preview?.rows ?? [])
   );
 
-  // The same checks serve the preview and the commit, so a failed row keeps
-  // its reason after the commit writes the valid rows.
+  
+  
   const checks = $derived(rosterChecks(rows));
   const committed = $derived(saved !== null);
 
-  /** The page shows the committed rows, so the save answers next to them. */
+  
   let savedNote = $state(false);
 
-  /** The note clears after three seconds. A new file clears it sooner. */
+  
   $effect(() => {
     if (!committed) {
       savedNote = false;
+
       return;
     }
+
     savedNote = true;
+
     const timer = setTimeout(() => {
       savedNote = false;
     }, 3000);
+
     return () => {
       clearTimeout(timer);
     };
@@ -113,6 +164,7 @@
     },
     validators: { onSubmit: importCsvSchema },
   }));
+
   const isPreviewing = previewForm.useSelector((state) => state.isSubmitting);
 
   const saveForm = createForm(() => ({
@@ -122,26 +174,31 @@
     },
     validators: { onSubmit: importCsvSchema },
   }));
+
   const isSaving = saveForm.useSelector((state) => state.isSubmitting);
 
   const loadFile = async (next: File | null) => {
     savedNote = false;
+
     if (!next) {
       csvText = "";
       previewForm.setFieldValue("csv", "");
       saveForm.setFieldValue("csv", "");
+
       return;
     }
+
     csvText = await next.text();
     previewForm.setFieldValue("csv", csvText);
     saveForm.setFieldValue("csv", csvText);
   };
 
-  /** Save the valid rows. The form holds the chosen file from the preview. */
+  
   const saveRows = () => {
     if (isSaving.current || isPreviewing.current) {
       return;
     }
+
     saveForm.setFieldValue("csv", csvText);
     void saveForm.handleSubmit();
   };
@@ -150,6 +207,7 @@
     const blob = new Blob([`${csvColumns.join(",")}\n`], {
       type: "text/csv;charset=utf-8",
     });
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -158,17 +216,19 @@
     URL.revokeObjectURL(url);
   };
 
-  const statusTone = (status: string): StatusTone => {
+  const statusTone = (status: string) => {
     if (status === "created" || status === "updated") {
       return "success";
     }
+
     if (status === "skipped") {
       return "attention";
     }
+
     return "danger";
   };
 
-  const columns = (): DataTableColumn<ImportRowResult>[] => [
+  const columns = () => [
     { key: "line", header: "Row", class: "tabular-nums", cell: lineCell, sortable: true },
     { key: "studentId", header: "Student ID", class: "tabular-nums", cell: studentIdCell, sortable: true },
     {
@@ -177,7 +237,7 @@
       cell: stateCell,
       sortable: true,
       filterable: true,
-      filterLabel: (value) => value.charAt(0).toUpperCase() + value.slice(1),
+      filterLabel: (value: string) => value.charAt(0).toUpperCase() + value.slice(1),
     },
     { key: "error", header: "Error", cell: errorCell, class: "whitespace-normal" },
   ];

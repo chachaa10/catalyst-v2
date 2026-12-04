@@ -35,8 +35,11 @@
     defaultValues: { search: data.search, status: data.status },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.status) {params.set("status", value.status);}
+
       const query = params.toString();
       await goto(query ? `/admin/memberships?${query}` : "/admin/memberships");
     },

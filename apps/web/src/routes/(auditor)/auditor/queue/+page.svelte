@@ -3,6 +3,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -16,23 +17,47 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { formatDate, reviewTone, statusLabel } from "#lib/ojt/format.js";
+  import type { ReviewRequestRow } from "#lib/ojt/views.js";
 
   import type { PageProps } from "./$types";
   import { auditorQueueOptions } from "./queue-query.js";
 
   let { data }: PageProps = $props();
 
+  const reviewRequestRowSchema = z.object({
+    auditorName: z.string().nullable(),
+    claimedByMe: z.boolean(),
+    companyName: z.string(),
+    id: z.string(),
+    kind: z.enum(["company", "representative"]),
+    kindLabel: z.string(),
+    latestRevision: z.number().nullable(),
+    status: z.enum(["draft", "in_review", "approved", "rejected", "returned"]),
+    submittedAt: z.string(),
+  }) satisfies z.ZodType<ReviewRequestRow>;
+
+  const initialRows = $derived.by(() => {
+    const parsed = z
+      .array(reviewRequestRowSchema)
+      .safeParse(data.queue.ok ? data.queue.value : []);
+
+    return parsed.success ? parsed.data : [];
+  });
+
   const client = useQueryClient();
+
   const options = $derived(
     auditorQueueOptions(
       client,
       data.scope,
       data.search,
-      data.queue.ok ? data.queue.value : []
+      initialRows
     )
   );
+
   const queue = createQuery(() => options);
   const rows = $derived(queue.data ?? []);
+
   const requestFailure = $derived.by(() =>
     data.queue.ok ? null : data.queue.failure.message
   );
@@ -41,7 +66,9 @@
     defaultValues: { search: data.search },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       const search = params.toString();
       await goto(search ? `/auditor/queue?${search}` : "/auditor/queue");
     },
@@ -52,10 +79,10 @@
     untrack(() => filterForm.setFieldValue("search", search));
   });
 
-  // The load owns the first render. Each navigation brings a fresh copy into
-  // the scoped cache without a second request on mount.
+  
+  
   $effect(() => {
-    client.setQueryData(options.queryKey, data.queue.ok ? data.queue.value : []);
+    client.setQueryData(options.queryKey, initialRows);
   });
 </script>
 

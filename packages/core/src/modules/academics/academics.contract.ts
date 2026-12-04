@@ -3,6 +3,7 @@ import { z } from "zod";
 import { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
 
 export const termStates = ["planned", "active", "closed"] as const;
+
 export type TermState = (typeof termStates)[number];
 
 export const termStateSchema = z.enum(termStates);
@@ -113,7 +114,6 @@ export type BulkReassignAdvisersPayload = z.infer<
   typeof bulkReassignAdvisersSchema
 >;
 
-/** The adviser enters the school target in whole minutes. */
 export const setProgramHoursTargetSchema = z.object({
   id: z.string().trim().min(1),
   minutes: z.coerce

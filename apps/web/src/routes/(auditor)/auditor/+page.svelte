@@ -18,7 +18,7 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
-  import { formatDate, reviewTone, statusLabel } from "#lib/ojt/format.js";
+  import { checkStateTone, formatDate, statusLabel } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
 
@@ -96,7 +96,7 @@
                 </p>
               </div>
               <div class="flex items-center gap-2">
-                <StatusBadge label={statusLabel(row.status)} tone={reviewTone[row.status]} />
+                <StatusBadge label={statusLabel(row.status)} tone={checkStateTone(row.status)} />
                 <Button href={`/auditor/queue/${row.id}`} size="sm" variant="outline">
                   Open
                 </Button>

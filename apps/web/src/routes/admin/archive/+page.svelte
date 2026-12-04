@@ -3,6 +3,7 @@
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
   import { page } from "$app/state"
   import { createForm } from "@tanstack/svelte-form";
+  import type { Snippet } from "svelte";
   import { untrack } from "svelte";
 
   import {
@@ -36,7 +37,7 @@
   const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
   let announcement = $state("");
 
-  // A filter submit clears the last count, so the new count is spoken.
+  
   beforeNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -47,7 +48,7 @@
     }
   })
 
-  // The result is spoken after a filter applies, never on first paint.
+  
   afterNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -56,7 +57,8 @@
     if (navigation.type !== "form") {
       return
     }
-    // The inline date error and the failure banner are alerts of their own.
+
+    
     announcement = data.dateError || !data.rows.ok ? "" : countText
   })
 
@@ -82,10 +84,15 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.type !== "all") {params.set("type", value.type);}
+
       if (value.from) {params.set("from", value.from);}
+
       if (value.to) {params.set("to", value.to);}
+
       if (Number(value.size) !== 20) {params.set("size", value.size);}
+
       const query = params.toString();
       await goto(query ? `/admin/archive?${query}` : "/admin/archive");
     },
@@ -102,7 +109,7 @@
     });
   });
 
-  /** The filter at one page. A changed filter starts at page 1. */
+  
   const viewHref = (input: {
     page?: number
     size?: number
@@ -110,38 +117,48 @@
     skip?: string
   }) => {
     const params = new URLSearchParams()
+
     if (input.skip !== "type" && data.filter.type !== "all") {
       params.set("type", data.filter.type)
     }
+
     if (input.skip !== "from" && data.filter.from) {
       params.set("from", data.filter.from)
     }
+
     if (input.skip !== "to" && data.filter.to) {
       params.set("to", data.filter.to)
     }
+
     const size = input.size ?? data.pageSize
+
     if (size !== 20) {
       params.set("size", String(size))
     }
+
     const nextPage = input.page ?? 1
+
     if (nextPage > 1) {
       params.set("page", String(nextPage))
     }
+
     if (input.record) {
       params.set("record", input.record)
     }
+
     const query = params.toString()
+
     return query ? `/admin/archive?${query}` : "/admin/archive"
   }
 
-  /** The open link keeps the filter and the page, so the record stays near. */
+  
   const listHref = (recordId?: string) =>
     viewHref({ page: data.page, record: recordId })
 
   const openHref = (row: ArchiveItem) => listHref(row.id)
   const closeHref = $derived(listHref())
 
-  // A size change calls the size callback, then the page callback with page 1.
+  
   let pendingSize = 0
 
   const changePage = (next: number) => {
@@ -155,11 +172,11 @@
     pendingSize = size
   }
 
-  const columns = (): DataTableColumn<ArchiveItem>[] => [
-    { cell: recordCell, header: "Record", key: "title", sortable: true },
-    { cell: typeCell, header: "Type", key: "type", sortable: true },
-    { cell: archivedCell, header: "Archived", key: "archivedAt", sortable: true },
-    { align: "right", cell: openCell, header: "Action", key: "action" },
+  const columns: () => DataTableColumn<ArchiveItem>[] = () => [
+    { cell: recordCell satisfies Snippet<[ArchiveItem]>, header: "Record", key: "title", sortable: true },
+    { cell: typeCell satisfies Snippet<[ArchiveItem]>, header: "Type", key: "type", sortable: true },
+    { cell: archivedCell satisfies Snippet<[ArchiveItem]>, header: "Archived", key: "archivedAt", sortable: true },
+    { align: "right", cell: openCell satisfies Snippet<[ArchiveItem]>, header: "Action", key: "action" },
   ]
 </script>
 

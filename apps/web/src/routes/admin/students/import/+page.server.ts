@@ -16,14 +16,18 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { loadCan } from "#lib/server/permission.ts";
 
-import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+const field = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
 
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
-  const can = await loadCan(actor);
+  const can = loadCan(actor);
+
   return {
     canImport: can("student", "import"),
     values: { csv: "" },
@@ -31,11 +35,11 @@ export const load: PageServerLoad = async ({ request }) => {
 };
 
 export const actions: Actions = {
-  /** Read the file and report the row errors. No row is written. */
   preview: async ({ request }) => {
     const form = await request.formData();
     const values = { csv: field(form, "csv") };
     const parsed = importCsvSchema.safeParse(values);
+
     if (!parsed.success) {
       return fail(400, {
         announce: null,
@@ -44,18 +48,18 @@ export const actions: Actions = {
         notice: null,
         preview: null,
         values,
-      } satisfies FormError<typeof values> & {
-        announce: null;
-        notice: null;
-        preview: null;
       });
     }
+
     const { actor } = await requireAdmin(request.headers);
+
     const result = await runServerEffect(
       previewStudentImport({ actor, csv: parsed.data.csv })
     );
+
     if (!result.ok) {
       const text = feedback.previewRows.failure;
+
       return fail(appErrorStatus(result.error), {
         announce: text,
         notice: { text, tone: "error" as const },
@@ -63,7 +67,9 @@ export const actions: Actions = {
         values,
       });
     }
+
     const counts = [result.value.valid, result.value.failed];
+
     return {
       announce: fillCounts(feedback.previewRows.announce, counts),
       notice: {
@@ -75,11 +81,11 @@ export const actions: Actions = {
     };
   },
 
-  /** Write the valid rows. Each row waits for the account action. */
   save: async ({ request }) => {
     const form = await request.formData();
     const values = { csv: field(form, "csv") };
     const parsed = importCsvSchema.safeParse(values);
+
     if (!parsed.success) {
       return fail(400, {
         announce: null,
@@ -88,20 +94,20 @@ export const actions: Actions = {
         notice: null,
         result: null,
         values,
-      } satisfies FormError<typeof values> & {
-        announce: null;
-        notice: null;
-        result: null;
       });
     }
+
     const { actor } = await requireAdmin(request.headers);
+
     const result = await runServerEffect(
       importStudents({ actor, csv: parsed.data.csv })
     );
+
     if (!result.ok) {
       const text = fill(feedback.saveValidRows.failure, {
         reason: appErrorMessage(result.error),
       });
+
       return fail(appErrorStatus(result.error), {
         announce: text,
         notice: { text, tone: "error" as const },
@@ -109,7 +115,9 @@ export const actions: Actions = {
         values,
       });
     }
+
     const counts = [result.value.created, result.value.failed];
+
     return {
       announce: fillCounts(feedback.saveValidRows.announce, counts),
       notice: {

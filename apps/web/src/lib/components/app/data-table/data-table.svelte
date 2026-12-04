@@ -14,7 +14,9 @@
     RowSelectionState,
     SortingState,
   } from "@tanstack/svelte-table"
+  import { Schema } from "effect"
   import type { Snippet } from "svelte"
+  import { SvelteMap } from "svelte/reactivity"
   import { untrack } from "svelte"
 
   import { Button } from "#lib/components/ui/button/index.js"
@@ -66,16 +68,16 @@
     loading?: boolean
     sort?: DataTableSort
     caption?: string
-    /** Keep the table name for screen readers without a visible line. */
+    
     captionHidden?: boolean
     empty?: Snippet
     mobileCard?: Snippet<[T]>
     bulkActions?: Snippet<[string[]]>
     onSort?: (key: string) => void
     onRowClick?: (row: T) => void
-    /** Draw the bordered card around the desktop table. Off inside a Card. */
+    
     frame?: boolean
-    /** Slice the filtered rows. A page that draws its own pagination needs this. */
+    
     page?: number
     pageSize?: number
     class?: string
@@ -83,7 +85,7 @@
 
   const rowId = (row: T, index: number) => getRowId?.(row) ?? String(index)
 
-  /** Keep a row when its field equals the chosen value. */
+  
   const equalsFilter: FilterFn<DataTableFeatures, T> = (
     row,
     columnId,
@@ -91,7 +93,7 @@
   ) => String(row.getValue(columnId)) === String(filterValue)
 
   const columnByKey = $derived(
-    new Map(columns.map((column) => [column.key, column]))
+    new SvelteMap(columns.map((column) => [column.key, column]))
   )
 
   const sortingFromProp = $derived<SortingState>(
@@ -100,15 +102,18 @@
 
   const rowSelectionState = $derived.by(() => {
     const state: RowSelectionState = {}
+
     for (const id of selectedIds) {
       state[id] = true
     }
+
     return state
   })
 
   const columnDefs = $derived.by<ColumnDef<DataTableFeatures, T, unknown>[]>(() =>
     columns.map((column) => {
       const { cell } = column
+
       return {
         id: column.key,
         header: column.sortable
@@ -119,8 +124,10 @@
                 onToggle: () => {
                   if (onSort) {
                     onSort(column.key)
+
                     return
                   }
+
                   sortColumn.toggleSorting()
                 },
               })
@@ -155,13 +162,18 @@
         : { rowSelection: rowSelectionState }
     },
     onRowSelectionChange: (updater) => {
-      const next =
-        typeof updater === "function" ? updater(rowSelectionState) : updater
+      const next = Schema.is(Schema.Record(Schema.String, Schema.Boolean))(
+        updater
+      )
+        ? updater
+        : updater(rowSelectionState)
+
       selectedIds = Object.keys(next).filter((id) => next[id])
     },
   })
 
   const tableRows = $derived(table.getRowModel().rows)
+
   const windowRows = $derived(
     page && pageSize
       ? tableRows.slice((page - 1) * pageSize, page * pageSize)
@@ -170,18 +182,23 @@
 
   const filterColumns = $derived(columns.filter((column) => column.filterable))
 
-  /** The distinct values of each filterable field, with the row count. */
+  
   const filterOptions = $derived.by(() => {
-    const result = new Map<string, { count: number; value: string }[]>()
+    const result = new SvelteMap<string, { count: number; value: string }[]>()
+
     for (const column of filterColumns) {
-      const counts = new Map<string, number>()
+      const counts = new SvelteMap<string, number>()
+
       for (const row of rows) {
         const value = String(sortValue(row, column.key))
+
         if (value === "") {
           continue
         }
+
         counts.set(value, (counts.get(value) ?? 0) + 1)
       }
+
       result.set(
         column.key,
         [...counts.entries()]
@@ -189,6 +206,7 @@
           .map(([value, count]) => ({ count, value }))
       )
     }
+
     return result
   })
 
@@ -199,6 +217,7 @@
   const allSelected = $derived(
     windowRows.length > 0 && windowRows.every((row) => row.getIsSelected())
   )
+
   const someSelected = $derived(
     !allSelected && windowRows.some((row) => row.getIsSelected())
   )
@@ -222,10 +241,16 @@
     if (!onRowClick) {
       return
     }
-    const target = event.target as HTMLElement | null
-    if (target?.closest("button, a, input, select, textarea, [data-row-action]")) {
+
+    const { target } = event
+
+    if (
+      target instanceof Element &&
+      target.closest("button, a, input, select, textarea, [data-row-action]")
+    ) {
       return
     }
+
     onRowClick(row)
   }
 
@@ -233,9 +258,37 @@
     columnByKey.get(key)?.align === "right" ? "text-right" : undefined
 
   const ariaSortBy = { asc: "ascending", desc: "descending" } as const
+
   const ariaSort = (direction: false | "asc" | "desc") =>
     direction ? ariaSortBy[direction] : undefined
 </script>
+
+{#snippet cardBody(row: T)}
+  {#if mobileCard}
+    {@render mobileCard(row)}
+  {:else}
+    <div class="grid gap-1.5">
+      {#each columns as column, columnIndex (column.key)}
+        {#if columnIndex === 0}
+          <div class="text-sm font-semibold text-foreground">
+            {#if column.cell}
+              {@render column.cell(row)}
+            {/if}
+          </div>
+        {:else}
+          <div class="flex items-start justify-between gap-3">
+            <span class="text-[13px] text-muted-foreground">{column.header}</span>
+            <span class={cn("text-right text-sm text-foreground", column.class)}>
+              {#if column.cell}
+                {@render column.cell(row)}
+              {/if}
+            </span>
+          </div>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+{/snippet}
 
 <div class={cn("grid gap-3", className)}>
   {#if filterColumns.length > 0 && rows.length > 0}
@@ -410,46 +463,32 @@
       {/if}
     {:else}
       {#each windowRows as row (row.id)}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div
-          class={cn(
-            "rounded-xl border border-border bg-card p-3",
-            row.getIsSelected() && "border-primary/40 bg-primary-soft"
-          )}
-          role={onRowClick ? "button" : undefined}
-          tabindex={onRowClick ? 0 : undefined}
-          onclick={(event) => openRow(row.original, event)}
-          onkeydown={(event) => {
-            if (event.key === "Enter" && event.target === event.currentTarget) {
-              onRowClick?.(row.original)
-            }
-          }}
-        >
-          {#if mobileCard}
-            {@render mobileCard(row.original)}
-          {:else}
-            <div class="grid gap-1.5">
-              {#each columns as column, columnIndex (column.key)}
-                {#if columnIndex === 0}
-                  <div class="text-sm font-semibold text-foreground">
-                    {#if column.cell}
-                      {@render column.cell(row.original)}
-                    {/if}
-                  </div>
-                {:else}
-                  <div class="flex items-start justify-between gap-3">
-                    <span class="text-[13px] text-muted-foreground">{column.header}</span>
-                    <span class={cn("text-right text-sm text-foreground", column.class)}>
-                      {#if column.cell}
-                        {@render column.cell(row.original)}
-                      {/if}
-                    </span>
-                  </div>
-                {/if}
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {@const cardClass = cn(
+          "rounded-xl border border-border bg-card p-3",
+          row.getIsSelected() && "border-primary/40 bg-primary-soft"
+        )}
+        {#if onRowClick}
+          <div
+            class={cardClass}
+            role="button"
+            tabindex="0"
+            onclick={(event) => openRow(row.original, event)}
+            onkeydown={(event) => {
+              if (
+                event.key === "Enter" &&
+                event.target === event.currentTarget
+              ) {
+                onRowClick?.(row.original)
+              }
+            }}
+          >
+            {@render cardBody(row.original)}
+          </div>
+        {:else}
+          <div class={cardClass}>
+            {@render cardBody(row.original)}
+          </div>
+        {/if}
       {/each}
     {/if}
   </div>

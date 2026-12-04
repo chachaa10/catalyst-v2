@@ -1,11 +1,4 @@
-/**
- * The academics structure slice against a real database.
- * Each test opens one transaction and rolls it back.
- */
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
 import {
   archiveSection,
   archiveSectionCourse,
@@ -34,19 +27,17 @@ import {
   setProgramHoursTarget,
   setProgramOjtStart,
   updateTerm,
-} from "../src/modules/academics/academics.public";
-import { readPlacementProgress } from "../src/modules/placements/placements.public";
-import type { Actor } from "../src/shared/actor";
-import { seedAcademics } from "./harness/academics-fixtures";
-import { withTestDatabase } from "./harness/database";
-import { seedMinimum } from "./harness/fixtures";
-import { seedPlacement } from "./harness/placements-fixtures";
-import { createActor } from "./harness/recruitment-fixtures";
+} from "@core/modules/academics/academics.public";
+import { readPlacementProgress } from "@core/modules/placements/placements.public";
+import type { Actor } from "@core/shared/actor";
+import { seedAcademics } from "@core/test/harness/academics.fixture";
+import { withTestDatabase } from "@core/test/harness/database";
+import { seedMinimum } from "@core/test/harness/minimum.fixture";
+import { seedPlacement } from "@core/test/harness/placements.fixture";
+import { createActor } from "@core/test/harness/recruitment.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
 
-/**
- * The error code and the message, or "ok" when the use case succeeds.
- * A refusal is a value here, not an exception.
- */
 const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
   E extends { code: string; message: string },
@@ -60,18 +51,17 @@ const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   );
 });
 
-/** An account that holds no database row. A read-only check needs none. */
-const bareAdmin: Actor = {
+const bareAdmin = {
   assignmentId: "assignment-catalog-admin",
   role: "admin",
   scopeId: null,
   scopeType: "global",
   userId: "user-catalog-admin",
-};
+} satisfies Actor;
 
 describe("terms", () => {
-  it("creates a term, reads it back, lists it, and finds the active term", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("creates a term, reads it back, lists it, and finds the active term", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const created = await run(
@@ -95,27 +85,44 @@ describe("terms", () => {
       const detail = await run(
         getTerm({ actor: seed.adminActor, id: created.id })
       );
-      expect(detail?.code).toBe("1T-2027");
-      expect(detail?.sectionCount).toBe(0);
+
+      expect([detail?.code, detail?.sectionCount]).toStrictEqual([
+        "1T-2027",
+        0,
+      ]);
 
       const rows = await run(
-        listTerms({ actor: seed.adminActor, search: "1t-2027", state: "all" })
+        listTerms({
+          actor: seed.adminActor,
+          search: "1t-2027",
+          state: "all",
+        })
       );
+
       expect(rows.map((row) => row.id)).toContain(created.id);
 
       const active = await run(getActiveTerm({ actor: seed.adminActor }));
+
       expect(active?.id).toBe(seed.termId);
 
       const audit = await db.auditEvent.findMany({
         where: { action: "term.create", targetId: created.id },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("done");
-      expect(audit[0]?.actorId).toBe(seed.adminActor.userId);
-    }));
 
-  it("keeps one active term and refuses a second one", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect({
+        actorId: audit[0]?.actorId,
+        count: audit.length,
+        outcome: audit[0]?.outcome,
+      }).toStrictEqual({
+        actorId: seed.adminActor.userId,
+        count: 1,
+        outcome: "done",
+      });
+    });
+  });
+
+  it("keeps one active term and refuses a second one", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const first = await run(
@@ -128,6 +135,7 @@ describe("terms", () => {
           state: "active",
         })
       );
+
       expect(first.state).toBe("active");
 
       const second = await run(
@@ -144,11 +152,14 @@ describe("terms", () => {
       );
 
       expect(second.code).toBe("CONFLICT");
-      expect(await db.term.count({ where: { code: "ACTIVE-B" } })).toBe(0);
-    }));
+      await expect(
+        db.term.count({ where: { code: "ACTIVE-B" } })
+      ).resolves.toBe(0);
+    });
+  });
 
-  it("updates a term and refuses dates in the wrong order", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("updates a term and refuses dates in the wrong order", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
@@ -164,14 +175,21 @@ describe("terms", () => {
       );
 
       const row = await db.term.findUnique({ where: { id: school.termId } });
-      expect(row?.name).toBe("First Semester (revised)");
-      expect(row?.endsAt.toISOString()).toBe("2026-12-18T00:00:00.000Z");
+      expect([row?.name, row?.endsAt.toISOString()]).toStrictEqual([
+        "First Semester (revised)",
+        "2026-12-18T00:00:00.000Z",
+      ]);
 
       const audit = await db.auditEvent.findMany({
         where: { action: "term.update", targetId: school.termId },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("done");
+
+      expect({ count: audit.length, outcome: audit[0]?.outcome }).toStrictEqual(
+        {
+          count: 1,
+          outcome: "done",
+        }
+      );
 
       const reversed = await run(
         outcomeOf(
@@ -187,14 +205,17 @@ describe("terms", () => {
       );
 
       expect(reversed.code).toBe("VALIDATION");
+
       const unchanged = await db.term.findUnique({
         where: { id: school.termId },
       });
-      expect(unchanged?.name).toBe("First Semester (revised)");
-    }));
 
-  it("archives and restores a planned term and refuses a write while archived", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(unchanged?.name).toBe("First Semester (revised)");
+    });
+  });
+
+  it("archives and restores a planned term and refuses a write while archived", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const created = await run(
@@ -215,14 +236,22 @@ describe("terms", () => {
           reason: " The term moved. ",
         })
       );
-      expect(archived.archivedAt).not.toBeNull();
 
       const archiveAudit = await db.auditEvent.findMany({
         where: { action: "term.archived", targetId: created.id },
       });
-      expect(archiveAudit).toHaveLength(1);
-      expect(archiveAudit[0]?.outcome).toBe("success");
-      expect(archiveAudit[0]?.reason).toBe("The term moved.");
+
+      expect({
+        archived: archived.archivedAt !== null,
+        count: archiveAudit.length,
+        outcome: archiveAudit[0]?.outcome,
+        reason: archiveAudit[0]?.reason,
+      }).toStrictEqual({
+        archived: true,
+        count: 1,
+        outcome: "success",
+        reason: "The term moved.",
+      });
 
       const write = await run(
         outcomeOf(
@@ -236,8 +265,11 @@ describe("terms", () => {
           })
         )
       );
-      expect(write.code).toBe("CONFLICT");
-      expect(write.message).toContain("archived");
+
+      expect([write.code, write.message.includes("archived")]).toStrictEqual([
+        "CONFLICT",
+        true,
+      ]);
 
       const secondArchive = await run(
         outcomeOf(
@@ -248,6 +280,7 @@ describe("terms", () => {
           })
         )
       );
+
       expect(secondArchive.code).toBe("CONFLICT");
 
       const restored = await run(
@@ -257,12 +290,15 @@ describe("terms", () => {
           reason: "The term returned.",
         })
       );
-      expect(restored.archivedAt).toBeNull();
-      expect(
-        await db.auditEvent.count({
-          where: { action: "term.restored", targetId: created.id },
-        })
-      ).toBe(1);
+
+      const restoreAuditCount = await db.auditEvent.count({
+        where: { action: "term.restored", targetId: created.id },
+      });
+
+      expect({
+        archived: restored.archivedAt !== null,
+        auditCount: restoreAuditCount,
+      }).toStrictEqual({ archived: false, auditCount: 1 });
 
       const secondRestore = await run(
         outcomeOf(
@@ -273,12 +309,16 @@ describe("terms", () => {
           })
         )
       );
-      expect(secondRestore.code).toBe("CONFLICT");
-      expect(secondRestore.message).toContain("not archived");
-    }));
 
-  it("refuses to archive the active term", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect([
+        secondRestore.code,
+        secondRestore.message.includes("not archived"),
+      ]).toStrictEqual(["CONFLICT", true]);
+    });
+  });
+
+  it("refuses to archive the active term", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const outcome = await run(
@@ -295,15 +335,17 @@ describe("terms", () => {
       expect(outcome.message).toContain("active term");
       const row = await db.term.findUnique({ where: { id: seed.termId } });
       expect(row?.archivedAt).toBeNull();
-    }));
+    });
+  });
 
-  it("reports a missing term as absent and refuses its archive", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reports a missing term as absent and refuses its archive", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const detail = await run(
         getTerm({ actor: seed.adminActor, id: "no-such-term" })
       );
+
       expect(detail).toBeNull();
 
       const outcome = await run(
@@ -317,13 +359,14 @@ describe("terms", () => {
       );
 
       expect(outcome.code).toBe("NOT_FOUND");
-      expect(
-        await db.auditEvent.count({ where: { targetId: "no-such-term" } })
-      ).toBe(0);
-    }));
+      await expect(
+        db.auditEvent.count({ where: { targetId: "no-such-term" } })
+      ).resolves.toBe(0);
+    });
+  });
 
-  it("denies a term write to the auditor role", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("denies a term write to the auditor role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const outcome = await run(
@@ -340,7 +383,9 @@ describe("terms", () => {
       );
 
       expect(outcome.code).toBe("FORBIDDEN");
-      expect(await db.term.count({ where: { code: "4T-2027" } })).toBe(0);
+      await expect(db.term.count({ where: { code: "4T-2027" } })).resolves.toBe(
+        0
+      );
 
       const denied = await db.auditEvent.findMany({
         where: {
@@ -348,15 +393,17 @@ describe("terms", () => {
           actorId: seed.auditorActor.userId,
         },
       });
+
       expect(denied).toHaveLength(1);
       expect(denied[0]?.outcome).toBe("denied");
       expect(denied[0]?.reason).toBe("no permission");
-    }));
+    });
+  });
 });
 
 describe("sections", () => {
-  it("creates a section, reads it, lists it, archives it, and restores it", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("creates a section, reads it, lists it, archives it, and restores it", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
@@ -368,12 +415,13 @@ describe("sections", () => {
           termCode: school.termCode,
         })
       );
-      expect(section.code).toBe("BSCE3B");
-      expect(section.courseCount).toBe(0);
+
+      expect([section.code, section.courseCount]).toStrictEqual(["BSCE3B", 0]);
 
       const detail = await run(
         getSection({ actor: seed.adminActor, id: section.id })
       );
+
       expect(detail).toMatchObject({
         archivedAt: null,
         code: "BSCE3B",
@@ -390,7 +438,6 @@ describe("sections", () => {
           termCode: "",
         })
       );
-      expect(listed.map((row) => row.id)).toContain(section.id);
 
       const archived = await run(
         archiveSection({
@@ -399,12 +446,15 @@ describe("sections", () => {
           reason: "The section closed.",
         })
       );
-      expect(archived.archivedAt).not.toBeNull();
-      expect(
-        await db.auditEvent.count({
-          where: { action: "section.archived", targetId: section.id },
-        })
-      ).toBe(1);
+
+      const archiveAuditCount = await db.auditEvent.count({
+        where: { action: "section.archived", targetId: section.id },
+      });
+
+      expect({
+        archived: archived.archivedAt !== null,
+        auditCount: archiveAuditCount,
+      }).toStrictEqual({ archived: true, auditCount: 1 });
 
       const visible = await run(
         listSections({
@@ -414,7 +464,6 @@ describe("sections", () => {
           termCode: "",
         })
       );
-      expect(visible.map((row) => row.id)).not.toContain(section.id);
 
       const archivedRows = await run(
         listSections({
@@ -425,7 +474,16 @@ describe("sections", () => {
           termCode: "",
         })
       );
-      expect(archivedRows.map((row) => row.id)).toContain(section.id);
+
+      expect({
+        archivedListed: archivedRows.some((row) => row.id === section.id),
+        listed: listed.some((row) => row.id === section.id),
+        visibleListed: visible.some((row) => row.id === section.id),
+      }).toStrictEqual({
+        archivedListed: true,
+        listed: true,
+        visibleListed: false,
+      });
 
       const restored = await run(
         restoreSection({
@@ -434,16 +492,20 @@ describe("sections", () => {
           reason: "The section reopened.",
         })
       );
-      expect(restored.archivedAt).toBeNull();
-      expect(
-        await db.auditEvent.count({
-          where: { action: "section.restored", targetId: section.id },
-        })
-      ).toBe(1);
-    }));
 
-  it("refuses to archive a section that still holds a section course", () =>
-    withTestDatabase(async ({ db, run }) => {
+      const restoreAuditCount = await db.auditEvent.count({
+        where: { action: "section.restored", targetId: section.id },
+      });
+
+      expect({
+        archived: restored.archivedAt !== null,
+        auditCount: restoreAuditCount,
+      }).toStrictEqual({ archived: false, auditCount: 1 });
+    });
+  });
+
+  it("refuses to archive a section that still holds a section course", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const outcome = await run(
@@ -458,9 +520,11 @@ describe("sections", () => {
 
       expect(outcome.code).toBe("CONFLICT");
       expect(outcome.message).toContain("section courses");
+
       const row = await db.section.findUnique({
         where: { id: seed.sectionId },
       });
+
       expect(row?.archivedAt).toBeNull();
 
       const restore = await run(
@@ -472,18 +536,21 @@ describe("sections", () => {
           })
         )
       );
+
       expect(restore.code).toBe("CONFLICT");
       expect(restore.message).toContain("not archived");
-    }));
+    });
+  });
 
-  it("reports a missing section and refuses a course in an archived section", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reports a missing section and refuses a course in an archived section", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
       const detail = await run(
         getSection({ actor: seed.adminActor, id: "no-such-section" })
       );
+
       expect(detail).toBeNull();
 
       const missing = await run(
@@ -495,6 +562,7 @@ describe("sections", () => {
           })
         )
       );
+
       expect(missing.code).toBe("NOT_FOUND");
 
       const section = await run(
@@ -505,6 +573,7 @@ describe("sections", () => {
           termCode: school.termCode,
         })
       );
+
       await run(
         archiveSection({
           actor: seed.adminActor,
@@ -526,15 +595,16 @@ describe("sections", () => {
 
       expect(course.code).toBe("CONFLICT");
       expect(course.message).toContain("archived");
-      expect(
-        await db.sectionCourse.count({ where: { sectionId: section.id } })
-      ).toBe(0);
-    }));
+      await expect(
+        db.sectionCourse.count({ where: { sectionId: section.id } })
+      ).resolves.toBe(0);
+    });
+  });
 });
 
 describe("section courses", () => {
-  it("creates a section course, reads it, and lists it with the adviser", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("creates a section course, reads it, and lists it with the adviser", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
@@ -546,6 +616,7 @@ describe("section courses", () => {
           termCode: school.termCode,
         })
       );
+
       const created = await run(
         createSectionCourse({
           actor: seed.adminActor,
@@ -569,37 +640,48 @@ describe("section courses", () => {
       const detail = await run(
         getSectionCourse({ actor: seed.adminActor, id: created.id })
       );
-      expect(detail?.id).toBe(created.id);
-      expect(detail?.students).toEqual([]);
+
+      expect([detail?.id, detail?.students]).toStrictEqual([created.id, []]);
 
       const rows = await run(
         listSectionCourses({ actor: seed.adminActor, search: "BSCE3D" })
       );
-      expect(rows.map((row) => row.id)).toContain(created.id);
-      expect(rows.find((row) => row.id === created.id)?.adviserName).toBe(
-        "Ada Adviser"
-      );
+
+      expect({
+        adviserName: rows.find((row) => row.id === created.id)?.adviserName,
+        listed: rows.some((row) => row.id === created.id),
+      }).toStrictEqual({ adviserName: "Ada Adviser", listed: true });
 
       const advisers = await run(listAdvisers({ actor: seed.adminActor }));
+
       const adviser = advisers.find(
         (row) => row.id === seed.adviserActor.userId
       );
-      expect(adviser?.name).toBe("Ada Adviser");
 
       const audit = await db.auditEvent.findMany({
         where: { action: "section_course.created", targetId: created.id },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("success");
+
+      expect({
+        adviserName: adviser?.name,
+        count: audit.length,
+        outcome: audit[0]?.outcome,
+      }).toStrictEqual({
+        adviserName: "Ada Adviser",
+        count: 1,
+        outcome: "success",
+      });
 
       const missing = await run(
         getSectionCourse({ actor: seed.adminActor, id: "no-such-course" })
       );
-      expect(missing).toBeNull();
-    }));
 
-  it("refuses a second section course for the same course", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(missing).toBeNull();
+    });
+  });
+
+  it("refuses a second section course for the same course", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
@@ -611,22 +693,25 @@ describe("section courses", () => {
           termCode: school.termCode,
         })
       );
+
       const input = {
         actor: seed.adminActor,
         adviserId: seed.adviserActor.userId,
         courseCode: "OJT",
         sectionId: section.id,
       };
+
       await run(createSectionCourse(input));
 
       const outcome = await run(outcomeOf(createSectionCourse(input)));
 
       expect(outcome.code).toBe("CONFLICT");
       expect(outcome.message).toContain("already in the section");
-    }));
+    });
+  });
 
-  it("archives and restores a section course and refuses a change while archived", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("archives and restores a section course and refuses a change while archived", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
 
@@ -638,6 +723,7 @@ describe("section courses", () => {
           termCode: school.termCode,
         })
       );
+
       const created = await run(
         createSectionCourse({
           actor: seed.adminActor,
@@ -654,12 +740,15 @@ describe("section courses", () => {
           reason: "The course closed.",
         })
       );
-      expect(archived.archivedAt).not.toBeNull();
-      expect(
-        await db.auditEvent.count({
-          where: { action: "section_course.archived", targetId: created.id },
-        })
-      ).toBe(1);
+
+      const archiveAuditCount = await db.auditEvent.count({
+        where: { action: "section_course.archived", targetId: created.id },
+      });
+
+      expect({
+        archived: archived.archivedAt !== null,
+        auditCount: archiveAuditCount,
+      }).toStrictEqual({ archived: true, auditCount: 1 });
 
       const change = await run(
         outcomeOf(
@@ -671,8 +760,11 @@ describe("section courses", () => {
           })
         )
       );
-      expect(change.code).toBe("CONFLICT");
-      expect(change.message).toContain("archived");
+
+      expect([change.code, change.message.includes("archived")]).toStrictEqual([
+        "CONFLICT",
+        true,
+      ]);
 
       const restored = await run(
         restoreSectionCourse({
@@ -681,12 +773,15 @@ describe("section courses", () => {
           reason: "The course reopened.",
         })
       );
-      expect(restored.archivedAt).toBeNull();
-      expect(
-        await db.auditEvent.count({
-          where: { action: "section_course.restored", targetId: created.id },
-        })
-      ).toBe(1);
+
+      const restoreAuditCount = await db.auditEvent.count({
+        where: { action: "section_course.restored", targetId: created.id },
+      });
+
+      expect({
+        archived: restored.archivedAt !== null,
+        auditCount: restoreAuditCount,
+      }).toStrictEqual({ archived: false, auditCount: 1 });
 
       const secondRestore = await run(
         outcomeOf(
@@ -697,14 +792,19 @@ describe("section courses", () => {
           })
         )
       );
-      expect(secondRestore.code).toBe("CONFLICT");
-      expect(secondRestore.message).toContain("not archived");
-    }));
 
-  it("reassigns one adviser and reports the failed row in a batch", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect([
+        secondRestore.code,
+        secondRestore.message.includes("not archived"),
+      ]).toStrictEqual(["CONFLICT", true]);
+    });
+  });
+
+  it("reassigns one adviser and reports the failed row in a batch", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const school = await seedAcademics(db);
       const seed = await seedMinimum(db);
+
       const nextAdviser = await createActor(db, {
         name: "Nina Next",
         role: UserRole.ADVISER,
@@ -720,6 +820,7 @@ describe("section courses", () => {
           termCode: school.termCode,
         })
       );
+
       const secondSection = await run(
         createSection({
           actor: seed.adminActor,
@@ -728,6 +829,7 @@ describe("section courses", () => {
           termCode: school.termCode,
         })
       );
+
       const first = await run(
         createSectionCourse({
           actor: seed.adminActor,
@@ -736,6 +838,7 @@ describe("section courses", () => {
           sectionId: firstSection.id,
         })
       );
+
       const second = await run(
         createSectionCourse({
           actor: seed.adminActor,
@@ -753,8 +856,11 @@ describe("section courses", () => {
           reason: "The first adviser moved.",
         })
       );
-      expect(one.adviserId).toBe(nextAdviser.userId);
-      expect(one.adviserName).toBe("Nina Next");
+
+      expect([one.adviserId, one.adviserName]).toStrictEqual([
+        nextAdviser.userId,
+        "Nina Next",
+      ]);
 
       const batch = await run(
         reassignAdvisers({
@@ -765,26 +871,33 @@ describe("section courses", () => {
         })
       );
 
-      expect(batch.succeeded).toEqual([second.id]);
-      expect(batch.updated).toBe(1);
-      expect(batch.failed).toEqual([
+      expect({
+        succeeded: batch.succeeded,
+        updated: batch.updated,
+      }).toStrictEqual({ succeeded: [second.id], updated: 1 });
+      expect(batch.failed).toStrictEqual([
         { id: "no-such-course", message: "Unknown section course." },
       ]);
 
       const audit = await db.auditEvent.findMany({
         where: { action: "section_course.adviser_changed" },
       });
-      expect(audit).toHaveLength(2);
-      expect(audit.every((row) => row.outcome === "success")).toBe(true);
+
+      expect({
+        count: audit.length,
+        settled: audit.every((row) => row.outcome === "success"),
+      }).toStrictEqual({ count: 2, settled: true });
 
       const stored = await db.sectionCourse.findUnique({
         where: { id: second.id },
       });
-      expect(stored?.adviserId).toBe(nextAdviser.userId);
-    }));
 
-  it("denies a section-course write to the adviser role", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(stored?.adviserId).toBe(nextAdviser.userId);
+    });
+  });
+
+  it("denies a section-course write to the adviser role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const outcome = await run(
@@ -799,15 +912,16 @@ describe("section courses", () => {
       );
 
       expect(outcome.code).toBe("FORBIDDEN");
-      expect(
-        await db.sectionCourse.count({ where: { sectionId: seed.sectionId } })
-      ).toBe(1);
-    }));
+      await expect(
+        db.sectionCourse.count({ where: { sectionId: seed.sectionId } })
+      ).resolves.toBe(1);
+    });
+  });
 });
 
 describe("catalog", () => {
-  it("reads the programs from the database and the courses from the catalog", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reads the programs from the database and the courses from the catalog", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const catalog = await run(getCatalog({ actor: seed.adminActor }));
@@ -820,25 +934,29 @@ describe("catalog", () => {
         defaultHours: 300,
         name: "On-the-Job Training",
       });
-      expect(catalog.programs).toEqual([
+      expect(catalog.programs).toStrictEqual([
         { code: "BSCE", name: "BS Civil Engineering", ojtStartYear: 3 },
       ]);
-    }));
+    });
+  });
 
-  it("falls back to the shared catalog when the database holds no program", () =>
-    withTestDatabase(async ({ db, run }) => {
-      expect(await db.program.count()).toBe(0);
+  it("falls back to the shared catalog when the database holds no program", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      await expect(db.program.count()).resolves.toBe(0);
 
       const catalog = await run(getCatalog({ actor: bareAdmin }));
 
-      expect(catalog.programs).toEqual(PROGRAMS.map((program) => program));
+      expect(catalog.programs).toStrictEqual(
+        PROGRAMS.map((program) => program)
+      );
       expect(catalog.courses).toHaveLength(PRACTICUM_COURSES.length);
-    }));
+    });
+  });
 });
 
 describe("enrollment", () => {
-  it("assigns the student to the section course and repeats without a new row", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("assigns the student to the section course and repeats without a new row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db, { status: "ended" });
 
       const enrollment = await run(
@@ -848,8 +966,11 @@ describe("enrollment", () => {
           sectionCourseId: placement.sectionCourseId,
         })
       );
-      expect(enrollment.status).toBe("active");
-      expect(enrollment.profileId).toBe(placement.profileId);
+
+      expect([enrollment.status, enrollment.profileId]).toStrictEqual([
+        "active",
+        placement.profileId,
+      ]);
 
       const stored = await db.courseEnrollment.findUnique({
         where: {
@@ -859,8 +980,11 @@ describe("enrollment", () => {
           },
         },
       });
-      expect(stored?.status).toBe("active");
-      expect(stored?.termId).toBe(placement.termId);
+
+      expect([stored?.status, stored?.termId]).toStrictEqual([
+        "active",
+        placement.termId,
+      ]);
 
       const audit = await db.auditEvent.findMany({
         where: {
@@ -868,8 +992,10 @@ describe("enrollment", () => {
           targetId: placement.profileId,
         },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("success");
+
+      expect({ count: audit.length, outcome: audit[0]?.outcome }).toStrictEqual(
+        { count: 1, outcome: "success" }
+      );
 
       const again = await run(
         assignSectionCourse({
@@ -878,24 +1004,28 @@ describe("enrollment", () => {
           sectionCourseId: placement.sectionCourseId,
         })
       );
-      expect(again.id).toBe(enrollment.id);
-      expect(
-        await db.courseEnrollment.count({
-          where: { profileId: placement.profileId },
-        })
-      ).toBe(1);
-      expect(
-        await db.auditEvent.count({
-          where: {
-            action: "course_enrollment.assigned",
-            targetId: placement.profileId,
-          },
-        })
-      ).toBe(1);
-    }));
 
-  it("refuses a section course outside the active term", () =>
-    withTestDatabase(async ({ db, run }) => {
+      const enrollmentCount = await db.courseEnrollment.count({
+        where: { profileId: placement.profileId },
+      });
+
+      const auditCount = await db.auditEvent.count({
+        where: {
+          action: "course_enrollment.assigned",
+          targetId: placement.profileId,
+        },
+      });
+
+      expect({
+        auditCount,
+        enrollmentCount,
+        sameId: again.id === enrollment.id,
+      }).toStrictEqual({ auditCount: 1, enrollmentCount: 1, sameId: true });
+    });
+  });
+
+  it("refuses a section course outside the active term", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db, { status: "ended" });
 
       const term = await run(
@@ -908,6 +1038,7 @@ describe("enrollment", () => {
           state: "planned",
         })
       );
+
       const section = await run(
         createSection({
           actor: placement.adminActor,
@@ -916,6 +1047,7 @@ describe("enrollment", () => {
           termCode: term.code,
         })
       );
+
       const course = await run(
         createSectionCourse({
           actor: placement.adminActor,
@@ -937,15 +1069,16 @@ describe("enrollment", () => {
 
       expect(outcome.code).toBe("CONFLICT");
       expect(outcome.message).toContain("active term");
-      expect(
-        await db.courseEnrollment.count({
+      await expect(
+        db.courseEnrollment.count({
           where: { profileId: placement.profileId },
         })
-      ).toBe(0);
-    }));
+      ).resolves.toBe(0);
+    });
+  });
 
-  it("reports a missing student and a missing section course", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reports a missing student and a missing section course", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db, { status: "ended" });
 
       const student = await run(
@@ -957,6 +1090,7 @@ describe("enrollment", () => {
           })
         )
       );
+
       expect(student.code).toBe("NOT_FOUND");
 
       const course = await run(
@@ -968,16 +1102,18 @@ describe("enrollment", () => {
           })
         )
       );
+
       expect(course.code).toBe("NOT_FOUND");
-      expect(
-        await db.courseEnrollment.count({
+      await expect(
+        db.courseEnrollment.count({
           where: { profileId: placement.profileId },
         })
-      ).toBe(0);
-    }));
+      ).resolves.toBe(0);
+    });
+  });
 
-  it("denies the assignment to the adviser role", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("denies the assignment to the adviser role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db, { status: "ended" });
 
       const outcome = await run(
@@ -991,20 +1127,22 @@ describe("enrollment", () => {
       );
 
       expect(outcome.code).toBe("FORBIDDEN");
-      expect(
-        await db.courseEnrollment.count({
+      await expect(
+        db.courseEnrollment.count({
           where: { profileId: placement.profileId },
         })
-      ).toBe(0);
-    }));
+      ).resolves.toBe(0);
+    });
+  });
 });
 
 describe("programs", () => {
-  it("lists the program with its counts and sets the hours target", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("lists the program with its counts and sets the hours target", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db);
 
       const before = await run(listPrograms({ actor: placement.adminActor }));
+
       expect(
         before.find((row) => row.id === placement.programId)
       ).toMatchObject({
@@ -1023,8 +1161,10 @@ describe("programs", () => {
           minutes: 36_000,
         })
       );
-      expect(updated.ojtTargetMinutes).toBe(36_000);
-      expect(updated.studentCount).toBe(1);
+
+      expect([updated.ojtTargetMinutes, updated.studentCount]).toStrictEqual([
+        36_000, 1,
+      ]);
 
       const audit = await db.auditEvent.findMany({
         where: {
@@ -1032,26 +1172,33 @@ describe("programs", () => {
           targetId: placement.programId,
         },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("done");
-      expect(audit[0]?.actorId).toBe(placement.adviserActor.userId);
-      expect(audit[0]?.metadata).toMatchObject({
-        fromMinutes: null,
-        toMinutes: 36_000,
+
+      expect({
+        actorId: audit[0]?.actorId,
+        count: audit.length,
+        metadata: audit[0]?.metadata,
+        outcome: audit[0]?.outcome,
+      }).toStrictEqual({
+        actorId: placement.adviserActor.userId,
+        count: 1,
+        metadata: { fromMinutes: null, toMinutes: 36_000 },
+        outcome: "done",
       });
 
       const after = await run(listPrograms({ actor: placement.adminActor }));
+
       expect(
         after.find((row) => row.id === placement.programId)?.ojtTargetMinutes
       ).toBe(36_000);
-    }));
+    });
+  });
 
-  it("refuses a target that is not a positive whole number", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("refuses a target that is not a positive whole number", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db);
 
-      const target = (minutes: number) =>
-        run(
+      const target = async (minutes: number) =>
+        await run(
           outcomeOf(
             setProgramHoursTarget({
               actor: placement.adviserActor,
@@ -1072,14 +1219,16 @@ describe("programs", () => {
       const program = await db.program.findUnique({
         where: { id: placement.programId },
       });
-      expect(program?.ojtTargetMinutes).toBeNull();
-      expect(
-        await db.auditEvent.count({ where: { action: "program.hours_target" } })
-      ).toBe(0);
-    }));
 
-  it("denies the target to the admin and to an adviser outside the program", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(program?.ojtTargetMinutes).toBeNull();
+      await expect(
+        db.auditEvent.count({ where: { action: "program.hours_target" } })
+      ).resolves.toBe(0);
+    });
+  });
+
+  it("denies the target to the admin and to an adviser outside the program", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db);
 
       const admin = await run(
@@ -1091,28 +1240,36 @@ describe("programs", () => {
           })
         )
       );
+
       expect(admin.code).toBe("FORBIDDEN");
 
       const outsider = await run(
         outcomeOf(
           setProgramHoursTarget({
-            actor: placement.nextAdviserActor,
+            actor: {
+              ...placement.nextAdviserActor,
+              role: "adviser",
+              scopeType: "section",
+            } satisfies Actor,
             id: placement.programId,
             minutes: 36_000,
           })
         )
       );
+
       expect(outsider.code).toBe("FORBIDDEN");
       expect(outsider.message).toContain("adviser assigned to the program");
 
       const program = await db.program.findUnique({
         where: { id: placement.programId },
       });
-      expect(program?.ojtTargetMinutes).toBeNull();
-    }));
 
-  it("reports a missing program as NOT_FOUND", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(program?.ojtTargetMinutes).toBeNull();
+    });
+  });
+
+  it("reports a missing program as NOT_FOUND", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db);
 
       const outcome = await run(
@@ -1127,10 +1284,11 @@ describe("programs", () => {
 
       expect(outcome.code).toBe("NOT_FOUND");
       expect(outcome.message).toContain("Program not found");
-    }));
+    });
+  });
 
-  it("applies the new target to a student who has not completed OJT", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("applies the new target to a student who has not completed OJT", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const placement = await seedPlacement(db);
 
       const before = await run(
@@ -1139,8 +1297,9 @@ describe("programs", () => {
           placementId: placement.placementId,
         })
       );
+
       expect(before.completionStatus).toBeNull();
-      expect(before.hours.targetMinutes).toBeNull();
+      expect(before.hours?.targetMinutes).toBeNull();
 
       await run(
         setProgramHoursTarget({
@@ -1158,12 +1317,13 @@ describe("programs", () => {
       );
 
       expect(after.completionStatus).toBeNull();
-      expect(after.hours.recordedMinutes).toBe(0);
-      expect(after.hours.targetMinutes).toBe(48_000);
-    }));
+      expect(after.hours?.recordedMinutes).toBe(0);
+      expect(after.hours?.targetMinutes).toBe(48_000);
+    });
+  });
 
-  it("changes the OJT start year and refuses another year", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("changes the OJT start year and refuses another year", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const updated = await run(
@@ -1173,12 +1333,14 @@ describe("programs", () => {
           ojtStartYear: 4,
         })
       );
-      expect(updated.ojtStartYear).toBe(4);
+
+      const updatedYear = updated.ojtStartYear;
 
       const stored = await db.program.findUnique({
         where: { id: seed.programId },
       });
-      expect(stored?.ojtStartYear).toBe(4);
+
+      expect([updatedYear, stored?.ojtStartYear]).toStrictEqual([4, 4]);
 
       const audit = await db.auditEvent.findMany({
         where: {
@@ -1186,9 +1348,12 @@ describe("programs", () => {
           targetId: seed.programId,
         },
       });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]?.outcome).toBe("success");
-      expect(audit[0]?.actorRole).toBe("admin");
+
+      expect({
+        actorRole: audit[0]?.actorRole,
+        count: audit.length,
+        outcome: audit[0]?.outcome,
+      }).toStrictEqual({ actorRole: "admin", count: 1, outcome: "success" });
 
       const invalid = await run(
         outcomeOf(
@@ -1199,7 +1364,8 @@ describe("programs", () => {
           })
         )
       );
-      expect(invalid.code).toBe("VALIDATION");
+
+      const invalidCode = invalid.code;
 
       const missing = await run(
         outcomeOf(
@@ -1210,11 +1376,16 @@ describe("programs", () => {
           })
         )
       );
-      expect(missing.code).toBe("NOT_FOUND");
+
+      const missingCode = missing.code;
 
       const unchanged = await db.program.findUnique({
         where: { id: seed.programId },
       });
-      expect(unchanged?.ojtStartYear).toBe(4);
-    }));
+
+      expect([invalidCode, missingCode, unchanged?.ojtStartYear]).toStrictEqual(
+        ["VALIDATION", "NOT_FOUND", 4]
+      );
+    });
+  });
 });

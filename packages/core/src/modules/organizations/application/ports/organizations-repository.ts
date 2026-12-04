@@ -1,7 +1,3 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   CompanyDecision,
   CompanyStatus,
@@ -9,16 +5,13 @@ import type {
   MembershipStatus,
   MoaDecision,
   MoaStatus,
-} from "../../domain/company-policy";
+} from "@core/modules/organizations/domain/company-policy";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
-/** The current accreditation of a company, read from its latest case. */
 export type CompanyAccreditation = "active" | "expired" | "pending";
 
-/**
- * The role and the scope that limit a company read. An Admin reads every
- * company. A student, an adviser, an employer, and an auditor read only a
- * company that their own records link to.
- */
 export interface CompanyViewer {
   readonly role: string;
   readonly userId: string;
@@ -30,7 +23,7 @@ export interface CompanyRow {
   id: string;
   industry: string;
   members: number;
-  /** The end date of the latest MOA. */
+
   moaEndsAt: string | null;
   moaStatus: MoaStatus | null;
   name: string;
@@ -59,7 +52,6 @@ export interface MembershipRow {
   userId: string;
 }
 
-/** One student hosted at the employer company. Narrow fields only. */
 export interface CompanyPlacementRow {
   companyName: string;
   endsAt: string;
@@ -86,7 +78,6 @@ export interface MoaDetail extends MoaRow {
   rejectionReason: string | null;
 }
 
-/** The company fields that an employer writes at signup and on a resubmit. */
 export interface CompanyProfileInput {
   address: string;
   contactEmail: string;
@@ -97,7 +88,6 @@ export interface CompanyProfileInput {
   website: string | null;
 }
 
-/** The business identity of one company record. BR-024 reads it. */
 export interface CompanyIdentity {
   address: string;
   id: string;
@@ -109,36 +99,29 @@ export interface EmployerSignupResult {
   membershipId: string;
 }
 
-export interface OrganizationsRepositoryShape {
-  /** False when the account is not an active employer account. */
+export interface OrganizationsRepositoryPort {
   readonly actorIsActiveEmployer: (input: {
     userId: string;
   }) => Effect.Effect<boolean, AppError>;
-  /**
-   * The companies at one address, ignoring case.
-   * BR-024 reads the business identity before it writes a second record.
-   */
+
   readonly findCompaniesByAddress: (input: {
     address: string;
   }) => Effect.Effect<CompanyIdentity[], AppError>;
-  /** The placements of one company with the narrow student fields. */
+
   readonly listCompanyPlacements: (input: {
     companyId: string;
     search: string;
   }) => Effect.Effect<CompanyPlacementRow[], AppError>;
-  /** The memberships of one user across companies. */
+
   readonly listOwnMemberships: (input: {
     userId: string;
   }) => Effect.Effect<MembershipRow[], AppError>;
-  /** True when the user holds an active membership for the company. */
+
   readonly membershipIsActive: (input: {
     companyId: string;
     userId: string;
   }) => Effect.Effect<boolean, AppError>;
-  /**
-   * Ask for membership in an existing company.
-   * A pending row answers its current state. An active row comes back as it is.
-   */
+
   readonly requestMembership: (input: {
     actorId: string;
     actorName: string;
@@ -201,5 +184,5 @@ export interface OrganizationsRepositoryShape {
 
 export class OrganizationsRepository extends Context.Service<
   OrganizationsRepository,
-  OrganizationsRepositoryShape
+  OrganizationsRepositoryPort
 >()("catalyst-v2/organizations/OrganizationsRepository") {}

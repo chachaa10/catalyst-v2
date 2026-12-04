@@ -27,16 +27,19 @@
 
   let details = $state<HTMLDetailsElement>();
 
-  // The desk keeps the filters open. The phone opens them on request.
+  
   onMount(() => {
     const desk = window.matchMedia("(min-width: 640px)");
+
     const sync = () => {
       if (details) {
         details.open = desk.matches;
       }
     };
+
     sync();
     desk.addEventListener("change", sync);
+
     return () => desk.removeEventListener("change", sync);
   });
 </script>

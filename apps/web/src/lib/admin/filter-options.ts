@@ -11,15 +11,11 @@ export const archiveOptions: FilterSelectOption[] = [
   { label: "All records", value: "all" },
 ];
 
-/**
- * Build the options of a filter select.
- * The first option clears the filter and submits an empty value.
- */
 export const buildOptions = (
   allLabel: string,
   values: readonly string[],
   allValue = ""
-): FilterSelectOption[] => [
+) => [
   { label: allLabel, value: allValue },
   ...values.map((value) => ({ label: formatStatus(value), value })),
 ];

@@ -1,8 +1,3 @@
-/**
- * The people family: students, staff accounts, and the permission matrix.
- * The student list hides the bulk action until a row is selected, and the
- * staff screen asks for a reason before it deactivates an account.
- */
 import { expect, test } from "@playwright/test";
 
 import { expectAnnouncement, expectHeading, expectShell } from "./journeys";
@@ -14,10 +9,9 @@ test.describe("people screens", () => {
     await page.goto("/admin/students");
     await expectShell(page);
     await expectHeading(page, "Students");
-    // The roster states its size; a filter announces changes later.
+
     await expect(page.getByText(/^\d+ students?$/u).first()).toBeVisible();
 
-    // The bulk action appears only after a row is selected.
     const create = page.getByRole("button", { name: "Create accounts" });
     await expect(create).toBeHidden();
 
@@ -47,7 +41,6 @@ test.describe("people screens", () => {
 
     await page.getByRole("button", { name: "Deactivate" }).first().click();
 
-    // The reason opens in the row, not in a dialog.
     const reason = page.getByRole("textbox", { name: "Reason" });
     await expect(reason).toBeVisible();
     const confirm = page.getByRole("button", { name: "Deactivate account" });
@@ -66,10 +59,10 @@ test.describe("people screens", () => {
     const save = page.getByRole("button", { name: "Save changes" }).first();
     await expect(save).toBeDisabled();
 
-    // The matrix holds one cell for every role, resource, and action.
     const cell = page.getByRole("checkbox", {
       name: "account read for Admin",
     });
+
     await expect(cell).toBeEnabled();
     await cell.click();
     await expect(save).toBeEnabled();

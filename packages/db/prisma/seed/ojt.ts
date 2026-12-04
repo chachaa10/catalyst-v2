@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import type { Prisma } from "../generated/client";
 import {
   DocumentType,
@@ -8,6 +9,11 @@ import {
   ScanStatus,
   WarSubmissionStatus,
 } from "../generated/client";
+import type {
+  RecruitmentRequestFixture,
+  WarDraftFixture,
+  WarWeekFixture,
+} from "./ojt.fixture";
 import {
   JOURNAL_ENTRIES,
   NARRATIVES,
@@ -17,9 +23,15 @@ import {
   TERMS_PENDING_ACCEPTANCE,
   TERMS_VERSION,
   WAR_WEEKS,
-} from "./ojt-fixtures";
+} from "./ojt.fixture";
 import type { PlacementMap } from "./placements";
-import type { Academics, CompanyView, EmployerView, SeedPeople } from "./types";
+import type {
+  Academics,
+  CompanyView,
+  EmployerView,
+  PlacementView,
+  SeedPeople,
+} from "./types";
 import {
   addDays,
   getOrThrow,
@@ -49,9 +61,7 @@ interface FileInput {
   uploadedById: string;
 }
 
-const fileRow = (
-  input: FileInput
-): Prisma.DocumentCreateManyInput & { id: string } => ({
+const fileRow = (input: FileInput) => ({
   declaredType: "application/pdf",
   detectedType: "application/pdf",
   fileName: input.fileName,
@@ -66,12 +76,7 @@ const fileRow = (
   uploadedById: input.uploadedById,
 });
 
-/** The current Terms text and the acceptance of the accounts that signed it. */
-const seedTerms = async (
-  db: Database,
-  people: SeedPeople,
-  now: Date
-): Promise<void> => {
+const seedTerms = async (db: Database, people: SeedPeople, now: Date) => {
   await db.termsVersion.create({
     data: {
       body: TERMS_VERSION.body,
@@ -83,6 +88,7 @@ const seedTerms = async (
   });
 
   const pending = new Set<string>(TERMS_PENDING_ACCEPTANCE);
+
   const accepted = [
     people.admin,
     ...people.advisers.map((entry) => entry.user),
@@ -102,50 +108,45 @@ const seedTerms = async (
   });
 };
 
-/** The company and representative reviews for the auditor queue. */
-const seedRecruitment = async (
-  db: Database,
-  companies: Map<string, CompanyView>,
-  employers: EmployerView[],
-  people: SeedPeople,
-  now: Date
-): Promise<void> => {
-  const auditorByKey = new Map(
-    people.auditors.map((auditor) => [auditor.fixture.key, auditor.user.id])
-  );
-  const membershipByKey = new Map(
-    employers.map((employer) => [employer.fixture.key, employer.membershipId])
-  );
-  const employerByKey = new Map(
-    employers.map((employer) => [employer.fixture.key, employer])
-  );
-  const requestRows: Prisma.RecruitmentReviewRequestCreateManyInput[] = [];
-  const submissionRows: Prisma.RecruitmentSubmissionCreateManyInput[] = [];
-  const evidenceRows: Prisma.RecruitmentEvidenceCreateManyInput[] = [];
-  const documentRows: Prisma.DocumentCreateManyInput[] = [];
-  const conflictRows: Prisma.RecruitmentReviewConflictCreateManyInput[] = [];
+interface RecruitmentMaps {
+  auditorByKey: Map<string, string>;
+  employerByKey: Map<string, EmployerView>;
+  membershipByKey: Map<string, string>;
+}
 
-  for (const fixture of RECRUITMENT_REQUESTS) {
-    const company = getOrThrow(companies, fixture.companyKey);
-    const requestId = newId();
-    const auditorId =
-      fixture.auditorKey === undefined
-        ? null
-        : getOrThrow(auditorByKey, fixture.auditorKey);
-    const membershipId =
-      fixture.employerKey === undefined
-        ? null
-        : getOrThrow(membershipByKey, fixture.employerKey);
-    const submitter =
-      fixture.employerKey === undefined
-        ? company.employer
-        : getOrThrow(employerByKey, fixture.employerKey).user;
-    const lastSubmittedDaysAgo = Math.max(
-      ...fixture.submissions.map((submission) => submission.submittedDaysAgo)
-    );
-    const createdAt = addDays(now, -(lastSubmittedDaysAgo + 2));
+const submitterOf = (
+  fixture: RecruitmentRequestFixture,
+  maps: RecruitmentMaps,
+  company: CompanyView
+) =>
+  fixture.employerKey === undefined
+    ? company.employer
+    : getOrThrow(maps.employerByKey, fixture.employerKey).user;
 
-    requestRows.push({
+const requestRowOf = (
+  fixture: RecruitmentRequestFixture,
+  maps: RecruitmentMaps,
+  company: CompanyView,
+  now: Date,
+  requestId: string,
+  lastSubmittedDaysAgo: number
+) => {
+  const auditorId =
+    fixture.auditorKey === undefined
+      ? null
+      : getOrThrow(maps.auditorByKey, fixture.auditorKey);
+
+  const membershipId =
+    fixture.employerKey === undefined
+      ? null
+      : getOrThrow(maps.membershipByKey, fixture.employerKey);
+
+  const createdAt = addDays(now, -(lastSubmittedDaysAgo + 2));
+
+  return {
+    auditorId,
+    membershipId,
+    row: {
       assignedAt:
         auditorId === null
           ? null
@@ -162,55 +163,134 @@ const seedRecruitment = async (
       kind: fixture.kind,
       membershipId,
       updatedAt: createdAt,
+    },
+  };
+};
+
+const seedSubmissionRows = (
+  fixture: RecruitmentRequestFixture,
+  company: CompanyView,
+  submitter: { id: string },
+  auditorId: string | null,
+  requestId: string,
+  now: Date,
+  documentRows: Prisma.DocumentCreateManyInput[],
+  evidenceRows: Prisma.RecruitmentEvidenceCreateManyInput[],
+  submissionRows: Prisma.RecruitmentSubmissionCreateManyInput[]
+) => {
+  for (const [index, submission] of fixture.submissions.entries()) {
+    const revision = index + 1;
+    const submissionId = newId();
+    const submittedAt = addDays(now, -submission.submittedDaysAgo);
+
+    const decided =
+      submission.decidedDaysAgo === undefined
+        ? null
+        : addDays(now, -submission.decidedDaysAgo);
+
+    if (decided !== null && auditorId === null) {
+      throw new Error(
+        `A decided recruitment submission needs an auditor: ${fixture.key}`
+      );
+    }
+
+    submissionRows.push({
+      companyName: company.fixture.name,
+      decidedAt: decided,
+      decidedById: decided === null ? null : auditorId,
+      decisionItem: submission.decisionItem ?? null,
+      decisionReason: submission.decisionReason ?? null,
+      id: submissionId,
+      registrationNumber: null,
+      requestId,
+      revision,
+      status: submission.status,
+      submittedAt,
+      submittedById: submitter.id,
     });
 
-    for (const [index, submission] of fixture.submissions.entries()) {
-      const revision = index + 1;
-      const submissionId = newId();
-      const submittedAt = addDays(now, -submission.submittedDaysAgo);
-      const decided =
-        submission.decidedDaysAgo === undefined
-          ? null
-          : addDays(now, -submission.decidedDaysAgo);
-
-      if (decided !== null && auditorId === null) {
-        throw new Error(
-          `A decided recruitment submission needs an auditor: ${fixture.key}`
-        );
-      }
-
-      submissionRows.push({
-        companyName: company.fixture.name,
-        decidedAt: decided,
-        decidedById: decided === null ? null : auditorId,
-        decisionItem: submission.decisionItem ?? null,
-        decisionReason: submission.decisionReason ?? null,
-        id: submissionId,
-        registrationNumber: null,
-        requestId,
-        revision,
-        status: submission.status,
-        submittedAt,
-        submittedById: submitter.id,
+    for (const type of submission.evidence) {
+      const document = fileRow({
+        fileName: `${fixture.key}-r${revision}-${type}.pdf`,
+        ownerId: submitter.id,
+        sizeBytes: 74_000,
+        storageKey: `seed/recruitment/${fixture.key}/r${revision}-${type}.pdf`,
+        type,
+        uploadedById: submitter.id,
       });
 
-      for (const type of submission.evidence) {
-        const document = fileRow({
-          fileName: `${fixture.key}-r${revision}-${type}.pdf`,
-          ownerId: submitter.id,
-          sizeBytes: 74_000,
-          storageKey: `seed/recruitment/${fixture.key}/r${revision}-${type}.pdf`,
-          type,
-          uploadedById: submitter.id,
-        });
-
-        documentRows.push(document);
-        evidenceRows.push({
-          documentId: document.id,
-          submissionId,
-        });
-      }
+      documentRows.push(document);
+      evidenceRows.push({
+        documentId: document.id,
+        submissionId,
+      });
     }
+  }
+};
+
+const seedRecruitment = async (
+  db: Database,
+  companies: Map<string, CompanyView>,
+  employers: EmployerView[],
+  people: SeedPeople,
+  now: Date
+) => {
+  const auditorByKey = new Map(
+    people.auditors.map((auditor) => [auditor.fixture.key, auditor.user.id])
+  );
+
+  const membershipByKey = new Map(
+    employers.map((employer) => [employer.fixture.key, employer.membershipId])
+  );
+
+  const employerByKey = new Map(
+    employers.map((employer) => [employer.fixture.key, employer])
+  );
+
+  const requestRows: Prisma.RecruitmentReviewRequestCreateManyInput[] = [];
+  const submissionRows: Prisma.RecruitmentSubmissionCreateManyInput[] = [];
+  const evidenceRows: Prisma.RecruitmentEvidenceCreateManyInput[] = [];
+  const documentRows: Prisma.DocumentCreateManyInput[] = [];
+  const conflictRows: Prisma.RecruitmentReviewConflictCreateManyInput[] = [];
+
+  const maps: RecruitmentMaps = {
+    auditorByKey,
+    employerByKey,
+    membershipByKey,
+  };
+
+  for (const fixture of RECRUITMENT_REQUESTS) {
+    const company = getOrThrow(companies, fixture.companyKey);
+    const requestId = newId();
+
+    const lastSubmittedDaysAgo = Math.max(
+      ...fixture.submissions.map((submission) => submission.submittedDaysAgo)
+    );
+
+    const request = requestRowOf(
+      fixture,
+      maps,
+      company,
+      now,
+      requestId,
+      lastSubmittedDaysAgo
+    );
+
+    requestRows.push(request.row);
+
+    const submitter = submitterOf(fixture, maps, company);
+
+    seedSubmissionRows(
+      fixture,
+      company,
+      submitter,
+      request.auditorId,
+      requestId,
+      now,
+      documentRows,
+      evidenceRows,
+      submissionRows
+    );
 
     if (fixture.conflictAuditorKey !== undefined) {
       conflictRows.push({
@@ -228,12 +308,7 @@ const seedRecruitment = async (
   await db.recruitmentReviewConflict.createMany({ data: conflictRows });
 };
 
-/** The seven school templates for one section course, with one retired version. */
-const seedTemplates = async (
-  db: Database,
-  academics: Academics,
-  now: Date
-): Promise<void> => {
+const seedTemplates = async (db: Database, academics: Academics, now: Date) => {
   const sectionCourse = getOrThrow(academics.sectionCourses, "BSIS3A:OJT");
   const { adviserId } = sectionCourse;
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
@@ -270,12 +345,11 @@ const seedTemplates = async (
   await db.ojtTemplate.createMany({ data: templateRows });
 };
 
-/** The private notes. The adviser never reads these records. */
 const seedJournals = async (
   db: Database,
   placements: PlacementMap,
   now: Date
-): Promise<void> => {
+) => {
   await db.journalEntry.createMany({
     data: JOURNAL_ENTRIES.map((fixture) => ({
       body: fixture.body,
@@ -288,12 +362,92 @@ const seedJournals = async (
   });
 };
 
-/** The WAR drafts, the signed files, and the adviser decisions. */
-const seedWars = async (
-  db: Database,
-  placements: PlacementMap,
-  now: Date
-): Promise<void> => {
+const seedWarDraft = (
+  draft: WarDraftFixture,
+  reportId: string,
+  weekStart: Date,
+  draftRows: Prisma.WarDraftCreateManyInput[],
+  dayRows: Prisma.WarDraftDayCreateManyInput[],
+  rangeRows: Prisma.WarDraftTimeRangeCreateManyInput[]
+) => {
+  draftRows.push({
+    createdAt: weekStart,
+    department: draft.department,
+    reportId,
+    supervisorContact: draft.supervisorContact,
+    supervisorName: draft.supervisorName,
+    updatedAt: weekStart,
+  });
+
+  for (const day of draft.days) {
+    const dayId = newId();
+    const workDate = addDays(weekStart, day.dayIndex);
+
+    dayRows.push({
+      accomplishments: day.accomplishments,
+      draftId: reportId,
+      id: dayId,
+      netMinutes: day.netMinutes,
+      workDate,
+    });
+
+    for (const range of day.timeRanges) {
+      rangeRows.push({
+        dayId,
+        endMinute: range.endMinute,
+        id: newId(),
+        startMinute: range.startMinute,
+      });
+    }
+  }
+};
+
+const seedWarRevisions = (
+  fixture: WarWeekFixture,
+  placement: PlacementView,
+  reportId: string,
+  weekEnd: Date,
+  documentRows: Prisma.DocumentCreateManyInput[],
+  submissionRows: Prisma.WarSubmissionCreateManyInput[]
+) => {
+  for (const [index, revision] of fixture.revisions.entries()) {
+    const document = fileRow({
+      fileName: `war-${fixture.key}-r${index + 1}.pdf`,
+      ownerId: placement.student.user.id,
+      sizeBytes: 96_000,
+      storageKey: `seed/wars/${fixture.key}/r${index + 1}.pdf`,
+      type: DocumentType.weekly_report,
+      uploadedById: placement.student.user.id,
+    });
+
+    const submittedAt = addDays(weekEnd, revision.submittedDaysAfterWeekEnd);
+
+    const decided =
+      revision.status === WarSubmissionStatus.in_review
+        ? null
+        : addDays(submittedAt, revision.decidedDaysAfter ?? 1);
+
+    documentRows.push(document);
+    submissionRows.push({
+      contentSha256: digest(revision.contentSeed),
+      decidedAt: decided,
+      decidedById:
+        decided === null ? null : placement.student.sectionCourse.adviserId,
+      documentId: document.id,
+      id: newId(),
+      placementId: placement.id,
+      recordedMinutes: revision.recordedMinutes ?? null,
+      reportId,
+      returnReason: revision.returnReason ?? null,
+      revision: index + 1,
+      status: revision.status,
+      submittedAt,
+      submittedById: placement.student.user.id,
+    });
+  }
+};
+
+const seedWars = async (db: Database, placements: PlacementMap, now: Date) => {
   const reportRows: Prisma.WeeklyAccomplishmentReportCreateManyInput[] = [];
   const draftRows: Prisma.WarDraftCreateManyInput[] = [];
   const dayRows: Prisma.WarDraftDayCreateManyInput[] = [];
@@ -318,71 +472,24 @@ const seedWars = async (
     });
 
     if (fixture.draft !== undefined) {
-      draftRows.push({
-        createdAt: weekStart,
-        department: fixture.draft.department,
+      seedWarDraft(
+        fixture.draft,
         reportId,
-        supervisorContact: fixture.draft.supervisorContact,
-        supervisorName: fixture.draft.supervisorName,
-        updatedAt: weekStart,
-      });
-
-      for (const day of fixture.draft.days) {
-        const dayId = newId();
-        const workDate = addDays(weekStart, day.dayIndex);
-
-        dayRows.push({
-          accomplishments: day.accomplishments,
-          draftId: reportId,
-          id: dayId,
-          netMinutes: day.netMinutes,
-          workDate,
-        });
-
-        for (const range of day.timeRanges) {
-          rangeRows.push({
-            dayId,
-            endMinute: range.endMinute,
-            id: newId(),
-            startMinute: range.startMinute,
-          });
-        }
-      }
+        weekStart,
+        draftRows,
+        dayRows,
+        rangeRows
+      );
     }
 
-    for (const [index, revision] of fixture.revisions.entries()) {
-      const document = fileRow({
-        fileName: `war-${fixture.key}-r${index + 1}.pdf`,
-        ownerId: placement.student.user.id,
-        sizeBytes: 96_000,
-        storageKey: `seed/wars/${fixture.key}/r${index + 1}.pdf`,
-        type: DocumentType.weekly_report,
-        uploadedById: placement.student.user.id,
-      });
-      const submittedAt = addDays(weekEnd, revision.submittedDaysAfterWeekEnd);
-      const decided =
-        revision.status === WarSubmissionStatus.in_review
-          ? null
-          : addDays(submittedAt, revision.decidedDaysAfter ?? 1);
-
-      documentRows.push(document);
-      submissionRows.push({
-        contentSha256: digest(revision.contentSeed),
-        decidedAt: decided,
-        decidedById:
-          decided === null ? null : placement.student.sectionCourse.adviserId,
-        documentId: document.id,
-        id: newId(),
-        placementId: placement.id,
-        recordedMinutes: revision.recordedMinutes ?? null,
-        reportId,
-        returnReason: revision.returnReason ?? null,
-        revision: index + 1,
-        status: revision.status,
-        submittedAt,
-        submittedById: placement.student.user.id,
-      });
-    }
+    seedWarRevisions(
+      fixture,
+      placement,
+      reportId,
+      weekEnd,
+      documentRows,
+      submissionRows
+    );
   }
 
   await db.weeklyAccomplishmentReport.createMany({ data: reportRows });
@@ -393,12 +500,11 @@ const seedWars = async (
   await db.warSubmission.createMany({ data: submissionRows });
 };
 
-/** The finished Narrative Report and the adviser decision. */
 const seedNarratives = async (
   db: Database,
   placements: PlacementMap,
   now: Date
-): Promise<void> => {
+) => {
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
   const submissionRows: Prisma.NarrativeSubmissionCreateManyInput[] = [];
 
@@ -414,7 +520,9 @@ const seedNarratives = async (
         type: DocumentType.narrative_report,
         uploadedById: placement.student.user.id,
       });
+
       const submittedAt = addDays(now, -revision.submittedDaysAgo);
+
       const decided =
         revision.status === NarrativeSubmissionStatus.in_review
           ? null
@@ -443,13 +551,12 @@ const seedNarratives = async (
   await db.narrativeSubmission.createMany({ data: submissionRows });
 };
 
-/** The program hours target history for the adviser and Admin report. */
 const seedTargetAudit = async (
   db: Database,
   academics: Academics,
   people: SeedPeople,
   now: Date
-): Promise<void> => {
+) => {
   const adviserByKey = new Map(
     people.advisers.map((adviser) => [adviser.fixture.key, adviser.user.id])
   );
@@ -473,11 +580,7 @@ const seedTargetAudit = async (
   });
 };
 
-export const seedOjt = async (
-  db: Database,
-  input: OjtSeedInput,
-  now: Date
-): Promise<void> => {
+export const seedOjt = async (db: Database, input: OjtSeedInput, now: Date) => {
   await seedTerms(db, input.people, now);
   await seedRecruitment(
     db,

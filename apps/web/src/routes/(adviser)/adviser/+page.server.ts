@@ -38,7 +38,7 @@ export const actions = {
     const actor = await adviserActor(locals);
     const result = await markOwnNoticesRead({ actor });
 
-    if (!result.ok) {
+    if ("failure" in result) {
       return fail(ojtFailureStatus(result.failure), {
         message: result.failure.message,
       });

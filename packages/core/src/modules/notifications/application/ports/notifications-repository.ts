@@ -1,12 +1,11 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   NotificationRow,
   NotificationStatus,
   NoticeOutboxPayload,
-} from "../../domain/notification";
+} from "@core/modules/notifications/domain/notification";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
 export interface NoticeOutboxEvent {
   id: string;
@@ -22,11 +21,7 @@ export interface PendingNotification {
   variables: Record<string, string>;
 }
 
-/**
- * The notifications module owns this data access.
- * A use case calls the port. The persistence layer implements it.
- */
-export interface NotificationsRepositoryShape {
+export interface NotificationsRepositoryContract {
   readonly claimOutboxEvents: (input: {
     limit: number;
     now: Date;
@@ -39,7 +34,7 @@ export interface NotificationsRepositoryShape {
     availableAt: Date;
     payload: NoticeOutboxPayload;
   }) => Effect.Effect<{ id: string }, AppError>;
-  readonly failedCount: () => Effect.Effect<number, AppError>;
+  readonly failedCount: Effect.Effect<number, AppError>;
   readonly listNotifications: (input: {
     limit?: number;
     status?: NotificationStatus | null;
@@ -69,5 +64,5 @@ export interface NotificationsRepositoryShape {
 
 export class NotificationsRepository extends Context.Service<
   NotificationsRepository,
-  NotificationsRepositoryShape
+  NotificationsRepositoryContract
 >()("catalyst-v2/notifications/NotificationsRepository") {}

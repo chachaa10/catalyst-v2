@@ -1,5 +1,5 @@
-import type { Database } from "../../src/index";
-import type { Prisma } from "../generated/client";
+import type { Database } from "@db/index";
+
 import {
   DataSubjectRequestStatus,
   DataSubjectRequestType,
@@ -8,14 +8,11 @@ import {
   OutboxStatus,
   UserRole,
 } from "../generated/client";
-import { PERMISSIONS } from "./fixtures";
+import { PERMISSIONS } from "./seed.fixture";
 import type { ApplicationView, SeedPeople, StudentView } from "./types";
 import { addDays, getAt, getOrThrow, newId } from "./utils";
 
-const notificationRows = (
-  students: StudentView[],
-  now: Date
-): Prisma.NotificationCreateManyInput[] =>
+const notificationRows = (students: StudentView[], now: Date) =>
   students.map((student) => ({
     channel: NotificationChannel.email,
     id: newId(),
@@ -34,7 +31,7 @@ const auditRows = (
   people: SeedPeople,
   applications: Map<string, ApplicationView>,
   now: Date
-): Prisma.AuditEventCreateManyInput[] => {
+) => {
   const accepted = getOrThrow(applications, "maria-northwind-support");
 
   return [
@@ -85,10 +82,7 @@ const auditRows = (
   ];
 };
 
-const outboxRows = (
-  students: StudentView[],
-  now: Date
-): Prisma.OutboxEventCreateManyInput[] => [
+const outboxRows = (students: StudentView[], now: Date) => [
   {
     attempts: 0,
     availableAt: now,
@@ -106,7 +100,7 @@ const dataSubjectRows = (
   students: StudentView[],
   people: SeedPeople,
   now: Date
-): Prisma.DataSubjectRequestCreateManyInput[] => [
+) => [
   {
     decidedAt: null,
     decidedById: null,
@@ -135,7 +129,7 @@ export const seedPlatform = async (
   students: StudentView[],
   applications: Map<string, ApplicationView>,
   now: Date
-): Promise<void> => {
+) => {
   const permissionRows = PERMISSIONS.map((permission) => ({
     action: permission.action,
     description: `${permission.action} ${permission.resource}`,

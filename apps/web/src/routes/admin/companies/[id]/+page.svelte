@@ -2,6 +2,7 @@
   import { deserialize } from "$app/forms"
   import { createForm } from "@tanstack/svelte-form"
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left"
+  import { untrack } from "svelte"
   import { Button } from "#lib/components/ui/button/index.js"
   import * as Field from "#lib/components/ui/field/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
@@ -9,12 +10,20 @@
   import { formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
 
-  import { companyTone } from "../status-tone.js"
+  import { companyTone } from "@/routes/admin/companies/status-tone.js"
   import { companyDecisionFormSchema } from "./schema.js"
   import type { PageProps } from "./$types"
-  import { failureText } from "../../admin-action-transport.js"
+  import { failureText } from "@/routes/admin/admin-action-transport.js"
+  import type { AdminFailureData } from "@/routes/admin/admin-action-transport.js"
+  import { z } from "zod"
+
 
   let { data, form }: PageProps = $props()
+
+  const formFeedbackSchema = z.object({
+    error: z.string().optional(),
+    notice: z.string().optional(),
+  })
 
   type Company = PageProps["data"]["company"]
 
@@ -28,10 +37,18 @@
   const audit = $derived(savedAudit ?? data.audit)
   const options = $derived(data.decisionOptions)
 
+  const decisionSchema = z.enum(["approve", "reject", "suspend", "reinstate"])
+
+  const defaults = {
+    decision: decisionSchema.parse(untrack(() => data.values.decision)),
+    reason: untrack(() => data.values.reason),
+  } satisfies z.input<typeof companyDecisionFormSchema>
+
   const decideForm = createForm(() => ({
-    defaultValues: data.values,
+    defaultValues: defaults,
     onSubmit: async ({ value }) => {
       failure = ""
+
       const response = await fetch(`?/decide`, {
         body: new URLSearchParams({
           decision: value.decision,
@@ -40,6 +57,7 @@
         headers: { accept: "application/json", "x-sveltekit-action": "true" },
         method: "POST",
       })
+
       const result = deserialize<
         {
           announce?: string;
@@ -47,19 +65,24 @@
           company?: Company;
           notice?: string;
         },
-        Record<string, unknown>
+        AdminFailureData
       >(await response.text())
+
       if (result.type === "success" && result.data) {
         if (result.data.company) {
           savedCompany = result.data.company
         }
+
         if (result.data.audit) {
           savedAudit = result.data.audit
         }
+
         notice = result.data.notice ?? ""
         announce = result.data.announce ?? ""
+
         return
       }
+
       failure = result.type === "failure" && result.data
         ? withoutBracketHint(failureText(result.data, "The company was not changed."))
         : "The company was not changed."
@@ -67,14 +90,14 @@
     validators: { onBlur: companyDecisionFormSchema, onSubmit: companyDecisionFormSchema },
   }))
 
-  const serverNotice = $derived(
-    form && "notice" in form && typeof form.notice === "string" ? form.notice : ""
-  )
+  const formFeedback = $derived(formFeedbackSchema.safeParse(form).data)
+
+  const serverNotice = $derived(formFeedback?.notice ?? "")
+
   const serverFailure = $derived(
-    form && "error" in form && typeof form.error === "string"
-      ? withoutBracketHint(form.error)
-      : ""
+    withoutBracketHint(formFeedback?.error ?? "")
   )
+
   const shownNotice = $derived(notice || serverNotice)
   const shownFailure = $derived(failure || serverFailure)
 </script>

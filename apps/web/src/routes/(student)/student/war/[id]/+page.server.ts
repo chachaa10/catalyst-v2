@@ -1,5 +1,7 @@
 import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
+import type { WarWeekDetail } from "#lib/ojt/views.js";
 import { warDraftSchema } from "#lib/ojt/war-schema.js";
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
@@ -10,27 +12,78 @@ import {
   requireOjt,
   submitSignedWar,
 } from "#lib/server/ojt/gateway.server.js";
+import type { OjtResult } from "#lib/server/ojt/result.server.js";
 import { readPdfUpload } from "#lib/server/ojt/upload.server.js";
 import {
   draftFormFrom,
   persistWarDraft,
 } from "#lib/server/ojt/war-draft.server.js";
+import type { DraftOutcome } from "@/routes/(student)/student/war/draft-action.js";
+import {
+  draftErrors,
+  draftFromForm,
+  sameDraft,
+} from "@/routes/(student)/student/war/draft-action.js";
 
-import type { DraftOutcome } from "../draft-action.js";
-import { draftErrors, draftFromForm, sameDraft } from "../draft-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-/**
- * Cache policy: load owns the first detail read. The journal selector and the
- * draft values are part of that read. Later mutations refresh the scoped week
- * list and this page through the action response.
- */
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const internalFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} as const;
+
+const warStatusSchema = z.enum([
+  "draft",
+  "hours_recorded",
+  "in_review",
+  "none",
+  "returned",
+]);
+
+const weekDetail: (
+  actor: Parameters<typeof getOwnWarWeek>[0]["actor"],
+  reportId: string
+) => Promise<OjtResult<WarWeekDetail>> = async (actor, reportId) => {
+  const result = await getOwnWarWeek({ actor, reportId });
+
+  if ("failure" in result) {
+    return result;
+  }
+
+  const status = warStatusSchema.safeParse(result.value.status);
+
+  if (!status.success) {
+    return {
+      failure: {
+        code: "INTERNAL",
+        message: "The weekly report holds an unknown status.",
+      },
+      ok: false,
+    };
+  }
+
+  return { ok: true, value: { ...result.value, status: status.data } };
+};
+
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const detail = requireOjt(
-    await getOwnWarWeek({ actor, reportId: params.id })
-  );
+  const detail = requireOjt(await weekDetail(actor, params.id));
+
   const journal = await listOwnJournal({ actor });
 
   return {
@@ -48,9 +101,11 @@ export const load = (async ({ parent, params }) => {
 const readActor = async (locals: App.Locals, request: Request) => {
   const actor = await actorForRequest(locals.session, "student");
   const body = await request.formData();
+
   if (body.get("assignment") !== actor.assignmentId) {
     error(403, "The active role changed. Reopen the report.");
   }
+
   return { actor, body };
 };
 
@@ -59,9 +114,15 @@ export const actions = {
     const actor = await actorForRequest(locals.session, "student");
     const result = await deleteWarDraft({ actor, reportId: params.id });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : internalFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
       });
     }
 
@@ -77,9 +138,8 @@ export const actions = {
     const { actor, body } = await readActor(locals, request);
     const values = { ...draftFromForm(body), reportId: params.id };
 
-    // Existing drafts can predate current validation rules. A true no-op
-    // remains a no-op even when the saved draft would not pass today's schema.
-    const current = await getOwnWarWeek({ actor, reportId: params.id });
+    const current = await weekDetail(actor, params.id);
+
     if (current.ok && sameDraft(draftFormFrom(current.value), values)) {
       return {
         outcome: {
@@ -101,9 +161,16 @@ export const actions = {
     }
 
     const result = await persistWarDraft(actor, parsed.data);
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : internalFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
         values,
       });
     }
@@ -120,11 +187,12 @@ export const actions = {
     const actor = await actorForRequest(locals.session, "student");
     const upload = await readPdfUpload(request, "file");
 
-    if (!upload.ok) {
+    if ("message" in upload) {
       return fail(400, { error: upload.message });
     }
 
-    const detail = await getOwnWarWeek({ actor, reportId: params.id });
+    const detail = await weekDetail(actor, params.id);
+
     if (!detail.ok) {
       return fail(ojtFailureStatus(detail.failure), {
         error: detail.failure.message,
@@ -140,9 +208,15 @@ export const actions = {
       weekStart: detail.value.weekStart,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : internalFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
       });
     }
 

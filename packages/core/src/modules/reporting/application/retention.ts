@@ -1,34 +1,40 @@
+import { archiveOldAuditRows } from "@core/modules/audit/audit.public";
 import { Effect } from "effect";
 
-import { archiveOldAuditRows } from "../../audit/audit.public";
 import { ReportingRepository } from "./ports/reporting-repository";
 
-const oneYearAfter = (value: Date): Date => {
+const oneYearAfter = (value: Date) => {
   const next = new Date(value);
   next.setUTCFullYear(next.getUTCFullYear() + 1);
+
   return next;
 };
 
-/**
- * The retention job moves a placement and its records to the archive one year
- * after the end. The audit rows move after the closed term plus one year.
- */
+const oneYearBefore = (value: Date) => {
+  const previous = new Date(value);
+  previous.setUTCFullYear(previous.getUTCFullYear() - 1);
+
+  return previous;
+};
+
+const oneYearAfterDate = (value: string) => oneYearAfter(new Date(value));
+
 export const runRetention = Effect.fn("reporting.runRetention")(
   function* runRetention(input: { now: Date }) {
     const repository = yield* ReportingRepository;
-    const before = new Date(input.now);
-    before.setUTCFullYear(before.getUTCFullYear() - 1);
+    const before = oneYearBefore(input.now);
 
     const placements = yield* repository.archivePlacements({
       before,
       now: input.now,
     });
 
-    const closedTerm = yield* repository.latestClosedTerm();
+    const closedTerm = yield* repository.latestClosedTerm;
     let auditCutoff: string | null = null;
     let auditRows = 0;
+
     if (closedTerm) {
-      const cutoff = oneYearAfter(new Date(closedTerm.endsAt));
+      const cutoff = oneYearAfterDate(closedTerm.endsAt);
       auditCutoff = cutoff.toISOString();
       auditRows = yield* archiveOldAuditRows({ cutoff });
     }

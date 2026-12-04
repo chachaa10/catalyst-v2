@@ -1,24 +1,20 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
+import { z } from "zod";
 
-/**
- * Read one form field. Authentication fields are strings. The checkbox is
- * mapped to a string before zod sees it.
- */
-export const field = (form: FormData, name: string): string => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
+export const field = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
 };
 
-/** Forward the cookies Better Auth set on its response to the action. */
-export const applyAuthCookies = (
-  event: RequestEvent,
-  response: Response
-): void => {
+export const applyAuthCookies = (event: RequestEvent, response: Response) => {
   const header = response.headers.get("set-cookie");
-  if (!header) {
+
+  if (header === null || header === "") {
     return;
   }
+
   for (const [name, attributes] of parseSetCookieHeader(header)) {
     event.cookies.set(name, attributes.value, toCookieOptions(attributes));
   }

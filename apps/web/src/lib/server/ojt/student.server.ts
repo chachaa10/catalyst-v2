@@ -5,6 +5,7 @@ import {
   deleteFolderDraft as deleteFolderDraftCore,
   deleteJournalEntry as deleteJournalEntryCore,
   deleteWarDraft as deleteWarDraftCore,
+  isOjtTemplateKind,
   listClearances,
   listJournal,
   listNarrativeHistory,
@@ -25,34 +26,18 @@ import {
 } from "@catalyst-v2/core/placements";
 import type {
   FileRef as CoreFileRef,
+  JournalRow,
   PlacementHours,
   StudentPlacementView,
+  WarSubmissionHistoryRow,
   WarWeekView,
 } from "@catalyst-v2/core/placements";
 
 import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
 import type {
-  AnnouncementView,
   ClearanceDocKind,
-  ClearanceState,
   ClearanceSubmissionRow,
-  ClearanceView,
-  FileRef,
-  FolderDraftFileView,
-  FolderDraftRead,
-  FolderDraftView,
-  HoursProgress,
-  JournalEntry,
-  NarrativeRow,
   NarrativeStatus,
-  PlacementSummary,
-  RecordsView,
-  TemplateView,
-  WarDay,
-  WarStatus,
-  WarHistoryRow,
-  WarWeekDetail,
-  WarWeekRow,
 } from "#lib/ojt/views.js";
 import { weekDays } from "#lib/ojt/week.js";
 
@@ -60,15 +45,10 @@ import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
-/* ------------------------------------------------------------------ *
- * Mapping helpers
- * ------------------------------------------------------------------ */
-
-/** The private file download route. The core grants the read by document. */
 export const studentFileHref = (documentId: string) =>
   `/student/files/${documentId}`;
 
-const toFileRef = (file: CoreFileRef | null | undefined): FileRef | null =>
+const toFileRef = (file: CoreFileRef | null | undefined) =>
   file
     ? {
         fileName: file.fileName,
@@ -77,17 +57,17 @@ const toFileRef = (file: CoreFileRef | null | undefined): FileRef | null =>
       }
     : null;
 
-/** The screen holds a Manila day, so the week and the day read as dates. */
 const toManilaDay = (value: string) => toManilaDateInput(value);
 
-const toWarStatus = (status: WarWeekView["status"]): WarStatus => {
+const toWarStatus = (status: WarWeekView["status"]) => {
   if (status === "recorded") {
     return "hours_recorded";
   }
+
   return status;
 };
 
-const toWarWeekRow = (week: WarWeekView): WarWeekRow => ({
+const toWarWeekRow = (week: WarWeekView) => ({
   decidedAt: week.decidedAt,
   id: week.id,
   returnReason: week.returnReason,
@@ -109,27 +89,21 @@ interface CoreWarDay {
   workDate: string;
 }
 
-const emptyWarDay = (workDate: string): WarDay => ({
+const emptyWarDay = (workDate: string) => ({
   accomplishments: "",
   netMinutes: 0,
   timeRanges: [],
   workDate,
 });
 
-/**
- * The draft holds one row for each day that the student described.
- * The editor shows seven dated rows, so place each saved day on its own date.
- * A saved day never slides into another weekday.
- */
-const alignDraftDays = (
-  days: readonly CoreWarDay[],
-  weekStart: string
-): WarDay[] =>
+const alignDraftDays = (days: readonly CoreWarDay[], weekStart: string) =>
   weekDays(toManilaDay(weekStart)).map((row) => {
     const saved = days.find((day) => toManilaDay(day.workDate) === row.date);
+
     if (!saved) {
       return emptyWarDay(row.date);
     }
+
     return {
       accomplishments: saved.accomplishments,
       netMinutes: saved.netMinutes,
@@ -149,7 +123,7 @@ const toAnnouncementView = (row: {
   sectionCourseId: string;
   status: "posted" | "removed" | "expired";
   title: string;
-}): AnnouncementView => ({
+}) => ({
   adviserName: row.adviserName,
   body: row.body,
   endsAt: row.endsAt,
@@ -162,14 +136,12 @@ const toAnnouncementView = (row: {
   title: row.title,
 });
 
-const toHours = (hours: PlacementHours): HoursProgress => ({
+const toHours = (hours: PlacementHours) => ({
   recordedMinutes: hours.recordedMinutes,
   targetMinutes: hours.targetMinutes,
 });
 
-const toPlacementSummary = (
-  placement: StudentPlacementView
-): PlacementSummary => ({
+const toPlacementSummary = (placement: StudentPlacementView) => ({
   adviserName: placement.adviserName,
   companyName: placement.companyName,
   department: null,
@@ -192,7 +164,7 @@ const toNarrativeRow = (row: {
   status: NarrativeStatus;
   submittedAt: string;
   targetMinutes: number | null;
-}): NarrativeRow => ({
+}) => ({
   decidedAt: row.decidedAt,
   file: {
     fileName: row.signedFile.fileName,
@@ -217,7 +189,7 @@ const toHistoryRow = (row: {
   signedFile: CoreFileRef | null;
   status: "in_review" | "recorded" | "returned";
   submittedAt: string;
-}): WarHistoryRow => ({
+}) => ({
   decidedAt: row.decidedAt,
   decision: row.status,
   id: row.id,
@@ -228,15 +200,10 @@ const toHistoryRow = (row: {
   submittedAt: row.submittedAt,
 });
 
-/**
- * core: placements.listWarSubmissions({ actor, reportId })
- * One signed revision per row, newest first. The rows hold no draft text.
- */
-const warHistory = async (
-  actor: Actor,
-  reportId: string
-): Promise<WarHistoryRow[]> => {
-  const result = await runOjt(listWarSubmissions({ actor, reportId }));
+const warHistory = async (actor: Actor, reportId: string) => {
+  const result: OjtResult<WarSubmissionHistoryRow[]> = await runOjt(
+    listWarSubmissions({ actor, reportId })
+  );
 
   if (!result.ok) {
     return [];
@@ -247,29 +214,30 @@ const warHistory = async (
     .toSorted((left, right) => right.revision - left.revision);
 };
 
-/** The own placement, or `null` when the student holds none yet. */
-const readOwnPlacement = async (
-  actor: Actor
-): Promise<OjtResult<StudentPlacementView | null>> => {
-  const result = await runOjt(readStudentPlacement({ actor }));
+const readOwnPlacement = async (actor: Actor) => {
+  const result: OjtResult<StudentPlacementView | null> = await runOjt(
+    readStudentPlacement({ actor })
+  );
 
   if (!result.ok && result.failure.code === "NOT_FOUND") {
-    return { ok: true, value: null };
+    return {
+      ok: true,
+      value: null,
+    } satisfies OjtResult<StudentPlacementView | null>;
   }
 
   return result;
 };
 
-/** The decision of the latest folder submission. */
-const toSubmissionDecision = (
-  decision: string | null
-): ClearanceSubmissionRow["decision"] => {
+const toSubmissionDecision = (decision: string | null) => {
   if (decision === "cleared") {
     return "cleared";
   }
+
   if (decision === "returned") {
     return "returned";
   }
+
   return "in_review";
 };
 
@@ -277,28 +245,24 @@ const toClearanceState = (row: {
   latestDecision: string | null;
   status: string;
   submittedAt: string | null;
-}): ClearanceState => {
+}) => {
   if (row.status === "cleared") {
     return "cleared";
   }
+
   if (row.latestDecision === "returned") {
     return "returned";
   }
+
   if (row.latestDecision === "in_review" || row.submittedAt !== null) {
     return "needs_review";
   }
+
   return "none";
 };
 
-/* ------------------------------------------------------------------ *
- * Placement and hours
- * ------------------------------------------------------------------ */
-
-/** core: placements.readStudentPlacement({ actor }) */
-export const getOwnPlacement = (
-  input: ActorInput
-): Promise<OjtResult<PlacementSummary | null>> =>
-  readOwnPlacement(input.actor).then((result) =>
+export const getOwnPlacement = async (input: ActorInput) =>
+  await readOwnPlacement(input.actor).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -308,14 +272,12 @@ export const getOwnPlacement = (
       : result
   );
 
-/** core: placements.readStudentPlacement({ actor }).hours */
-export const getOwnHours = (
-  input: ActorInput
-): Promise<OjtResult<HoursProgress>> =>
-  readOwnPlacement(input.actor).then((result) => {
+export const getOwnHours = async (input: ActorInput) =>
+  await readOwnPlacement(input.actor).then((result) => {
     if (!result.ok) {
       return result;
     }
+
     if (result.value === null) {
       return {
         failure: {
@@ -325,73 +287,63 @@ export const getOwnHours = (
         ok: false as const,
       };
     }
+
     return { ok: true as const, value: toHours(result.value.hours) };
   });
 
-/* ------------------------------------------------------------------ *
- * Journal
- * ------------------------------------------------------------------ */
-
-/** core: placements.listJournal({ actor }) */
-export const listOwnJournal = (
-  input: ActorInput
-): Promise<OjtResult<JournalEntry[]>> =>
-  runOjt(listJournal({ actor: input.actor })).then((result) =>
-    result.ok
-      ? {
-          ok: true,
-          value: result.value.map((row) => ({
-            body: row.body,
-            entryDate: toManilaDay(row.entryDate),
-            id: row.id,
-            updatedAt: row.updatedAt,
-          })),
-        }
-      : result
+export const listOwnJournal = async (input: ActorInput) =>
+  await runOjt(listJournal({ actor: input.actor })).then(
+    (result: OjtResult<JournalRow[]>) =>
+      result.ok
+        ? {
+            ok: true,
+            value: result.value.map((row) => ({
+              body: row.body,
+              entryDate: toManilaDay(row.entryDate),
+              id: row.id,
+              updatedAt: row.updatedAt,
+            })),
+          }
+        : result
   );
 
-/** core: placements.saveJournalEntry({ actor, ... }) */
-export const saveJournalEntry = (input: {
+export const saveJournalEntry = async (input: {
   actor: Actor;
   body: string;
   entryDate: string;
   entryId: string | null;
-}): Promise<OjtResult<JournalEntry>> =>
-  runOjt(
-    saveJournalEntryCore({
-      actor: input.actor,
-      body: input.body,
-      entryDate: manilaDateToIso(input.entryDate) ?? input.entryDate,
-      entryId: input.entryId,
-    })
-  ).then((result) =>
-    result.ok
-      ? {
-          ok: true,
-          value: {
-            body: result.value.body,
-            entryDate: toManilaDay(result.value.entryDate),
-            id: result.value.id,
-            updatedAt: result.value.updatedAt,
-          },
-        }
-      : result
-  );
+}) => {
+  const effect = saveJournalEntryCore({
+    actor: input.actor,
+    body: input.body,
+    entryDate: manilaDateToIso(input.entryDate) ?? input.entryDate,
+    entryId: input.entryId,
+  });
 
-/** core: placements.deleteJournalEntry({ actor, entryId }) */
-export const deleteJournalEntry = (input: {
+  const result = await runOjt(effect);
+
+  return result.ok
+    ? {
+        ok: true,
+        value: {
+          body: result.value.body,
+          entryDate: toManilaDay(result.value.entryDate),
+          id: result.value.id,
+          updatedAt: result.value.updatedAt,
+        },
+      }
+    : result;
+};
+
+export const deleteJournalEntry = async (input: {
   actor: Actor;
   entryId: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     deleteJournalEntryCore({ actor: input.actor, entryId: input.entryId })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/* ------------------------------------------------------------------ *
- * Weekly reports
- * ------------------------------------------------------------------ */
-
-const warWeeksFor = async (actor: Actor): Promise<OjtResult<WarWeekView[]>> => {
+const warWeeksFor = async (actor: Actor) => {
   const placement = await readOwnPlacement(actor);
 
   if (!placement.ok) {
@@ -402,33 +354,31 @@ const warWeeksFor = async (actor: Actor): Promise<OjtResult<WarWeekView[]>> => {
     return { ok: true, value: [] };
   }
 
-  return runOjt(listWarWeeks({ actor, placementId: placement.value.id }));
+  return await runOjt(listWarWeeks({ actor, placementId: placement.value.id }));
 };
 
-/** core: placements.listWarWeeks({ actor, placementId }) */
-export const listOwnWarWeeks = (
-  input: ActorInput
-): Promise<OjtResult<WarWeekRow[]>> =>
-  warWeeksFor(input.actor).then((result) =>
+export const listOwnWarWeeks = async (input: ActorInput) =>
+  await warWeeksFor(input.actor).then((result) =>
     result.ok ? { ok: true, value: result.value.map(toWarWeekRow) } : result
   );
 
-/** core: placements.readWarWeek({ actor, reportId }) */
-export const getOwnWarWeek = (input: {
+export const getOwnWarWeek = async (input: {
   actor: Actor;
   reportId: string;
-}): Promise<OjtResult<WarWeekDetail>> => {
+}) => {
   const week = runOjt(
     readWarWeek({ actor: input.actor, reportId: input.reportId })
   );
+
   const placement = readOwnPlacement(input.actor);
   const history = warHistory(input.actor, input.reportId);
 
-  return Promise.all([week, placement, history]).then(
+  return await Promise.all([week, placement, history]).then(
     ([weekResult, placementResult, historyRows]) => {
       if (!weekResult.ok) {
         return weekResult;
       }
+
       const { value } = weekResult;
       const row = toWarWeekRow(value);
 
@@ -456,8 +406,7 @@ export const getOwnWarWeek = (input: {
   );
 };
 
-/** core: placements.saveWarDraft({ actor, days, weekStart }) */
-export const saveWarDraft = (input: {
+export const saveWarDraft = async (input: {
   actor: Actor;
   days: {
     accomplishments: string;
@@ -472,8 +421,8 @@ export const saveWarDraft = (input: {
   weekEnd: string;
   weekNumber: number;
   weekStart: string;
-}): Promise<OjtResult<{ reportId: string }>> =>
-  runOjt(
+}) =>
+  await runOjt(
     saveWarDraftCore({
       actor: input.actor,
       days: input.days.map((day) => ({
@@ -487,18 +436,15 @@ export const saveWarDraft = (input: {
       supervisorName: input.supervisorName,
       weekStart: input.weekStart,
     })
-  ).then((saved) => {
+  ).then(async (saved) => {
     if (!saved.ok) {
       return saved;
     }
-    return reportIdForWeek(input.actor, input.weekStart);
+
+    return await reportIdForWeek(input.actor, input.weekStart);
   });
 
-/** The report id of one saved week. The week read returns it. */
-const reportIdForWeek = async (
-  actor: Actor,
-  weekStart: string
-): Promise<OjtResult<{ reportId: string }>> => {
+const reportIdForWeek = async (actor: Actor, weekStart: string) => {
   const weeks = await warWeeksFor(actor);
 
   if (!weeks.ok) {
@@ -523,11 +469,10 @@ const reportIdForWeek = async (
   return { ok: true, value: { reportId: week.id } };
 };
 
-/** core: placements.deleteWarDraft({ actor, weekStart }) */
 export const deleteWarDraft = async (input: {
   actor: Actor;
   reportId: string;
-}): Promise<OjtResult<null>> => {
+}) => {
   const week = await runOjt(
     readWarWeek({ actor: input.actor, reportId: input.reportId })
   );
@@ -546,11 +491,6 @@ export const deleteWarDraft = async (input: {
   return removed.ok ? { ok: true, value: null } : removed;
 };
 
-/**
- * core: documents.authorizePrivateUpload, then placements.submitSignedWar
- * The store checks the bytes and records the document. The core counts the
- * content hash once, so a repeated upload never counts twice.
- */
 export const submitSignedWar = async (input: {
   actor: Actor;
   file: UploadedFile;
@@ -558,7 +498,7 @@ export const submitSignedWar = async (input: {
   weekEnd: string;
   weekNumber: number;
   weekStart: string;
-}): Promise<OjtResult<{ reportId: string }>> => {
+}) => {
   const stored = await runOjt(
     storePrivateUpload({
       actor: input.actor,
@@ -585,35 +525,30 @@ export const submitSignedWar = async (input: {
     return submitted;
   }
 
-  return reportIdForWeek(input.actor, input.weekStart);
+  return await reportIdForWeek(input.actor, input.weekStart);
 };
 
-/* ------------------------------------------------------------------ *
- * Initial folder
- * ------------------------------------------------------------------ */
-
-/** core: placements.listClearances({ actor }) */
-export const getOwnClearance = async (
-  input: ActorInput
-): Promise<OjtResult<ClearanceView | null>> => {
+export const getOwnClearance = async (input: ActorInput) => {
   const placement = await readOwnPlacement(input.actor);
+
   if (!placement.ok && placement.failure.code !== "NOT_FOUND") {
     return placement;
   }
 
   const rows = await runOjt(listClearances({ actor: input.actor }));
+
   if (!rows.ok) {
     return rows;
   }
 
-  const [row] = rows.value;
-  if (!row) {
+  if (rows.value.length === 0) {
     return { ok: true, value: null };
   }
 
+  const [row] = rows.value;
+
   const state = toClearanceState(row);
-  // Every copy of the folder stays readable, oldest first. A returned copy
-  // holds the adviser reason, so the student can compare the corrected set.
+
   const submissions: ClearanceSubmissionRow[] = row.revisions.map(
     (revision) => ({
       decidedAt: revision.decidedAt,
@@ -624,7 +559,7 @@ export const getOwnClearance = async (
           href: studentFileHref(item.documentId),
           sizeBytes: item.sizeBytes,
         },
-        kind: item.kind as ClearanceDocKind,
+        kind: item.kind,
       })),
       id: revision.id,
       returnReason: revision.returnReason,
@@ -638,7 +573,7 @@ export const getOwnClearance = async (
     value: {
       adviserName: row.adviserName,
       hostName: row.companyName,
-      requiredKinds: [...clearanceEvidenceKinds] as ClearanceDocKind[],
+      requiredKinds: [...clearanceEvidenceKinds],
       route: row.companyId === null ? "outside" : "portal",
       state,
       submissions,
@@ -646,12 +581,6 @@ export const getOwnClearance = async (
   };
 };
 
-/**
- * core: documents.authorizePrivateUpload for each item, then
- * placements.requestClearance with the document ids.
- * A slot holds either a new upload or the id of a file that the own draft
- * already keeps. The id never comes from the browser.
- */
 export type FolderSlot =
   | "companyAcceptance"
   | "memorandum"
@@ -669,15 +598,15 @@ const folderDocumentTypes = {
   statementOfCoResponsibility: "statement_of_co_responsibility",
 } as const;
 
-/** Store a new file, or keep the file that the own draft holds. */
 const folderDocumentFor = async (
   actor: Actor,
   slot: FolderSlot,
   input: FolderSlotInput
-): Promise<OjtResult<FolderSavedSlot>> => {
+) => {
   if ("documentId" in input) {
     return { ok: true, value: { documentId: input.documentId } };
   }
+
   const stored = await runOjt(
     storePrivateUpload({
       actor,
@@ -686,6 +615,7 @@ const folderDocumentFor = async (
       type: folderDocumentTypes[slot],
     })
   );
+
   return stored.ok
     ? { ok: true, value: { documentId: stored.value.documentId } }
     : stored;
@@ -699,12 +629,13 @@ export const submitClearance = async (input: {
   outsideCompanyAddress: string | null;
   outsideCompanyName: string | null;
   statementOfCoResponsibility: FolderSlotInput;
-}): Promise<OjtResult<null>> => {
+}) => {
   const acceptance = await folderDocumentFor(
     input.actor,
     "companyAcceptance",
     input.companyAcceptance
   );
+
   if (!acceptance.ok) {
     return acceptance;
   }
@@ -714,6 +645,7 @@ export const submitClearance = async (input: {
     "memorandum",
     input.memorandum
   );
+
   if (!memorandum.ok) {
     return memorandum;
   }
@@ -723,18 +655,19 @@ export const submitClearance = async (input: {
     "statementOfCoResponsibility",
     input.statementOfCoResponsibility
   );
+
   if (!statement.ok) {
     return statement;
   }
 
   const outsideName = input.outsideCompanyName?.trim() ?? "";
   const outsideAddress = input.outsideCompanyAddress?.trim() ?? "";
+
   const outsideHost =
     outsideName.length > 0 && outsideAddress.length > 0
       ? { address: outsideAddress, name: outsideName }
       : null;
 
-  // A portal placement links the accepted offer. An outside host needs no offer.
   const result = await runOjt(
     requestClearance({
       actor: input.actor,
@@ -757,6 +690,9 @@ export const submitClearance = async (input: {
   return result.ok ? { ok: true, value: null } : result;
 };
 
+const isClearanceDocKind = (value: string): value is ClearanceDocKind =>
+  clearanceEvidenceKinds.some((kind) => kind === value);
+
 const toFolderDraftView = (row: {
   files: readonly {
     documentId: string;
@@ -768,24 +704,31 @@ const toFolderDraftView = (row: {
   outsideCompanyName: string | null;
   route: "outside" | "portal" | null;
   savedAt: string;
-}): FolderDraftView => ({
-  files: row.files.map((file): FolderDraftFileView => ({
-    documentId: file.documentId,
-    fileName: file.fileName,
-    kind: file.kind as ClearanceDocKind,
-    sizeBytes: file.sizeBytes,
-  })),
-  outsideCompanyAddress: row.outsideCompanyAddress ?? "",
-  outsideCompanyName: row.outsideCompanyName ?? "",
-  route: row.route,
-  savedAt: row.savedAt,
-});
+}) => {
+  const files = row.files.map((file) => {
+    if (!isClearanceDocKind(file.kind)) {
+      throw new Error("The folder draft holds an unknown document kind.");
+    }
 
-/** core: placements.readFolderDraft({ actor }) */
-export const getOwnFolderDraft = (
-  input: ActorInput
-): Promise<OjtResult<FolderDraftRead>> =>
-  runOjt(readFolderDraftCore({ actor: input.actor })).then((result) =>
+    return {
+      documentId: file.documentId,
+      fileName: file.fileName,
+      kind: file.kind,
+      sizeBytes: file.sizeBytes,
+    };
+  });
+
+  return {
+    files,
+    outsideCompanyAddress: row.outsideCompanyAddress ?? "",
+    outsideCompanyName: row.outsideCompanyName ?? "",
+    route: row.route,
+    savedAt: row.savedAt,
+  };
+};
+
+export const getOwnFolderDraft = async (input: ActorInput) =>
+  await runOjt(readFolderDraftCore({ actor: input.actor })).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -802,11 +745,6 @@ export const getOwnFolderDraft = (
       : result
   );
 
-/**
- * core: documents.authorizePrivateUpload for each new file, then
- * placements.saveFolderDraft with the document ids.
- * A slot holds a new upload, the kept draft file, or nothing.
- */
 export const saveOwnFolderDraft = async (input: {
   actor: Actor;
   companyAcceptance: FolderSlotInput | null;
@@ -815,35 +753,43 @@ export const saveOwnFolderDraft = async (input: {
   outsideCompanyName: string;
   route: string;
   statementOfCoResponsibility: FolderSlotInput | null;
-}): Promise<OjtResult<FolderDraftView>> => {
+}) => {
   const saved: Record<FolderSlot, string | null> = {
     companyAcceptance: null,
     memorandum: null,
     statementOfCoResponsibility: null,
   };
+
   const slots: { slot: FolderSlot; input: FolderSlotInput }[] = [];
+
   if (input.companyAcceptance !== null) {
     slots.push({ input: input.companyAcceptance, slot: "companyAcceptance" });
   }
+
   if (input.memorandum !== null) {
     slots.push({ input: input.memorandum, slot: "memorandum" });
   }
+
   if (input.statementOfCoResponsibility !== null) {
     slots.push({
       input: input.statementOfCoResponsibility,
       slot: "statementOfCoResponsibility",
     });
   }
+
   const resolved = await Promise.all(
     slots.map(async (row) => ({
       document: await folderDocumentFor(input.actor, row.slot, row.input),
       slot: row.slot,
     }))
   );
+
   const failed = resolved.find((row) => !row.document.ok);
+
   if (failed && !failed.document.ok) {
     return failed.document;
   }
+
   for (const row of resolved) {
     if (row.document.ok) {
       saved[row.slot] = row.document.value.documentId;
@@ -869,24 +815,14 @@ export const saveOwnFolderDraft = async (input: {
     : result;
 };
 
-/** core: placements.deleteFolderDraft({ actor }) */
-export const deleteOwnFolderDraft = (
-  input: ActorInput
-): Promise<OjtResult<null>> =>
-  runOjt(deleteFolderDraftCore({ actor: input.actor })).then((result) =>
+export const deleteOwnFolderDraft = async (input: ActorInput) =>
+  await runOjt(deleteFolderDraftCore({ actor: input.actor })).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-/* ------------------------------------------------------------------ *
- * Templates and records
- * ------------------------------------------------------------------ */
-
 const templateHref = (kind: string) => `/student/templates/file/${kind}`;
 
-/** core: placements.listOjtTemplates({ actor }) */
-export const listSectionTemplates = async (
-  input: ActorInput
-): Promise<OjtResult<TemplateView[]>> => {
+export const listSectionTemplates = async (input: ActorInput) => {
   const result = await runOjt(listOjtTemplates({ actor: input.actor }));
 
   if (!result.ok) {
@@ -910,26 +846,15 @@ export const listSectionTemplates = async (
   };
 };
 
-/**
- * core: placements.listSectionAnnouncements({ actor })
- *
- * The core returns the posted notices that have not ended. The screen still
- * checks `announcementIsVisible` for each row, so a row whose end time passed
- * after the query reads "Ended" instead of staying live.
- */
-export const listSectionAnnouncements = (
-  input: ActorInput
-): Promise<OjtResult<AnnouncementView[]>> =>
-  runOjt(listSectionAnnouncementsCore({ actor: input.actor })).then((result) =>
-    result.ok
-      ? { ok: true, value: result.value.map(toAnnouncementView) }
-      : result
+export const listSectionAnnouncements = async (input: ActorInput) =>
+  await runOjt(listSectionAnnouncementsCore({ actor: input.actor })).then(
+    (result) =>
+      result.ok
+        ? { ok: true, value: result.value.map(toAnnouncementView) }
+        : result
   );
 
-/** core: placements.readStudentPlacement and placements.listNarrativeHistory */
-export const getOwnRecords = async (
-  input: ActorInput
-): Promise<OjtResult<RecordsView>> => {
+export const getOwnRecords = async (input: ActorInput) => {
   const placement = await readOwnPlacement(input.actor);
 
   if (!placement.ok) {
@@ -947,6 +872,7 @@ export const getOwnRecords = async (
   }
 
   const own = placement.value;
+
   const [history, templates] = await Promise.all([
     runOjt(listNarrativeHistory({ actor: input.actor, placementId: own.id })),
     runOjt(listOjtTemplates({ actor: input.actor })),
@@ -986,14 +912,10 @@ export const getOwnRecords = async (
   };
 };
 
-/**
- * core: documents.authorizePrivateUpload, then
- * placements.submitNarrativeReport({ actor, documentId, placementId })
- */
 export const submitNarrativeReport = async (input: {
   actor: Actor;
   file: UploadedFile;
-}): Promise<OjtResult<NarrativeRow>> => {
+}) => {
   const placement = await readOwnPlacement(input.actor);
 
   if (!placement.ok) {
@@ -1057,25 +979,16 @@ export const submitNarrativeReport = async (input: {
   };
 };
 
-/* ------------------------------------------------------------------ *
- * Private files
- * ------------------------------------------------------------------ */
-
 export interface PrivateFileGrantView {
   fileName: string;
   storageKey: string;
 }
 
-/**
- * core: documents.openPrivateFile({ actor, documentId })
- * The core checks the record scope and writes the read audit row. The route
- * signs the short link. No screen builds a storage URL.
- */
-export const readOwnFile = (input: {
+export const readOwnFile = async (input: {
   actor: Actor;
   documentId: string;
-}): Promise<OjtResult<PrivateFileGrantView>> =>
-  runOjt(
+}) =>
+  await runOjt(
     openPrivateFile({ actor: input.actor, documentId: input.documentId })
   ).then((result) =>
     result.ok
@@ -1089,19 +1002,21 @@ export const readOwnFile = (input: {
       : result
   );
 
-/**
- * core: placements.openOjtTemplate({ actor, kind })
- * The core holds the PEF gate. Below the program target the PEF download
- * closes with the recorded minutes in the message.
- */
-export const readTemplateFile = (input: {
+export const readTemplateFile = async (input: {
   actor: Actor;
   kind: string;
-}): Promise<OjtResult<PrivateFileGrantView>> =>
-  runOjt(
+}) => {
+  if (!isOjtTemplateKind(input.kind)) {
+    return {
+      failure: { code: "VALIDATION", message: "Unknown template." },
+      ok: false,
+    };
+  }
+
+  return await runOjt(
     openOjtTemplate({
       actor: input.actor,
-      kind: input.kind as Parameters<typeof openOjtTemplate>[0]["kind"],
+      kind: input.kind,
     })
   ).then((result) =>
     result.ok
@@ -1114,3 +1029,4 @@ export const readTemplateFile = (input: {
         }
       : result
   );
+};

@@ -1,4 +1,5 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import type {
   AdviserFixture,
   ApplicationFixture,
@@ -7,7 +8,7 @@ import type {
   EmployerFixture,
   PostingFixture,
   StudentFixture,
-} from "./fixtures";
+} from "./seed.fixture";
 
 export interface AccountView {
   email: string;
@@ -88,7 +89,6 @@ export interface EmployerView {
   user: AccountView;
 }
 
-/** A placement that the seed created, with its clearance and route. */
 export interface PlacementView {
   clearanceId: string;
   company: CompanyView | null;

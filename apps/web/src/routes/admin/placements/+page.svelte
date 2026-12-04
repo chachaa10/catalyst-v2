@@ -1,6 +1,7 @@
 <script lang="ts">
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
   import { untrack } from "svelte";
 
   import {
@@ -26,10 +27,22 @@
   let { data }: PageProps = $props();
   let page = $state(1);
   let pageSize = $state(20);
-  const statusTones: Record<string, StatusTone> = { active: "active", completed: "success", ended: "neutral" };
-  const toneFor = (status: string) => statusTones[status] ?? "neutral";
 
-  const columns = (): DataTableColumn<PlacementRow>[] => [
+  const statusTones = {
+    active: "active",
+    completed: "success",
+    ended: "neutral",
+  } satisfies Record<string, StatusTone>;
+
+  const placementStatusSchema = z.enum(["active", "completed", "ended"]);
+
+  const toneFor = (status: string) => {
+    const parsed = placementStatusSchema.safeParse(status);
+
+    return parsed.success ? statusTones[parsed.data] : "neutral";
+  };
+
+  const columns = () => [
     {
       cell: studentCell,
       header: "Student",
@@ -66,13 +79,13 @@
       key: "status",
       sortable: true
     }
-  ];
+  ] satisfies DataTableColumn<PlacementRow>[];
 
   const filtered = $derived(data.search !== "" || data.status !== "");
   const countText = $derived(`${data.placements.length} ${data.placements.length === 1 ? "placement" : "placements"}${filtered ? " found" : ""}`);
   let announcement = $state("");
 
-  // A filter submit clears the last count, so the new count is spoken.
+  
   beforeNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -83,7 +96,7 @@
     }
   })
 
-  // The result is spoken after a filter applies, never on first paint.
+  
   afterNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -102,8 +115,11 @@
     defaultValues: { search: data.search, status: data.status },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.status) {params.set("status", value.status);}
+
       const query = params.toString();
       await goto(query ? `/admin/placements?${query}` : "/admin/placements");
     },

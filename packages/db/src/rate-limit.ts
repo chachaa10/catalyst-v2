@@ -19,12 +19,6 @@ export interface RateLimitDatabase {
   ) => Promise<T>;
 }
 
-/**
- * Shared request budgets.
- *
- * The `ai` and `api` rules apply to the HTTP hook. The `auth` rule applies to
- * Better Auth. The windows are in seconds.
- */
 export const RATE_LIMITS = {
   ai: { max: 6, window: 60 },
   api: { max: 100, window: 60 },
@@ -33,20 +27,15 @@ export const RATE_LIMITS = {
 
 const CLEANUP_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Consume one request from a fixed-window counter.
- *
- * The upsert is atomic. A row that is older than the window resets its count.
- * The same statement removes a row that is older than one day.
- */
 export const consumeRateLimit = async (
   database: RateLimitDatabase,
   key: string,
   rule: RateLimitRule
-): Promise<RateLimitState> => {
+) => {
   const now = Date.now();
   const cutoff = now - rule.window * 1000;
   const expiry = now - CLEANUP_MS;
+
   const rows = await database.$queryRaw<
     { count: number; lastRequest: bigint }[]
   >`
@@ -69,11 +58,12 @@ export const consumeRateLimit = async (
   `;
 
   const [row] = rows;
+
   if (!row) {
     throw new Error("The rate limit counter did not return a row.");
   }
 
-  const count = Number(row.count);
+  const { count } = row;
   const windowStart = Number(row.lastRequest);
   const resetAt = windowStart + rule.window * 1000;
   const allowed = count <= rule.max;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
   import { useQueryClient } from "@tanstack/svelte-query";
 
   import {
@@ -29,12 +30,12 @@
   } from "#lib/ojt/format.js";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
 
-  import { clearanceDecisionSchema } from "../../adviser-schemas.js";
-  import { emptyQueuePayload } from "../../reviews/queue.js";
+  import { clearanceDecisionSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
+  import { emptyQueuePayload } from "@/routes/(adviser)/adviser/reviews/queue.js";
   import {
     reviewQueueOptions,
     writeReviewCase,
-  } from "../../reviews/review-query.js";
+  } from "@/routes/(adviser)/adviser/reviews/review-query.js";
 
   import type { PageProps } from "./$types";
 
@@ -46,15 +47,40 @@
 
   let { data, form }: PageProps = $props();
 
-  const result = $derived(form as DecisionResult | null);
-  const folder = $derived(data.folder);
+  const isDecisionResult = (value: unknown): value is DecisionResult => {
+    if (typeof value !== "object" || value === null) {
+      return false;
+    }
+
+    const fields = new Map(Object.entries(value));
+    const message: unknown = fields.get("message");
+    const notice: unknown = fields.get("notice");
+
+    return (
+      (message === undefined || typeof message === "string") &&
+      (notice === undefined || typeof notice === "string")
+    );
+  };
+
+  const result = $derived(isDecisionResult(form) ? form : null);
+
+  const folderOf = (value: typeof data.folder) => {
+    if (value === undefined || value === null) {
+      throw new Error("The folder did not load.");
+    }
+
+    return value;
+  };
+
+  const folder = $derived(folderOf(data.folder));
   const submissions = $derived(folder.clearance.submissions);
   const latest = $derived(submissions.at(-1) ?? null);
-  // A copy waits for the check. That copy alone accepts a decision.
+  
   const waits = $derived(folder.state === "needs_review");
 
   const client = useQueryClient();
   const options = $derived(reviewQueueOptions(client, data.scope, emptyQueuePayload));
+
   const change = $derived.by(() => ({
     focusId: `review-folders-${folder.id}`,
     pendingLabel: "Saving the decision",
@@ -72,11 +98,15 @@
       change,
       values,
     });
+
     if (!answer.ok) {
       failure = answer.error;
+
       return false;
     }
+
     failure = "";
+
     return true;
   };
 
@@ -90,17 +120,39 @@
     supervisorName: "",
   });
 
-  /** The tone of one earlier copy. A copy in review waited for the adviser. */
-  const copyTone = (decision: "cleared" | "in_review" | "returned") =>
-    clearanceTone[decision === "returned" ? "returned" : "needs_review"];
+  
+  const clearanceStateSchema = z.enum([
+    "cleared",
+    "needs_review",
+    "none",
+    "returned",
+  ]);
+
+  const toneOfState = (state: string) => {
+    const parsed = clearanceStateSchema.safeParse(state);
+
+    return clearanceTone[parsed.success ? parsed.data : "none"];
+  };
+
+  const decisionSchema = z.enum(["cleared", "in_review", "returned"]);
+
+  const copyTone = (decision: string) => {
+    const parsed = decisionSchema.safeParse(decision);
+
+    return clearanceTone[
+      parsed.success && parsed.data === "returned" ? "returned" : "needs_review"
+    ];
+  };
 
   const clearForm = createForm(() => ({
     defaultValues: defaults(),
     onSubmit: async ({ value }) => {
       if (value.decision !== "cleared" || !clearApproved) {
         clearOpen = true;
+
         return;
       }
+
       clearApproved = false;
       await write(value);
     },
@@ -114,6 +166,7 @@
   }));
 
   const clearValues = clearForm.useSelector((state) => state.values);
+
   const effect = $derived(
     clearanceDecisionEffect({
       companyName: folder.clearance.hostName,
@@ -142,15 +195,31 @@
   const clearBusy = clearForm.useSelector((state) => state.isSubmitting);
   const returnBusy = returnForm.useSelector((state) => state.isSubmitting);
 
-  const messagesOf = (meta: unknown, field: string): string[] => {
-    const entry = (meta as Record<string, { errors?: readonly { message?: string }[] }> | null)?.[field];
-    return (entry?.errors ?? [])
-      .map((error) => error?.message ?? "")
+  const errorMessageSchema = z.object({ message: z.string().optional() }).loose();
+
+  const fieldStateSchema = z
+    .object({ errors: z.array(errorMessageSchema).optional() })
+    .loose();
+
+  const fieldMetaSchema = z.record(z.string(), fieldStateSchema);
+
+  type FieldMeta = z.infer<typeof fieldMetaSchema>;
+
+  const messagesOf = (meta: FieldMeta | null | undefined, field: string) => {
+    const parsed = fieldMetaSchema.safeParse(meta ?? {});
+
+    if (!parsed.success) {
+      return [];
+    }
+
+    return (parsed.data[field]?.errors ?? [])
+      .map((entry) => entry.message ?? "")
       .filter((message) => message.length > 0);
   };
 
   const clearError = (field: string) =>
     messagesOf(clearErrors.current, field)[0] ?? result?.fieldErrors?.[field] ?? "";
+
   const returnError = (field: string) =>
     messagesOf(returnErrors.current, field)[0] ?? result?.fieldErrors?.[field] ?? "";
 </script>
@@ -165,7 +234,7 @@
     title="Initial folder check"
   >
     {#snippet actions()}
-      <StatusBadge label={statusLabel(folder.state)} tone={clearanceTone[folder.state]} />
+      <StatusBadge label={statusLabel(folder.state)} tone={toneOfState(folder.state)} />
       <Button href={data.back.href} variant="outline">{data.back.label}</Button>
     {/snippet}
   </PageHeader>

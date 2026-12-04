@@ -41,37 +41,47 @@
 
   const errorText = $derived(error || localError);
   const busy = $derived(progress !== null && progress !== undefined);
+
   const describedBy = $derived(
     [description ? `${id}-description` : "", errorText ? `${id}-error` : ""]
       .filter(Boolean)
       .join(" ") || undefined
   );
+
   const fileName = $derived(value?.name ?? "");
+
   const acceptLabel = $derived.by(() => {
     const clean = accept.toLowerCase();
+
     if (clean.includes("csv")) {
       return "CSV";
     }
+
     if (clean.includes("pdf")) {
       return "PDF";
     }
+
     return accept.replaceAll(".", "").toUpperCase();
   });
 
-  const formatSize = (size: number): string => {
+  const formatSize: (size: number) => string = (size) => {
     const mb = size / (1024 * 1024);
+
     return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`;
   };
 
-  const matchesAccept = (file: File): boolean => {
+  const matchesAccept: (file: File) => boolean = (file) => {
     if (!accept || accept === "*") {
       return true;
     }
+
     return accept.split(",").some((rule) => {
       const clean = rule.trim().toLowerCase();
+
       if (clean.startsWith(".")) {
         return file.name.toLowerCase().endsWith(clean);
       }
+
       return file.type.toLowerCase() === clean;
     });
   };
@@ -80,6 +90,7 @@
     if (disabled) {
       return;
     }
+
     input?.click();
   };
 
@@ -89,12 +100,16 @@
     if (disabled || !file) {
       return;
     }
+
     if (!matchesAccept(file)) {
       localError = `Choose a ${acceptLabel} file.`;
+
       return;
     }
+
     if (file.size > maxSizeMb * 1024 * 1024) {
       localError = `The file is larger than ${maxSizeMb} MB.`;
+
       return;
     }
 
@@ -103,7 +118,11 @@
   };
 
   const handleInput = (event: Event) => {
-    const { files } = event.currentTarget as HTMLInputElement;
+    if (!(event.currentTarget instanceof HTMLInputElement)) {
+      return;
+    }
+
+    const { files } = event.currentTarget;
     pick(files?.[0] ?? null);
   };
 
@@ -116,9 +135,11 @@
   const remove = () => {
     value = null;
     localError = "";
+
     if (input) {
       input.value = "";
     }
+
     onSelect?.(null);
   };
 </script>

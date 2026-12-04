@@ -1,8 +1,8 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { NotificationStatus } from "@core/modules/notifications/domain/notification";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
-import type { NotificationStatus } from "../domain/notification";
 import { NotificationsRepository } from "./ports/notifications-repository";
 
 const guard = (input: {
@@ -18,7 +18,6 @@ const guard = (input: {
     targetType: "user",
   });
 
-/** The bell reads the own notices. */
 export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
   function* listOwnNotices(input: {
     actor: Actor;
@@ -31,6 +30,7 @@ export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
       targetId: input.actor.userId,
     });
     const repository = yield* NotificationsRepository;
+
     return yield* repository.listNotifications({
       limit: input.limit,
       unreadOnly: input.unreadOnly,
@@ -39,7 +39,6 @@ export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
   }
 );
 
-/** The list of failed notices. The home and the notice list show it. */
 export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
   function* listFailedNotices(input: { actor: Actor; limit?: number }) {
     yield* guard({
@@ -48,6 +47,7 @@ export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
       targetId: input.actor.userId,
     });
     const repository = yield* NotificationsRepository;
+
     return yield* repository.listNotifications({
       limit: input.limit,
       status: "failed",
@@ -68,10 +68,10 @@ export const listNoticesByStatus = Effect.fn(
     targetId: input.actor.userId,
   });
   const repository = yield* NotificationsRepository;
+
   return yield* repository.listNotifications(input);
 });
 
-/** The two counts on the home and the bell. */
 export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
   function* readNoticeCounts(input: { actor: Actor }) {
     yield* guard({
@@ -80,13 +80,15 @@ export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
       targetId: input.actor.userId,
     });
     const repository = yield* NotificationsRepository;
+
     const [failed, unread] = yield* Effect.all(
       [
-        repository.failedCount(),
+        repository.failedCount,
         repository.unreadCount({ userId: input.actor.userId }),
       ],
       { concurrency: "unbounded" }
     );
+
     return { failed, unread };
   }
 );
@@ -99,6 +101,7 @@ export const markNoticesRead = Effect.fn("notifications.markNoticesRead")(
       targetId: input.actor.userId,
     });
     const repository = yield* NotificationsRepository;
+
     return yield* repository.markAllRead({
       now: input.now,
       userId: input.actor.userId,
@@ -106,10 +109,6 @@ export const markNoticesRead = Effect.fn("notifications.markNoticesRead")(
   }
 );
 
-/**
- * A resend creates a new row. The old failed row stays for the record.
- * The audit holds the resend.
- */
 export const retryNotice = Effect.fn("notifications.retryNotice")(
   function* retryNotice(input: { actor: Actor; id: string; now: Date }) {
     yield* guard({
@@ -118,6 +117,7 @@ export const retryNotice = Effect.fn("notifications.retryNotice")(
       targetId: input.actor.userId,
     });
     const repository = yield* NotificationsRepository;
+
     return yield* repository.retryNotification({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

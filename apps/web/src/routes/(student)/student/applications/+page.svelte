@@ -13,7 +13,7 @@
     CardHeader,
     CardTitle
   } from "#lib/components/ui/card/index.js";
-  import SearchForm from "../search-form.svelte";
+  import SearchForm from "@/routes/(student)/student/search-form.svelte";
   import { applicationGuidance } from "#lib/ojt/application-guidance.js";
   import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";

@@ -7,7 +7,9 @@ import { invalidate } from "$app/navigation";
     updateTermSchema,
   } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
+  import { Schema } from "effect";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import { formatCount, formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts";
   import {
@@ -30,21 +32,64 @@ import { invalidate } from "$app/navigation";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 
-  import type { FormError } from "../form-action.js";
-  import { fieldMessages, postAction, submitValues } from "../form-action.js";
+  import { postAction } from "@/routes/admin/terms/form-action.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  type FieldErrorsInput = readonly unknown[] | null | undefined;
+
+  interface FormError<FormValues> {
+    readonly error?: string | null;
+    readonly errors?: Partial<Record<keyof FormValues, string[]>>;
+    readonly message?: string;
+    readonly values: FormValues;
+  }
+
+  const errorTextSchema = z.string();
+  const errorObjectSchema = z.looseObject({ message: z.string() });
+
+  const errorMessages = (errors: FieldErrorsInput) => {
+    if (errors === null || errors === undefined) {
+      return [];
+    }
+
+    const messages: string[] = [];
+
+    for (const error of errors) {
+      const text = errorTextSchema.safeParse(error);
+      const object = errorObjectSchema.safeParse(error);
+
+      if (text.success) {
+        messages.push(text.data);
+      } else if (object.success) {
+        messages.push(object.data.message);
+      }
+    }
+
+    return messages;
+  };
+
+  const isText = (value: unknown): value is string =>
+    Schema.is(Schema.String)(value);
+
+  const isFormWithValues = (value: unknown): value is FormError<Values> =>
+    typeof value === "object" &&
+    value !== null &&
+    "values" in value &&
+    value.values !== undefined &&
+    value.values !== null;
+
+  const initial = untrack(() => (isFormWithValues(form) ? form : null));
   let updateError = $state(initial?.error ?? "");
   let updateNotice = $state("");
   let updateElement: HTMLFormElement | undefined;
+
   const rememberUpdate = (element: HTMLFormElement) => {
     updateElement = element;
+
     return () => {
       updateElement = undefined;
     };
@@ -56,17 +101,17 @@ import { invalidate } from "$app/navigation";
       updateError = "";
       updateNotice = "";
       const result = await postAction("?/update", value);
+
       if (result?.type === "success" && result.data) {
-        const outcome = result.data as {
-          notice?: unknown;
-          values?: Values;
-        };
-        updateNotice =
-          typeof outcome.notice === "string" ? outcome.notice : "";
+        const fields = new Map(Object.entries(result.data));
+        const notice: unknown = fields.get("notice");
+        updateNotice = isText(notice) ? notice : "";
         await invalidate(`app:term:${term.id}`);
         formApi.reset(data.values);
+
         return;
       }
+
       updateError =
         result?.type === "failure"
           ? failureText(result, "The term was not saved. Try again.")
@@ -80,6 +125,7 @@ import { invalidate } from "$app/navigation";
     },
     validators: { onBlur: updateTermSchema, onSubmit: updateTermSchema },
   }));
+
   const isUpdating = updateForm.useSelector((state) => state.isSubmitting);
   const updateValues = updateForm.useSelector((state) => state.values);
 
@@ -104,21 +150,27 @@ import { invalidate } from "$app/navigation";
     if (data.notice === "active") {
       return feedback.setTermActive.success;
     }
+
     if (data.notice === "closed") {
       return feedback.closeTerm.success;
     }
+
     if (data.notice === "saved") {
       return feedback.saveTerm.announce;
     }
+
     return null;
   });
 
-  const outcomeTones: Record<string, StatusTone> = {
+  const outcomeTones = {
     denied: "danger",
     done: "success",
     failed: "danger",
-  };
-  const outcomeTone = (outcome: string): StatusTone => outcomeTones[outcome] ?? "neutral";
+  } satisfies Record<string, StatusTone>;
+
+  const outcomeTone = (outcome: string) =>
+    Object.entries(outcomeTones).find(([key]) => key === outcome)?.[1] ??
+    "neutral";
 
   interface ConfirmOutcome {
     error?: string;
@@ -129,47 +181,66 @@ import { invalidate } from "$app/navigation";
     if (!result || result.type !== "failure") {
       return fallback;
     }
-    const payload = result.data as { message?: unknown } | undefined;
-    return typeof payload?.message === "string" && payload.message.trim() !== ""
-      ? withoutBracketHint(payload.message)
+
+    const payload = Schema.is(
+      Schema.Record(Schema.String, Schema.Unknown)
+    )(result.data)
+      ? result.data
+      : {};
+
+    const message: unknown = new Map(Object.entries(payload)).get("message");
+
+    return isText(message) && message.trim() !== ""
+      ? withoutBracketHint(message)
       : fallback;
   };
 
   const confirm = async (
     action: "activate" | "close" | "restore",
     values: Record<string, string>
-  ): Promise<ConfirmOutcome> => {
+  ) => {
     if (confirmPending) {
-      return { error: "Wait for the current change to finish.", ok: false };
+      return {
+        error: "Wait for the current change to finish.",
+        ok: false,
+      } satisfies ConfirmOutcome;
     }
+
     confirmPending = true;
     const result = await postAction(`?/${action}`, values);
     confirmPending = false;
+
     if (result?.type === "redirect") {
-      return { ok: true };
+      return { ok: true } satisfies ConfirmOutcome;
     }
+
     if (!result || result.type === "failure" || result.type === "error") {
       return {
         error: failureText(result, "The action did not run. Try again."),
         ok: false,
-      };
+      } satisfies ConfirmOutcome;
     }
-    return { ok: true };
+
+    return { ok: true } satisfies ConfirmOutcome;
   };
 
   const archiveForm = createForm(() => ({
     defaultValues: { reason: "" },
     onSubmit: async ({ value }) => {
       const result = await postAction("?/archive", value);
+
       if (result?.type === "redirect") {
         archivePanelOpen = false;
         archiveError = "";
+
         return;
       }
+
       archiveError = failureText(result, "The term was not archived. Try again.");
     },
     validators: { onSubmit: archiveRecordSchema },
   }));
+
   const isArchiving = archiveForm.useSelector((state) => state.isSubmitting);
 </script>
 
@@ -260,7 +331,7 @@ import { invalidate } from "$app/navigation";
               {#snippet children(field)}
                 {@const errors =
                   initial?.errors?.code ??
-                  fieldMessages(field.state.meta.errors)}
+                  errorMessages(field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="code">Term code</Field.Label>
                   <Input
@@ -285,7 +356,7 @@ import { invalidate } from "$app/navigation";
               {#snippet children(field)}
                 {@const errors =
                   initial?.errors?.name ??
-                  fieldMessages(field.state.meta.errors)}
+                  errorMessages(field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="name">Term name</Field.Label>
                   <Input
@@ -309,7 +380,7 @@ import { invalidate } from "$app/navigation";
               {#snippet children(field)}
                 {@const errors =
                   initial?.errors?.startsAt ??
-                  fieldMessages(field.state.meta.errors)}
+                  errorMessages(field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="startsAt">Start date</Field.Label>
                   <Input
@@ -334,7 +405,7 @@ import { invalidate } from "$app/navigation";
               {#snippet children(field)}
                 {@const errors =
                   initial?.errors?.endsAt ??
-                  fieldMessages(field.state.meta.errors)}
+                  errorMessages(field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="endsAt">End date</Field.Label>
                   <Input
@@ -385,7 +456,7 @@ import { invalidate } from "$app/navigation";
             {#if data.canActivate || data.canClose}
               <div class="flex flex-wrap gap-2">
                 {#if data.canActivate}
-                  <!-- Native no-JS fallback. JavaScript opens the confirmation dialog instead. -->
+                  
                   <form action="?/activate" method="post">
                     <Button
                       class="h-10"
@@ -401,7 +472,7 @@ import { invalidate } from "$app/navigation";
                   </form>
                 {/if}
                 {#if data.canClose}
-                  <!-- Native no-JS fallback. JavaScript opens the confirmation dialog instead. -->
+                  
                   <form action="?/close" method="post">
                     <input name="note" type="hidden" value="" />
                     <input name="state" type="hidden" value="closed" />
@@ -498,7 +569,7 @@ import { invalidate } from "$app/navigation";
               records are ready.
             </p>
           </header>
-          <!-- Native no-JS fallback. JavaScript opens the confirmation dialog instead. -->
+          
           <form action="?/restore" method="post">
             <Button
               class="h-10"
@@ -537,7 +608,7 @@ import { invalidate } from "$app/navigation";
               <archiveForm.Field name="reason">
                 {#snippet children(field)}
                   {@const errors =
-                    fieldMessages(field.state.meta.errors)}
+                    errorMessages(field.state.meta.errors)}
                   <div class="grid gap-1.5">
                     <Label class="font-semibold text-foreground" for="archive-reason">Reason</Label>
                     <Textarea

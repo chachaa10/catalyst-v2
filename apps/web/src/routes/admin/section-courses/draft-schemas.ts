@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * The browser keeps these fields as text and arrays. The server owns the core
- * schemas, including their defaults. These schemas only carry the browser
- * shape so TanStack Form can check the same rules without narrowing types.
- */
 export const bulkAssignDraftSchema = z
   .object({
     adviserId: z.string(),

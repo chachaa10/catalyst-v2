@@ -3,8 +3,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./config": "./src/config.ts",
     "./generated": "./prisma/generated/client.ts",
-    "./*": "./src/*.ts"
+    "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
     "build": "tsc -b",
@@ -19,14 +20,13 @@
     "check:invariants": "bun scripts/check-db-invariants.ts"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.1",
+    "@neondatabase/serverless": "^1.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "catalog:",
     "effect": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@catalyst-v2/config": "workspace:*",
     "prisma": "^7.10.1",
     "typescript": "catalog:",
     "varlock": "catalog:"

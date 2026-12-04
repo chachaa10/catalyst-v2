@@ -5,6 +5,7 @@
 
   const status = $derived(page.status);
   const canRetry = $derived(status === 429 || status >= 500);
+
   const copy = $derived.by(() => {
     switch (status) {
       case 401: {
@@ -13,30 +14,35 @@
           title: "Sign in to continue",
         };
       }
+
       case 403: {
         return {
           body: "Your account does not have access to this page.",
           title: "You cannot open this page",
         };
       }
+
       case 404: {
         return {
           body: "Check the address or go to Catalyst home to find what you need.",
           title: "Page not found",
         };
       }
+
       case 429: {
         return {
           body: "Wait a moment before you try again.",
           title: "Too many requests",
         };
       }
+
       case 503: {
         return {
           body: "Try again in a moment or go to Catalyst home.",
           title: "This page is temporarily unavailable",
         };
       }
+
       default: {
         return {
           body: canRetry

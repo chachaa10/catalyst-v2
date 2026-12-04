@@ -1,13 +1,3 @@
-/**
- * The work navigation for the five roles. Ticket #42, parent spec #29.
- *
- * Each role reads at most five work destinations. A destination opens the
- * first page of its section. The other pages of the section stay inside the
- * section bar, so an old link still opens its page.
- *
- * Account and privacy utilities sit in `accountUtilities`. They stay out of
- * the work destinations, and every role can find them.
- */
 export const roleKeys = [
   "admin",
   "adviser",
@@ -18,7 +8,6 @@ export const roleKeys = [
 
 export type RoleKey = (typeof roleKeys)[number];
 
-/** The label the shell shows for one role. */
 export const roleLabels: Record<RoleKey, string> = {
   admin: "Admin",
   adviser: "OJT Adviser",
@@ -27,7 +16,6 @@ export const roleLabels: Record<RoleKey, string> = {
   student: "Student",
 };
 
-/** The icon names the shell draws. The model holds no component. */
 export type WorkNavIcon =
   | "book-open"
   | "briefcase"
@@ -46,19 +34,18 @@ export interface WorkPage {
 }
 
 export interface WorkSection {
-  /** Paths that belong to the section but have no page of their own. */
   extraPrefixes?: readonly string[];
-  /** The page the work destination opens. It is one of `pages`. */
+
   href: string;
   icon: WorkNavIcon;
-  /** The section name. The admin group CSS reads this value. */
+
   id: string;
   label: string;
-  /** The pages of the section. The section bar lists them in this order. */
+
   pages: readonly WorkPage[];
 }
 
-const page = (href: string, label: string): WorkPage => ({ href, label });
+const page = (href: string, label: string) => ({ href, label });
 
 export const workSections: Record<RoleKey, readonly WorkSection[]> = {
   admin: [
@@ -83,8 +70,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       ],
     },
     {
-      // The Settings screens belong to the account menu. They still mark this
-      // section, so one destination stays current on every admin page.
       extraPrefixes: ["/admin/settings"],
       href: "/admin/students",
       icon: "users",
@@ -258,7 +243,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
   ],
 };
 
-/** The account and privacy links. They sit outside the work destinations. */
 const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
   admin: [
     page("/privacy", "Privacy statement"),
@@ -283,36 +267,26 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
   ],
 };
 
-export const accountUtilities = (role: RoleKey): readonly WorkPage[] =>
-  utilitiesForRole[role];
+export const accountUtilities = (role: RoleKey) => utilitiesForRole[role];
 
-/** A page sits in the section of a link that covers its path. */
-const isWithin = (pathname: string, href: string): boolean =>
+const isWithin = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-/**
- * The section that holds a path. The longest matching link wins, so a deep
- * page marks the section of its own page list.
- */
-export const sectionOfPath = (
-  role: RoleKey,
-  pathname: string
-): WorkSection | null => {
+export const sectionOfPath = (role: RoleKey, pathname: string) => {
   const matches = workSections[role].flatMap((section) =>
     [
       section.href,
       ...section.pages.map((item) => item.href),
       ...(section.extraPrefixes ?? []),
-    ]
-      .filter((href) => isWithin(pathname, href))
-      .map((href) => ({ href, section }))
+    ].flatMap((href) => (isWithin(pathname, href) ? [{ href, section }] : []))
   );
+
   const [best] = matches.toSorted(
     (left, right) => right.href.length - left.href.length
   );
+
   return best?.section ?? null;
 };
 
-/** One link of a section is the current page. */
-export const isCurrentPage = (pathname: string, href: string): boolean =>
+export const isCurrentPage = (pathname: string, href: string) =>
   pathname === href;

@@ -1,6 +1,5 @@
 import type { RequestHandler } from "@sveltejs/kit";
 
-// Private files need a record scope check. This path has no record scope.
 const disabled: RequestHandler = () =>
   Response.json({ error: "Not found" }, { status: 404 });
 

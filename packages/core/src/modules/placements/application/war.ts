@@ -1,8 +1,4 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
+import { authorize } from "@core/modules/identity/identity.public";
 import {
   contentHashPattern,
   endOfWeek,
@@ -10,11 +6,32 @@ import {
   warDayProblems,
   warWeekMaxMinutes,
   weekMinutes,
-} from "../domain/lcc-workflow";
-import type { WarDayInput } from "../domain/lcc-workflow";
+} from "@core/modules/placements/domain/lcc-workflow";
+import type { WarDayInput } from "@core/modules/placements/domain/lcc-workflow";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
+import { DateTime, Effect, Option } from "effect";
+
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
 
-/** The student reads the own WAR drafts and signed submissions. */
+const weekStartOf = (value: string) => {
+  const parsed = DateTime.make(value);
+
+  return Option.isNone(parsed)
+    ? null
+    : startOfWeek(DateTime.toDateUtc(parsed.value));
+};
+
+const trimmedOrNull = (value: string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = value.trim();
+
+  return text.length > 0 ? text : null;
+};
+
 export const listWarReports = Effect.fn("placements.listWarReports")(
   function* listWarReports(input: { actor: Actor }) {
     yield* authorize({
@@ -24,14 +41,11 @@ export const listWarReports = Effect.fn("placements.listWarReports")(
       targetType: "weekly_report",
     });
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.listWarReports({ actorId: input.actor.userId });
   }
 );
 
-/**
- * The student writes a WAR draft for one week.
- * The draft holds the daily minutes. The weekly total is their sum.
- */
 export const saveWarDraft = Effect.fn("placements.saveWarDraft")(
   function* saveWarDraft(input: {
     actor: Actor;
@@ -47,38 +61,48 @@ export const saveWarDraft = Effect.fn("placements.saveWarDraft")(
       resource: "weekly_report",
       targetType: "weekly_report",
     });
-    const weekStart = startOfWeek(new Date(input.weekStart));
-    if (Number.isNaN(weekStart.getTime())) {
+    const weekStart = weekStartOf(input.weekStart);
+
+    if (weekStart === null) {
       return yield* validationError("Enter the week start date.");
     }
+
     if (input.days.length === 0) {
       return yield* validationError("Enter at least one day.");
     }
+
     for (const day of input.days) {
       const [firstProblem] = warDayProblems(day, weekStart);
-      if (firstProblem) {
+
+      if (
+        firstProblem !== null &&
+        firstProblem !== undefined &&
+        firstProblem.length > 0
+      ) {
         return yield* validationError(firstProblem);
       }
     }
+
     if (weekMinutes(input.days) > warWeekMaxMinutes) {
       return yield* validationError("The week total is too large.");
     }
+
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.saveWarDraft({
       actorId: input.actor.userId,
       days: input.days.map((day) => ({
         ...day,
         workDate: new Date(day.workDate).toISOString(),
       })),
-      department: input.department?.trim() || null,
-      supervisorContact: input.supervisorContact?.trim() || null,
-      supervisorName: input.supervisorName?.trim() || null,
+      department: trimmedOrNull(input.department),
+      supervisorContact: trimmedOrNull(input.supervisorContact),
+      supervisorName: trimmedOrNull(input.supervisorName),
       weekStart: weekStart.toISOString(),
     });
   }
 );
 
-/** The student deletes a draft that carries no signed copy. */
 export const deleteWarDraft = Effect.fn("placements.deleteWarDraft")(
   function* deleteWarDraft(input: { actor: Actor; weekStart: string }) {
     yield* authorize({
@@ -88,18 +112,15 @@ export const deleteWarDraft = Effect.fn("placements.deleteWarDraft")(
       targetType: "weekly_report",
     });
     const repository = yield* PlacementWorkflowRepository;
+    const weekStart = weekStartOf(input.weekStart);
+
     return yield* repository.deleteWarDraft({
       actorId: input.actor.userId,
-      weekStart: startOfWeek(new Date(input.weekStart)).toISOString(),
+      weekStart: weekStart === null ? "Invalid Date" : weekStart.toISOString(),
     });
   }
 );
 
-/**
- * The student uploads the signed WAR.
- * The same content never counts twice. A new revision of one week replaces the
- * review, and the earlier decision stays in the history.
- */
 export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
   function* submitSignedWar(input: {
     actor: Actor;
@@ -114,17 +135,23 @@ export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
       targetType: "war_submission",
     });
     const hash = input.contentSha256.trim().toLowerCase();
+
     if (!contentHashPattern.test(hash)) {
       return yield* validationError("The file hash is not valid.");
     }
-    const weekStart = startOfWeek(new Date(input.weekStart));
-    if (Number.isNaN(weekStart.getTime())) {
+
+    const weekStart = weekStartOf(input.weekStart);
+
+    if (weekStart === null) {
       return yield* validationError("Enter the week start date.");
     }
+
     if (input.documentId.trim().length === 0) {
       return yield* validationError("Attach the signed report.");
     }
+
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.submitSignedWar({
       actorId: input.actor.userId,
       contentSha256: hash,
@@ -134,7 +161,6 @@ export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
   }
 );
 
-/** The adviser records the hours from the signed copy, or returns it. */
 export const decideWar = Effect.fn("placements.decideWar")(
   function* decideWar(input: {
     actor: Actor;
@@ -150,11 +176,14 @@ export const decideWar = Effect.fn("placements.decideWar")(
       targetId: input.submissionId,
       targetType: "war_submission",
     });
+
     if (input.decision === "record") {
       const minutes = input.recordedMinutes ?? -1;
+
       if (!Number.isInteger(minutes) || minutes < 0) {
         return yield* validationError("Enter the signed minutes.");
       }
+
       if (minutes > warWeekMaxMinutes) {
         return yield* validationError("The signed minutes are too large.");
       }
@@ -163,7 +192,9 @@ export const decideWar = Effect.fn("placements.decideWar")(
         "Write a reason with 5 characters or more."
       );
     }
+
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.decideWar({
       actor: input.actor,
       decision: input.decision,
@@ -175,7 +206,6 @@ export const decideWar = Effect.fn("placements.decideWar")(
   }
 );
 
-/** The adviser queue of signed WARs that wait for a decision. */
 export const listWarQueue = Effect.fn("placements.listWarQueue")(
   function* listWarQueue(input: { actor: Actor }) {
     yield* authorize({
@@ -185,10 +215,10 @@ export const listWarQueue = Effect.fn("placements.listWarQueue")(
       targetType: "war_submission",
     });
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.listWarQueue({ actor: input.actor });
   }
 );
 
-/** The week end is the sixth day after the start. */
-export const warWeekEnd = (weekStart: string): string =>
+export const warWeekEnd = (weekStart: string) =>
   endOfWeek(startOfWeek(new Date(weekStart))).toISOString();

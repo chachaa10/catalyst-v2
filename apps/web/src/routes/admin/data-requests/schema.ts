@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * A decision carries the action taken and the reason.
- * The reason comes from the confirmation dialog.
- */
 export const dataRequestDecisionSchema = z.object({
   actionTaken: z
     .string()

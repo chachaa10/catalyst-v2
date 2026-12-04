@@ -27,29 +27,49 @@ import {
 } from "./calendar.server.js";
 import type { HolidayUndoKind } from "./undo.js";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
-
-const outcome = (
-  row: HolidayRow,
-  kind: HolidayUndoKind,
-  changed: boolean
-): { outcome: HolidayOutcome } => ({
-  outcome: {
-    holiday: {
-      date: schoolDayKey(row.date),
-      id: row.id,
-      kind,
-      name: row.name,
-      termId: row.termId,
-    },
-    status: changed ? "changed" : "unchanged",
-  },
+const activeTermSchema = z.object({
+  archivedAt: z.coerce.date().nullable(),
+  code: z.string(),
+  courseCount: z.number(),
+  createdAt: z.coerce.date(),
+  endsAt: z.coerce.date(),
+  id: z.string(),
+  name: z.string(),
+  sectionCount: z.number(),
+  startsAt: z.coerce.date(),
+  state: z.string(),
+  studentCount: z.number(),
+  updatedAt: z.coerce.date(),
 });
+
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+
+  return value instanceof Blob ? "" : (value ?? "");
+};
+
+const outcome = (row: HolidayRow, kind: HolidayUndoKind, changed: boolean) =>
+  ({
+    outcome: {
+      holiday: {
+        date: schoolDayKey(row.date),
+        id: row.id,
+        kind,
+        name: row.name,
+        termId: row.termId,
+      },
+      status: changed ? "changed" : "unchanged",
+    },
+  }) satisfies { outcome: HolidayOutcome };
 
 export const load = (async ({ request }) => {
   const actor = await requireHolidayReader(request);
-  const can = await loadCan(actor);
-  const term = await loadActiveTerm(actor);
+  const can = loadCan(actor);
+
+  const rawTerm: unknown = await loadActiveTerm(actor);
+  const parsedTerm = activeTermSchema.safeParse(rawTerm);
+  const term = parsedTerm.success ? parsedTerm.data : null;
+
   return {
     calendar: term ? await loadHolidayCalendar(actor, term) : null,
     canUpdate: can("term", "update"),
@@ -74,9 +94,11 @@ const readWriteForm = async (request: Request) => {
   const { actor } = await requireAdmin(request.headers);
   const form = await request.formData();
   const assignment = form.get("assignment");
+
   if (assignment !== null && assignment !== actor.assignmentId) {
     error(403, "The active role changed. Reopen Holidays.");
   }
+
   return { actor, form };
 };
 
@@ -85,11 +107,13 @@ const addHolidayFromForm = async (
   preserveValues: boolean
 ) => {
   const { actor, form } = await readWriteForm(request);
+
   const values = {
     date: field(form, "date"),
     name: field(form, "name"),
     termId: field(form, "termId"),
   };
+
   await requirePermission({
     action: "update",
     actor,
@@ -98,6 +122,7 @@ const addHolidayFromForm = async (
     targetType: "term",
   });
   const parsed = addHolidaySchema.safeParse(values);
+
   if (!parsed.success) {
     return fail(400, {
       error: feedback.addHoliday.failure,
@@ -107,6 +132,7 @@ const addHolidayFromForm = async (
       values: preserveValues ? values : undefined,
     } satisfies HolidayFailure);
   }
+
   const result = await runServerEffect(
     addHoliday({
       actor,
@@ -115,12 +141,14 @@ const addHolidayFromForm = async (
       termId: parsed.data.termId,
     })
   );
+
   if (!result.ok) {
     return fail(appErrorStatus(result.error), {
       error: feedback.addHoliday.failure,
       values: preserveValues ? values : undefined,
     } satisfies HolidayFailure);
   }
+
   return outcome(result.value.holiday, "added", result.value.changed);
 };
 
@@ -134,6 +162,7 @@ const removeHolidayFromForm = async (request: Request) => {
     targetId: parsed.success ? parsed.data.id : null,
     targetType: "holiday",
   });
+
   if (!parsed.success) {
     return fail(400, {
       error: fill(feedback.removeHoliday.failure, {
@@ -141,9 +170,11 @@ const removeHolidayFromForm = async (request: Request) => {
       }),
     } satisfies HolidayFailure);
   }
+
   const result = await runServerEffect(
     removeHoliday({ actor, id: parsed.data.id })
   );
+
   if (!result.ok) {
     return fail(appErrorStatus(result.error), {
       error: fill(feedback.removeHoliday.failure, {
@@ -151,12 +182,13 @@ const removeHolidayFromForm = async (request: Request) => {
       }),
     } satisfies HolidayFailure);
   }
+
   return outcome(result.value, "removed", true);
 };
 
 export const actions = {
-  add: ({ request }) => addHolidayFromForm(request, true),
-  remove: ({ request }) => removeHolidayFromForm(request),
-  undoAdd: ({ request }) => removeHolidayFromForm(request),
-  undoRemove: ({ request }) => addHolidayFromForm(request, false),
+  add: async ({ request }) => await addHolidayFromForm(request, true),
+  remove: async ({ request }) => await removeHolidayFromForm(request),
+  undoAdd: async ({ request }) => await removeHolidayFromForm(request),
+  undoRemove: async ({ request }) => await addHolidayFromForm(request, false),
 } satisfies Actions;

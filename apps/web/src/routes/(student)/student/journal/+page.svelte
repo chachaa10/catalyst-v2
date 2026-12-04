@@ -35,10 +35,19 @@
   let { data, form: actionForm }: PageProps = $props();
 
   const client = useQueryClient();
+
   const options = $derived(
     journalOptions(data.scope, { ok: true, value: data.journal.ok ? data.journal.value : [] })
   );
+
   const query = createQuery(() => options);
+
+  const journalLoadFailure = $derived(
+    "failure" in data.journal && data.journal.failure !== undefined
+      ? data.journal.failure
+      : null
+  );
+
   const entries = $derived(
     (query.data?.ok ? query.data.value : []).toSorted((left, right) =>
       right.entryDate.localeCompare(left.entryDate)
@@ -46,27 +55,58 @@
   );
 
   const journalFormSchema = journalEntrySchema.extend({ entryId: z.string() });
-  const messages = (errors: readonly unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "string"
-        ? entry
-        : ((entry as { message?: string })?.message ?? String(entry))
-    );
 
-  const initialFailure = untrack(() =>
-    actionForm && "error" in actionForm
-      ? (actionForm as JournalFailure)
-      : null
+  const fieldMessageSchema = z.object({ message: z.unknown().optional() });
+
+  const journalValuesSchema = z.object({
+    body: z.string(),
+    entryDate: z.string(),
+    entryId: z.string(),
+  });
+
+  const journalActionSchema = z.object({
+    error: z.string().optional(),
+    errors: z.record(z.string(), z.array(z.string())).optional(),
+    notice: z.string().optional(),
+    values: journalValuesSchema.optional(),
+  });
+
+  const messages = (errors: readonly unknown[]) =>
+    errors.flatMap((entry) => {
+      const text = z.string().safeParse(entry);
+
+      if (text.success) {
+        return [text.data];
+      }
+
+      const object = fieldMessageSchema.safeParse(entry);
+
+      return object.success ? [String(object.data.message ?? "")] : [String(entry)];
+    });
+
+  const initialActionForm = untrack(() =>
+    journalActionSchema.safeParse(actionForm)
   );
-  const initialNotice = untrack(() =>
-    actionForm && "notice" in actionForm ? String(actionForm.notice) : ""
-  );
+
+  const initialFailure =
+    initialActionForm.success && initialActionForm.data.error !== undefined
+      ? ({
+          ...initialActionForm.data,
+          error: initialActionForm.data.error,
+        } satisfies JournalFailure)
+      : null;
+
+  const initialNotice = initialActionForm.success
+    ? (initialActionForm.data.notice ?? "")
+    : "";
 
   let failure = $state<JournalFailure | null>(initialFailure);
   let status = $state(initialNotice);
   let addFormElement: HTMLFormElement | undefined;
+
   const rememberAddForm = (element: HTMLFormElement) => {
     addFormElement = element;
+
     return () => {
       addFormElement = undefined;
     };
@@ -79,19 +119,29 @@
     failure = null;
     status = "";
     const result = await writeJournal(client, options, data.scope, action, values);
-    if (!result.ok) {
-      ({ failure } = result);
+
+    if (!result.ok || !("outcome" in result) || result.outcome === undefined) {
+      failure =
+        "failure" in result && result.failure !== undefined
+          ? result.failure
+          : { error: "The journal could not be saved. Try again." };
+
       return false;
     }
+
     const { outcome } = result;
+
     if (outcome.status === "unchanged") {
       status = "That note is already saved. No changes made.";
+
       return true;
     }
+
     status =
       outcome.kind === "deleted"
         ? "The note was deleted."
         : "The note was saved. Only you can read it.";
+
     return true;
   };
 
@@ -120,6 +170,7 @@
     entryDate: string;
     entryId: string;
   }) => write("save", values);
+
   const deleteEntry = (entryId: string) =>
     write("delete", { entryId, assignment: data.scope.assignmentId });
 </script>
@@ -147,9 +198,9 @@
     />
   {/if}
 
-  {#if !data.journal.ok}
+  {#if journalLoadFailure}
     <Banner
-      description={data.journal.failure.message}
+      description={journalLoadFailure.message}
       title="The journal is not available"
       tone="warning"
     />

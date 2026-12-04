@@ -1,7 +1,9 @@
 <script lang="ts">
   import { studentYearLevels } from "@catalyst-v2/core/students/contract";
   import { createForm } from "@tanstack/svelte-form";
+  import { Schema } from "effect";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     FormActions,
@@ -11,23 +13,76 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
 
-  import type { FormError } from "../../terms/form-action.js";
-  import { fieldMessages, submitValues } from "../../terms/form-action.js";
+  import { fieldMessages, postAction } from "@/routes/admin/terms/form-action.js";
   import { studentDraftSchema } from "./schema.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
+
+  interface FormError<V> {
+    error: string | null;
+    errors?: Partial<Record<keyof V, string[]>>;
+    values?: V;
+  }
+
+  const submitFailureSchema = z.object({
+    error: z.string().optional(),
+    message: z.string().optional(),
+  });
+
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const failureData = result.type === "failure" ? result.data : undefined;
+      const parsed = submitFailureSchema.safeParse(failureData);
+
+      if (parsed.success) {
+        if (parsed.data.error !== undefined && parsed.data.error !== "") {
+          return parsed.data.error;
+        }
+
+        if (parsed.data.message !== undefined && parsed.data.message !== "") {
+          return parsed.data.message;
+        }
+      }
+
+      return "Could not save. Try again.";
+    }
+
+    return null;
+  };
+
+  const isText = (value: unknown): value is string =>
+    Schema.is(Schema.String)(value);
+
+  const isTextRecord = (value: unknown): value is Record<string, string> =>
+    Schema.is(Schema.Record(Schema.String, Schema.String))(value);
+
+  const isFormError = (value: unknown): value is FormError<Values> =>
+    Schema.is(Schema.Record(Schema.String, Schema.Unknown))(value) &&
+    "values" in value &&
+    isTextRecord(value.values) &&
+    (!("error" in value) || value.error === null || isText(value.error));
+
+  const initial = untrack(() =>
+    form && isFormError(form) ? form : null
   );
+
   let failure = $state(initial?.error ?? "");
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -44,6 +99,7 @@
     },
     validators: { onBlur: studentDraftSchema, onSubmit: studentDraftSchema },
   }));
+
   const isSubmitting = studentForm.useSelector((state) => state.isSubmitting);
   const studentValues = studentForm.useSelector((state) => state.values);
 
@@ -52,18 +108,59 @@
       (course) => course.programId === studentValues.current.programId
     )
   );
-  const suffixes: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
-  const yearLabel = (year: number) => `${year}${suffixes[year] ?? "th"} Year`;
+
+  const suffixes = {
+    1: "st",
+    2: "nd",
+    3: "rd",
+  } as const satisfies Partial<Record<number, string>>;
+
+  const suffixOf = (year: number) => {
+    if (year === 1) {
+      return suffixes[1];
+    }
+
+    if (year === 2) {
+      return suffixes[2];
+    }
+
+    if (year === 3) {
+      return suffixes[3];
+    }
+
+    return null;
+  };
+
+  const yearLabel = (year: number) => `${year}${suffixOf(year) ?? "th"} Year`;
+
   const programLabel = (programId: string) => {
     const program = data.options.programs.find((row) => row.id === programId);
+
     return program ? `${program.code.toUpperCase()} · ${program.name}` : programId;
   };
 
-  const messages = (name: keyof Values, current: unknown) => {
+  const runtimeValueSchema = z.union([
+    z.string(),
+    z.number(),
+    z.bigint(),
+    z.boolean(),
+    z.null(),
+    z.undefined(),
+    z.array(z.union([z.string(), z.number(), z.bigint(), z.boolean()])),
+  ]);
+
+  type MessageInput = Parameters<typeof runtimeValueSchema.safeParse>[0];
+
+  const messages = (name: keyof Values, errors: MessageInput) => {
     const server = initial?.errors?.[name];
-    return server && server.length > 0
-      ? server
-      : fieldMessages(current);
+
+    if (server && server.length > 0) {
+      return server;
+    }
+
+    const parsed = runtimeValueSchema.safeParse(errors);
+
+    return parsed.success ? fieldMessages(parsed.data) : [];
   };
 </script>
 
@@ -202,12 +299,12 @@
               <Field.Field class="sm:col-span-2" data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="sectionCourseId">Section course</Field.Label>
                 <NativeSelect aria-invalid={errors.length ? true : undefined} id="sectionCourseId" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
-                  <!-- ste-svelte-tag-ok: NativeSelect needs native option elements for no-JavaScript posts -->
-                  <option value="">Choose the section course</option>
+                  
+                  <NativeSelectOption value="">Choose the section course</NativeSelectOption>
                   {#each sections as course (course.id)}
-                    <option value={course.id}>
+                    <NativeSelectOption value={course.id}>
                       {course.sectionCode} {course.courseCode} · {yearLabel(course.yearLevel)}
-                    </option>
+                    </NativeSelectOption>
                   {/each}
                 </NativeSelect>
                 {#if errors.length}<Field.Error errors={errors.map((message) => ({ message }))} />{/if}

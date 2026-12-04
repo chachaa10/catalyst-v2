@@ -11,11 +11,11 @@ const statusByCode = {
   VALIDATION: 400,
 } as const;
 
-export const toActionFailure = (error: unknown) => {
-  if (error instanceof AppError) {
-    return fail(statusByCode[error.code], {
-      code: error.code,
-      message: error.message,
+export const toActionFailure = (cause: unknown) => {
+  if (cause instanceof AppError) {
+    return fail(statusByCode[cause.code], {
+      code: cause.code,
+      message: cause.message,
     });
   }
 

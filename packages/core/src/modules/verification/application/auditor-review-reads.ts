@@ -1,8 +1,8 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import { forbiddenError, notFoundError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { forbiddenError, notFoundError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import { RecruitmentReviewRepository } from "./ports/recruitment-review-repository";
 
 export const readAuditorReviewDetail = Effect.fn(
@@ -16,6 +16,7 @@ export const readAuditorReviewDetail = Effect.fn(
       "Only the Company Auditor can read the review evidence."
     );
   }
+
   yield* authorize({
     action: "read",
     actor: input.actor,
@@ -24,13 +25,16 @@ export const readAuditorReviewDetail = Effect.fn(
     targetType: "recruitment_review",
   });
   const repository = yield* RecruitmentReviewRepository;
+
   const detail = yield* repository.readAuditorDetail({
     auditorId: input.actor.userId,
     requestId: input.requestId,
   });
+
   if (!detail) {
     return yield* notFoundError("The review request is not available.");
   }
+
   return detail;
 });
 
@@ -46,6 +50,7 @@ export const readAuditorReviewEvidence = Effect.fn(
       "Only the Company Auditor can read the review evidence."
     );
   }
+
   yield* authorize({
     action: "read",
     actor: input.actor,
@@ -61,13 +66,16 @@ export const readAuditorReviewEvidence = Effect.fn(
     targetType: "document",
   });
   const repository = yield* RecruitmentReviewRepository;
+
   const document = yield* repository.readAuditorEvidence({
     auditorId: input.actor.userId,
     documentId: input.documentId,
     requestId: input.requestId,
   });
+
   if (!document) {
     return yield* notFoundError("The evidence file is not available.");
   }
+
   return document;
 });

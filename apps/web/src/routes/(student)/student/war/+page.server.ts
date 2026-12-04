@@ -5,7 +5,6 @@ import {
 
 import type { PageServerLoad } from "./$types";
 
-/** STU-WF-002. Recorded hours only. The journal stays private and apart. */
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 

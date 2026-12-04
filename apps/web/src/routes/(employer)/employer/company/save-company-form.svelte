@@ -3,19 +3,63 @@
   import { untrack } from "svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
   import type { QueryKey } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
 
   import { saveCompanySchema } from "./schemas.js";
-  import type { EmployerScope } from "../employer-scope.js";
-  import { employerBody, employerWrite } from "../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
+  import type {
+    EmployerFailure,
+    EmployerOutcome,
+  } from "@/routes/(employer)/employer/employer-query.js";
   import type { PageProps } from "./$types";
 
   type CompanyData = PageProps["data"]["company"];
+
   type MembershipData = PageProps["data"]["memberships"];
+
   type CompanyView = NonNullable<Extract<CompanyData, { ok: true }>["value"]>;
+
+  type CompanyValues = z.infer<typeof saveCompanySchema>;
+
+  type CompanyErrors = Partial<Record<keyof CompanyValues, string[]>>;
+
+  interface SavedCompany {
+    address: string;
+    contactEmail: string;
+    name: string;
+  }
+
+  const savedCompanySchema = z.object({
+    address: z.string(),
+    contactEmail: z.string(),
+    name: z.string(),
+  });
+
+  const duplicateCompanySchema = z.object({
+    duplicateCompanyName: z.string().min(1),
+  });
+
+  const isSavedCompany = (value: unknown): value is SavedCompany =>
+    savedCompanySchema.safeParse(value).success;
+
+  const duplicateOf = (
+    value: EmployerOutcome | EmployerFailure | { error: string }
+  ) => {
+    const parsed = duplicateCompanySchema.safeParse(value);
+
+    return parsed.success ? parsed.data.duplicateCompanyName : undefined;
+  };
+
+  const outcomeMessage = (outcome: EmployerOutcome) =>
+    outcome.message ??
+    (outcome.status === "unchanged"
+      ? "The company details are already saved. No changes made."
+      : "The company record is saved.");
 
   let {
     company,
@@ -26,8 +70,8 @@
     scope,
   }: {
     company: CompanyView | null;
-    initialErrors?: Partial<Record<string, string[]>>;
-    initialValues?: Record<string, string>;
+    initialErrors?: CompanyErrors;
+    initialValues?: Partial<CompanyValues>;
     onDuplicate?: (name: string) => void;
     queryKey: QueryKey;
     scope: EmployerScope;
@@ -38,6 +82,7 @@
     contactEmail: initialValues?.contactEmail ?? company?.contactEmail ?? "",
     name: initialValues?.name ?? company?.name ?? "",
   }));
+
   const client = useQueryClient();
   let message = $state("");
   let problem = $state("");
@@ -47,6 +92,7 @@
     onSubmit: async ({ value }) => {
       problem = "";
       message = "";
+
       const result = await employerWrite<
         { company: CompanyData; memberships: MembershipData }
       >({
@@ -61,22 +107,26 @@
           if (!current.company.ok || !current.company.value) {
             return current;
           }
+
           const next: CompanyView = {
             ...current.company.value,
             address: value.address.trim(),
             contactEmail: value.contactEmail.trim(),
             name: value.name.trim(),
           };
+
           return { ...current, company: { ok: true as const, value: next } };
         },
         queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as
-            | { address: string; contactEmail: string; name: string }
-            | undefined;
-          if (!saved || !snapshot.company.ok || !snapshot.company.value) {
+          const data: unknown = raw.data;
+
+          const saved = isSavedCompany(data) ? data : undefined;
+
+          if (saved === undefined || !snapshot.company.ok || !snapshot.company.value) {
             return snapshot;
           }
+
           return {
             ...snapshot,
             company: {
@@ -86,36 +136,49 @@
           };
         },
       });
-      if (result.ok) {
-        message =
-          result.outcome.message ??
-          (result.outcome.status === "unchanged"
-            ? "The company details are already saved. No changes made."
-            : "The company record is saved.");
-        const duplicateName = result.outcome as typeof result.outcome & {
-          duplicateCompanyName?: string;
-        };
-        if (duplicateName.duplicateCompanyName) {
-          onDuplicate?.(duplicateName.duplicateCompanyName);
+
+      if ("outcome" in result && result.outcome !== undefined) {
+        message = outcomeMessage(result.outcome);
+
+        const duplicateName = duplicateOf(result.outcome);
+
+        if (duplicateName !== undefined) {
+          onDuplicate?.(duplicateName);
         }
+
         return;
       }
+
       if ("transport" in result) {
         problem = "The result is unknown. Open the company record again.";
+
         return;
       }
-      problem = result.failure.error;
-      if (result.failure.duplicateCompanyName) {
-        onDuplicate?.(result.failure.duplicateCompanyName);
+
+      if ("failure" in result) {
+        problem = result.failure.error;
+
+        const duplicateName = duplicateOf(result.failure);
+
+        if (duplicateName !== undefined) {
+          onDuplicate?.(duplicateName);
+        }
+
+        return;
       }
+
+      problem = "The result is unknown. Open the company record again.";
     },
     validators: { onChange: saveCompanySchema, onSubmit: saveCompanySchema },
   }));
+
   const submitting = saveForm.useSelector((state) => state.isSubmitting);
+
   const saveLabel = $derived.by(() => {
     if (submitting.current) {
       return "Saving…";
     }
+
     return company ? "Save the details" : "Create the company";
   });
 </script>

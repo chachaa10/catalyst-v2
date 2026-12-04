@@ -1,16 +1,17 @@
-export const normalizeSectionCode = (code: string): string =>
+export const normalizeSectionCode = (code: string) =>
   code
     .trim()
     .toUpperCase()
     .replaceAll(/[\s-]+/gu, "");
 
-export const sectionYearLevel = (code: string): number | null => {
+export const sectionYearLevel = (code: string) => {
   const match = /^[A-Z]+(?<yearLevel>[34])[A-Z]+$/u.exec(
     normalizeSectionCode(code)
   );
+
   const yearLevel = match?.groups?.yearLevel;
 
-  return yearLevel ? Number(yearLevel) : null;
+  return yearLevel === undefined ? null : Number(yearLevel);
 };
 
 export interface AdviserOption {
@@ -111,7 +112,7 @@ export interface ProgramRow {
   id: string;
   name: string;
   ojtStartYear: number;
-  /** The school hours target. `null` means the school did not confirm it. */
+
   ojtTargetMinutes: number | null;
   sectionCount: number;
   studentCount: number;

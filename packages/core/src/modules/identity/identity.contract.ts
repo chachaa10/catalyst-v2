@@ -1,6 +1,6 @@
+import { roles, scopeTypes } from "@core/shared/roles";
 import { z } from "zod";
 
-import { roles, scopeTypes } from "../../shared/roles";
 import { permissionActions, permissionResources } from "./domain/permissions";
 import { reasonMaxLength, reasonMinLength, staffRoles } from "./domain/staff";
 
@@ -56,4 +56,5 @@ export const deactivateAccountSchema = z.object({
 });
 
 export type InviteStaffPayload = z.infer<typeof inviteStaffSchema>;
+
 export type DeactivateAccountPayload = z.infer<typeof deactivateAccountSchema>;

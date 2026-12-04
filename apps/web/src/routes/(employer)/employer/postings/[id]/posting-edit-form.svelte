@@ -20,15 +20,16 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
 
   import type { PageProps } from "./$types";
-  import { postingDraftSchema } from "../schemas.js";
-  import { employerKey } from "../../employer-scope.js";
+  import { postingDraftSchema } from "@/routes/(employer)/employer/postings/schemas.js";
+  import { employerKey } from "@/routes/(employer)/employer/employer-scope.js";
   import {
     employerBody,
     employerOptions,
     employerWrite,
-  } from "../../employer-query.js";
+  } from "@/routes/(employer)/employer/employer-query.js";
 
   type Data = PageProps["data"];
+
   interface Confirmed {
     canEdit: boolean;
     lock: Data["lock"];
@@ -49,6 +50,7 @@
 
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const options = $derived(
     employerOptions({
       client,
@@ -67,6 +69,7 @@
       url: `/employer/data/postings/${data.posting.id}`,
     })
   );
+
   const posting = $derived(confirmed.posting);
   const listKey = $derived(employerKey(scope, "postings", ""));
   const alsoInvalidate = $derived([listKey]);
@@ -90,6 +93,7 @@
     onSubmit: async ({ value }) => {
       updateProblem = "";
       updateMessage = "";
+
       const result = await employerWrite({
         action: "update",
         alsoInvalidate,
@@ -114,17 +118,24 @@
         }),
         queryKey: options.queryKey,
       });
-      if (result.ok) {
+
+      if ("outcome" in result && result.outcome !== undefined) {
         updateMessage =
           result.outcome.status === "unchanged"
             ? "The posting is already saved. No changes made."
             : (result.outcome.message ?? "The posting is saved.");
+
         return;
       }
+
+      if ("failure" in result && result.failure !== undefined) {
+        updateProblem = result.failure.error;
+
+        return;
+      }
+
       updateProblem =
-        "transport" in result
-          ? "The result is unknown. Reopen the posting before you act again."
-          : result.failure.error;
+        "The result is unknown. Reopen the posting before you act again.";
     },
     validators: { onBlur: postingDraftSchema, onSubmit: postingDraftSchema },
   }));

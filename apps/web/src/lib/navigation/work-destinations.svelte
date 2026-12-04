@@ -38,7 +38,7 @@
   const current = $derived(sectionOfPath(role, pathname));
 </script>
 
-<!-- The five work destinations. The current section carries aria-current. -->
+
 <nav
   aria-label={`${roleLabels[role]} navigation`}
   class="flex-1 overflow-y-auto px-3 py-4"

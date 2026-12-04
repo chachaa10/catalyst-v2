@@ -29,24 +29,30 @@
   } = $props();
 
   const initial = untrack(() => failure);
+
   const labels = {
     approved: "Approve",
     rejected: "Reject the request",
     returned: "Return the request",
   };
+
   const reasons = {
     approved: "",
     rejected: "Reject with a reason",
     returned: "Return for correction",
   };
+
   const placeholders = {
     approved: "",
     rejected: "The document is not a registration of this company.",
     returned: "The document date does not match the profile.",
   };
+
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -73,6 +79,7 @@
     },
     validators: { onBlur: decideSchema, onSubmit: decideSchema },
   }));
+
   const submitting = decideForm.useSelector((state) => state.isSubmitting);
 </script>
 

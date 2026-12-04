@@ -1,14 +1,15 @@
+import { z } from "zod";
+
 export interface FieldErrorMessage {
   message: string;
 }
 
-/** Convert action field errors from strings to the Field.Error shape. */
-export const fieldErrors = (value: unknown): FieldErrorMessage[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
+const messageSchema = z.object({ message: z.string() });
 
-  return value
-    .filter((entry): entry is string => typeof entry === "string")
-    .map((message) => ({ message }));
+export const fieldErrors = (error: z.ZodError) => {
+  const parsed = z
+    .array(messageSchema)
+    .safeParse(error.issues.map((issue) => ({ message: issue.message })));
+
+  return parsed.success ? parsed.data.map(({ message }) => ({ message })) : [];
 };

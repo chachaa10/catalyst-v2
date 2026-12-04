@@ -1,18 +1,11 @@
-/**
- * The Student Home next action. Ticket #31.
- *
- * The Home reads the latest folder status and shows one status and one action.
- * The file writes its own students, so the shared seed stays as it is.
- * The phone, keyboard, contrast, and recovery checks sit beside the journeys.
- */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { artifactsDir, e2eDatabaseUrl, guardE2eDatabase } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 import { actAs, studentEmail } from "./session";
 import {
@@ -40,31 +33,32 @@ test.afterAll(async () => {
   await closeHomeDatabase();
 });
 
-const emailFor = (folder: HomeFolder): string => {
+const emailFor = (folder: HomeFolder) => {
   const email = students.get(folder);
-  if (!email) {
+
+  if (email === undefined || email === "") {
     throw new Error(`No student for ${folder}.`);
   }
+
   return email;
 };
 
-/** The next action panel. The label names the one job of this panel. */
 const nextAction = (page: Page) =>
   page.getByRole("region", { name: "Next action" });
 
-/** One sRGB channel, as the WCAG relative luminance states it. */
-const linearChannel = (part: number): number => {
+const linearChannel = (part: number) => {
   const ratio = part / 255;
+
   return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
 };
 
-/** The WCAG relative luminance of one CSS color. */
-const luminanceOf = (color: string): number => {
+const luminanceOf = (color: string) => {
   const [red = 0, green = 0, blue = 0] =
     color
       .match(/[\d.]+/gu)
       ?.slice(0, 3)
       .map(Number) ?? [];
+
   return (
     0.2126 * linearChannel(red) +
     0.7152 * linearChannel(green) +
@@ -72,29 +66,25 @@ const luminanceOf = (color: string): number => {
   );
 };
 
-/** The contrast of the text against its own fill, as WCAG states it. */
-const contrastRatio = (text: string, fill: string): number => {
+const contrastRatio = (text: string, fill: string) => {
   const [bright, dark] = [luminanceOf(text), luminanceOf(fill)].toSorted(
     (left, right) => right - left
   );
+
   return ((bright ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 };
 
-/** Read the text and fill colors of one element. */
-const colorsOf = (page: Page, name: string) =>
-  page
+const colorsOf = async (page: Page, name: string) =>
+  await page
     .getByText(name, { exact: true })
     .first()
     .evaluate((node) => {
       const style = getComputedStyle(node);
+
       return { fill: style.backgroundColor, text: style.color };
     });
 
-/**
- * Rename one folder column, so the status read fails for every request.
- * The rename runs only when the column that the last call left is there.
- */
-const renameClearanceStatus = (from: string, to: string): void => {
+const renameClearanceStatus = (from: string, to: string) => {
   execFileSync(
     "psql",
     [
@@ -116,10 +106,13 @@ END $$;`,
   );
 };
 
-const hideClearanceStatus = (): void =>
+const hideClearanceStatus = () => {
   renameClearanceStatus("status", "status_hidden");
-const showClearanceStatus = (): void =>
+};
+
+const showClearanceStatus = () => {
   renameClearanceStatus("status_hidden", "status");
+};
 
 test.describe("the student next action", () => {
   test("the due folder opens in one tap", async ({ page }) => {
@@ -133,7 +126,6 @@ test.describe("the student next action", () => {
       panel.getByRole("heading", { name: "Send the initial folder" })
     ).toBeVisible();
 
-    // One tap opens the folder that the student must send.
     await panel.getByRole("link", { name: "Open the initial folder" }).click();
     await expect(page).toHaveURL(/\/student\/placement$/u);
     await expectHeading(page, "Initial folder");
@@ -147,10 +139,10 @@ test.describe("the student next action", () => {
     await expect(
       panel.getByText("With adviser", { exact: true })
     ).toBeVisible();
-    // The next actor is a named person, not an unnamed queue.
+
     await expect(panel).toContainText("Elena Ramos");
     await expect(panel).toContainText("Wait for the decision");
-    // The student cannot send now, so the panel offers no folder action.
+
     await expect(
       panel.getByRole("link", { name: "Open the initial folder" })
     ).toHaveCount(0);
@@ -196,7 +188,7 @@ test.describe("the student next action", () => {
     await expect(
       panel.getByRole("heading", { name: "OJT is complete" })
     ).toBeVisible();
-    // The next action is the record, not another folder.
+
     await expect(
       panel.getByRole("link", { name: "Open the initial folder" })
     ).toHaveCount(0);
@@ -215,7 +207,7 @@ test.describe("the student next action", () => {
       await page.goto("/student");
       const panel = nextAction(page);
       await expect(panel).toContainText("The folder status did not load");
-      // A failed read must not look like an empty folder.
+
       await expect(
         page.getByRole("link", { name: "Open the initial folder" })
       ).toHaveCount(0);
@@ -223,7 +215,6 @@ test.describe("the student next action", () => {
       const retry = panel.getByRole("button", { name: "Retry" });
       await expect(retry).toBeVisible();
 
-      // The read answers again, and the retry shows the true state.
       showClearanceStatus();
       await retry.click();
       await expect(panel.getByText("Due", { exact: true })).toBeVisible();
@@ -243,16 +234,16 @@ test.describe("the student next action", () => {
     const send = nextAction(page).getByRole("link", {
       name: "Open the initial folder",
     });
+
     await expect(send).toBeInViewport();
 
-    // The main control holds the 44 by 44 CSS pixel target.
     const box = await send.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // The page reflows at 320 pixels and asks for no sideways scroll.
     const width = await page.evaluate(
       () => document.documentElement.scrollWidth
     );
+
     expect(width).toBeLessThanOrEqual(320);
   });
 
@@ -265,13 +256,16 @@ test.describe("the student next action", () => {
     const link = nextAction(page).getByRole("link", {
       name: "Open the initial folder",
     });
+
     await link.focus();
     await expect(link).toBeFocused();
 
     const ring = await link.evaluate((node) => {
       const style = getComputedStyle(node);
+
       return { outline: style.outlineStyle, shadow: style.boxShadow };
     });
+
     expect(ring.outline !== "none" || ring.shadow !== "none").toBe(true);
 
     await page.keyboard.press("Enter");
@@ -290,7 +284,6 @@ test.describe("the student next action", () => {
     const light = await colorsOf(page, "Due");
     expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
 
-    // The dark theme starts before the first paint, so no color moves.
     await page.addInitScript(() => {
       document.documentElement.classList.add("dark");
     });
@@ -313,23 +306,16 @@ test.describe("the student next action", () => {
   });
 });
 
-/**
- * The PR screenshots. Set HOME_SHOTS=1 to write one image for each state.
- * The test suite skips this block on a normal run.
- *
- * The capture waits for the page heading, so the same block also captures the
- * screen from before this ticket. That gives one before and after pair.
- */
 test.describe("the Home states for the pull request", () => {
   test.skip(
-    !process.env["HOME_SHOTS"],
+    process.env.HOME_SHOTS === undefined || process.env.HOME_SHOTS === "",
     "Set HOME_SHOTS=1 to write the screenshots."
   );
 
   for (const folder of homeFolders) {
     test(`the ${folder} state`, async ({ page }) => {
       await actAs(page, emailFor(folder));
-      // The whole Home fits, so one image holds every state difference.
+
       await page.setViewportSize({ width: 390, height: 1500 });
       await page.goto("/student");
       await expectHeading(page, "Your OJT record");
@@ -355,6 +341,7 @@ test.describe("the Home states for the pull request", () => {
     await actAs(page, emailFor("due"));
     await page.setViewportSize({ width: 390, height: 1500 });
     hideClearanceStatus();
+
     try {
       await page.goto("/student");
       await expectHeading(page, "Your OJT record");

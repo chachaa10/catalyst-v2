@@ -1,23 +1,22 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import {
   COURSE_CODES,
   DEFAULT_OJT_HOURS,
   INSTITUTION_NAME,
   PROGRAMS,
   SECTIONS,
-} from "./fixtures";
+} from "./seed.fixture";
 import type {
-  Academics,
   CourseView,
   ProgramView,
   SectionCourseView,
   SectionView,
   SeedPeople,
-  TermView,
 } from "./types";
 import { addDays, getOrThrow, newId } from "./utils";
 
-const termFixture = (now: Date): TermView => {
+const termFixture = (now: Date) => {
   const startYear =
     now.getUTCMonth() >= 5 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
 
@@ -33,7 +32,7 @@ export const seedAcademics = async (
   people: SeedPeople,
   now: Date,
   options: { syntheticTargets: boolean }
-): Promise<Academics> => {
+) => {
   const institutionId = newId();
 
   await db.institution.create({
@@ -45,8 +44,10 @@ export const seedAcademics = async (
   });
 
   const programs = new Map<string, ProgramView>();
+
   const programRows = PROGRAMS.map((program) => {
     const id = newId();
+
     const hasTarget =
       (program.code === "bsis" || options.syntheticTargets) &&
       "ojtTargetMinutes" in program;
@@ -105,6 +106,7 @@ export const seedAcademics = async (
   });
 
   const sections = new Map<string, SectionView>();
+
   const sectionRows = SECTIONS.map((section) => {
     const id = newId();
     const program = getOrThrow(programs, section.programCode);
@@ -131,13 +133,17 @@ export const seedAcademics = async (
   const adviserByKey = new Map(
     people.advisers.map((adviser) => [adviser.fixture.key, adviser.user.id])
   );
+
   const sectionCourses = new Map<string, SectionCourseView>();
+
   const sectionCourseRows = SECTIONS.map((section) => {
     const id = newId();
+
     const course = getOrThrow(
       courses,
       `${section.programCode}:${section.courseCode}`
     );
+
     const sectionView = getOrThrow(sections, section.code);
 
     sectionCourses.set(`${section.code}:${section.courseCode}`, {

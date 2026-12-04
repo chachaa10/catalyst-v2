@@ -1,40 +1,11 @@
-import { settle } from "../settle";
+import { settle } from "@/lib/settle";
 
-/**
- * Payload capture for evlog wide events.
- *
- * evlog records the method, path, status, duration, and safe headers of each
- * request. It never records a payload. These helpers add two fields to the wide
- * event:
- *
- * - `request` and `response` metadata on every route: media type and byte size.
- * - `request.body` and `response.body` on the API routes, redacted and clipped.
- *
- * A payload stays bounded. A body larger than {@link READ_LIMIT_BYTES} keeps
- * metadata only. A body that streams keeps metadata only, because reading it
- * would delay the client. Credential routes keep no payload at all.
- *
- * Redaction has three layers. evlog masks PII patterns on every string when the
- * hook enables `redact`. {@link PRIVATE_KEYS} blanks whole JSON keys here.
- * JSON is stored as an object rather than a string so evlog can reach the leaf
- * values. A body that is not JSON is stored clipped and masked by evlog alone.
- */
-
-/** Payload size that reaches the log, after redaction. */
 export const PAYLOAD_LIMIT_BYTES = 4096;
 
-/** Highest body size worth reading. A larger body keeps metadata only. */
 const READ_LIMIT_BYTES = 512 * 1024;
 
-/** Routes that carry a payload worth reading. */
 const PAYLOAD_PATH = /^\/api(?:\/|$)/u;
 
-/**
- * Routes that never keep a payload, with the reason stored on the event.
- *
- * `/api/ai` is captured on purpose. It holds free-form student text, so add it
- * here when that text must stay out of the log.
- */
 const SKIPPED_PATHS: readonly {
   readonly path: RegExp;
   readonly reason: string;
@@ -45,12 +16,6 @@ const SKIPPED_PATHS: readonly {
   { path: /^\/api\/resend-verification$/u, reason: "identity" },
 ];
 
-/**
- * JSON keys whose value never reaches the log, lowercased.
- *
- * `docs/architecture.md` keeps names, emails, and document contents out of the
- * log. The key names below cover the document family. evlog masks the emails.
- */
 const PRIVATE_KEYS = new Set([
   "accesstoken",
   "address",
@@ -80,13 +45,81 @@ const PRIVATE_KEYS = new Set([
   "token",
 ]);
 
-/** Keys a parsed object must never carry, to keep the merge off the prototype. */
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+interface CapturedJsonRecord {
+  readonly [key: string]: CapturedJsonValue;
+}
+
+interface MutableJsonRecord {
+  [key: string]: CapturedJsonValue;
+}
+
+export type CapturedJsonValue =
+  | boolean
+  | CapturedJsonRecord
+  | null
+  | number
+  | readonly CapturedJsonValue[]
+  | string;
+
+interface ClippedText {
+  readonly text: string;
+  readonly truncated: boolean;
+}
+
+const isCapturedJson = (value: unknown): value is CapturedJsonValue => {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return true;
+  }
+
+  if (Array.isArray(value)) {
+    return value.every((item) => isCapturedJson(item));
+  }
+
+  if (typeof value !== "object") {
+    return false;
+  }
+
+  for (const item of Object.values(value)) {
+    if (!isCapturedJson(item)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const isJsonArray = (
+  value: CapturedJsonValue
+): value is readonly CapturedJsonValue[] => Array.isArray(value);
+
+const isJsonRecord = (value: CapturedJsonValue): value is CapturedJsonRecord =>
+  !isJsonArray(value) && value !== null && typeof value === "object";
+
+interface StreamChunk {
+  readonly done: boolean;
+  readonly value?: Uint8Array;
+}
+
+const isStreamChunk = (value: unknown): value is StreamChunk =>
+  value !== null &&
+  typeof value === "object" &&
+  "done" in value &&
+  typeof value.done === "boolean" &&
+  (!("value" in value) ||
+    value.value === undefined ||
+    value.value instanceof Uint8Array);
 
 export interface CapturedMessage {
   readonly body?: unknown;
   readonly contentType: string | null;
-  /** Why the event holds no body. Absent when `body` is present. */
+
   readonly omitted?: string;
   readonly sizeBytes: number | null;
   readonly truncated?: boolean;
@@ -103,64 +136,67 @@ interface ReadResult {
   readonly truncated: boolean;
 }
 
-const bodyPolicyFor = (path: string): BodyPolicy => {
+const bodyPolicyFor = (path: string) => {
   if (!PAYLOAD_PATH.test(path)) {
-    return { capture: false, reason: "not-an-api-route" };
+    return { capture: false, reason: "not-an-api-route" } satisfies BodyPolicy;
   }
 
   for (const rule of SKIPPED_PATHS) {
     if (rule.path.test(path)) {
-      return { capture: false, reason: rule.reason };
+      return { capture: false, reason: rule.reason } satisfies BodyPolicy;
     }
   }
 
-  return { capture: true, reason: "" };
+  return { capture: true, reason: "" } satisfies BodyPolicy;
 };
 
-const isJsonType = (mediaType: string | null): boolean =>
+const isJsonType = (mediaType: string | null) =>
   mediaType !== null &&
   (mediaType === "application/json" || mediaType.endsWith("+json"));
 
-const isStreamType = (mediaType: string | null): boolean =>
+const isStreamType = (mediaType: string | null) =>
   mediaType === "text/event-stream" || mediaType === "application/x-ndjson";
 
-const isReadableType = (mediaType: string | null): boolean =>
+const isReadableType = (mediaType: string | null) =>
   mediaType !== null &&
   !isStreamType(mediaType) &&
   (isJsonType(mediaType) ||
     mediaType === "application/x-www-form-urlencoded" ||
     mediaType.startsWith("text/"));
 
-const mediaTypeOf = (headers: Headers): string | null => {
+const mediaTypeOf = (headers: Headers) => {
   const declared = headers.get("content-type");
+
   if (declared === null) {
     return null;
   }
 
   const [mediaType] = declared.split(";");
   const normalized = mediaType?.trim().toLowerCase() ?? "";
+
   return normalized === "" ? null : normalized;
 };
 
-const declaredSizeOf = (headers: Headers): number | null => {
+const declaredSizeOf = (headers: Headers) => {
   const declared = headers.get("content-length");
+
   if (declared === null) {
     return null;
   }
 
   const size = Number(declared);
+
   return Number.isSafeInteger(size) && size >= 0 ? size : null;
 };
 
-const byteLengthOf = (value: string): number =>
+const byteLengthOf = (value: string) =>
   new TextEncoder().encode(value).byteLength;
 
-const clip = (
-  text: string
-): { readonly text: string; readonly truncated: boolean } => {
+const clip = (text: string) => {
   const encoded = new TextEncoder().encode(text);
+
   if (encoded.byteLength <= PAYLOAD_LIMIT_BYTES) {
-    return { text, truncated: false };
+    return { text, truncated: false } satisfies ClippedText;
   }
 
   return {
@@ -168,19 +204,20 @@ const clip = (
       encoded.subarray(0, PAYLOAD_LIMIT_BYTES)
     ),
     truncated: true,
-  };
+  } satisfies ClippedText;
 };
 
-const scrub = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
+const scrub: (value: CapturedJsonValue) => CapturedJsonValue = (value) => {
+  if (isJsonArray(value)) {
     return value.map((item) => scrub(item));
   }
 
-  if (value === null || typeof value !== "object") {
+  if (!isJsonRecord(value)) {
     return value;
   }
 
-  const out: Record<string, unknown> = {};
+  const out: MutableJsonRecord = {};
+
   for (const [key, item] of Object.entries(value)) {
     if (FORBIDDEN_KEYS.has(key)) {
       continue;
@@ -198,66 +235,75 @@ interface ReadState {
   readonly truncated: boolean;
 }
 
-/**
- * Pull one chunk and continue. Async recursion keeps the read sequential, which
- * a stream needs, without an `await` inside a loop.
- */
-const readChunks = async (
+const readChunks: (
   reader: ReadableStreamDefaultReader<Uint8Array>,
   decoder: TextDecoder,
   limit: number,
   state: ReadState
-): Promise<ReadState | null> => {
-  const chunk = await settle(() => reader.read());
+) => Promise<ReadState | null> = async (reader, decoder, limit, state) => {
+  const chunk = await settle(async () => {
+    const raw: unknown = await reader.read();
 
-  if (!chunk.ok) {
-    await settle(() => reader.cancel());
+    return isStreamChunk(raw) ? raw : null;
+  });
+
+  const parsedChunk: StreamChunk | null = chunk.ok ? chunk.value : null;
+
+  if (parsedChunk === null) {
+    await settle(async () => {
+      await reader.cancel();
+    });
+
     return null;
   }
 
-  if (chunk.value.done === true) {
+  const { done, value } = parsedChunk;
+
+  if (done) {
     return state;
   }
 
-  const { value } = chunk.value;
   if (value === undefined) {
     return state;
   }
 
-  const bytes = state.bytes + value.byteLength;
+  const chunkBytes: Uint8Array = value ?? new Uint8Array();
+  const bytes = state.bytes + chunkBytes.byteLength;
 
   if (bytes > limit) {
     const text =
       state.text +
-      decoder.decode(value.subarray(0, limit - state.bytes), { stream: true });
-    await settle(() => reader.cancel());
+      decoder.decode(chunkBytes.subarray(0, limit - state.bytes), {
+        stream: true,
+      });
+
+    await settle(async () => {
+      await reader.cancel();
+    });
+
     return { bytes, text, truncated: true };
   }
 
   const next = await readChunks(reader, decoder, limit, {
     bytes,
-    text: state.text + decoder.decode(value, { stream: true }),
+    text: state.text + decoder.decode(chunkBytes, { stream: true }),
     truncated: false,
   });
 
   return next;
 };
 
-/**
- * Read a stream up to `limit` bytes, then release the reader.
- *
- * Returns `null` when the stream fails. The caller then keeps metadata only.
- */
-const readStream = async (
+const readStream: (
   stream: ReadableStream<Uint8Array> | null,
   limit: number
-): Promise<ReadResult | null> => {
+) => Promise<ReadResult | null> = async (stream, limit) => {
   if (stream === null) {
     return { bytes: 0, text: "", truncated: false };
   }
 
   const reader = stream.getReader();
   const decoder = new TextDecoder("utf-8");
+
   const state = await readChunks(reader, decoder, limit, {
     bytes: 0,
     text: "",
@@ -275,32 +321,41 @@ const readStream = async (
   };
 };
 
-/**
- * Turn raw body text into a value the event can hold.
- *
- * JSON becomes an object, so evlog reaches the leaf values. Everything else
- * becomes clipped text.
- */
-const toPayload = async (
+interface Payload {
+  readonly body: unknown;
+  readonly truncated: boolean;
+}
+
+const toPayload: (
   read: ReadResult,
   mediaType: string | null
-): Promise<{ readonly body: unknown; readonly truncated: boolean }> => {
+) => Promise<Payload> = async (read, mediaType) => {
   if (read.text.trim() === "") {
     return { body: null, truncated: read.truncated };
   }
 
   if (!(isJsonType(mediaType) && !read.truncated)) {
     const clipped = clip(read.text);
+
     return { body: clipped.text, truncated: clipped.truncated };
   }
 
-  const parsed = await settle(() => Promise.resolve(JSON.parse(read.text)));
+  const parsed = await settle(async () => {
+    const value: unknown = JSON.parse(read.text);
+
+    return await Promise.resolve(value);
+  });
+
   if (!parsed.ok) {
     const clipped = clip(read.text);
+
     return { body: clipped.text, truncated: clipped.truncated };
   }
 
-  const scrubbed = scrub(parsed.value);
+  const scrubbed = isCapturedJson(parsed.value)
+    ? scrub(parsed.value)
+    : clip(read.text).text;
+
   const serialized = JSON.stringify(scrubbed) ?? "null";
 
   if (byteLengthOf(serialized) <= PAYLOAD_LIMIT_BYTES) {
@@ -310,11 +365,10 @@ const toPayload = async (
   return { body: clip(serialized).text, truncated: true };
 };
 
-/** Describe an incoming request. Start this before `resolve`, await it after. */
-export const describeRequest = async (
+export const describeRequest: (
   request: Request,
   path: string
-): Promise<CapturedMessage> => {
+) => Promise<CapturedMessage> = async (request, path) => {
   const policy = bodyPolicyFor(path);
   const contentType = mediaTypeOf(request.headers);
   const sizeBytes = declaredSizeOf(request.headers);
@@ -337,6 +391,7 @@ export const describeRequest = async (
   }
 
   const read = await readStream(request.clone().body, READ_LIMIT_BYTES);
+
   if (read === null) {
     return { ...metadata, omitted: "unreadable" };
   }
@@ -346,14 +401,14 @@ export const describeRequest = async (
   }
 
   const payload = await toPayload(read, contentType);
+
   return { ...metadata, sizeBytes: sizeBytes ?? read.bytes, ...payload };
 };
 
-/** Describe a response. Call this right after `resolve` returns. */
-export const describeResponse = async (
+export const describeResponse: (
   response: Response,
   path: string
-): Promise<CapturedMessage> => {
+) => Promise<CapturedMessage> = async (response, path) => {
   const policy = bodyPolicyFor(path);
   const contentType = mediaTypeOf(response.headers);
   const sizeBytes = declaredSizeOf(response.headers);
@@ -387,6 +442,7 @@ export const describeResponse = async (
   }
 
   const read = await readStream(response.clone().body, READ_LIMIT_BYTES);
+
   if (read === null) {
     return { ...metadata, omitted: "unreadable" };
   }
@@ -396,5 +452,6 @@ export const describeResponse = async (
   }
 
   const payload = await toPayload(read, contentType);
+
   return { ...metadata, sizeBytes: sizeBytes ?? read.bytes, ...payload };
 };

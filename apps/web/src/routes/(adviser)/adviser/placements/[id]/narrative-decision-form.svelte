@@ -7,14 +7,14 @@
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
 
-  import { narrativeDecisionSchema } from "../../adviser-schemas.js";
-  import { emptyQueuePayload } from "../../reviews/queue.js";
+  import { narrativeDecisionSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
+  import { emptyQueuePayload } from "@/routes/(adviser)/adviser/reviews/queue.js";
   import {
     reviewQueueOptions,
     writeReviewCase,
-  } from "../../reviews/review-query.js";
+  } from "@/routes/(adviser)/adviser/reviews/review-query.js";
 
-  import type { ReviewScope } from "../../reviews/review-query.js";
+  import type { ReviewScope } from "@/routes/(adviser)/adviser/reviews/review-query.js";
   import type { PageProps } from "./$types";
 
   type AdvisoryNarrative = PageProps["data"]["placement"]["narratives"][number];
@@ -35,6 +35,7 @@
 
   const client = useQueryClient();
   const options = $derived(reviewQueueOptions(client, scope, emptyQueuePayload));
+
   const change = $derived.by(() => ({
     focusId: `review-narratives-${narrative.id}`,
     pendingLabel: "Saving the decision",
@@ -52,11 +53,15 @@
       change,
       values,
     });
+
     if (!answer.ok) {
       failure = answer.error;
+
       return false;
     }
+
     failure = "";
+
     return true;
   };
 
@@ -72,8 +77,10 @@
     onSubmit: async ({ value }) => {
       if (!approved) {
         acceptOpen = true;
+
         return;
       }
+
       approved = false;
       await write(value);
     },
@@ -97,11 +104,13 @@
   }));
 
   const returnMeta = returnForm.useSelector((state) => state.fieldMeta);
+
   const reasonErrors = $derived(
     (returnMeta.current.reason?.errors ?? [])
       .map((error) => error?.message ?? "")
       .filter((message) => message.length > 0)
   );
+
   const acceptBusy = acceptForm.useSelector((state) => state.isSubmitting);
   const returnBusy = returnForm.useSelector((state) => state.isSubmitting);
 </script>

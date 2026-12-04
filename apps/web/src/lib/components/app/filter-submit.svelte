@@ -4,11 +4,7 @@
   import LoadingButton from "#lib/components/app/loading-button.svelte";
   import type { ButtonProps } from "#lib/components/ui/button/index.js";
 
-  /**
-   * The submit button of a filter form. A filter submit is a navigation, so
-   * the answer appears where the person already looks. The button reports the
-   * wait itself instead of leaving the row looking dead for a slow read.
-   */
+  
   let {
     label = "Apply filters",
     loadingLabel = "Applying filters",

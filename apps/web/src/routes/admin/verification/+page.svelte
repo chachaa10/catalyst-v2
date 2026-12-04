@@ -36,6 +36,7 @@
   const countText = $derived(
     `${data.total} ${data.total === 1 ? "case" : "cases"}${filtered ? " found" : ""}`
   );
+
   const announcementText = $derived(
     matchCount(data.total, "case")
   );
@@ -44,7 +45,7 @@
 
   let announcement = $state("");
 
-  // A filter submit clears the last count, so the new count is spoken.
+  
   beforeNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -55,7 +56,7 @@
     }
   });
 
-  // The result is spoken after a filter applies, never on first paint.
+  
   afterNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -64,29 +65,36 @@
     if (navigation.type !== "form") {
       return;
     }
+
     announcement = data.cases.ok ? announcementText : "";
   });
 
-  // The filter at one page. A changed filter submits no page, so it starts at 1.
+  
   const viewHref = (nextPage: number, size: number) => {
     const params = new URLSearchParams();
+
     if (data.search) {
       params.set("search", data.search);
     }
+
     if (data.status) {
       params.set("status", data.status);
     }
+
     if (size !== 20) {
       params.set("size", String(size));
     }
+
     if (nextPage > 1) {
       params.set("page", String(nextPage));
     }
+
     const query = params.toString();
+
     return query ? `/admin/verification?${query}` : "/admin/verification";
   };
 
-  // A size change calls the size callback, then the page callback with page 1.
+  
   let pendingSize = 0;
 
   const changePage = (next: number) => {
@@ -115,9 +123,13 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.status) {params.set("status", value.status);}
+
       if (Number(value.size) !== 20) {params.set("size", value.size);}
+
       const query = params.toString();
       await goto(query ? `/admin/verification?${query}` : "/admin/verification");
     },

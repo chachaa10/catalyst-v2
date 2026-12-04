@@ -1,15 +1,15 @@
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
-
-import { databaseError } from "../../../shared/errors";
 import type {
   EffectiveTerms,
-  TermsRepositoryShape,
-  TermsStatus,
-} from "../application/ports/terms-repository";
-import { termsToAccept } from "../domain/terms-policy";
+  TermsRepository,
+} from "@core/modules/identity/application/ports/terms-repository";
+import { termsToAccept } from "@core/modules/identity/domain/terms-policy";
+import { databaseError } from "@core/shared/errors";
+import { Effect } from "effect";
 
 type TermsClient = Pick<Database, "termsVersion">;
+
+type TermsRepositoryContract = TermsRepository["Service"];
 
 const orderBy = [
   { effectiveAt: "desc" },
@@ -24,17 +24,15 @@ const select = {
   version: true,
 } as const;
 
-const asTerms = (row: EffectiveTerms | null): EffectiveTerms | null =>
+const asTerms = (row: EffectiveTerms | null) =>
   row === null
     ? null
     : { body: row.body, effectiveAt: row.effectiveAt, version: row.version };
 
-const loadTerms = async (
-  client: TermsClient,
-  userId: string | null
-): Promise<TermsStatus> => {
+const loadTerms = async (client: TermsClient, userId: string | null) => {
   const now = new Date();
   const effective = { effectiveAt: { lte: now }, publishedAt: { lte: now } };
+
   const current = await client.termsVersion.findFirst({
     orderBy: [...orderBy],
     select,
@@ -64,49 +62,50 @@ const loadTerms = async (
   };
 };
 
-export const createPrismaTermsRepository = (
-  db: Database
-): TermsRepositoryShape => ({
-  accept: (userId, version) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not record Terms acceptance."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const { pending } = await loadTerms(tx, userId);
-          if (pending?.version !== version) {
-            const existing = await tx.termsAcceptance.findUnique({
-              select: { version: true },
-              where: { userId_version: { userId, version } },
+export const createPrismaTermsRepository = (db: Database) =>
+  ({
+    accept: (userId, version) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not record Terms acceptance."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const { pending } = await loadTerms(tx, userId);
+
+            if (pending?.version !== version) {
+              const existing = await tx.termsAcceptance.findUnique({
+                select: { version: true },
+                where: { userId_version: { userId, version } },
+              });
+
+              return pending === null && existing !== null
+                ? "accepted"
+                : "changed";
+            }
+
+            const { count } = await tx.termsAcceptance.createMany({
+              data: { userId, version },
+              skipDuplicates: true,
             });
-            return pending === null && existing !== null
-              ? "accepted"
-              : "changed";
-          }
 
-          const { count } = await tx.termsAcceptance.createMany({
-            data: { userId, version },
-            skipDuplicates: true,
-          });
+            if (count > 0) {
+              await tx.auditEvent.create({
+                data: {
+                  action: "identity.terms.accept",
+                  actorId: userId,
+                  metadata: { version },
+                  outcome: "done",
+                  targetId: userId,
+                  targetType: "user",
+                },
+              });
+            }
 
-          if (count > 0) {
-            await tx.auditEvent.create({
-              data: {
-                action: "identity.terms.accept",
-                actorId: userId,
-                metadata: { version },
-                outcome: "done",
-                targetId: userId,
-                targetType: "user",
-              },
-            });
-          }
-
-          return "accepted";
-        }),
-    }),
-  status: (userId) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the Terms."),
-      try: () => loadTerms(db, userId),
-    }),
-});
+            return "accepted";
+          }),
+      }),
+    status: (userId) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the Terms."),
+        try: async () => await loadTerms(db, userId),
+      }),
+  }) satisfies TermsRepositoryContract;

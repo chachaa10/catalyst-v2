@@ -42,16 +42,19 @@
   const isoDay = /^\d{4}-\d{2}-\d{2}$/u;
   const formatter = new DateFormatter("en-PH", { dateStyle: "long" });
 
-  /** Reads a form day as a calendar value. An empty or bad day gives none. */
-  const toDay = (text: string | undefined): DateValue | undefined => {
+  
+  const toDay = (text: string | undefined) => {
     if (!text || !isoDay.test(text)) {
-      return undefined;
+      return;
     }
+
     const [year, month, day] = text.split("-").map(Number);
     const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
     if (month < 1 || month > 12 || day < 1 || day > lastDay) {
-      return undefined;
+      return;
     }
+
     return new CalendarDate(year, month, day);
   };
 
@@ -63,18 +66,22 @@
     selected ? formatter.format(selected.toDate(getLocalTimeZone())) : ""
   );
 
-  /** The open calendar shows the picked day, or the day nearest to today. */
+  
   const firstView = $derived.by(() => {
     if (selected) {
       return selected;
     }
+
     const current = today(getLocalTimeZone());
+
     if (minDay && current.compare(minDay) < 0) {
       return minDay;
     }
+
     if (maxDay && current.compare(maxDay) > 0) {
       return maxDay;
     }
+
     return current;
   });
 

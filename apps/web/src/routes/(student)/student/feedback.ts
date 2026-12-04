@@ -1,12 +1,3 @@
-/**
- * The Student action feedback register, copied from
- * `docs/uiux/03-student/04-action-feedback-register.md`.
- *
- * The shared register in `#lib/feedback/register.ts` currently holds only the
- * Admin rows. These entries use the same `FeedbackEntry` shape and the same
- * `fill` helper, so they can move into the shared register without a call-site
- * change. Until then they stay next to the Student routes.
- */
 import type { FeedbackEntry } from "#lib/feedback/register.ts";
 
 export const studentFeedback = {

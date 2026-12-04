@@ -1,7 +1,7 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listSections = Effect.fn("academics.listSections")(
@@ -19,6 +19,7 @@ export const listSections = Effect.fn("academics.listSections")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.listSections({
       archive: input.archive,
       programCode: input.programCode.trim(),
@@ -38,6 +39,7 @@ export const getSection = Effect.fn("academics.getSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.getSection(input.id);
   }
 );
@@ -56,6 +58,7 @@ export const createSection = Effect.fn("academics.createSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.createSection({
       actorId: input.actor.userId,
       code: input.code,
@@ -75,6 +78,7 @@ export const updateSection = Effect.fn("academics.updateSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.updateSection({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -98,6 +102,7 @@ export const archiveSection = Effect.fn("academics.archiveSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.archiveSection({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -121,6 +126,7 @@ export const restoreSection = Effect.fn("academics.restoreSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.restoreSection({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

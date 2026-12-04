@@ -27,11 +27,12 @@
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
-  import { employerOptions } from "../employer-query.js";
+  import { employerOptions } from "@/routes/(employer)/employer/employer-query.js";
 
   let { data }: PageProps = $props();
 
   const client = useQueryClient();
+
   const options = $derived(
     employerOptions({
       client,
@@ -46,7 +47,9 @@
       url: "/employer/data/applications",
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: {
     applications: PageProps["data"]["applications"];
     search: string;
@@ -58,6 +61,7 @@
       status: data.status,
     }
   );
+
   const applications = $derived(
     confirmed.applications.ok ? confirmed.applications.value : []
   );
@@ -81,8 +85,11 @@
     defaultValues: { search: data.search, status: data.status },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.status) {params.set("status", value.status);}
+
       const search = params.toString();
       await goto(search ? `/employer/applications?${search}` : "/employer/applications");
     },

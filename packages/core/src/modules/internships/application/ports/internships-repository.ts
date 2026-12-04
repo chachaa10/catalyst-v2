@@ -1,13 +1,15 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   PostingDetail,
   PostingInput,
   PostingRow,
-} from "../../domain/posting";
-import type { PostingFacts, PostingStatus } from "../../domain/posting-policy";
+} from "@core/modules/internships/domain/posting";
+import type {
+  PostingFacts,
+  PostingStatus,
+} from "@core/modules/internships/domain/posting-policy";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
 export interface PostingWriteInput {
   actorId: string;
@@ -24,16 +26,15 @@ export interface ProgramOption {
 }
 
 export interface PostingsQuery {
-  /** The employer company. The read covers these postings only. */
   companyId?: string | null;
-  /** The signed-in user. A student read resolves the own program from it. */
+
   userId: string;
   role: string;
   search: string;
   status?: PostingStatus;
 }
 
-export interface InternshipsRepositoryShape {
+export interface InternshipsRepositoryContract {
   readonly closePosting: (input: {
     actorId: string;
     actorRole: string;
@@ -44,15 +45,15 @@ export interface InternshipsRepositoryShape {
   readonly createPosting: (
     input: PostingWriteInput
   ) => Effect.Effect<PostingDetail, AppError>;
-  /** The facts that the guards read, or `null` when the posting is absent. */
+
   readonly getPostingFacts: (
     id: string
   ) => Effect.Effect<PostingFacts | null, AppError>;
   readonly getPosting: (
     id: string
   ) => Effect.Effect<PostingDetail | null, AppError>;
-  /** The program choices for a posting form. It holds no hours target. */
-  readonly listProgramOptions: () => Effect.Effect<ProgramOption[], AppError>;
+
+  readonly listProgramOptions: Effect.Effect<ProgramOption[], AppError>;
   readonly listPostings: (
     query: PostingsQuery
   ) => Effect.Effect<PostingRow[], AppError>;
@@ -75,5 +76,5 @@ export interface InternshipsRepositoryShape {
 
 export class InternshipsRepository extends Context.Service<
   InternshipsRepository,
-  InternshipsRepositoryShape
+  InternshipsRepositoryContract
 >()("catalyst-v2/internships/InternshipsRepository") {}

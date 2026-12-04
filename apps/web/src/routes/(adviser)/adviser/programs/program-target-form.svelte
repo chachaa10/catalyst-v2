@@ -7,8 +7,8 @@
   import { formatHoursTarget } from "#lib/ojt/format.js";
   import type { ProgramTargetRow } from "#lib/ojt/views.js";
 
-  import { postAdviserAction } from "../adviser-action.js";
-  import { programTargetSchema } from "../adviser-schemas.js";
+  import { postAdviserAction } from "@/routes/(adviser)/adviser/adviser-action.js";
+  import { programTargetSchema } from "@/routes/(adviser)/adviser/adviser-schemas.js";
 
   let { program, scope }: {
     program: ProgramTargetRow;
@@ -28,14 +28,19 @@
     },
     onSubmit: async ({ value, formApi }) => {
       const parsed = programTargetSchema.safeParse(value);
+
       if (!parsed.success) {
         return;
       }
+
       const answer = await postAdviserAction("save", value, scope.assignmentId);
+
       if (!answer.ok) {
-        failure = answer.message;
+        failure = answer.message ?? "";
+
         return;
       }
+
       failure = "";
       formApi.setFieldValue("hours", value.hours);
     },
@@ -47,6 +52,7 @@
 
   const meta = form.useSelector((state) => state.fieldMeta);
   const busy = form.useSelector((state) => state.isSubmitting);
+
   const error =
     (meta.current.hours?.errors ?? [])
       .map((entry) => entry?.message ?? "")

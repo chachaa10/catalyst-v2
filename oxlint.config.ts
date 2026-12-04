@@ -1,15 +1,66 @@
+import { strict as effectStrict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
+import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
+import landmines from "ultracite/oxlint/landmines";
+import playwright from "ultracite/oxlint/playwright";
+import shadcn from "ultracite/oxlint/shadcn";
 import svelte from "ultracite/oxlint/svelte";
+import vitest from "ultracite/oxlint/vitest";
 
 export default defineConfig({
-  extends: [core, svelte],
+  env: core.env,
+  extends: [
+    core,
+    svelte,
+    vitest,
+    playwright,
+    effectStrict,
+    shadcn,
+    landmines,
+    antiSlop,
+  ],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "apps/web/src/lib/components/ui/**/*.svelte",
   ],
-  jsPlugins: [{ name: "catalyst", specifier: "./oxlint/plugins/no-try.js" }],
+  jsPlugins: [
+    { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
+    ...shadcn.jsPlugins,
+    ...landmines.jsPlugins,
+    { name: "complexity", specifier: "oxlint-plugin-complexity" },
+  ],
+  options: { typeAware: true },
+  plugins: ["typescript"],
+  rules: {
+    "catalyst/no-comments": "error",
+    "landmines-style/no-comments": "off",
+    "typescript/consistent-type-assertions": [
+      "error",
+      { assertionStyle: "never" },
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-argument": "error",
+    "effecttsgo/global-console-in-effect": "error",
+    "effecttsgo/global-date-in-effect": "error",
+    "complexity/complexity": ["error", { cognitive: 15 }],
+    "anti-slop/require-safety-comment-for-type-assertion": "off",
+  },
   overrides: [
+    {
+      files: ["**/*.test.ts", "**/generated/**"],
+      rules: {
+        "typescript/consistent-type-assertions": "off",
+        "typescript/no-explicit-any": "off",
+      },
+    },
     {
       files: [
         "apps/web/src/**/*.server.ts",
@@ -25,8 +76,18 @@ export default defineConfig({
       rules: { "catalyst/no-try": "error" },
     },
     {
-      // A benchmark measures one request at a time, so an await in a loop is the
-      // point. These rules would force the harness to run requests in parallel.
+      files: ["**/generated/**", "**/env.ts"],
+      rules: {
+        "catalyst/no-comments": "off",
+      },
+    },
+    {
+      files: ["apps/web/src/**", "packages/*/src/**"],
+      rules: {
+        "import/no-relative-parent-imports": "error",
+      },
+    },
+    {
       files: ["performance-benchmarks/**/*.ts"],
       rules: {
         "no-await-expression-member": "off",

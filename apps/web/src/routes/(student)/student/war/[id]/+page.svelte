@@ -2,6 +2,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import { z } from "zod";
   import { invalidateAll } from "$app/navigation";
 
   import {
@@ -27,54 +28,88 @@
     warTone
   } from "#lib/ojt/format.js";
 
-  import WarEditor from "../war-editor.svelte";
+  import WarEditor from "@/routes/(student)/student/war/war-editor.svelte";
   import type { PageProps } from "./$types";
-  import type { DraftFailure } from "../draft-action.js";
-  import { sendSignedAction } from "../signed-action-client.js";
-  import { weekQueryKey } from "../week-data.js";
+  import type { DraftFailure } from "@/routes/(student)/student/war/draft-action.js";
+  import { sendSignedAction } from "@/routes/(student)/student/war/signed-action-client.js";
+  import { weekQueryKey } from "@/routes/(student)/student/war/week-data.js";
 
   let { data, form: actionForm }: PageProps = $props();
 
   const client = useQueryClient();
   const detail = $derived(data.detail);
+
   const history = $derived(
     detail.history.toSorted((left, right) => right.revision - left.revision)
   );
 
+  const isFailure = (value: unknown): value is DraftFailure =>
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "string";
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
+  const warToneFor = (status: string) => {
+    const parsed = warStatusSchema.safeParse(status);
+
+    return parsed.success ? warTone[parsed.data] : undefined;
+  };
+
   const initialFailure = untrack(() =>
-    actionForm && "error" in actionForm
-      ? (actionForm as DraftFailure)
-      : null
+    isFailure(actionForm) ? actionForm : null
   );
+
   const initialNotice = untrack(() => {
     if (actionForm && "notice" in actionForm) {
       return String(actionForm.notice);
     }
+
     if (actionForm && "outcome" in actionForm) {
       return "The signed report is in review. The adviser checks it next.";
     }
+
     return "";
   });
 
   let notice = $state(initialNotice);
   let failure = $state<DraftFailure | null>(initialFailure);
 
+  interface SignedValues {
+    file: File | null;
+  }
+
+  const signedDefaults: SignedValues = { file: null };
+
   const signed = createForm(() => ({
-    defaultValues: { file: null as File | null },
+    defaultValues: signedDefaults,
     onSubmit: async ({ value, formApi }) => {
       if (!value.file) {
         failure = { error: "The file is empty. Choose the signed report." };
+
         return;
       }
+
       const body = new FormData();
       body.set("file", value.file);
       body.set("assignment", data.scope.assignmentId);
       const result = await sendSignedAction(body);
+
       if (!result.ok) {
-        ({ failure } = result);
+        const failed = result.failure;
+        failure = isFailure(failed) ? failed : null;
         notice = "";
+
         return;
       }
+
       failure = null;
       notice = "The signed report is in review. The adviser checks it next.";
       formApi.reset({ file: null });
@@ -99,7 +134,7 @@
     {#snippet actions()}
       <StatusBadge
         label={statusLabel(detail.status)}
-        tone={warTone[detail.status]}
+        tone={warToneFor(detail.status)}
       />
       <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
     {/snippet}
@@ -147,7 +182,7 @@
               <span class="text-muted-foreground">Status</span>
               <StatusBadge
                 label={statusLabel(detail.status)}
-                tone={warTone[detail.status]}
+                tone={warToneFor(detail.status)}
               />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -224,7 +259,11 @@
                     </p>
                     <StatusBadge
                       label={statusLabel(entry.decision)}
-                      tone={warTone[entry.decision === "recorded" ? "hours_recorded" : entry.decision]}
+                      tone={warToneFor(
+                        entry.decision === "recorded"
+                          ? "hours_recorded"
+                          : entry.decision
+                      )}
                     />
                   </div>
                   <p class="mt-1 text-[13px] text-muted-foreground">

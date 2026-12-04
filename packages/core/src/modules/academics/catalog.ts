@@ -11,7 +11,6 @@ export interface CatalogCourse {
   defaultHours: number;
 }
 
-/// The school requirement in whole hours. The admin edits it.
 export const DEFAULT_OJT_HOURS = 300;
 export const OJT_COURSE_CODE = "OJT";
 export const OJT_COURSE_NAME = "On-the-Job Training";
@@ -46,13 +45,15 @@ export const PRACTICUM_COURSES: readonly CatalogCourse[] = PROGRAMS.map(
   })
 );
 
-export const findProgram = (code: string): CatalogProgram | null => {
+export const findProgram = (code: string) => {
   const normalized = code.trim().toLowerCase();
+
   return PROGRAMS.find((program) => program.code === normalized) ?? null;
 };
 
-export const coursesForProgram = (programCode: string): CatalogCourse[] => {
+export const coursesForProgram = (programCode: string) => {
   const normalized = programCode.trim().toLowerCase();
+
   return PRACTICUM_COURSES.filter(
     (course) => course.programCode === normalized
   );

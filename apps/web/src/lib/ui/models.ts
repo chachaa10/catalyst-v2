@@ -5,11 +5,8 @@ import type { Accent } from "./accent.ts";
 import type { IconName } from "./icons.ts";
 import type { Tone } from "./tone.ts";
 
-// Shared props and maps for thin Catalyst wrappers.
-// Each wrapper keeps its legacy API and delegates to a shadcn primitive.
-
-// Button maps legacy names to shadcn variants.
 export type LegacyButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+
 export type LegacyButtonSize = "md" | "sm";
 
 export interface ButtonProps {
@@ -25,9 +22,8 @@ export interface ButtonProps {
   "aria-label"?: string;
 }
 
-// Local mirror of shadcn button variants. The wrapper use site is
-// checked by svelte-check against the real ButtonVariant type.
 type ShadcnButtonVariant = "default" | "secondary" | "ghost" | "destructive";
+
 type ShadcnButtonSize = "default" | "sm";
 
 export const buttonVariantMap: Record<
@@ -45,8 +41,8 @@ export const buttonSizeMap: Record<LegacyButtonSize, ShadcnButtonSize> = {
   sm: "sm",
 };
 
-// Notice maps legacy tones to shadcn alert variants.
 export type NoticeTone = "info" | "success" | "warning" | "error" | "dangerous";
+
 export type VisualTone = "info" | "success" | "warning" | "error";
 
 export interface NoticeProps {
@@ -56,7 +52,7 @@ export interface NoticeProps {
   class?: string;
 }
 
-export const toVisualTone = (value: NoticeTone): VisualTone =>
+export const toVisualTone = (value: NoticeTone) =>
   value === "dangerous" ? "error" : value;
 
 export const noticeLabels: Record<VisualTone, string> = {
@@ -113,7 +109,6 @@ export const noticeStyles: Record<VisualTone, NoticeStyle> = {
   warning: warningNoticeStyle,
 };
 
-// Panel keeps brand padding scale on a shadcn card.
 export type PanelPadding = "none" | "sm" | "md" | "lg";
 
 export interface PanelProps {
@@ -131,7 +126,6 @@ export const panelPaddingClass: Record<PanelPadding, string> = {
   sm: "p-4",
 };
 
-// Field keeps its standalone label and error layout.
 export interface FieldProps {
   children: Snippet;
   for: string;
@@ -142,7 +136,6 @@ export interface FieldProps {
   class?: string;
 }
 
-// Tabs map record tabs to shadcn tab primitives.
 export interface Tab {
   id: string;
   label: string;
@@ -158,7 +151,6 @@ export interface TabsProps {
   tabs: Tab[];
 }
 
-// Status dot pairs shadcn badge shape with brand tones.
 export interface StatusDotProps {
   label: string;
   tone?: Tone;
@@ -173,7 +165,6 @@ export const statusDotTones: Record<Tone, string> = {
   suspended: "bg-danger-soft text-danger-ink",
 };
 
-// Summary band cards keep label icons and accent order.
 export interface SummaryItem {
   accent?: Accent;
   icon?: IconName;
@@ -186,7 +177,7 @@ export interface SummaryBandProps {
   items: SummaryItem[];
 }
 
-export const summaryLabelIcons: Record<string, IconName> = {
+export const summaryLabelIcons = {
   "Account status": "badge-check",
   Accreditation: "award",
   "Active placements": "briefcase",
@@ -216,30 +207,34 @@ export const summaryLabelIcons: Record<string, IconName> = {
   Term: "calendar",
   "Uploaded by": "user",
   "Year level": "layers",
-};
+} as const satisfies Record<string, IconName>;
+
+const iconForLabel = (label: string) =>
+  Object.entries(summaryLabelIcons).find(([key]) => key === label)?.[1];
 
 export const summaryFallbackIcon: IconName = "circle-dot";
 
-export const summaryAccentFor = (item: SummaryItem, index: number): Accent =>
+export const summaryAccentFor = (item: SummaryItem, index: number) =>
   item.accent ??
   (item.tone
     ? statusAccent[item.tone]
     : (accentCycle[index % accentCycle.length] ?? "blue"));
 
-export const summaryIconFor = (item: SummaryItem): IconName =>
-  item.icon ?? summaryLabelIcons[item.label] ?? summaryFallbackIcon;
+export const summaryIconFor = (item: SummaryItem) =>
+  item.icon ?? iconForLabel(item.label) ?? summaryFallbackIcon;
 
-export const summaryColumnsFor = (count: number): string => {
+export const summaryColumnsFor = (count: number) => {
   if (count >= 4) {
     return "sm:grid-cols-2 lg:grid-cols-4";
   }
+
   if (count === 3) {
     return "sm:grid-cols-3";
   }
+
   return "sm:grid-cols-2";
 };
 
-// Headers keep brand layout with icon tiles.
 export interface PageHeaderProps {
   title: string;
   description?: string;
@@ -272,7 +267,6 @@ export interface ActionLinkProps {
   accent?: Accent;
 }
 
-// Record chain keeps brand step circles.
 export type StepState = "done" | "current" | "pending";
 
 export interface ChainStep {
@@ -291,7 +285,6 @@ export const recordCircles: Record<StepState, string> = {
   pending: "border border-border bg-background text-muted-foreground",
 };
 
-// Icon tile keeps brand sizes on accent tiles.
 export interface IconTileProps {
   name: IconName;
   accent?: Accent;
@@ -308,7 +301,6 @@ export const iconTileSizes: Record<
   sm: { box: "size-8 rounded-lg", icon: "size-4" },
 };
 
-// Icon keeps the custom path set for legacy names.
 export interface IconProps {
   name: IconName;
   class?: string;
@@ -316,7 +308,6 @@ export interface IconProps {
   label?: string;
 }
 
-// Password policy maps score bands to shadcn progress.
 export interface PasswordPolicyProps {
   value?: string;
   class?: string;
@@ -345,16 +336,15 @@ export interface PasswordView {
   bar: string;
 }
 
-export const passwordView = (value: string, score: number): PasswordView => {
+export const passwordView = (value: string, score: number) => {
   const grade = value.length === 0 ? 0 : Math.max(score, 1);
+
   return {
     bar: passwordBars[grade] ?? "bg-border",
     grade,
     label: passwordLabels[grade] ?? "None",
     tone: passwordTones[grade] ?? "text-muted-foreground",
-  };
+  } satisfies PasswordView;
 };
 
-// Tabs accent helper for trigger icons.
-export const tabIconClass = (accent?: Accent): string =>
-  accentText[accent ?? "stone"];
+export const tabIconClass = (accent?: Accent) => accentText[accent ?? "stone"];

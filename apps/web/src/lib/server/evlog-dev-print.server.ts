@@ -1,20 +1,12 @@
-import type { DrainContext, DrainFn, WideEvent } from "evlog";
+import { Predicate } from "effect";
+import type { DrainContext, WideEvent } from "evlog";
 import { createFsDrain } from "evlog/fs";
 import { composeDrains } from "evlog/toolkit";
 
 import type { CapturedMessage } from "./evlog-capture.server";
 
-/**
- * The dev terminal view of a wide event.
- *
- * evlog prints every field on one line, so a captured body arrives as one
- * screen-wide row. This prints the payload as an indented block instead and
- * leaves the JSONL file as the machine-readable source.
- *
- * Only wire this drain in dev.
- */
+type PrintableValue = WideEvent[string];
 
-/** Keys the header line and the payload blocks already cover. */
 const HIDDEN_KEYS = new Set([
   "duration",
   "durationMs",
@@ -32,11 +24,9 @@ const PAYLOAD_KEYS = ["request", "response"] as const;
 
 const INLINE_BODY_LIMIT = 80;
 
-/** Characters of a body to print. The log file keeps the whole 4 KB. */
 const PRINT_LIMIT_CHARS = 1200;
 
-/** Human wording for the machine reason stored on the event. */
-const OMIT_REASON: Record<string, string> = {
+const OMIT_REASON = {
   "auth-route": "auth route",
   "content-type": "content type not readable",
   credentials: "credential route",
@@ -47,21 +37,66 @@ const OMIT_REASON: Record<string, string> = {
   stream: "streamed",
   "too-large": "too large",
   unreadable: "unreadable",
+} as const;
+
+const isCapturedMessage = (value: PrintableValue): value is CapturedMessage => {
+  if (!Predicate.isObject(value)) {
+    return false;
+  }
+
+  if (
+    !Predicate.hasProperty(value, "contentType") ||
+    !Predicate.hasProperty(value, "sizeBytes")
+  ) {
+    return false;
+  }
+
+  const { contentType, sizeBytes } = value;
+
+  return (
+    (contentType === null || Predicate.isString(contentType)) &&
+    (sizeBytes === null || Predicate.isNumber(sizeBytes))
+  );
 };
 
-const useColor =
-  process.stdout.isTTY === true && process.env.NO_COLOR === undefined;
+const useColor = process.stdout.isTTY && process.env.NO_COLOR === undefined;
 
-const paint = (code: string, text: string): string =>
+const paint = (code: string, text: string) =>
   useColor ? `\u001B[${code}m${text}\u001B[0m` : text;
 
-const LEVEL_COLOR: Record<string, string> = {
+const LEVEL_COLOR = {
   debug: "2",
   error: "31",
   fatal: "35",
   info: "32",
   trace: "2",
   warn: "33",
+} as const;
+
+const levelColor = (level: string) => {
+  const key = level.toLowerCase();
+
+  return isLevelKey(key) ? LEVEL_COLOR[key] : "0";
+};
+
+const isLevelKey = (value: string): value is keyof typeof LEVEL_COLOR =>
+  Object.hasOwn(LEVEL_COLOR, value);
+
+const isOmitReason = (value: string): value is keyof typeof OMIT_REASON =>
+  Object.hasOwn(OMIT_REASON, value);
+
+const scalarText = (value: PrintableValue) => {
+  if (
+    Predicate.isString(value) ||
+    Predicate.isNumber(value) ||
+    Predicate.isBoolean(value) ||
+    Predicate.isBigInt(value) ||
+    Predicate.isSymbol(value)
+  ) {
+    return String(value);
+  }
+
+  return JSON.stringify(value) ?? "";
 };
 
 interface Block {
@@ -70,7 +105,7 @@ interface Block {
   readonly lines: readonly string[];
 }
 
-const formatBytes = (bytes: number | null): string => {
+const formatBytes = (bytes: number | null) => {
   if (bytes === null) {
     return "size unknown";
   }
@@ -78,7 +113,7 @@ const formatBytes = (bytes: number | null): string => {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 };
 
-const formatValue = (value: unknown): string => {
+const formatValue = (value: PrintableValue) => {
   if (value === null || value === undefined) {
     return String(value);
   }
@@ -87,52 +122,70 @@ const formatValue = (value: unknown): string => {
     return JSON.stringify(value);
   }
 
-  if (typeof value !== "object") {
+  if (
+    Predicate.isString(value) ||
+    Predicate.isNumber(value) ||
+    Predicate.isBoolean(value) ||
+    Predicate.isBigInt(value) ||
+    Predicate.isSymbol(value)
+  ) {
     return String(value);
   }
 
+  if (!Predicate.isObject(value)) {
+    return scalarText(value);
+  }
+
   const pairs: string[] = [];
+
   for (const [key, item] of Object.entries(value)) {
     if (item === undefined || item === null) {
       continue;
     }
 
     pairs.push(
-      `${key}=${typeof item === "object" ? JSON.stringify(item) : String(item)}`
+      `${key}=${
+        Predicate.isObject(item) ? JSON.stringify(item) : scalarText(item)
+      }`
     );
   }
 
   return pairs.join(" ");
 };
 
-const headerLine = (event: WideEvent): string => {
-  const timestamp =
-    typeof event.timestamp === "string" ? event.timestamp.slice(11, 23) : "";
-  const level = String(event.level ?? "info").toUpperCase();
+const headerLine = (event: WideEvent) => {
+  const timestamp = Predicate.isString(event.timestamp)
+    ? event.timestamp.slice(11, 23)
+    : "";
+
+  const level = (event.level ?? "info").toUpperCase();
+
   const parts = [
     paint("2", timestamp),
-    paint(LEVEL_COLOR[level.toLowerCase()] ?? "0", level),
-    paint("36", `[${String(event.service ?? "")}]`),
+    paint(levelColor(level), level),
+    paint("36", `[${event.service ?? ""}]`),
   ];
 
   const { method, path } = event;
-  if (typeof method === "string" && typeof path === "string") {
+
+  if (Predicate.isString(method) && Predicate.isString(path)) {
     parts.push(`${method} ${path}`);
   }
 
-  const status = typeof event.status === "number" ? event.status : null;
+  const status = Predicate.isNumber(event.status) ? event.status : null;
+
   if (status !== null) {
     parts.push(paint(status >= 400 ? "31" : "32", String(status)));
   }
 
-  if (typeof event.duration === "string") {
+  if (Predicate.isString(event.duration)) {
     parts.push(paint("2", `in ${event.duration}`));
   }
 
   return parts.join(" ");
 };
 
-const describePayload = (payload: CapturedMessage): string => {
+const describePayload = (payload: CapturedMessage) => {
   const details: string[] = [];
 
   if (payload.contentType !== null) {
@@ -154,13 +207,12 @@ const describePayload = (payload: CapturedMessage): string => {
   }
 
   const reason = payload.omitted ?? "";
-  const note = OMIT_REASON[reason] ?? reason;
+  const note = isOmitReason(reason) ? OMIT_REASON[reason] : reason;
 
   return summary === "" ? `(${note})` : `${summary} (${note})`;
 };
 
-/** A body renders inline when it is one short line, as a block otherwise. */
-const payloadBlock = (label: string, payload: CapturedMessage): Block => {
+const payloadBlock = (label: string, payload: CapturedMessage) => {
   const summary = describePayload(payload);
   const { body } = payload;
 
@@ -168,8 +220,10 @@ const payloadBlock = (label: string, payload: CapturedMessage): Block => {
     return { head: summary, label, lines: [] };
   }
 
-  const text =
-    typeof body === "string" ? body : (JSON.stringify(body, null, 2) ?? "null");
+  const text = Predicate.isString(body)
+    ? body
+    : (JSON.stringify(body, null, 2) ?? "null");
+
   const shown =
     text.length > PRINT_LIMIT_CHARS ? text.slice(0, PRINT_LIMIT_CHARS) : text;
 
@@ -188,11 +242,18 @@ const payloadBlock = (label: string, payload: CapturedMessage): Block => {
   return { head: summary, label, lines };
 };
 
-const errorBlock = (error: unknown): Block => {
-  if (typeof error === "object" && error !== null) {
-    const record = error as Record<string, unknown>;
-    const message = typeof record.message === "string" ? record.message : "";
-    const stack = typeof record.stack === "string" ? record.stack : "";
+const errorBlock = (error: PrintableValue) => {
+  if (Predicate.isObject(error)) {
+    const message =
+      Predicate.hasProperty(error, "message") &&
+      Predicate.isString(error.message)
+        ? error.message
+        : "";
+
+    const stack =
+      Predicate.hasProperty(error, "stack") && Predicate.isString(error.stack)
+        ? error.stack
+        : "";
 
     return {
       head: message === "" ? formatValue(error) : message,
@@ -204,7 +265,7 @@ const errorBlock = (error: unknown): Block => {
   return { head: formatValue(error), label: "error", lines: [] };
 };
 
-const collectBlocks = (event: WideEvent): Block[] => {
+const collectBlocks = (event: WideEvent) => {
   const blocks: Block[] = [];
 
   for (const [key, value] of Object.entries(event)) {
@@ -225,19 +286,16 @@ const collectBlocks = (event: WideEvent): Block[] => {
 
   for (const key of PAYLOAD_KEYS) {
     const payload = event[key];
-    if (
-      typeof payload === "object" &&
-      payload !== null &&
-      "contentType" in payload
-    ) {
-      blocks.push(payloadBlock(key, payload as CapturedMessage));
+
+    if (isCapturedMessage(payload)) {
+      blocks.push(payloadBlock(key, payload));
     }
   }
 
   return blocks;
 };
 
-const render = (event: WideEvent): string => {
+const render = (event: WideEvent) => {
   const out = [headerLine(event)];
   const blocks = collectBlocks(event);
 
@@ -256,10 +314,9 @@ const render = (event: WideEvent): string => {
   return out.join("\n");
 };
 
-const terminalDrain = (ctx: DrainContext): void => {
+const terminalDrain = (ctx: DrainContext) => {
   process.stdout.write(`${render(ctx.event)}\n`);
 };
 
-/** Write the JSONL file and print the readable block beside it. */
-export const createDevDrain = (): DrainFn =>
+export const createDevDrain = () =>
   composeDrains([createFsDrain(), terminalDrain], { name: "dev-terminal" });

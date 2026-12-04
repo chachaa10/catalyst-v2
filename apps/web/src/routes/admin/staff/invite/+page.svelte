@@ -2,6 +2,7 @@
   import { deserialize } from "$app/forms"
   import { inviteStaffSchema, staffRoleSchema } from "@catalyst-v2/core/identity/contract"
   import { createForm } from "@tanstack/svelte-form"
+  import { z } from "zod"
 
   import {
     FormActions,
@@ -15,19 +16,37 @@
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
   import ActionFeedback from "#lib/feedback/action-feedback.svelte"
   import type { PageProps } from "./$types"
-  import { failureText } from "../../admin-action-transport.js"
 
   let { data, form }: PageProps = $props()
 
-  interface InviteResult extends Record<string, unknown> {
-    email?: string;
-    error?: string;
-    errors?: Record<string, string[] | undefined>;
-    success?: string;
-  }
+  const fieldErrorsSchema = z.record(z.string(), z.array(z.string()))
+
+  const inviteActionSchema = z.object({
+    email: z.string().optional(),
+    error: z.string().optional(),
+    errors: fieldErrorsSchema.optional(),
+    success: z.string().optional(),
+  })
+
+  const fieldMessageSchema = z.object({ message: z.unknown().optional() })
+
+  const failureSchema = z.looseObject({
+    error: z.string().optional(),
+    message: z.string().optional(),
+  })
+
+  type InviteActionValue =
+    | boolean
+    | number
+    | string
+    | null
+    | undefined
+    | Record<string, string[]>
+
+  type InviteActionData = Record<string, InviteActionValue>
 
   let serverError = $state("")
-  let serverErrors: Record<string, string[] | undefined> = $state({})
+  let serverErrors: Record<string, string[]> = $state({})
   let sent = $state("")
 
   const pageError = $derived(
@@ -38,12 +57,14 @@
 
   const submit = async (action: string, values: Record<string, string>) => {
     const body = new URLSearchParams(values);
+
     const response = await fetch(`?/${action}`, {
       body,
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       method: "POST",
     });
-    return deserialize<InviteResult, Record<string, unknown>>(
+
+    return deserialize<never, InviteActionData>(
       await response.text()
     );
   }
@@ -54,32 +75,49 @@
       serverError = "";
       serverErrors = {};
       const result = await submit("invite", value);
-      if (result.type === "success" && result.data?.success) {
-        sent = result.data.success;
-        formApi.reset(data.values);
-        return;
+
+      if (result.type === "success") {
+        const parsed = inviteActionSchema.safeParse(result.data);
+
+        if (parsed.success && parsed.data.success) {
+          sent = parsed.data.success;
+          formApi.reset(data.values);
+
+          return;
+        }
       }
+
       if (result.type === "failure" && result.data) {
-        const fieldErrors = result.data["errors"];
-        serverErrors =
-          fieldErrors && typeof fieldErrors === "object"
-            ? (fieldErrors as Record<string, string[] | undefined>)
-            : {};
+        const parsed = inviteActionSchema.safeParse(result.data);
+        const failure = failureSchema.safeParse(result.data);
+        serverErrors = parsed.success ? (parsed.data.errors ?? {}) : {};
         serverError = withoutBracketHint(
-          failureText(result.data, "The invitation was not sent.")
+          failure.success
+            ? (failure.data.message ?? failure.data.error ?? "The invitation was not sent.")
+            : "The invitation was not sent."
         );
       }
     },
     validators: { onBlur: inviteStaffSchema, onSubmit: inviteStaffSchema },
   }));
+
   const submitting = inviteForm.useSelector((state) => state.isSubmitting);
 
   const messages = (fieldName: string, errors: unknown[]) => {
-    const parsed = errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean);
+    const parsed = errors.flatMap((entry) => {
+      const text = z.string().safeParse(entry);
+
+      if (text.success) {
+        return text.data ? [text.data] : [];
+      }
+
+      const object = fieldMessageSchema.safeParse(entry);
+
+      const message = object.success ? String(object.data.message ?? "") : String(entry ?? "");
+
+      return message ? [message] : [];
+    });
+
     return parsed.length > 0 ? parsed : (serverErrors[fieldName] ?? []);
   };
 

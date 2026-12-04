@@ -17,7 +17,6 @@ export const clearanceEvidenceSchema = z.object({
   kind: clearanceEvidenceKindSchema,
 });
 
-/** The student chooses the accepted offer or the outside company. */
 export const requestClearanceSchema = z.object({
   applicationId: z.string().trim().optional(),
   evidence: z.array(clearanceEvidenceSchema).max(6).default([]),
@@ -29,7 +28,7 @@ export const decideClearanceSchema = z.object({
   clearanceId: z.string().trim().min(1),
   decision: clearanceDecisionSchema,
   endsAt: z.string().trim().optional(),
-  /** The revision that the adviser read on the screen. A decision needs it. */
+
   expectedRevision: z.coerce.number().int().min(1),
   reason: z.string().trim().max(2000).optional(),
   startsAt: z.string().trim().optional(),
@@ -101,10 +100,17 @@ export const placementProgressSchema = z.object({
 });
 
 export type RequestClearancePayload = z.infer<typeof requestClearanceSchema>;
+
 export type DecideClearancePayload = z.infer<typeof decideClearanceSchema>;
+
 export type JournalEntryPayload = z.infer<typeof journalEntrySchema>;
+
 export type WarDraftPayload = z.infer<typeof warDraftSchema>;
+
 export type SubmitSignedWarPayload = z.infer<typeof submitSignedWarSchema>;
+
 export type DecideWarPayload = z.infer<typeof decideWarSchema>;
+
 export type SubmitNarrativePayload = z.infer<typeof submitNarrativeSchema>;
+
 export type DecideNarrativePayload = z.infer<typeof decideNarrativeSchema>;

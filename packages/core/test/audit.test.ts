@@ -1,21 +1,30 @@
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
 import {
   auditForTarget,
   listAudit,
-} from "../src/modules/audit/application/read-audit";
+} from "@core/modules/audit/application/read-audit";
 import {
   recordAuditEvent,
   recordSensitiveRead,
-} from "../src/modules/audit/application/recording";
-import { authorize } from "../src/modules/identity/application/authorize";
-import { withTestDatabase } from "./harness/database";
-import { seedMinimum } from "./harness/fixtures";
+} from "@core/modules/audit/application/recording";
+import { authorize } from "@core/modules/identity/application/authorize";
+import { withTestDatabase } from "@core/test/harness/database";
+import { seedMinimum } from "@core/test/harness/minimum.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+
+const codeOf = <A, E extends { code: string }, R>(
+  effect: Effect.Effect<A, E, R>
+) =>
+  effect.pipe(
+    Effect.match({
+      onFailure: (error) => error.code,
+      onSuccess: () => "allowed",
+    })
+  );
 
 describe("audit module", () => {
-  it("writes one row inside the caller transaction", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("writes one row inside the caller transaction", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       await run(
@@ -37,22 +46,20 @@ describe("audit module", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]?.outcome).toBe("done");
       expect(rows[0]?.reason).toBe("The term starts in August.");
-    }));
+    });
+  });
 
-  it("writes a denial row and returns a forbidden error", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("writes a denial row and returns a forbidden error", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const outcome = await run(
-        authorize({
-          action: "read",
-          actor: seed.auditorActor,
-          resource: "audit",
-          targetType: "term",
-        }).pipe(
-          Effect.match({
-            onFailure: (error) => error.code,
-            onSuccess: () => "allowed",
+        codeOf(
+          authorize({
+            action: "read",
+            actor: seed.auditorActor,
+            resource: "audit",
+            targetType: "term",
           })
         )
       );
@@ -62,13 +69,15 @@ describe("audit module", () => {
       const rows = await db.auditEvent.findMany({
         where: { actorId: seed.auditorActor.userId },
       });
+
       expect(rows).toHaveLength(1);
       expect(rows[0]?.outcome).toBe("denied");
       expect(rows[0]?.reason).toBe("no permission");
-    }));
+    });
+  });
 
-  it("writes a row for a sensitive read from the fixed list", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("writes a row for a sensitive read from the fixed list", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       await run(
@@ -83,12 +92,14 @@ describe("audit module", () => {
       const rows = await db.auditEvent.findMany({
         where: { targetType: "student" },
       });
+
       expect(rows).toHaveLength(1);
       expect(rows[0]?.action).toBe("student_record.read");
-    }));
+    });
+  });
 
-  it("reads the rows for one target and the actor name", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reads the rows for one target and the actor name", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       await run(
@@ -112,10 +123,11 @@ describe("audit module", () => {
 
       expect(rows).toHaveLength(1);
       expect(rows[0]?.actorName).toBe("Ada Admin");
-    }));
+    });
+  });
 
-  it("filters the trail by target type", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("filters the trail by target type", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       await run(
@@ -145,5 +157,6 @@ describe("audit module", () => {
 
       expect(page.total).toBe(1);
       expect(page.rows[0]?.targetType).toBe("term");
-    }));
+    });
+  });
 });

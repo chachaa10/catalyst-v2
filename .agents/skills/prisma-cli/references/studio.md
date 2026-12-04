@@ -19,7 +19,7 @@ prisma studio [options]
 ## Options
 
 | Option | Description | Default |
-| --- | --- | --- |
+|--------|-------------|---------|
 | `--port` / `-p` | Port to start Studio on | `5555` |
 | `--browser` / `-b` | Browser to open Studio in | System default |
 | `--config` | Custom path to your Prisma config file | - |
@@ -113,19 +113,16 @@ Some recent builds also expose AI-assisted SQL authoring. Treat these as interac
 ## Common Workflow
 
 1. Run migrations:
-
    ```bash
    prisma migrate dev
    ```
 
 2. Seed data:
-
    ```bash
    prisma db seed
    ```
 
 3. Open Studio to verify:
-
    ```bash
    prisma studio
    ```
@@ -135,7 +132,6 @@ Some recent builds also expose AI-assisted SQL authoring. Treat these as interac
 ## Security Note
 
 Studio provides direct database access. Only run on:
-
 - Local development machines
 - Secure internal networks
 - Never expose publicly

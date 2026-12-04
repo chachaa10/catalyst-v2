@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { isValidIsoDate } from "./week.js";
 
-/** A private daily note. Only the student reads it. */
 export const journalEntrySchema = z.object({
   body: z
     .string()

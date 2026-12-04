@@ -18,7 +18,10 @@
   } from "#lib/components/ui/native-select/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
+  import type { AdminFailureData } from "@/routes/admin/admin-action-transport.js"
+  import { z } from "zod"
 
+  import type { PageProps } from "./$types"
   import type { ReassignPlacementForm } from "./schema.js"
   import { reassignPlacementSchema } from "./schema.js"
 
@@ -33,8 +36,20 @@
     currentAdviser: string;
     failure?: string;
     values: ReassignPlacementForm;
-    onResult: (data: Record<string, unknown>) => void;
+    onResult: (data: HandoverResult) => void;
   } = $props()
+
+  interface HandoverResult {
+    announce?: string;
+    notice?: { text: string; tone: "error" | "success" };
+    placement?: PageProps["data"]["placement"];
+  }
+
+  type HandoverPayload = HandoverResult &
+    Record<string, HandoverResult[keyof HandoverResult]>;
+
+  const failureSchema = z.object({ error: z.string() })
+  const fieldErrorSchema = z.object({ message: z.unknown() })
 
   let localFailure = $state("")
 
@@ -42,6 +57,7 @@
     defaultValues: values,
     onSubmit: async ({ value }) => {
       localFailure = ""
+
       const response = await fetch(`?/reassign`, {
         body: new URLSearchParams({
           adviserId: value.adviserId,
@@ -51,28 +67,47 @@
         headers: { accept: "application/json", "x-sveltekit-action": "true" },
         method: "POST",
       })
-      const result = deserialize<Record<string, unknown>, Record<string, unknown>>(
+
+      const result = deserialize<HandoverPayload, AdminFailureData>(
         await response.text()
       )
-      if (result.type === "success" && result.data) {
+
+      if (result.type === "success" && result.data !== undefined) {
         onResult(result.data)
+
         return
       }
-      localFailure =
-        result.type === "failure" && result.data && typeof result.data["error"] === "string"
-          ? withoutBracketHint(result.data["error"])
-          : "The placement was not moved. Try again."
+
+      const failureMessage =
+        result.type === "failure" && result.data !== undefined
+          ? failureSchema.safeParse(result.data).data?.error
+          : undefined
+
+      localFailure = withoutBracketHint(
+        failureMessage ?? "The placement was not moved. Try again."
+      )
     },
     validators: { onBlur: reassignPlacementSchema, onSubmit: reassignPlacementSchema },
   }))
+
   const submitting = handoverForm.useSelector((state) => state.isSubmitting)
 
   const messages = (errors: unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+    errors
+      .values()
+      .map((entry) => {
+        const parsed = fieldErrorSchema.safeParse(entry)
+
+        if (parsed.success && parsed.data.message !== undefined) {
+          const text = z.string().safeParse(parsed.data.message)
+
+          return text.success ? text.data : (JSON.stringify(parsed.data.message) ?? "")
+        }
+
+        return String(entry ?? "")
+      })
+      .filter((text) => text.length > 0)
+      .toArray()
 
   const shownFailure = $derived(failure || localFailure)
 </script>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -20,9 +21,9 @@
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
-  import { employerKey } from "../../employer-scope.js";
-  import type { EmployerResult } from "../../employer-query.js";
-  import { employerOptions } from "../../employer-query.js";
+  import { employerKey } from "@/routes/(employer)/employer/employer-scope.js";
+  import type { EmployerResult } from "@/routes/(employer)/employer/employer-query.js";
+  import { employerOptions } from "@/routes/(employer)/employer/employer-query.js";
   import ApplicationInterviewOfferActions from "./application-interview-offer-actions.svelte";
   import ApplicationReviewActions from "./application-review-actions.svelte";
 
@@ -30,6 +31,7 @@
 
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const options = $derived(
     employerOptions({
       client,
@@ -40,17 +42,22 @@
       url: `/employer/data/applications/${data.application.applicationId}`,
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: {
     application: PageProps["data"]["application"];
     offerId: string | null;
   } = $derived(query.data ?? { application: data.application, offerId: data.offerId });
+
   const application = $derived(confirmed.application);
   const listKey = $derived(employerKey(scope, "applications", "", ""));
   const alsoInvalidate = $derived([listKey]);
+
   const closed = $derived(
     application.status === "rejected" || application.status === "withdrawn"
   );
+
   const next = $derived(
     employerNextAction({
       offerDeadline: application.offerDeadline
@@ -61,23 +68,28 @@
     })
   );
 
+  const actionFeedbackSchema = z.object({
+    message: z.string().optional(),
+    outcome: z.object({ message: z.string().optional() }).optional(),
+  });
+
   let unknown = $state(false);
   let offerDeadlineValue = $state("");
   let feedback = $state("");
   let problem = $state("");
-  const actionForm: Record<string, unknown> = $derived(
-    (form ?? {}) as Record<string, unknown>
+
+  const parsedActionForm = $derived(actionFeedbackSchema.safeParse(form));
+
+  const actionForm = $derived(
+    parsedActionForm.success
+      ? parsedActionForm.data
+      : { message: undefined, outcome: undefined }
   );
-  const serverMessage = $derived.by(() => {
-    if ("message" in actionForm && actionForm.message) {
-      return String(actionForm.message);
-    }
-    if ("outcome" in actionForm && actionForm.outcome) {
-      const value = actionForm.outcome as Record<string, unknown>;
-      return "message" in value ? String(value.message ?? "") : "";
-    }
-    return "";
-  });
+
+  const serverMessage = $derived(
+    actionForm.message || actionForm.outcome?.message || ""
+  );
+
   const liveMessage = $derived(
     feedback ||
       serverMessage ||
@@ -91,8 +103,10 @@
           ? "The application state is already saved."
           : (result.outcome.message ?? "The change is saved.");
       problem = "";
+
       return;
     }
+
     feedback = "";
     problem =
       "transport" in result

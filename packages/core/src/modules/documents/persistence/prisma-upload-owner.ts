@@ -1,7 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
-
-import type { DocumentOwnerQuery } from "../application/ports/documents-repository";
-import type { DocumentType } from "../domain/file-policy";
+import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
+import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 
 type OwnerClient = Pick<
   Database,
@@ -13,46 +12,59 @@ type OwnerLookup = (
   input: DocumentOwnerQuery
 ) => Promise<string | null>;
 
+const hasText = (value: string | null | undefined): value is string =>
+  value !== null && value !== undefined && value.length > 0;
+
 const studentProfileFile: OwnerLookup = async (db, input) => {
+  const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
+
   const profile = await db.studentProfile.findFirst({
     select: { id: true },
-    where: {
-      ...(input.ownerId ? { id: input.ownerId } : {}),
-      userId: input.actor.userId,
-    },
+    where: { id: ownerId, userId: input.actor.userId },
   });
+
   return profile?.id ?? null;
 };
 
 const studentPlacementFile: OwnerLookup = async (db, input) => {
+  const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
+
   const placement = await db.placement.findFirst({
     select: { id: true },
     where: {
-      ...(input.ownerId ? { id: input.ownerId } : {}),
+      id: ownerId,
       profile: { userId: input.actor.userId },
       status: "active",
     },
   });
+
   return placement?.id ?? null;
 };
 
 const adviserTemplateFile: OwnerLookup = async (db, input) => {
-  if (!input.ownerId) {
+  if (!hasText(input.ownerId)) {
     return null;
   }
+
   const course = await db.sectionCourse.findFirst({
     select: { id: true },
     where: { adviserId: input.actor.userId, id: input.ownerId },
   });
+
   return course?.id ?? null;
 };
 
 const employerCompanyFile: OwnerLookup = async (db, input) => {
   const companyId =
     input.actor.scopeType === "company" ? input.actor.scopeId : null;
-  if (!companyId || (input.ownerId && input.ownerId !== companyId)) {
+
+  if (
+    !hasText(companyId) ||
+    (hasText(input.ownerId) && input.ownerId !== companyId)
+  ) {
     return null;
   }
+
   const membership = await db.companyMembership.findFirst({
     select: { companyId: true },
     where: {
@@ -61,6 +73,7 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
       userId: input.actor.userId,
     },
   });
+
   return membership?.companyId ?? null;
 };
 
@@ -83,14 +96,17 @@ const companyFiles = new Set<DocumentType>([
   "representative_authority",
 ]);
 
-const lookupFor = (input: DocumentOwnerQuery): OwnerLookup | null => {
+const lookupFor = (input: DocumentOwnerQuery) => {
   const { actor, ownerType, type } = input;
+
   if (actor.role === "student" && ownerType === "student_profile") {
     return profileFiles.has(type) ? studentProfileFile : null;
   }
+
   if (actor.role === "student" && ownerType === "placement") {
     return placementFiles.has(type) ? studentPlacementFile : null;
   }
+
   if (
     actor.role === "adviser" &&
     ownerType === "section_course" &&
@@ -98,17 +114,19 @@ const lookupFor = (input: DocumentOwnerQuery): OwnerLookup | null => {
   ) {
     return adviserTemplateFile;
   }
+
   if (actor.role === "employer" && ownerType === "company") {
     return companyFiles.has(type) ? employerCompanyFile : null;
   }
+
   return null;
 };
 
-/** The record that the actor may attach this file to. */
-export const getUploadOwner = (
+export const getUploadOwner = async (
   db: OwnerClient,
   input: DocumentOwnerQuery
-): Promise<string | null> => {
+) => {
   const lookup = lookupFor(input);
-  return lookup ? lookup(db, input) : Promise.resolve(null);
+
+  return lookup ? await lookup(db, input) : await Promise.resolve(null);
 };

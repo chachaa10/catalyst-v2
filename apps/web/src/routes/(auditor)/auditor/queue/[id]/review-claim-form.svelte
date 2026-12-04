@@ -23,6 +23,7 @@
     onSubmit: () => onClaim(),
     validators: { onSubmit: claimSchema },
   }));
+
   const submitting = claimForm.useSelector((state) => state.isSubmitting);
 </script>
 

@@ -1,9 +1,11 @@
 <script lang="ts">
+  import type { ActionResult } from "$app/forms";
   import { createForm } from "@tanstack/svelte-form";
   import { untrack } from "svelte";
 
   import { LoadingButton } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { signUpDefaults, signUpSchema } from "#lib/auth/forms.ts";
@@ -20,11 +22,19 @@
     switchToSignIn: () => void;
   } = $props();
 
+  const isActionResult = (value: unknown): value is ActionResult =>
+    typeof value === "object" &&
+    value !== null &&
+    "type" in value &&
+    typeof value.type === "string";
+
   const initial = untrack(() => initialForm ?? null);
   let done = $state(Boolean(initial?.accountCreated));
+
   let failure = $state.raw<AuthFormState | null>(
     initial?.error || initial?.errors ? initial : null
   );
+
   let status = $state(initial?.status ?? "");
 
   const signUpForm = createForm(() => ({
@@ -41,17 +51,23 @@
       failure = null;
       status = "Creating account…";
       const sent = await postAction("signUp", value);
+
       if (!sent.ok) {
         failure = { error: sent.error };
         status = "";
+
         return;
       }
-      const state = stateOf(sent.result);
+
+      const state = isActionResult(sent.result) ? stateOf(sent.result) : null;
+
       if (state?.error || state?.errors) {
         failure = state;
         status = "";
+
         return;
       }
+
       if (state?.accountCreated) {
         done = true;
         status =
@@ -61,6 +77,7 @@
     },
     validators: { onBlur: signUpSchema, onSubmit: signUpSchema },
   }));
+
   const submitting = signUpForm.useSelector((state) => state.isSubmitting);
 </script>
 
@@ -248,15 +265,15 @@
           data-invalid={errors.length ? true : undefined}
           orientation="horizontal"
         >
-          <!-- ste-svelte-tag-ok: the native checkbox keeps the no-JS form payload -->
-          <input
+          
+          <Checkbox
             aria-invalid={errors.length ? true : undefined}
             checked={field.state.value}
             class="size-4 rounded border-border accent-primary"
             id="sign-up-terms"
             name={field.name}
-            onchange={(event) => field.handleChange(event.currentTarget.checked)}
-            type="checkbox"
+            value="on"
+            onCheckedChange={(checked) => field.handleChange(checked === true)}
           />
           <Field.Label class="font-normal" for="sign-up-terms">
             I accept the terms of the internship partnership.

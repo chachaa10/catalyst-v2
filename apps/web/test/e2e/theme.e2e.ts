@@ -3,12 +3,12 @@ import type { Locator } from "@playwright/test";
 
 const darkClass = /\bdark\b/u;
 
-const openAccountMenu = async (trigger: Locator): Promise<void> => {
-  // The server renders the trigger before hydration attaches its key handler.
+const openAccountMenu = async (trigger: Locator) => {
   await expect(async () => {
     if ((await trigger.getAttribute("aria-expanded")) !== "true") {
       await trigger.press("Enter");
     }
+
     await expect(trigger).toHaveAttribute("aria-expanded", "true", {
       timeout: 500,
     });

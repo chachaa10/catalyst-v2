@@ -151,6 +151,19 @@ Enforce rules 1 to 8 with `dependency-cruiser`. Use package exports to hide inte
 }
 ```
 
+`@catalyst-v2/auth` and `@catalyst-v2/db` publish source files through explicit exports. Add a new export to the package manifest before any new subpath import. The current entries are:
+
+| Package | Subpath | Target |
+| --- | --- | --- |
+| `@catalyst-v2/auth` | `.` | `src/index.ts` |
+| `@catalyst-v2/auth` | `./password-policy` | `src/password-policy.ts` |
+| `@catalyst-v2/db` | `.` | `src/index.ts` |
+| `@catalyst-v2/db` | `./config` | `src/config.ts` |
+| `@catalyst-v2/db` | `./generated` | `prisma/generated/client.ts` |
+| `@catalyst-v2/db` | `./rate-limit` | `src/rate-limit.ts` |
+
+Treat each manifest as the source of truth. Check it before you add a subpath import.
+
 `<module>.public.ts` is a reviewed facade. It is not a barrel that re-exports every file.
 
 ## Presentation layer

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
 import {
   EnrollmentStatus,
   RoleScope,
@@ -9,14 +8,11 @@ import {
   UserRole,
   UserState,
 } from "@catalyst-v2/db/generated";
-import { Effect } from "effect";
-
-import { databaseError } from "../../../shared/errors";
 import type {
   CreateDataRequestInput,
+  StudentsRepository,
   StudentViewer,
-  StudentsRepositoryShape,
-} from "../application/ports/students-repository";
+} from "@core/modules/students/application/ports/students-repository";
 import type {
   AccountState,
   DataRequestRow,
@@ -28,8 +24,21 @@ import type {
   StudentDetail,
   StudentOptions,
   StudentRow,
-} from "../domain/students";
+} from "@core/modules/students/domain/students";
+import { databaseError } from "@core/shared/errors";
+import { Effect } from "effect";
+
 import { hashPassword } from "./password-hash";
+
+type StudentsRepositoryContract = typeof StudentsRepository.Service;
+
+const isDataRequestStatus = (
+  value: string
+): value is DataRequestRow["status"] =>
+  value === "submitted" || value === "approved" || value === "rejected";
+
+const isDataRequestType = (value: string): value is DataRequestType =>
+  value === "access" || value === "correction" || value === "deletion";
 
 const fullName = (row: {
   extensionName: string | null;
@@ -38,25 +47,31 @@ const fullName = (row: {
   middleName: string | null;
 }) =>
   [row.firstName, row.middleName ?? "", row.lastName, row.extensionName ?? ""]
+    .values()
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
+    .toArray()
     .join(" ");
 
 const accountStateOf = (
   userId: string | null,
   deactivatedAt: Date | null | undefined
-): AccountState => {
+) => {
   if (userId === null) {
-    return "none";
+    return "none" satisfies AccountState;
   }
-  return deactivatedAt ? "deactivated" : "active";
+
+  return deactivatedAt
+    ? ("deactivated" satisfies AccountState)
+    : ("active" satisfies AccountState);
 };
 
-const placementStateOf = (status: string | undefined): PlacementState => {
+const placementStateOf = (status: string | undefined) => {
   if (status === "active" || status === "completed" || status === "ended") {
-    return status;
+    return status satisfies PlacementState;
   }
-  return "none";
+
+  return "none" satisfies PlacementState;
 };
 
 interface StudentSource {
@@ -104,9 +119,10 @@ const studentInclude = {
 const toStudent = (
   row: StudentSource,
   user: { deactivatedAt: Date | null; email: string } | undefined
-): StudentRow => {
+) => {
   const [enrollment] = row.enrollments;
   const [placement] = row.placements;
+
   return {
     accountState: accountStateOf(row.userId, user?.deactivatedAt),
     email: row.email ?? user?.email ?? "",
@@ -121,20 +137,21 @@ const toStudent = (
     studentId: row.studentId,
     userId: row.userId,
     yearLevel: row.yearLevel,
-  };
+  } satisfies StudentRow;
 };
 
 const toDetail = (
   row: StudentSource,
   user: { deactivatedAt: Date | null; email: string } | undefined
-): StudentDetail => ({
-  ...toStudent(row, user),
-  extensionName: row.extensionName ?? "",
-  firstName: row.firstName,
-  middleName: row.middleName ?? "",
-  programId: row.programId,
-  surname: row.lastName,
-});
+) =>
+  ({
+    ...toStudent(row, user),
+    extensionName: row.extensionName ?? "",
+    firstName: row.firstName,
+    middleName: row.middleName ?? "",
+    programId: row.programId,
+    surname: row.lastName,
+  }) satisfies StudentDetail;
 
 const toDataRequest = (row: {
   actionTaken: string | null;
@@ -144,18 +161,28 @@ const toDataRequest = (row: {
   id: string;
   status: string;
   type: string;
-}): DataRequestRow => ({
-  actionTaken: row.actionTaken,
-  createdAt: row.createdAt,
-  decision: row.decision,
-  details: row.details,
-  id: row.id,
-  status: row.status as DataRequestRow["status"],
-  type: row.type as DataRequestType,
-});
+}) => {
+  if (!isDataRequestStatus(row.status) || !isDataRequestType(row.type)) {
+    throw new Error("The data request holds an unsupported state.");
+  }
+
+  return {
+    actionTaken: row.actionTaken,
+    createdAt: row.createdAt,
+    decision: row.decision,
+    details: row.details,
+    id: row.id,
+    status: row.status,
+    type: row.type,
+  };
+};
 
 const userIdsOf = (rows: { userId: string | null }[]) => [
-  ...new Set(rows.flatMap((row) => (row.userId ? [row.userId] : []))),
+  ...new Set(
+    rows.flatMap((row) =>
+      row.userId !== null && row.userId.length > 0 ? [row.userId] : []
+    )
+  ),
 ];
 
 type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
@@ -209,15 +236,7 @@ const profileData = (row: {
   yearLevel: row.yearLevel,
 });
 
-/**
- * The student records that one role may read. An Admin reaches the roster.
- * An adviser reaches the students of the own placements and clearance
- * folders. A student reaches the own record. An employer reaches a student who
- * applied to the own company.
- */
-const studentScopeFor = (
-  viewer: StudentViewer
-): Prisma.StudentProfileWhereInput => {
+const studentScopeFor = (viewer: StudentViewer) => {
   if (viewer.role === "adviser") {
     return {
       OR: [
@@ -234,10 +253,16 @@ const studentScopeFor = (
       ],
     };
   }
+
   if (viewer.role === "student") {
     return { userId: viewer.userId };
   }
-  if (viewer.role === "employer" && viewer.companyId) {
+
+  if (
+    viewer.role === "employer" &&
+    viewer.companyId !== null &&
+    viewer.companyId.length > 0
+  ) {
     return {
       OR: [
         { placements: { some: { companyId: viewer.companyId } } },
@@ -249,55 +274,66 @@ const studentScopeFor = (
       ],
     };
   }
+
   return {};
 };
 
-export const createPrismaStudentsRepository = (
-  db: Database
-): StudentsRepositoryShape => ({
-  listStudents: (viewer) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the students."),
-      try: async () => {
-        const rows = await db.studentProfile.findMany({
-          include: studentInclude,
-          orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-          where: { ...studentScopeFor(viewer), state: StudentState.active },
-        });
-        const users = await db.user.findMany({
-          select: { deactivatedAt: true, email: true, id: true },
-          where: { id: { in: userIdsOf(rows) } },
-        });
-        const byId = new Map(users.map((user) => [user.id, user]));
-        return rows.map((row) =>
-          toStudent(row, row.userId ? byId.get(row.userId) : undefined)
-        );
-      },
-    }),
+export const createPrismaStudentsRepository = (db: Database) =>
+  ({
+    listStudents: (viewer) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the students."),
+        try: async () => {
+          const rows = await db.studentProfile.findMany({
+            include: studentInclude,
+            orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+            where: { ...studentScopeFor(viewer), state: StudentState.active },
+          });
 
-  getStudent: (id, viewer) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the student."),
-      try: async () => {
-        const row = await db.studentProfile.findFirst({
-          include: studentInclude,
-          where: { ...studentScopeFor(viewer), id },
-        });
-        if (!row) {
-          return null;
-        }
-        const user = row.userId
-          ? await db.user.findUnique({
-              select: { deactivatedAt: true, email: true },
-              where: { id: row.userId },
-            })
-          : null;
-        return toDetail(row, user ?? undefined);
-      },
-    }),
+          const users = await db.user.findMany({
+            select: { deactivatedAt: true, email: true, id: true },
+            where: { id: { in: userIdsOf(rows) } },
+          });
 
-  listOptions: () =>
-    Effect.tryPromise({
+          const byId = new Map(users.map((user) => [user.id, user]));
+
+          return rows.map((row) =>
+            toStudent(
+              row,
+              row.userId !== null && row.userId.length > 0
+                ? byId.get(row.userId)
+                : undefined
+            )
+          );
+        },
+      }),
+
+    getStudent: (id, viewer) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the student."),
+        try: async () => {
+          const row = await db.studentProfile.findFirst({
+            include: studentInclude,
+            where: { ...studentScopeFor(viewer), id },
+          });
+
+          if (!row) {
+            return null;
+          }
+
+          const user =
+            row.userId !== null && row.userId.length > 0
+              ? await db.user.findUnique({
+                  select: { deactivatedAt: true, email: true },
+                  where: { id: row.userId },
+                })
+              : null;
+
+          return toDetail(row, user ?? undefined);
+        },
+      }),
+
+    listOptions: Effect.tryPromise({
       catch: () => databaseError("Could not read the form options."),
       try: async () => {
         const [institution, programs, sectionCourses] = await Promise.all([
@@ -333,6 +369,7 @@ export const createPrismaStudentsRepository = (
             },
           }),
         ]);
+
         return {
           institutionId: institution?.id ?? "",
           programs,
@@ -348,230 +385,247 @@ export const createPrismaStudentsRepository = (
       },
     }),
 
-  findProgram: (code) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the program."),
-      try: () =>
-        db.program.findFirst({
-          select: { code: true, id: true, name: true, ojtStartYear: true },
-          where: { code: { equals: code.trim(), mode: "insensitive" } },
-        }),
-    }),
+    findProgram: (code) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the program."),
+        try: async () =>
+          await db.program.findFirst({
+            select: { code: true, id: true, name: true, ojtStartYear: true },
+            where: { code: { equals: code.trim(), mode: "insensitive" } },
+          }),
+      }),
 
-  findSectionCourse: (input) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the section course."),
-      try: () =>
-        db.sectionCourse
-          .findFirst({
-            select: {
-              id: true,
-              practicumCourse: { select: { code: true } },
-              section: {
-                select: {
-                  code: true,
-                  programId: true,
-                  termId: true,
-                  yearLevel: true,
+    findSectionCourse: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the section course."),
+        try: async () =>
+          await db.sectionCourse
+            .findFirst({
+              select: {
+                id: true,
+                practicumCourse: { select: { code: true } },
+                section: {
+                  select: {
+                    code: true,
+                    programId: true,
+                    termId: true,
+                    yearLevel: true,
+                  },
                 },
               },
-            },
-            where: {
-              archivedAt: null,
-              practicumCourse: {
-                code: { equals: input.courseCode, mode: "insensitive" },
-              },
-              section: {
+              where: {
                 archivedAt: null,
-                code: { equals: input.sectionCode, mode: "insensitive" },
-                programId: input.programId,
+                practicumCourse: {
+                  code: { equals: input.courseCode, mode: "insensitive" },
+                },
+                section: {
+                  archivedAt: null,
+                  code: { equals: input.sectionCode, mode: "insensitive" },
+                  programId: input.programId,
+                },
               },
-            },
-          })
-          .then((row) =>
-            row
-              ? {
-                  courseCode: row.practicumCourse.code.toUpperCase(),
-                  id: row.id,
-                  programId: row.section.programId,
-                  sectionCode: row.section.code,
-                  termId: row.section.termId,
-                  yearLevel: row.section.yearLevel,
-                }
-              : null
-          ),
-    }),
+            })
+            .then((row) =>
+              row
+                ? {
+                    courseCode: row.practicumCourse.code.toUpperCase(),
+                    id: row.id,
+                    programId: row.section.programId,
+                    sectionCode: row.section.code,
+                    termId: row.section.termId,
+                    yearLevel: row.section.yearLevel,
+                  }
+                : null
+            ),
+      }),
 
-  findActiveStudent: (studentId) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the student."),
-      try: () =>
-        db.studentProfile.findFirst({
-          select: { id: true, userId: true },
-          where: { state: StudentState.active, studentId },
-        }),
-    }),
+    findActiveStudent: (studentId) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the student."),
+        try: async () =>
+          await db.studentProfile.findFirst({
+            select: { id: true, userId: true },
+            where: { state: StudentState.active, studentId },
+          }),
+      }),
 
-  findStudentByEmail: (email) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the student."),
-      try: () =>
-        db.studentProfile.findFirst({
-          select: { id: true },
-          where: { email, state: StudentState.active },
-        }),
-    }),
+    findStudentByEmail: (email) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the student."),
+        try: async () =>
+          await db.studentProfile.findFirst({
+            select: { id: true },
+            where: { email, state: StudentState.active },
+          }),
+      }),
 
-  countLivePlacements: (profileId) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the placements."),
-      try: () => db.placement.count({ where: { profileId, status: "active" } }),
-    }),
+    countLivePlacements: (profileId) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the placements."),
+        try: async () =>
+          await db.placement.count({ where: { profileId, status: "active" } }),
+      }),
 
-  saveStudent: (record) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not save the student."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const data = profileData(record);
-          const profile = record.id
-            ? await tx.studentProfile.update({
-                data,
-                where: { id: record.id },
+    saveStudent: (record) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not save the student."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const data = profileData(record);
+
+            const profile =
+              record.id !== null && record.id.length > 0
+                ? await tx.studentProfile.update({
+                    data,
+                    where: { id: record.id },
+                  })
+                : await tx.studentProfile.create({ data });
+
+            await enrollmentFor(
+              tx,
+              profile.id,
+              record.sectionCourseId,
+              record.termId
+            );
+            await tx.auditEvent.create({
+              data: {
+                action:
+                  record.id !== null && record.id.length > 0
+                    ? "student.update"
+                    : "student.create",
+                actorId: record.actorId,
+                actorRole: record.actorRole,
+                metadata: { studentId: record.studentId },
+                outcome: "done",
+                targetId: profile.id,
+                targetType: "student",
+              },
+            });
+
+            return { id: profile.id };
+          }),
+      }),
+
+    saveImportRows: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not save the import rows."),
+        try: async () => {
+          await db.$transaction(async (tx) => {
+            await Promise.all(
+              input.rows.map(async (row) => {
+                await saveImportRow(tx, input.actorId, input.actorRole, row);
               })
-            : await tx.studentProfile.create({ data });
-          await enrollmentFor(
-            tx,
-            profile.id,
-            record.sectionCourseId,
-            record.termId
-          );
-          await tx.auditEvent.create({
-            data: {
-              action: record.id ? "student.update" : "student.create",
-              actorId: record.actorId,
-              actorRole: record.actorRole,
-              metadata: { studentId: record.studentId },
-              outcome: "done",
-              targetId: profile.id,
-              targetType: "student",
-            },
+            );
           });
-          return { id: profile.id };
-        }),
-    }),
+        },
+      }),
 
-  saveImportRows: (input) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not save the import rows."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          await Promise.all(
-            input.rows.map((row) =>
-              saveImportRow(tx, input.actorId, input.actorRole, row)
-            )
+    selectAccountCandidates: (profileIds) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the students."),
+        try: async () => {
+          const rows = await db.studentProfile.findMany({
+            select: {
+              email: true,
+              firstName: true,
+              id: true,
+              lastName: true,
+              programId: true,
+              studentId: true,
+              userId: true,
+            },
+            where: { id: { in: profileIds }, state: StudentState.active },
+          });
+
+          return rows.map(
+            (row) =>
+              ({
+                email: row.email,
+                hasAccount: row.userId !== null,
+                name: fullName({
+                  extensionName: null,
+                  firstName: row.firstName,
+                  lastName: row.lastName,
+                  middleName: null,
+                }),
+                profileId: row.id,
+                programId: row.programId,
+                studentId: row.studentId,
+              }) satisfies StudentAccountCandidate
           );
-        }),
-    }),
+        },
+      }),
 
-  selectAccountCandidates: (profileIds) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the students."),
-      try: async () => {
-        const rows = await db.studentProfile.findMany({
-          select: {
-            email: true,
-            firstName: true,
-            id: true,
-            lastName: true,
-            programId: true,
-            studentId: true,
-            userId: true,
-          },
-          where: { id: { in: profileIds }, state: StudentState.active },
-        });
-        return rows.map(
-          (row) =>
-            ({
-              email: row.email,
-              hasAccount: row.userId !== null,
-              name: fullName({
-                extensionName: null,
-                firstName: row.firstName,
-                lastName: row.lastName,
-                middleName: null,
-              }),
-              profileId: row.id,
-              programId: row.programId,
-              studentId: row.studentId,
-            }) satisfies StudentAccountCandidate
-        );
-      },
-    }),
-
-  createAccounts: (input) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not create the accounts."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const created = await Promise.all(
-            input.accounts.map((account) =>
-              createAccount(tx, input.actorId, input.actorRole, account).then(
-                (userId) => ({ profileId: account.profileId, userId })
+    createAccounts: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not create the accounts."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const created = await Promise.all(
+              input.accounts.map(
+                async (account) =>
+                  await createAccount(
+                    tx,
+                    input.actorId,
+                    input.actorRole,
+                    account
+                  ).then((userId) => ({ profileId: account.profileId, userId }))
               )
-            )
-          );
-          return created;
-        }),
-    }),
+            );
 
-  findProfileByUser: (userId) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the student."),
-      try: () =>
-        db.studentProfile.findFirst({
-          select: { id: true },
-          where: { state: StudentState.active, userId },
-        }),
-    }),
+            return created;
+          }),
+      }),
 
-  listDataRequests: (profileId) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not read the requests."),
-      try: () =>
-        db.dataSubjectRequest.findMany({
-          orderBy: { createdAt: "desc" },
-          where: { profileId },
-        }),
-    }).pipe(Effect.map((rows) => rows.map((row) => toDataRequest(row)))),
+    findProfileByUser: (userId) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the student."),
+        try: async () =>
+          await db.studentProfile.findFirst({
+            select: { id: true },
+            where: { state: StudentState.active, userId },
+          }),
+      }),
 
-  createDataRequest: (input: CreateDataRequestInput) =>
-    Effect.tryPromise({
-      catch: () => databaseError("Could not save the request."),
-      try: () =>
-        db.$transaction(async (tx) => {
-          const row = await tx.dataSubjectRequest.create({
-            data: {
-              details: input.details,
-              profileId: input.profileId,
-              type: input.type,
-            },
-          });
-          await tx.auditEvent.create({
-            data: {
-              action: "data_request.create",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { type: input.type },
-              outcome: "done",
-              targetId: row.id,
-              targetType: "data_request",
-            },
-          });
-          return toDataRequest(row);
-        }),
-    }),
-});
+    listDataRequests: (profileId) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the requests."),
+        try: async () =>
+          await db.dataSubjectRequest.findMany({
+            orderBy: { createdAt: "desc" },
+            where: { profileId },
+          }),
+      }).pipe(Effect.map((rows) => rows.map((row) => toDataRequest(row)))),
+
+    createDataRequest: (input: CreateDataRequestInput) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not save the request."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const row = await tx.dataSubjectRequest.create({
+              data: {
+                details: input.details,
+                profileId: input.profileId,
+                type: input.type,
+              },
+            });
+
+            await tx.auditEvent.create({
+              data: {
+                action: "data_request.create",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: { type: input.type },
+                outcome: "done",
+                targetId: row.id,
+                targetType: "data_request",
+              },
+            });
+
+            return toDataRequest(row);
+          }),
+      }),
+  }) satisfies StudentsRepositoryContract;
 
 const saveImportRow = async (
   tx: TransactionClient,
@@ -580,18 +634,22 @@ const saveImportRow = async (
   row: ImportSaveRow
 ) => {
   const data = profileData(row);
-  const profile = row.existingProfileId
-    ? await tx.studentProfile.update({
-        data,
-        where: { id: row.existingProfileId },
-      })
-    : await tx.studentProfile.create({ data });
+
+  const profile =
+    row.existingProfileId !== null && row.existingProfileId.length > 0
+      ? await tx.studentProfile.update({
+          data,
+          where: { id: row.existingProfileId },
+        })
+      : await tx.studentProfile.create({ data });
+
   await enrollmentFor(tx, profile.id, row.sectionCourseId, row.termId);
   await tx.auditEvent.create({
     data: {
-      action: row.existingProfileId
-        ? "student.import_update"
-        : "student.import_create",
+      action:
+        row.existingProfileId !== null && row.existingProfileId.length > 0
+          ? "student.import_update"
+          : "student.import_create",
       actorId,
       actorRole,
       metadata: { line: row.line },
@@ -652,5 +710,6 @@ const createAccount = async (
       targetType: "account",
     },
   });
+
   return userId;
 };

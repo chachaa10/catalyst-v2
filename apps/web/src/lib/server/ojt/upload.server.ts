@@ -1,9 +1,3 @@
-/**
- * Read one private PDF from a multipart form.
- *
- * The first release checks the type and the size only. It does not scan for
- * malware. The screen never shows the upload inline.
- */
 const maxBytes = 10 * 1024 * 1024;
 
 export type PdfUpload =
@@ -17,16 +11,10 @@ export interface UploadedPdf {
   sizeBytes: number;
 }
 
-export const readPdfUpload = async (
-  request: Request,
-  field: string
-): Promise<PdfUpload> => readPdfFrom(await request.formData(), field);
+export const readPdfUpload = async (request: Request, field: string) =>
+  await readPdfFrom(await request.formData(), field);
 
-/** Read the PDF from a form that the action already parsed. */
-export const readPdfFrom = async (
-  form: FormData,
-  field: string
-): Promise<PdfUpload> => {
+export const readPdfFrom = async (form: FormData, field: string) => {
   const value = form.get(field);
 
   if (!(value instanceof File)) {

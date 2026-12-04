@@ -1,7 +1,7 @@
 import type { RequestHandler } from "@sveltejs/kit";
 
-import { ENV } from "../../../../env.server";
-import { db } from "../../../../services";
+import { ENV } from "@/env.server";
+import { db } from "@/services";
 
 export const GET: RequestHandler = async () => {
   const startedAt = Date.now();

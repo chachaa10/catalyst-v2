@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.join(import.meta.dirname, "..");
+
 const defaultPath = path.join(
   root,
   "packages",
@@ -10,11 +11,9 @@ const defaultPath = path.join(
   "schema",
   "auth.prisma"
 );
+
 const schemaPath = process.argv[2] ?? defaultPath;
 
-/**
- * Stop the script with a clear message.
- */
 const fail = (message: string): never => {
   console.error(`patch-auth-schema: ${message}`);
   process.exit(1);
@@ -22,18 +21,20 @@ const fail = (message: string): never => {
 
 const schema = readFileSync(schemaPath, "utf-8");
 const start = schema.indexOf("model User {");
+
 if (start === -1) {
   fail("The User model is missing.");
 }
 
 const end = schema.indexOf("\n}", start);
+
 if (end === -1) {
   fail("The User model is not closed.");
 }
 
 let block = schema.slice(start, end);
 
-const addMustChangePassword = (value: string): string => {
+const addMustChangePassword = (value: string) => {
   if (value.includes("mustChangePassword")) {
     return value;
   }
@@ -44,7 +45,7 @@ const addMustChangePassword = (value: string): string => {
   );
 };
 
-const addRoleAssignments = (value: string): string => {
+const addRoleAssignments = (value: string) => {
   if (value.includes("roleAssignments")) {
     return value;
   }
@@ -55,7 +56,7 @@ const addRoleAssignments = (value: string): string => {
   );
 };
 
-const addStateFields = (value: string): string => {
+const addStateFields = (value: string) => {
   if (value.includes("username")) {
     return value;
   }
@@ -66,7 +67,7 @@ const addStateFields = (value: string): string => {
   );
 };
 
-const addInvitations = (value: string): string => {
+const addInvitations = (value: string) => {
   if (value.includes("invitationsSent")) {
     return value;
   }
@@ -77,7 +78,7 @@ const addInvitations = (value: string): string => {
   );
 };
 
-const addTermsAcceptances = (value: string): string => {
+const addTermsAcceptances = (value: string) => {
   if (value.includes("termsAcceptances")) {
     return value;
   }
@@ -93,6 +94,7 @@ const nextBlock = addTermsAcceptances(
     addRoleAssignments(addStateFields(addMustChangePassword(block)))
   )
 );
+
 if (!nextBlock.includes("mustChangePassword")) {
   fail("The emailVerified field is missing.");
 }
@@ -119,9 +121,11 @@ if (nextBlock === block) {
 }
 
 block = nextBlock;
+
 writeFileSync(
   schemaPath,
   schema.slice(0, start) + block + schema.slice(end),
   "utf-8"
 );
+
 console.log(`patch-auth-schema: Updated ${schemaPath}.`);

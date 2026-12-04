@@ -3,6 +3,7 @@
   import { studentYearLevels } from "@catalyst-v2/core/students/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import { formatStatus } from "#lib/admin/format.ts";
   import {
@@ -16,25 +17,86 @@
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
-  import { studentDraftSchema } from "../new/schema.js";
+  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
+  import { studentDraftSchema } from "@/routes/admin/students/new/schema.js";
 
-  import type { FormError } from "../../terms/form-action.js";
-  import { fieldMessages, submitValues } from "../../terms/form-action.js";
-  import type { StatusTone } from "#lib/components/app/index.js";
+  import { postAction } from "@/routes/admin/terms/form-action.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   const student = $derived(data.student);
+
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  interface FormError<V> {
+    readonly error?: string | null;
+    readonly errors?: Record<string, string[] | undefined>;
+    readonly message?: string;
+    readonly values: V;
+  }
+
+  const valuesSchema = z.object({
+    email: z.string(),
+    extensionName: z.string(),
+    firstName: z.string(),
+    middleName: z.string(),
+    programId: z.string(),
+    sectionCourseId: z.string(),
+    studentId: z.string(),
+    surname: z.string(),
+    yearLevel: z.string(),
+  });
+
+  const formErrorSchema = z.looseObject({
+    error: z.string().nullish().optional(),
+    errors: z.record(z.string(), z.array(z.string()).optional()).optional(),
+    message: z.string().optional(),
+    values: valuesSchema,
+  });
+
+  const isFormWithValues = (value: unknown): value is FormError<Values> =>
+    formErrorSchema.safeParse(value).success;
+
+  const actionFeedbackSchema = z.looseObject({
+    error: z.string().min(1).optional(),
+    message: z.string().min(1).optional(),
+  });
+
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const sent = result.type === "failure" ? result.data : undefined;
+      const parsed = actionFeedbackSchema.safeParse(sent ?? {});
+
+      if (parsed.success) {
+        if (parsed.data.error) {
+          return parsed.data.error;
+        }
+
+        if (parsed.data.message) {
+          return parsed.data.message;
+        }
+      }
+
+      return "Could not save. Try again.";
+    }
+
+    return null;
+  };
+
+  const initial = untrack(() => (isFormWithValues(form) ? form : null));
   let updateError = $state(initial?.error ?? "");
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -51,19 +113,24 @@
     },
     validators: { onBlur: studentDraftSchema, onSubmit: studentDraftSchema },
   }));
+
   const isSubmitting = studentForm.useSelector((state) => state.isSubmitting);
 
   let saved = $state(false);
+
   const clearSaved = () => {
     saved = false;
   };
+
   $effect(() => {
     if (!saved) {
       return;
     }
+
     const timer = setTimeout(() => {
       saved = false;
     }, 3000);
+
     return () => {
       clearTimeout(timer);
     };
@@ -76,43 +143,76 @@
       (course) => course.programId === studentValues.current.programId
     )
   );
+
   const currentSection = $derived(
     data.options.sectionCourses.find(
       (course) => course.id === studentValues.current.sectionCourseId
     )
   );
-  const suffixes: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
-  const yearLabel = (year: number) => `${year}${suffixes[year] ?? "th"} Year`;
+
+  const suffixes = new Map([
+    [1, "st"],
+    [2, "nd"],
+    [3, "rd"],
+  ]);
+
+  const yearLabel = (year: number) => `${year}${suffixes.get(year) ?? "th"} Year`;
+
   const programLabel = (programId: string) => {
     const program = data.options.programs.find((row) => row.id === programId);
+
     return program ? `${program.code.toUpperCase()} · ${program.name}` : programId;
   };
-  const accountTone = (state: string): StatusTone => {
+
+  const accountTone = (state: string) => {
     if (state === "active") {
       return "success";
     }
+
     if (state === "deactivated") {
       return "danger";
     }
+
     return "attention";
   };
+
   const accountLabel = $derived(
     student.accountState === "none" ? "No account" : formatStatus(student.accountState)
   );
+
   const accountNote = $derived.by(() => {
     if (student.accountState === "active") {
       return "The account can sign in.";
     }
+
     if (student.accountState === "deactivated") {
       return "The account cannot sign in. Restore it from the staff list.";
     }
+
     return "The student has no sign-in account. Create it from the student list.";
   });
-  const messages = (name: keyof Values, current: unknown) => {
+
+  const messageTextSchema = z.string();
+  const messageObjectSchema = z.looseObject({ message: z.string() });
+
+  const messages = (name: keyof Values, current: readonly unknown[]) => {
     const server = initial?.errors?.[name];
-    return server && server.length > 0
-      ? server
-      : fieldMessages(current);
+
+    if (server && server.length > 0) {
+      return server;
+    }
+
+    return current.flatMap((entry) => {
+      const text = messageTextSchema.safeParse(entry);
+
+      if (text.success) {
+        return [text.data];
+      }
+
+      const structured = messageObjectSchema.safeParse(entry);
+
+      return structured.success ? [structured.data.message] : [];
+    });
   };
 </script>
 
@@ -265,10 +365,10 @@
                 <Field.Field class="sm:col-span-2" data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="sectionCourseId">Section course</Field.Label>
                   <NativeSelect aria-invalid={errors.length ? true : undefined} id="sectionCourseId" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
-                    <!-- ste-svelte-tag-ok: NativeSelect needs native option elements for no-JavaScript posts -->
-                  <option value="">Choose the section course</option>
+                    
+                  <NativeSelectOption value="">Choose the section course</NativeSelectOption>
                     {#each sections as course (course.id)}
-                      <option value={course.id}>{course.sectionCode} {course.courseCode} · {yearLabel(course.yearLevel)}</option>
+                      <NativeSelectOption value={course.id}>{course.sectionCode} {course.courseCode} · {yearLabel(course.yearLevel)}</NativeSelectOption>
                     {/each}
                   </NativeSelect>
                   {#if errors.length}<Field.Error errors={errors.map((message) => ({ message }))} />{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -25,15 +26,21 @@
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
-  import { closePostingDraftSchema } from "../schemas.js";
-  import { employerKey } from "../../employer-scope.js";
-  import { employerBody, employerOptions, employerWrite } from "../../employer-query.js";
+  import { closePostingDraftSchema } from "@/routes/(employer)/employer/postings/schemas.js";
+  import { employerKey } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerOptions, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
   import PostingEditForm from "./posting-edit-form.svelte";
 
   let { data, form }: PageProps = $props();
 
+  const savedDetailSchema = z.looseObject({ id: z.string() });
+
+  const isSavedDetail = (value: unknown): value is Detail =>
+    savedDetailSchema.safeParse(value).success;
+
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const options = $derived(
     employerOptions({
       client,
@@ -52,7 +59,9 @@
       url: `/employer/data/postings/${data.posting.id}`,
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: {
     canEdit: boolean;
     lock: PageProps["data"]["lock"];
@@ -72,33 +81,49 @@
       values: data.values,
     }
   );
+
   const posting = $derived(confirmed.posting);
   const listKey = $derived(employerKey(scope, "postings", ""));
   const alsoInvalidate = $derived([listKey]);
+
   const primary = $derived.by(() => {
     if (posting.status === "draft") {
       return "publish";
     }
+
     if (posting.status === "published") {
       return "close";
     }
+
     return "reopen";
   });
+
   const blocked = $derived(
     confirmed.publishBlock !== null || confirmed.recruitmentBlock !== null
   );
-  const actionForm: Record<string, unknown> = $derived(
-    (form ?? {}) as Record<string, unknown>
+
+  const actionForm = $derived(
+    z
+      .looseObject({
+        error: z.unknown().optional(),
+        kept: z.boolean().optional(),
+        values: z.unknown().optional(),
+      })
+      .catch({})
+      .parse(form)
   );
-  const kept = $derived(
-    "values" in actionForm
-      ? (actionForm.values as Record<string, string> | undefined)
-      : undefined
+
+  const keptValues = $derived(
+    z.record(z.string(), z.string()).safeParse(actionForm.values)
   );
+
+  const kept = $derived(keptValues.success ? keptValues.data : undefined);
+
   const failure = $derived(
-    "error" in actionForm ? String(actionForm.error) : ""
+    actionForm.error === undefined ? "" : String(actionForm.error)
   );
-  const keptDraft = $derived("kept" in actionForm && actionForm.kept === true);
+
+  const keptDraft = $derived(actionForm.kept === true);
 
   let publishProblem = $state("");
   let publishFailed = $state(false);
@@ -107,7 +132,22 @@
   let updateMessage = $state("");
 
   type Detail = PageProps["data"]["posting"];
+
   type CacheData = Omit<PageProps["data"], "actor" | "scope" | "user">;
+
+  type WriteResult = Awaited<ReturnType<typeof employerWrite<CacheData>>>;
+
+  const writeFailureSchema = z.object({
+    failure: z.object({ error: z.string() }),
+  });
+
+  const writeProblem = (result: WriteResult) => {
+    const parsed = writeFailureSchema.safeParse(result);
+
+    return parsed.success
+      ? parsed.data.failure.error
+      : "The result is unknown. Reopen the posting before you act again.";
+  };
 
   const statusWrite = async (
     action: string,
@@ -115,6 +155,7 @@
     reason = ""
   ) => {
     actionProblem = "";
+
     const result = await employerWrite<CacheData>({
       action,
       alsoInvalidate,
@@ -123,17 +164,19 @@
       optimistic: (current) => ({ ...current, posting: { ...current.posting, status } }),
       queryKey: options.queryKey,
       reconcile: (snapshot, raw) => {
-        const saved = raw.data as Detail | undefined;
+        const saved = isSavedDetail(raw.data) ? raw.data : undefined;
+
         return saved ? { ...snapshot, posting: { ...snapshot.posting, ...saved } } : snapshot;
       },
     });
+
     if (result.ok) {
       actionProblem = "";
+
       return;
     }
-    actionProblem = "transport" in result
-      ? "The result is unknown. Reopen the posting before you act again."
-      : result.failure.error;
+
+    actionProblem = writeProblem(result);
   };
 
   const publishForm = createForm(() => ({
@@ -141,6 +184,7 @@
     onSubmit: async () => {
       publishProblem = "";
       publishFailed = false;
+
       const result = await employerWrite<CacheData>({
         action: "publish",
         alsoInvalidate,
@@ -152,17 +196,18 @@
         }),
         queryKey: options.queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as Detail | undefined;
+          const saved = isSavedDetail(raw.data) ? raw.data : undefined;
+
           return saved ? { ...snapshot, posting: { ...snapshot.posting, ...saved } } : snapshot;
         },
       });
+
       if (result.ok) {
         return;
       }
+
       publishFailed = true;
-      publishProblem = "transport" in result
-        ? "The result is unknown. Reopen the posting before you act again."
-        : result.failure.error;
+      publishProblem = writeProblem(result);
     },
   }));
 

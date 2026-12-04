@@ -1,8 +1,3 @@
-/**
- * The output family: home, reports, archive, and data requests.
- * A data request decision is two steps: the form dialog closes and the confirm
- * dialog asks for the reason.
- */
 import { expect, test } from "@playwright/test";
 
 import { expectHeading, expectShell } from "./journeys";
@@ -23,7 +18,6 @@ test.describe("output screens", () => {
     await expectShell(page);
     await expectHeading(page, "OJT report");
 
-    // The screen says what it does not hold, and the export is one link.
     await expect(
       page.getByText("excludes individual student records", { exact: false })
     ).toBeVisible();
@@ -83,7 +77,6 @@ test.describe("output screens", () => {
     await expect(action).toBeVisible();
     await expect(reason).toBeVisible();
 
-    // An empty decision shows the two field errors in place.
     await drawer.getByRole("button", { name: "Approve the request" }).click();
     await expect(drawer.locator('[role="alert"]').first()).toBeVisible();
     await expect(drawer).toBeVisible();

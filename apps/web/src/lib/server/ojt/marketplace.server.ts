@@ -10,8 +10,6 @@ import {
   withdrawOffer,
 } from "@catalyst-v2/core/applications";
 import type {
-  ApplicationDetail,
-  ApplicationRow,
   ApplicationStatus,
   InterviewMode,
 } from "@catalyst-v2/core/applications";
@@ -26,18 +24,13 @@ import {
   reopenPosting,
   updatePosting,
 } from "@catalyst-v2/core/internships";
-import type {
-  PostingDetail,
-  PostingInput,
-  PostingRow,
-  ProgramOption,
-  WorkMode,
-} from "@catalyst-v2/core/internships";
+import type { PostingDetail, WorkMode } from "@catalyst-v2/core/internships";
 import {
   evaluateRecruitmentGate,
   readRecruitmentClearance,
   recruitmentGateMessage,
 } from "@catalyst-v2/core/verification";
+import { z } from "zod";
 
 import { runOjt } from "./result.server.js";
 import type { OjtResult, UploadedFile } from "./result.server.js";
@@ -45,21 +38,19 @@ import { storePrivateUpload } from "./store-upload.server.js";
 
 export { ojtFailureStatus, requireOjt } from "./result.server.js";
 
-/**
- * The marketplace adapter for the Student and Employer posting and application
- * screens. It calls the existing public facades only:
- * `@catalyst-v2/internships`, `@catalyst-v2/applications`, and
- * `@catalyst-v2/academics` for the program list.
- *
- * The operation names and the screen shape follow the old gateway. The values
- * are the core DTOs, so a screen never sees a translated copy of a record.
- *
- * ## File transport
- *
- * The resume and the endorsement letter need a private upload and an audited
- * scoped read. The parent owns that transport. `applyToPosting` fails closed
- * until the upload helper exists, and this module never builds a file URL.
- */
+const recruitmentGateCodeSchema = z.enum([
+  "allowed",
+  "company_review_missing",
+  "company_review_open",
+  "company_review_rejected",
+  "company_review_returned",
+  "company_suspended",
+  "membership_inactive",
+  "representative_review_missing",
+  "representative_review_open",
+  "representative_review_rejected",
+  "representative_review_returned",
+]);
 
 export interface PostingFields {
   applicationDeadline: string;
@@ -74,29 +65,14 @@ export interface PostingFields {
   workMode: WorkMode;
 }
 
-/* ------------------------------------------------------------------ *
- * Programs
- * ------------------------------------------------------------------ */
+export const listPrograms = async (input: { actor: Actor }) =>
+  await runOjt(listPostingPrograms(input));
 
-/**
- * The programs that the posting form offers.
- * The read uses the `posting:create` grant that an employer already holds. It
- * returns the code, the name, and the id only, with no hours target.
- */
-export const listPrograms = (input: {
-  actor: Actor;
-}): Promise<OjtResult<ProgramOption[]>> => runOjt(listPostingPrograms(input));
-
-/* ------------------------------------------------------------------ *
- * Student
- * ------------------------------------------------------------------ */
-
-/** The published postings of the own program and the active term. */
-export const listOpenPostings = (input: {
+export const listOpenPostings = async (input: {
   actor: Actor;
   search: string;
-}): Promise<OjtResult<PostingRow[]>> =>
-  runOjt(
+}) =>
+  await runOjt(
     listPostings({
       actor: input.actor,
       search: input.search,
@@ -104,24 +80,19 @@ export const listOpenPostings = (input: {
     })
   );
 
-export const getOpenPosting = (input: {
+export const getOpenPosting = async (input: {
   actor: Actor;
   postingId: string;
-}): Promise<OjtResult<PostingDetail>> => runOjt(getPosting(input));
+}) => await runOjt(getPosting(input));
 
-/**
- * The student applies with a resume and an endorsement letter.
- * Each file is checked against the stored bytes, stored privately, and recorded
- * as a document before the application names it. A failed check writes nothing.
- */
 export const applyToPosting = async (input: {
   actor: Actor;
   consent: boolean;
   endorsement: UploadedFile;
   postingId: string;
   resume: UploadedFile;
-}): Promise<OjtResult<ApplicationRow>> => {
-  const resume = await runOjt(
+}) => {
+  const resume = await runOjt<{ documentId: string }, unknown>(
     storePrivateUpload({
       actor: input.actor,
       file: input.resume,
@@ -129,10 +100,12 @@ export const applyToPosting = async (input: {
       type: "resume",
     })
   );
+
   if (!resume.ok) {
     return resume;
   }
-  const endorsement = await runOjt(
+
+  const endorsement = await runOjt<{ documentId: string }, unknown>(
     storePrivateUpload({
       actor: input.actor,
       file: input.endorsement,
@@ -140,10 +113,12 @@ export const applyToPosting = async (input: {
       type: "endorsement_letter",
     })
   );
+
   if (!endorsement.ok) {
     return endorsement;
   }
-  return runOjt(
+
+  return await runOjt(
     coreApplyToPosting({
       actor: input.actor,
       consent: input.consent,
@@ -154,51 +129,47 @@ export const applyToPosting = async (input: {
   );
 };
 
-export const listOwnApplications = (input: {
+export const listOwnApplications = async (input: {
   actor: Actor;
   search: string;
   status?: ApplicationStatus;
-}): Promise<OjtResult<ApplicationRow[]>> => runOjt(listApplications(input));
+}) => await runOjt(listApplications(input));
 
-export const getOwnApplication = (input: {
+export const getOwnApplication = async (input: {
   actor: Actor;
   applicationId: string;
-}): Promise<OjtResult<ApplicationDetail>> => runOjt(getApplication(input));
+}) => await runOjt(getApplication(input));
 
-/** The student answers one open offer. The core needs the offer id. */
-export const respondToOwnOffer = (input: {
+export const respondToOwnOffer = async (input: {
   actor: Actor;
   offerId: string;
   response: "accept" | "decline";
-}): Promise<OjtResult<null>> =>
-  runOjt(respondToOffer(input)).then((result) =>
+}) =>
+  await runOjt(respondToOffer(input)).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-export const withdrawOwnApplication = (input: {
+export const withdrawOwnApplication = async (input: {
   actor: Actor;
   applicationId: string;
   reason: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(withdrawApplication(input)).then((result) =>
+}) =>
+  await runOjt(withdrawApplication(input)).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-/* ------------------------------------------------------------------ *
- * Employer
- * ------------------------------------------------------------------ */
-
-export const listOwnPostings = (input: {
+export const listOwnPostings = async (input: {
   actor: Actor;
   search: string;
-}): Promise<OjtResult<PostingRow[]>> => runOjt(listPostings(input));
+}) => await runOjt(listPostings(input));
 
-export const getOwnPosting = (input: {
+export const getOwnPosting: (input: {
   actor: Actor;
   postingId: string;
-}): Promise<OjtResult<PostingDetail>> => runOjt(getPosting(input));
+}) => Promise<OjtResult<PostingDetail>> = async (input) =>
+  await runOjt(getPosting(input));
 
-const postingInput = (fields: PostingFields): PostingInput => ({
+const postingInput = (fields: PostingFields) => ({
   applicationDeadline: fields.applicationDeadline,
   conditions: fields.conditions,
   description: fields.description,
@@ -211,46 +182,46 @@ const postingInput = (fields: PostingFields): PostingInput => ({
   workMode: fields.workMode,
 });
 
-/** A new posting is a draft. It publishes only after the recruitment checks. */
-export const saveOwnPosting = (input: {
+export const saveOwnPosting = async (input: {
   actor: Actor;
   fields: PostingFields;
   postingId: string | null;
-}): Promise<OjtResult<{ postingId: string }>> => {
+}) => {
   const payload = postingInput(input.fields);
 
   if (input.postingId === null) {
-    return runOjt(createPosting({ actor: input.actor, input: payload })).then(
-      (result) =>
-        result.ok ? { ok: true, value: { postingId: result.value.id } } : result
+    const created: OjtResult<{ id: string }> = await runOjt(
+      createPosting({ actor: input.actor, input: payload })
     );
+
+    return created.ok
+      ? { ok: true, value: { postingId: created.value.id } }
+      : created;
   }
 
-  return runOjt(
+  const updated: OjtResult<{ id: string }> = await runOjt(
     updatePosting({
       actor: input.actor,
       input: payload,
       postingId: input.postingId,
     })
-  ).then((result) =>
-    result.ok ? { ok: true, value: { postingId: result.value.id } } : result
   );
+
+  return updated.ok
+    ? { ok: true, value: { postingId: updated.value.id } }
+    : updated;
 };
 
-export const publishOwnPosting = (input: {
+export const publishOwnPosting = async (input: {
   actor: Actor;
   postingId: string;
-}): Promise<OjtResult<PostingDetail>> => runOjt(publishPosting(input));
+}) => await runOjt(publishPosting(input));
 
-/**
- * The exact recruitment block for an own company, or null when both checks
- * pass. The screen reuses the gate words, so it never invents a second copy.
- */
-export const readPublishBlock = (input: {
+export const readPublishBlock = async (input: {
   actor: Actor;
   companyId: string;
-}): Promise<OjtResult<string | null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     readRecruitmentClearance({
       companyId: input.companyId,
       userId: input.actor.userId,
@@ -259,58 +230,63 @@ export const readPublishBlock = (input: {
     if (!result.ok) {
       return result;
     }
+
     const gate = evaluateRecruitmentGate(result.value);
+    const code = recruitmentGateCodeSchema.safeParse(gate.code);
+
     return {
       ok: true,
-      value: gate.allowed ? null : recruitmentGateMessage(gate.code),
+      value: gate.allowed
+        ? null
+        : recruitmentGateMessage(
+            code.success ? code.data : "company_review_missing"
+          ),
     };
   });
 
-export const closeOwnPosting = (input: {
+export const closeOwnPosting = async (input: {
   actor: Actor;
   postingId: string;
   reason: string;
-}): Promise<OjtResult<PostingDetail>> => runOjt(closePosting(input));
+}) => await runOjt(closePosting(input));
 
-export const reopenOwnPosting = (input: {
+export const reopenOwnPosting = async (input: {
   actor: Actor;
   postingId: string;
-}): Promise<OjtResult<PostingDetail>> => runOjt(reopenPosting(input));
+}) => await runOjt(reopenPosting(input));
 
-export const listCompanyApplications = (input: {
+export const listCompanyApplications = async (input: {
   actor: Actor;
   search: string;
   status?: ApplicationStatus;
-}): Promise<OjtResult<ApplicationRow[]>> => runOjt(listApplications(input));
+}) => await runOjt(listApplications(input));
 
-export const getCompanyApplication = (input: {
+export const getCompanyApplication = async (input: {
   actor: Actor;
   applicationId: string;
-}): Promise<OjtResult<ApplicationDetail>> => runOjt(getApplication(input));
+}) => await runOjt(getApplication(input));
 
-/** The employer moves an application through the review states. */
-export const reviewCompanyApplication = (input: {
+export const reviewCompanyApplication = async (input: {
   actor: Actor;
   applicationId: string;
   note: string | null;
   status: ApplicationStatus;
-}): Promise<OjtResult<ApplicationDetail>> => runOjt(reviewApplication(input));
+}) => await runOjt(reviewApplication(input));
 
-export const scheduleInterview = (input: {
+export const scheduleInterview = async (input: {
   actor: Actor;
   applicationId: string;
   mode: InterviewMode;
   notes: string | null;
   scheduledAt: string;
-}): Promise<OjtResult<ApplicationDetail>> =>
-  runOjt(coreScheduleInterview(input));
+}) => await runOjt(coreScheduleInterview(input));
 
-export const sendOffer = (input: {
+export const sendOffer = async (input: {
   actor: Actor;
   applicationId: string;
   responseDeadline: string;
-}): Promise<OjtResult<{ applicationId: string; offerId: string }>> =>
-  runOjt(coreSendOffer(input)).then((result) =>
+}) =>
+  await runOjt(coreSendOffer(input)).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -322,14 +298,18 @@ export const sendOffer = (input: {
       : result
   );
 
-/** A withdrawn offer returns the application to the shortlist. */
-export const withdrawCompanyOffer = (input: {
+export const withdrawCompanyOffer = async (input: {
   actor: Actor;
   offerId: string;
   reason: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(withdrawOffer(input)).then((result) =>
+}) =>
+  await runOjt(withdrawOffer(input)).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-export type { ApplicationDetail, ApplicationRow, PostingDetail, PostingRow };
+export type {
+  ApplicationDetail,
+  ApplicationRow,
+} from "@catalyst-v2/core/applications";
+
+export type { PostingDetail, PostingRow } from "@catalyst-v2/core/internships";

@@ -1,15 +1,3 @@
-/**
- * The screen view models for the OJT role portals.
- *
- * These types describe what a screen needs. The server adapter in
- * `#lib/server/ojt/gateway.server.ts` returns them. A route imports a type
- * from here with `import type` so it never loads server code.
- *
- * The shape follows the LCC OJT schema in `packages/db/prisma/schema`, so the
- * core facade can return these values with a thin mapper.
- */
-
-/** A private file the screen may download. The href points at a role route. */
 export interface FileRef {
   fileName: string;
   href: string;
@@ -66,7 +54,6 @@ export type ReviewRequestStatus =
   | "rejected"
   | "returned";
 
-/** A time range on one WAR day. The range does not set the net minutes. */
 export interface WarTimeRange {
   startMinute: number;
   endMinute: number;
@@ -79,9 +66,7 @@ export interface WarDay {
   workDate: string;
 }
 
-/** The hours a student holds toward the program target. */
 export interface HoursProgress {
-  /** The program target. `null` means the school has not confirmed it. */
   targetMinutes: number | null;
   recordedMinutes: number;
 }
@@ -117,7 +102,6 @@ export interface WarHistoryRow {
   submittedAt: string;
 }
 
-/** One row of the student week list and the adviser WAR queue. */
 export interface WarWeekRow {
   decidedAt: string | null;
   id: string;
@@ -168,7 +152,6 @@ export interface ClearanceView {
   submissions: ClearanceSubmissionRow[];
 }
 
-/** One ready file that waits in the folder draft. The screen holds no PDF. */
 export interface FolderDraftFileView {
   documentId: string;
   fileName: string;
@@ -176,7 +159,6 @@ export interface FolderDraftFileView {
   sizeBytes: number;
 }
 
-/** The private draft of the initial folder. It holds no submission. */
 export interface FolderDraftView {
   files: FolderDraftFileView[];
   outsideCompanyAddress: string;
@@ -185,15 +167,14 @@ export interface FolderDraftView {
   savedAt: string;
 }
 
-/** Why a draft stays away from the folder editor. */
 export type FolderDraftHeldReason = "cleared" | "in_review";
 
 export interface FolderDraftRead {
   draft: FolderDraftView | null;
   heldReason: FolderDraftHeldReason | null;
-  /** True when the folder editor is open, so a draft may change. */
+
   open: boolean;
-  /** True when the screen may fill the editor from the draft. */
+
   restore: boolean;
 }
 
@@ -209,7 +190,7 @@ export interface TemplateView {
 export interface AnnouncementView {
   adviserName: string;
   body: string;
-  /** The end time. `null` means the notice stays until a removal. */
+
   endsAt: string | null;
   id: string;
   postedAt: string;
@@ -229,7 +210,7 @@ export interface NarrativeRow {
   revision: number;
   status: NarrativeStatus;
   submittedAt: string;
-  /** The target that the adviser decided under. `null` means no decision yet. */
+
   targetMinutes: number | null;
 }
 
@@ -237,7 +218,7 @@ export interface RecordsView {
   hours: HoursProgress;
   narrative: NarrativeRow[];
   ojtComplete: boolean;
-  /** The PEF download. It stays closed until the hours reach the target. */
+
   pefOpen: boolean;
   pefTemplate: TemplateView | null;
   pefBlockedReason: string | null;
@@ -273,7 +254,6 @@ export interface InterviewView {
   scheduledAt: string;
 }
 
-/** An application. A student sees the own rows. An employer sees the queue. */
 export interface ApplicationRow {
   companyName: string;
   id: string;
@@ -322,7 +302,7 @@ export interface CompanyView {
   address: string;
   blockedReason: string | null;
   canRecruit: boolean;
-  /** The company registration and the representative authority, in order. */
+
   checks: CompanyCheckView[];
   contactEmail: string | null;
   evidence: CompanyEvidenceRow[];
@@ -333,7 +313,6 @@ export interface CompanyView {
   status: CompanyStatus;
 }
 
-/** One in-app notice. It holds the subject and the related record only. */
 export interface NoticeView {
   createdAt: string;
   id: string;
@@ -345,7 +324,6 @@ export interface NoticeView {
   template: string;
 }
 
-/** One hosted student at the own company. Nine narrow fields, no file. */
 export interface CompanyPlacementView {
   companyName: string;
   endsAt: string;
@@ -358,7 +336,6 @@ export interface CompanyPlacementView {
   yearLevel: number;
 }
 
-/** The own membership request of an employer account. */
 export interface OwnMembershipView {
   companyName: string;
   decidedAt: string | null;
@@ -368,15 +345,14 @@ export interface OwnMembershipView {
   status: "pending" | "active" | "revoked";
 }
 
-/** One employer check as the company screen shows it. */
 export interface CompanyCheckView {
   key: "company_registration" | "representative_authority";
   label: string;
-  /** The auditor who holds or decided the check. */
+
   ownerName: string | null;
-  /** The auditor's reason for a returned or a rejected check. */
+
   reason: string | null;
-  /** `missing` means the employer sent no proof for this check yet. */
+
   state: "missing" | "in_review" | "returned" | "approved" | "rejected";
   submittedAt: string | null;
 }
@@ -387,9 +363,9 @@ export interface ReviewRequestRow {
   companyName: string;
   id: string;
   kind: "company" | "representative";
-  /** The check that the request decides, in the school's words. */
+
   kindLabel: string;
-  /** The copy that waits for a decision. A decision names it. */
+
   latestRevision: number | null;
   status: ReviewRequestStatus;
   submittedAt: string;
@@ -459,7 +435,7 @@ export interface AdviserPlacementRow {
 
 export interface AdviserPlacementDetail extends AdviserPlacementRow {
   clearance: ClearanceView | null;
-  /** The Narrative decision gate. It names why an acceptance waits. */
+
   narrativeGate: { open: boolean; reason: string | null };
   narratives: AdviserNarrativeRow[];
   supervisorName: string | null;

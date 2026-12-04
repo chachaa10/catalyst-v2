@@ -9,15 +9,16 @@
   import { resetDefaults, resetPasswordSchema } from "#lib/auth/forms.ts";
   import PasswordPolicy from "#lib/ui/password-policy.svelte";
 
-  import type { AuthFormState } from "../login/form-transport.js";
-  import { postAction, stateOf, unique } from "../login/form-transport.js";
-  import AuthShell from "../../components/auth-shell.svelte";
+  import type { AuthFormState } from "@/routes/login/form-transport.js";
+  import { postAction, stateOf, unique } from "@/routes/login/form-transport.js";
+  import AuthShell from "@/components/auth-shell.svelte";
 
   let { form }: { form: AuthFormState | null | undefined } = $props();
   const token = $derived(page.url.searchParams.get("token"));
   const initial = untrack(() => form ?? null);
   let done = $state(Boolean(initial?.done));
   let status = $state(initial?.status ?? "");
+
   let failure = $state.raw<AuthFormState | null>(
     initial?.error || initial?.errors ? initial : null
   );
@@ -27,15 +28,21 @@
     onSubmit: async ({ value }) => {
       failure = null;
       const outcome = await postAction("reset", { ...value, token: token ?? "" });
+
       if (!outcome.ok) {
         failure = { error: outcome.error };
+
         return;
       }
+
       const state = stateOf(outcome.result);
+
       if (state?.error || state?.errors) {
         failure = state;
+
         return;
       }
+
       if (state?.done) {
         done = true;
         status = state.status ?? "Password updated. Return to login and sign in.";
@@ -43,6 +50,7 @@
     },
     validators: { onBlur: resetPasswordSchema, onSubmit: resetPasswordSchema },
   }));
+
   const submitting = resetForm.useSelector((state) => state.isSubmitting);
 </script>
 

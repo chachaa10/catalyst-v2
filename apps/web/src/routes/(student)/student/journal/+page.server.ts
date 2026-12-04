@@ -1,4 +1,5 @@
 import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { journalEntrySchema } from "#lib/ojt/journal-schema.js";
 import { todayIso } from "#lib/ojt/week.js";
@@ -14,15 +15,53 @@ import {
 import type { Actions, PageServerLoad } from "./$types";
 import type { JournalFailure, JournalOutcome } from "./journal-data.js";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+const field = (form: FormData, name: string) => {
+  const parsed = z.string().safeParse(form.get(name));
 
-const unchanged = (id: string): JournalOutcome => ({
-  id,
-  kind: "saved",
-  status: "unchanged",
+  return parsed.success ? parsed.data : "";
+};
+
+const fieldErrorsOf = (failure: z.ZodError) => {
+  const tree: {
+    errors: string[];
+    properties?: Record<string, { errors: string[] }>;
+  } = z.treeifyError(failure);
+
+  const errors: Record<string, string[]> = {};
+
+  for (const [name, branch] of Object.entries(tree.properties ?? {})) {
+    errors[name] = branch.errors;
+  }
+
+  return errors;
+};
+
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
 });
 
-/** STU-WF-002 step 1. A private note. The journal is not evidence of hours. */
+const internalFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} as const;
+
+const unchanged = (id: string) =>
+  ({
+    id,
+    kind: "saved",
+    status: "unchanged",
+  }) satisfies JournalOutcome;
+
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
@@ -33,8 +72,8 @@ export const load = (async ({ parent }) => {
 
   return {
     journal,
-    placement: placement.ok ? placement.value : null,
-    placementFailure: placement.ok ? null : placement.failure,
+    placement: "failure" in placement ? null : placement.value,
+    placementFailure: "failure" in placement ? placement.failure : null,
     scope: {
       assignmentId: actor.assignmentId,
       role: actor.role,
@@ -47,9 +86,11 @@ export const load = (async ({ parent }) => {
 const readActor = async (locals: App.Locals, request: Request) => {
   const actor = await actorForRequest(locals.session, "student");
   const form = await request.formData();
+
   if (form.get("assignment") !== actor.assignmentId) {
     error(403, "The active role changed. Reopen the journal.");
   }
+
   return { actor, form };
 };
 
@@ -59,9 +100,15 @@ export const actions = {
     const entryId = field(form, "entryId");
     const result = await deleteJournalEntry({ actor, entryId });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : internalFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
       } satisfies JournalFailure);
     }
 
@@ -77,11 +124,13 @@ export const actions = {
   save: async ({ locals, request }) => {
     const { actor, form } = await readActor(locals, request);
     const entryId = field(form, "entryId");
+
     const values = {
       body: field(form, "body"),
       entryDate: field(form, "entryDate"),
       entryId,
     };
+
     const parsed = journalEntrySchema.safeParse({
       body: values.body,
       entryDate: values.entryDate,
@@ -90,18 +139,18 @@ export const actions = {
     if (!parsed.success) {
       return fail(400, {
         error: "The note was not saved.",
-        errors: parsed.error.flatten().fieldErrors,
+        errors: fieldErrorsOf(parsed.error),
         values,
       } satisfies JournalFailure);
     }
 
-    // A save that repeats the stored text is a no-op. It writes no row and
-    // leaves the cached list alone.
     if (entryId.length > 0) {
       const current = await listOwnJournal({ actor });
+
       const stored = current.ok
         ? current.value.find((row) => row.id === entryId)
         : undefined;
+
       if (
         stored &&
         stored.body === parsed.data.body &&
@@ -118,17 +167,25 @@ export const actions = {
       entryId: entryId.length > 0 ? entryId : null,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : internalFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
         values,
       } satisfies JournalFailure);
     }
 
+    const savedId = z.string().safeParse(result.value.id);
+
     return {
       outcome: {
         entry: result.value,
-        id: result.value.id,
+        id: savedId.success ? savedId.data : "",
         kind: "saved",
         status: "changed",
       } satisfies JournalOutcome,

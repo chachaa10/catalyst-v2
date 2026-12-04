@@ -1,11 +1,3 @@
-/**
- * The Student Home reads in one request.
- *
- * The earlier load called four adapters that each read the own placement
- * again. Here the placement is read once and shared by the hour, folder, and
- * weekly-report reads. The remaining reads run in one parallel batch. Each
- * read still fails on its own, so a missing step does not hide the others.
- */
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   listOwnNotices,
@@ -29,7 +21,6 @@ import type {
 import { toManilaDateInput } from "#lib/ojt/manila.js";
 import type {
   AnnouncementView,
-  ClearanceSubmissionRow,
   ClearanceView,
   HoursProgress,
   NoticeView,
@@ -50,7 +41,7 @@ const toFileRef = (file: CoreFileRef | null | undefined) =>
       }
     : null;
 
-const toNoticeView = (row: NotificationRow): NoticeView => ({
+const toNoticeView = (row: NotificationRow) => ({
   createdAt: row.createdAt,
   id: row.id,
   readAt: row.readAt,
@@ -61,7 +52,7 @@ const toNoticeView = (row: NotificationRow): NoticeView => ({
   template: row.template,
 });
 
-const toAnnouncement = (row: AnnouncementRow): AnnouncementView => ({
+const toAnnouncement = (row: AnnouncementRow) => ({
   adviserName: row.adviserName,
   body: row.body,
   endsAt: row.endsAt,
@@ -83,22 +74,25 @@ const stateOf = (
   if (row.status === "cleared") {
     return "cleared";
   }
+
   if (row.latestDecision === "returned") {
     return "returned";
   }
+
   if (row.latestDecision === "in_review" || row.submittedAt !== null) {
     return "needs_review";
   }
+
   return "none";
 };
 
-const toClearance = (row: ClearanceRow): ClearanceView => ({
+const toClearance = (row: ClearanceRow) => ({
   adviserName: row.adviserName,
   hostName: row.companyName,
   requiredKinds: [],
   route: row.companyId === null ? "outside" : "portal",
   state: stateOf(row),
-  submissions: row.revisions.map((revision): ClearanceSubmissionRow => ({
+  submissions: row.revisions.map((revision) => ({
     decidedAt: revision.decidedAt,
     decision: decisionOf(revision.decision),
     evidence: revision.evidence.map((item) => ({
@@ -116,7 +110,7 @@ const toClearance = (row: ClearanceRow): ClearanceView => ({
   })),
 });
 
-const toWeek = (week: WarWeekView): WarWeekRow => ({
+const toWeek = (week: WarWeekView) => ({
   decidedAt: week.decidedAt,
   id: week.id,
   returnReason: week.returnReason,
@@ -131,7 +125,7 @@ const toWeek = (week: WarWeekView): WarWeekRow => ({
   weekStart: toManilaDateInput(week.weekStart),
 });
 
-const toPlacement = (row: StudentPlacementView): PlacementSummary => ({
+const toPlacement = (row: StudentPlacementView) => ({
   adviserName: row.adviserName,
   companyName: row.companyName,
   department: null,
@@ -144,23 +138,23 @@ const toPlacement = (row: StudentPlacementView): PlacementSummary => ({
   supervisorName: row.supervisorName,
 });
 
-const failed = <T>(failure: OjtFailure): OjtResult<T> => ({
+const failed = (failure: OjtFailure) => ({
   failure,
   ok: false,
 });
 
-const hoursOf = (
-  placement: OjtResult<StudentPlacementView | null>
-): OjtResult<HoursProgress> => {
+const hoursOf = (placement: OjtResult<StudentPlacementView | null>) => {
   if (!placement.ok) {
     return failed(placement.failure);
   }
+
   if (placement.value === null) {
     return failed({
       code: "NOT_FOUND",
       message: "The adviser has not cleared a placement yet.",
     });
   }
+
   return { ok: true, value: placement.value.hours };
 };
 
@@ -177,55 +171,44 @@ export interface StudentHomeData extends NoticeBoard {
   warWeeks: OjtResult<WarWeekRow[]>;
 }
 
-/** The interactive notice board. Used by the Home load and the scoped query. */
-export const loadOwnNoticeBoard = async (
-  actor: Actor
-): Promise<NoticeBoard> => {
+export const loadOwnNoticeBoard = async (actor: Actor) => {
   const [notices, counts] = await Promise.all([
     runOjt(listOwnNotices({ actor, limit: 5 })),
     runOjt(readNoticeCounts({ actor })),
   ]);
+
   return {
     counts: counts.ok ? counts.value : { failed: 0, unread: 0 },
     notices: notices.ok ? notices.value.map(toNoticeView) : [],
   };
 };
 
-/**
- * One placement read feeds four cards. The other reads have no overlap, so
- * they go out together after the placement id is known.
- */
-export const loadStudentHome = async (
-  actor: Actor
-): Promise<StudentHomeData> => {
+export const loadStudentHome = async (actor: Actor) => {
   const placement = await runOjt(readStudentPlacement({ actor }));
   const placementId = placement.ok ? (placement.value?.id ?? null) : null;
 
   const [clearance, announcements, board, weeks] = await Promise.all([
-    runOjt(listClearances({ actor })).then(
-      (result): OjtResult<ClearanceView | null> =>
-        result.ok
-          ? {
-              ok: true,
-              value:
-                result.value.length > 0 ? toClearance(result.value[0]) : null,
-            }
-          : failed(result.failure)
+    runOjt(listClearances({ actor })).then((result) =>
+      result.ok
+        ? {
+            ok: true,
+            value:
+              result.value.length > 0 ? toClearance(result.value[0]) : null,
+          }
+        : failed(result.failure)
     ),
-    runOjt(listSectionAnnouncements({ actor })).then(
-      (result): OjtResult<AnnouncementView[]> =>
-        result.ok
-          ? { ok: true, value: result.value.map(toAnnouncement) }
-          : failed(result.failure)
+    runOjt(listSectionAnnouncements({ actor })).then((result) =>
+      result.ok
+        ? { ok: true, value: result.value.map(toAnnouncement) }
+        : failed(result.failure)
     ),
     loadOwnNoticeBoard(actor),
     placementId === null
       ? Promise.resolve<OjtResult<WarWeekRow[]>>({ ok: true, value: [] })
-      : runOjt(listWarWeeks({ actor, placementId })).then(
-          (result): OjtResult<WarWeekRow[]> =>
-            result.ok
-              ? { ok: true, value: result.value.map(toWeek) }
-              : failed(result.failure)
+      : runOjt(listWarWeeks({ actor, placementId })).then((result) =>
+          result.ok
+            ? { ok: true, value: result.value.map(toWeek) }
+            : failed(result.failure)
         ),
   ]);
 

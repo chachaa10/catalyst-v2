@@ -11,13 +11,6 @@ import {
   tableFeatures,
 } from "@tanstack/svelte-table";
 
-/**
- * The TanStack features this table registers.
- *
- * TanStack v9 keeps a feature out of the bundle until you register it here.
- * Keep this object at module scope. A new object on each render resets the
- * table state.
- */
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
   rowSelectionFeature,

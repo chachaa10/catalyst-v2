@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { z } from "zod";
+
   import { Banner, EmptyState, PageHeader, StatusBadge } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -24,6 +26,34 @@
   const placements = $derived(data.placements.ok ? data.placements.value : []);
   const clearances = $derived(data.clearances.ok ? data.clearances.value : []);
   const narratives = $derived(data.narratives.ok ? data.narratives.value : []);
+
+  const failureSchema = z.object({
+    failure: z.object({ message: z.string() }),
+  });
+
+  type OjtFailureResult =
+    | PageProps["data"]["placements"]
+    | PageProps["data"]["clearances"]
+    | PageProps["data"]["narratives"];
+
+  const failureMessage = (value: OjtFailureResult) => {
+    const parsed = failureSchema.safeParse(value);
+
+    return parsed.success ? parsed.data.failure.message : "";
+  };
+
+  const clearanceStateSchema = z.enum([
+    "cleared",
+    "needs_review",
+    "none",
+    "returned",
+  ]);
+
+  const toneFor = (state: string) => {
+    const parsed = clearanceStateSchema.safeParse(state);
+
+    return parsed.success ? clearanceTone[parsed.data] : undefined;
+  };
 </script>
 
 <svelte:head>
@@ -38,7 +68,7 @@
 
   {#if !data.placements.ok}
     <Banner
-      description={data.placements.failure.message}
+      description={failureMessage(data.placements)}
       title="The student list is not available"
       tone="warning"
     />
@@ -53,7 +83,7 @@
     </CardHeader>
     <CardContent class="space-y-3">
       {#if !data.clearances.ok}
-        <Banner description={data.clearances.failure.message} tone="warning" />
+        <Banner description={failureMessage(data.clearances)} tone="warning" />
       {:else if clearances.length === 0}
         <EmptyState
           description="A folder appears here when the student submits the full set."
@@ -72,7 +102,7 @@
               <div class="flex items-center gap-2">
                 <StatusBadge
                   label={statusLabel(folder.state)}
-                  tone={clearanceTone[folder.state]}
+                  tone={toneFor(folder.state)}
                 />
                 <Button href={`/adviser/folders/${folder.id}`} size="sm" variant="outline">
                   Open the folder
@@ -113,7 +143,7 @@
             <div class="flex items-center gap-2">
               <StatusBadge
                 label={statusLabel(placement.clearanceState)}
-                tone={clearanceTone[placement.clearanceState]}
+                tone={toneFor(placement.clearanceState)}
               />
               <Button href={`/adviser/placements/${placement.id}`} size="sm" variant="outline">
                 Open the record
@@ -134,7 +164,7 @@
     </CardHeader>
     <CardContent class="space-y-3">
       {#if !data.narratives.ok}
-        <Banner description={data.narratives.failure.message} tone="warning" />
+        <Banner description={failureMessage(data.narratives)} tone="warning" />
       {:else if narratives.length === 0}
         <p class="text-sm text-muted-foreground">No finished report waits.</p>
       {:else}

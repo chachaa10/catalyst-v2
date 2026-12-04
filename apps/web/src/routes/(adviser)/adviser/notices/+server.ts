@@ -1,16 +1,19 @@
 import { error } from "@sveltejs/kit";
+import { z } from "zod";
 
 import {
   listOwnNoticesFor,
   readOwnNoticeCounts,
 } from "#lib/server/ojt/notices.server.js";
+import { adviserActor } from "@/routes/(adviser)/adviser/adviser-request.server.js";
 
-import { adviserActor } from "../adviser-request.server.js";
 import type { RequestHandler } from "./$types";
 
-/** A private, actor-scoped refresh for the notices shown on Adviser Home. */
+const failureSchema = z.object({ message: z.string() });
+
 export const GET: RequestHandler = async ({ locals, url }) => {
   const actor = await adviserActor(locals);
+
   if (url.searchParams.get("assignment") !== actor.assignmentId) {
     error(403, "The active role changed. Reopen Adviser Home.");
   }
@@ -20,11 +23,22 @@ export const GET: RequestHandler = async ({ locals, url }) => {
     readOwnNoticeCounts({ actor }),
   ]);
 
-  if (!notices.ok) {
-    error(500, notices.failure.message);
+  if ("failure" in notices) {
+    const parsed = failureSchema.safeParse(notices.failure);
+
+    error(
+      500,
+      parsed.success ? parsed.data.message : "The notices are not available."
+    );
   }
-  if (!counts.ok) {
-    error(500, counts.failure.message);
+
+  if ("failure" in counts) {
+    const parsed = failureSchema.safeParse(counts.failure);
+
+    error(
+      500,
+      parsed.success ? parsed.data.message : "The notices are not available."
+    );
   }
 
   return Response.json(

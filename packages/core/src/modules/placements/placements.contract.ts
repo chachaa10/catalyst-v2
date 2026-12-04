@@ -14,4 +14,5 @@ export const endPlacementSchema = z.object({
 });
 
 export type PlacementListQuery = z.infer<typeof placementListQuerySchema>;
+
 export type EndPlacementInput = z.infer<typeof endPlacementSchema>;

@@ -1,13 +1,3 @@
-/**
- * Ticket #40. The Employer opening and the application actions.
- *
- * The employer prepares an opening, sees the exact block when a publish fails,
- * and keeps the draft. The application screen names the next action, and a
- * costly action confirms with the record and the effect. The hosted students
- * stay in the company scope.
- *
- * The phone, keyboard, contrast, and recovery checks sit beside the journeys.
- */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -27,13 +17,11 @@ import { repositoryRoot } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
 
-/** The employer of the second company. It holds no placement. */
 const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
 
 const dateIn = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-/** The one offer answer deadline that the confirm and the screen name. */
 const offerDeadline = "2026-12-20";
 const offerDeadlineText = "Dec 20, 2026";
 
@@ -47,44 +35,38 @@ test.afterAll(async () => {
   await closeEmployerDatabase();
 });
 
-/**
- * Open a screen and wait for the client script.
- * A click that runs before the script lands changes nothing.
- */
-const openPage = async (page: Page, route: string): Promise<void> => {
+const openPage = async (page: Page, route: string) => {
   await page.goto(route);
   await page.waitForLoadState("networkidle");
 };
 
-/** Click a control that opens a dialog. A stale click is tried again. */
 const clickUntilDialog = async (
   page: Page,
   control: Locator,
   dialog: Locator
-): Promise<void> => {
+) => {
   await expect(async () => {
     await control.click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
 };
 
-/** The one region that names the next action on the screen. */
 const nextAction = (page: Page) =>
   page.getByRole("region", { name: "Next action" });
 
-/** One sRGB channel, as the WCAG relative luminance states it. */
-const linearChannel = (part: number): number => {
+const linearChannel = (part: number) => {
   const ratio = part / 255;
+
   return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
 };
 
-/** The WCAG relative luminance of one CSS color. */
-const luminanceOf = (color: string): number => {
+const luminanceOf = (color: string) => {
   const [red = 0, green = 0, blue = 0] =
     color
       .match(/[\d.]+/gu)
       ?.slice(0, 3)
       .map(Number) ?? [];
+
   return (
     0.2126 * linearChannel(red) +
     0.7152 * linearChannel(green) +
@@ -92,27 +74,26 @@ const luminanceOf = (color: string): number => {
   );
 };
 
-/** The contrast of the text against its own fill, as WCAG states it. */
-const contrastRatio = (text: string, fill: string): number => {
+const contrastRatio = (text: string, fill: string) => {
   const [bright, dark] = [luminanceOf(text), luminanceOf(fill)].toSorted(
     (left, right) => right - left
   );
+
   return ((bright ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 };
 
-/** Read the text and fill colors of one element. */
-const colorsOf = (page: Page, name: string) =>
-  page
+const colorsOf = async (page: Page, name: string) =>
+  await page
     .getByText(name, { exact: true })
     .first()
     .evaluate((node) => {
       const style = getComputedStyle(node);
+
       return { fill: style.backgroundColor, text: style.color };
     });
 
-/** A 320 pixel screen asks for no sideways scroll. */
-const scrollWidthOf = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth);
+const scrollWidthOf = async (page: Page) =>
+  await page.evaluate(() => document.documentElement.scrollWidth);
 
 test.describe("the employer opening", () => {
   test("a failed field keeps every draft value", async ({ page }) => {
@@ -130,7 +111,6 @@ test.describe("the employer opening", () => {
     await page.getByLabel("Application deadline").fill("2026-11-30");
     await page.getByRole("button", { name: "Create the draft" }).click();
 
-    // The field error names the field, and the draft stays in the form.
     await expect(page.getByText("Use 20 characters or more.")).toBeVisible();
     await expect(page.getByText("The opening is not saved")).toBeVisible();
     await expect(page.getByLabel("Title")).toHaveValue("Synthetic Lab Intern");
@@ -148,13 +128,12 @@ test.describe("the employer opening", () => {
     await openPage(page, `/employer/postings/${rows.draftPostingId}`);
     await expectHeading(page, "Synthetic Support Intern");
 
-    // The screen names the next action before the employer acts.
     await expect(
       nextAction(page).getByText("Publish the posting to your program")
     ).toBeVisible();
 
-    // The deadline passes while the page stays open, so the publish must fail.
     await expirePostingDeadline(rows.draftPostingId);
+
     try {
       await nextAction(page)
         .getByRole("button", { name: "Publish the posting" })
@@ -167,7 +146,6 @@ test.describe("the employer opening", () => {
         page.getByText("The deadline has passed.", { exact: true })
       ).toBeVisible();
 
-      // The record is still a draft. The next read names the block and the fix.
       await page.reload();
       await expect(
         nextAction(page).getByText("Publishing is blocked", { exact: true })
@@ -187,7 +165,6 @@ test.describe("the employer opening", () => {
       await restorePostingDeadline(rows.draftPostingId);
     }
 
-    // The restored deadline opens the publish again.
     await page.reload();
     await expect(
       nextAction(page).getByText("Publish the posting to your program")
@@ -197,9 +174,8 @@ test.describe("the employer opening", () => {
   test("the company check names the exact publishing block", async ({
     page,
   }) => {
-    // The auditor journey decides the seeded registration, so this test writes
-    // the open check that the block names. The decided state returns after it.
     const decided = await openCompanyRegistrationReview();
+
     try {
       await actAs(page, employerEmail);
       await page.goto("/employer/postings");
@@ -212,7 +188,7 @@ test.describe("the employer opening", () => {
         .fill("A draft that the company check still blocks for now.");
       await page.getByLabel("Place").fill("Quezon City");
       await page.getByLabel("Slots").fill("1");
-      // Keep the deadline in the future so it cannot mask the company check.
+
       await page.getByLabel("Starts").fill(dateIn(14));
       await page.getByLabel("Ends").fill(dateIn(90));
       await page.getByLabel("Application deadline").fill(dateIn(7));
@@ -233,7 +209,7 @@ test.describe("the employer opening", () => {
       await expect(
         nextAction(page).getByRole("button", { name: "Publish the posting" })
       ).toBeDisabled();
-      // The draft stays in the list.
+
       await page.getByRole("link", { name: "Back to the postings" }).click();
       await expect(
         page.getByText("Synthetic Blocked Intern").first()
@@ -265,7 +241,7 @@ test.describe("the employer opening", () => {
     await expect(
       page.getByText("Open a new posting for a new period.", { exact: true })
     ).toBeVisible();
-    // The fields stay closed to an edit.
+
     await expect(page.locator("#edit-title")).toBeDisabled();
   });
 
@@ -277,11 +253,10 @@ test.describe("the employer opening", () => {
     await expect(
       page.getByText(rows.hostedStudentName, { exact: true }).first()
     ).toBeVisible();
-    // Another company holds its own rows. None of them reach this screen.
+
     await expect(page.getByText("Maria Clara Santos")).toHaveCount(0);
     await expect(page.getByText("Lito Mendoza")).toHaveCount(0);
 
-    // The other company reads no row of this company either.
     await actAs(page, otherCompanyEmail);
     await page.goto("/employer/placements");
     await expect(page.getByText("No student yet")).toBeVisible();
@@ -304,6 +279,7 @@ test.describe("the application cache", () => {
     const reads: string[] = [];
     page.on("request", (request) => {
       const urlPath = new URL(request.url()).pathname;
+
       if (
         request.method() === "GET" &&
         urlPath === `/employer/data/applications/${rows.offerApplicationId}`
@@ -312,7 +288,6 @@ test.describe("the application cache", () => {
       }
     });
 
-    // The record already holds this state. The answer must stay quiet.
     await page.locator("#review-status").selectOption("under_review");
     await page.getByRole("button", { name: "Save the state" }).click();
     await expect(
@@ -343,7 +318,7 @@ test.describe("the application cache", () => {
 
     await page.locator("#review-status").selectOption("shortlisted");
     await page.getByRole("button", { name: "Save the state" }).click();
-    // The next action changes before the answer arrives.
+
     await expect(
       nextAction(page).getByText("Record the interview or send one offer.")
     ).toBeVisible();
@@ -375,9 +350,11 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     await openPage(page, `/employer/postings/${rows.draftPostingId}`);
     await expectHeading(page, "Synthetic Support Intern");
     expect(await scrollWidthOf(page)).toBeLessThanOrEqual(320);
+
     const publish = nextAction(page).getByRole("button", {
       name: "Publish the posting",
     });
+
     const publishBox = await publish.boundingBox();
     expect(publishBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
@@ -397,13 +374,15 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     const send = page.getByRole("button", { name: "Send the offer" });
     await send.focus();
     await expect(send).toBeFocused();
+
     const ring = await send.evaluate((node) => {
       const style = getComputedStyle(node);
+
       return { outline: style.outlineStyle, shadow: style.boxShadow };
     });
+
     expect(ring.outline !== "none" || ring.shadow !== "none").toBe(true);
 
-    // Without a deadline the screen states the missing answer, not a dialog.
     await expect(async () => {
       await send.focus();
       await page.keyboard.press("Enter");
@@ -413,7 +392,6 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     }).toPass({ timeout: 15_000 });
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-    // The dialog opens on Enter and cancelling returns the keyboard here.
     await page.getByLabel("Answer deadline").fill(offerDeadline);
     const dialog = page.getByRole("alertdialog");
     await expect(async () => {
@@ -445,6 +423,7 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     expect(contrastRatio(dark.text, dark.fill)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
 test.describe("the employer application actions", () => {
   test("the next action moves from review to one named offer", async ({
     page,
@@ -453,7 +432,6 @@ test.describe("the employer application actions", () => {
     await openPage(page, `/employer/applications/${rows.offerApplicationId}`);
     await expectHeading(page, rows.offerStudentName);
 
-    // The screen names one next action for the current state.
     await expect(nextAction(page).getByText("In review")).toBeVisible();
     await expect(
       nextAction(page).getByText("Review the application.", { exact: true })
@@ -465,12 +443,13 @@ test.describe("the employer application actions", () => {
       nextAction(page).getByText("Record the interview or send one offer.")
     ).toBeVisible();
 
-    // A lost connection reports the unknown result and sends no offer.
     await page.route(
       (url) =>
         url.pathname === `/employer/applications/${rows.offerApplicationId}` &&
         url.search === "?/offer",
-      (route) => route.abort("failed")
+      async (route) => {
+        await route.abort("failed");
+      }
     );
     await page.getByLabel("Answer deadline").fill(offerDeadline);
     await clickUntilDialog(
@@ -485,10 +464,9 @@ test.describe("the employer application actions", () => {
     await expect(
       page.getByText("The answer result is unknown", { exact: true })
     ).toBeVisible();
-    // The offer is not open, because the request never reached the server.
+
     await expect(nextAction(page).getByText("Offer open")).toHaveCount(0);
 
-    // The check reads the record again and finds no offer.
     await page.getByRole("button", { name: "Check the state" }).click();
     await expect(
       page.getByText("The answer result is unknown", { exact: true })
@@ -499,7 +477,6 @@ test.describe("the employer application actions", () => {
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 
-    // The second send names the record and the effect, then records one offer.
     const dialog = page.getByRole("alertdialog");
     await clickUntilDialog(
       page,
@@ -538,7 +515,7 @@ test.describe("the employer application actions", () => {
     await expect(dialog).toContainText("Reject this application?");
     await expect(dialog).toContainText(rows.rejectStudentName);
     await expect(dialog).toContainText("You cannot undo it.");
-    // The confirm waits for the reason that the student reads.
+
     await expect(
       dialog.getByRole("button", { name: "Reject the application" })
     ).toBeDisabled();
@@ -563,30 +540,20 @@ test.describe("the employer application actions", () => {
   });
 });
 
-/**
- * The pull request evidence. Set ISSUE40_SHOTS=1 to write one image for each
- * state, and ISSUE40_PHASE to "before" or "after" to pair the two runs.
- * The block reads no new screen text, so the same block captures the screen
- * from before this ticket.
- */
 const evidenceDir = path.join(repositoryRoot, "tmp", "issue-40-evidence");
 
-const shotOf = async (
-  page: Page,
-  name: string,
-  width: number
-): Promise<void> => {
+const shotOf = async (page: Page, name: string, width: number) => {
   await page.setViewportSize({ height: 1600, width });
   await page.screenshot({
     fullPage: true,
     path: path.join(
       evidenceDir,
-      `${process.env["ISSUE40_PHASE"] ?? "after"}-${name}.png`
+      `${process.env.ISSUE40_PHASE ?? "after"}-${name}.png`
     ),
   });
 };
 
-const captureStates = (device: { name: string; width: number }): void => {
+const captureStates = (device: { name: string; width: number }) => {
   test(`the kept opening on a ${device.name} screen`, async ({ page }) => {
     await actAs(page, rows.email);
     await openPage(page, "/employer/postings");
@@ -607,6 +574,7 @@ const captureStates = (device: { name: string; width: number }): void => {
   test(`the blocked publish on a ${device.name} screen`, async ({ page }) => {
     await actAs(page, rows.email);
     await expirePostingDeadline(rows.draftPostingId);
+
     try {
       await openPage(page, `/employer/postings/${rows.draftPostingId}`);
       await expectHeading(page, "Synthetic Support Intern");
@@ -635,7 +603,8 @@ const captureStates = (device: { name: string; width: number }): void => {
 
 test.describe("the before and after states for the pull request", () => {
   test.skip(
-    !process.env["ISSUE40_SHOTS"],
+    process.env.ISSUE40_SHOTS === undefined ||
+      process.env.ISSUE40_SHOTS.length === 0,
     "Set ISSUE40_SHOTS=1 to write the screenshots."
   );
 

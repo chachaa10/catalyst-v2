@@ -15,7 +15,7 @@ const INK = "#1e293b";
 const STONE = "#64748b";
 const LINE = "#cbd5e1";
 
-const escapeHtml = (value: string): string =>
+const escapeHtml = (value: string) =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -23,30 +23,32 @@ const escapeHtml = (value: string): string =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
-const displayName = (name?: string): string =>
+const displayName = (name?: string) =>
   name?.replaceAll(/\s+/gu, " ").trim() ?? "";
 
-const greeting = (name?: string): string => {
+const greeting = (name?: string) => {
   const value = displayName(name);
+
   return value === "" ? "Hello," : `Hello ${escapeHtml(value)},`;
 };
 
-const textGreeting = (name?: string): string => {
+const textGreeting = (name?: string) => {
   const value = displayName(name);
+
   return value === "" ? "Hello," : `Hello ${value},`;
 };
 
-const button = (href: string, label: string): string =>
+const button = (href: string, label: string) =>
   `<a href="${escapeHtml(href)}" style="display:inline-block;background-color:${COBALT_DEEP};border-radius:10px;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.2;padding:14px 24px;text-decoration:none;">${escapeHtml(label)}</a>`;
 
-const fallbackLink = (url: string): string =>
+const fallbackLink = (url: string) =>
   `<p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:${STONE};">If the button does not work, copy this link into your browser:<br /><span style="color:${COBALT_DEEP};word-break:break-all;">${escapeHtml(url)}</span></p>`;
 
 const renderLayout = (input: {
   body: string;
   preview: string;
   title: string;
-}): string => `<!doctype html>
+}) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -87,7 +89,7 @@ const renderLayout = (input: {
 
 const textFooter = `\n\n--\n${BRAND}\nThis is an automated message. Do not reply.\nIf you need help, contact the OJT office.`;
 
-const credentialsBox = (email: string, password: string): string =>
+const credentialsBox = (email: string, password: string) =>
   `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:24px 0 0;background-color:${CHALK};border:1px solid ${LINE};border-radius:12px;">
     <tr>
       <td style="padding:18px 20px;">
@@ -105,8 +107,9 @@ export const renderAccountEmail = (input: {
   loginUrl: string;
   name: string;
   password: string;
-}): RenderedEmail => {
+}) => {
   const subject = "Your Catalyst OJT account is ready";
+
   const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
 <p style="margin:0;">Your Catalyst OJT account is ready. Use the details below to sign in for the first time.</p>
 ${credentialsBox(input.email, input.password)}
@@ -142,8 +145,9 @@ If you did not expect this account, contact the OJT office.${textFooter}`;
 export const renderPasswordResetEmail = (input: {
   name?: string;
   url: string;
-}): RenderedEmail => {
+}) => {
   const subject = "Reset your Catalyst OJT password";
+
   const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
 <p style="margin:0;">We received a request to reset your Catalyst OJT password. Use the button below to choose a new password.</p>
 <p style="margin:24px 0 0;">${button(input.url, "Reset password")}</p>
@@ -169,11 +173,9 @@ If you did not request this, ignore this email. Your password will not change.${
   };
 };
 
-export const renderVerifyEmail = (input: {
-  name?: string;
-  url: string;
-}): RenderedEmail => {
+export const renderVerifyEmail = (input: { name?: string; url: string }) => {
   const subject = "Verify your Catalyst OJT email";
+
   const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
 <p style="margin:0;">Confirm your email address to finish setting up your Catalyst OJT account.</p>
 <p style="margin:24px 0 0;">${button(input.url, "Verify email")}</p>
@@ -203,7 +205,7 @@ export const renderAuthEmail = (input: {
   kind: AuthEmailKind;
   name: string;
   url: string;
-}): RenderedEmail =>
+}) =>
   input.kind === "password-reset"
     ? renderPasswordResetEmail(input)
     : renderVerifyEmail(input);

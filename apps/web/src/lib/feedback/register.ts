@@ -1,24 +1,17 @@
-/**
- * The exact feedback text from the admin action feedback register.
- * Source: docs/uiux/01-admin/04-action-feedback-register.md
- * A variable sits in angle brackets.
- */
 export interface FeedbackEntry {
-  /** The action key, for example `term.save`. */
   id: string;
-  /** The screen ID, for example `ADM-SC-003`. */
+
   screen: string;
-  /** The action name from the register. */
+
   action: string;
-  /** The exact success text. */
+
   success: string;
-  /** The exact failure text. */
+
   failure: string;
-  /** The text that the live region announces. */
+
   announce: string;
 }
 
-/** The register key for one action. */
 export const feedback = {
   runDailyJobs: {
     action: "Run the daily jobs",
@@ -376,11 +369,12 @@ export const feedback = {
 
 export type FeedbackKey = keyof typeof feedback;
 
-/** Replace one `<name>` placeholder in a feedback string. */
-export const fill = (text: string, values: Record<string, string>): string => {
+export const fill = (text: string, values: Record<string, string>) => {
   let result = text;
+
   for (const [key, value] of Object.entries(values)) {
     result = result.replaceAll(`<${key}>`, value);
   }
+
   return result;
 };

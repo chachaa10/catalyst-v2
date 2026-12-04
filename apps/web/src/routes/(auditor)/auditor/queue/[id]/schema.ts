@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * The forms on one review request. The same schema drives client validation,
- * the SvelteKit action, and the native post that works without JavaScript.
- * Business rules stay in the verification module.
- */
 export const reviewReasonMinLength = 10;
 export const reviewReasonMaxLength = 2000;
 
@@ -57,9 +52,11 @@ export const decideSchema = z
   });
 
 export type ClaimValues = z.infer<typeof claimSchema>;
-export type ConflictValues = z.infer<typeof conflictSchema>;
-export type DecideValues = z.infer<typeof decideSchema>;
-export type ReviewFormValues = ClaimValues | ConflictValues | DecideValues;
 
-/** The field errors that a native post renders beside the fields. */
+export type ConflictValues = z.infer<typeof conflictSchema>;
+
+export type DecideValues = z.infer<typeof decideSchema>;
+
+export type ReviewFormValues = ClaimValues | DecideValues;
+
 export type ReviewFieldErrors = Partial<Record<keyof DecideValues, string[]>>;

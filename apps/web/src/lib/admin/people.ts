@@ -1,4 +1,5 @@
 export type AccountStatus = "active" | "deactivated";
+
 export type StudentPlacementStatus = "active" | "completed" | "ended" | "none";
 
 export interface AdviserRow {
@@ -41,8 +42,6 @@ export interface StudentRow {
   yearLevelNumber: number;
 }
 
-// Wiring note: replace placeholder rows with identity module facade reads.
-// Wiring note: replace create and import actions with identity use cases plus audit rows.
 export const placeholderAdvisers: AdviserRow[] = [
   {
     activePlacements: 18,
@@ -64,7 +63,6 @@ export const placeholderAdvisers: AdviserRow[] = [
   },
 ];
 
-// Wiring note: load auditor case counts from verification cases.
 export const placeholderAuditors: AuditorRow[] = [
   {
     decidedCases: 11,
@@ -84,7 +82,6 @@ export const placeholderAuditors: AuditorRow[] = [
   },
 ];
 
-// Wiring note: load adviser workload counts from placements and section courses.
 export const placeholderStudents: StudentRow[] = [
   {
     accountStatus: "active",
@@ -148,11 +145,11 @@ export const placeholderStudents: StudentRow[] = [
   },
 ];
 
-export const findAdviser = (id: string): AdviserRow | undefined =>
+export const findAdviser = (id: string) =>
   placeholderAdvisers.find((row) => row.id === id);
 
-export const findAuditor = (id: string): AuditorRow | undefined =>
+export const findAuditor = (id: string) =>
   placeholderAuditors.find((row) => row.id === id);
 
-export const findStudent = (id: string): StudentRow | undefined =>
+export const findStudent = (id: string) =>
   placeholderStudents.find((row) => row.id === id);

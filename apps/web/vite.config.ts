@@ -6,10 +6,11 @@ import { varlockVitePlugin } from "@varlock/vite-integration";
 import evlog from "evlog/vite";
 import { defineConfig } from "vite";
 
+import { aliases } from "../../vite-aliases.js";
+
 export default defineConfig({
+  resolve: { alias: aliases },
   ssr: {
-    // The package contains .svelte files. Node cannot resolve their imports.
-    // Vite must process the package for the server render.
     noExternal: ["@tanstack/svelte-table"],
   },
   plugins: [

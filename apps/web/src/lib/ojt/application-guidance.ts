@@ -1,9 +1,5 @@
 import type { ApplicationStatus, OfferStatus } from "./views.js";
 
-/**
- * The screen copy for one application. The server enforces the state. This
- * helper only names the record state and the person who acts next.
- */
 export type ApplicationNextActor = "adviser" | "company" | "none" | "student";
 
 export interface ApplicationGuidance {
@@ -65,15 +61,16 @@ const guidanceByStatus: Record<ApplicationStatus, ApplicationGuidance> = {
 export const applicationGuidance = (input: {
   offerStatus: OfferStatus | null;
   status: ApplicationStatus;
-}): ApplicationGuidance => {
+}) => {
   if (input.status === "offered" && input.offerStatus !== "open") {
     return {
       nextAction:
         "The offer is closed. The company decides the next step. Wait for the company.",
       nextActor: "company",
       nextActorLabel: "The company",
-    };
+    } satisfies ApplicationGuidance;
   }
+
   return guidanceByStatus[input.status];
 };
 
@@ -83,23 +80,19 @@ export interface OfferResponseGuidance {
   title: string;
 }
 
-/**
- * The confirm text names the record and the effect before the student commits.
- * An acceptance names the other applications that close.
- */
 export const offerResponseGuidance = (input: {
   companyName: string;
   postingTitle: string;
   response: "accept" | "decline";
-}): OfferResponseGuidance =>
+}) =>
   input.response === "accept"
-    ? {
+    ? ({
         confirmLabel: "Accept the offer",
         detail: `Accept the offer from ${input.companyName} for ${input.postingTitle}? Your other open applications close. This does not clear you to start OJT.`,
         title: "Accept this offer?",
-      }
-    : {
+      } satisfies OfferResponseGuidance)
+    : ({
         confirmLabel: "Decline the offer",
         detail: `Decline the offer from ${input.companyName} for ${input.postingTitle}? The company sees your answer. You can apply to other postings.`,
         title: "Decline this offer?",
-      };
+      } satisfies OfferResponseGuidance);

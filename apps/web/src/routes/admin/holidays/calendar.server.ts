@@ -16,8 +16,6 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { requirePermission } from "#lib/server/permission.ts";
 
-import type { HolidayCalendar } from "./calendar.js";
-
 type AdminActor = Awaited<ReturnType<typeof requireAdmin>>["actor"];
 
 export const requireHolidayReader = async (request: Request) => {
@@ -28,21 +26,24 @@ export const requireHolidayReader = async (request: Request) => {
     resource: "term",
     targetType: "term",
   });
+
   return actor;
 };
 
 export const loadActiveTerm = async (actor: AdminActor) => {
   const term = await runServerEffect(getActiveTerm({ actor }));
+
   if (!term.ok) {
     error(appErrorStatus(term.error), appErrorMessage(term.error));
   }
+
   return term.value;
 };
 
 export const loadHolidayCalendar = async (
   actor: AdminActor,
   term: TermDetail
-): Promise<HolidayCalendar> => {
+) => {
   const calendar = await runServerEffect(
     Effect.all(
       {
@@ -56,9 +57,11 @@ export const loadHolidayCalendar = async (
       { concurrency: "unbounded" }
     )
   );
+
   if (!calendar.ok) {
     error(appErrorStatus(calendar.error), appErrorMessage(calendar.error));
   }
+
   return {
     holidays: calendar.value.holidays.map(({ date, id, name }) => ({
       date: schoolDayKey(date),

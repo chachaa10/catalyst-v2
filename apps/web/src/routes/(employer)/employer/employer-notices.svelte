@@ -22,6 +22,7 @@
   } from "./employer-query.js";
 
   type NoticeData = PageProps["data"]["notices"];
+
   type CountData = PageProps["data"]["counts"];
 
   let {
@@ -37,6 +38,7 @@
   } = $props();
 
   const client = useQueryClient();
+
   const options = $derived(
     employerOptions({
       client,
@@ -47,11 +49,21 @@
       url: "/employer/data/notices",
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: { counts: CountData; notices: NoticeData } = $derived(
     query.data ?? { counts, notices }
   );
+
   const rows = $derived(confirmed.notices.ok ? confirmed.notices.value : []);
+
+  const noticeFailure = $derived(
+    !confirmed.notices.ok && "failure" in confirmed.notices
+      ? confirmed.notices.failure
+      : null
+  );
+
   const unread = $derived(confirmed.counts.unread);
 
   const question = "The result is unknown. Open the notices again.";
@@ -66,6 +78,7 @@
         client,
         optimistic: (current: { counts: CountData; notices: NoticeData }) => {
           const now = new Date().toISOString();
+
           return {
             counts: { ...current.counts, unread: 0 },
             notices: current.notices.ok
@@ -81,19 +94,25 @@
         },
         queryKey: options.queryKey,
       });
+
       if (result.ok) {
         problem = "";
+
         return;
       }
-      problem = "transport" in result ? question : result.failure.error;
+
+      problem =
+        "transport" in result ? question : (result.failure?.error ?? question);
     },
   }));
+
   const submitting = noticeForm.useSelector((state) => state.isSubmitting);
 
   const relatedLabel = (type: string | null) => {
     if (!type) {
       return "Portal notice";
     }
+
     return links[type]?.label ?? type.replaceAll("_", " ");
   };
 </script>
@@ -116,7 +135,7 @@
   <CardContent class="space-y-3">
     {#if !confirmed.notices.ok}
       <p class="text-sm text-muted-foreground">
-        {confirmed.notices.failure.message}
+        {noticeFailure?.message}
       </p>
     {:else if rows.length === 0}
       <p class="text-sm text-muted-foreground">

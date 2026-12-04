@@ -27,12 +27,17 @@
   import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
   import { isOpaqueId } from "#lib/admin/identifiers.ts";
   import type { PageProps } from "./$types";
+  import { z } from "zod";
 
   let { data }: PageProps = $props();
   const targetTypeOptions = $derived(buildOptions("All target types", data.targetTypes));
   const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes));
-  const outcomeTones: Record<string, StatusTone> = { denied: "danger", done: "success", failed: "warning" };
-  const toneFor = (outcome: string) => outcomeTones[outcome] ?? "neutral";
+  const outcomeTones = { denied: "danger", done: "success", failed: "warning" } as const satisfies Record<string, StatusTone>;
+
+  const toneFor = (outcome: string) =>
+    (outcome === "denied" || outcome === "done" || outcome === "failed"
+      ? outcomeTones[outcome]
+      : "neutral") satisfies StatusTone;
 
   const filterForm = createForm(() => ({
     defaultValues: {
@@ -47,10 +52,13 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       for (const key of ["action", "actorId", "from", "outcome", "targetId", "targetType", "to"] as const) {
         if (value[key]) {params.set(key, value[key]);}
       }
+
       if (Number(value.size) !== 20) {params.set("size", value.size);}
+
       const query = params.toString();
       await goto(query ? `/admin/audit?${query}` : "/admin/audit");
     },
@@ -70,13 +78,14 @@
       filterForm.setFieldValue("to", current.to);
     });
   });
+
   const rows = $derived(data.rows.ok ? data.rows.value : []);
   const filterCount = $derived(Object.values(data.filter).filter((entry) => entry !== "").length);
   const countText = $derived(matchCount(data.total, "row"));
   const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
   let announcement = $state("");
 
-  // A filter submit clears the last count, so the new count is spoken.
+  
   beforeNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -87,7 +96,7 @@
     }
   })
 
-  // The result is spoken after a filter applies, never on first paint.
+  
   afterNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -96,11 +105,12 @@
     if (navigation.type !== "form") {
       return
     }
+
     announcement = data.rows.ok ? countText : ""
   })
 
-  // A row link fills the target filter with a row id. Name the filter in a chip
-  // and keep the id in a hidden field, so the id stays out of the interface.
+  
+  
   const filterChips = $derived([
     ...data.filter.actorId ? [{ id: "actorId", label: "Actor: one account" }] : [],
     ...data.filter.targetId
@@ -117,11 +127,16 @@
     ? Object.entries(row.metadata).filter(([key, entry]) => key !== "read" && !isOpaqueId(String(entry).trim())).map(([key, entry]) => `${key}: ${String(entry)}`)
     : [];
 
-  const readFor = (row: AuditRow) => typeof row.metadata?.["read"] === "string" ? row.metadata["read"] : "";
+  const readFor = (row: AuditRow) => {
+    const parsed = z.string().safeParse(row.metadata?.["read"]);
+
+    return parsed.success ? parsed.data : "";
+  };
+
   const targetHref = (row: AuditRow) => row.targetType === "placement" && row.targetId ? `/admin/placements/${row.targetId}` : "";
   const openLabel = (row: AuditRow) => `Open the ${row.targetType.replaceAll("_", " ")}`;
 
-  const columns = (): DataTableColumn<AuditRow>[] => [
+  const columns: () => DataTableColumn<AuditRow>[] = () => [
     { cell: timeCell, header: "Time", key: "time" },
     {
       cell: actorCell,
@@ -152,22 +167,27 @@
 
   const viewHref = (nextPage: number, size: number) => {
     const params = new URLSearchParams()
+
     for (const [key, entry] of Object.entries(data.filter)) {
       if (entry !== "") {
         params.set(key, entry)
       }
     }
+
     if (nextPage > 1) {
       params.set("page", String(nextPage))
     }
+
     if (size !== 20) {
       params.set("size", String(size))
     }
+
     const query = params.toString()
+
     return query ? `/admin/audit?${query}` : "/admin/audit"
   }
 
-  // A size change calls the size callback, then the page callback with page 1.
+  
   let pendingSize = 0
 
   const changePage = (next: number) => {
@@ -181,17 +201,20 @@
     pendingSize = size
   }
 
-  // A chip drops its own parameter and starts the shorter list at page 1.
+  
   const removeChip = (id: string) => {
     const params = new URLSearchParams()
+
     for (const [key, entry] of Object.entries(data.filter)) {
       if (key !== id && entry !== "") {
         params.set(key, entry)
       }
     }
+
     if (data.pageSize !== 20) {
       params.set("size", String(data.pageSize))
     }
+
     const query = params.toString()
     void goto(query ? `/admin/audit?${query}` : "/admin/audit", { reset: false })
   }

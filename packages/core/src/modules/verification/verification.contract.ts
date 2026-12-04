@@ -39,14 +39,19 @@ export const reopenCaseSchema = z.object({
 });
 
 export type CaseListQuery = z.infer<typeof caseListQuerySchema>;
+
 export type AssignCaseInput = z.infer<typeof assignCaseSchema>;
+
 export type ReassignCaseInput = z.infer<typeof reassignCaseSchema>;
+
 export type ReopenCaseInput = z.infer<typeof reopenCaseSchema>;
 
 export const recruitmentReviewKindSchema = z.enum(recruitmentReviewKinds);
+
 export const recruitmentSubmissionStatusSchema = z.enum(
   recruitmentSubmissionStatuses
 );
+
 export const recruitmentDecisionSchema = z.enum(recruitmentDecisions);
 
 const documentIdsSchema = z
@@ -96,13 +101,17 @@ export const reviewRequestQuerySchema = z.object({
 export type SubmitCompanyRegistrationPayload = z.infer<
   typeof submitCompanyRegistrationSchema
 >;
+
 export type SubmitRepresentativeEvidencePayload = z.infer<
   typeof submitRepresentativeEvidenceSchema
 >;
+
 export type AssignReviewRequestPayload = z.infer<
   typeof assignReviewRequestSchema
 >;
+
 export type DecideReviewRequestPayload = z.infer<
   typeof decideReviewRequestSchema
 >;
+
 export type ReviewRequestQuery = z.infer<typeof reviewRequestQuerySchema>;

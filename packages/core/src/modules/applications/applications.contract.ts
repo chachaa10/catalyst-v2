@@ -12,7 +12,6 @@ export const applicationStatusSchema = z.enum(applicationStatuses);
 export const offerStatusSchema = z.enum(offerStatuses);
 export const interviewModeSchema = z.enum(interviewModes);
 
-/** The student records consent on the form before the files reach the company. */
 export const applySchema = z.object({
   consent: z.literal(true, "Record the consent before you apply."),
   endorsementDocumentId: z
@@ -63,7 +62,6 @@ export const respondOfferSchema = z.object({
   response: z.enum(["accept", "decline"]),
 });
 
-/** The sweep reads a cutoff time. A test fixes the clock with it. */
 export const expireOffersSchema = z.object({
   now: z.string().trim().min(1).optional(),
 });
@@ -74,10 +72,17 @@ export const applicationListQuerySchema = z.object({
 });
 
 export type ApplyPayload = z.infer<typeof applySchema>;
+
 export type ReviewApplicationPayload = z.infer<typeof reviewApplicationSchema>;
+
 export type ScheduleInterviewPayload = z.infer<typeof scheduleInterviewSchema>;
+
 export type SendOfferPayload = z.infer<typeof sendOfferSchema>;
+
 export type WithdrawOfferPayload = z.infer<typeof withdrawOfferSchema>;
+
 export type RespondOfferPayload = z.infer<typeof respondOfferSchema>;
+
 export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
+
 export type ExpireOffersPayload = z.infer<typeof expireOffersSchema>;

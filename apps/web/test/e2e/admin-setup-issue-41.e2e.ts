@@ -1,24 +1,14 @@
-/**
- * Issue 41: an Admin finds the setup and the access exceptions, acts inside
- * the Admin role, and reads the roster checks before and after the commit.
- *
- * The journey also holds the phone, keyboard, contrast, and recovery checks.
- * The Admin never clears a folder, records hours, accepts a report, or decides a
- * company check on these screens.
- */
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { adminCredentials } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading, expectShell } from "./journeys";
 import { actAs } from "./session";
 
-/** The nine column names of the roster template. */
 const csvHeader =
   "studentId,firstName,middleName,surname,extensionName,yearLevel,program,sectionCourse,email";
 
-/** One valid row, one repeated student ID, and one unknown program. */
 const rosterCsv = [
   csvHeader,
   "20260041,Juan,Bautista,Cruz,,4,bscs,BSCS4A OJT,e2e.import41@lcc.edu.ph",
@@ -26,11 +16,36 @@ const rosterCsv = [
   "20260042,Luis,,Reyes,,4,zzzz,BSCS4A OJT,e2e.import42@lcc.edu.ph",
 ].join("\n");
 
-/** A control keeps the 44 by 44 CSS pixel target that the spec asks for. */
-const expectTouchTarget = async (
-  locator: Locator,
-  name: string
-): Promise<void> => {
+type Rgba = [number, number, number, number];
+
+const parseColor: (value: string) => Rgba = (value) => {
+  const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
+
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+};
+
+const channel: (value: number) => number = (value) => {
+  const scaled = value / 255;
+
+  return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+};
+
+const luminance: (color: Rgba) => number = ([red, green, blue]) =>
+  0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+
+const groundColor: (backgrounds: string[]) => Rgba = (backgrounds) => {
+  for (const value of backgrounds) {
+    const colour = parseColor(value);
+
+    if (colour[3] > 0) {
+      return colour;
+    }
+  }
+
+  return [255, 255, 255, 1];
+};
+
+const expectTouchTarget = async (locator: Locator, name: string) => {
   const box = await locator.boundingBox();
   expect(
     box?.height ?? 0,
@@ -42,78 +57,61 @@ const expectTouchTarget = async (
   ).toBeGreaterThanOrEqual(44);
 };
 
-/** The WCAG contrast ratio of an element's text against its nearest ground. */
-const contrastRatio = (locator: Locator): Promise<number> =>
-  locator.evaluate((element) => {
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const parse = (value: string): [number, number, number, number] => {
-      const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
-      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
-    };
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const channel = (value: number): number => {
-      const scaled = value / 255;
-      return scaled <= 0.03928
-        ? scaled / 12.92
-        : ((scaled + 0.055) / 1.055) ** 2.4;
-    };
-    const luminance = ([red, green, blue]: [number, number, number, number]) =>
-      0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-    const ground = (node: Element | null): [number, number, number, number] => {
-      let current = node;
-      while (current) {
-        const colour = parse(getComputedStyle(current).backgroundColor);
-        if (colour[3] > 0) {
-          return colour;
-        }
-        current = current.parentElement;
-      }
-      return [255, 255, 255, 1];
-    };
+const contrastRatio = async (locator: Locator) => {
+  const styles = await locator.evaluate((element) => {
+    const backgrounds: string[] = [];
+    let current: Element | null = element;
 
-    const text = parse(getComputedStyle(element).color);
-    const background = ground(element);
-    const lighter = Math.max(luminance(text), luminance(background));
-    const darker = Math.min(luminance(text), luminance(background));
-    return (lighter + 0.05) / (darker + 0.05);
+    while (current) {
+      backgrounds.push(getComputedStyle(current).backgroundColor);
+      current = current.parentElement;
+    }
+
+    return { backgrounds, text: getComputedStyle(element).color };
   });
 
-/** The next action panel on Admin Home. */
-const nextActionCard = (page: Page): Locator => page.locator("#next-action");
+  const text = parseColor(styles.text);
+  const background = groundColor(styles.backgrounds);
+  const lighter = Math.max(luminance(text), luminance(background));
+  const darker = Math.min(luminance(text), luminance(background));
 
-/** The staff screen section that names the access exceptions. */
-const accessSection = (page: Page): Locator =>
-  page.locator("#access-exceptions");
+  return (lighter + 0.05) / (darker + 0.05);
+};
 
-/** The adviser and auditor decision controls that the Admin must not hold. */
+const nextActionCard = (page: Page) => page.locator("#next-action");
+
+const accessSection = (page: Page) => page.locator("#access-exceptions");
+
 const decisionControls =
   /clear the folder|accept the narrative|record the hours|decide the review|approve the company/iu;
 
-/** Press Tab until the focused control holds the label. The count is bounded. */
-const tabUntil = async (
+const tabUntil: (
   page: Page,
   label: string,
-  left = 40
-): Promise<boolean> => {
+  left?: number
+) => Promise<boolean> = async (page, label, left = 40) => {
   if (left === 0) {
     return false;
   }
+
   await page.keyboard.press("Tab");
-  const name = await page.evaluate(() => {
+
+  const name = await page.evaluate<string>(() => {
     const element = document.activeElement;
+
     return element?.textContent?.trim() ?? "";
   });
-  return name === label ? true : tabUntil(page, label, left - 1);
+
+  return name === label ? true : await tabUntil(page, label, left - 1);
 };
 
-/** Write one full page image to the ignored evidence folder. */
 const capture = async (
   page: Page,
   screen: string,
   device: string,
   size: { height: number; width: number }
-): Promise<void> => {
-  const phase = process.env["EVIDENCE_PHASE"] ?? "after";
+) => {
+  const phase = process.env.EVIDENCE_PHASE ?? "after";
   await page.setViewportSize(size);
   await page.screenshot({
     fullPage: true,
@@ -121,26 +119,27 @@ const capture = async (
   });
 };
 
-const openImport = async (page: Page): Promise<void> => {
+const openImport = async (page: Page) => {
   await page.goto("/admin/students/import");
   await expectHeading(page, "Import students");
 };
 
-const previewRoster = async (page: Page): Promise<void> => {
+const previewRoster = async (page: Page) => {
   await openImport(page);
   const upload = page.getByRole("group", { name: "CSV file" });
+
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     upload.getByRole("button", { name: "Choose a file" }).click(),
   ]);
+
   await chooser.setFiles({
     buffer: Buffer.from(rosterCsv),
     mimeType: "text/csv",
     name: "roster-issue-41.csv",
   });
   await page.getByRole("button", { name: "Preview the rows" }).click();
-  // The preview step exists before and after this ticket, so the capture can
-  // use the same wait on both screens.
+
   await expect(
     page.getByRole("heading", { level: 2, name: "Step 2: Preview" })
   ).toBeVisible();
@@ -155,7 +154,6 @@ test.describe("the Admin setup exceptions", () => {
     await expectShell(page);
     await expectHeading(page, "Home");
 
-    // One next action names the person who waits and the effect of the action.
     const card = nextActionCard(page);
     await expect(
       card.getByRole("heading", { name: "Recover the staff access" })
@@ -163,7 +161,6 @@ test.describe("the Admin setup exceptions", () => {
     await expect(card).toContainText("1 staff account");
     await expect(card).toContainText("1 live placement");
 
-    // The checks name the term and the access exception.
     const checks = page.getByRole("list", { name: "Setup checks" });
     await expect(checks).toContainText("Term");
     await expect(checks).toContainText("The term is active");
@@ -171,16 +168,15 @@ test.describe("the Admin setup exceptions", () => {
     await expect(checks).toContainText("Blocked");
     await expect(checks).toContainText("Roster");
 
-    // The exception names the staff member, not only a count.
     const accessList = page.getByRole("list", {
       name: "Staff access exceptions",
     });
+
     await expect(accessList).toContainText(fixtures().recovery.staffName);
     await expect(accessList).toContainText("OJT Adviser");
     await expect(accessList).toContainText("1 live placement");
     await expect(accessList).toContainText("1 section course");
 
-    // The main action reaches the record that the Admin changes.
     await expect(
       card.getByRole("link", { name: "Recover the staff access" })
     ).toBeVisible();
@@ -205,7 +201,6 @@ test.describe("the Admin setup exceptions", () => {
     await expect(section).toContainText("1 live placement");
     await expect(section).toContainText("1 section course");
 
-    // The Admin holds the access action and the assignment action.
     await expect(
       section.getByRole("button", {
         name: `Reactivate ${fixtures().recovery.staffName}`,
@@ -220,13 +215,11 @@ test.describe("the Admin setup exceptions", () => {
       })
     ).toBeVisible();
 
-    // The screen states the limit of the Admin role.
     await expect(section).toContainText(
       "The Admin does not clear a folder, record hours, accept a report, or decide a company check."
     );
     await expect(page.getByRole("main")).not.toContainText(decisionControls);
 
-    // The assignment action opens the placement that holds the live work.
     await section
       .getByRole("link", { name: "Move the live placement" })
       .click();
@@ -247,6 +240,7 @@ test.describe("the Admin setup exceptions", () => {
     await actAs(page, adminCredentials.email);
     await previewRoster(page);
     const summary = page.locator("#roster-checks");
+
     const expectChecks = async () => {
       await expect(summary.locator("dl > div")).toHaveText([
         /Rows read\s*3/u,
@@ -259,7 +253,6 @@ test.describe("the Admin setup exceptions", () => {
       ).toContainText("The program is not known.");
     };
 
-    // The counts and failed rows remain visible before and after saving.
     await expect(
       summary.getByRole("heading", { name: "Checks before the import" })
     ).toBeVisible();
@@ -270,12 +263,10 @@ test.describe("the Admin setup exceptions", () => {
     ).toBeVisible();
     await expectChecks();
 
-    // The skipped row keeps its reason on the table after the commit.
     await expect(
       page.getByText("This student ID appears twice in the file.").first()
     ).toBeVisible();
 
-    // The new student is on the roster, and no account was created.
     await page.goto("/admin/students");
     await page
       .getByRole("searchbox", { name: "Search students" })
@@ -296,18 +287,20 @@ test.describe("the Admin setup on a phone", () => {
     await expectHeading(page, "Home");
 
     const card = nextActionCard(page);
+
     const action = card.getByRole("link", {
       name: "Recover the staff access",
     });
+
     await expect(action).toBeVisible();
     await expectTouchTarget(action, "the next action");
 
-    // The screen holds one column and no sideways scroll.
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
+
     expect(overflow, "no sideways scroll").toBeLessThanOrEqual(1);
 
     const columns = await page
@@ -315,6 +308,7 @@ test.describe("the Admin setup on a phone", () => {
       .evaluate(
         (list) => getComputedStyle(list).gridTemplateColumns.split(" ").length
       );
+
     expect(columns, "one column of checks").toBe(1);
 
     await action.click();
@@ -332,17 +326,20 @@ test.describe("the Admin setup on a keyboard", () => {
     await expectHeading(page, "Home");
 
     const reached = await tabUntil(page, "Recover the staff access");
-    expect(reached, "the next action is reachable with Tab").toBe(true);
+    expect(reached, "the next action is reachable with Tab").toBeTruthy();
 
-    // The focus ring is visible.
     const ring = await page.evaluate(() => {
       const element = document.activeElement;
+
       if (!(element instanceof HTMLElement)) {
         return "";
       }
+
       const style = getComputedStyle(element);
+
       return `${style.outlineStyle} ${style.outlineWidth} ${style.boxShadow}`;
     });
+
     expect(ring).not.toBe("none 0px none");
 
     await page.keyboard.press("Enter");
@@ -360,23 +357,21 @@ test.describe("the Admin setup contrast", () => {
     const title = page.getByRole("heading", {
       name: "Recover the staff access",
     });
+
     expect(await contrastRatio(title)).toBeGreaterThanOrEqual(4.5);
 
     const badge = page
       .getByRole("list", { name: "Setup checks" })
       .getByText("Blocked", { exact: true });
+
     expect(await contrastRatio(badge)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
-/**
- * The pull request screenshots. Set ADMIN_SHOTS=1 to write one image for each
- * screen. The capture names no new element, so the same block runs against the
- * screen from before this ticket and gives one before and after pair.
- */
 test.describe("the setup states for the pull request", () => {
   test.skip(
-    !process.env["ADMIN_SHOTS"],
+    process.env.ADMIN_SHOTS === undefined ||
+      process.env.ADMIN_SHOTS.length === 0,
     "Set ADMIN_SHOTS=1 to write the shots."
   );
 
@@ -423,7 +418,7 @@ test.describe("the academic setup forms", () => {
 
     const code = group.getByLabel("Term code");
     const name = group.getByLabel("Term name");
-    // The controls are native form fields with stable names.
+
     await expect(code).toHaveAttribute("name", "code");
     await expect(name).toHaveAttribute("name", "name");
 
@@ -436,7 +431,7 @@ test.describe("the academic setup forms", () => {
     await page.getByRole("button", { name: "Create term" }).click();
     await expect(page.getByText("Enter a term code.").first()).toBeVisible();
     await expect(page.getByText("Enter a term name.").first()).toBeVisible();
-    // Client validation stops the post. The server stays the source of truth.
+
     expect(posts).toEqual([]);
   });
 
@@ -450,7 +445,6 @@ test.describe("the academic setup forms", () => {
       page.getByRole("button", { name: "Save valid rows" })
     ).toBeEnabled();
 
-    // A failed row keeps its reason on the preview, before any write.
     await expect(
       page
         .getByRole("list", { name: "Failed checks" })
@@ -478,26 +472,23 @@ test.describe("academic forms without JavaScript", () => {
   });
 });
 
-/**
- * The recovery state. The reactivation changes the record, so the test runs
- * last and the screenshots above keep the exception state.
- */
 test.describe("the Admin access recovery", () => {
   test("the Admin restores the access without a decision", async ({ page }) => {
     await actAs(page, adminCredentials.email);
     await page.goto("/admin/staff#access-exceptions");
 
     const section = accessSection(page);
+
     const reactivate = section.getByRole("button", {
       name: `Reactivate ${fixtures().recovery.staffName}`,
     });
+
     await reactivate.click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Undo", exact: true })
     ).toBeVisible();
 
-    // The exception clears in place and Home names the next step.
     await expect(accessSection(page)).toContainText(
       "No access exception waits."
     );

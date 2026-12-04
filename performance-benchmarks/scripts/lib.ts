@@ -1,15 +1,10 @@
-/**
- * Shared helpers for the performance benchmarks.
- *
- * The harness drives a running dev server and reads the local Docker Postgres
- * for query counts and row checks. Start the stack before a run.
- */
+import { spawnSync } from "node:child_process";
+
 export const BASE = process.env.BENCH_BASE ?? "http://localhost:5173";
 export const ORIGIN = { origin: BASE };
 export const DATABASE = process.env.BENCH_DATABASE ?? "neondb";
 export const PASSWORD = process.env.BENCH_PASSWORD ?? "Qwert1234";
 
-/** One seeded account for each role. The seed uses the same password. */
 export const ACCOUNTS = {
   admin: "catalyst.jobportal@gmail.com",
   adviser: "daniel.bautista@lcc.edu.ph",
@@ -20,14 +15,8 @@ export const ACCOUNTS = {
 
 export type Role = keyof typeof ACCOUNTS;
 
-/**
- * Run one statement against the local Docker Postgres.
- *
- * The harness expects the compose service name `catalyst-v2-postgres`.
- */
-export const sql = (statement: string): string => {
-  const result = Bun.spawnSync([
-    "docker",
+export const sql = (statement: string) => {
+  const result = spawnSync("docker", [
     "exec",
     "catalyst-v2-postgres",
     "psql",
@@ -39,15 +28,14 @@ export const sql = (statement: string): string => {
     statement,
   ]);
 
-  if (result.exitCode !== 0) {
-    throw new Error(result.stderr.toString());
+  if (result.status !== 0) {
+    throw new Error(result.error?.message ?? result.stderr.toString());
   }
 
   return result.stdout.toString().trim();
 };
 
-/** Sign in and return the cookie header for that role. */
-export const login = async (role: Role): Promise<string> => {
+export const login = async (role: Role) => {
   const response = await fetch(`${BASE}/api/login`, {
     body: JSON.stringify({
       identifier: ACCOUNTS[role],
@@ -67,6 +55,7 @@ export const login = async (role: Role): Promise<string> => {
     .join("; ");
 
   await response.arrayBuffer();
+
   return cookie;
 };
 
@@ -85,7 +74,7 @@ const percentile = (sorted: number[], point: number) =>
     Math.min(sorted.length - 1, Math.floor((point / 100) * sorted.length))
   ] ?? 0;
 
-export const stats = (samples: number[]): Stats => {
+export const stats = (samples: number[]) => {
   const sorted = samples.toSorted((a, b) => a - b);
   const total = sorted.reduce((sum, value) => sum + value, 0);
 
@@ -100,8 +89,7 @@ export const stats = (samples: number[]): Stats => {
   };
 };
 
-/** Fixed-width line for the terminal tables. */
-export const formatStats = (label: string, value: Stats): string =>
+export const formatStats = (label: string, value: Stats) =>
   [
     label.padEnd(30),
     `n=${String(value.n).padStart(3)}`,
@@ -112,24 +100,25 @@ export const formatStats = (label: string, value: Stats): string =>
     `max=${value.max.toFixed(1).padStart(7)}ms`,
   ].join("  ");
 
-/** Time one async call in milliseconds. */
-export const timed = async (call: () => Promise<unknown>): Promise<number> => {
+export const timed = async <A>(call: () => Promise<A>) => {
   const started = performance.now();
   await call();
+
   return performance.now() - started;
 };
 
-/** Sequential run with a warm-up pass. */
 export const sequential = async (
   call: () => Promise<number>,
   options: { samples: number; warmup?: number }
-): Promise<number[]> => {
+) => {
   const warmup = options.warmup ?? 5;
+
   for (let index = 0; index < warmup; index += 1) {
     await call();
   }
 
   const samples: number[] = [];
+
   for (let index = 0; index < options.samples; index += 1) {
     samples.push(await call());
   }
@@ -137,13 +126,13 @@ export const sequential = async (
   return samples;
 };
 
-/** Form action POST as the browser sends it. */
 export const postForm = async (
   path: string,
   cookie: string,
   fields: Record<string, string | string[]>
 ) => {
   const body = new URLSearchParams();
+
   for (const [key, value] of Object.entries(fields)) {
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -155,6 +144,7 @@ export const postForm = async (
   }
 
   const started = performance.now();
+
   const response = await fetch(`${BASE}${path}`, {
     body,
     headers: {
@@ -166,6 +156,7 @@ export const postForm = async (
     },
     method: "POST",
   });
+
   const text = await response.text();
 
   return {

@@ -1,8 +1,9 @@
 import { getActor } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
 
-import { runtime } from "../lib/server/runtime.server";
-import { auth } from "../services";
+import { runtime } from "@/lib/server/runtime.server";
+import { auth } from "@/services";
+
 import type { LayoutServerLoad } from "./$types";
 
 const protectedPrefixes = [

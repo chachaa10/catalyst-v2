@@ -3,7 +3,6 @@ import type { ReviewFilter, ReviewQueueView } from "#lib/ojt/review-queue.js";
 
 import type { ReviewScope } from "./review-query.js";
 
-/** The queue payload served by load and the private refresh endpoint. */
 export interface ReviewQueuePayload {
   counts: ReviewQueueView["counts"];
   failures: string[];
@@ -26,11 +25,10 @@ export const emptyQueuePayload: ReviewQueuePayload = {
   total: 0,
 };
 
-/** Rebuild the visible view from the scoped queue and the URL filter. */
 export const queueViewOf = (
   payload: ReviewQueuePayload,
   filter: ReviewFilter
-): ReviewQueueView =>
+) =>
   reviewQueueView({
     failures: payload.failures,
     filter,

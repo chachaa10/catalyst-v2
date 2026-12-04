@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -26,12 +27,28 @@
   import CompanyUploadForm from "./company-upload-form.svelte";
   import JoinCompanyForm from "./join-company-form.svelte";
   import SaveCompanyForm from "./save-company-form.svelte";
-  import { employerOptions } from "../employer-query.js";
+  import { employerOptions } from "@/routes/(employer)/employer/employer-query.js";
 
   let { data, form }: PageProps = $props();
 
+  const actionFormSchema = z
+    .object({
+      duplicateCompanyName: z.string().nullable().optional(),
+      error: z.string().optional(),
+      errors: z.record(z.string(), z.array(z.string())).optional(),
+      outcome: z
+        .object({
+          duplicateCompanyName: z.string().nullable().optional(),
+          message: z.string().optional(),
+        })
+        .optional(),
+      values: z.record(z.string(), z.string()).optional(),
+    })
+    .catch({});
+
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const options = $derived(
     employerOptions({
       client,
@@ -42,66 +59,54 @@
       url: "/employer/data/company",
     })
   );
+
   const query = createQuery(() => options);
   const queryKey = untrack(() => options.queryKey);
+
   const confirmed: {
     company: PageProps["data"]["company"];
     memberships: PageProps["data"]["memberships"];
   } = $derived(query.data ?? { company: data.company, memberships: data.memberships });
+
   const company = $derived(confirmed.company.ok ? confirmed.company.value : null);
+
   const membershipRows = $derived(
     confirmed.memberships.ok ? confirmed.memberships.value : []
   );
 
-  const actionForm: Record<string, unknown> = $derived(
-    (form ?? {}) as Record<string, unknown>
-  );
+  const actionForm = $derived(actionFormSchema.parse(form));
+
   let duplicateName = $state<string | null>(null);
+
   const duplicate = $derived.by(() => {
     if (duplicateName) {
       return duplicateName;
     }
-    if ("duplicateCompanyName" in actionForm) {
-      return actionForm.duplicateCompanyName as string | null;
+
+    if (actionForm.duplicateCompanyName !== undefined) {
+      return actionForm.duplicateCompanyName;
     }
-    const { outcome } = actionForm;
-    if (
-      "outcome" in actionForm &&
-      typeof outcome === "object" &&
-      outcome !== null &&
-      "duplicateCompanyName" in outcome
-    ) {
-      return String(outcome.duplicateCompanyName);
-    }
-    return null;
+
+    return actionForm.outcome?.duplicateCompanyName ?? null;
   });
-  const notice = $derived.by(() => {
-    if (!("outcome" in actionForm)) {
-      return "";
-    }
-    const value = actionForm.outcome as Record<string, unknown> | null;
-    return value && "message" in value ? String(value.message) : "";
-  });
-  const failure = $derived(
-    "error" in actionForm && actionForm.error ? String(actionForm.error) : ""
-  );
-  const fieldErrors = $derived(
-    "errors" in actionForm
-      ? (actionForm.errors as Partial<Record<string, string[]>> | undefined)
-      : undefined
-  );
-  const fieldValues = $derived(
-    "values" in actionForm
-      ? (actionForm.values as Record<string, string> | undefined)
-      : undefined
-  );
+
+  const notice = $derived(actionForm.outcome?.message ?? "");
+
+  const failure = $derived(actionForm.error ?? "");
+
+  const fieldErrors = $derived(actionForm.errors);
+
+  const fieldValues = $derived(actionForm.values);
+
   const statusTone = $derived.by(() => {
     if (company?.status === "verified") {
       return "success" as const;
     }
+
     if (company?.status === "rejected" || company?.status === "suspended") {
       return "danger" as const;
     }
+
     return company?.status === "pending" ? ("warning" as const) : ("neutral" as const);
   });
 </script>
@@ -150,12 +155,8 @@
           This company is already on record
         </h2>
         <CardDescription>
-          {"outcome" in actionForm &&
-          typeof actionForm.outcome === "object" &&
-          actionForm.outcome !== null &&
-          "message" in actionForm.outcome
-            ? String(actionForm.outcome.message)
-            : `The school already holds ${duplicate} at that address.`}
+          {actionForm.outcome?.message ??
+          `The school already holds ${duplicate} at that address.`}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -339,7 +340,7 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="grid gap-4">
-      {#if !confirmed.memberships.ok}
+      {#if "failure" in confirmed.memberships}
         <Banner description={confirmed.memberships.failure.message} tone="warning" />
       {:else if membershipRows.length > 0}
         <div class="grid gap-2">

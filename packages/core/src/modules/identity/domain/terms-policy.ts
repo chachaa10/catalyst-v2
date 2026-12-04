@@ -4,7 +4,7 @@ interface PublishedTerms {
   readonly version: string;
 }
 
-const compareTerms = (left: PublishedTerms, right: PublishedTerms): number =>
+const compareTerms = (left: PublishedTerms, right: PublishedTerms) =>
   left.effectiveAt.getTime() - right.effectiveAt.getTime() ||
   left.publishedAt.getTime() - right.publishedAt.getTime() ||
   left.version.localeCompare(right.version, "en");
@@ -13,7 +13,7 @@ export const termsToAccept = <A extends PublishedTerms>(
   current: A | null,
   latestMaterial: A | null,
   latestAccepted: PublishedTerms | null
-): A | null => {
+) => {
   if (latestAccepted === null) {
     return current;
   }

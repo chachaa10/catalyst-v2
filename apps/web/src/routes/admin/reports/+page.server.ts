@@ -21,49 +21,47 @@ interface FilterOption {
   value: string;
 }
 
-/** The filter that the totals and the CSV read, named in words. */
 interface FilterSummary {
   program: string;
   status: string;
   term: string;
 }
 
-/** The read that did not answer. The screen shows this instead of a count. */
 interface ReportFailure {
   message: string;
 }
 
-/** One read: a value, or the message that stands in place of the value. */
-type Settled<T> = { message: string; ok: false } | { ok: true; value: T };
+interface ReportSettledFailure {
+  readonly message: string;
+  readonly ok: false;
+}
 
-/**
- * A failed read shows a named failure instead of an empty report.
- * A denied read and a missing record keep their own status page.
- */
-const settle = <T>(result: ServerEffectResult<T>): Settled<T> => {
+interface ReportSettledSuccess<T> {
+  readonly ok: true;
+  readonly value: T;
+}
+
+const settle = <T>(result: ServerEffectResult<T>) => {
   if (result.ok) {
-    return { ok: true, value: result.value };
+    return { ok: true, value: result.value } satisfies ReportSettledSuccess<T>;
   }
+
   const message = appErrorMessage(result.error);
   const status = appErrorStatus(result.error);
-  // A permission failure and a missing record are not a read failure.
+
   if (status < 500) {
     error(status, message);
   }
-  return { message, ok: false };
+
+  return { message, ok: false } satisfies ReportSettledFailure;
 };
 
-/** The name of the chosen filter value, or the name of the open filter. */
 const optionLabel = (
   options: readonly FilterOption[],
   value: string,
   fallback: string
 ) => options.find((option) => option.value === value)?.label ?? fallback;
 
-/**
- * ADM-WF-004. The Admin reads totals by program, term, and OJT status.
- * The report holds no student row, no progress detail, and no file link.
- */
 export const load = (async ({ request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
@@ -77,11 +75,6 @@ export const load = (async ({ request, url }) => {
     value,
   }));
 
-  /**
-   * The page frame for a read that did not answer. No count shows, so nobody
-   * reads a zero as a real total. The filter bar stays, so the person can
-   * change a filter and recover, and the applied values stay in the form.
-   */
   const failed = (
     failure: ReportFailure,
     filter: { program: string; status: string; term: string },
@@ -113,6 +106,7 @@ export const load = (async ({ request, url }) => {
         value: row.id,
       }))
     : [];
+
   const termOptions = terms.ok
     ? terms.value.map((row) => ({
         label: `${row.code.toUpperCase()} · ${row.name}`,
@@ -120,24 +114,22 @@ export const load = (async ({ request, url }) => {
       }))
     : [];
 
-  // A stale filter value is dropped before the read, so the screen, the CSV,
-  // and the named filter answer the same rows.
   const program = programOptions.some((option) => option.value === rawProgram)
     ? rawProgram
     : "";
+
   const term = termOptions.some((option) => option.value === rawTerm)
     ? rawTerm
     : "";
 
   if (!programs.ok) {
-    // The program list did not answer, so the chosen program keeps the value
-    // that the person applied.
     return failed(
       { message: programs.message },
       { program: rawProgram, status: status ?? "", term },
       { program: programOptions, term: termOptions }
     );
   }
+
   if (!terms.ok) {
     return failed(
       { message: terms.message },
@@ -156,7 +148,9 @@ export const load = (async ({ request, url }) => {
       },
     })
   );
+
   const aggregate = settle(aggregateRead);
+
   if (!aggregate.ok) {
     return failed(
       { message: aggregate.message },

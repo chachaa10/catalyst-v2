@@ -1,8 +1,9 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import { notFoundError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { notFoundError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const getMoa = Effect.fn("organizations.getMoa")(
@@ -16,9 +17,11 @@ export const getMoa = Effect.fn("organizations.getMoa")(
     });
     const repository = yield* OrganizationsRepository;
     const row = yield* repository.getMoa(input.moaId);
+
     if (row === null) {
-      return yield* notFoundError("MOA not found.");
+      return yield* notFoundError("MOA not found.") satisfies AppError;
     }
+
     return row;
   }
 );

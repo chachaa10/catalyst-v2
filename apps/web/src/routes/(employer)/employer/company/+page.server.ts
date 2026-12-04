@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import {
   getOwnCompany,
@@ -8,31 +9,55 @@ import {
   uploadRepresentativeEvidence,
 } from "#lib/server/ojt/employer.server.js";
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
+import type { OjtFailure } from "#lib/server/ojt/result.server.js";
 import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
-
 import {
   employerActor,
   guardCompany,
   invalid,
   outcome,
   parseValues,
-} from "../employer-action.server.js";
-import { readCompany } from "../employer-reads.server.js";
-import { employerScopeOf } from "../employer-scope.js";
+} from "@/routes/(employer)/employer/employer-action.server.js";
+import { readCompany } from "@/routes/(employer)/employer/employer-reads.server.js";
+import { employerScopeOf } from "@/routes/(employer)/employer/employer-scope.js";
+
 import type { Actions, PageServerLoad } from "./$types";
 import { joinCompanySchema, saveCompanySchema } from "./schemas.js";
 
-/** EMP-WF-001. The Company Auditor decides both checks. The Admin repeats neither. */
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const fallbackFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} satisfies OjtFailure;
+
 export const load = (async ({ parent }) => {
   const { actor, user } = await parent();
+
   return {
     ...(await readCompany(actor)),
-    accountName: "name" in user ? String(user.name ?? "").trim() : "",
+    accountName: "name" in user ? user.name.trim() : "",
     scope: employerScopeOf(actor),
   };
 }) satisfies PageServerLoad;
 
-const text = (body: FormData, name: string) => String(body.get(name) ?? "");
+const text = (body: FormData, name: string) => {
+  const value = z.string().safeParse(body.get(name));
+
+  return value.success ? value.data : "";
+};
 
 const uploadAction = async (
   locals: App.Locals,
@@ -44,7 +69,7 @@ const uploadAction = async (
   guardCompany(actor, body);
   const upload = await readPdfFrom(body, "file");
 
-  if (!upload.ok) {
+  if (!upload.ok || upload.file === undefined) {
     return fail(400, { error: `${kind} evidence: ${upload.message}` });
   }
 
@@ -53,7 +78,7 @@ const uploadAction = async (
       ? await uploadRegistrationEvidence({ actor, file: upload.file })
       : await uploadRepresentativeEvidence({ actor, file: upload.file });
 
-  if (!result.ok) {
+  if ("failure" in result) {
     return fail(ojtFailureStatus(result.failure), {
       error: result.failure.message,
     });
@@ -68,19 +93,22 @@ const uploadAction = async (
 };
 
 export const actions = {
-  evidence: ({ locals, request }) =>
-    uploadAction(locals, request, "registration"),
-  representative: ({ locals, request }) =>
-    uploadAction(locals, request, "representative"),
+  evidence: async ({ locals, request }) =>
+    await uploadAction(locals, request, "registration"),
+  representative: async ({ locals, request }) =>
+    await uploadAction(locals, request, "representative"),
   join: async ({ locals, request }) => {
     const actor = await employerActor(locals);
     const body = await request.formData();
     guardCompany(actor, body);
+
     const values = {
       actorName: text(body, "actorName"),
       companyName: text(body, "companyName"),
     };
+
     const parsed = parseValues(joinCompanySchema, values);
+
     if (!parsed.ok) {
       return invalid(parsed.message, values, parsed.errors);
     }
@@ -90,9 +118,16 @@ export const actions = {
       actorName: parsed.values.actorName,
       companyName: parsed.values.companyName,
     });
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
+
+    if ("failure" in result) {
+      const parsedFailure = failureSchema.safeParse(result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        error: failure.message,
         values,
       });
     }
@@ -106,17 +141,21 @@ export const actions = {
     const actor = await employerActor(locals);
     const body = await request.formData();
     guardCompany(actor, body);
+
     const values = {
       address: text(body, "address"),
       contactEmail: text(body, "contactEmail"),
       name: text(body, "name"),
     };
+
     const parsed = parseValues(saveCompanySchema, values);
+
     if (!parsed.ok) {
       return invalid(parsed.message, values, parsed.errors);
     }
 
     const current = await getOwnCompany({ actor });
+
     if (
       current.ok &&
       current.value.name === parsed.values.name &&
@@ -134,18 +173,31 @@ export const actions = {
       contactEmail: parsed.values.contactEmail,
       name: parsed.values.name,
     });
-    if (!saved.result.ok) {
-      // BR-024: one record for one company. The screen offers the join.
-      if (saved.duplicateCompanyName) {
-        return outcome(false, {
-          duplicateCompanyName: saved.duplicateCompanyName,
-          message: `The school already holds ${saved.duplicateCompanyName} at that address.`,
-          detail: saved.result.failure.message,
-        });
+
+    if ("failure" in saved.result) {
+      const parsedFailure = failureSchema.safeParse(saved.result.failure);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      if (
+        saved.duplicateCompanyName !== null &&
+        saved.duplicateCompanyName.length > 0
+      ) {
+        return {
+          outcome: {
+            detail: failure.message,
+            duplicateCompanyName: saved.duplicateCompanyName,
+            message: `The school already holds ${saved.duplicateCompanyName} at that address.`,
+            status: "unchanged" as const,
+          },
+        };
       }
-      return fail(ojtFailureStatus(saved.result.failure), {
+
+      return fail(ojtFailureStatus(failure), {
         duplicateCompanyName: saved.duplicateCompanyName,
-        error: saved.result.failure.message,
+        error: failure.message,
         values,
       });
     }

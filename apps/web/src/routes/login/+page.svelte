@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
 
-  import AuthShell from "../../components/auth-shell.svelte";
+  import AuthShell from "@/components/auth-shell.svelte";
 
   import type { AuthFormState } from "./form-transport.js";
   import SignInForm from "./sign-in-form.svelte";
@@ -9,9 +9,11 @@
 
   let { form }: { form: AuthFormState | null | undefined } = $props();
   let forcedView = $state<boolean | null>(null);
+
   const showSignIn = $derived(
     forcedView ?? page.url.searchParams.get("mode") !== "signup"
   );
+
   const verify = $derived(page.url.searchParams.get("verify"));
 
   const copy = $derived(

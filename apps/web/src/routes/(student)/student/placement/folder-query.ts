@@ -1,10 +1,6 @@
-/**
- * The initial folder is an interactive record. Load supplies the first value.
- * A save, removal, or send updates that one keyed view before the answer
- * arrives, then reconciles with the server result.
- */
 import type { QueryClient } from "@tanstack/svelte-query";
 import { queryOptions } from "@tanstack/svelte-query";
+import { z } from "zod";
 
 import type {
   ClearanceView,
@@ -13,9 +9,8 @@ import type {
 } from "#lib/ojt/views.js";
 import type { OjtResult } from "#lib/server/ojt/result.server.js";
 import { settle } from "#lib/settle.ts";
-
-import { postFormAction } from "../action-client.js";
-import type { FormActionResult } from "../action-client.js";
+import type { ActionData } from "@/routes/(student)/student/action-client.js";
+import { postFormAction } from "@/routes/(student)/student/action-client.js";
 
 export interface FolderScope {
   assignmentId: string;
@@ -35,24 +30,67 @@ export interface FolderPredicted {
   savedAt: string;
 }
 
+type JsonRecord = Record<string, z.infer<ReturnType<typeof z.json>>>;
+
+const jsonRecordSchema = z.record(z.string(), z.json());
+
+const isRecord = (value: unknown): value is JsonRecord =>
+  jsonRecordSchema.safeParse(value).success;
+
+const isOjtResult = (value: unknown): value is OjtResult<unknown> =>
+  isRecord(value) && typeof value.ok === "boolean";
+
+const isFolderRecord = (value: unknown): value is FolderRecord =>
+  isRecord(value) && isOjtResult(value.clearance) && isOjtResult(value.draft);
+
+const folderDraftSchema = z.object({
+  files: z.array(
+    z.object({
+      documentId: z.string(),
+      fileName: z.string(),
+      kind: z.enum([
+        "company_acceptance",
+        "memorandum_of_agreement",
+        "statement_of_co_responsibility",
+      ]),
+      sizeBytes: z.number(),
+    })
+  ),
+  outsideCompanyAddress: z.string(),
+  outsideCompanyName: z.string(),
+  route: z.nullable(z.enum(["outside", "portal"])),
+  savedAt: z.string(),
+});
+
 export const folderOptions = (
   scope: FolderScope,
   initialData: FolderRecord
 ) => {
   const params = new URLSearchParams({ assignment: scope.assignmentId });
+
   return queryOptions({
     gcTime: 5 * 60_000,
     initialData,
-    queryFn: async ({ signal }): Promise<FolderRecord> => {
+    queryFn: async ({ signal }) => {
       const response = await fetch(`/student/placement/folder?${params}`, {
         signal,
       });
+
       if (!response.ok || response.redirected) {
         throw new Error(
           "The folder could not refresh. Reopen the initial folder."
         );
       }
-      return response.json();
+
+      const value: unknown = await response.json();
+
+      if (!isFolderRecord(value)) {
+        throw new Error(
+          "The folder could not refresh. Reopen the initial folder."
+        );
+      }
+
+      return value;
     },
     queryKey: [
       "student",
@@ -69,7 +107,9 @@ export const folderOptions = (
 };
 
 type Options = ReturnType<typeof folderOptions>;
+
 type FolderAction = "submit" | "saveDraft" | "removeDraft";
+
 interface PreviousState {
   data?: FolderRecord;
   dataUpdatedAt: number;
@@ -93,11 +133,11 @@ export type FolderWriteResult =
 
 const locks = new WeakMap<QueryClient, Set<string>>();
 
-const optimistic = (
+const optimistic: (
   record: FolderRecord,
   action: FolderAction,
   predicted: FolderPredicted | null
-): FolderRecord => {
+) => FolderRecord = (record, action, predicted) => {
   if (action === "removeDraft") {
     return {
       ...record,
@@ -107,6 +147,7 @@ const optimistic = (
       },
     };
   }
+
   if (action === "saveDraft" && record.draft.ok && predicted) {
     return {
       ...record,
@@ -119,21 +160,20 @@ const optimistic = (
             outsideCompanyAddress: predicted.outsideCompanyAddress,
             outsideCompanyName: predicted.outsideCompanyName,
             route:
-              predicted.route === ""
-                ? null
-                : (predicted.route as "portal" | "outside"),
+              predicted.route === "portal" || predicted.route === "outside"
+                ? predicted.route
+                : null,
             savedAt: predicted.savedAt,
           },
         },
       },
     };
   }
-  // A send does not fabricate a ClearanceView. Keep the authoritative state
-  // until the action confirms and the query refreshes with its receipt.
+
   return record;
 };
 
-const emptyDraft = (): FolderDraftRead => ({
+const emptyDraft = () => ({
   draft: null,
   heldReason: null,
   open: true,
@@ -149,20 +189,23 @@ const applyOutcome = (
   confirmed: FolderRecord | undefined,
   stillCurrent: () => boolean,
   rollback: () => void
-): FolderWriteResult => {
-  if (data?.unchanged) {
-    // A repeat send keeps the confirmed record and skips the refetch.
+) => {
+  if (data?.unchanged === true) {
     rollback();
+
     return {
       notice: data.notice ?? "The folder is already with the adviser.",
       ok: true,
       unchanged: true,
     };
   }
+
   if (!confirmed || !stillCurrent() || !previous) {
     return { notice: data?.notice ?? "The folder was sent.", ok: true };
   }
+
   const updatedAt = previous.dataUpdatedAt;
+
   if (data?.draftSaved) {
     client.setQueryData<FolderRecord>(
       queryKey,
@@ -179,43 +222,70 @@ const applyOutcome = (
       },
       { updatedAt }
     );
+
     return {
       draft: data.draftSaved,
       notice: data.notice ?? "Draft saved.",
       ok: true,
     };
   }
-  if (data?.draftRemoved) {
+
+  if (data?.draftRemoved === true) {
     client.setQueryData<FolderRecord>(
       queryKey,
       { ...confirmed, draft: { ok: true, value: emptyDraft() } },
       { updatedAt }
     );
+
     return {
       draft: null,
       notice: data.notice ?? "The saved draft was removed.",
       ok: true,
     };
   }
+
   void client.invalidateQueries(filter);
+
   return { notice: data?.notice ?? "The folder was sent.", ok: true };
 };
 
-const failureMessage = (result: FormActionResult): string => {
+const failureMessage = (result: {
+  data?: ActionData | null;
+  type?: string;
+}) => {
   if (result.type === "error" || result.type === "redirect") {
     return "The folder was not changed. Check the connection and try again.";
   }
-  const data = result.data as { message?: string } | null;
-  return (
-    data?.message ??
-    "The folder was not changed. Check the fields and try again."
-  );
+
+  const message = z.string().safeParse(result.data?.message);
+
+  return message.success
+    ? message.data
+    : "The folder was not changed. Check the fields and try again.";
 };
 
-/**
- * Writes to one student's folder are single-flight. The snapshot stays
- * exclusive, so an older rollback cannot erase a newer save.
- */
+const folderSuccessSchema = z.object({
+  draftRemoved: z.boolean().optional(),
+  draftSaved: folderDraftSchema.optional(),
+  notice: z.string().optional(),
+  unchanged: z.boolean().optional(),
+});
+
+const toFolderSuccess = (value: ActionData | null) => {
+  const parsed = folderSuccessSchema.safeParse(value);
+
+  if (!parsed.success) {
+    return null;
+  }
+
+  return {
+    draftRemoved: parsed.data.draftRemoved === true,
+    draftSaved: parsed.data.draftSaved,
+    notice: parsed.data.notice,
+    unchanged: parsed.data.unchanged === true,
+  };
+};
+
 export const writeFolder = async (
   client: QueryClient,
   options: Options,
@@ -223,20 +293,25 @@ export const writeFolder = async (
   element: HTMLFormElement,
   action: FolderAction,
   predicted: FolderPredicted | null
-): Promise<FolderWriteResult> => {
+) => {
   const active = locks.get(client) ?? new Set<string>();
   locks.set(client, active);
+
   if (active.has(scope.userId)) {
     return {
       message: "Wait for the current folder change to finish.",
       ok: false,
     };
   }
+
   active.add(scope.userId);
-  const outcome = await settle(() =>
-    commitFolder(client, options, element, action, predicted)
+
+  const outcome = await settle(
+    async () => await commitFolder(client, options, element, action, predicted)
   );
+
   active.delete(scope.userId);
+
   return outcome.ok
     ? outcome.value
     : {
@@ -251,25 +326,28 @@ const commitFolder = async (
   element: HTMLFormElement,
   action: FolderAction,
   predicted: FolderPredicted | null
-): Promise<FolderWriteResult> => {
+) => {
   const { queryKey } = options;
   const filter = { exact: true, queryKey };
   const entry = client.getQueryCache().find(filter);
   await client.cancelQueries(filter);
   const previous = client.getQueryState<FolderRecord>(queryKey);
   const confirmed = previous?.data;
+
   const stillCurrent = () =>
     Boolean(entry && client.getQueryCache().find(filter) === entry);
+
   const rollback = () => {
-    if (confirmed && stillCurrent() && previous) {
+    if (confirmed && stillCurrent() && previous !== undefined) {
       client.setQueryData(queryKey, confirmed, {
         updatedAt: previous.dataUpdatedAt,
       });
     }
   };
 
-  if (confirmed && stillCurrent() && previous) {
+  if (confirmed && stillCurrent() && previous !== undefined) {
     const next = optimistic(confirmed, action, predicted);
+
     if (next !== confirmed) {
       client.setQueryData(queryKey, next, {
         updatedAt: previous.dataUpdatedAt,
@@ -278,22 +356,30 @@ const commitFolder = async (
   }
 
   const sent = await postFormAction(element, `?/${action}`);
+
   if (!sent.ok) {
     rollback();
+
     return {
       message: "The folder change did not reach the server. Try again.",
       ok: false,
     };
   }
+
   const result = sent.value;
+
   if (result.type === "failure" || result.type === "error") {
     rollback();
+
     return { message: failureMessage(result), ok: false };
   }
+
   if (result.type === "redirect") {
     return { notice: "The folder changed.", ok: true };
   }
-  const data = (result.data ?? null) as FolderSuccess | null;
+
+  const data = toFolderSuccess(result.data ?? null);
+
   return applyOutcome(
     client,
     queryKey,

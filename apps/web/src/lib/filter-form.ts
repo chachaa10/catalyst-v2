@@ -1,21 +1,22 @@
 import { goto } from "$app/navigation";
 
-/**
- * Submit a GET filter form without a full page load.
- * The browser reloads the document for a native GET submit.
- * The helper drops empty fields so the URL stays short.
- */
-export const applyFilters = (event: SubmitEvent): void => {
+export const applyFilters = (event: SubmitEvent) => {
   event.preventDefault();
 
   const form = event.currentTarget;
+
   if (!(form instanceof HTMLFormElement)) {
     return;
   }
 
   const params = new URLSearchParams();
+
   for (const [key, value] of new FormData(form)) {
-    if (typeof value === "string" && value.trim() !== "") {
+    if (value instanceof File) {
+      continue;
+    }
+
+    if (value.trim() !== "") {
       params.set(key, value);
     }
   }

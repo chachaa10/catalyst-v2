@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { z } from "zod";
+
 import {
   checkSource,
   compareIssues,
@@ -10,29 +12,20 @@ import {
 } from "./svelte-tags";
 import type { Baseline } from "./svelte-tags";
 
-/**
- * Fail when app markup uses a native element that has a Catalyst component.
- *
- * Known sites live in `svelte-native-tags-baseline.json`. The check fails on a
- * new site only. Run `bun run check:svelte-tags --write` after a migration to
- * trim the baseline. Do not run it to accept a new violation.
- */
-
 const appRoot = path.join(import.meta.dirname, "..");
 const repoRoot = path.join(appRoot, "..", "..");
 const sourceRoot = path.join(appRoot, "src");
+
 const baselinePath = path.join(
   import.meta.dirname,
   "svelte-native-tags-baseline.json"
 );
 
-/** Directories under `src` that hold app markup. */
 const checkedRoots = ["routes", "lib/components"];
 
-/** The primitives wrap native elements, so the check skips them. */
 const skippedRoots = [path.join(sourceRoot, "lib/components/ui")];
 
-const listSvelteFiles = (directory: string): string[] => {
+const listSvelteFiles = (directory: string) => {
   const entries = readdirSync(directory, { recursive: true });
 
   return entries
@@ -42,14 +35,28 @@ const listSvelteFiles = (directory: string): string[] => {
     .toSorted();
 };
 
-const readBaseline = (): Baseline =>
-  JSON.parse(readFileSync(baselinePath, "utf-8")) as Baseline;
+const baselineSchema = z.record(z.string(), z.array(z.string()));
 
-const main = (): void => {
+const isBaseline = (value: unknown): value is Baseline =>
+  baselineSchema.safeParse(value).success;
+
+const readBaseline = () => {
+  const parsed: unknown = JSON.parse(readFileSync(baselinePath, "utf-8"));
+
+  if (!isBaseline(parsed)) {
+    throw new Error("The native tag baseline must map files to issue lists.");
+  }
+
+  return parsed;
+};
+
+const main = () => {
   const writeBaseline = process.argv.includes("--write");
+
   const files = checkedRoots.flatMap((root) =>
     listSvelteFiles(path.join(sourceRoot, root))
   );
+
   const issues = files
     .flatMap((file) =>
       checkSource(readFileSync(file, "utf-8"), path.relative(repoRoot, file))

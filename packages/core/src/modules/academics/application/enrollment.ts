@@ -1,7 +1,7 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const assignSectionCourse = Effect.fn("academics.assignSectionCourse")(
@@ -18,6 +18,7 @@ export const assignSectionCourse = Effect.fn("academics.assignSectionCourse")(
       targetType: "student_profile",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.assignSectionCourse({
       actorId: input.actor.userId,
       profileId: input.profileId,

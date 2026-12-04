@@ -10,11 +10,11 @@ import {
   UserRole,
 } from "@catalyst-v2/db/generated";
 import type { RequestHandler } from "@sveltejs/kit";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 import { z } from "zod";
 
-import { runServerEffect } from "../../../../lib/server/effect-result.server";
-import { auth, db } from "../../../../services";
+import { runServerEffect } from "@/lib/server/effect-result.server";
+import { auth, db } from "@/services";
 
 const signupSchema = z.object({
   address: z.string().trim().min(5).max(300),
@@ -30,11 +30,19 @@ const signupSchema = z.object({
     .regex(/[^A-Za-z0-9\s]/u, PASSWORD_POLICY_MESSAGE),
 });
 
-const jsonError = (message: string, status: number): Response =>
+const jsonError = (message: string, status: number) =>
   Response.json({ message }, { status });
 
+class SignupServiceError extends Data.TaggedError("SignupServiceError")<{
+  readonly cause: unknown;
+}> {}
+
+const signupPayloadSchema = z.looseObject({
+  user: z.looseObject({ id: z.string() }),
+});
+
 export const POST: RequestHandler = async ({ request }) => {
-  const body = await request.json().catch(() => null);
+  const body: unknown = await request.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -46,9 +54,9 @@ export const POST: RequestHandler = async ({ request }) => {
 
   const signedUp = await runServerEffect(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () =>
-        auth.api.signUpEmail({
+      catch: (error) => new SignupServiceError({ cause: error }),
+      try: async () =>
+        await auth.api.signUpEmail({
           asResponse: true,
           body: {
             email,
@@ -77,26 +85,32 @@ export const POST: RequestHandler = async ({ request }) => {
     );
   }
 
-  const payload = (await response
+  const payload: unknown = await response
     .clone()
     .json()
-    .catch(() => null)) as { user?: { id?: string } } | null;
-  const userId = payload?.user?.id;
+    .catch(() => null);
 
-  if (!userId) {
+  const parsedPayload = signupPayloadSchema.safeParse(payload);
+
+  if (!parsedPayload.success) {
     return jsonError("We could not create the account. Try again.", 500);
   }
 
+  const { user } = parsedPayload.data;
+  const { id: userId } = user;
+
   const created = await runServerEffect(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () =>
-        db.$transaction(async (tx) => {
+      catch: (error) => new SignupServiceError({ cause: error }),
+      try: async () => {
+        await db.$transaction(async (tx) => {
           const slugBase = slugify(companyName);
+
           const takenSlugs = await tx.company.findMany({
             select: { slug: true },
             where: { slug: { startsWith: slugBase } },
           });
+
           const company = await tx.company.create({
             data: {
               address,
@@ -143,14 +157,16 @@ export const POST: RequestHandler = async ({ request }) => {
               targetType: "user",
             },
           });
-        }),
+        });
+      },
     })
   );
 
   if (!created.ok) {
     await db.user.delete({ where: { id: userId } }).catch(() => null);
+
     return jsonError("We could not create the company record. Try again.", 500);
   }
 
-  return Response.json({ user: payload.user }, { status: response.status });
+  return Response.json({ user }, { status: response.status });
 };

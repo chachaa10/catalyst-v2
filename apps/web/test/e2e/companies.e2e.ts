@@ -1,10 +1,6 @@
-/**
- * The companies family: companies, memberships, and verification cases.
- * Suspending a company needs a reason and reports errors in place.
- */
 import { expect, test } from "@playwright/test";
 
-import { fixtures } from "./fixtures";
+import { fixtures } from "./e2e.fixture";
 import { expectHeading, expectShell } from "./journeys";
 
 test.describe("companies screens", () => {
@@ -38,8 +34,6 @@ test.describe("companies screens", () => {
     await expectHeading(page, "Memberships");
     await expect(page.getByText("Roberto Cruz").first()).toBeVisible();
 
-    // The Company Auditor decides a person's access, so the Admin holds no
-    // decision control here.
     await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
     await expect(
       page.getByText("Company Auditors decide these requests.", {

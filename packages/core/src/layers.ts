@@ -39,7 +39,6 @@ import { VerificationLayer } from "./modules/verification/verification.layer";
 import { DatabaseService } from "./shared/database";
 
 export interface AppLayerOptions {
-  /** The email transport. The default refuses every send. */
   readonly noticeMailer?: Layer.Layer<NoticeMailer>;
 }
 
@@ -73,6 +72,7 @@ export const createAppLayer = (
 };
 
 export type AppLayer = ReturnType<typeof createAppLayer>;
+
 export type AppServices =
   | ApplicationsRepository
   | AuditRepository

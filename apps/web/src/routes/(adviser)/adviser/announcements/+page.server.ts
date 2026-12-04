@@ -6,6 +6,7 @@ import {
   announcementTitleMinLength,
 } from "@catalyst-v2/core/placements";
 import { fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { manilaDateTimeToIso, todayManilaDate } from "#lib/ojt/manila.js";
 import {
@@ -15,18 +16,18 @@ import {
   removeAnnouncement,
   updateAnnouncement,
 } from "#lib/server/ojt/adviser.server.js";
+import type { OjtFailure } from "#lib/server/ojt/result.server.js";
 import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
-
-import { adviserActor } from "../adviser-request.server.js";
+import { adviserActor } from "@/routes/(adviser)/adviser/adviser-request.server.js";
 import {
   announcementPostSchema,
   announcementRemoveSchema,
   announcementUpdateSchema,
   fieldErrorsOf,
-} from "../adviser-schemas.js";
+} from "@/routes/(adviser)/adviser/adviser-schemas.js";
+
 import type { Actions, PageServerLoad } from "./$types";
 
-/** ADV-WF-003. The adviser posts to one own section course. */
 export const load = (async ({ depends, parent }) => {
   depends("app:adviser");
   const { actor } = await parent();
@@ -55,8 +56,33 @@ export const load = (async ({ depends, parent }) => {
   };
 }) satisfies PageServerLoad;
 
+const text = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
+
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const fallbackFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} satisfies OjtFailure;
+
 const readFields = (body: FormData) => {
-  const endsAt = String(body.get("endsAt") ?? "").trim();
+  const endsAt = text(body, "endsAt").trim();
   const iso = endsAt.length > 0 ? manilaDateTimeToIso(endsAt) : null;
 
   if (endsAt.length > 0 && iso === null) {
@@ -66,9 +92,9 @@ const readFields = (body: FormData) => {
   return {
     ok: true as const,
     value: {
-      body: String(body.get("body") ?? ""),
+      body: text(body, "body"),
       endsAt: iso,
-      title: String(body.get("title") ?? ""),
+      title: text(body, "title"),
     },
   };
 };
@@ -79,6 +105,7 @@ const checkScope = async (
 ) => {
   const actor = await adviserActor(locals);
   const assignment = body.get("assignment");
+
   return assignment !== null && assignment !== actor.assignmentId
     ? { error: "The active role changed. Reopen Announcements." }
     : { actor };
@@ -88,27 +115,34 @@ export const actions = {
   post: async ({ locals, request }) => {
     const body = await request.formData();
     const scoped = await checkScope(locals, body);
+
     if ("error" in scoped) {
       return fail(403, { message: scoped.error });
     }
-    const sectionCourseId = String(body.get("sectionCourseId") ?? "");
+
+    const sectionCourseId = text(body, "sectionCourseId");
+
     const parsed = announcementPostSchema.safeParse({
-      assignment: String(body.get("assignment") ?? ""),
-      body: String(body.get("body") ?? ""),
-      endsAt: String(body.get("endsAt") ?? ""),
+      assignment: text(body, "assignment"),
+      body: text(body, "body"),
+      endsAt: text(body, "endsAt"),
       sectionCourseId,
-      title: String(body.get("title") ?? ""),
+      title: text(body, "title"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrorsOf(parsed),
         message: parsed.error.issues[0]?.message ?? "Check the notice.",
       });
     }
+
     if (sectionCourseId.length === 0) {
       return fail(400, { message: "Choose the section course." });
     }
+
     const fields = readFields(body);
+
     if (!fields.ok) {
       return fail(400, { message: fields.message });
     }
@@ -121,9 +155,17 @@ export const actions = {
       title: fields.value.title,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+    if ("failure" in result) {
+      const raw: unknown = result.failure;
+
+      const parsedFailure = failureSchema.safeParse(raw);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        message: failure.message,
       });
     }
 
@@ -135,15 +177,19 @@ export const actions = {
   remove: async ({ locals, request }) => {
     const body = await request.formData();
     const scoped = await checkScope(locals, body);
+
     if ("error" in scoped) {
       return fail(403, { message: scoped.error });
     }
-    const announcementId = String(body.get("announcementId") ?? "");
+
+    const announcementId = text(body, "announcementId");
+
     const parsed = announcementRemoveSchema.safeParse({
       announcementId,
-      assignment: String(body.get("assignment") ?? ""),
-      reason: String(body.get("reason") ?? ""),
+      assignment: text(body, "assignment"),
+      reason: text(body, "reason"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrorsOf(parsed),
@@ -157,9 +203,17 @@ export const actions = {
       reason: parsed.data.reason,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+    if ("failure" in result) {
+      const raw: unknown = result.failure;
+
+      const parsedFailure = failureSchema.safeParse(raw);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        message: failure.message,
       });
     }
 
@@ -172,24 +226,30 @@ export const actions = {
   update: async ({ locals, request }) => {
     const body = await request.formData();
     const scoped = await checkScope(locals, body);
+
     if ("error" in scoped) {
       return fail(403, { message: scoped.error });
     }
-    const announcementId = String(body.get("announcementId") ?? "");
+
+    const announcementId = text(body, "announcementId");
+
     const parsed = announcementUpdateSchema.safeParse({
       announcementId,
-      assignment: String(body.get("assignment") ?? ""),
-      body: String(body.get("body") ?? ""),
-      endsAt: String(body.get("endsAt") ?? ""),
-      title: String(body.get("title") ?? ""),
+      assignment: text(body, "assignment"),
+      body: text(body, "body"),
+      endsAt: text(body, "endsAt"),
+      title: text(body, "title"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrorsOf(parsed),
         message: parsed.error.issues[0]?.message ?? "Check the notice.",
       });
     }
+
     const fields = readFields(body);
+
     if (!fields.ok) {
       return fail(400, { message: fields.message });
     }
@@ -202,9 +262,17 @@ export const actions = {
       title: fields.value.title,
     });
 
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
+    if ("failure" in result) {
+      const raw: unknown = result.failure;
+
+      const parsedFailure = failureSchema.safeParse(raw);
+
+      const failure = parsedFailure.success
+        ? parsedFailure.data
+        : fallbackFailure;
+
+      return fail(ojtFailureStatus(failure), {
+        message: failure.message,
       });
     }
 

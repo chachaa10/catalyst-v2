@@ -16,17 +16,25 @@
     CardTitle,
   } from "#lib/components/ui/card/index.js";
   import { postingTone, statusLabel } from "#lib/ojt/format.js";
+  import { z } from "zod";
   import { formatManilaDate } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
   import ClosePostingForm from "./close-posting-form.svelte";
   import CreatePostingForm from "./create-posting-form.svelte";
-  import { employerOptions } from "../employer-query.js";
+  import { employerOptions } from "@/routes/(employer)/employer/employer-query.js";
 
   let { data, form }: PageProps = $props();
 
+  const actionFormSchema = z.object({
+    error: z.string().optional(),
+    errors: z.record(z.string(), z.array(z.string())).optional(),
+    values: z.record(z.string(), z.string()).optional(),
+  });
+
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const options = $derived(
     employerOptions({
       client,
@@ -37,7 +45,9 @@
       url: "/employer/data/postings",
     })
   );
+
   const query = createQuery(() => options);
+
   const confirmed: {
     postings: PageProps["data"]["postings"];
     programs: PageProps["data"]["programs"];
@@ -45,23 +55,18 @@
   } = $derived(
     query.data ?? { postings: data.postings, programs: data.programs, today: data.today }
   );
+
   const postings = $derived(confirmed.postings.ok ? confirmed.postings.value : []);
   const programs = $derived(confirmed.programs.ok ? confirmed.programs.value : []);
   const canChooseProgram = $derived(confirmed.programs.ok && programs.length > 0);
-  const actionForm: Record<string, unknown> = $derived(
-    (form ?? {}) as Record<string, unknown>
-  );
-  const failure = $derived("error" in actionForm ? String(actionForm.error) : "");
-  const kept = $derived(
-    "values" in actionForm
-      ? (actionForm.values as Record<string, string> | undefined)
-      : undefined
-  );
-  const fieldErrors = $derived(
-    "errors" in actionForm
-      ? (actionForm.errors as Partial<Record<string, string[]>> | undefined)
-      : undefined
-  );
+
+  const actionForm = $derived(actionFormSchema.safeParse(form).data);
+
+  const failure = $derived(actionForm?.error ?? "");
+
+  const kept = $derived(actionForm?.values);
+
+  const fieldErrors = $derived(actionForm?.errors);
 </script>
 
 <svelte:head>

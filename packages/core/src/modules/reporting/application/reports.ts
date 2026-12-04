@@ -1,24 +1,43 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import { notFoundError } from "../../../shared/errors";
-import { recordSensitiveRead } from "../../audit/audit.public";
-import { authorize } from "../../identity/identity.public";
+import { recordSensitiveRead } from "@core/modules/audit/audit.public";
+import { authorize } from "@core/modules/identity/identity.public";
 import type {
   ReportDefinition,
   ReportFilter,
-  ReportSlug,
   ReportSummary,
-} from "../domain/reports";
+} from "@core/modules/reporting/domain/reports";
 import {
   findReportDefinition,
   reportDefinitions,
   reportExportRowLimit,
   reportFileName,
-} from "../domain/reports";
+} from "@core/modules/reporting/domain/reports";
+import type { Actor } from "@core/shared/actor";
+import { notFoundError } from "@core/shared/errors";
+import { Effect, Schema } from "effect";
+
+import type {
+  AccreditationComplianceRow,
+  AdviserWorkloadRow,
+  CompanyEngagementRow,
+  StudentProgressRow,
+} from "./ports/reporting-repository";
 import { ReportingRepository } from "./ports/reporting-repository";
 
-type ReportRow = Record<string, unknown>;
+interface ReportRow {
+  readonly [key: string]: string | number | null;
+}
+
+type ReportTableRow =
+  | AccreditationComplianceRow
+  | AdviserWorkloadRow
+  | CompanyEngagementRow
+  | StudentProgressRow;
+
+interface ReportTablePage {
+  rowCount: number;
+  rows: ReportTableRow[];
+  updatedAt: string | null;
+}
 
 export type ReportResult =
   | {
@@ -49,7 +68,6 @@ const guardRead = (input: {
     targetType: "report",
   });
 
-/** Read one report with the filter that the screen holds. */
 export const readReport = Effect.fn("reporting.readReport")(
   function* readReport(input: {
     actor: Actor;
@@ -58,13 +76,16 @@ export const readReport = Effect.fn("reporting.readReport")(
   }) {
     yield* guardRead({ action: "read", actor: input.actor, slug: input.slug });
     const definition = findReportDefinition(input.slug);
+
     if (!definition) {
-      return yield* Effect.fail(notFoundError("Report not found."));
+      return yield* notFoundError("Report not found.");
     }
+
     const repository = yield* ReportingRepository;
 
     if (input.slug === "admin-global") {
       const global = yield* repository.readAdminGlobal(input.filter);
+
       const rows: ReportRow[] = [
         {
           label: "Completion rate (%)",
@@ -97,6 +118,7 @@ export const readReport = Effect.fn("reporting.readReport")(
           value: row.value,
         })),
       ];
+
       return {
         definition,
         kind: "summary" as const,
@@ -109,11 +131,8 @@ export const readReport = Effect.fn("reporting.readReport")(
       };
     }
 
-    let page: {
-      rowCount: number;
-      rows: readonly object[];
-      updatedAt: string | null;
-    };
+    let page: ReportTablePage;
+
     if (input.slug === "student-progress") {
       page = yield* repository.listStudentProgress(input.filter);
     } else if (input.slug === "company-engagement") {
@@ -128,13 +147,12 @@ export const readReport = Effect.fn("reporting.readReport")(
       definition,
       kind: "table" as const,
       rowCount: page.rowCount,
-      rows: page.rows.map((row) => Object.fromEntries(Object.entries(row))),
+      rows: page.rows.map((row) => ({ ...row })),
       updatedAt: page.updatedAt,
     };
   }
 );
 
-/** The hub reads the five reports with the row count and the last update. */
 export const listReportSummaries = Effect.fn("reporting.listReportSummaries")(
   function* listReportSummaries(input: { actor: Actor; filter: ReportFilter }) {
     yield* guardRead({
@@ -143,12 +161,14 @@ export const listReportSummaries = Effect.fn("reporting.listReportSummaries")(
       slug: "hub",
     });
     const summaries: ReportSummary[] = [];
+
     for (const definition of reportDefinitions) {
       const result = yield* readReport({
         actor: input.actor,
         filter: input.filter,
         slug: definition.slug,
       });
+
       summaries.push({
         rowCount: result.rowCount,
         slug: definition.slug,
@@ -156,15 +176,50 @@ export const listReportSummaries = Effect.fn("reporting.listReportSummaries")(
         updatedAt: result.updatedAt,
       });
     }
+
     return summaries;
   }
 );
 
-const csvCell = (value: unknown, quoted: boolean): string => {
-  const text = value === null || value === undefined ? "" : String(value);
+interface ReportCellRecord {
+  readonly [key: string]: ReportCell;
+}
+
+type ReportCell =
+  | bigint
+  | boolean
+  | Date
+  | number
+  | ReportCellRecord
+  | string
+  | null
+  | undefined;
+
+const cellText = (value: ReportCell) => {
+  if (
+    Schema.is(Schema.String)(value) ||
+    Schema.is(Schema.Finite)(value) ||
+    Schema.is(Schema.BigInt)(value) ||
+    Schema.is(Schema.Boolean)(value) ||
+    value instanceof Date
+  ) {
+    return String(value);
+  }
+
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  return JSON.stringify(value) ?? "";
+};
+
+const csvCell = (value: string, quoted: boolean) => {
+  const text = cellText(value);
+
   if (!quoted && !/[\n",]/u.test(text)) {
     return text;
   }
+
   return `"${text.replaceAll('"', '""')}"`;
 };
 
@@ -172,22 +227,26 @@ const csvValue = (
   definition: ReportDefinition,
   columnKey: string,
   row: ReportRow
-): string => {
+) => {
   const column = definition.columns.find((item) => item.key === columnKey);
   const value = row[columnKey];
+
   if (value === null || value === undefined) {
     return "";
   }
+
   if (column?.format === "date" || column?.format === "datetime") {
-    return String(value).slice(0, 10);
+    return cellText(value).slice(0, 10);
   }
-  return String(value);
+
+  return cellText(value);
 };
 
-const toCsv = (definition: ReportDefinition, rows: ReportRow[]): string => {
+const toCsv = (definition: ReportDefinition, rows: ReportRow[]) => {
   const head = definition.columns
     .map((column) => csvCell(column.label, false))
     .join(",");
+
   const lines = rows.map((row) =>
     definition.columns
       .map((column) =>
@@ -195,13 +254,10 @@ const toCsv = (definition: ReportDefinition, rows: ReportRow[]): string => {
       )
       .join(",")
   );
+
   return [head, ...lines].join("\n");
 };
 
-/**
- * Export the report with the current filter.
- * The cap is 50,000 rows. Above it the screen offers an emailed link.
- */
 export const exportReport = Effect.fn("reporting.exportReport")(
   function* exportReport(input: {
     actor: Actor;
@@ -222,14 +278,17 @@ export const exportReport = Effect.fn("reporting.exportReport")(
       targetType: "report",
     });
     const result = yield* readReport(input);
+
     const cap = Math.min(
       Math.max(input.rowLimit ?? reportExportRowLimit, 1),
       reportExportRowLimit
     );
+
     const capped = result.rows.slice(0, cap);
+
     return {
       csv: toCsv(result.definition, capped),
-      fileName: reportFileName(result.definition.slug as ReportSlug, input.now),
+      fileName: reportFileName(result.definition.slug, input.now),
       rowCount: result.rowCount,
       truncated: result.rowCount > cap,
     };

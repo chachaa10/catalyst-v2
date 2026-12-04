@@ -44,12 +44,15 @@
   const successText = (holiday: HolidayUndo) => holiday.kind === "added" ? "Holiday added." : "Holiday removed.";
   const initialFailure = untrack(() => form && "error" in form && form.error ? form : null);
   const initialOutcome = untrack(() => form && "outcome" in form ? form.outcome : null);
+
   const initialStatus = () => {
     if (!initialOutcome) {
       return "";
     }
+
     return initialOutcome.status === "changed" ? successText(initialOutcome.holiday) : unchanged;
   };
+
   let failure = $state.raw<HolidayFailure | null>(initialFailure);
   let status = $state(initialStatus());
   let pending = $state(false);
@@ -57,12 +60,16 @@
   let undoOpen = $state(false);
   let datesHeading: HTMLHeadingElement | undefined;
   let addFormElement: HTMLFormElement | undefined;
+
   const rememberDatesHeading = (element: HTMLHeadingElement) => {
     datesHeading = element;
+
     return () => { datesHeading = undefined; };
   };
+
   const rememberAddForm = (element: HTMLFormElement) => {
     addFormElement = element;
+
     return () => { addFormElement = undefined; };
   };
 
@@ -70,28 +77,36 @@
     if (pending) {
       return false;
     }
+
     pending = true;
     status = "Saving holiday change…";
     failure = null;
     undoOpen = false;
     const result = await writeHolidayCalendar(client, options, queryScope, action);
     pending = false;
+
     if (!result.ok) {
       ({ failure } = result);
       status = "";
+
       return false;
     }
+
     if (result.outcome.status === "unchanged") {
       status = unchanged;
+
       return true;
     }
+
     status = "";
     undoState = result.outcome.holiday;
     undoOpen = true;
+
     return true;
   };
 
   const emptyValues = () => ({ date: "", name: "", termId: term.id });
+
   const addForm = createForm(() => ({
     defaultValues: initialFailure?.values ?? emptyValues(),
     onSubmit: async ({ value }) => {
@@ -103,6 +118,7 @@
     },
     validators: { onBlur: addHolidaySchema, onSubmit: addHolidaySchema },
   }));
+
   const isSubmitting = addForm.useSelector((state) => state.isSubmitting);
 
   const onRemove = async (id: string) => {
@@ -114,18 +130,23 @@
     if (!undoState) {
       return;
     }
+
     datesHeading?.focus();
     const { kind, id, date, name, termId } = undoState;
+
     if (kind === "added") {
       await write({ action: "undoAdd", values: { id } });
+
       return;
     }
+
     await write({ action: "undoRemove", values: { date, name, termId } });
   };
 
   const dayFormatter = new Intl.DateTimeFormat("en-PH", {
     day: "numeric", month: "short", timeZone: "UTC", year: "numeric",
   });
+
   const weekdayFormatter = new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", weekday: "long" });
   const formatDay = (value: string) => dayFormatter.format(new Date(value));
   const formatWeekday = (value: string) => weekdayFormatter.format(new Date(value));

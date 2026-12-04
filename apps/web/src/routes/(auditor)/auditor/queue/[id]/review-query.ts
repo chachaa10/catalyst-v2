@@ -1,12 +1,17 @@
 import { applyAction, deserialize } from "$app/forms";
 import type { QueryClient } from "@tanstack/svelte-query";
 import { queryOptions } from "@tanstack/svelte-query";
+import { z } from "zod";
 
 import type { ReviewRequestDetail, ReviewRequestRow } from "#lib/ojt/views.js";
 import { settle } from "#lib/settle.ts";
+import type { auditorQueueOptions } from "@/routes/(auditor)/auditor/queue/queue-query.js";
+import {
+  hasWrite,
+  holdWrite,
+  releaseWrite,
+} from "@/routes/(auditor)/auditor/queue/queue-query.js";
 
-import type { auditorQueueOptions } from "../queue-query.js";
-import { hasWrite, holdWrite, releaseWrite } from "../queue-query.js";
 import type {
   ReviewAction,
   ReviewFailure,
@@ -22,8 +27,20 @@ import {
 } from "./review.js";
 import type { DecideValues, ReviewFieldErrors } from "./schema.js";
 
-/** Writes in flight. A write owns its cache entry until it reconciles. */
 const pendingWrites = new WeakMap<QueryClient, Set<string>>();
+
+const reviewDetailPayloadSchema = z.object({
+  canClaim: z.boolean(),
+  canDecide: z.boolean(),
+  canDeclareConflict: z.boolean(),
+  evidence: z.array(z.unknown()),
+  history: z.array(z.unknown()),
+  id: z.string(),
+  legalName: z.string(),
+});
+
+const isReviewDetail = (value: unknown): value is ReviewRequestDetail =>
+  reviewDetailPayloadSchema.safeParse(value).success;
 
 export const reviewDetailOptions = (
   client: QueryClient,
@@ -32,6 +49,7 @@ export const reviewDetailOptions = (
   initialData: ReviewRequestDetail
 ) => {
   const params = new URLSearchParams({ assignment: scope.assignmentId });
+
   const key = JSON.stringify([
     "auditor-review",
     scope.userId,
@@ -39,20 +57,31 @@ export const reviewDetailOptions = (
     scope.assignmentId,
     caseId,
   ]);
+
   return queryOptions({
     gcTime: 5 * 60_000,
     initialData,
-    queryFn: async ({ signal }): Promise<ReviewRequestDetail> => {
+    queryFn: async ({ signal }) => {
       const response = await fetch(
         `/auditor/queue/${encodeURIComponent(caseId)}/detail?${params}`,
         { signal }
       );
+
       if (!response.ok || response.redirected) {
         throw new Error(
           "Could not refresh the review request. Reopen the request to check it."
         );
       }
-      return (await response.json()) as ReviewRequestDetail;
+
+      const payload: unknown = await response.json();
+
+      if (!isReviewDetail(payload)) {
+        throw new Error(
+          "Could not refresh the review request. Reopen the request to check it."
+        );
+      }
+
+      return payload;
     },
     queryKey: [
       "auditor-review",
@@ -70,6 +99,12 @@ export const reviewDetailOptions = (
 };
 
 interface ActionData {
+  [key: string]:
+    | DecideValues
+    | ReviewFieldErrors
+    | ReviewOutcome
+    | string
+    | undefined;
   code?: string;
   fieldErrors?: ReviewFieldErrors;
   message?: string;
@@ -78,35 +113,129 @@ interface ActionData {
   values?: DecideValues;
 }
 
-const sendAction = async (
-  write: ReviewAction,
-  scope: ReviewScope
-): Promise<ReviewResult> => {
+const reviewKindSchema = z.enum(["company", "representative"]);
+
+const reviewStatusSchema = z.enum([
+  "draft",
+  "in_review",
+  "approved",
+  "rejected",
+  "returned",
+]);
+
+type DetailLike = Omit<ReviewRequestDetail, "kind" | "status"> & {
+  kind: string;
+  status: string;
+};
+
+type RowLike = Omit<ReviewRequestRow, "kind" | "status"> & {
+  kind: string;
+  status: string;
+};
+
+const detailOf = (value: DetailLike) => {
+  const kind = reviewKindSchema.safeParse(value.kind);
+  const status = reviewStatusSchema.safeParse(value.status);
+
+  if (!kind.success || !status.success) {
+    return null;
+  }
+
+  const detail: ReviewRequestDetail = {
+    ...value,
+    kind: kind.data,
+    status: status.data,
+  };
+
+  return detail;
+};
+
+const rowsOf = (value: RowLike[]) => {
+  const rows: ReviewRequestRow[] = [];
+
+  for (const row of value) {
+    const kind = reviewKindSchema.safeParse(row.kind);
+    const status = reviewStatusSchema.safeParse(row.status);
+
+    if (!kind.success || !status.success) {
+      return null;
+    }
+
+    rows.push({ ...row, kind: kind.data, status: status.data });
+  }
+
+  return rows;
+};
+
+const reviewFailureSchema = z.object({
+  code: z.string(),
+  error: z.string(),
+  fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+  values: z
+    .object({
+      assignment: z.string(),
+      decision: z.enum(["approved", "rejected", "returned"]),
+      expectedRevision: z.string(),
+      reason: z.string(),
+      requestId: z.string(),
+    })
+    .optional(),
+});
+
+const resultOf = (value: Awaited<ReturnType<typeof sendAction>>) => {
+  if ("outcome" in value && value.outcome !== undefined) {
+    return { ok: true, outcome: value.outcome } satisfies ReviewResult;
+  }
+
+  if ("failure" in value) {
+    const parsed = reviewFailureSchema.safeParse(value.failure);
+
+    if (parsed.success) {
+      return { ok: false, failure: parsed.data } satisfies ReviewResult;
+    }
+  }
+
+  return {
+    ok: false,
+    failure: {
+      code: "INTERNAL",
+      error: "Could not confirm the review change. Reopen the request.",
+    } satisfies ReviewFailure,
+  } satisfies ReviewResult;
+};
+
+const sendAction = async (write: ReviewAction, scope: ReviewScope) => {
   const values = Object.fromEntries(
-    Object.entries(write.values).map(([name, value]) => [name, String(value)])
+    Object.entries(write.values).map(([name, value]) => [name, value])
   );
+
   const body = new URLSearchParams({
     ...values,
     assignment: scope.assignmentId,
   });
+
   const response = await fetch(`?/${write.action}`, {
     body,
     headers: { accept: "application/json", "x-sveltekit-action": "true" },
     method: "POST",
   });
-  const result = deserialize<
-    { outcome?: ReviewOutcome },
-    Record<string, unknown>
-  >(await response.text());
+
+  const result = deserialize<{ outcome?: ReviewOutcome }, ActionData>(
+    await response.text()
+  );
+
   if (result.type === "success" && result.data?.outcome) {
     return { ok: true, outcome: result.data.outcome };
   }
+
   if (result.type === "failure" && result.data) {
-    return failureResult(result.data as ActionData);
+    return failureResult(result.data);
   }
+
   if (result.type === "redirect") {
     await applyAction(result);
   }
+
   return {
     ok: false,
     failure: {
@@ -116,20 +245,23 @@ const sendAction = async (
   };
 };
 
-const failureResult = (data: ActionData): ReviewResult => {
+const failureResult = (data: ActionData) => {
   if (data.outcome?.status === "unchanged") {
-    return { ok: true, outcome: data.outcome };
+    return { ok: true, outcome: data.outcome } satisfies ReviewResult;
   }
+
   const failure: ReviewFailure = {
     code: data.code ?? "VALIDATION",
     error: data.message ?? "Could not save the review change. Try again.",
     fieldErrors: data.fieldErrors,
     values: data.values,
   };
-  return { ok: false, failure };
+
+  return { ok: false, failure } satisfies ReviewResult;
 };
 
 type DetailOptions = ReturnType<typeof reviewDetailOptions>;
+
 type QueueOptions = ReturnType<typeof auditorQueueOptions>;
 
 const snapshot = (
@@ -139,14 +271,18 @@ const snapshot = (
 ) => {
   const detailFilter = { exact: true, queryKey: detailOptions.queryKey };
   const queueFilter = { exact: true, queryKey: queueOptions.queryKey };
+
   const detailState = client.getQueryState<ReviewRequestDetail>(
     detailOptions.queryKey
   );
+
   const queueState = client.getQueryState<ReviewRequestRow[]>(
     queueOptions.queryKey
   );
+
   const detailEntry = client.getQueryCache().find(detailFilter);
   const queueEntry = client.getQueryCache().find(queueFilter);
+
   return {
     detailFilter,
     detailState,
@@ -176,17 +312,21 @@ const applyOptimistic = (
   const { detailState, queueState } = snap;
   const confirmedDetail = detailState?.data;
   const confirmedQueue = queueState?.data;
+
   if (confirmedDetail && snap.stillCurrent()) {
-    const next = optimisticDetail(confirmedDetail, write, scope);
-    if (next !== confirmedDetail) {
+    const next = detailOf(optimisticDetail(confirmedDetail, write, scope));
+
+    if (next !== null && next !== confirmedDetail) {
       client.setQueryData(detailOptions.queryKey, next, {
         updatedAt: detailState?.dataUpdatedAt,
       });
     }
   }
+
   if (confirmedQueue && snap.queueStillCurrent()) {
-    const next = optimisticQueue(confirmedQueue, write, scope);
-    if (next !== confirmedQueue) {
+    const next = rowsOf(optimisticQueue(confirmedQueue, write, scope));
+
+    if (next !== null && next !== confirmedQueue) {
       client.setQueryData(queueOptions.queryKey, next, {
         updatedAt: queueState?.dataUpdatedAt,
       });
@@ -207,33 +347,34 @@ const settleCaches = (
   const confirmedDetail = detailState?.data;
   const confirmedQueue = queueState?.data;
   const unchanged = outcome?.status === "unchanged";
+
   const detailUpdatedAt =
     unchanged || !outcome ? detailState?.dataUpdatedAt : undefined;
+
   const queueUpdatedAt =
     unchanged || !outcome ? queueState?.dataUpdatedAt : undefined;
+
   if (confirmedDetail && snap.stillCurrent()) {
-    client.setQueryData(
-      detailOptions.queryKey,
-      outcome
-        ? reconcileDetail(confirmedDetail, outcome, scope)
-        : confirmedDetail,
-      { updatedAt: detailUpdatedAt }
-    );
+    const next = outcome
+      ? detailOf(reconcileDetail(confirmedDetail, outcome, scope))
+      : confirmedDetail;
+
+    client.setQueryData(detailOptions.queryKey, next ?? confirmedDetail, {
+      updatedAt: detailUpdatedAt,
+    });
   }
+
   if (confirmedQueue && snap.queueStillCurrent()) {
-    client.setQueryData(
-      queueOptions.queryKey,
-      outcome ? reconcileQueue(confirmedQueue, write, outcome) : confirmedQueue,
-      { updatedAt: queueUpdatedAt }
-    );
+    const next = outcome
+      ? rowsOf(reconcileQueue(confirmedQueue, write, outcome))
+      : confirmedQueue;
+
+    client.setQueryData(queueOptions.queryKey, next ?? confirmedQueue, {
+      updatedAt: queueUpdatedAt,
+    });
   }
 };
 
-/**
- * One write per request at a time. Cancel in-flight reads, apply the predicted
- * copy to the detail and the queue, then reconcile from the action result.
- * A no-op returns to the snapshot without a refetch. A failed write rolls back.
- */
 export const writeReview = async (
   client: QueryClient,
   detailOptions: DetailOptions,
@@ -241,11 +382,12 @@ export const writeReview = async (
   scope: ReviewScope,
   caseId: string,
   write: ReviewAction
-): Promise<ReviewResult> => {
+) => {
   const detailKey = JSON.stringify(detailOptions.queryKey);
   const queueKey = JSON.stringify(queueOptions.queryKey);
   const lock = `${scope.userId}:${caseId}`;
-  if (pendingWrites.get(client)?.has(lock)) {
+
+  if (pendingWrites.get(client)?.has(lock) === true) {
     return {
       ok: false,
       failure: {
@@ -254,6 +396,7 @@ export const writeReview = async (
       },
     };
   }
+
   holdWrite(client, detailKey);
   holdWrite(client, queueKey);
   const locks = pendingWrites.get(client) ?? new Set<string>();
@@ -265,8 +408,13 @@ export const writeReview = async (
   const snap = snapshot(client, detailOptions, queueOptions);
   applyOptimistic(client, detailOptions, queueOptions, snap, write, scope);
 
-  const result = await settle(() => sendAction(write, scope));
-  const outcome = result.ok && result.value.ok ? result.value.outcome : null;
+  const result = await settle(async () => await sendAction(write, scope));
+
+  const outcome =
+    result.ok && "outcome" in result.value && result.value.outcome !== undefined
+      ? result.value.outcome
+      : null;
+
   settleCaches(
     client,
     detailOptions,
@@ -276,6 +424,7 @@ export const writeReview = async (
     outcome,
     scope
   );
+
   if (outcome && outcome.status !== "unchanged") {
     await client.invalidateQueries(snapFilter(detailOptions));
     await client.invalidateQueries(snapFilter(queueOptions));
@@ -284,16 +433,19 @@ export const writeReview = async (
   releaseWrite(client, detailKey);
   releaseWrite(client, queueKey);
   locks.delete(lock);
-  return result.ok
-    ? result.value
-    : {
-        ok: false,
-        failure: {
-          code: "INTERNAL",
-          error:
-            "Could not confirm the review change. Reopen the request before trying again.",
-        },
-      };
+
+  return resultOf(
+    result.ok
+      ? result.value
+      : {
+          ok: false,
+          failure: {
+            code: "INTERNAL",
+            error:
+              "Could not confirm the review change. Reopen the request before trying again.",
+          },
+        }
+  );
 };
 
 const snapFilter = (options: { queryKey: readonly unknown[] }) => ({

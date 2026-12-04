@@ -1,10 +1,12 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import {
   EnrollmentStatus,
   RoleScope,
   UserRole,
   UserState,
 } from "../generated/client";
+import { DEFAULT_PASSWORD, hashPassword } from "./password";
 import {
   ADMIN,
   ADVISERS,
@@ -12,8 +14,7 @@ import {
   EMPLOYERS,
   SECTIONS,
   STUDENTS,
-} from "./fixtures";
-import { DEFAULT_PASSWORD, hashPassword } from "./password";
+} from "./seed.fixture";
 import type {
   Academics,
   AccountView,
@@ -30,7 +31,7 @@ interface AccountInput {
   username?: string;
 }
 
-export const seedAccounts = async (db: Database): Promise<SeedPeople> => {
+export const seedAccounts = async (db: Database) => {
   const inputs: AccountInput[] = [
     { key: "admin", ...ADMIN },
     ...STUDENTS.map((student) => ({
@@ -115,10 +116,11 @@ export const seedStudentProfiles = async (
   db: Database,
   people: SeedPeople,
   academics: Academics
-): Promise<StudentView[]> => {
+) => {
   const sectionFixtures = new Map(
     SECTIONS.map((section) => [section.code, section])
   );
+
   const profileRows = [];
   const enrollmentRows = [];
   const views: StudentView[] = [];
@@ -126,14 +128,17 @@ export const seedStudentProfiles = async (
   for (const student of people.students) {
     const program = getOrThrow(academics.programs, student.fixture.programCode);
     const section = getOrThrow(academics.sections, student.fixture.sectionCode);
+
     const sectionFixture = getOrThrow(
       sectionFixtures,
       student.fixture.sectionCode
     );
+
     const sectionCourse = getOrThrow(
       academics.sectionCourses,
       `${sectionFixture.code}:${sectionFixture.courseCode}`
     );
+
     const profileId = newId();
     const enrollmentId = newId();
 
@@ -179,8 +184,9 @@ export const seedRoleAssignments = async (
   employers: EmployerView[],
   academics: Academics,
   now: Date
-): Promise<void> => {
+) => {
   const grantedAt = addDays(now, -120);
+
   const rows = [
     {
       grantedAt,

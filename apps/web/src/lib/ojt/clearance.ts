@@ -1,8 +1,5 @@
-/**
- * The initial folder checklist. Both routes send the same three paper items
- * to the OJT Adviser. The screen shows the rule and the school template beside
- * each field, and it checks every field before one final send.
- */
+import { Schema } from "effect";
+
 import type { ClearanceDocKind } from "./views.js";
 
 export type FolderRoute = "outside" | "portal";
@@ -45,7 +42,6 @@ export const clearanceDocumentRules: ClearanceDocumentRule[] = [
 
 export const maxFolderFileBytes = 10 * 1024 * 1024;
 
-/** The hidden field that marks a folder slot as kept by the saved draft. */
 export const folderSlotMarkers = [
   { field: "companyAcceptance", marker: "savedCompanyAcceptance" },
   { field: "memorandum", marker: "savedMemorandum" },
@@ -55,7 +51,6 @@ export const folderSlotMarkers = [
   },
 ] as const satisfies readonly { field: FolderSlotKey; marker: string }[];
 
-/** The document kind that each folder slot holds. */
 export const folderSlotKinds: Record<FolderSlotKey, ClearanceDocKind> = {
   companyAcceptance: "company_acceptance",
   memorandum: "memorandum_of_agreement",
@@ -68,76 +63,76 @@ export interface FolderValues {
   route: FolderRoute | "";
 }
 
-/** One folder item. The student adds a file, or keeps the saved draft file. */
 export type FolderSlotKey =
   | "companyAcceptance"
   | "memorandum"
   | "statementOfCoResponsibility";
 
-/** The new files that the browser holds. A kept slot holds no new file. */
 export type FolderFiles = Record<FolderSlotKey, File | null>;
 
 export type FolderFieldErrors = Record<string, string>;
 
 export interface FolderCheck {
   fieldErrors: FolderFieldErrors;
-  /** The new files. A kept slot is null, because the draft holds the file. */
+
   files: FolderFiles;
   ok: boolean;
   values: FolderValues;
 }
 
 export interface FolderInput {
-  companyAcceptance: unknown;
-  memorandum: unknown;
-  outsideCompanyAddress: unknown;
-  outsideCompanyName: unknown;
-  route: unknown;
-  statementOfCoResponsibility: unknown;
+  companyAcceptance: FormDataEntryValue | null;
+  memorandum: FormDataEntryValue | null;
+  outsideCompanyAddress: FormDataEntryValue | null;
+  outsideCompanyName: FormDataEntryValue | null;
+  route: FormDataEntryValue | null;
+  statementOfCoResponsibility: FormDataEntryValue | null;
 }
 
-const textOf = (value: unknown): string =>
-  typeof value === "string" ? value.trim() : "";
+const isText = (value: FormDataEntryValue | null): value is string =>
+  Schema.is(Schema.String)(value);
 
-const fileOf = (value: unknown): File | null =>
+const textOf = (value: FormDataEntryValue | null) =>
+  isText(value) ? value.trim() : "";
+
+const fileOf = (value: FormDataEntryValue | null) =>
   value instanceof File ? value : null;
 
-const fileProblem = (file: File | null, missing: string): string | null => {
+const fileProblem = (file: File | null, missing: string) => {
   if (file === null || file.size === 0) {
     return missing;
   }
+
   if (file.size > maxFolderFileBytes) {
     return "The file is larger than 10 MB.";
   }
+
   const isPdf =
     file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
   return isPdf ? null : "Choose a PDF file.";
 };
 
-const routeOf = (value: unknown): FolderRoute | "" =>
+const routeOf = (value: FormDataEntryValue | null) =>
   value === "outside" || value === "portal" ? value : "";
 
 export const folderFileProblem = (
-  value: unknown,
+  value: FormDataEntryValue | null,
   field: FolderSlotKey
-): string | null => {
+) => {
   const rule = clearanceDocumentRules.find((row) => row.field === field);
+
   if (!rule) {
     return "Choose a known folder item.";
   }
+
   return fileProblem(fileOf(value), rule.missing);
 };
 
-/**
- * Check the route, the outside host fields, and the three files in one pass.
- * The caller gets every error at once, and the entered values to put back.
- * A slot in `kept` already holds a file on the saved draft, so it needs no
- * new file. The caller passes only the slots that the draft truly holds.
- */
 export const checkFolderInput = (
   input: FolderInput,
   options: { hasAcceptedOffer: boolean; kept?: readonly FolderSlotKey[] }
-): FolderCheck => {
+) => {
   const fieldErrors: FolderFieldErrors = {};
   const route = routeOf(input.route);
   const outsideCompanyName = textOf(input.outsideCompanyName);
@@ -152,6 +147,7 @@ export const checkFolderInput = (
     if (outsideCompanyName.length === 0) {
       fieldErrors.outsideCompanyName = "Enter the outside company name.";
     }
+
     if (outsideCompanyAddress.length === 0) {
       fieldErrors.outsideCompanyAddress = "Enter the outside company address.";
     }
@@ -162,14 +158,17 @@ export const checkFolderInput = (
     memorandum: fileOf(input.memorandum),
     statementOfCoResponsibility: fileOf(input.statementOfCoResponsibility),
   };
+
   const kept = new Set(options.kept);
 
   for (const rule of clearanceDocumentRules) {
     if (kept.has(rule.field) && files[rule.field] === null) {
       continue;
     }
+
     const problem = fileProblem(files[rule.field], rule.missing);
-    if (problem) {
+
+    if (problem !== null) {
       fieldErrors[rule.field] = problem;
     }
   }
@@ -183,5 +182,5 @@ export const checkFolderInput = (
       outsideCompanyName,
       route,
     },
-  };
+  } satisfies FolderCheck;
 };

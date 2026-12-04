@@ -1,13 +1,8 @@
-/**
- * The release actions on the Admin screens.
- * The two write tests post the action form without the client enhancement,
- * because the enhanced submit does not paint its banner in the preview.
- */
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { baseURL } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 
 test.describe("the admin screens", () => {
@@ -120,16 +115,17 @@ const groupApiPath = "/admin/permissions/group";
 const savePath = /\/admin\/permissions\?.*\/save/u;
 const studentRead = "student:invitation:read";
 
-const checkedCells = (page: Page): Promise<string[]> =>
-  page
-    .locator('input[name="cells"]')
-    .evaluateAll((nodes) =>
-      nodes
-        .filter((node) => (node as HTMLInputElement).checked)
-        .map((node) => (node as HTMLInputElement).value)
-    );
+const checkedCells = async (page: Page) =>
+  await page.locator('input[name="cells"]').evaluateAll((nodes) =>
+    nodes
+      .filter(
+        (node): node is HTMLInputElement => node instanceof HTMLInputElement
+      )
+      .filter((node) => node.checked)
+      .map((node) => node.value)
+  );
 
-const postGroup = (
+const postGroup = async (
   request: APIRequestContext,
   assignment: string,
   cells: string[]
@@ -138,10 +134,12 @@ const postGroup = (
     assignment,
     group: "resource:invitation",
   });
+
   for (const key of cells) {
     body.append("cells", key);
   }
-  return request.post("/admin/permissions?/save", {
+
+  return await request.post("/admin/permissions?/save", {
     data: body.toString(),
     headers: {
       accept: "application/json",
@@ -176,9 +174,11 @@ test.describe("the permission matrix group", () => {
     await page.getByRole("button", { name: "Show group" }).click();
     await expect(page).toHaveURL(/view=role(?::|%3A)student/u);
     await expectHeading(page, "Permission matrix");
+
     const student = page.getByRole("checkbox", {
       name: "account read for Student",
     });
+
     await expect(student).toBeVisible();
     await expect(
       page.getByRole("checkbox", { name: "account read for Admin" })
@@ -186,8 +186,7 @@ test.describe("the permission matrix group", () => {
 
     const save = page.getByRole("button", { name: "Save changes" });
     await expect(save).toBeDisabled();
-    // The account-read grant is enabled by default. Toggle it off to exercise
-    // the pending-change path rather than checking an already-checked box.
+
     await student.uncheck();
     await expect(save).toBeEnabled();
     await page.getByLabel("Role or resource").selectOption("resource:account");
@@ -221,13 +220,17 @@ test.describe("the permission matrix group", () => {
   }) => {
     await page.goto(groupPath);
     await expectHeading(page, "Permission matrix");
+
     const assignment = await page
       .locator('input[name="assignment"]')
       .inputValue();
+
     const original = await checkedCells(page);
+
     const target = page.getByRole("checkbox", {
       name: "invitation read for Student",
     });
+
     try {
       const reads: string[] = [];
       page.on("request", (call) => {
@@ -262,14 +265,13 @@ test.describe("the permission matrix group", () => {
       await expect(
         page.getByRole("button", { name: "Save changes" })
       ).toBeDisabled();
-      await expect(reads).toHaveLength(1);
+      expect(reads).toHaveLength(1);
 
       const current = [...original, studentRead];
       const noop = await postGroup(request, assignment, current);
       expect(noop.status()).toBe(200);
       expect(await noop.text()).toContain("unchanged");
 
-      // An unchanged answer reconciles the optimistic cell without a refresh.
       await page.route(
         savePath,
         async (route) => {
@@ -287,7 +289,7 @@ test.describe("the permission matrix group", () => {
         page.getByText("No permissions changed.").first()
       ).toBeVisible();
       await expect(target).toBeChecked();
-      await expect(reads).toHaveLength(1);
+      expect(reads).toHaveLength(1);
 
       const fail = Promise.withResolvers<undefined>();
       await page.route(
@@ -306,7 +308,7 @@ test.describe("the permission matrix group", () => {
         "Could not confirm the permission change."
       );
       await expect(target).toBeChecked();
-      await expect(reads).toHaveLength(1);
+      expect(reads).toHaveLength(1);
     } finally {
       const restore = await postGroup(request, assignment, original);
       expect(restore.status()).toBe(200);
@@ -322,14 +324,18 @@ test.describe("the permission matrix without JavaScript", () => {
     request,
   }) => {
     await page.goto(groupPath);
+
     const assignment = await page
       .locator('input[name="assignment"]')
       .inputValue();
+
     const original = await checkedCells(page);
+
     try {
       const target = page.getByRole("checkbox", {
         name: "invitation read for Student",
       });
+
       await expect(target).not.toBeChecked();
       await target.check();
       await page.getByRole("button", { name: "Save changes" }).click();

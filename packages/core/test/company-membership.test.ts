@@ -1,18 +1,18 @@
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
-import { deliverNoticeOutbox } from "../src/modules/notifications/notifications.public";
+import { deliverNoticeOutbox } from "@core/modules/notifications/notifications.public";
 import {
   decideMembership,
   listCompanyPlacements,
   listOwnMemberships,
   requestMembership,
-} from "../src/modules/organizations/organizations.public";
-import { withTestDatabase } from "./harness/database";
-import type { TestSuite } from "./harness/database";
-import { seedMinimum, uniqueSlug } from "./harness/fixtures";
-import { createActor } from "./harness/recruitment-fixtures";
+} from "@core/modules/organizations/organizations.public";
+import { withTestDatabase } from "@core/test/harness/database";
+import type { TestSuite } from "@core/test/harness/database";
+import { seedMinimum, uniqueSlug } from "@core/test/harness/minimum.fixture";
+import { createActor } from "@core/test/harness/recruitment.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const codeOf = <A, E extends { code: string }, R>(
   effect: Effect.Effect<A, E, R>
@@ -40,6 +40,7 @@ const unique = (prefix: string) =>
 const seedCompany = async (suite: TestSuite, name = unique("Company")) => {
   const { db } = suite;
   const school = await seedMinimum(db);
+
   const company = await db.company.create({
     data: {
       slug: uniqueSlug("company"),
@@ -54,15 +55,16 @@ const seedCompany = async (suite: TestSuite, name = unique("Company")) => {
     },
     select: { id: true, name: true },
   });
+
   return { company, school };
 };
 
-const seedEmployer = (
+const seedEmployer = async (
   suite: TestSuite,
   companyId: string,
   name = "Eve Employer"
 ) =>
-  createActor(suite.db, {
+  await createActor(suite.db, {
     name,
     role: UserRole.EMPLOYER,
     scopeId: companyId,
@@ -71,21 +73,29 @@ const seedEmployer = (
 
 const adminNotices = async (suite: TestSuite, template: string) => {
   await suite.run(deliverNoticeOutbox({ now: new Date(Date.now() + 60_000) }));
-  return suite.db.notification.findMany({
+
+  return await suite.db.notification.findMany({
     orderBy: { createdAt: "asc" },
     select: { payload: true, relatedId: true, relatedType: true, userId: true },
     where: { template },
   });
 };
 
-const variablesOf = (row: { payload: unknown }): Record<string, string> => {
-  const payload = row.payload as { variables?: Record<string, string> } | null;
-  return payload?.variables ?? {};
+const stringRecordSchema = z.record(z.string(), z.string());
+
+const payloadSchema = z.object({
+  variables: stringRecordSchema.optional(),
+});
+
+const variablesOf = (row: { payload: unknown }) => {
+  const parsed = payloadSchema.safeParse(row.payload);
+
+  return parsed.success ? (parsed.data.variables ?? {}) : {};
 };
 
 describe("membership request", () => {
-  it("queues one admin notice and refuses a duplicate request", () =>
-    withTestDatabase(async (suite) => {
+  it("queues one admin notice and refuses a duplicate request", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { company } = await seedCompany(suite);
       const employer = await seedEmployer(suite, company.id);
@@ -98,24 +108,37 @@ describe("membership request", () => {
         })
       );
 
-      expect(row.status).toBe("pending");
-      expect(row.companyName).toBe(company.name);
-      expect(row.userName).toBe("Eve Employer");
-      expect(await db.companyMembership.count()).toBe(1);
+      expect({
+        companyName: row.companyName,
+        count: await db.companyMembership.count(),
+        status: row.status,
+        userName: row.userName,
+      }).toStrictEqual({
+        companyName: company.name,
+        count: 1,
+        status: "pending",
+        userName: "Eve Employer",
+      });
+
       const audits = await db.auditEvent.findMany({
         select: { action: true, actorId: true },
         where: { targetType: "membership" },
       });
-      expect(audits).toEqual([
+
+      expect(audits).toStrictEqual([
         { action: "membership.request", actorId: employer.userId },
       ]);
       const notices = await adminNotices(suite, "admin_membership_request");
-      expect(notices).toHaveLength(1);
-      expect(notices[0]?.relatedId).toBe(row.id);
-      expect(notices[0]?.relatedType).toBe("membership");
-      expect(variablesOf(notices[0] ?? { payload: null })).toEqual({
-        company: company.name,
-        employer: "Eve Employer",
+      expect({
+        count: notices.length,
+        relatedId: notices[0]?.relatedId,
+        relatedType: notices[0]?.relatedType,
+        variables: variablesOf(notices[0] ?? { payload: null }),
+      }).toStrictEqual({
+        count: 1,
+        relatedId: row.id,
+        relatedType: "membership",
+        variables: { company: company.name, employer: "Eve Employer" },
       });
 
       const duplicate = await run(
@@ -131,11 +154,12 @@ describe("membership request", () => {
       expect(duplicate).toBe(
         "A membership request for this company already waits for the Admin."
       );
-      expect(await db.companyMembership.count()).toBe(1);
-    }));
+      await expect(db.companyMembership.count()).resolves.toBe(1);
+    });
+  });
 
-  it("answers an active membership without a new row", () =>
-    withTestDatabase(async (suite) => {
+  it("answers an active membership without a new row", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { company } = await seedCompany(suite);
       const employer = await seedEmployer(suite, company.id);
@@ -154,18 +178,20 @@ describe("membership request", () => {
       );
 
       expect(row.status).toBe("active");
-      expect(await db.companyMembership.count()).toBe(1);
-      expect(
-        await db.auditEvent.count({ where: { action: "membership.request" } })
-      ).toBe(0);
-      expect(await db.outboxEvent.count()).toBe(0);
-    }));
+      await expect(db.companyMembership.count()).resolves.toBe(1);
+      await expect(
+        db.auditEvent.count({ where: { action: "membership.request" } })
+      ).resolves.toBe(0);
+      await expect(db.outboxEvent.count()).resolves.toBe(0);
+    });
+  });
 
-  it("lets the Admin decide a waiting request", () =>
-    withTestDatabase(async (suite) => {
+  it("lets the Admin decide a waiting request", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { company, school } = await seedCompany(suite);
       const employer = await seedEmployer(suite, company.id);
+
       const requested = await run(
         requestMembership({
           actor: employer,
@@ -185,21 +211,24 @@ describe("membership request", () => {
 
       expect(decided.status).toBe("active");
       const own = await run(listOwnMemberships({ actor: employer }));
-      expect(own.map((row) => row.id)).toEqual([requested.id]);
+      expect(own.map((row) => row.id)).toStrictEqual([requested.id]);
       expect(own[0]?.status).toBe("active");
+
       const audits = await db.auditEvent.findMany({
         orderBy: { createdAt: "asc" },
         select: { action: true },
         where: { targetType: "membership" },
       });
-      expect(audits.map((row) => row.action)).toEqual([
+
+      expect(audits.map((row) => row.action)).toStrictEqual([
         "membership.request",
         "membership.decide",
       ]);
-    }));
+    });
+  });
 
-  it("keeps a non-employer and a stranger out", () =>
-    withTestDatabase(async (suite) => {
+  it("keeps a non-employer and a stranger out", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { company, school } = await seedCompany(suite);
       const deactivated = await seedEmployer(suite, company.id, "Dana Gone");
@@ -216,19 +245,21 @@ describe("membership request", () => {
           })
         )
       );
+
       const closed = await run(
         codeOf(requestMembership({ actor: deactivated, companyId: company.id }))
       );
 
       expect(auditor).toBe("FORBIDDEN");
       expect(closed).toBe("FORBIDDEN");
-      expect(await db.companyMembership.count()).toBe(0);
-    }));
+      await expect(db.companyMembership.count()).resolves.toBe(0);
+    });
+  });
 });
 
 describe("company placements", () => {
-  it("shows the own company rows with the narrow fields", () =>
-    withTestDatabase(async (suite) => {
+  it("shows the own company rows with the narrow fields", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { company, school } = await seedCompany(suite);
       const other = await seedCompany(suite);
@@ -240,7 +271,7 @@ describe("company placements", () => {
           userId: employer.userId,
         },
       });
-      // The employer holds one own company and no access to the other one.
+
       const studentId = "12345003";
       await db.user.create({
         data: {
@@ -251,6 +282,7 @@ describe("company placements", () => {
           state: "active",
         },
       });
+
       const profile = await db.studentProfile.create({
         data: {
           email: `student-${studentId}@test.local`,
@@ -263,6 +295,7 @@ describe("company placements", () => {
         },
         select: { id: true },
       });
+
       const enrollment = await db.courseEnrollment.create({
         data: {
           profileId: profile.id,
@@ -271,6 +304,7 @@ describe("company placements", () => {
         },
         select: { id: true },
       });
+
       const ownClearance = await db.placementClearance.create({
         data: {
           adviserId: school.adviserActor.userId,
@@ -280,6 +314,7 @@ describe("company placements", () => {
         },
         select: { id: true },
       });
+
       const otherClearance = await db.placementClearance.create({
         data: {
           adviserId: school.adviserActor.userId,
@@ -289,6 +324,7 @@ describe("company placements", () => {
         },
         select: { id: true },
       });
+
       const own = await db.placement.create({
         data: {
           adviserId: school.adviserActor.userId,
@@ -307,9 +343,9 @@ describe("company placements", () => {
           supervisorName: "Robin Supervisor",
           termId: school.termId,
         },
-        select: { id: true },
+        select: { endsAt: true, id: true, startsAt: true },
       });
-      // A second student hosts at the other company.
+
       const otherStudentId = "12345004";
       await db.user.create({
         data: {
@@ -320,6 +356,7 @@ describe("company placements", () => {
           state: "active",
         },
       });
+
       const otherProfile = await db.studentProfile.create({
         data: {
           email: `student-${otherStudentId}@test.local`,
@@ -332,6 +369,7 @@ describe("company placements", () => {
         },
         select: { id: true },
       });
+
       await db.placement.create({
         data: {
           adviserId: school.adviserActor.userId,
@@ -357,19 +395,19 @@ describe("company placements", () => {
         listCompanyPlacements({ actor: employer, search: "" })
       );
 
-      expect(rows.map((row) => row.id)).toEqual([own.id]);
-      expect(rows[0]).toEqual({
+      expect(rows.map((row) => row.id)).toStrictEqual([own.id]);
+      expect(rows[0]).toStrictEqual({
         companyName: company.name,
-        endsAt: expect.any(String),
+        endsAt: own.endsAt.toISOString(),
         id: own.id,
         programCode: "BSCE",
-        startedAt: expect.any(String),
+        startedAt: own.startsAt.toISOString(),
         status: "active",
         studentName: "Sam Student",
         supervisorName: "Robin Supervisor",
         yearLevel: 4,
       });
-      expect(Object.keys(rows[0] ?? {}).toSorted()).toEqual([
+      expect(Object.keys(rows[0] ?? {}).toSorted()).toStrictEqual([
         "companyName",
         "endsAt",
         "id",
@@ -380,14 +418,17 @@ describe("company placements", () => {
         "supervisorName",
         "yearLevel",
       ]);
+
       const searched = await run(
         listCompanyPlacements({ actor: employer, search: "Nobody" })
       );
-      expect(searched).toHaveLength(0);
-    }));
 
-  it("refuses another company and writes a denial row", () =>
-    withTestDatabase(async (suite) => {
+      expect(searched).toHaveLength(0);
+    });
+  });
+
+  it("refuses another company and writes a denial row", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const { school } = await seedCompany(suite);
       const other = await seedCompany(suite);
@@ -396,6 +437,7 @@ describe("company placements", () => {
       const refused = await run(
         codeOf(listCompanyPlacements({ actor: employer, search: "" }))
       );
+
       const auditor = await run(
         codeOf(
           listCompanyPlacements({ actor: school.auditorActor, search: "" })
@@ -404,11 +446,13 @@ describe("company placements", () => {
 
       expect(refused).toBe("FORBIDDEN");
       expect(auditor).toBe("FORBIDDEN");
+
       const denials = await db.auditEvent.findMany({
         select: { action: true, actorId: true, outcome: true, reason: true },
         where: { action: "placement.read", outcome: "denied" },
       });
-      expect(denials).toEqual([
+
+      expect(denials).toStrictEqual([
         {
           action: "placement.read",
           actorId: employer.userId,
@@ -422,6 +466,7 @@ describe("company placements", () => {
           reason: "no permission",
         },
       ]);
-      expect(await db.placement.count()).toBe(0);
-    }));
+      await expect(db.placement.count()).resolves.toBe(0);
+    });
+  });
 });

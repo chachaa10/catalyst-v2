@@ -14,30 +14,31 @@ import { runServerEffect } from "#lib/server/effect-result.server.js";
 
 import type { RequestHandler } from "./$types";
 
-const cell = (value: string): string =>
+const cell = (value: string) =>
   /[",\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-/** The CSV holds the same totals that the screen shows for the same filter. */
 export const GET: RequestHandler = async ({ request, url }) => {
   const { actor } = await requireAdmin(request.headers);
 
-  // Drop a stale filter value the same way the screen does, so the file holds
-  // the rows that the reader saw.
   const [programs, terms] = await Promise.all([
     runServerEffect(listPrograms({ actor })),
     runServerEffect(listTerms({ actor, search: "", state: "all" })),
   ]);
+
   if (!programs.ok) {
     error(appErrorStatus(programs.error), appErrorMessage(programs.error));
   }
+
   if (!terms.ok) {
     error(appErrorStatus(terms.error), appErrorMessage(terms.error));
   }
+
   const program = programs.value.some(
     (row) => row.id === url.searchParams.get("program")
   )
     ? url.searchParams.get("program")
     : null;
+
   const term = terms.value.some(
     (row) => row.id === url.searchParams.get("term")
   )
@@ -62,6 +63,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   }
 
   const { filename, header, rows } = result.value;
+
   const body = [header, ...rows]
     .map((row) => row.map((value) => cell(value)).join(","))
     .join("\n");

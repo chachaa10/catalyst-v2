@@ -5,10 +5,6 @@ import {
 } from "@catalyst-v2/auth/password-policy";
 import { z } from "zod";
 
-/**
- * Shared auth schemas. Both the SvelteKit actions and the TanStack Form
- * clients validate with these, so the two paths cannot drift.
- */
 const passwordField = z
   .string()
   .min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
@@ -48,8 +44,11 @@ export const resetPasswordSchema = z
   });
 
 export type SignInInput = z.infer<typeof signInSchema>;
+
 export type SignUpInput = z.infer<typeof signUpSchema>;
+
 export type ForgotInput = z.infer<typeof forgotPasswordSchema>;
+
 export type ResetInput = z.infer<typeof resetPasswordSchema>;
 
 export const signInDefaults: SignInInput = { identifier: "", password: "" };

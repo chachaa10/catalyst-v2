@@ -1,21 +1,26 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   ArchiveFilter,
   ArchivePage,
   ArchiveRecord,
-} from "../../domain/archive";
+} from "@core/modules/reporting/domain/archive";
 import type {
   DataRequestDecision,
   DataRequestRow,
   DataRequestStatus,
   DataRequestType,
-} from "../../domain/data-request";
-import type { AdminQueueCounts, AdminTerm } from "../../domain/home";
-import type { OjtAggregate, PlacementStatus } from "../../domain/ojt-aggregate";
-import type { ReportFilter } from "../../domain/reports";
+} from "@core/modules/reporting/domain/data-request";
+import type {
+  AdminQueueCounts,
+  AdminTerm,
+} from "@core/modules/reporting/domain/home";
+import type {
+  OjtAggregate,
+  PlacementStatus,
+} from "@core/modules/reporting/domain/ojt-aggregate";
+import type { ReportFilter } from "@core/modules/reporting/domain/reports";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
 export interface StudentProgressRow {
   approvedHours: number;
@@ -113,12 +118,7 @@ export interface ArchivePlacementResult {
   placements: number;
 }
 
-/**
- * The reporting module owns this data access.
- * A use case calls the port. The persistence layer implements it.
- */
-export interface ReportingRepositoryShape {
-  /** The Admin totals. The query returns no individual record. */
+export interface ReportingRepositoryContract {
   readonly readOjtAggregate: (filter: {
     programId: string | null;
     status: PlacementStatus | null;
@@ -131,10 +131,7 @@ export interface ReportingRepositoryShape {
   readonly decideDataRequest: (
     input: DataRequestDecisionInput
   ) => Effect.Effect<DataRequestRow, AppError>;
-  readonly latestClosedTerm: () => Effect.Effect<
-    { endsAt: string } | null,
-    AppError
-  >;
+  readonly latestClosedTerm: Effect.Effect<{ endsAt: string } | null, AppError>;
   readonly listAccreditationCompliance: (
     filter: ReportFilter
   ) => Effect.Effect<ReportPage<AccreditationComplianceRow>, AppError>;
@@ -175,5 +172,5 @@ export interface ReportingRepositoryShape {
 
 export class ReportingRepository extends Context.Service<
   ReportingRepository,
-  ReportingRepositoryShape
+  ReportingRepositoryContract
 >()("catalyst-v2/reporting/ReportingRepository") {}

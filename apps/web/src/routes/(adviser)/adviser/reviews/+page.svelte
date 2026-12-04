@@ -20,6 +20,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     reviewCaseHref,
@@ -27,33 +28,73 @@
     reviewKindLabels,
     reviewKinds,
   } from "#lib/ojt/review-queue.js";
-  import type { ReviewCaseKind } from "#lib/ojt/review-queue.js";
+  import type { ReviewCaseKind, ReviewItem } from "#lib/ojt/review-queue.js";
 
   import type { PageProps } from "./$types";
-  import { queueViewOf } from "./queue.js";
+  import { emptyQueuePayload, queueViewOf } from "./queue.js";
+  import type { ReviewQueuePayload } from "./queue.js";
   import { reviewQueueOptions } from "./review-query.js";
 
   let { data }: PageProps = $props();
 
+  const reviewItemSchema = z.object({
+    companyName: z.string().nullable(),
+    detail: z.string(),
+    focusId: z.string(),
+    href: z.string(),
+    id: z.string(),
+    kind: z.enum(["folders", "war", "narratives"]),
+    stateLabel: z.string(),
+    studentName: z.string(),
+    submittedAt: z.string().nullable(),
+    tone: z.enum(["success", "warning", "danger", "active", "neutral"]),
+  }) satisfies z.ZodType<ReviewItem>;
+
+  const reviewQueuePayloadSchema = z.object({
+    counts: z.object({
+      all: z.number(),
+      folders: z.number(),
+      narratives: z.number(),
+      war: z.number(),
+    }),
+    failures: z.array(z.string()),
+    items: z.array(reviewItemSchema),
+    status: z.enum(["empty", "failed", "no-match", "ready"]),
+    total: z.number(),
+  }) satisfies z.ZodType<ReviewQueuePayload>;
+
   const client = useQueryClient();
-  const options = $derived(reviewQueueOptions(client, data.scope, data.queue));
+
+  const initialPayload = $derived.by(() => {
+    const parsed = reviewQueuePayloadSchema.safeParse(data.queue);
+
+    return parsed.success ? parsed.data : emptyQueuePayload;
+  });
+
+  const options = $derived(
+    reviewQueueOptions(client, data.scope, initialPayload)
+  );
+
   const query = createQuery(() => options);
-  const confirmed = $derived(query.data ?? data.queue);
+  const confirmed = $derived(query.data ?? initialPayload);
   const queue = $derived(queueViewOf(confirmed, data.filter));
   const filter = $derived(data.filter);
   const filtered = $derived(filter.kind !== "all" || filter.search.length > 0);
 
-  /** The filter is a read. TanStack owns the submit, and GET keeps no-JS. */
+  
   const searchForm = createForm(() => ({
     defaultValues: { kind: filter.kind, q: filter.search },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.kind !== "all") {
         params.set("kind", value.kind);
       }
+
       if (value.q.trim().length > 0) {
         params.set("q", value.q.trim());
       }
+
       const search = params.toString();
       await goto(search.length > 0 ? `/adviser/reviews?${search}` : "/adviser/reviews");
     },
@@ -61,38 +102,39 @@
 
   $effect(() => {
     const { kind, search } = filter;
-    // The form fields are a mirror of the URL filter. Do not let a field write
-    // become a dependency of this effect, or the two update each other.
+    
+    
     untrack(() => {
       searchForm.setFieldValue("kind", kind);
       searchForm.setFieldValue("q", search);
     });
   });
 
-  /** The control beside each row names its case kind. */
+  
   const caseLabels: Record<ReviewCaseKind, string> = {
     folders: "Open the folder",
     narratives: "Open the Narrative Report",
     war: "Open the signed report",
   };
 
-  /**
-   * Coming back from a case restores the place: the row takes the focus and
-   * scrolls into view, so the adviser resumes at the same item.
-   */
+  
   let restored = $state(false);
 
   $effect(() => {
     const focusId = filter.focus;
+
     if (restored || focusId.length === 0) {
       return;
     }
+
     const row = document.querySelector<HTMLElement>(
       `#${CSS.escape(focusId)}`
     );
+
     if (!row) {
       return;
     }
+
     restored = true;
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "center" });
@@ -207,7 +249,7 @@
       <CardContent>
         <ol class="grid gap-3">
           {#each queue.items as item (item.focusId)}
-            <!-- ste-svelte-tag-ok: the row takes the focus when the adviser returns -->
+            
             <li
               class="rounded-lg border border-border bg-card p-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               data-review-row

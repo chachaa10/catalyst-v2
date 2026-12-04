@@ -1,9 +1,5 @@
 import type { SchoolDocument } from "./document-content.js";
 
-/**
- * The Privacy Notice that the page shows. The school fills each bracketed
- * field and approves the text before a pilot with real records.
- */
 export const privacyNotice: SchoolDocument = {
   title: "Privacy Notice",
   version: "1.0",

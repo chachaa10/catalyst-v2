@@ -13,10 +13,6 @@ import type {
   WarStatus,
 } from "./views.js";
 
-/**
- * Show minutes as the school reads them: `15 h 30 min`.
- * The server stores minutes, so the screen never rounds a total.
- */
 export const formatDuration = (minutes: number | null | undefined) => {
   if (minutes === null || minutes === undefined) {
     return "Not recorded";
@@ -29,9 +25,11 @@ export const formatDuration = (minutes: number | null | undefined) => {
   if (hours === 0) {
     return `${rest} min`;
   }
+
   if (rest === 0) {
     return `${hours} h`;
   }
+
   return `${hours} h ${rest} min`;
 };
 
@@ -43,6 +41,7 @@ export const toMinutes = (hours: string, minutes: string) => {
   const m = Math.trunc(Number(minutes));
   const safeHours = Number.isFinite(h) && h > 0 ? h : 0;
   const safeMinutes = Number.isFinite(m) && m > 0 ? m : 0;
+
   return safeHours * 60 + safeMinutes;
 };
 
@@ -55,17 +54,22 @@ const dateFormat = new Intl.DateTimeFormat("en-PH", {
 const isDateOnly = (value: string) => /^\d{4}-\d{2}-\d{2}/u.test(value);
 
 export const formatDate = (value: string | null | undefined) => {
-  if (!value) {
+  if (value === null || value === undefined || value.length === 0) {
     return "Not recorded";
   }
+
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) {
     return "Not recorded";
   }
+
   if (isDateOnly(value)) {
     const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+
     return dateFormat.format(new Date(Date.UTC(year, month - 1, day)));
   }
+
   return dateFormat.format(date);
 };
 
@@ -78,7 +82,11 @@ export const formatCount = (
   plural = `${singular}s`
 ) => `${count} ${count === 1 ? singular : plural}`;
 
-const labels: Record<string, string> = {
+interface StatusLabels {
+  readonly [status: string]: string;
+}
+
+const labels: StatusLabels = {
   accepted: "Accepted",
   active: "Active",
   approved: "Approved",
@@ -191,15 +199,23 @@ export const reviewTone: Record<ReviewRequestStatus, StatusTone> = {
   returned: "attention",
 };
 
-/** One employer check. `missing` means no proof waits yet. */
-export const checkStateLabel = (state: string): string =>
+const isReviewRequestStatus = (value: string): value is ReviewRequestStatus =>
+  value === "approved" ||
+  value === "draft" ||
+  value === "in_review" ||
+  value === "rejected" ||
+  value === "returned";
+
+export const checkStateLabel = (state: string) =>
   state === "missing" ? "No submission yet" : statusLabel(state);
 
-export const checkStateTone = (state: string): StatusTone =>
-  state === "missing"
-    ? "neutral"
-    : (reviewTone[state as ReviewRequestStatus] ?? "neutral");
+export const checkStateTone = (state: string) => {
+  if (state === "missing") {
+    return "neutral";
+  }
 
-/** A week number that the student can change while the week has no hours. */
+  return isReviewRequestStatus(state) ? reviewTone[state] : "neutral";
+};
+
 export const weekLabel = (weekNumber: number, weekStart: string) =>
   `Week ${weekNumber} · ${formatDate(weekStart)}`;

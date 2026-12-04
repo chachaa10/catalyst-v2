@@ -2,6 +2,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount, tick } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -47,6 +48,18 @@ import WarDailyWork from "./war-daily-work.svelte";
   let { action, form: initialForm, journalNotes, scope, showDelete }: Props =
     $props();
 
+  const isWriteFailure = (result: {
+    ok: boolean;
+    failure?: DraftFailure;
+  }): result is { ok: false; failure: DraftFailure } =>
+    !result.ok && result.failure !== undefined;
+
+  const isWriteOutcome = (result: {
+    ok: boolean;
+    outcome?: DraftOutcome;
+  }): result is { ok: true; outcome: DraftOutcome } =>
+    result.ok && result.outcome !== undefined;
+
   const client = useQueryClient();
   const days = $derived(weekDays(initialForm.weekStart));
 
@@ -54,15 +67,27 @@ import WarDailyWork from "./war-daily-work.svelte";
     defaultValues: initialForm,
     onSubmit: async ({ value, formApi }) => {
       const result = await sendDraftAction(action, scope.assignmentId, value);
-      if (!result.ok) {
+
+      if (isWriteFailure(result)) {
         ({ failure } = result);
+
         return;
       }
+
       failure = null;
+
+      if (!isWriteOutcome(result)) {
+        status = "Could not save the draft. Try again.";
+
+        return;
+      }
+
       if (result.outcome.status === "unchanged") {
         status = "That draft is already saved. No changes made.";
+
         return;
       }
+
       status = "";
       formApi.reset(value);
       void client.invalidateQueries({
@@ -80,8 +105,10 @@ import WarDailyWork from "./war-daily-work.svelte";
   let copied = $state("");
   let canSelectNote = $state(false);
   let editorElement: HTMLFormElement | undefined;
+
   const rememberEditor = (element: HTMLFormElement) => {
     editorElement = element;
+
     return () => {
       editorElement = undefined;
     };
@@ -92,26 +119,35 @@ import WarDailyWork from "./war-daily-work.svelte";
   });
 
   const values = $derived(editorValues.current);
+
   const noteOptions = $derived(
     journalNotes.toSorted((left, right) =>
       right.entryDate.localeCompare(left.entryDate)
     )
   );
 
-  const messages = (errors: readonly unknown[], name: string): string[] => {
-    const clientMessages = errors.map((entry) =>
-      typeof entry === "string"
-        ? entry
-        : ((entry as { message?: string })?.message ?? String(entry))
-    );
+  const messageSchema = z.union([
+    z.string(),
+    z.object({ message: z.string() }).transform((entry) => entry.message),
+  ]);
+
+  const messages = (errors: readonly unknown[], name: string) => {
+    const clientMessages = errors.map((entry) => {
+      const parsed = messageSchema.safeParse(entry);
+
+      return parsed.success ? parsed.data : String(entry);
+    });
+
     return [...clientMessages, ...(failure?.errors?.[name] ?? [])];
   };
 
   const copyNote = async () => {
     const note = noteOptions.find((entry) => entry.id === noteId);
+
     if (!note) {
       return;
     }
+
     const match = days.findIndex((row) => row.date === note.entryDate);
     const target = match === -1 ? values.days.length - 1 : match;
     editor.setFieldValue(`days[${target}].accomplishments`, note.body);
@@ -121,6 +157,7 @@ import WarDailyWork from "./war-daily-work.svelte";
 
   const removeDraft = async () => {
     const result = await sendDraftAction("?/deleteDraft", scope.assignmentId);
+
     if (result.ok) {
       window.location.assign("/student/war");
     }
@@ -128,16 +165,26 @@ import WarDailyWork from "./war-daily-work.svelte";
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+
     if (editor.state.isSubmitting) {
       return;
     }
+
     failure = null;
     status = "";
-    const submitter = event.submitter as HTMLButtonElement | null;
-    if (submitter?.formAction.includes("deleteDraft")) {
+    const { submitter } = event;
+
+    const formAction =
+      submitter !== null && "formAction" in submitter
+        ? z.string().safeParse(submitter.formAction)
+        : null;
+
+    if (formAction?.success && formAction.data.includes("deleteDraft")) {
       void removeDraft();
+
       return;
     }
+
     void editor.handleSubmit();
   };
 </script>

@@ -5,12 +5,14 @@ import path from "node:path";
 const appRoot = path.join(import.meta.dirname, "..");
 const keyPath = path.join(appRoot, ".env.varlock-key");
 const keyText = existsSync(keyPath) ? readFileSync(keyPath, "utf-8") : "";
-const fileKey = keyText
-  .match(/^_VARLOCK_ENV_KEY=(?<key>.+)$/mu)
+
+const fileKey = /^_VARLOCK_ENV_KEY=(?<key>.+)$/mu
+  .exec(keyText)
   ?.groups?.key?.trim();
+
 const key = process.env._VARLOCK_ENV_KEY ?? fileKey;
 
-if (!key) {
+if (key === undefined || key === "") {
   console.error(
     "Missing _VARLOCK_ENV_KEY. Run `bunx varlock generate-key --plain` and write the key to apps/web/.env.varlock-key."
   );

@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A GET form. Without JavaScript the browser posts it to `load` as before. */
+  
   import { goto } from "$app/navigation";
   import { createForm } from "@tanstack/svelte-form";
 
@@ -25,24 +25,31 @@
     defaultValues: { search: value },
     onSubmit: async ({ value: values }) => {
       const term = values.search.trim();
+
       if (onSearch) {
-        // The caller owns a scoped query and only changes the address.
+        
         onSearch(term);
         const url = new URL(window.location.href);
+
         if (term.length > 0) {
           url.searchParams.set("search", term);
         } else {
           url.searchParams.delete("search");
         }
+
         window.history.replaceState(window.history.state, "", url.href);
+
         return;
       }
+
       const url = new URL(window.location.href);
+
       if (term.length > 0) {
         url.searchParams.set("search", term);
       } else {
         url.searchParams.delete("search");
       }
+
       await goto(url.href);
     },
   }));

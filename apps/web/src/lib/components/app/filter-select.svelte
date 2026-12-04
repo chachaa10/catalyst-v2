@@ -33,6 +33,7 @@
   const emptyLabel = $derived(
     options.find((option) => option.value === "")?.label
   );
+
   const resolvedPlaceholder = $derived(
     placeholder ?? emptyLabel ?? "Select one"
   );

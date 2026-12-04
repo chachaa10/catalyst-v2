@@ -26,13 +26,14 @@
     users: Users,
   };
 
-  // The section that holds the open screen starts open. The other sections
-  // stay closed, so the rail reads as one accordion.
+  
+  
   let openId = $state<string | null>(untrack(() => section?.id ?? null));
 
   $effect(() => {
     const path = pathname;
     const next = section?.id ?? null;
+
     if (path && next) {
       openId = next;
     }
@@ -48,7 +49,8 @@
   const itemClass = (active: boolean) =>
     cn(
       "flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 font-medium whitespace-normal hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-      active && "nav-active bg-group-soft font-semibold text-group-ink"
+      active &&
+      "bg-group-soft font-semibold text-group-ink forced-colors:outline-1 forced-colors:outline-current forced-colors:-outline-offset-2"
     );
 </script>
 
@@ -96,8 +98,10 @@
               <li>
                 <a
                   aria-current={current ? (pathname === item.href ? "page" : "location") : undefined}
-                  class="flex min-h-11 items-center rounded-md px-3 py-2 text-sm wrap-anywhere hover:bg-muted"
-                  class:current
+                  class={cn(
+                    "flex min-h-11 items-center rounded-md px-3 py-2 text-sm wrap-anywhere hover:bg-muted",
+                    current && "current"
+                  )}
                   href={item.href}
                   onclick={onNavigate}
                 >{item.label}</a>
@@ -116,12 +120,5 @@
     font-weight: 650;
     text-decoration: underline;
     text-underline-offset: 0.25em;
-  }
-
-  @media (forced-colors: active) {
-    :global(.nav-active) {
-      outline: 1px solid LinkText;
-      outline-offset: -2px;
-    }
   }
 </style>

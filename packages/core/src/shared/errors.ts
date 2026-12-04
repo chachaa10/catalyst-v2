@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Data } from "effect";
 
 export const errorCodes = [
   "VALIDATION",
@@ -12,11 +12,10 @@ export const errorCodes = [
 
 export type ErrorCode = (typeof errorCodes)[number];
 
-// oxlint-disable-next-line unicorn/throw-new-error -- The Effect schema class needs no new.
-export class AppError extends Schema.TaggedError<AppError>()("AppError", {
-  code: Schema.Literals(errorCodes),
-  message: Schema.String,
-}) {}
+export class AppError extends Data.TaggedError("AppError")<{
+  code: ErrorCode;
+  message: string;
+}> {}
 
 export const validationError = (message: string) =>
   new AppError({ code: "VALIDATION", message });

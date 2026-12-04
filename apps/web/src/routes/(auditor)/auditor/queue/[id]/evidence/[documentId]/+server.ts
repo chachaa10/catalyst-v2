@@ -7,6 +7,7 @@ import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
   const actor = await actorForRequest(locals.session, "auditor");
+
   const document = requireOjt(
     await readEvidenceFile({
       actor,
@@ -14,5 +15,6 @@ export const GET: RequestHandler = async ({ locals, params }) => {
       documentId: params.documentId,
     })
   );
-  return privateDownload(document);
+
+  return await privateDownload(document);
 };

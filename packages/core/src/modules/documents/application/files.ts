@@ -1,25 +1,25 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "../../../shared/errors";
-import type { AuditSensitiveRead } from "../../audit/audit.public";
 import {
   recordAuditEvent,
   recordSensitiveRead,
-} from "../../audit/audit.public";
-import { authorize } from "../../identity/identity.public";
-import type { DocumentType } from "../domain/file-policy";
+} from "@core/modules/audit/audit.public";
+import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import {
   canDownloadFile,
   checkUpload,
   detectFileType,
   signedLinkSeconds,
-} from "../domain/file-policy";
+} from "@core/modules/documents/domain/file-policy";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
+import { Effect } from "effect";
+
 import { DocumentsRepository } from "./ports/documents-repository";
 import type { DocumentOwnerQuery } from "./ports/documents-repository";
 
@@ -46,9 +46,13 @@ export const authorizePrivateUpload = Effect.fn(
   });
   const repository = yield* DocumentsRepository;
   const ownerId = yield* repository.resolveUploadOwner(input);
-  if (!ownerId) {
-    return yield* forbiddenError("You cannot upload files for this record.");
+
+  if (ownerId === null || ownerId === "") {
+    return yield* forbiddenError(
+      "You cannot upload files for this record."
+    ) satisfies AppError;
   }
+
   return ownerId;
 });
 
@@ -62,22 +66,32 @@ const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
 ) {
   yield* authorizePrivateUpload(input);
   const [firstProblem] = checkUpload(input).problems;
-  if (firstProblem) {
-    return yield* validationError(firstProblem);
+
+  if (firstProblem !== undefined) {
+    return yield* validationError(firstProblem) satisfies AppError;
   }
+
   if (!storedFileKey.test(input.storageKey)) {
-    return yield* validationError("The upload does not hold a valid file key.");
+    return yield* validationError(
+      "The upload does not hold a valid file key."
+    ) satisfies AppError;
   }
+
   const fileName = input.fileName
     .split(pathSeparator)
     .at(-1)
     ?.replaceAll(unsafeName, "")
     .trim()
     .slice(0, 200);
-  if (!fileName) {
-    return yield* validationError("The upload does not hold a file name.");
+
+  if (fileName === undefined || fileName === "") {
+    return yield* validationError(
+      "The upload does not hold a file name."
+    ) satisfies AppError;
   }
+
   const repository = yield* DocumentsRepository;
+
   return yield* repository.createDocument({
     ...input,
     declaredType: input.declaredType.toLowerCase(),
@@ -86,16 +100,15 @@ const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
   });
 });
 
-/** Record a file that still needs a type check. */
 export const recordUpload = (input: RecordUploadInput) =>
   saveUpload(input, null);
 
-/** Record a stored file after the server checks its bytes. */
 export const recordCheckedUpload = Effect.fn("documents.recordCheckedUpload")(
   function* recordCheckedUpload(
     input: RecordUploadInput & { bytes: Uint8Array }
   ) {
     const type = detectFileType(input.bytes);
+
     if (
       type === null ||
       type !== input.declaredType.toLowerCase() ||
@@ -103,17 +116,18 @@ export const recordCheckedUpload = Effect.fn("documents.recordCheckedUpload")(
     ) {
       return yield* validationError(
         "The file bytes do not match the declared type or size."
-      );
+      ) satisfies AppError;
     }
+
     return yield* saveUpload(input, type);
   }
 );
 
-/** The audit row names the kind of read. It holds no file data. */
-const sensitiveReadFor = (type: DocumentType): AuditSensitiveRead => {
+const sensitiveReadFor = (type: DocumentType) => {
   if (type === "resume" || type === "cover_letter") {
     return type;
   }
+
   if (
     type === "business_license" ||
     type === "registration" ||
@@ -121,15 +135,19 @@ const sensitiveReadFor = (type: DocumentType): AuditSensitiveRead => {
   ) {
     return "company_document";
   }
+
   if (type === "moa") {
     return "moa";
   }
+
   if (type === "narrative_report") {
     return "narrative_report";
   }
+
   if (type === "weekly_report") {
     return "war_submission";
   }
+
   return "clearance_folder";
 };
 
@@ -137,16 +155,12 @@ export interface PrivateFileGrant {
   declaredType: string;
   documentId: string;
   fileName: string;
-  /** The store key. The web layer signs a short link for it. */
+
   storageKey: string;
-  /** The link lifetime in seconds. */
+
   expiresIn: number;
 }
 
-/**
- * Check the record scope, then hand out a short-lived grant.
- * The file never shows inline. A failed scope check writes a denial row.
- */
 export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
   function* openPrivateFile(input: { actor: Actor; documentId: string }) {
     yield* authorize({
@@ -157,13 +171,16 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
       targetType: "document",
     });
     const repository = yield* DocumentsRepository;
+
     const access = yield* repository.resolveAccess({
       actor: input.actor,
       documentId: input.documentId,
     });
+
     if (!access.file) {
-      return yield* notFoundError("File not found.");
+      return yield* notFoundError("File not found.") satisfies AppError;
     }
+
     if (!access.allowed) {
       yield* recordAuditEvent({
         action: "document.download",
@@ -175,17 +192,25 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
         targetId: input.documentId,
         targetType: "document",
       });
-      return yield* forbiddenError("The file belongs to another record.");
+
+      return yield* forbiddenError(
+        "The file belongs to another record."
+      ) satisfies AppError;
     }
+
     if (!canDownloadFile(access.file.scanStatus)) {
-      return yield* conflictError("The file is not ready for a download.");
+      return yield* conflictError(
+        "The file is not ready for a download."
+      ) satisfies AppError;
     }
+
     yield* recordSensitiveRead({
       actor: input.actor,
       read: sensitiveReadFor(access.file.type),
       targetId: input.documentId,
       targetType: "document",
     });
+
     return {
       declaredType: access.file.declaredType,
       documentId: access.file.id,

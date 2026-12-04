@@ -21,11 +21,6 @@ import UsersRound from "@lucide/svelte/icons/users-round";
 
 import type { IconComponent } from "#lib/components/app/types.js";
 
-/**
- * The page mark for the admin workspace. The icon names the screen, while the
- * group hue in the shell names the section. The title stays the source of the
- * accessible name.
- */
 const pageIcons: readonly { href: string; icon: IconComponent }[] = [
   { href: "/admin/staff/invite", icon: UserPlus },
   { href: "/admin/staff", icon: UserCog },
@@ -52,7 +47,8 @@ const pageIcons: readonly { href: string; icon: IconComponent }[] = [
 const within = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export const adminPageIcon = (pathname: string): IconComponent => {
+export const adminPageIcon = (pathname: string) => {
   const match = pageIcons.find((page) => within(pathname, page.href));
+
   return match?.icon ?? LayoutDashboard;
 };

@@ -8,7 +8,7 @@
   import { Input } from "#lib/components/ui/input/index.js"
   import { actionToast } from "#lib/feedback/action-toast.ts"
 
-  import { settle } from "../../../../lib/settle.ts"
+  import { settle } from "@/lib/settle.ts"
   import type { PageProps } from "./$types"
 
   let { data }: PageProps = $props()
@@ -23,6 +23,7 @@
       const result = await settle(() =>
         authClient.updateUser({ name: value.name.trim() })
       )
+
       if (!result.ok) {
         actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Name not saved" })
       } else if (result.value.error) {
@@ -33,6 +34,7 @@
     },
     validators: { onBlur: profileSchema, onSubmit: profileSchema },
   }))
+
   const saving = profileForm.useSelector((state) => state.isSubmitting)
   const profileValues = profileForm.useSelector((state) => state.values)
 

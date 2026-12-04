@@ -1,7 +1,3 @@
-/**
- * The archive holds closed records in the same row.
- * A record opens read-only. There is no restore action.
- */
 export const archiveTypes = [
   "term",
   "section",
@@ -13,12 +9,11 @@ export const archiveTypes = [
 export type ArchiveType = (typeof archiveTypes)[number];
 
 export const isArchiveType = (value: string): value is ArchiveType =>
-  (archiveTypes as readonly string[]).includes(value);
+  archiveTypes.some((type) => type === value);
 
 export interface ArchiveFilter {
-  /** The start of the archive time range, on or after. */
   from?: string | null;
-  /** The end of the archive time range, on or before. */
+
   to?: string | null;
   type?: ArchiveType | "all" | null;
 }

@@ -26,10 +26,13 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile
+
+      - name: Patch Oxlint with Effect diagnostics
+        run: bunx effect-tsgo patch --no-typescript --oxlint
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
@@ -37,7 +40,7 @@ jobs:
       - name: Generate the Prisma client
         run: bun run db:generate
 
-      - name: Run Oxlint and Oxfmt
+      - name: Run type-aware Oxlint, Oxfmt, and native tags
         run: bun run check
 
       - name: Run TypeScript and Svelte checks
@@ -64,7 +67,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile
@@ -121,7 +124,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile

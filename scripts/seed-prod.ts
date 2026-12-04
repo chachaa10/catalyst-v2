@@ -6,8 +6,6 @@ import { resolveProdDatabaseUrl } from "./prod-database";
 const dbDir = path.join(import.meta.dirname, "..", "packages", "db");
 const command = "db:seed:prod";
 
-// The seed empties every table, then rebuilds the reference data. It uses the
-// pooled URL, which is the URL that the application uses at runtime.
 const { host, url } = resolveProdDatabaseUrl(command, [
   "DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
@@ -15,9 +13,6 @@ const { host, url } = resolveProdDatabaseUrl(command, [
 
 console.log(`Seeding production on ${host}.`);
 
-// The seed script refuses a target that does not match NEON_BRANCH. This
-// command already proved that the URL is a production host, so it declares
-// the target itself instead of trusting a variable in the env file.
 const result = spawnSync(
   "bun",
   ["prisma/seed.ts", "--prod", ...process.argv.slice(2)],

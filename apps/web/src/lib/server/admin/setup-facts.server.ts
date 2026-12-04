@@ -1,10 +1,3 @@
-/**
- * The setup facts for Admin Home and the staff screen, for ticket #41.
- *
- * One read serves both screens, so the count on the Home matches the row that
- * the Admin can act on. A failed read returns `ok: false`. The screen then names
- * no setup step, because a read that did not answer may hold rows.
- */
 import { listSectionCourses } from "@catalyst-v2/core/academics";
 import type { Actor } from "@catalyst-v2/core/identity";
 import { listStaffAccounts } from "@catalyst-v2/core/identity";
@@ -12,15 +5,9 @@ import { listPlacements } from "@catalyst-v2/core/placements";
 import { listReviewRequests } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
-import type {
-  AdminSetupFacts,
-  AdminTermFact,
-  ReadResult,
-} from "#lib/admin/home.js";
+import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.js";
+import { runServerEffect } from "@/lib/server/effect-result.server.js";
 
-import { runServerEffect } from "../effect-result.server.js";
-
-/** One staff account that cannot sign in and still names live work. */
 export interface BlockedStaffRow {
   courseIds: string[];
   email: string;
@@ -36,10 +23,10 @@ export interface AdminSetupRead {
   facts: AdminSetupFacts;
 }
 
-const sum = (values: number[]): number =>
+const sum = (values: number[]) =>
   values.reduce((total, value) => total + value, 0);
 
-export const emptySetupFacts = (): AdminSetupFacts => ({
+export const emptySetupFacts = () => ({
   blockedAuditors: 0,
   blockedCourses: 0,
   blockedPlacements: 0,
@@ -49,86 +36,119 @@ export const emptySetupFacts = (): AdminSetupFacts => ({
   sectionCourses: 0,
 });
 
-/**
- * Read the term setup facts and the staff access exceptions.
- * The Admin role reads the staff, the section courses, the live placements, and
- * the open review requests. No file and no private note leaves this read.
- */
-export const readAdminSetup = async (input: {
-  actor: Actor;
-  term: AdminTermFact | null;
-}): Promise<ReadResult<AdminSetupRead>> => {
-  const result = await runServerEffect(
+const readSources = async (actor: Actor) =>
+  await runServerEffect(
     Effect.all(
       {
-        courses: listSectionCourses({ actor: input.actor, search: "" }),
+        courses: listSectionCourses({ actor, search: "" }),
         placements: listPlacements({
-          actor: input.actor,
+          actor,
           search: "",
           status: "active",
         }),
-        reviews: listReviewRequests({ actor: input.actor, openOnly: true }),
-        staff: listStaffAccounts({ actor: input.actor }),
+        reviews: listReviewRequests({ actor, openOnly: true }),
+        staff: listStaffAccounts({ actor }),
       },
       { concurrency: "unbounded" }
     )
   );
 
+type SetupSources = Extract<
+  Awaited<ReturnType<typeof readSources>>,
+  { ok: true }
+>["value"];
+
+type SetupStaffRow = SetupSources["staff"][number];
+
+const idsOf = <T extends { id: string }>(
+  rows: readonly T[],
+  matches: (row: T) => boolean
+) => rows.flatMap((row) => (matches(row) ? [row.id] : []));
+
+const blockedRowOf = (input: {
+  courses: SetupSources["courses"];
+  placements: SetupSources["placements"];
+  reviews: SetupSources["reviews"];
+  row: SetupStaffRow;
+}) => {
+  const { courses, placements, reviews, row } = input;
+  const role = row.role === "auditor" ? "auditor" : "adviser";
+
+  if (row.role !== "adviser" && row.role !== "auditor") {
+    return null;
+  }
+
+  if (row.state !== "deactivated") {
+    return null;
+  }
+
+  const courseIds =
+    role === "adviser"
+      ? idsOf(courses, (course) => course.adviserId === row.id)
+      : [];
+
+  const placementIds =
+    role === "adviser"
+      ? idsOf(placements, (placement) => placement.adviserId === row.id)
+      : [];
+
+  const reviewRequestIds =
+    role === "auditor"
+      ? idsOf(reviews, (review) => review.auditorId === row.id)
+      : [];
+
+  if (courseIds.length + placementIds.length + reviewRequestIds.length === 0) {
+    return null;
+  }
+
+  return {
+    courseIds,
+    email: row.email,
+    name: row.name,
+    placementIds,
+    reviewRequestIds,
+    role,
+    userId: row.id,
+  } satisfies BlockedStaffRow;
+};
+
+const blockedRowsOf = (sources: SetupSources) =>
+  sources.staff.flatMap((row) => {
+    const blocked = blockedRowOf({ ...sources, row });
+
+    return blocked === null ? [] : [blocked];
+  });
+
+export const readAdminSetup = async (input: {
+  actor: Actor;
+  term: AdminTermFact | null;
+}) => {
+  const result = await readSources(input.actor);
+
   if (!result.ok) {
     return { ok: false };
   }
 
-  const { courses, placements, reviews, staff } = result.value;
   const termCode = input.term?.code ?? null;
-  const liveCourses = courses.filter((course) => course.archivedAt === null);
-  const termCourses = termCode
-    ? liveCourses.filter((course) => course.termCode === termCode)
-    : [];
-  const openReviews = reviews.filter((review) => review.closedAt === null);
 
-  const blocked: BlockedStaffRow[] = [];
-  for (const row of staff) {
-    const role = row.role === "auditor" ? "auditor" : "adviser";
-    if (row.role !== "adviser" && row.role !== "auditor") {
-      continue;
-    }
-    if (row.state !== "deactivated") {
-      continue;
-    }
-    const courseIds =
-      role === "adviser"
-        ? liveCourses
-            .filter((course) => course.adviserId === row.id)
-            .map((course) => course.id)
-        : [];
-    const placementIds =
-      role === "adviser"
-        ? placements
-            .filter((placement) => placement.adviserId === row.id)
-            .map((placement) => placement.id)
-        : [];
-    const reviewRequestIds =
-      role === "auditor"
-        ? openReviews
-            .filter((review) => review.auditorId === row.id)
-            .map((review) => review.id)
-        : [];
-    if (
-      courseIds.length + placementIds.length + reviewRequestIds.length ===
-      0
-    ) {
-      continue;
-    }
-    blocked.push({
-      courseIds,
-      email: row.email,
-      name: row.name,
-      placementIds,
-      reviewRequestIds,
-      role,
-      userId: row.id,
-    });
-  }
+  const liveCourses = result.value.courses.filter(
+    (course) => course.archivedAt === null
+  );
+
+  const termCourses =
+    termCode !== null && termCode.length > 0
+      ? liveCourses.filter((course) => course.termCode === termCode)
+      : [];
+
+  const openReviews = result.value.reviews.filter(
+    (review) => review.closedAt === null
+  );
+
+  const blocked = blockedRowsOf({
+    ...result.value,
+    courses: liveCourses,
+    reviews: openReviews,
+  });
 
   return {
     ok: true,

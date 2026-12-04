@@ -12,10 +12,19 @@ import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runtime } from "#lib/server/runtime.server.ts";
 
-import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+interface FormError<V> {
+  error: string | null;
+  errors?: Partial<Record<keyof V, string[]>>;
+  values?: V;
+}
+
+const field = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
 
 export const load = (async ({ request }) => {
   const { actor, user } = await requireAdmin(request.headers);
@@ -23,6 +32,7 @@ export const load = (async ({ request }) => {
   const terms = await runtime.runPromise(
     listTerms({ actor, search: "", state: "all" })
   );
+
   const activeTerm = terms.find((term) => term.state === "active");
 
   return {
@@ -37,12 +47,15 @@ export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
+
     const values = {
       code: field(form, "code"),
       programCode: field(form, "programCode"),
       termCode: field(form, "termCode"),
     };
+
     const parsed = createSectionSchema.safeParse(values);
+
     if (!parsed.success) {
       return fail(400, {
         error: null,
@@ -54,6 +67,7 @@ export const actions = {
     const result = await runServerEffect(
       createSection({ ...parsed.data, actor })
     );
+
     if (!result.ok) {
       return fail(400, {
         error: fill(feedback.saveSection.failure, {
@@ -63,6 +77,6 @@ export const actions = {
       } satisfies FormError<typeof values>);
     }
 
-    redirect(303, `/admin/sections/${result.value.id}?notice=saved`);
+    return redirect(303, `/admin/sections/${result.value.id}?notice=saved`);
   },
 } satisfies Actions;

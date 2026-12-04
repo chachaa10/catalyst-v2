@@ -1,4 +1,4 @@
-import type { Role, ScopeType } from "../../../shared/roles";
+import type { Role, ScopeType } from "@core/shared/roles";
 
 export interface RoleAssignment {
   id: string;

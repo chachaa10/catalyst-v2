@@ -1,4 +1,5 @@
 import { building, dev } from "$app/env";
+import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit/hooks";
@@ -25,12 +26,6 @@ import { termsGate } from "./lib/server/terms-gate.server";
 import { settle } from "./lib/settle.ts";
 import { auth, db } from "./services";
 
-// SvelteKit loads `evlog` as an external server dependency, so the
-// `__EVLOG_CONFIG__` define from `evlog/vite` never applies and the service
-// name falls back to "app". Set the app identity here instead.
-//
-// In dev the built-in one-line print is off, because `createDevDrain` prints
-// the payload as an indented block instead. Production keeps the JSON line.
 initLogger({
   drain: dev ? createDevDrain() : undefined,
   env: { service: "catalyst-v2-web" },
@@ -38,25 +33,20 @@ initLogger({
 });
 
 const { handle: evlogHandle, handleError } = createEvlogHooks({
-  // Masks emails, tokens, card numbers, and the other PII patterns on every
-  // string of the wide event, including a captured payload.
   redact: true,
 });
 
-/**
- * Add the request and response to the wide event. Every route keeps metadata.
- * The API routes also keep a redacted, clipped payload.
- */
 const payloadHandle: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
-  // Start the request read before the route handler takes the body.
+
   const requestPayload = describeRequest(event.request, pathname);
   const response = await resolve(event);
-  const captured = await settle(() =>
-    Promise.all([requestPayload, describeResponse(response, pathname)])
+
+  const captured = await settle(
+    async () =>
+      await Promise.all([requestPayload, describeResponse(response, pathname)])
   );
 
-  // A capture fault must never change the response.
   if (captured.ok) {
     const [request, responseMetadata] = captured.value;
     event.locals.log.set({ request, response: responseMetadata });
@@ -70,11 +60,13 @@ const evlogAuthHandle: Handle = async ({ event, resolve }) => {
 
   if (!event.url.pathname.startsWith("/api/auth")) {
     const startedAt = Date.now();
+
     const session = await auth.api
       .getSession({ headers: event.request.headers })
       .catch(() => null);
 
     event.locals.session = session;
+
     const identified =
       session !== null &&
       identifyUser(event.locals.log, session, { maskEmail: true });
@@ -84,13 +76,13 @@ const evlogAuthHandle: Handle = async ({ event, resolve }) => {
     });
   }
 
-  return resolve(event);
+  return await resolve(event);
 };
 
-const authHandle: Handle = ({ event, resolve }) => {
+const authHandle: Handle = async ({ event, resolve }) => {
   const authInstance = auth;
 
-  return svelteKitHandler({
+  return await svelteKitHandler({
     auth: authInstance,
     building,
     event,
@@ -100,8 +92,9 @@ const authHandle: Handle = ({ event, resolve }) => {
 
 const rateLimitHandle: Handle = async ({ event, resolve }) => {
   const kind = rateLimitKindFor(event.url.pathname);
+
   if (kind === null) {
-    return resolve(event);
+    return await resolve(event);
   }
 
   const clientAddress = await runtime.runPromise(
@@ -119,8 +112,13 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
 
   const consumed = await runServerEffect(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () => consumeRateLimit(db, key, rule),
+      catch: (error) =>
+        databaseError(
+          error instanceof Error
+            ? error.message
+            : "Could not check the rate limit."
+        ),
+      try: async () => await consumeRateLimit(db, key, rule),
     })
   );
 
@@ -131,7 +129,8 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
         ? consumed.error
         : new Error(String(consumed.error))
     );
-    return resolve(event);
+
+    return await resolve(event);
   }
 
   const state = consumed.value;
@@ -146,12 +145,13 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
 
   if (!state.allowed) {
     event.locals.log.setLevel("warn");
+
     return tooManyRequests(state);
   }
 
   event.setHeaders(rateLimitHeaders(state));
 
-  return resolve(event);
+  return await resolve(event);
 };
 
 export const handle = sequence(
@@ -162,4 +162,5 @@ export const handle = sequence(
   rateLimitHandle,
   termsGate
 );
+
 export { handleError };

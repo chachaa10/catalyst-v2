@@ -5,9 +5,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
 
-  /**
-   * Show Undo for 10 seconds by default. The bar can sit inside a form.
-   */
+  
   let {
     open = $bindable(false),
     message,
@@ -32,14 +30,18 @@
 
   $effect(() => {
     const limit = untrack(() => seconds);
+
     if (!open) {
       remaining = limit;
+
       return;
     }
 
     remaining = limit;
+
     const timer = setInterval(() => {
       remaining -= 1;
+
       if (remaining <= 0) {
         clearInterval(timer);
         open = false;

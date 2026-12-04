@@ -20,7 +20,10 @@
   import { Input } from "#lib/components/ui/input/index.js"
   import { actionToast } from "#lib/feedback/action-toast.ts"
 
-  import { settle } from "../../../../lib/settle.ts"
+  import { settle } from "@/lib/settle.ts"
+
+  const messageTextSchema = z.string();
+  const messageObjectSchema = z.object({ message: z.string() });
 
   const passwordSchema = z.object({
     currentPassword: z.string().min(1, "Enter your current password."),
@@ -45,6 +48,7 @@
           revokeOtherSessions: true,
         })
       )
+
       if (!result.ok) {
         actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Password not changed" })
       } else if (result.value.error) {
@@ -60,6 +64,7 @@
     },
     validators: { onBlur: passwordSchema, onSubmit: passwordSchema },
   }))
+
   const saving = passwordForm.useSelector((state) => state.isSubmitting)
 
   let revoking = $state(false)
@@ -71,6 +76,7 @@
   const revokeOthers = async () => {
     revoking = true
     const result = await settle(() => authClient.revokeSessions())
+
     if (!result.ok) {
       actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Sessions not closed" })
     } else if (result.value.error) {
@@ -78,15 +84,24 @@
     } else {
       actionToast({ text: "All other sessions signed out.", tone: "success", title: "Sessions closed" })
     }
+
     revoking = false
   }
 
   const messages = (errors: unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+    errors.flatMap((entry) => {
+      const text = messageTextSchema.safeParse(entry);
+
+      if (text.success) {
+        return text.data === "" ? [] : [text.data];
+      }
+
+      const parsed = messageObjectSchema.safeParse(entry);
+
+      return parsed.success && parsed.data.message !== ""
+        ? [parsed.data.message]
+        : [];
+    });
 </script>
 
 <svelte:head>

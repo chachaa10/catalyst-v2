@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -31,6 +32,7 @@
 
   const client = useQueryClient();
   const scope = $derived(data.scope);
+
   const postingOptions = $derived(
     employerOptions({
       client,
@@ -41,6 +43,7 @@
       url: "/employer/data/postings",
     })
   );
+
   const applicationOptions = $derived(
     employerOptions({
       client,
@@ -51,6 +54,7 @@
       url: "/employer/data/applications",
     })
   );
+
   const placementOptions = $derived(
     employerOptions({
       client,
@@ -61,6 +65,7 @@
       url: "/employer/data/placements",
     })
   );
+
   const postingQuery = createQuery(() => postingOptions);
   const applicationQuery = createQuery(() => applicationOptions);
   const placementQuery = createQuery(() => placementOptions);
@@ -68,12 +73,15 @@
   const postings: PageProps["data"]["postings"] = $derived(
     postingQuery.data ?? data.postings
   );
+
   const applications: PageProps["data"]["applications"] = $derived(
     applicationQuery.data ?? data.applications
   );
+
   const placements: PageProps["data"]["placements"] = $derived(
     placementQuery.data ?? data.placements
   );
+
   const company = $derived(data.company.ok ? data.company.value : null);
   const postingRows = $derived(postings.ok ? postings.value : []);
   const applicationRows = $derived(applications.ok ? applications.value : []);
@@ -84,15 +92,18 @@
       (row) => !["rejected", "withdrawn", "accepted"].includes(row.status)
     )
   );
-  const actionForm: Record<string, unknown> = $derived(
-    (form ?? {}) as Record<string, unknown>
-  );
+
+  const actionForm = $derived(form ?? {});
+
   const noticesFeedback = $derived.by(() => {
     if (!("outcome" in actionForm)) {
       return "";
     }
-    const value = actionForm.outcome as Record<string, unknown> | null;
-    return value && "message" in value ? String(value.message) : "";
+
+    const outcomeSchema = z.object({ message: z.string() }).loose();
+    const parsed = outcomeSchema.safeParse(actionForm.outcome);
+
+    return parsed.success ? parsed.data.message : "";
   });
 </script>
 

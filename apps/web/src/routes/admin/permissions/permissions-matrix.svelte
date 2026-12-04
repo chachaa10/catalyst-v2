@@ -3,11 +3,10 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onMount, untrack } from "svelte";
 
-  import { cn } from "#lib/utils.js";
-
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { feedback } from "#lib/feedback/register.ts";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     Table,
@@ -44,17 +43,21 @@
   } = $props();
 
   const client = useQueryClient();
+
   const options = $derived(
     permissionGroupOptions(client, scope, view.group, view)
   );
+
   const query = createQuery(() => options);
   const confirmed = $derived(query.data ?? view);
 
   const unchangedText = "No permissions changed.";
   const savedText = feedback.saveMatrix.success;
+
   const initialFailure = untrack(() =>
     form?.status === "failure" ? form : null
   );
+
   const initialOutcome = untrack(() =>
     form?.status === "changed" || form?.status === "unchanged" ? form : null
   );
@@ -63,16 +66,57 @@
     if (!initialOutcome) {
       return "";
     }
+
     return initialOutcome.status === "changed" ? savedText : unchangedText;
   })();
+
+  const writeResultOf = (
+    value: Awaited<ReturnType<typeof writePermissionGroup>>,
+    group: string,
+    cells: string[]
+  ) => {
+    if ("result" in value && value.result !== undefined) {
+      return { ok: true, result: value.result } satisfies WriteResult;
+    }
+
+    if (
+      "failure" in value &&
+      value.failure !== undefined &&
+      value.failure.status === "failure"
+    ) {
+      return {
+        ok: false,
+        failure: {
+          error: value.failure.error,
+          group: value.failure.group,
+          status: "failure",
+          values: value.failure.values,
+        },
+      } satisfies WriteResult;
+    }
+
+    return {
+      ok: false,
+      failure: {
+        error: "Could not save the permission change. Try again.",
+        group,
+        status: "failure",
+        values: cells,
+      },
+    } satisfies WriteResult;
+  };
+
   let status = $state(initialNotice);
+
   let failure = $state<string | null>(
     initialFailure ? initialFailure.error : null
   );
+
   let notice = $state(initialNotice);
   let wanted = $state<string[]>(untrack(() => initialFailure?.values ?? pending));
   let search = $state("");
   let hydrated = $state(false);
+
   onMount(() => {
     hydrated = true;
   });
@@ -86,13 +130,19 @@
       failure = null;
       notice = "";
       status = "Saving permission changes…";
-      const result: WriteResult = await writePermissionGroup(
-        client,
-        options,
-        scope,
-        view.group,
+
+      const result = writeResultOf(
+        await writePermissionGroup(
+          client,
+          options,
+          scope,
+          view.group,
+          value.cells
+        ),
+        view.param,
         value.cells
       );
+
       if (!result.ok) {
         const next = allowedKeys(confirmed.cells);
         wanted = next;
@@ -100,8 +150,10 @@
         onPendingChange(next);
         failure = result.failure.error;
         status = "";
+
         return;
       }
+
       const { allowed, status: outcome } = result.result;
       wanted = allowed;
       onPendingChange(allowed);
@@ -115,6 +167,7 @@
     },
     validators: { onSubmit: matrixFormSchema },
   }));
+
   const isSubmitting = matrixForm.useSelector((state) => state.isSubmitting);
 
   const confirmedSet = $derived(
@@ -122,13 +175,16 @@
       confirmed.cells.filter((cell) => cell.allowed).map((cell) => cell.key)
     )
   );
+
   const dirty = $derived.by(() => {
     const keys = new Set(wanted);
+
     return (
       keys.size !== confirmedSet.size ||
       [...keys].some((key) => !confirmedSet.has(key))
     );
   });
+
   const pendingCount = $derived(
     wanted.filter((key) => !confirmedSet.has(key)).length +
       [...confirmedSet].filter((key) => !wanted.includes(key)).length
@@ -138,6 +194,7 @@
     const next = wanted.includes(key)
       ? wanted.filter((value) => value !== key)
       : [...wanted, key];
+
     wanted = next;
     matrixForm.setFieldValue("cells", next);
     onPendingChange(next);
@@ -158,18 +215,23 @@
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+
     if (!canUpdate || isSubmitting.current) {
       return;
     }
+
     void matrixForm.handleSubmit();
   };
 
   const rows = $derived(confirmed.rows);
   const columns = $derived(confirmed.columns);
+
   const filteredRows = $derived.by(() => {
     const term = search.trim().toLowerCase();
+
     return term ? rows.filter((row) => row.key.includes(term)) : rows;
   });
+
   const roleLabel = (role: string) => title(role);
 </script>
 
@@ -245,18 +307,15 @@
                         : entry.action === column.key
                   )}
                   {#if cell}
-                    <!-- ste-svelte-tag-ok: a native checkbox keeps the unsaved cells in the native POST -->
-                    <input
+                    
+                    <Checkbox
                       aria-label={`${cell.resource} ${cell.action} for ${roleLabel(cell.role)}`}
                       checked={wanted.includes(cell.key)}
-                      class={cn(
-                        "size-5 cursor-pointer rounded-[4px] border-border bg-card accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
-                      )}
+                      class="size-5 cursor-pointer rounded-[4px] border-border bg-card accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
                       disabled={!canUpdate || isSubmitting.current}
                       name="cells"
-                      type="checkbox"
                       value={cell.key}
-                      onchange={() => toggle(cell.key)}
+                      onCheckedChange={() => toggle(cell.key)}
                     />
                   {/if}
                 </TableCell>

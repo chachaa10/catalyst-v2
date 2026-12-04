@@ -8,6 +8,7 @@
   } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import { formatCount } from "#lib/admin/format.ts";
   import {
@@ -30,21 +31,61 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 
-  import { fieldMessages, postAction, submitValues } from "../../terms/form-action.js";
-  import type { FormError } from "../../terms/form-action.js";
+  import { postAction } from "@/routes/admin/terms/form-action.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   const section = $derived(data.section);
+
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  type FieldErrorsInput = readonly unknown[] | null | undefined;
+
+  interface FormError<FormValues> {
+    readonly error?: string | null;
+    readonly errors?: Partial<Record<keyof FormValues, string[]>>;
+    readonly message?: string;
+    readonly values: FormValues;
+  }
+
+  const errorTextSchema = z.string();
+  const errorObjectSchema = z.looseObject({ message: z.string() });
+
+  const errorMessages = (errors: FieldErrorsInput) => {
+    if (errors === null || errors === undefined) {
+      return [];
+    }
+
+    const messages: string[] = [];
+
+    for (const error of errors) {
+      const text = errorTextSchema.safeParse(error);
+      const object = errorObjectSchema.safeParse(error);
+
+      if (text.success) {
+        messages.push(text.data);
+      } else if (object.success) {
+        messages.push(object.data.message);
+      }
+    }
+
+    return messages;
+  };
+
+  const isFormError = (value: unknown): value is FormError<Values> =>
+    typeof value === "object" &&
+    value !== null &&
+    "values" in value &&
+    value.values !== undefined;
+
+  const initial = untrack(() => (isFormError(form) ? form : null));
   let updateError = $state(initial?.error ?? "");
   let updateElement: HTMLFormElement | undefined;
+
   const rememberUpdate = (element: HTMLFormElement) => {
     updateElement = element;
+
     return () => {
       updateElement = undefined;
     };
@@ -63,6 +104,7 @@
     },
     validators: { onBlur: updateSectionSchema, onSubmit: updateSectionSchema },
   }));
+
   const isUpdating = updateForm.useSelector((state) => state.isSubmitting);
 
   let archivePanelOpen = $state(false);
@@ -74,13 +116,20 @@
     if (data.notice === "archived") {
       return "Section archived.";
     }
+
     if (data.notice === "restored") {
       return "Section restored.";
     }
+
     if (data.notice === "saved") {
       return feedback.saveSection.announce;
     }
+
     return null;
+  });
+
+  const failurePayloadSchema = z.object({
+    message: z.string().trim().min(1),
   });
 
   const failureText = (
@@ -90,31 +139,40 @@
     if (!result || result.type !== "failure") {
       return fallback;
     }
-    const payload = result.data as { message?: unknown } | undefined;
-    return typeof payload?.message === "string" && payload.message.trim() !== ""
-      ? withoutBracketHint(payload.message)
-      : fallback;
+
+    const parsed = failurePayloadSchema.safeParse(result.data);
+
+    return parsed.success ? withoutBracketHint(parsed.data.message) : fallback;
   };
 
-  const confirm = async (
-    action: "restore" | "archive",
-    reason: string
-  ): Promise<{ error?: string; ok: boolean }> => {
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values);
+
+    return result?.type === "failure"
+      ? failureText(result, "The section was not saved. Try again.")
+      : "";
+  };
+
+  const confirm = async (action: "restore" | "archive", reason: string) => {
     if (confirmPending) {
       return { error: "Wait for the current change to finish.", ok: false };
     }
+
     confirmPending = true;
     const result = await postAction(`?/${action}`, { reason });
     confirmPending = false;
+
     if (result?.type === "redirect") {
       return { ok: true };
     }
+
     if (!result || result.type === "failure" || result.type === "error") {
       return {
         error: failureText(result, "The action did not run. Try again."),
         ok: false,
       };
     }
+
     return { ok: true };
   };
 
@@ -122,15 +180,19 @@
     defaultValues: { reason: "" },
     onSubmit: async ({ value }) => {
       const result = await postAction("?/archive", value);
+
       if (result?.type === "redirect") {
         archivePanelOpen = false;
         archiveError = "";
+
         return;
       }
+
       archiveError = failureText(result, "The section was not archived. Try again.");
     },
     validators: { onSubmit: archiveRecordSchema },
   }));
+
   const isArchiving = archiveForm.useSelector((state) => state.isSubmitting);
 
   const courseColumns = $derived<DataTableColumn<(typeof section.courses)[number]>[]>([
@@ -138,6 +200,7 @@
     { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true },
     { align: "right", cell: courseStudentCell, header: "Students", key: "studentCount", sortable: true },
   ]);
+
   const studentColumns = $derived<DataTableColumn<(typeof section.students)[number]>[]>([
     { cell: studentIdCell, header: "Student ID", key: "studentId", sortable: true },
     { cell: studentNameCell, header: "Name", key: "name", sortable: true },
@@ -249,7 +312,7 @@
           >
             <updateForm.Field name="code">
               {#snippet children(field)}
-                {@const errors = initial?.errors?.code ?? fieldMessages(field.state.meta.errors)}
+                {@const errors = initial?.errors?.code ?? errorMessages(field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="code">Section code</Field.Label>
                   <Input
@@ -318,7 +381,7 @@
             <h2 class="text-xl leading-snug font-semibold">Restore section</h2>
             <p class="max-w-prose leading-relaxed text-muted-foreground">Restored sections return to the active list.</p>
           </header>
-          <!-- Native no-JS fallback. JavaScript opens the confirmation dialog instead. -->
+          
           <form action="?/restore" method="post">
             <Button
               class="h-10"
@@ -353,7 +416,7 @@
             >
               <archiveForm.Field name="reason">
                 {#snippet children(field)}
-                  {@const errors = fieldMessages(field.state.meta.errors)}
+                  {@const errors = errorMessages(field.state.meta.errors)}
                   <div class="grid gap-1.5">
                     <Label class="font-semibold text-foreground" for="archive-reason">Reason</Label>
                     <Textarea

@@ -3,21 +3,23 @@ import { AppError } from "@catalyst-v2/core/shared/errors";
 import { fail, redirect } from "@sveltejs/kit";
 import { z } from "zod";
 
-import { runServerEffect } from "../../lib/server/effect-result.server";
+import { runServerEffect } from "@/lib/server/effect-result.server";
+
 import type { Actions, PageServerLoad } from "./$types";
 import { acceptTermsSchema } from "./schema";
 
-/**
- * Cache policy: the published copy and the signed-in user's acceptance state
- * are private, request-scoped reads. The page sends `private, no-store` and
- * never uses a shared or Query cache for them. Acceptance is a write and is
- * never cached.
- */
-export const load: PageServerLoad = async ({ locals, setHeaders }) => {
+const field = (data: FormData, name: string) => {
+  const parsed = z.string().safeParse(data.get(name));
+
+  return parsed.success ? parsed.data : "";
+};
+
+export const load = (async ({ locals, setHeaders }) => {
   setHeaders({ "cache-control": "private, no-store" });
   const user = locals.session?.user;
+
   const result = await runServerEffect(
-    getTermsStatus(user?.emailVerified ? user.id : null)
+    getTermsStatus(user?.emailVerified === true ? user.id : null)
   );
 
   if (!result.ok) {
@@ -26,24 +28,27 @@ export const load: PageServerLoad = async ({ locals, setHeaders }) => {
 
   const current = result.ok ? result.value.current : null;
   const pending = result.ok ? result.value.pending : null;
+
   return {
     pending: pending !== null,
     terms: current,
     termsUnavailable: !result.ok,
     version: pending?.version ?? "",
   };
-};
+}) satisfies PageServerLoad;
 
 export const actions = {
   accept: async ({ locals, request }) => {
     const user = locals.session?.user;
-    if (!user?.emailVerified) {
+
+    if (user?.emailVerified !== true) {
       redirect(303, "/login");
     }
 
     const data = await request.formData();
-    const version = String(data.get("version") ?? "");
+    const version = field(data, "version");
     const parsed = acceptTermsSchema.safeParse({ version });
+
     if (!parsed.success) {
       return fail(400, {
         error: "Reload this page and read the current Terms.",
@@ -60,7 +65,13 @@ export const actions = {
         result.error instanceof AppError &&
         result.error.code === "CONFLICT"
       ) {
-        return fail(409, { error: result.error.message });
+        const message = z.string().safeParse(result.error.message);
+
+        return fail(409, {
+          error: message.success
+            ? message.data
+            : "The terms changed. Reload this page.",
+        });
       }
 
       return fail(503, {
@@ -68,6 +79,6 @@ export const actions = {
       });
     }
 
-    redirect(303, "/dashboard");
+    return redirect(303, "/dashboard");
   },
 } satisfies Actions;

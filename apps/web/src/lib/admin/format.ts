@@ -1,43 +1,44 @@
-import type { Tone } from "../ui/tone";
-
-const statusLabels: Record<string, string> = {
-  active: "Active",
-  approved: "Approved",
-  archived: "Archived",
-  closed: "Closed",
-  completed: "Completed",
-  deactivated: "Deactivated",
-  denied: "Denied",
-  draft: "Draft",
-  ended: "Ended",
-  expired: "Expired",
-  failure: "Failed",
-  none: "None",
-  open: "Open",
-  pending: "Pending",
-  planned: "Planned",
-  rejected: "Rejected",
-  reopened: "Reopened",
-  returned: "Returned",
-  revoked: "Revoked",
-  submitted: "Submitted",
-  success: "Success",
-  suspended: "Suspended",
-  verified: "Verified",
-};
+const statusLabels = new Map(
+  Object.entries({
+    active: "Active",
+    approved: "Approved",
+    archived: "Archived",
+    closed: "Closed",
+    completed: "Completed",
+    deactivated: "Deactivated",
+    denied: "Denied",
+    draft: "Draft",
+    ended: "Ended",
+    expired: "Expired",
+    failure: "Failed",
+    none: "None",
+    open: "Open",
+    pending: "Pending",
+    planned: "Planned",
+    rejected: "Rejected",
+    reopened: "Reopened",
+    returned: "Returned",
+    revoked: "Revoked",
+    submitted: "Submitted",
+    success: "Success",
+    suspended: "Suspended",
+    verified: "Verified",
+  } as const)
+);
 
 export const formatStatus = (status: string) => {
   const normalized = status
     .replaceAll("_", " ")
     .replaceAll("-", " ")
     .replaceAll(".", " ");
+
   return (
-    statusLabels[normalized] ??
+    statusLabels.get(normalized) ??
     normalized.charAt(0).toUpperCase() + normalized.slice(1)
   );
 };
 
-export const statusTone = (status: string): Tone => {
+export const statusTone = (status: string) => {
   switch (status) {
     case "active":
     case "approved":
@@ -46,6 +47,7 @@ export const statusTone = (status: string): Tone => {
     case "verified": {
       return "active";
     }
+
     case "pending":
     case "submitted":
     case "open":
@@ -53,6 +55,7 @@ export const statusTone = (status: string): Tone => {
     case "draft": {
       return "pending";
     }
+
     case "denied":
     case "failure":
     case "rejected":
@@ -63,39 +66,46 @@ export const statusTone = (status: string): Tone => {
     case "returned": {
       return "suspended";
     }
+
     default: {
       return "closed";
     }
   }
 };
 
-const isDateOnly = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value);
+const isDateOnly = (value: string | Date | null | undefined) =>
+  /^\d{4}-\d{2}-\d{2}$/u.test(String(value));
 
 export const formatDate = (value: string | Date | null | undefined) => {
-  if (!value) {
+  if (value === null || value === undefined || value === "") {
     return "Not set";
   }
+
   const date = value instanceof Date ? value : new Date(value);
+
   if (Number.isNaN(date.getTime())) {
     return "Not set";
   }
+
   return new Intl.DateTimeFormat("en-PH", {
     day: "numeric",
     month: "short",
-    timeZone:
-      typeof value === "string" && isDateOnly(value) ? "UTC" : undefined,
+    timeZone: isDateOnly(value) ? "UTC" : undefined,
     year: "numeric",
   }).format(date);
 };
 
 export const formatDateTime = (value: string | Date | null | undefined) => {
-  if (!value) {
+  if (value === null || value === undefined || value === "") {
     return "Not recorded";
   }
+
   const date = value instanceof Date ? value : new Date(value);
+
   if (Number.isNaN(date.getTime())) {
     return "Not recorded";
   }
+
   return new Intl.DateTimeFormat("en-PH", {
     day: "numeric",
     hour: "numeric",
@@ -109,7 +119,9 @@ export const formatMinutes = (minutes: number | null | undefined) => {
   if (minutes === null || minutes === undefined) {
     return "Not recorded";
   }
+
   const hours = Math.round((minutes / 60) * 10) / 10;
+
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 };
 
@@ -117,7 +129,9 @@ export const formatHours = (minutes: number | null | undefined) => {
   if (minutes === null || minutes === undefined) {
     return "Not set";
   }
+
   const hours = Math.round(minutes / 60);
+
   return `${hours} h`;
 };
 
@@ -127,7 +141,6 @@ export const formatCount = (
   plural = `${singular}s`
 ) => `${count} ${count === 1 ? singular : plural}`;
 
-/** A full count sentence: "1 row matches." and "12 rows match." */
 export const matchCount = (
   count: number,
   singular: string,

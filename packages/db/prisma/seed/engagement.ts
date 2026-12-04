@@ -1,4 +1,5 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import type { Prisma } from "../generated/client";
 import {
   ApplicationStatus,
@@ -6,7 +7,7 @@ import {
   PostingStatus,
   ScanStatus,
 } from "../generated/client";
-import { APPLICATIONS, INTERVIEWS, OFFERS, POSTINGS } from "./fixtures";
+import { APPLICATIONS, INTERVIEWS, OFFERS, POSTINGS } from "./seed.fixture";
 import type {
   Academics,
   ApplicationView,
@@ -29,29 +30,27 @@ interface DocumentInput {
   type: DocumentType;
 }
 
-const toDocumentRow = (
-  student: StudentView,
-  input: DocumentInput
-): Prisma.DocumentCreateManyInput => ({
-  declaredType: "application/pdf",
-  detectedType: "application/pdf",
-  fileName: input.fileName,
-  id: input.id,
-  ownerId: student.user.id,
-  ownerType: "user",
-  scanResult: "No threats found.",
-  scanStatus: ScanStatus.ready,
-  sizeBytes: input.sizeBytes,
-  storageKey: input.storageKey,
-  type: input.type,
-  uploadedById: student.user.id,
-});
+const toDocumentRow = (student: StudentView, input: DocumentInput) =>
+  ({
+    declaredType: "application/pdf",
+    detectedType: "application/pdf",
+    fileName: input.fileName,
+    id: input.id,
+    ownerId: student.user.id,
+    ownerType: "user",
+    scanResult: "No threats found.",
+    scanStatus: ScanStatus.ready,
+    sizeBytes: input.sizeBytes,
+    storageKey: input.storageKey,
+    type: input.type,
+    uploadedById: student.user.id,
+  }) satisfies Prisma.DocumentCreateManyInput;
 
 const ensureResumeDocument = (
   student: StudentView,
   rows: Prisma.DocumentCreateManyInput[],
   cache: Map<string, string>
-): string => {
+) => {
   const existing = cache.get(student.user.id);
 
   if (existing !== undefined) {
@@ -69,7 +68,24 @@ const ensureResumeDocument = (
       type: DocumentType.resume,
     })
   );
+
   return id;
+};
+
+const optionalDaysAgo = (now: Date, daysAgo: number | undefined) =>
+  daysAgo === undefined ? null : addDays(now, -daysAgo);
+
+const postingDates = (now: Date, status: PostingStatus) => {
+  const closed = status === PostingStatus.closed;
+
+  return {
+    applicationDeadline: addDays(now, closed ? -30 : 10),
+    closeReason: closed ? "Placement filled." : null,
+    closedAt: closed ? addDays(now, -20) : null,
+    endsAt: addDays(now, closed ? -10 : 60),
+    publishedAt: status === PostingStatus.draft ? null : addDays(now, -50),
+    startsAt: addDays(now, closed ? -90 : -30),
+  };
 };
 
 export const seedEngagement = async (
@@ -78,10 +94,11 @@ export const seedEngagement = async (
   companies: Map<string, CompanyView>,
   students: StudentView[],
   now: Date
-): Promise<Engagement> => {
+) => {
   const studentByKey = new Map(
     students.map((student) => [student.fixture.key, student])
   );
+
   const postings = new Map<string, PostingView>();
   const postingRows: Prisma.PostingCreateManyInput[] = [];
   const slugCounts = new Map<string, number>();
@@ -93,6 +110,7 @@ export const seedEngagement = async (
     const baseSlug = slugify(fixture.title);
     const slugPosition = (slugCounts.get(baseSlug) ?? 0) + 1;
     slugCounts.set(baseSlug, slugPosition);
+
     const filledSlots = APPLICATIONS.filter(
       (application) =>
         application.postingKey === fixture.key &&
@@ -107,25 +125,17 @@ export const seedEngagement = async (
       programId: program.id,
     });
     postingRows.push({
-      applicationDeadline: addDays(now, fixture.status === "closed" ? -30 : 10),
-      closeReason:
-        fixture.status === PostingStatus.closed ? "Placement filled." : null,
-      closedAt:
-        fixture.status === PostingStatus.closed ? addDays(now, -20) : null,
+      ...postingDates(now, fixture.status),
       companyId: company.id,
       conditions: fixture.conditions ?? null,
       createdById: company.employer.id,
       description: fixture.description,
-      endsAt: addDays(now, fixture.status === "closed" ? -10 : 60),
       filledSlots,
       id,
       location: fixture.location,
       programId: program.id,
-      publishedAt:
-        fixture.status === PostingStatus.draft ? null : addDays(now, -50),
       slots: fixture.slots,
       slug: numberedKey(baseSlug, slugPosition),
-      startsAt: addDays(now, fixture.status === "closed" ? -90 : -30),
       status: fixture.status,
       termId: academics.term.id,
       title: fixture.title,
@@ -143,16 +153,19 @@ export const seedEngagement = async (
   for (const fixture of APPLICATIONS) {
     const posting = getOrThrow(postings, fixture.postingKey);
     const student = getOrThrow(studentByKey, fixture.studentKey);
+
     const resumeDocumentId = ensureResumeDocument(
       student,
       documentRows,
       resumeDocumentIdByStudent
     );
+
     const id = newId();
 
-    const coverLetterDocumentId = fixture.coverLetter ? newId() : undefined;
+    const coverLetterDocumentId =
+      fixture.coverLetter === true ? newId() : undefined;
 
-    if (coverLetterDocumentId) {
+    if (coverLetterDocumentId !== undefined) {
       documentRows.push(
         toDocumentRow(student, {
           fileName: `cover-${student.fixture.key}-${fixture.key}.pdf`,
@@ -175,10 +188,7 @@ export const seedEngagement = async (
     applicationRows.push({
       consentAt: addDays(now, -fixture.submittedDaysAgo),
       coverLetterDocumentId: coverLetterDocumentId ?? null,
-      decidedAt:
-        fixture.decidedDaysAgo === undefined
-          ? null
-          : addDays(now, -fixture.decidedDaysAgo),
+      decidedAt: optionalDaysAgo(now, fixture.decidedDaysAgo),
       id,
       postingId: posting.id,
       profileId: student.profileId,
@@ -186,10 +196,7 @@ export const seedEngagement = async (
       resumeDocumentId,
       status: fixture.status,
       submittedAt: addDays(now, -fixture.submittedDaysAgo),
-      withdrawnAt:
-        fixture.withdrawnDaysAgo === undefined
-          ? null
-          : addDays(now, -fixture.withdrawnDaysAgo),
+      withdrawnAt: optionalDaysAgo(now, fixture.withdrawnDaysAgo),
     });
   }
 
@@ -222,10 +229,7 @@ export const seedEngagement = async (
       createdById: company.employer.id,
       extensionCount: 0,
       id: newId(),
-      respondedAt:
-        fixture.respondedDaysAgo === undefined
-          ? null
-          : addDays(now, -fixture.respondedDaysAgo),
+      respondedAt: optionalDaysAgo(now, fixture.respondedDaysAgo),
       responseDeadline: addDays(now, fixture.responseDeadlineOffset),
       status: fixture.status,
       withdrawReason: null,
@@ -235,5 +239,5 @@ export const seedEngagement = async (
   await db.interview.createMany({ data: interviewRows });
   await db.offer.createMany({ data: offerRows });
 
-  return { applications, postings };
+  return { applications, postings } satisfies Engagement;
 };

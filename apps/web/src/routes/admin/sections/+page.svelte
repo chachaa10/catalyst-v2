@@ -43,32 +43,40 @@
 
   const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
 
-  // The filter at one page. A changed filter submits no page, so it starts at 1.
+  
   const viewHref = (nextPage: number, size: number) => {
     const params = new URLSearchParams();
+
     if (data.search) {
       params.set("search", data.search);
     }
+
     if (data.programCode) {
       params.set("program", data.programCode);
     }
+
     if (data.termCode) {
       params.set("term", data.termCode);
     }
+
     if (data.archive !== "active") {
       params.set("archive", data.archive);
     }
+
     if (size !== 20) {
       params.set("size", String(size));
     }
+
     if (nextPage > 1) {
       params.set("page", String(nextPage));
     }
+
     const query = params.toString();
+
     return query ? `/admin/sections?${query}` : "/admin/sections";
   };
 
-  // A size change calls the size callback, then the page callback with page 1.
+  
   let pendingSize = 0;
 
   const changePage = (next: number) => {
@@ -99,11 +107,17 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.program.trim()) {params.set("program", value.program.trim());}
+
       if (value.term) {params.set("term", value.term);}
+
       if (value.archive !== "active") {params.set("archive", value.archive);}
+
       if (Number(value.size) !== 20) {params.set("size", value.size);}
+
       const query = params.toString();
       await goto(query ? `/admin/sections?${query}` : "/admin/sections");
     },

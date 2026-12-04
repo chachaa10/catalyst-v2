@@ -1,8 +1,3 @@
-/**
- * Issue 30: the public entry names the portal, the school, and both account
- * flows. A signed-in visit goes to the role Home. The page stays usable on a
- * phone, from the keyboard, at WCAG AA contrast, and after a session ends.
- */
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -15,47 +10,64 @@ const clearSession = async (page: Page) => {
   await page.context().clearCookies();
 };
 
-/** Sign in through the password route. The page request shares cookies. */
-const signInAs = async (page: Page, email: string): Promise<void> => {
+const signInAs = async (page: Page, email: string) => {
   const response = await page.request.post("/api/login", {
     data: { identifier: email, password: adminCredentials.password },
   });
-  expect(response.ok(), `sign in as ${email}`).toBe(true);
+
+  expect(response.ok(), `sign in as ${email}`).toBeTruthy();
 };
 
-/** The WCAG contrast ratio of an element's text against its nearest ground. */
-const contrastRatio = (locator: Locator): Promise<number> =>
-  locator.evaluate((element) => {
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const parse = (value: string): [number, number, number, number] => {
-      const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
-      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+const contrastRatio = async (locator: Locator) =>
+  await locator.evaluate((element) => {
+    const colourPattern = /[\d.]+/gu;
+    const channelMaximum = 255;
+    const linearThreshold = 0.03928;
+    const gamma = 2.4;
+
+    const parse = (value: string) => {
+      const parts = value.match(colourPattern)?.map(Number) ?? [];
+
+      return [
+        parts[0] ?? 0,
+        parts[1] ?? 0,
+        parts[2] ?? 0,
+        parts[3] ?? 1,
+      ] satisfies [number, number, number, number];
     };
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const channel = (value: number): number => {
-      const scaled = value / 255;
-      return scaled <= 0.03928
+
+    const channel = (value: number) => {
+      const scaled = value / channelMaximum;
+
+      return scaled <= linearThreshold
         ? scaled / 12.92
-        : ((scaled + 0.055) / 1.055) ** 2.4;
+        : ((scaled + 0.055) / 1.055) ** gamma;
     };
+
     const luminance = ([red, green, blue]: [number, number, number, number]) =>
       0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-    const ground = (node: Element | null): [number, number, number, number] => {
+
+    const ground = (node: Element | null) => {
       let current = node;
+
       while (current) {
         const colour = parse(getComputedStyle(current).backgroundColor);
+
         if (colour[3] > 0) {
           return colour;
         }
+
         current = current.parentElement;
       }
-      return [255, 255, 255, 1];
+
+      return [255, 255, 255, 1] satisfies [number, number, number, number];
     };
 
     const text = parse(getComputedStyle(element).color);
     const background = ground(element);
     const lighter = Math.max(luminance(text), luminance(background));
     const darker = Math.min(luminance(text), luminance(background));
+
     return (lighter + 0.05) / (darker + 0.05);
   });
 
@@ -92,7 +104,6 @@ test.describe("the public entry page", () => {
       page.getByRole("link", { name: "Create employer account", exact: true })
     ).toHaveAttribute("href", "/login?mode=signup");
 
-    // The public diagnostics are gone.
     await expect(page.getByText("API Status")).toHaveCount(0);
     await expect(page.getByText("Connected", { exact: true })).toHaveCount(0);
   });
@@ -206,6 +217,7 @@ test.describe("the public entry page", () => {
     page,
   }) => {
     await clearSession(page);
+
     const response = await page.request.post("/login?/signIn", {
       form: { identifier: studentEmail, password: adminCredentials.password },
       headers: {
@@ -216,7 +228,7 @@ test.describe("the public entry page", () => {
       maxRedirects: 0,
     });
 
-    expect(response.ok()).toBe(true);
+    expect(response.ok()).toBeTruthy();
     expect(await response.json()).toMatchObject({
       location: "/dashboard",
       status: 303,
@@ -241,6 +253,7 @@ test.describe("the public entry page", () => {
       name: "Sign in",
       exact: true,
     });
+
     const employerLink = page.getByRole("link", {
       name: "Create employer account",
       exact: true,
@@ -248,13 +261,14 @@ test.describe("the public entry page", () => {
 
     await expect(signInLink).toBeVisible();
     await expect(employerLink).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => await document.fonts.ready);
 
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
+
     expect(overflow).toBeLessThanOrEqual(1);
 
     const signInBox = await signInLink.boundingBox();
@@ -269,16 +283,18 @@ test.describe("the public entry page", () => {
 
     const focus = await employerLink.evaluate((element) => {
       const style = getComputedStyle(element);
+
       return {
         boxShadow: style.boxShadow,
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
       };
     });
+
     expect(
       focus.boxShadow !== "none" ||
         (focus.outlineStyle !== "none" && focus.outlineWidth !== "0px")
-    ).toBe(true);
+    ).toBeTruthy();
   });
 
   for (const theme of ["light", "dark"]) {
@@ -287,7 +303,7 @@ test.describe("the public entry page", () => {
     }) => {
       await clearSession(page);
       await page.goto("/");
-      // A colour transition would report a value between the two themes.
+
       await page.addStyleTag({
         content:
           "* { transition: none !important; animation: none !important; }",
@@ -306,6 +322,7 @@ test.describe("the public entry page", () => {
           exact: true,
         }),
       };
+
       await Promise.all(
         Object.entries(items).map(async ([name, item]) => {
           expect(await contrastRatio(item), name).toBeGreaterThanOrEqual(4.5);
@@ -318,10 +335,13 @@ test.describe("the public entry page", () => {
     await clearSession(page);
     await signInAs(page, studentEmail);
     const cookies = await page.context().cookies();
+
     const sessionCookie = cookies.find((cookie) =>
       cookie.name.includes("session")
     );
+
     expect(sessionCookie, "the sign-in writes a session cookie").toBeDefined();
+
     if (!sessionCookie) {
       throw new Error("The sign-in did not write a session cookie.");
     }

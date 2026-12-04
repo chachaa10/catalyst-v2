@@ -10,6 +10,11 @@
   "compilerOptions": {
     "sourceMap": true,
     "strict": true,
-    "paths": {}
+    "paths": {
+      "@/*": ["./src/*"],
+      "@auth/*": ["../../packages/auth/src/*"],
+      "@core/*": ["../../packages/core/src/*"],
+      "@db/*": ["../../packages/db/src/*"]
+    }
   }
 }

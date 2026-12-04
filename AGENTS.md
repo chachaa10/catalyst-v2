@@ -8,7 +8,7 @@ Agent instructions for this repository. Read this file and `docs/README.md` befo
 - `packages/core` - business modules, persistence adapters, and Effect services.
 - `packages/db` - Prisma schema, migrations, and the generated client.
 - `packages/auth` - Better Auth configuration.
-- `packages/config` - shared TypeScript configuration.
+- `tsconfig.base.json` - shared TypeScript compiler options.
 
 ## Architecture
 
@@ -36,11 +36,16 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 In a fresh worktree, run `bun run prepare:worktree` before checks, builds, or tests.
 
+Keep `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**` in place. Delete them only when the user explicitly asks.
+
 ## Documentation
 
 `docs/README.md` indexes every document.
 
+Treat source code as the source of truth when you read a document. Check the code before you rely on a description that may be stale.
+
 - Read `docs/ui-system.md` before you change a component, a form, a route action, or `apps/web/src/app.css`.
+- Read `docs/agents/toolchain.md` before you change TypeScript versions or web check scripts.
 - Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
 
 ## Browser checks
@@ -57,7 +62,6 @@ The pre-commit hook runs `bun run check` and `bun run check-types`. Run `bun run
 
 ## Contents
 
-- [Code Standards](refs/code-standards.md) — formatting, lint, TypeScript, Svelte, and tests.
 - [Effect](refs/effect.md) — Effect v4 services, errors, layers, and runtime bridge.
 
 ## Writing
@@ -77,3 +81,9 @@ The repo uses the default five-label vocabulary. See `docs/agents/triage-labels.
 ### Domain docs
 
 The repo uses a single-context layout. See `docs/agents/domain.md`.
+
+## Coding standards
+
+Read `CODING_STANDARDS.md` during review. Mechanical rules live in `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**`.
+
+Do not add comments to hand-written source. Generated files are exempt.

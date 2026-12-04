@@ -28,6 +28,7 @@ export const publishTemplateSchema = z.object({
 });
 
 export type OpenTemplatePayload = z.infer<typeof openTemplateSchema>;
+
 export type PublishTemplatePayload = z.infer<typeof publishTemplateSchema>;
 
 export const postAnnouncementSchema = z.object({
@@ -62,9 +63,11 @@ export const removeAnnouncementSchema = z.object({
 });
 
 export type PostAnnouncementPayload = z.infer<typeof postAnnouncementSchema>;
+
 export type RemoveAnnouncementPayload = z.infer<
   typeof removeAnnouncementSchema
 >;
+
 export type UpdateAnnouncementPayload = z.infer<
   typeof updateAnnouncementSchema
 >;

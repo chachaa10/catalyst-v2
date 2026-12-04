@@ -23,7 +23,7 @@
   import { formatManilaDate } from "#lib/ojt/manila.js";
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
-  import SearchForm from "../search-form.svelte";
+  import SearchForm from "@/routes/(student)/student/search-form.svelte";
 
   import { postingBoardOptions } from "./posting-query.js";
   import type { PageProps } from "./$types";
@@ -32,6 +32,7 @@
 
   let search = $state(untrack(() => data.search));
   const board = $derived({ ...data, search });
+
   const options = $derived(
     postingBoardOptions(
       data.scope,
@@ -39,6 +40,7 @@
       search === data.search ? data : undefined
     )
   );
+
   const query = createQuery(() => options);
   const confirmed = $derived(query.data ?? data);
 

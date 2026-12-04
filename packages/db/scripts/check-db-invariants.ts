@@ -1,17 +1,11 @@
-import { Cause, Effect, Exit } from "effect";
+import { createPrismaClient } from "@db/index";
+import type { Database } from "@db/index";
+import { Cause, Data, Effect, Exit } from "effect";
 
-import { createPrismaClient } from "../src/index";
-import type { Database } from "../src/index";
-
-/**
- * Check the release guards against a database that holds the dev seed.
- *
- * Every case writes a row that the database must reject. The cases run inside
- * one transaction that always rolls back, so the seeded data stays unchanged.
- *
- * Run it against a local database only:
- *   DATABASE_URL=... bun run check:invariants
- */
+class InvariantCheckFailed extends Data.TaggedError("InvariantCheckFailed")<{
+  cause: unknown;
+  rollback: boolean;
+}> {}
 
 interface GuardCase {
   name: string;
@@ -124,10 +118,7 @@ const GUARD_CASES: readonly GuardCase[] = [
   },
 ];
 
-const runCases = async (
-  transaction: Statement,
-  index: number
-): Promise<void> => {
+const runCases = async (transaction: Statement, index: number) => {
   const item = GUARD_CASES[index];
 
   if (item === undefined) {
@@ -142,24 +133,24 @@ const runCase = async (
   transaction: Statement,
   index: number,
   item: GuardCase
-): Promise<GuardResult> => {
+) => {
   const savepoint = `guard_case_${index}`;
 
   await transaction.$executeRawUnsafe(`SAVEPOINT ${savepoint}`);
+
   const exit = await Effect.runPromiseExit(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () => transaction.$executeRawUnsafe(item.sql),
+      catch: (cause) => new InvariantCheckFailed({ cause, rollback: false }),
+      try: async () => await transaction.$executeRawUnsafe(item.sql),
     })
   );
+
   await transaction.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`);
 
   return { name: item.name, rejected: Exit.isFailure(exit) };
 };
 
-const countRows = async (
-  db: Pick<Database, "$queryRawUnsafe">
-): Promise<number> => {
+const countRows = async (db: Pick<Database, "$queryRawUnsafe">) => {
   const rows = await db.$queryRawUnsafe<{ guard_rows: bigint | number }[]>(
     `SELECT (
        (SELECT COUNT(*) FROM "war_submission") +
@@ -174,20 +165,28 @@ const countRows = async (
 
 const connectionString = process.env.DATABASE_URL;
 
-if (!connectionString) {
+if (connectionString === undefined || connectionString === "") {
   throw new Error("DATABASE_URL is not set");
 }
 
 const db = createPrismaClient({ DATABASE_URL: connectionString });
-const rollbackAfterChecks = new Error("Rollback after the guard checks");
+
+const rollbackAfterChecks = new InvariantCheckFailed({
+  cause: "Rollback after the guard checks",
+  rollback: true,
+});
+
 const results: GuardResult[] = [];
 const rowsBefore = await countRows(db);
 
 const transactionExit = await Effect.runPromiseExit(
   Effect.tryPromise({
-    catch: (error) => error,
-    try: () =>
-      db.$transaction(async (transaction) => {
+    catch: (cause) =>
+      cause === rollbackAfterChecks
+        ? cause
+        : new InvariantCheckFailed({ cause, rollback: false }),
+    try: async () =>
+      await db.$transaction(async (transaction) => {
         await runCases(transaction, 0);
 
         throw rollbackAfterChecks;
@@ -198,6 +197,7 @@ const transactionExit = await Effect.runPromiseExit(
 const rolledBack =
   Exit.isFailure(transactionExit) &&
   Cause.squash(transactionExit.cause) === rollbackAfterChecks;
+
 const rowsAfter = await countRows(db);
 const accepted = results.filter((result) => !result.rejected);
 

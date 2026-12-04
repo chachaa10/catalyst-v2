@@ -1,7 +1,6 @@
 import { interviewModeSchema } from "@catalyst-v2/core/applications/contract";
 import { z } from "zod";
 
-/** The answer forms. Dates stay as Manila wall-clock strings until the action. */
 export const reviewDraftSchema = z.object({
   applicationId: z.string().min(1),
   note: z.string().trim().max(500),

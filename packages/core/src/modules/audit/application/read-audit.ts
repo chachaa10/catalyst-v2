@@ -1,8 +1,8 @@
+import type { AuditFilter } from "@core/modules/audit/domain/audit";
+import { authorize } from "@core/modules/identity/application/authorize";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/application/authorize";
-import type { AuditFilter } from "../domain/audit";
 import { AuditRepository } from "./ports/audit-repository";
 
 const guarded = (input: {
@@ -19,7 +19,6 @@ const guarded = (input: {
     targetType: input.targetType,
   });
 
-/** One page of the trail. The admin filters by actor, action, target, and date. */
 export const listAudit = Effect.fn("audit.listAudit")(
   function* listAudit(input: {
     actor: Actor;
@@ -33,6 +32,7 @@ export const listAudit = Effect.fn("audit.listAudit")(
       targetType: input.filter.targetType ?? "audit",
     });
     const repository = yield* AuditRepository;
+
     return yield* repository.list({
       ...input.filter,
       limit: Math.min(Math.max(input.limit ?? 20, 1), 100),
@@ -41,7 +41,6 @@ export const listAudit = Effect.fn("audit.listAudit")(
   }
 );
 
-/** The trail for one record. A record page links here with the target filter. */
 export const auditForTarget = Effect.fn("audit.auditForTarget")(
   function* auditForTarget(input: {
     actor: Actor;
@@ -54,6 +53,7 @@ export const auditForTarget = Effect.fn("audit.auditForTarget")(
       targetType: input.targetType,
     });
     const repository = yield* AuditRepository;
+
     return yield* repository.forTarget({
       targetId: input.targetId,
       targetType: input.targetType,
@@ -61,10 +61,10 @@ export const auditForTarget = Effect.fn("audit.auditForTarget")(
   }
 );
 
-/** The retention job sets the archive time on the old rows. */
 export const archiveOldAuditRows = Effect.fn("audit.archiveOldAuditRows")(
   function* archiveOldAuditRows(input: { cutoff: Date }) {
     const repository = yield* AuditRepository;
+
     return yield* repository.archiveBefore(input.cutoff);
   }
 );

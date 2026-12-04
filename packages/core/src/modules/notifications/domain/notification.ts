@@ -1,14 +1,9 @@
-/**
- * A notice is one email to one person about one event.
- * The template text lives in code. The row holds no body.
- */
 export const notificationStatuses = ["queued", "sent", "failed"] as const;
 
 export type NotificationStatus = (typeof notificationStatuses)[number];
 
 export const notificationOutboxType = "notification.send";
 
-/** The four admin notices from the notification design (N-ADM-01 to N-ADM-04). */
 export const adminNoticeTemplates = {
   companySubmission: "admin_company_submission",
   dataRequest: "admin_data_request",
@@ -19,11 +14,6 @@ export const adminNoticeTemplates = {
 export type AdminNoticeTemplate =
   (typeof adminNoticeTemplates)[keyof typeof adminNoticeTemplates];
 
-/**
- * The student notices for a decision on an OJT record.
- * The subject names the record and the week. It never holds the reason, a file,
- * or an ID number. The reason stays in the variables for the in-app notice.
- */
 export const studentNoticeTemplates = {
   clearanceCleared: "student_clearance_cleared",
   studentAnnouncement: "student_announcement",
@@ -54,7 +44,6 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Your WAR for week <week> needs a correction",
 };
 
-/** The plain-text body. It names the record and the next step only. */
 const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.clearanceCleared]:
     "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
@@ -74,7 +63,6 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your signed weekly report for week <week> needs a correction. Open Catalyst, read the reason, and upload a newly signed report.",
 };
 
-/** The plain-text body. It names the record and the next step only. */
 const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
   [adminNoticeTemplates.companySubmission]:
     "<company> sent a company registration. Open the review queue to read the evidence.",
@@ -86,10 +74,10 @@ const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
     "<employer> asks to join <company>. Open the memberships screen to decide the request.",
 };
 
-const bodyShapes: Record<string, string> = {
+const noticeBodies = {
   ...studentNoticeBodies,
   ...adminNoticeBodies,
-};
+} satisfies Record<string, string>;
 
 const adminNoticeSubjects: Record<AdminNoticeTemplate, string> = {
   [adminNoticeTemplates.companySubmission]: "New company account: <company>",
@@ -100,45 +88,45 @@ const adminNoticeSubjects: Record<AdminNoticeTemplate, string> = {
     "New membership request: <employer> for <company>",
 };
 
-const subjectShapes: Record<string, string> = {
+const noticeSubjects = {
   ...adminNoticeSubjects,
   ...studentNoticeSubjects,
-};
+} satisfies Record<string, string>;
 
-const fill = (shape: string, variables: Record<string, string>): string => {
-  let text = shape;
+const fill = (templateText: string, variables: Record<string, string>) => {
+  let text = templateText;
+
   for (const [key, value] of Object.entries(variables)) {
     text = text.replaceAll(`<${key}>`, value);
   }
+
   return text;
 };
 
-/**
- * A stored template name can come from an older release, so an unknown name
- * gets a plain fallback instead of a thrown error. A thrown error would break
- * the whole notice list.
- */
 const renderFrom = (
-  shapes: Record<string, string>,
+  templates: Record<string, string>,
   template: string,
   variables: Record<string, string>,
   fallback: string
-): string => {
-  const shape = shapes[template];
-  return shape ? fill(shape, variables) : fallback;
+) => {
+  const text = templates[template];
+
+  return text === undefined || text.length === 0
+    ? fallback
+    : fill(text, variables);
 };
 
 export const renderNoticeSubject = (
   template: string,
   variables: Record<string, string>
-): string => renderFrom(subjectShapes, template, variables, "Portal notice");
+) => renderFrom(noticeSubjects, template, variables, "Portal notice");
 
 export const renderNoticeBody = (
   template: string,
   variables: Record<string, string>
-): string =>
+) =>
   renderFrom(
-    bodyShapes,
+    noticeBodies,
     template,
     variables,
     "Open Catalyst to read the notice."
@@ -146,7 +134,7 @@ export const renderNoticeBody = (
 
 export interface NotificationRow {
   attempts: number;
-  /** The plain-text body, rendered from the template and the variables. */
+
   body: string;
   createdAt: string;
   error: string | null;
@@ -167,7 +155,6 @@ export interface AdminNoticeRecipient {
   userId: string;
 }
 
-/** One student notice. The recipient is the student account of the record. */
 export interface StudentNoticeInput {
   recipient: AdminNoticeRecipient;
   relatedId: string | null;
@@ -193,10 +180,6 @@ export interface NoticeOutboxPayload {
   variables: Record<string, string>;
 }
 
-/**
- * The outbox event for one notice.
- * The caller writes it in the same transaction as the state change.
- */
 export const adminNoticeEvent = (input: AdminNoticeInput) => ({
   payload: {
     recipientEmail: input.recipient.email,
@@ -209,7 +192,6 @@ export const adminNoticeEvent = (input: AdminNoticeInput) => ({
   type: notificationOutboxType,
 });
 
-/** The outbox event for one student notice. */
 export const studentNoticeEvent = (input: StudentNoticeInput) => ({
   payload: {
     recipientEmail: input.recipient.email,
@@ -222,16 +204,13 @@ export const studentNoticeEvent = (input: StudentNoticeInput) => ({
   type: notificationOutboxType,
 });
 
-/** The retry schedule from the notification design. */
 export const noticeRetryDelaysMinutes = [1, 5, 15] as const;
 
-/** A bad address is not retried. The status is failed with this reason. */
 export const badAddressReason = "bad address";
 
-/** The shape that the mail transport accepts. */
 export const notificationAddressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 export const isNotificationStatus = (
   value: string
 ): value is NotificationStatus =>
-  (notificationStatuses as readonly string[]).includes(value);
+  notificationStatuses.some((status) => status === value);

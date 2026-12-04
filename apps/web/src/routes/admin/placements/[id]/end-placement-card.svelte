@@ -2,6 +2,7 @@
   import { deserialize } from "$app/forms"
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert"
   import { createForm } from "@tanstack/svelte-form"
+  import { z } from "zod"
 
   import { DatePicker } from "#lib/components/app/index.js"
   import { Button } from "#lib/components/ui/button/index.js"
@@ -14,7 +15,9 @@
   import * as Field from "#lib/components/ui/field/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
+  import type { AdminFailureData } from "@/routes/admin/admin-action-transport.js"
 
+  import type { PageProps } from "./$types"
   import type { EndPlacementForm } from "./schema.js"
   import { endPlacementSchema } from "./schema.js"
 
@@ -25,8 +28,17 @@
   }: {
     failure?: string;
     values: EndPlacementForm;
-    onResult: (data: Record<string, unknown>) => void;
+    onResult: (data: EndPlacementResult) => void;
   } = $props()
+
+  interface EndPlacementResult extends Record<string, unknown> {
+    announce?: string;
+    notice?: { text: string; tone: "error" | "success" };
+    placement?: PageProps["data"]["placement"];
+  }
+
+  const failureSchema = z.object({ error: z.string() })
+  const formErrorSchema = z.object({ message: z.string() })
 
   let localFailure = $state("")
 
@@ -34,6 +46,7 @@
     defaultValues: values,
     onSubmit: async ({ value }) => {
       localFailure = ""
+
       const response = await fetch(`?/end`, {
         body: new URLSearchParams({
           effectiveDate: value.effectiveDate,
@@ -43,28 +56,45 @@
         headers: { accept: "application/json", "x-sveltekit-action": "true" },
         method: "POST",
       })
-      const result = deserialize<Record<string, unknown>, Record<string, unknown>>(
+
+      const result = deserialize<EndPlacementResult, AdminFailureData>(
         await response.text()
       )
-      if (result.type === "success" && result.data) {
+
+      if (result.type === "success" && result.data !== undefined) {
         onResult(result.data)
+
         return
       }
-      localFailure =
-        result.type === "failure" && result.data && typeof result.data["error"] === "string"
-          ? withoutBracketHint(result.data["error"])
-          : "The placement was not ended. Try again."
+
+      const failureMessage =
+        result.type === "failure" && result.data !== undefined
+          ? failureSchema.safeParse(result.data).data?.error
+          : undefined
+
+      localFailure = withoutBracketHint(
+        failureMessage ?? "The placement was not ended. Try again."
+      )
     },
     validators: { onBlur: endPlacementSchema, onSubmit: endPlacementSchema },
   }))
+
   const submitting = endForm.useSelector((state) => state.isSubmitting)
 
   const messages = (errors: unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "object" && entry !== null && "message" in entry
-        ? String((entry as { message: unknown }).message ?? "")
-        : String(entry ?? "")
-    ).filter(Boolean)
+    errors.flatMap((entry) => {
+      const text = z.string().safeParse(entry)
+
+      if (text.success) {
+        return text.data.length > 0 ? [text.data] : []
+      }
+
+      const object = formErrorSchema.safeParse(entry)
+
+      return object.success && object.data.message.length > 0
+        ? [object.data.message]
+        : []
+    })
 
   const shownFailure = $derived(failure || localFailure)
 </script>

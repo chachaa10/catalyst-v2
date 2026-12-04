@@ -15,17 +15,32 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
-import type { FormError } from "../../terms/form-action.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+interface FormError<Values> {
+  readonly error?: string | null;
+  readonly errors?: Record<string, string[] | undefined>;
+  readonly message?: string;
+  readonly values: Values;
+}
+
+const isTextField = (value: unknown): value is string =>
+  typeof value === "string";
+
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+
+  return isTextField(value) ? value : "";
+};
 
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
   const result = await runServerEffect(listStudentOptions({ actor }));
+
   if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
+    return error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
+
   return {
     options: result.value,
     values: {
@@ -46,6 +61,7 @@ export const actions: Actions = {
   default: async (event) => {
     const { actor } = await requireAdmin(event.request.headers);
     const form = await event.request.formData();
+
     const values = {
       email: field(form, "email"),
       extensionName: field(form, "extensionName"),
@@ -57,7 +73,9 @@ export const actions: Actions = {
       surname: field(form, "surname"),
       yearLevel: field(form, "yearLevel"),
     };
+
     const parsed = studentFormSchema.safeParse(values);
+
     if (!parsed.success) {
       return fail(400, {
         error: null,
@@ -69,6 +87,7 @@ export const actions: Actions = {
     const result = await runServerEffect(
       saveStudent({ actor, ...parsed.data })
     );
+
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         error: fill(feedback.saveStudent.failure, {
@@ -77,7 +96,9 @@ export const actions: Actions = {
         values,
       } satisfies FormError<typeof values>);
     }
+
     setFlash(event.cookies, feedback.saveStudent.success);
-    redirect(303, "/admin/students");
+
+    return redirect(303, "/admin/students");
   },
 };

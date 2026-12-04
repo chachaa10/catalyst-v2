@@ -22,7 +22,6 @@ export const companyDecisionFormSchema = z
 
 export type CompanyDecisionForm = typeof companyDecisionFormSchema;
 
-/** One button on the decision panel. A reason-bound action opens the dialog. */
 export interface DecisionOption {
   action: PermissionAction;
   decision: CompanyDecision;

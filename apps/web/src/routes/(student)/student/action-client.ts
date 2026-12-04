@@ -1,49 +1,66 @@
-/**
- * The browser half of a Student form action.
- *
- * The form keeps its native `action` and `method`, so the same markup posts to
- * the SvelteKit action without JavaScript. With JavaScript, TanStack Form
- * calls this helper with the live form element. Reading FormData from that
- * element keeps hidden fields and file inputs on the wire.
- */
 import { applyAction, deserialize } from "$app/forms";
+import { z } from "zod";
 
 import { settle } from "#lib/settle.ts";
-import type { Settled } from "#lib/settle.ts";
+
+export type ActionValue = string | string[] | null | undefined;
+
+export type ActionData = Record<string, ActionValue>;
 
 export type FormActionResult =
-  | { type: "success"; status: number; data: Record<string, unknown> | null }
-  | { type: "failure"; status: number; data: Record<string, unknown> | null }
+  | { type: "success"; status: number; data: ActionData | null }
+  | { type: "failure"; status: number; data: ActionData | null }
   | { type: "redirect"; status: number; location: string }
   | { type: "error"; status: number; error: Error };
 
-export const postFormAction = (
+const actionErrorSchema = z.object({ message: z.string() });
+
+const errorMessageOf = (cause: unknown) => {
+  if (cause instanceof Error) {
+    return cause.message;
+  }
+
+  const parsed = actionErrorSchema.safeParse(cause);
+
+  return parsed.success ? parsed.data.message : "The action failed.";
+};
+
+export const postFormAction = async (
   element: HTMLFormElement,
   action: string
-): Promise<Settled<FormActionResult>> =>
-  settle(async () => {
+) =>
+  await settle<FormActionResult>(async () => {
     const response = await fetch(action, {
       body: new FormData(element),
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       method: "POST",
     });
-    const result = deserialize(
-      await response.text()
-    ) as unknown as FormActionResult;
-    if (result.type === "redirect") {
-      // SvelteKit owns navigation. Do not leave the form to guess a URL.
-      await applyAction(result);
+
+    const sent = deserialize<ActionData, ActionData>(await response.text());
+
+    if (sent.type === "redirect") {
+      await applyAction(sent);
+
+      return { type: "redirect", status: sent.status, location: sent.location };
     }
-    return result;
+
+    if (sent.type === "error") {
+      return {
+        type: "error",
+        status: sent.status ?? 500,
+        error: new Error(errorMessageOf(sent.error)),
+      };
+    }
+
+    return {
+      type: sent.type,
+      status: sent.status,
+      data: sent.data ?? null,
+    };
   });
 
-/** The data of a successful action, when it carries one. */
-export const actionData = <T extends Record<string, unknown>>(
-  result: FormActionResult
-): T | null =>
-  result.type === "success" && result.data ? (result.data as T) : null;
+export const actionData = (result: FormActionResult) =>
+  result.type === "success" ? result.data : null;
 
-/** The data of a failed action, when it carries one. */
-export const actionFailure = <T extends Record<string, unknown>>(
-  result: FormActionResult
-): T | null => (result.type === "failure" ? (result.data as T) : null);
+export const actionFailure = (result: FormActionResult) =>
+  result.type === "failure" ? result.data : null;

@@ -1,10 +1,5 @@
 import type { SchoolDocument } from "./document-content.js";
 
-/**
- * The Terms copy that the page shows before the School publishes an approved
- * version in Catalyst. The School fills each bracketed field and approves the
- * text before a pilot with real records.
- */
 export const schoolTerms: SchoolDocument = {
   title: "Terms and Conditions",
   version: "1.0",

@@ -1,11 +1,10 @@
 import type { PostingStatus, WorkMode } from "./posting-policy";
 
-/** One posting as a list row. */
 export interface PostingRow {
   applicationCount: number;
   companyId: string;
   companyName: string;
-  /** ISO 8601. */
+
   applicationDeadline: string;
   filledSlots: number;
   id: string;
@@ -29,11 +28,10 @@ export interface PostingDetail extends PostingRow {
   startsAt: string;
   termCode: string;
   termId: string;
-  /** The term state. A publication needs an active term. */
+
   termState: "active" | "closed" | "planned";
 }
 
-/** The fields the employer writes on a posting form. */
 export interface PostingInput {
   applicationDeadline: string;
   conditions: string | null;

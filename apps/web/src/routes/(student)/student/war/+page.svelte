@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import { z } from "zod";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import UploadIcon from "@lucide/svelte/icons/upload";
 
@@ -27,17 +28,71 @@
     warTone
   } from "#lib/ojt/format.js";
 
+  import type { HoursProgress, WarWeekRow } from "#lib/ojt/views.js";
+
   import type { PageProps } from "./$types";
+  import type { OjtRead, WeekData } from "./week-data.js";
   import { weekQueryOptions } from "./week-data.js";
 
   let { data }: PageProps = $props();
 
-  const query = createQuery(() =>
-    weekQueryOptions(data.scope, { hours: data.hours, weeks: data.weeks })
-  );
-  /** The load data renders first. The query only replaces it on a fresh read. */
-  const current = $derived(query.data ?? { hours: data.hours, weeks: data.weeks });
+  const fileRefSchema = z.object({
+    fileName: z.string(),
+    href: z.string(),
+    sizeBytes: z.number(),
+  });
+
+  const hoursProgressSchema = z.object({
+    recordedMinutes: z.number(),
+    targetMinutes: z.number().nullable(),
+  }) satisfies z.ZodType<HoursProgress>;
+
+  const warWeekRowSchema = z.object({
+    decidedAt: z.string().nullable(),
+    id: z.string(),
+    returnReason: z.string().nullable(),
+    revision: z.number(),
+    signedFile: fileRefSchema.nullable(),
+    status: z.enum([
+      "draft",
+      "hours_recorded",
+      "in_review",
+      "none",
+      "returned",
+    ]),
+    studentName: z.string(),
+    submittedAt: z.string().nullable(),
+    totalMinutes: z.number().nullable(),
+    weekEnd: z.string(),
+    weekNumber: z.number(),
+    weekStart: z.string(),
+  }) satisfies z.ZodType<WarWeekRow>;
+
+  const failureSchema = z.object({
+    code: z.string(),
+    message: z.string(),
+  });
+
+  const hoursReadSchema = z.discriminatedUnion("ok", [
+    z.object({ ok: z.literal(true), value: hoursProgressSchema }),
+    z.object({ ok: z.literal(false), failure: failureSchema }),
+  ]) satisfies z.ZodType<OjtRead<HoursProgress>>;
+
+  const weeksReadSchema = z.discriminatedUnion("ok", [
+    z.object({ ok: z.literal(true), value: z.array(warWeekRowSchema) }),
+    z.object({ ok: z.literal(false), failure: failureSchema }),
+  ]) satisfies z.ZodType<OjtRead<WarWeekRow[]>>;
+
+  const initialData: WeekData = $derived.by(() => ({
+    hours: hoursReadSchema.parse(data.hours),
+    weeks: weeksReadSchema.parse(data.weeks),
+  }));
+
+  const query = createQuery(() => weekQueryOptions(data.scope, initialData));
+  
+  const current = $derived(query.data ?? initialData);
   const hours = $derived(current.hours.ok ? current.hours.value : null);
+
   const weeks = $derived(
     current.weeks.ok
       ? current.weeks.value.toSorted(
@@ -50,6 +105,7 @@
     if (hours === null || hours.targetMinutes === null || hours.targetMinutes === 0) {
       return 0;
     }
+
     return Math.min(
       100,
       Math.round((hours.recordedMinutes / hours.targetMinutes) * 100)

@@ -35,24 +35,9 @@ import type {
 
 import { toManilaDateInput } from "#lib/ojt/manila.js";
 import type {
-  AdviserClearanceDetail,
   AdviserClearanceRow,
-  AdviserDashboardView,
   AdviserNarrativeRow,
-  AdviserPlacementDetail,
-  AdviserPlacementRow,
-  AnnouncementView,
-  ClearanceState,
-  ClearanceSubmissionRow,
-  ClearanceView,
-  FileRef,
   NarrativeStatus,
-  ProgramTargetRow,
-  SectionCourseRow,
-  TemplateView,
-  WarHistoryRow,
-  WarStatus,
-  WarWeekDetail,
   WarWeekRow,
 } from "#lib/ojt/views.js";
 
@@ -60,13 +45,9 @@ import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
-/* ------------------------------------------------------------------ *
- * Mapping helpers
- * ------------------------------------------------------------------ */
-
 const adviserFileHref = (documentId: string) => `/adviser/files/${documentId}`;
 
-const toFileRef = (file: CoreFileRef | null | undefined): FileRef | null =>
+const toFileRef = (file: CoreFileRef | null | undefined) =>
   file
     ? {
         fileName: file.fileName,
@@ -77,10 +58,10 @@ const toFileRef = (file: CoreFileRef | null | undefined): FileRef | null =>
 
 const toManilaDay = (value: string) => toManilaDateInput(value);
 
-const toWarStatus = (status: WarWeekView["status"]): WarStatus =>
+const toWarStatus = (status: WarWeekView["status"]) =>
   status === "recorded" ? "hours_recorded" : status;
 
-const toWarWeekRow = (week: WarWeekView): WarWeekRow => ({
+const toWarWeekRow = (week: WarWeekView) => ({
   decidedAt: week.decidedAt,
   id: week.id,
   returnReason: week.returnReason,
@@ -95,16 +76,15 @@ const toWarWeekRow = (week: WarWeekView): WarWeekRow => ({
   weekStart: toManilaDay(week.weekStart),
 });
 
-/** The decision of the latest folder submission. */
-const toSubmissionDecision = (
-  decision: string | null
-): ClearanceSubmissionRow["decision"] => {
+const toSubmissionDecision = (decision: string | null) => {
   if (decision === "cleared") {
     return "cleared";
   }
+
   if (decision === "returned") {
     return "returned";
   }
+
   return "in_review";
 };
 
@@ -117,7 +97,7 @@ const toWarHistoryRow = (row: {
   signedFile: CoreFileRef | null;
   status: "in_review" | "recorded" | "returned";
   submittedAt: string;
-}): WarHistoryRow => ({
+}) => ({
   decidedAt: row.decidedAt,
   decision: row.status,
   id: row.id,
@@ -128,14 +108,7 @@ const toWarHistoryRow = (row: {
   submittedAt: row.submittedAt,
 });
 
-/**
- * core: placements.listWarSubmissions({ actor, reportId })
- * The core redacts the draft text. The adviser reads the signed revisions.
- */
-const warHistory = async (
-  actor: Actor,
-  reportId: string
-): Promise<WarHistoryRow[]> => {
+const warHistory = async (actor: Actor, reportId: string) => {
   const result = await runOjt(listWarSubmissions({ actor, reportId }));
 
   if (!result.ok) {
@@ -151,23 +124,23 @@ const toClearanceState = (row: {
   latestDecision: string | null;
   status: string;
   submittedAt: string | null;
-}): ClearanceState => {
+}) => {
   if (row.status === "cleared") {
     return "cleared";
   }
+
   if (row.latestDecision === "returned") {
     return "returned";
   }
+
   if (row.latestDecision === "in_review" || row.submittedAt !== null) {
     return "needs_review";
   }
+
   return "none";
 };
 
-/** Every copy of the folder, oldest first, with the signed files of each. */
-const toClearanceSubmissions = (
-  row: CoreClearanceRow
-): ClearanceSubmissionRow[] =>
+const toClearanceSubmissions = (row: CoreClearanceRow) =>
   row.revisions.map((revision) => ({
     decidedAt: revision.decidedAt,
     decision: toSubmissionDecision(revision.decision),
@@ -177,7 +150,7 @@ const toClearanceSubmissions = (
         href: adviserFileHref(item.documentId),
         sizeBytes: item.sizeBytes,
       },
-      kind: item.kind as ClearanceSubmissionRow["evidence"][number]["kind"],
+      kind: item.kind,
     })),
     id: revision.id,
     returnReason: revision.returnReason,
@@ -185,7 +158,7 @@ const toClearanceSubmissions = (
     submittedAt: revision.submittedAt,
   }));
 
-const toClearanceRow = (row: CoreClearanceRow): AdviserClearanceRow => ({
+const toClearanceRow = (row: CoreClearanceRow) => ({
   companyName: row.companyName,
   id: row.id,
   returnReason: row.returnReason,
@@ -196,7 +169,7 @@ const toClearanceRow = (row: CoreClearanceRow): AdviserClearanceRow => ({
   submittedAt: row.submittedAt ?? "",
 });
 
-const toClearanceView = (row: CoreClearanceRow): ClearanceView => ({
+const toClearanceView = (row: CoreClearanceRow) => ({
   adviserName: row.adviserName,
   hostName: row.companyName,
   requiredKinds: [...clearanceEvidenceKinds],
@@ -205,7 +178,7 @@ const toClearanceView = (row: CoreClearanceRow): ClearanceView => ({
   submissions: toClearanceSubmissions(row),
 });
 
-const toNarrativeRow = (row: NarrativeQueueRow): AdviserNarrativeRow => ({
+const toNarrativeRow = (row: NarrativeQueueRow) => ({
   companyName: row.companyName,
   decidedAt: row.decidedAt,
   file: {
@@ -218,13 +191,12 @@ const toNarrativeRow = (row: NarrativeQueueRow): AdviserNarrativeRow => ({
   recordedMinutes: row.recordedMinutes,
   returnReason: row.returnReason,
   revision: row.revision,
-  status: row.status as NarrativeStatus,
+  status: row.status,
   studentName: row.studentName,
   submittedAt: row.submittedAt,
   targetMinutes: row.targetMinutes,
 });
 
-/** One report revision of the placement view, with its student context. */
 const toHistoryRow = (
   row: {
     decidedAt: string | null;
@@ -240,7 +212,7 @@ const toHistoryRow = (
   companyName: string,
   placementId: string,
   studentName: string
-): AdviserNarrativeRow => ({
+) => ({
   companyName,
   decidedAt: row.decidedAt,
   file: {
@@ -259,7 +231,7 @@ const toHistoryRow = (
   targetMinutes: row.targetMinutes,
 });
 
-const toPlacementRow = (row: CoreAdviserPlacementRow): AdviserPlacementRow => ({
+const toPlacementRow = (row: CoreAdviserPlacementRow) => ({
   clearanceState: "cleared",
   companyName: row.companyName,
   id: row.id,
@@ -272,9 +244,7 @@ const toPlacementRow = (row: CoreAdviserPlacementRow): AdviserPlacementRow => ({
   targetMinutes: row.hours.targetMinutes,
 });
 
-const pendingClearances = async (
-  actor: Actor
-): Promise<OjtResult<AdviserClearanceRow[]>> => {
+const pendingClearances = async (actor: Actor) => {
   const result = await runOjt(listClearances({ actor, status: "pending" }));
 
   return result.ok
@@ -282,14 +252,7 @@ const pendingClearances = async (
     : result;
 };
 
-/* ------------------------------------------------------------------ *
- * Dashboard and queues
- * ------------------------------------------------------------------ */
-
-/** core: placements.readAdviserQueue and placements.listClearances */
-export const readAdviserDashboard = async (
-  input: ActorInput
-): Promise<OjtResult<AdviserDashboardView>> => {
+export const readAdviserDashboard = async (input: ActorInput) => {
   const [queue, clearances] = await Promise.all([
     runOjt(readAdviserQueue({ actor: input.actor })),
     pendingClearances(input.actor),
@@ -314,11 +277,10 @@ export const readAdviserDashboard = async (
   };
 };
 
-/** core: placements.readAdviserQueue({ actor }).war */
 export const listAdviserWarQueue = async (input: {
   actor: Actor;
   search: string;
-}): Promise<OjtResult<WarWeekRow[]>> => {
+}) => {
   const queue = await runOjt(readAdviserQueue({ actor: input.actor }));
 
   if (!queue.ok) {
@@ -337,11 +299,10 @@ export const listAdviserWarQueue = async (input: {
   };
 };
 
-/** core: placements.readWarWeek({ actor, reportId }) */
 export const getAdviserWar = async (input: {
   actor: Actor;
   submissionId: string;
-}): Promise<OjtResult<WarWeekDetail>> => {
+}) => {
   const week = await runOjt(
     readWarWeek({ actor: input.actor, reportId: input.submissionId })
   );
@@ -369,14 +330,7 @@ export const getAdviserWar = async (input: {
   };
 };
 
-/**
- * The core decides one signed report by its submission id.
- * The screen holds the report id, so the pending queue resolves the id.
- */
-const pendingSubmissionId = async (
-  actor: Actor,
-  reportId: string
-): Promise<OjtResult<string>> => {
+const pendingSubmissionId = async (actor: Actor, reportId: string) => {
   const queue = await runOjt(listWarQueue({ actor }));
 
   if (!queue.ok) {
@@ -387,26 +341,26 @@ const pendingSubmissionId = async (
     (entry) => entry.reportId === reportId && entry.status === "in_review"
   );
 
-  if (!row) {
+  if (row === undefined || row.id === undefined || row.id === "") {
     return {
       failure: {
         code: "NOT_FOUND",
         message: "This week holds no signed report that waits for a decision.",
       },
       ok: false,
-    };
+    } satisfies OjtResult<string>;
   }
 
-  return { ok: true, value: row.id };
+  return { ok: true, value: row.id } satisfies OjtResult<string>;
 };
 
-/** core: placements.decideWar({ actor, decision: "record", ... }) */
 export const recordWarHours = async (input: {
   actor: Actor;
   minutes: number;
   submissionId: string;
-}): Promise<OjtResult<null>> => {
+}) => {
   const submission = await pendingSubmissionId(input.actor, input.submissionId);
+
   if (!submission.ok) {
     return submission;
   }
@@ -420,16 +374,18 @@ export const recordWarHours = async (input: {
     })
   );
 
-  return result.ok ? { ok: true, value: null } : result;
+  return result.ok
+    ? ({ ok: true, value: null } satisfies OjtResult<null>)
+    : result;
 };
 
-/** core: placements.decideWar({ actor, decision: "return", reason }) */
 export const returnWar = async (input: {
   actor: Actor;
   reason: string;
   submissionId: string;
-}): Promise<OjtResult<null>> => {
+}) => {
   const submission = await pendingSubmissionId(input.actor, input.submissionId);
+
   if (!submission.ok) {
     return submission;
   }
@@ -443,26 +399,21 @@ export const returnWar = async (input: {
     })
   );
 
-  return result.ok ? { ok: true, value: null } : result;
+  return result.ok
+    ? ({ ok: true, value: null } satisfies OjtResult<null>)
+    : result;
 };
 
-/* ------------------------------------------------------------------ *
- * Placements and folders
- * ------------------------------------------------------------------ */
-
-/** core: placements.listAdviserPlacements({ actor }) */
-export const listAdviserPlacements = (
-  input: ActorInput
-): Promise<OjtResult<AdviserPlacementRow[]>> =>
-  runOjt(listAdviserPlacementsCore({ actor: input.actor })).then((result) =>
-    result.ok ? { ok: true, value: result.value.map(toPlacementRow) } : result
+export const listAdviserPlacements = async (input: ActorInput) =>
+  await runOjt(listAdviserPlacementsCore({ actor: input.actor })).then(
+    (result) =>
+      result.ok ? { ok: true, value: result.value.map(toPlacementRow) } : result
   );
 
-/** core: placements.readAdviserPlacement({ actor, placementId }) */
 export const getAdviserPlacement = async (input: {
   actor: Actor;
   placementId: string;
-}): Promise<OjtResult<AdviserPlacementDetail>> => {
+}) => {
   const [detail, clearances] = await Promise.all([
     runOjt(
       readAdviserPlacement({
@@ -501,16 +452,13 @@ export const getAdviserPlacement = async (input: {
   };
 };
 
-/** core: placements.listClearances({ actor, status: "pending" }) */
-export const listAdviserClearances = (
-  input: ActorInput
-): Promise<OjtResult<AdviserClearanceRow[]>> => pendingClearances(input.actor);
+export const listAdviserClearances = async (input: ActorInput) =>
+  await pendingClearances(input.actor);
 
-/** core: placements.listClearances({ actor }) for one folder id */
 export const getAdviserClearance = async (input: {
   actor: Actor;
   clearanceId: string;
-}): Promise<OjtResult<AdviserClearanceDetail>> => {
+}) => {
   const rows = await runOjt(listClearances({ actor: input.actor }));
 
   if (!rows.ok) {
@@ -539,12 +487,7 @@ export const getAdviserClearance = async (input: {
   };
 };
 
-/**
- * core: placements.decideClearance({ actor, clearanceId, decision, ... })
- * A clear decision needs the start date, the end date, and the supervisor.
- * The expected revision refuses a decision from a screen that read an old copy.
- */
-export const decideClearance = (input: {
+export const decideClearance = async (input: {
   actor: Actor;
   clearanceId: string;
   decision: "cleared" | "returned";
@@ -553,8 +496,8 @@ export const decideClearance = (input: {
   reason: string;
   startsAt?: string | null;
   supervisorName?: string | null;
-}): Promise<OjtResult<null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     decideClearanceCore({
       actor: input.actor,
       clearanceId: input.clearanceId,
@@ -567,14 +510,13 @@ export const decideClearance = (input: {
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/** core: placements.decideNarrativeReport({ actor, decision, ... }) */
-export const decideNarrativeReport = (input: {
+export const decideNarrativeReport = async (input: {
   actor: Actor;
   decision: "accepted" | "returned";
   reason: string;
   submissionId: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     decideNarrativeReportCore({
       actor: input.actor,
       decision: input.decision === "accepted" ? "accept" : "return",
@@ -583,37 +525,25 @@ export const decideNarrativeReport = (input: {
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/** core: placements.readAdviserQueue({ actor }).narratives */
-export const listAdviserNarratives = (
-  input: ActorInput
-): Promise<OjtResult<AdviserNarrativeRow[]>> =>
-  runOjt(readAdviserQueue({ actor: input.actor })).then((result) =>
+export const listAdviserNarratives = async (input: ActorInput) =>
+  await runOjt(readAdviserQueue({ actor: input.actor })).then((result) =>
     result.ok
       ? { ok: true, value: result.value.narratives.map(toNarrativeRow) }
       : result
   );
 
-/** The three reads behind the review queue. Each list keeps its own answer. */
 export interface AdviserReviewQueueSources {
   folders: OjtResult<AdviserClearanceRow[]>;
   narratives: OjtResult<AdviserNarrativeRow[]>;
   war: OjtResult<WarWeekRow[]>;
 }
 
-/** A named list that did not answer. The screen names the list, not a code. */
-const listUnavailable = (message: string): OjtResult<never> => ({
+const listUnavailable = (message: string) => ({
   failure: { code: "UNAVAILABLE", message },
   ok: false,
 });
 
-/**
- * core: placements.listClearances and placements.readAdviserQueue.
- * One failed read keeps the two other lists. The screen tells the lists apart,
- * so a failure never shows as an empty queue.
- */
-export const readAdviserReviewQueue = async (
-  input: ActorInput
-): Promise<AdviserReviewQueueSources> => {
+export const readAdviserReviewQueue = async (input: ActorInput) => {
   const [folders, queue] = await Promise.all([
     pendingClearances(input.actor),
     runOjt(readAdviserQueue({ actor: input.actor })),
@@ -632,15 +562,8 @@ export const readAdviserReviewQueue = async (
   };
 };
 
-/* ------------------------------------------------------------------ *
- * Section courses and programs
- * ------------------------------------------------------------------ */
-
-/** core: placements.readSectionContexts({ actor }) */
-export const listAdviserSectionCourses = (
-  input: ActorInput
-): Promise<OjtResult<SectionCourseRow[]>> =>
-  runOjt(readSectionContexts({ actor: input.actor })).then((result) =>
+export const listAdviserSectionCourses = async (input: ActorInput) =>
+  await runOjt(readSectionContexts({ actor: input.actor })).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -656,11 +579,8 @@ export const listAdviserSectionCourses = (
       : result
   );
 
-/** core: academics.listPrograms({ actor }) */
-export const listAdviserPrograms = (
-  input: ActorInput
-): Promise<OjtResult<ProgramTargetRow[]>> =>
-  runOjt(listProgramsCore({ actor: input.actor })).then((result) =>
+export const listAdviserPrograms = async (input: ActorInput) =>
+  await runOjt(listProgramsCore({ actor: input.actor })).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -675,13 +595,12 @@ export const listAdviserPrograms = (
       : result
   );
 
-/** core: academics.setProgramHoursTarget({ actor, id, minutes }) */
-export const setProgramHoursTarget = (input: {
+export const setProgramHoursTarget = async (input: {
   actor: Actor;
   minutes: number;
   programId: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     setProgramHoursTargetCore({
       actor: input.actor,
       id: input.programId,
@@ -689,11 +608,8 @@ export const setProgramHoursTarget = (input: {
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/** core: placements.listOjtTemplates({ actor }) for the own section courses. */
-export const listAdviserTemplates = (
-  input: ActorInput
-): Promise<OjtResult<TemplateView[]>> =>
-  runOjt(listOjtTemplates({ actor: input.actor })).then((result) =>
+export const listAdviserTemplates = async (input: ActorInput) =>
+  await runOjt(listOjtTemplates({ actor: input.actor })).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -713,10 +629,6 @@ export const listAdviserTemplates = (
       : result
   );
 
-/* ------------------------------------------------------------------ *
- * Still unwired
- * ------------------------------------------------------------------ */
-
 const toAnnouncementView = (row: {
   adviserName: string;
   body: string;
@@ -728,7 +640,7 @@ const toAnnouncementView = (row: {
   sectionCourseId: string;
   status: "posted" | "removed" | "expired";
   title: string;
-}): AnnouncementView => ({
+}) => ({
   adviserName: row.adviserName,
   body: row.body,
   endsAt: row.endsAt,
@@ -741,30 +653,25 @@ const toAnnouncementView = (row: {
   title: row.title,
 });
 
-/** core: placements.postAnnouncement({ actor, ..., sectionCourseId }) */
-export const postAnnouncement = (input: {
+export const postAnnouncement = async (input: {
   actor: Actor;
   body: string;
   endsAt: string | null;
   sectionCourseId: string;
   title: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(postAnnouncementCore(input)).then((result) =>
+}) =>
+  await runOjt(postAnnouncementCore(input)).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-/**
- * core: placements.updateAnnouncement({ actor, announcementId, ... })
- * An edit keeps the row and sends no notice.
- */
-export const updateAnnouncement = (input: {
+export const updateAnnouncement = async (input: {
   actor: Actor;
   announcementId: string;
   body: string;
   endsAt: string | null;
   title: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(
+}) =>
+  await runOjt(
     updateAnnouncementCore({
       actor: input.actor,
       announcementId: input.announcementId,
@@ -774,42 +681,30 @@ export const updateAnnouncement = (input: {
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));
 
-/** core: placements.listAdviserAnnouncements({ actor }) */
-export const listAdviserAnnouncements = (
-  input: ActorInput
-): Promise<OjtResult<AnnouncementView[]>> =>
-  runOjt(listAdviserAnnouncementsCore({ actor: input.actor })).then((result) =>
-    result.ok
-      ? { ok: true, value: result.value.map(toAnnouncementView) }
-      : result
+export const listAdviserAnnouncements = async (input: ActorInput) =>
+  await runOjt(listAdviserAnnouncementsCore({ actor: input.actor })).then(
+    (result) =>
+      result.ok
+        ? { ok: true, value: result.value.map(toAnnouncementView) }
+        : result
   );
 
-/** core: placements.removeAnnouncement({ actor, announcementId, reason }) */
-export const removeAnnouncement = (input: {
+export const removeAnnouncement = async (input: {
   actor: Actor;
   announcementId: string;
   reason: string;
-}): Promise<OjtResult<null>> =>
-  runOjt(removeAnnouncementCore(input)).then((result) =>
+}) =>
+  await runOjt(removeAnnouncementCore(input)).then((result) =>
     result.ok ? { ok: true, value: null } : result
   );
 
-/**
- * core: documents.authorizePrivateUpload({ ownerType: "section_course",
- * type: "ojt_template", ownerId: sectionCourseId }), then
- * placements.publishOjtTemplate({ actor, documentId, instructions, kind,
- * sectionCourseId }).
- *
- * The adviser picks the section course. The previous current version of that
- * kind retires in the same core transaction.
- */
 export const publishSectionTemplate = async (input: {
   actor: Actor;
   file: UploadedFile;
   instructions: string;
   kind: string;
   sectionCourseId: string;
-}): Promise<OjtResult<null>> => {
+}) => {
   if (!isOjtTemplateKind(input.kind)) {
     return {
       failure: {
@@ -820,7 +715,7 @@ export const publishSectionTemplate = async (input: {
     };
   }
 
-  const stored = await runOjt(
+  const stored = await runOjt<{ documentId: string }, unknown>(
     storePrivateUpload({
       actor: input.actor,
       file: input.file,
@@ -847,15 +742,11 @@ export const publishSectionTemplate = async (input: {
   return published.ok ? { ok: true, value: null } : published;
 };
 
-/**
- * core: documents.openPrivateFile({ actor, documentId })
- * The core checks the record scope and writes the read audit row.
- */
-export const readAdviserFile = (input: {
+export const readAdviserFile = async (input: {
   actor: Actor;
   documentId: string;
-}): Promise<OjtResult<{ fileName: string; storageKey: string }>> =>
-  runOjt(
+}) =>
+  await runOjt(
     openPrivateFile({ actor: input.actor, documentId: input.documentId })
   ).then((result) =>
     result.ok

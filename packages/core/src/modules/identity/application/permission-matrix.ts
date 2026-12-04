@@ -1,9 +1,4 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { roles } from "../../../shared/roles";
-import type { PermissionGrantRow } from "../domain/permissions";
+import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
 import {
   blocksAdminLockout,
   defaultGrantsFor,
@@ -12,15 +7,16 @@ import {
   isPermissionResource,
   permissionActions,
   permissionResources,
-} from "../domain/permissions";
+} from "@core/modules/identity/domain/permissions";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
+import type { AppError } from "@core/shared/errors";
+import { roles } from "@core/shared/roles";
+import { Effect } from "effect";
+
 import { authorize } from "./authorize";
 import { IdentityRepository } from "./ports/identity-repository";
 
-/**
- * The full matrix: every role, resource, and action cell.
- * A cell with a stored row reads that row. A cell with no row reads the role
- * default, so a fresh database shows the shared matrix.
- */
 export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
   function* listPermissionMatrix(input: { actor: Actor }) {
     yield* authorize({
@@ -32,7 +28,8 @@ export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
     });
 
     const repository = yield* IdentityRepository;
-    const rows = yield* repository.listGrants();
+    const rows = yield* repository.listGrants;
+
     const saved = new Map(
       rows.map((row) => [
         `${row.role}:${row.resource}:${row.action}`,
@@ -42,9 +39,11 @@ export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
 
     return roles.flatMap((role) => {
       const defaults = new Set<string>(defaultGrantsFor(role));
+
       return permissionResources.flatMap((resource) =>
         permissionActions.map((action) => {
           const key = `${role}:${resource}:${action}`;
+
           return {
             action,
             allowed: saved.get(key) ?? defaults.has(grantKey(resource, action)),
@@ -73,19 +72,34 @@ export const savePermissionMatrix = Effect.fn("identity.savePermissionMatrix")(
     });
 
     for (const row of input.rows) {
-      if (!isPermissionResource(row.resource)) {
-        return yield* validationError(`Unknown resource ${row.resource}.`);
+      const resource: string = row.resource;
+      const action: string = row.action;
+
+      if (!isPermissionResource(resource)) {
+        const failure: AppError = validationError(
+          `Unknown resource ${resource}.`
+        );
+
+        return yield* failure;
       }
-      if (!isPermissionAction(row.action)) {
-        return yield* validationError(`Unknown action ${row.action}.`);
+
+      if (!isPermissionAction(action)) {
+        const failure: AppError = validationError(`Unknown action ${action}.`);
+
+        return yield* failure;
       }
     }
 
     if (blocksAdminLockout(input.rows)) {
-      return yield* validationError("The save would lock out every admin.");
+      const failure: AppError = validationError(
+        "The save would lock out every admin."
+      );
+
+      return yield* failure;
     }
 
     const repository = yield* IdentityRepository;
+
     return yield* repository.saveGrants({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -94,7 +108,6 @@ export const savePermissionMatrix = Effect.fn("identity.savePermissionMatrix")(
   }
 );
 
-/** Publish one selected group without relying on a route-level matrix snapshot. */
 export const savePermissionGroup = Effect.fn("identity.savePermissionGroup")(
   function* savePermissionGroup(input: {
     actor: Actor;
@@ -109,23 +122,42 @@ export const savePermissionGroup = Effect.fn("identity.savePermissionGroup")(
       targetId: null,
       targetType: "permission",
     });
+
     for (const row of input.rows) {
-      if (!isPermissionResource(row.resource)) {
-        return yield* validationError(`Unknown resource ${row.resource}.`);
+      const resource: string = row.resource;
+      const action: string = row.action;
+
+      if (!isPermissionResource(resource)) {
+        const failure: AppError = validationError(
+          `Unknown resource ${resource}.`
+        );
+
+        return yield* failure;
       }
-      if (!isPermissionAction(row.action)) {
-        return yield* validationError(`Unknown action ${row.action}.`);
+
+      if (!isPermissionAction(action)) {
+        const failure: AppError = validationError(`Unknown action ${action}.`);
+
+        return yield* failure;
       }
     }
+
     const repository = yield* IdentityRepository;
+
     const result = yield* repository.publishGrants({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
       rows: input.rows,
     });
+
     if (result.status === "lockout") {
-      return yield* validationError("The save would lock out every admin.");
+      const failure: AppError = validationError(
+        "The save would lock out every admin."
+      );
+
+      return yield* failure;
     }
+
     return { rows: result.rows, status: result.status };
   }
 );

@@ -1,12 +1,11 @@
-/** The signed upload action transport and its cache policy. */
 import { deserialize } from "$app/forms";
 import type { QueryClient } from "@tanstack/svelte-query";
+import { z } from "zod";
 
 import type { WarWeekRow } from "#lib/ojt/views.js";
 import { settle } from "#lib/settle.ts";
-
-import type { StudentScope } from "../week-data.js";
-import { weekQueryKey } from "../week-data.js";
+import type { StudentScope } from "@/routes/(student)/student/war/week-data.js";
+import { weekQueryKey } from "@/routes/(student)/student/war/week-data.js";
 
 export interface UploadFailure {
   error: string;
@@ -18,54 +17,88 @@ export type UploadWrite =
   | { ok: true; location: string; unchanged: boolean }
   | { ok: false; failure: UploadFailure };
 
-export const sendUpload = async (body: FormData): Promise<UploadWrite> => {
+type UploadActionValue =
+  | boolean
+  | number
+  | string
+  | null
+  | undefined
+  | Record<string, string | string[]>;
+
+type UploadActionData = Record<string, UploadActionValue>;
+
+const uploadFailureSchema = z.object({
+  error: z.string(),
+  errors: z.record(z.string(), z.array(z.string())).optional(),
+  values: z.record(z.string(), z.string()).optional(),
+});
+
+export const sendUpload = async (body: FormData) => {
   const response = await fetch("?/submit", {
     body,
     headers: { accept: "application/json", "x-sveltekit-action": "true" },
     method: "POST",
   });
-  const result = deserialize<Record<string, never>, Record<string, unknown>>(
+
+  const result = deserialize<Record<string, never>, UploadActionData>(
     await response.text()
   );
+
   if (result.type === "redirect") {
-    return { ok: true, location: result.location, unchanged: false };
+    return {
+      ok: true,
+      location: result.location,
+      unchanged: false,
+    } satisfies UploadWrite;
   }
-  if (result.type === "failure" && result.data) {
-    return { ok: false, failure: result.data as unknown as UploadFailure };
+
+  if (result.type === "failure" && result.data !== undefined) {
+    const parsed = uploadFailureSchema.safeParse(result.data);
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        failure: { error: "Could not send the signed report. Try again." },
+      } satisfies UploadWrite;
+    }
+
+    return { ok: false, failure: parsed.data } satisfies UploadWrite;
   }
+
   return {
     ok: false,
     failure: { error: "Could not send the signed report. Try again." },
-  };
+  } satisfies UploadWrite;
 };
 
-/**
- * The file stays private until the server accepts it, so there is no
- * optimistic row. A fresh send refreshes the cached weeks. A retry of a week
- * already in review changes nothing and leaves the cache alone.
- */
 export const submitUpload = async (
   client: QueryClient,
   scope: StudentScope,
   weeks: WarWeekRow[],
   body: FormData
-): Promise<UploadWrite> => {
-  const weekStart = String(body.get("weekStart") ?? "");
+) => {
+  const postedWeekStart = z.string().safeParse(body.get("weekStart"));
+  const weekStart = postedWeekStart.success ? postedWeekStart.data : "";
+
   const unchanged = weeks.some(
     (week) => week.weekStart === weekStart && week.status === "in_review"
   );
-  const result = await settle(() => sendUpload(body));
+
+  const result = await settle(async () => await sendUpload(body));
+
   if (!result.ok) {
     return {
       ok: false,
       failure: { error: "Could not confirm the upload. Try again." },
-    };
+    } satisfies UploadWrite;
   }
+
   if (result.value.ok && !unchanged) {
     void client.invalidateQueries({
       exact: true,
       queryKey: weekQueryKey(scope),
     });
   }
-  return result.value;
+
+  return result.value satisfies UploadWrite;
 };

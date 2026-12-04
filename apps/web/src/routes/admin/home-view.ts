@@ -1,4 +1,3 @@
-/** The serializable shape of the Admin Home data. */
 import type { NotificationRow } from "@catalyst-v2/core/notifications";
 import type {
   AdminHomeCard,

@@ -14,8 +14,8 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
 
   import { postingDraftSchema } from "./schemas.js";
-  import type { EmployerScope } from "../employer-scope.js";
-  import { employerBody, employerWrite } from "../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
   import type { PageProps } from "./$types";
 
   const keptValue = (
@@ -24,9 +24,17 @@
     fallback = ""
   ) => values?.[key] ?? fallback;
 
+  const isWorkMode = (
+    value: string
+  ): value is "onsite" | "remote" | "hybrid" =>
+    value === "onsite" || value === "remote" || value === "hybrid";
+
   type PostingData = PageProps["data"]["postings"];
+
   type ProgramData = PageProps["data"]["programs"];
+
   type PostingRow = Extract<PostingData, { ok: true }>["value"][number];
+
   type Program = Extract<ProgramData, { ok: true }>["value"][number];
 
   let {
@@ -67,6 +75,7 @@
     defaultValues: defaultValues(),
     onSubmit: async ({ value }) => {
       problem = "";
+
       const result = await employerWrite<PostingData>({
         action: "create",
         body: employerBody(scope, value),
@@ -75,6 +84,7 @@
           if (!current.ok) {
             return current;
           }
+
           const pending: PostingRow = {
             applicationCount: 0,
             applicationDeadline: value.applicationDeadline,
@@ -88,13 +98,15 @@
             slots: Number(value.slots),
             status: "draft",
             title: value.title,
-            workMode: value.workMode as "onsite" | "remote" | "hybrid",
+            workMode: isWorkMode(value.workMode) ? value.workMode : "onsite",
           };
+
           return { ok: true as const, value: [pending, ...current.value] };
         },
         queryKey,
       });
-      if (!result.ok && "failure" in result) {
+
+      if (!result.ok && result.failure !== undefined) {
         problem = result.failure.error;
       }
     },
@@ -103,6 +115,7 @@
     },
     validators: { onBlur: postingDraftSchema, onSubmit: postingDraftSchema },
   }));
+
   const submitting = draftForm.useSelector((state) => state.isSubmitting);
 </script>
 

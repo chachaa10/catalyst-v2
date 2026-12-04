@@ -1,17 +1,19 @@
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
 import {
   decideWar,
   submitSignedWar,
-} from "../src/modules/placements/placements.public";
+} from "@core/modules/placements/placements.public";
 import {
   exportOjtAggregate,
   ojtAggregateHeader,
   readOjtAggregate,
-} from "../src/modules/reporting/reporting.public";
-import { withTestDatabase } from "./harness/database";
-import { seedDocument, seedLivePlacement } from "./harness/workflow-fixtures";
+} from "@core/modules/reporting/reporting.public";
+import { withTestDatabase } from "@core/test/harness/database";
+import {
+  seedDocument,
+  seedLivePlacement,
+} from "@core/test/harness/workflow.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
 
 const now = new Date("2026-11-26T09:00:00.000Z");
 
@@ -30,9 +32,10 @@ const totalsCells = (totals: {
 ];
 
 describe("admin OJT CSV", () => {
-  it("holds the same total as the screen aggregate", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("holds the same total as the screen aggregate", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const signed = await seedDocument(db, {
         fileName: "war.pdf",
         ownerId: seed.placementId,
@@ -40,6 +43,7 @@ describe("admin OJT CSV", () => {
         type: "weekly_report",
         uploadedById: seed.student.userId,
       });
+
       const war = await run(
         submitSignedWar({
           actor: seed.student,
@@ -48,6 +52,7 @@ describe("admin OJT CSV", () => {
           weekStart: "2026-11-02T00:00:00.000Z",
         })
       );
+
       await run(
         decideWar({
           actor: seed.adviserActor,
@@ -58,39 +63,73 @@ describe("admin OJT CSV", () => {
       );
 
       const aggregate = await run(readOjtAggregate({ actor: seed.adminActor }));
+
       const csv = await run(
         exportOjtAggregate({ actor: seed.adminActor, now })
       );
 
-      expect(csv.exportedAt).toBe(now.toISOString());
-      expect(csv.filename).toBe("ojt-aggregate-2026-11-26.csv");
-      expect(csv.header).toEqual([...ojtAggregateHeader]);
-      // One program row, one term row, and the total row.
-      expect(csv.rows).toHaveLength(
-        aggregate.byProgram.length + aggregate.byTerm.length + 1
-      );
+      expect({
+        exportedAt: csv.exportedAt,
+        filename: csv.filename,
+        header: csv.header,
+        rowCount: csv.rows.length,
+      }).toStrictEqual({
+        exportedAt: now.toISOString(),
+        filename: "ojt-aggregate-2026-11-26.csv",
+        header: [...ojtAggregateHeader],
+        rowCount: aggregate.byProgram.length + aggregate.byTerm.length + 1,
+      });
+
       const programRow = csv.rows[0] ?? [];
-      expect(programRow.slice(0, 2)).toEqual(["Program", "BSCE"]);
-      expect(programRow.slice(2, 7)).toEqual(totalsCells(aggregate.totals));
-      expect(programRow[7]).toBe("600");
       const termRow = csv.rows[1] ?? [];
-      expect(termRow[0]).toBe("Term");
-      expect(termRow.slice(2, 7)).toEqual(totalsCells(aggregate.totals));
       const totalRow = csv.rows.at(-1) ?? [];
-      expect(totalRow.slice(0, 2)).toEqual(["Total", "All programs"]);
-      expect(totalRow.slice(2, 7)).toEqual(totalsCells(aggregate.totals));
+
+      expect({
+        program: {
+          minutes: programRow[7],
+          prefix: programRow.slice(0, 2),
+          totals: programRow.slice(2, 7),
+        },
+        term: { label: termRow[0], totals: termRow.slice(2, 7) },
+        total: {
+          prefix: totalRow.slice(0, 2),
+          totals: totalRow.slice(2, 7),
+        },
+      }).toStrictEqual({
+        program: {
+          minutes: "600",
+          prefix: ["Program", "BSCE"],
+          totals: totalsCells(aggregate.totals),
+        },
+        term: {
+          label: "Term",
+          totals: totalsCells(aggregate.totals),
+        },
+        total: {
+          prefix: ["Total", "All programs"],
+          totals: totalsCells(aggregate.totals),
+        },
+      });
+
       const text = csv.rows.flat().join(",");
-      expect(text).not.toContain("Sam Student");
-      expect(text).not.toContain("student-");
+      expect({
+        student: text.includes("Sam Student"),
+        studentId: text.includes("student-"),
+      }).toStrictEqual({ student: false, studentId: false });
+
       const audits = await db.auditEvent.findMany({
         select: { actorRole: true, targetType: true },
         where: { action: "report.export" },
       });
-      expect(audits).toEqual([{ actorRole: "admin", targetType: "report" }]);
-    }));
 
-  it("keeps an adviser out of the export", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect(audits).toStrictEqual([
+        { actorRole: "admin", targetType: "report" },
+      ]);
+    });
+  });
+
+  it("keeps an adviser out of the export", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
 
       const outcome = await run(
@@ -103,16 +142,18 @@ describe("admin OJT CSV", () => {
       );
 
       expect(outcome).toBe("FORBIDDEN");
-      expect(
-        await db.auditEvent.count({ where: { action: "report.export" } })
-      ).toBe(0);
-    }));
+      await expect(
+        db.auditEvent.count({ where: { action: "report.export" } })
+      ).resolves.toBe(0);
+    });
+  });
 });
 
 describe("admin OJT status filter", () => {
-  it("filters the counts and the minutes, and the CSV matches the read", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("filters the counts and the minutes, and the CSV matches the read", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const signed = await seedDocument(db, {
         fileName: "war-filter.pdf",
         ownerId: seed.placementId,
@@ -120,6 +161,7 @@ describe("admin OJT status filter", () => {
         type: "weekly_report",
         uploadedById: seed.student.userId,
       });
+
       const war = await run(
         submitSignedWar({
           actor: seed.student,
@@ -128,6 +170,7 @@ describe("admin OJT status filter", () => {
           weekStart: "2026-10-05T00:00:00.000Z",
         })
       );
+
       await run(
         decideWar({
           actor: seed.adviserActor,
@@ -142,12 +185,14 @@ describe("admin OJT status filter", () => {
       });
 
       const all = await run(readOjtAggregate({ actor: seed.adminActor }));
+
       const completed = await run(
         readOjtAggregate({
           actor: seed.adminActor,
           filter: { status: "completed" },
         })
       );
+
       const active = await run(
         readOjtAggregate({
           actor: seed.adminActor,
@@ -155,20 +200,33 @@ describe("admin OJT status filter", () => {
         })
       );
 
-      expect(all.totals).toEqual({
-        active: 0,
-        completed: 1,
-        ended: 0,
-        placements: 1,
-        recordedMinutes: 600,
-      });
-      expect(completed.totals).toEqual(all.totals);
-      expect(active.totals).toEqual({
+      const emptyTotals = {
         active: 0,
         completed: 0,
         ended: 0,
         placements: 0,
         recordedMinutes: 0,
+      };
+
+      expect({
+        active: active.totals,
+        all: all.totals,
+        completed: completed.totals,
+      }).toStrictEqual({
+        active: emptyTotals,
+        all: {
+          ...emptyTotals,
+          completed: 1,
+          placements: 1,
+          recordedMinutes: 600,
+        },
+        completed: {
+          active: 0,
+          completed: 1,
+          ended: 0,
+          placements: 1,
+          recordedMinutes: 600,
+        },
       });
 
       const csv = await run(
@@ -178,11 +236,20 @@ describe("admin OJT status filter", () => {
           now,
         })
       );
-      expect(csv.filename).toBe("ojt-aggregate-2026-11-26-completed.csv");
+
       const programRow = csv.rows[0] ?? [];
-      expect(programRow.slice(2, 7)).toEqual(totalsCells(completed.totals));
       const totalRow = csv.rows.at(-1) ?? [];
-      expect(totalRow.slice(2, 7)).toEqual(totalsCells(completed.totals));
+
+      expect({
+        filename: csv.filename,
+        programTotals: programRow.slice(2, 7),
+        totalTotals: totalRow.slice(2, 7),
+      }).toStrictEqual({
+        filename: "ojt-aggregate-2026-11-26-completed.csv",
+        programTotals: totalsCells(completed.totals),
+        totalTotals: totalsCells(completed.totals),
+      });
+
       const emptyActive = await run(
         exportOjtAggregate({
           actor: seed.adminActor,
@@ -190,12 +257,14 @@ describe("admin OJT status filter", () => {
           now,
         })
       );
-      expect((emptyActive.rows.at(-1) ?? []).slice(2, 7)).toEqual([
+
+      expect((emptyActive.rows.at(-1) ?? []).slice(2, 7)).toStrictEqual([
         "0",
         "0",
         "0",
         "0",
         "0",
       ]);
-    }));
+    });
+  });
 });

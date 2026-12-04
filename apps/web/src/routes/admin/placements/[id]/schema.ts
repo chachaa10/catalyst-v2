@@ -12,7 +12,6 @@ export const endPlacementSchema = z.object({
   reason,
 });
 
-/** The handover needs a reason of 5 characters or more, and an adviser. */
 export const reassignPlacementSchema = z.object({
   adviserId: z.string().trim().min(1, "Choose the new adviser."),
   placementId: z.string().min(1),
@@ -24,4 +23,5 @@ export const reassignPlacementSchema = z.object({
 });
 
 export type EndPlacementForm = z.infer<typeof endPlacementSchema>;
+
 export type ReassignPlacementForm = z.infer<typeof reassignPlacementSchema>;

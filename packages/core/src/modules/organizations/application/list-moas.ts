@@ -1,8 +1,8 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { MoaStatus } from "@core/modules/organizations/domain/company-policy";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
-import type { MoaStatus } from "../domain/company-policy";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const listMoas = Effect.fn("organizations.listMoas")(
@@ -18,6 +18,7 @@ export const listMoas = Effect.fn("organizations.listMoas")(
       targetType: "moa",
     });
     const repository = yield* OrganizationsRepository;
+
     return yield* repository.listMoas({
       search: input.search,
       status: input.status,

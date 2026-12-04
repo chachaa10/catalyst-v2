@@ -22,6 +22,7 @@
     TabsTrigger,
   } from "#lib/components/ui/tabs/index.js"
   import { formatDate, formatStatus } from "#lib/admin/format.ts"
+  import { z } from "zod"
 
   import EndPlacementCard from "./end-placement-card.svelte"
   import HandoverPlacementCard from "./handover-placement-card.svelte"
@@ -36,50 +37,97 @@
   let announce = $state("")
 
   const placement = $derived(savedPlacement ?? data.placement)
+
   const notice = $derived(
     form && "notice" in form && form.notice
       ? form.notice
       : localNotice
   )
-  // A failure belongs under the field that owns it, not in a toast.
+  
   const failureNotice = $derived(
     notice && notice.tone === "error" ? withoutBracketHint(notice.text) : ""
   )
+
   const endFailure = $derived(failureNotice)
   const moveFailure = $derived(failureNotice)
 
-  const onResult = (result: Record<string, unknown>) => {
-    const next = result["placement"]
-    if (next && typeof next === "object") {
-      savedPlacement = next as Placement
+  const isPlacement = (value: unknown): value is Placement =>
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "studentCode" in value &&
+    typeof value.studentCode === "string" &&
+    "totals" in value &&
+    typeof value.totals === "object" &&
+    value.totals !== null &&
+    "evaluations" in value &&
+    Array.isArray(value.evaluations)
+
+  const placementSchema = z.custom<Placement>(isPlacement)
+
+  const actionResultSchema = z
+    .object({
+      announce: z.string().optional(),
+      notice: z
+        .object({
+          text: z.string(),
+          tone: z.enum(["error", "success"]),
+        })
+        .optional(),
+      placement: placementSchema.optional(),
+    })
+    .loose()
+
+  interface PlacementActionData {
+    announce?: string;
+    notice?: { text: string; tone: "error" | "success" };
+    placement?: Placement;
+  }
+
+  const onResult = (result: PlacementActionData) => {
+    const parsed = actionResultSchema.safeParse(result)
+
+    if (!parsed.success) {
+      return
     }
-    const nextNotice = result["notice"]
-    if (nextNotice && typeof nextNotice === "object") {
-      const { text, tone } = nextNotice as { text?: unknown; tone?: unknown }
-      if (typeof text === "string" && (tone === "error" || tone === "success")) {
-        localNotice = { text, tone }
-      }
+
+    if (parsed.data.placement !== undefined) {
+      savedPlacement = parsed.data.placement
     }
-    const nextAnnounce = result["announce"]
-    announce = typeof nextAnnounce === "string" ? nextAnnounce : ""
+
+    if (parsed.data.notice !== undefined) {
+      localNotice = parsed.data.notice
+    }
+
+    announce = parsed.data.announce ?? ""
   }
 
   let tab = $state("record")
 
-  const statusTones: Record<string, StatusTone> = {
+  const statusTones = {
     active: "active",
     completed: "success",
     ended: "neutral",
     pending: "warning",
-  }
-  const toneFor = (status: string) => statusTones[status] ?? "neutral"
+  } as const satisfies Record<string, StatusTone>
+
+  const toneFor = (status: string) =>
+    (status === "active" ||
+    status === "completed" ||
+    status === "ended" ||
+    status === "pending"
+      ? statusTones[status]
+      : "neutral") satisfies StatusTone
 
   const remainingHours = $derived(
     Math.max(0, placement.totals.courseHours - placement.totals.approvedHours)
   )
+
   const submitted = $derived(
     placement.evaluations.filter((evaluation) => evaluation.status === "submitted")
   )
+
   const auditHref = $derived(
     `/admin/audit?targetType=placement&targetId=${placement.id}`
   )

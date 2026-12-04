@@ -1,11 +1,3 @@
-/**
- * The smallest data set that fills every admin screen family: one admin, one
- * active term, one BSCS section, one OJT course, one company, one placement,
- * and one data request.
- *
- * The development database is never touched. The guard in env.ts stops a run
- * against any other database name.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 
 import { createPrismaClient } from "@catalyst-v2/db";
@@ -48,7 +40,7 @@ const company = {
 const termName = `AY ${now.getUTCFullYear()}-${now.getUTCFullYear() + 1} First Semester`;
 const termCode = `${now.getUTCFullYear()}-${now.getUTCFullYear() + 1}-1`;
 
-const seed = async (): Promise<void> => {
+const seed = async () => {
   const ids = {
     admin: newId(),
     adviser: newId(),
@@ -159,7 +151,7 @@ const seed = async (): Promise<void> => {
     noaOffer: newId(),
     noaResume: newId(),
     noaEndorsement: newId(),
-    // Issue 41: one adviser cannot sign in and still names live work.
+
     recoveryUser: newId(),
     recoverySection: newId(),
     recoverySectionCourse: newId(),
@@ -268,7 +260,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // A second program holds no posting. It proves the empty posting state.
   await db.program.create({
     data: {
       code: "bsis",
@@ -422,8 +413,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // A second company holds the issue 35 postings, so the first company queue
-  // stays the same for the employer journey.
   await db.company.create({
     data: {
       address: "8F Horizon Tower, Makati City",
@@ -527,8 +516,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // Role journey fixtures. Each student holds one concern, so a test that
-  // changes state cannot disturb another test.
   const extraUsers = [
     { email: "e2e.ana@lcc.edu.ph", id: ids.ana, name: "Ana Liza Reyes" },
     { email: "e2e.lito@lcc.edu.ph", id: ids.lito, name: "Lito Mendoza" },
@@ -536,14 +523,11 @@ const seed = async (): Promise<void> => {
     { email: "e2e.jose@lcc.edu.ph", id: ids.jose, name: "Jose Ramos" },
     { email: "e2e.rico@lcc.edu.ph", id: ids.rico, name: "Rico Bautista" },
     { email: "e2e.omar@lcc.edu.ph", id: ids.omar, name: "Omar Flores" },
-    // Perla holds an accepted offer and no folder, so the decision journey
-    // sends, returns, and clears a folder without touching another student.
+
     { email: "e2e.perla@lcc.edu.ph", id: ids.perla, name: "Perla Ocampo" },
-    // Bea holds the finish-OJT journey. She keeps no recorded week, so the PEF
-    // stays closed, and her first report came back with a reason.
+
     { email: "e2e.bea@lcc.edu.ph", id: ids.bea, name: "Bea Navarro" },
-    // Cleo holds the send journey. Her recorded week reaches the target, and
-    // she holds no report yet, so the send is open.
+
     { email: "e2e.cleo@lcc.edu.ph", id: ids.cleo, name: "Cleo Marquez" },
     {
       email: "e2e.mark@lcc.edu.ph",
@@ -551,6 +535,7 @@ const seed = async (): Promise<void> => {
       name: "Mark Villanueva",
     },
   ];
+
   await db.user.createMany({
     data: extraUsers.map((row) => ({
       email: row.email,
@@ -600,7 +585,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // The second employer owns the issue 35 company and its postings.
   await db.user.create({
     data: {
       email: "e2e.employer2@horizonlabs.test",
@@ -641,8 +625,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // One employer account holds no company record yet. The add-or-join journey
-  // starts here, so a company that the school holds has a screen to land on.
   await db.user.create({
     data: {
       email: "e2e.unjoined@redwoodtrading.test",
@@ -672,8 +654,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // Nina holds one open offer and no application to the apply posting. Noa
-  // studies in the program that holds no posting.
   await db.user.createMany({
     data: [
       {
@@ -876,6 +856,7 @@ const seed = async (): Promise<void> => {
     type,
     uploadedById: ids.admin,
   });
+
   await db.document.createMany({
     data: [
       {
@@ -1017,7 +998,6 @@ const seed = async (): Promise<void> => {
     ],
   });
 
-  // Nina holds one open offer. The student file answers this offer.
   await db.application.create({
     data: {
       consentAt: addDays(now, -5),
@@ -1079,6 +1059,7 @@ const seed = async (): Promise<void> => {
     status: "accepted" as const,
     submittedAt: addDays(now, -40),
   });
+
   await db.application.createMany({
     data: [
       accepted(ids.anaApplication, ids.anaProfile, ids.anaAcceptance),
@@ -1100,7 +1081,6 @@ const seed = async (): Promise<void> => {
     ],
   });
 
-  // Ana holds a complete folder that waits for the adviser decision.
   await db.placementClearance.create({
     data: {
       adviserId: ids.adviser,
@@ -1141,7 +1121,6 @@ const seed = async (): Promise<void> => {
     ],
   });
 
-  // Lito holds a second live placement. The Admin ends or moves this one.
   await db.placement.create({
     data: {
       adviserId: ids.adviser,
@@ -1163,8 +1142,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // Maria holds three weeks: one draft, one signed and waiting, and one
-  // recorded at the program target. The recorded week opens the PEF gate.
   const weekStart = (weeksAgo: number) => addDays(now, -7 * weeksAgo - 1);
   const draftWeek = weekStart(1);
   const signedWeek = weekStart(2);
@@ -1312,8 +1289,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // Rico holds a placement with one signed week and one Narrative in review.
-  // The adviser file acts on this student, so the student file keeps Maria.
   await db.placement.create({
     data: {
       adviserId: ids.adviser,
@@ -1368,9 +1343,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // Bea holds the finish-OJT journey. No signed week is recorded, so the PEF
-  // stays closed. Her first report came back with a reason, and the corrected
-  // revision waits for the adviser.
   await db.placement.create({
     data: {
       adviserId: ids.adviser,
@@ -1450,8 +1422,6 @@ const seed = async (): Promise<void> => {
     ],
   });
 
-  // Cleo holds the send journey. One recorded week reaches the target, and she
-  // holds no report, so the PEF download and the send are open.
   const cleoWeek = weekStart(2);
   await db.placement.create({
     data: {
@@ -1515,7 +1485,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // One published PEF for the section course, so the gate can hand out a link.
   await db.document.create({
     data: {
       declaredType: "application/pdf",
@@ -1546,7 +1515,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // The three initial folder templates, so the checklist links each rule.
   const folderTemplates = [
     {
       documentId: ids.acceptanceTemplateDocument,
@@ -1571,6 +1539,7 @@ const seed = async (): Promise<void> => {
       storageKey: `files/2026/11/${newId()}`,
     },
   ];
+
   await db.document.createMany({
     data: folderTemplates.map((row) => ({
       declaredType: "application/pdf",
@@ -1600,7 +1569,6 @@ const seed = async (): Promise<void> => {
     })),
   });
 
-  // One open recruitment request waits for an auditor.
   await db.recruitmentReviewRequest.create({
     data: {
       code: "rr-seed-registration",
@@ -1628,7 +1596,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  // One delivered notice, so the dashboard card has a row to read.
   await db.notification.create({
     data: {
       createdAt: addDays(now, -1),
@@ -1655,12 +1622,6 @@ const seed = async (): Promise<void> => {
     },
   });
 
-  /**
-   * Issue 41: one adviser left the school mid-term. The account cannot sign
-   * in, and it still names one section course and one live placement. The
-   * Admin either restores the account or moves the work. No other test reads
-   * this section, this student, or this placement.
-   */
   await db.user.create({
     data: {
       deactivatedAt: addDays(now, -2),
@@ -1891,5 +1852,7 @@ const seed = async (): Promise<void> => {
 };
 
 await seed();
+
 await db.$disconnect();
+
 process.stdout.write(`Seeded the e2e database ${e2eDatabaseName}.\n`);

@@ -8,18 +8,17 @@ export type ServerEffectResult<A> =
   | { readonly ok: true; readonly value: A }
   | { readonly ok: false; readonly error: unknown };
 
-/**
- * Run an Effect program and return a plain result.
- * This keeps SvelteKit handlers free of try and catch.
- */
 export const runServerEffect = async <A, E>(
   effect: Effect.Effect<A, E, AppServices>
-): Promise<ServerEffectResult<A>> => {
+) => {
   const exit = await runtime.runPromiseExit(effect);
 
   if (Exit.isSuccess(exit)) {
-    return { ok: true, value: exit.value };
+    return { ok: true, value: exit.value } satisfies ServerEffectResult<A>;
   }
 
-  return { error: Cause.squash(exit.cause), ok: false };
+  return {
+    error: Cause.squash(exit.cause),
+    ok: false,
+  } satisfies ServerEffectResult<A>;
 };

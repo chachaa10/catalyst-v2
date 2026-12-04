@@ -1,19 +1,13 @@
-/**
- * Issue 35: a student compares postings and answers an offer with a current
- * state check. The list row carries the place and the OJT start year that the
- * screen shows. A repeated answer and a late answer are refused.
- */
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
 import {
   respondToOffer,
   sendOffer,
-} from "../src/modules/applications/applications.public";
-import { listPostings } from "../src/modules/internships/internships.public";
-import { seedApplication } from "./harness/application-fixtures";
-import { withTestDatabase } from "./harness/database";
-import type { TestSuite } from "./harness/database";
+} from "@core/modules/applications/applications.public";
+import { listPostings } from "@core/modules/internships/internships.public";
+import { seedApplication } from "@core/test/harness/application.fixture";
+import { withTestDatabase } from "@core/test/harness/database";
+import type { TestSuite } from "@core/test/harness/database";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
 
 const codeOf = <A, E extends { code: string }, R>(
   effect: Effect.Effect<A, E, R>
@@ -25,12 +19,13 @@ const codeOf = <A, E extends { code: string }, R>(
     })
   );
 
-const offerFor = (
+const offerFor = async (
   seed: Awaited<ReturnType<typeof seedApplication>>,
   run: TestSuite["run"]
 ) => {
   const applicationId = seed.applicationId ?? "";
-  return run(
+
+  return await run(
     sendOffer({
       actor: seed.recruitment.employerActor,
       applicationId,
@@ -40,8 +35,8 @@ const offerFor = (
 };
 
 describe("student posting rows", () => {
-  it("carries the place and the OJT start year for the comparison screen", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("carries the place and the OJT start year for the comparison screen", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db);
 
       const rows = await run(
@@ -57,15 +52,17 @@ describe("student posting rows", () => {
         location: "Cebu City",
         ojtStartYear: 3,
       });
-    }));
+    });
+  });
 });
 
 describe("offer answers recheck the current state", () => {
-  it("refuses a second answer and keeps the first decision", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("refuses a second answer and keeps the first decision", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db, {
         applicationStatus: "submitted",
       });
+
       const sent = await offerFor(seed, run);
       await run(
         respondToOffer({
@@ -86,23 +83,28 @@ describe("offer answers recheck the current state", () => {
       );
 
       expect(second).toBe("CONFLICT");
+
       const offer = await db.offer.findUniqueOrThrow({
         select: { status: true },
         where: { id: sent.offer.id },
       });
+
       const application = await db.application.findUniqueOrThrow({
         select: { status: true },
         where: { id: seed.applicationId ?? "" },
       });
+
       expect(offer.status).toBe("accepted");
       expect(application.status).toBe("accepted");
-    }));
+    });
+  });
 
-  it("refuses an answer after the response deadline passed", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("refuses an answer after the response deadline passed", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db, {
         applicationStatus: "submitted",
       });
+
       const sent = await offerFor(seed, run);
       await db.offer.update({
         data: { responseDeadline: new Date(Date.now() - 60_000) },
@@ -120,10 +122,13 @@ describe("offer answers recheck the current state", () => {
       );
 
       expect(outcome).toBe("CONFLICT");
+
       const offer = await db.offer.findUniqueOrThrow({
         select: { status: true },
         where: { id: sent.offer.id },
       });
+
       expect(offer.status).toBe("open");
-    }));
+    });
+  });
 });

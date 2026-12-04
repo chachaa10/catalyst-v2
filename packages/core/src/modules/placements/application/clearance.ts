@@ -1,22 +1,23 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import type {
   ClearanceEvidenceInput,
   OutsideHostInput,
 } from "./ports/placement-workflow-repository";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
 
-/** A revision is a positive whole count. A caller can leave it out. */
 const isRevisionCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
 
-/**
- * The student asks for the initial folder check.
- * A portal offer and an outside company lead to the same check.
- */
+const trimmedOrNull = (value: string | null | undefined) => {
+  const trimmed = value?.trim();
+
+  return trimmed === undefined || trimmed === "" ? null : trimmed;
+};
+
 export const requestClearance = Effect.fn("placements.requestClearance")(
   function* requestClearance(input: {
     actor: Actor;
@@ -32,18 +33,24 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
       targetType: "clearance_submission",
     });
     const outsideHost = input.outsideHost ?? null;
-    if (input.applicationId && outsideHost) {
+
+    const hasApplication =
+      input.applicationId !== undefined && input.applicationId !== "";
+
+    if (hasApplication && outsideHost !== null) {
       return yield* validationError(
         "Choose a Catalyst offer or an outside company, not both."
       );
     }
-    if (!input.applicationId && !outsideHost) {
+
+    if (!hasApplication && outsideHost === null) {
       return yield* validationError(
         "Choose the accepted offer or enter the outside company."
       );
     }
+
     if (
-      outsideHost &&
+      outsideHost !== null &&
       (outsideHost.name.trim().length === 0 ||
         outsideHost.address.trim().length === 0)
     ) {
@@ -51,36 +58,31 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
         "Enter the outside company name and address."
       );
     }
+
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.requestClearance({
       actorId: input.actor.userId,
-      applicationId: input.applicationId?.trim() || null,
+      applicationId: trimmedOrNull(input.applicationId),
       evidence: input.evidence,
-      outsideHost: outsideHost
-        ? {
-            address: outsideHost.address.trim(),
-            name: outsideHost.name.trim(),
-          }
-        : null,
+      outsideHost:
+        outsideHost === null
+          ? null
+          : {
+              address: outsideHost.address.trim(),
+              name: outsideHost.name.trim(),
+            },
     });
   }
 );
 
-/**
- * The adviser clears the student to start, or returns the full folder.
- * The decision names the copy that the screen read. A decision that carries no
- * revision names no copy, so it is refused before any state changes.
- */
 export const decideClearance = Effect.fn("placements.decideClearance")(
   function* decideClearance(input: {
     actor: Actor;
     clearanceId: string;
     decision: "clear" | "return";
     endsAt?: string | null;
-    /**
-     * The revision that the adviser read. A form or a screen can leave it out,
-     * so the value is checked here, and the repository only sees a whole count.
-     */
+
     expectedRevision?: number | null;
     reason?: string | null;
     startsAt?: string | null;
@@ -93,26 +95,28 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
       targetId: input.clearanceId,
       targetType: "clearance_submission",
     });
+
     if (!isRevisionCount(input.expectedRevision)) {
       return yield* validationError(
         "Reload the folder. The decision needs the copy that waits for a check."
       );
     }
+
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.decideClearance({
       actor: input.actor,
       clearanceId: input.clearanceId,
       decision: input.decision,
-      endsAt: input.endsAt?.trim() || null,
+      endsAt: trimmedOrNull(input.endsAt),
       expectedRevision: input.expectedRevision,
       reason: input.reason?.trim() ?? "",
-      startsAt: input.startsAt?.trim() || null,
+      startsAt: trimmedOrNull(input.startsAt),
       supervisorName: input.supervisorName?.trim() ?? "",
     });
   }
 );
 
-/** The adviser queue and the student folder list. */
 export const listClearances = Effect.fn("placements.listClearances")(
   function* listClearances(input: {
     actor: Actor;
@@ -125,6 +129,7 @@ export const listClearances = Effect.fn("placements.listClearances")(
       targetType: "clearance_submission",
     });
     const repository = yield* PlacementWorkflowRepository;
+
     return yield* repository.listClearances({
       actor: input.actor,
       status: input.status,

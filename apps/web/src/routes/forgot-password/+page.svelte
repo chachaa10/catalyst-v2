@@ -7,14 +7,15 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { forgotDefaults, forgotPasswordSchema } from "#lib/auth/forms.ts";
 
-  import type { AuthFormState } from "../login/form-transport.js";
-  import { postAction, stateOf, unique } from "../login/form-transport.js";
-  import AuthShell from "../../components/auth-shell.svelte";
+  import type { AuthFormState } from "@/routes/login/form-transport.js";
+  import { postAction, stateOf, unique } from "@/routes/login/form-transport.js";
+  import AuthShell from "@/components/auth-shell.svelte";
 
   let { form }: { form: AuthFormState | null | undefined } = $props();
   const initial = untrack(() => form ?? null);
   let sent = $state(Boolean(initial?.sent));
   let status = $state(initial?.status ?? "");
+
   let failure = $state.raw<AuthFormState | null>(
     initial?.error || initial?.errors ? initial : null
   );
@@ -26,15 +27,21 @@
     onSubmit: async ({ value }) => {
       failure = null;
       const outcome = await postAction("request", value);
+
       if (!outcome.ok) {
         failure = { error: outcome.error };
+
         return;
       }
-      const state = stateOf(outcome.result);
+
+      const state = outcome.result ? stateOf(outcome.result) : null;
+
       if (state?.error || state?.errors) {
         failure = state;
+
         return;
       }
+
       if (state?.sent) {
         sent = true;
         status = state.status ?? "If the account exists, a reset link is on the way.";
@@ -42,6 +49,7 @@
     },
     validators: { onBlur: forgotPasswordSchema, onSubmit: forgotPasswordSchema },
   }));
+
   const submitting = forgotForm.useSelector((state) => state.isSubmitting);
 </script>
 

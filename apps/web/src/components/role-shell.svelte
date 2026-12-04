@@ -23,13 +23,14 @@
 
   const roleLabel = $derived(roleLabels[role]);
 
-  /** The section that holds the open screen. It marks one destination. */
+  
   const current = $derived(sectionOfPath(role, page.url.pathname));
 
   const displayName = $derived(user.name.trim() || user.email);
 
   const initials = $derived.by(() => {
     const parts = displayName.split(/\s+/u).slice(0, 2);
+
     return parts.map((part) => part.charAt(0).toUpperCase()).join('');
   });
 

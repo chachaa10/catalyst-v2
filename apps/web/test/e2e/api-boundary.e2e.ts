@@ -1,11 +1,3 @@
-/**
- * Focused HTTP boundary checks for retained endpoints.
- *
- * The role journeys cover page and form behavior. This spec covers the seams
- * that stay when a transport is retired: rate limits, authentication, role
- * checks, the Terms gate on retained HTTP reads, and the absence of a shared
- * cache for private responses.
- */
 import { execFileSync } from "node:child_process";
 
 import { expect, request, test } from "@playwright/test";
@@ -18,14 +10,11 @@ import {
   guardE2eDatabase,
 } from "./env";
 
-/** The documented general API budget. One more GET crosses the window. */
 const apiRequestBudget = 100;
 
-/** One seeded account owns this API budget check, so no API test shares it. */
 const budgetUserEmail = "e2e.auditor@lcc.edu.ph";
 
-/** Run one statement against the guarded e2e database and return trimmed stdout. */
-const sql = (statement: string): string =>
+const sql = (statement: string) =>
   execFileSync(
     "psql",
     [
@@ -40,22 +29,21 @@ const sql = (statement: string): string =>
     { encoding: "utf-8", stdio: "pipe" }
   ).trim();
 
-/** Sign in through the retained password endpoint and keep the session. */
-const signIn = async (email: string): Promise<APIRequestContext> => {
+const signIn = async (email: string) => {
   const context = await request.newContext({ baseURL });
+
   const response = await context.post("/api/login", {
     data: { identifier: email, password: adminCredentials.password },
   });
+
   expect(response.ok(), `sign in as ${email}: HTTP ${response.status()}`).toBe(
     true
   );
+
   return context;
 };
 
-const expectNoSharedCache = (
-  headers: Record<string, string>,
-  path: string
-): void => {
+const expectNoSharedCache = (headers: Record<string, string>, path: string) => {
   const control = headers["cache-control"] ?? "";
   expect(control, `${path} has no shared cache directive`).not.toMatch(
     /public|max-age|s-maxage|must-revalidate/u
@@ -98,34 +86,41 @@ test("an exhausted API budget returns a bounded 429 without a shared cache", asy
   const userId = sql(
     `SELECT "id" FROM "user" WHERE "email" = '${budgetUserEmail}'`
   );
+
   expect(userId, "the dedicated user is seeded").not.toBe("");
 
   const budgetKey = `api:user:${userId}`;
-  const clearBudget = (): void => {
+
+  const clearBudget = () => {
     sql(`DELETE FROM "rate_limit" WHERE "key" = '${budgetKey}'`);
   };
 
   clearBudget();
   let budgetUser: APIRequestContext | undefined;
+
   try {
     const client = await signIn(budgetUserEmail);
     budgetUser = client;
     const path = "/api/neon/health";
-    const spendBudget = async (requestNumber: number): Promise<void> => {
+
+    const spendBudget = async (requestNumber: number) => {
       if (requestNumber > apiRequestBudget) {
         return;
       }
+
       const allowed = await client.get(path);
       expect(
         allowed.status(),
         `request ${requestNumber} stays within the budget`
       ).toBe(200);
+
       if (requestNumber === apiRequestBudget) {
         expect(
           allowed.headers()["x-ratelimit-remaining"],
           "the last allowed request reports an empty budget"
         ).toBe("0");
       }
+
       await spendBudget(requestNumber + 1);
     };
 
@@ -155,13 +150,16 @@ test("retired transports no longer serve requests", async ({
       route,
     }))
   );
+
   for (const { response, route } of unavailable) {
     expect(response.status(), route).toBe(404);
   }
+
   const verifier = await api.post("/api/neon/auth", {
     data: {},
     maxRedirects: 0,
   });
+
   expect(verifier.status(), "the Neon Auth verifier is unavailable").toBe(404);
 });
 
@@ -187,7 +185,6 @@ test("private byte routes need a session with the right role", async ({
 });
 
 test("the Terms gate still guards a retained HTTP read", async () => {
-  // The seed has no Terms version. Add a pending one for this run only.
   sql(`
     INSERT INTO "terms_version" ("version", "body", "publishedAt", "effectiveAt", "needsAcceptance")
     VALUES ('e2e-pending-terms', 'Pending terms for the boundary check', now(), now(), true)
@@ -200,8 +197,9 @@ test("the Terms gate still guards a retained HTTP read", async () => {
     const workspace = await pending.get("/student/files/any-document", {
       maxRedirects: 0,
     });
+
     expect(workspace.status(), "pending Terms stop the byte route").toBe(303);
-    expect(workspace.headers()["location"]).toBe("/terms-and-conditions");
+    expect(workspace.headers().location).toBe("/terms-and-conditions");
 
     const action = await pending.post("/student/journal?/save", {
       form: {},
@@ -212,6 +210,7 @@ test("the Terms gate still guards a retained HTTP read", async () => {
       },
       maxRedirects: 0,
     });
+
     expect(await action.json()).toMatchObject({
       location: "/terms-and-conditions",
       status: 303,

@@ -1,10 +1,5 @@
-/**
- * The values that the posting form keeps after a failed send.
- *
- * SvelteKit does not restore a plain form after a failed action, so the action
- * returns the raw fields and the screen renders them again. The employer never
- * retypes an opening after one wrong field.
- */
+import { z } from "zod";
+
 export interface PostingFormValues {
   applicationDeadline: string;
   conditions: string;
@@ -18,10 +13,13 @@ export interface PostingFormValues {
   workMode: string;
 }
 
-const text = (body: FormData, name: string): string =>
-  String(body.get(name) ?? "");
+const text = (body: FormData, name: string) => {
+  const value = z.string().safeParse(body.get(name));
 
-export const postingFormValuesOf = (body: FormData): PostingFormValues => ({
+  return value.success ? value.data : "";
+};
+
+export const postingFormValuesOf = (body: FormData) => ({
   applicationDeadline: text(body, "applicationDeadline"),
   conditions: text(body, "conditions"),
   description: text(body, "description"),

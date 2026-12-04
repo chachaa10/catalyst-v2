@@ -1,13 +1,9 @@
+import type { OjtAggregateFilter } from "@core/modules/reporting/domain/ojt-aggregate";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import type { OjtAggregateFilter } from "../domain/ojt-aggregate";
 import { loadOjtAggregate } from "./export-ojt-aggregate";
 
-/**
- * The Admin reads totals by program, term, and OJT status.
- * The query returns no individual record, and the CSV reads the same value.
- */
 export const readOjtAggregate = Effect.fn("reporting.readOjtAggregate")(
   function* readOjtAggregate(input: {
     actor: Actor;

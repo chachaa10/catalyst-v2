@@ -1,8 +1,3 @@
-/**
- * The posting board for the list page and its scoped refresh endpoint.
- * The two paths share one adapter so the first render and the interactive
- * query never disagree about the shape of a row.
- */
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { PostingRow } from "@catalyst-v2/core/internships";
 
@@ -23,10 +18,7 @@ export interface PostingBoard {
   studentOk: boolean;
 }
 
-export const loadPostingBoard = async (
-  actor: Actor,
-  search: string
-): Promise<PostingBoard> => {
+export const loadPostingBoard = async (actor: Actor, search: string) => {
   const [postings, applications, student] = await Promise.all([
     listOpenPostings({ actor, search }),
     listOwnApplications({ actor, search: "" }),

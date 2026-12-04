@@ -1,9 +1,9 @@
-import type { ProgramOption } from "../domain/students";
+import type { ProgramOption } from "@core/modules/students/domain/students";
 import {
   emailPattern,
   studentIdPattern,
   studentYearLevels,
-} from "../domain/students";
+} from "@core/modules/students/domain/students";
 
 export interface StudentFields {
   email: string;
@@ -13,33 +13,38 @@ export interface StudentFields {
   yearLevel: number;
 }
 
-/** The form and the import share these field rules. */
-export const validateStudentFields = (fields: StudentFields): string[] => {
+export const validateStudentFields = (fields: StudentFields) => {
   const errors: string[] = [];
+
   if (!studentIdPattern.test(fields.studentId.trim())) {
     errors.push("Enter 8 digits for the student ID.");
   }
+
   if (fields.firstName.trim() === "") {
     errors.push("Enter the first name.");
   }
+
   if (fields.surname.trim() === "") {
     errors.push("Enter the surname.");
   }
+
   const email = fields.email.trim();
+
   if (email.length > 0 && !emailPattern.test(email)) {
     errors.push("Enter a valid email.");
   }
-  if (!(studentYearLevels as readonly number[]).includes(fields.yearLevel)) {
+
+  if (!studentYearLevels.some((level) => level === fields.yearLevel)) {
     errors.push("Select the year level.");
   }
+
   return errors;
 };
 
-/** The year level must match the program OJT year. */
 export const validateProgramYear = (
   yearLevel: number,
   program: ProgramOption
-): string[] =>
+) =>
   yearLevel === program.ojtStartYear
     ? []
     : ["The year level must match the program OJT year."];

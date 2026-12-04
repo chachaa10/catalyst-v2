@@ -1,6 +1,12 @@
-import { savePermissionGroup } from "@catalyst-v2/core/identity";
+import {
+  permissionActions,
+  permissionResources,
+  roles,
+  savePermissionGroup,
+} from "@catalyst-v2/core/identity";
 import type { PermissionGrantRow } from "@catalyst-v2/core/identity";
 import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { feedback } from "#lib/feedback/register.ts";
 import {
@@ -23,20 +29,35 @@ import {
 import { loadMatrix, requireMatrixReader } from "./permissions.server.js";
 import { matrixFormSchema } from "./schema.js";
 
-const field = (data: FormData, name: string) => String(data.get(name) ?? "");
+const field = (data: FormData, name: string) => {
+  const value = data.get(name);
+
+  return value instanceof Blob ? "" : (value ?? "");
+};
+
+const isOneOf = <T extends string>(
+  values: readonly T[],
+  value: string | undefined
+): value is T => value !== undefined && values.some((item) => item === value);
 
 const lockoutText = feedback.saveMatrix.failure;
+
+const saveResultSchema = z.object({
+  status: z.enum(["changed", "unchanged"]),
+});
 
 export const load: PageServerLoad = async ({ request, url }) => {
   const actor = await requireMatrixReader(request);
   const raw = url.searchParams.get("view");
   const group = parseGroup(raw);
-  if (raw && !group) {
+
+  if (raw !== null && raw !== "" && group === null) {
     error(400, "Choose a known role or resource group.");
   }
+
   const selected = group ?? defaultGroup;
   const matrix = await loadMatrix(actor);
-  const can = await loadCan(actor);
+  const can = loadCan(actor);
 
   return {
     canUpdate: can("permission", "update"),
@@ -50,18 +71,14 @@ export const load: PageServerLoad = async ({ request, url }) => {
   };
 };
 
-const failure = (
-  group: string,
-  message: string,
-  values: string[]
-): MatrixFailure => ({
-  error: message,
-  group,
-  status: "failure",
-  values,
-});
+const failure = (group: string, message: string, values: string[]) =>
+  ({
+    error: message,
+    group,
+    status: "failure",
+    values,
+  }) satisfies MatrixFailure;
 
-/** Apply the submitted group and keep every other role and resource as stored. */
 export const actions = {
   save: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -73,15 +90,19 @@ export const actions = {
       targetType: "permission",
     });
     const data = await request.formData();
+
     if (field(data, "assignment") !== actor.assignmentId) {
       error(403, "The active role changed. Reopen the permission matrix.");
     }
+
     const rawGroup = field(data, "group");
     const rawCells = data.getAll("cells").map(String);
+
     const parsed = matrixFormSchema.safeParse({
       cells: rawCells,
       group: rawGroup,
     });
+
     if (!parsed.success) {
       return fail(
         400,
@@ -90,13 +111,16 @@ export const actions = {
     }
 
     const group: Group | null = parseGroup(parsed.data.group);
+
     if (!group) {
       return fail(
         400,
         failure(parsed.data.group, "Choose a known permission group.", rawCells)
       );
     }
+
     const keys = new Set(keysForGroup(group));
+
     if (parsed.data.cells.some((key) => !keys.has(key))) {
       return fail(
         400,
@@ -109,30 +133,48 @@ export const actions = {
     }
 
     const allowed = new Set(parsed.data.cells);
-    const rows = [...keys].map((key) => {
+    const rows: PermissionGrantRow[] = [];
+
+    for (const key of keys) {
       const [role, resource, action] = key.split(":");
-      return {
-        action,
-        allowed: allowed.has(key),
-        resource,
-        role,
-      } as PermissionGrantRow;
-    });
+
+      if (
+        isOneOf(roles, role) &&
+        isOneOf(permissionResources, resource) &&
+        isOneOf(permissionActions, action)
+      ) {
+        rows.push({
+          action,
+          allowed: allowed.has(key),
+          resource,
+          role,
+        });
+      }
+    }
+
     const result = await runServerEffect(savePermissionGroup({ actor, rows }));
+
     if (!result.ok) {
       const reason = appErrorMessage(result.error);
+
       const message = reason.toLowerCase().includes("lock out")
         ? lockoutText
         : reason;
+
       return fail(
         appErrorStatus(result.error),
         failure(parsed.data.group, message, parsed.data.cells)
       );
     }
+
+    const saved: unknown = result.value;
+
+    const { status } = saveResultSchema.parse(saved);
+
     return {
       allowed: [...allowed],
       group: parsed.data.group,
-      status: result.value.status,
+      status,
     } satisfies MatrixSuccess;
   },
 } satisfies Actions;

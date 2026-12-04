@@ -29,7 +29,7 @@
 		);
 	};
 
-	/** The list stays stable, so a pick cannot remove the other years. */
+	
 	const anchorYear = new Date().getFullYear();
 
 	const yearItems = $derived(

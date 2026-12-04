@@ -1,4 +1,5 @@
 import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
@@ -10,7 +11,34 @@ import { readPdfFrom } from "#lib/server/ojt/upload.server.js";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-/** STU-WF-004. Only the adviser acceptance completes OJT. */
+const uploadFailureSchema = z.object({ message: z.string() });
+
+const ojtFailureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const hasFile = <T>(result: {
+  ok: boolean;
+  file?: T;
+}): result is { ok: true; file: T } =>
+  result.ok && "file" in result && result.file !== undefined;
+
+const isFailedResult = <T>(result: {
+  ok: boolean;
+  failure?: T;
+}): result is { ok: false; failure: T } =>
+  !result.ok && "failure" in result && result.failure !== undefined;
+
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
@@ -28,6 +56,7 @@ export const actions = {
   upload: async ({ locals, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+
     if (body.get("assignment") !== actor.assignmentId) {
       error(403, "The active role changed. Reopen OJT records.");
     }
@@ -40,15 +69,27 @@ export const actions = {
     }
 
     const upload = await readPdfFrom(body, "file");
-    if (!upload.ok) {
-      return fail(400, { error: upload.message });
+
+    if (!hasFile(upload)) {
+      const failure = uploadFailureSchema.safeParse(upload);
+
+      return fail(400, {
+        error: failure.success ? failure.data.message : "Choose one PDF file.",
+      });
     }
 
     const result = await submitNarrativeReport({ actor, file: upload.file });
-    if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
-        error: result.failure.message,
-      });
+
+    if (isFailedResult(result)) {
+      const failure = ojtFailureSchema.safeParse(result.failure);
+
+      if (failure.success) {
+        return fail(ojtFailureStatus(failure.data), {
+          error: failure.data.message,
+        });
+      }
+
+      return fail(500, { error: "The request failed. Try again." });
     }
 
     return {

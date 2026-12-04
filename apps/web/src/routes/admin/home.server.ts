@@ -1,10 +1,3 @@
-/**
- * Admin Home reads and action actor resolution.
- *
- * The page load reuses the actor that the root layout already resolved. The
- * action and the interactive GET reuse the session that the request hook
- * resolved. No result is shared between requests or actors.
- */
 import type { Session } from "@catalyst-v2/auth";
 import { expireOffers } from "@catalyst-v2/core/applications";
 import { getActor } from "@catalyst-v2/core/identity";
@@ -26,61 +19,64 @@ import { readAdminSetup } from "#lib/server/admin/setup-facts.server.js";
 import { runServerEffect } from "#lib/server/effect-result.server.js";
 import { runtime } from "#lib/server/runtime.server.ts";
 
-import type { AdminHomeView } from "./home-view.js";
-
 interface Notice {
   text: string;
   tone: "error" | "success";
 }
 
-const notice = (text: string, tone: Notice["tone"]): Notice => ({ text, tone });
+const notice = (text: string, tone: Notice["tone"]) => ({ text, tone });
 
-/** One request-scoped actor lookup for an action or an interactive read. */
 const actors = new WeakMap<object, Promise<Actor | null>>();
 
 export const requestAdminActor = async (locals: {
   session: Session | null;
-}): Promise<Actor> => {
+}) => {
   const { session } = locals;
+
   if (!session) {
     redirect(307, "/login");
   }
+
   const { user } = session;
+
   if (!user.emailVerified) {
     redirect(307, "/login?verify=1");
   }
+
   let cached = actors.get(locals);
+
   if (!cached) {
     cached = runtime.runPromise(getActor({ userId: user.id }));
     actors.set(locals, cached);
   }
+
   return requireRole(await cached, "admin");
 };
 
-/**
- * Read the queues and the setup facts. `readAdminHome` checks the read
- * permission inside the use case, so the load does not repeat that lookup.
- */
-export const readAdminHomeView = async (
-  actor: Actor
-): Promise<AdminHomeView> => {
+export const readAdminHomeView = async (actor: Actor) => {
   const result = await runServerEffect(
     readAdminHome({ actor, now: new Date() })
   );
+
   if (!result.ok) {
     error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
+
   const home = result.value;
-  // A failed setup read still shows the queues and names no setup step.
+
   const setup = await readAdminSetup({ actor, term: home.term });
+  const setupValue = setup.ok && setup.value !== undefined ? setup.value : null;
+
   const setupInput = {
-    facts: setup.ok
-      ? { ok: true as const, value: setup.value.facts }
-      : { ok: false as const },
+    facts:
+      setupValue === null
+        ? { ok: false as const }
+        : { ok: true as const, value: setupValue.facts },
     term: home.term,
   };
+
   return {
-    blockedStaff: setup.ok ? setup.value.blocked : [],
+    blockedStaff: setupValue?.blocked ?? [],
     cards: home.cards,
     counts: home.counts,
     failedNotices: home.failedNotices,
@@ -91,19 +87,19 @@ export const readAdminHomeView = async (
   };
 };
 
-/** The daily sweep. A side effect only; no cache is touched. */
 export const runDailyJobs = async (actor: Actor) => {
   const now = new Date();
-  // The outbox drain runs before the send, so a queued notice becomes an
-  // email in the same daily action.
+
   const sweep = await runServerEffect(
     Effect.gen(function* dailyJobs() {
       const expired = yield* expireOffers({ actor, now: now.toISOString() });
       const notices = yield* deliverNoticeOutbox({ now });
       const emails = yield* sendQueuedNotices({ now });
+
       return { emails, expired, notices };
     })
   );
+
   if (!sweep.ok) {
     return {
       announce: "",
@@ -116,7 +112,9 @@ export const runDailyJobs = async (actor: Actor) => {
       status: appErrorStatus(sweep.error),
     };
   }
+
   const { emails, expired, notices } = sweep.value;
+
   return {
     announce: feedback.runDailyJobs.announce,
     notice: notice(
@@ -132,11 +130,11 @@ export const runDailyJobs = async (actor: Actor) => {
   };
 };
 
-/** Resend one failed notice. The row stays; only a new send is recorded. */
 export const resendFailedNotice = async (actor: Actor, noticeId: string) => {
   const result = await runServerEffect(
     retryNotice({ actor, id: noticeId, now: new Date() })
   );
+
   if (!result.ok) {
     return {
       announce: "",
@@ -144,6 +142,7 @@ export const resendFailedNotice = async (actor: Actor, noticeId: string) => {
       status: appErrorStatus(result.error),
     };
   }
+
   return {
     announce: feedback.resendFailedNotice.announce,
     notice: notice(feedback.resendFailedNotice.success, "success"),

@@ -1,13 +1,5 @@
 import { parse } from "svelte/compiler";
 
-/**
- * The native element rule.
- *
- * Oxlint reads only the `<script>` block of a Svelte file. This module reads the
- * markup with the Svelte compiler, so app code cannot use a native element that
- * already has a Catalyst component.
- */
-
 export interface Rule {
   readonly name: string;
   readonly reason: string;
@@ -21,6 +13,19 @@ export interface Issue {
   readonly line: number;
   readonly message: string;
   readonly rule: string;
+}
+
+type AstValue =
+  | AstObject
+  | readonly AstValue[]
+  | boolean
+  | number
+  | string
+  | null
+  | undefined;
+
+interface AstObject {
+  readonly [key: string]: AstValue;
 }
 
 interface Attributelike {
@@ -37,12 +42,30 @@ interface AstNode {
   readonly tag?: string | { readonly type: string; readonly name?: string };
 }
 
-/** Keep one element with a comment on the line above it, or on its own line. */
+const isAstValue = (value: unknown): value is AstValue =>
+  value === null ||
+  value === undefined ||
+  typeof value === "boolean" ||
+  typeof value === "number" ||
+  typeof value === "string" ||
+  (typeof value === "object" && value !== null);
+
+const isAstValueObject = (value: AstValue): value is AstObject =>
+  typeof value === "object" && value !== null;
+
+const isString = (value: unknown): value is string => typeof value === "string";
+
+const isAstValueList = (value: AstValue): value is readonly AstValue[] =>
+  Array.isArray(value);
+
+const isAstNode = (value: AstObject): value is AstNode & AstObject =>
+  "type" in value && isString(value.type);
+
 export const suppressionMarker = "ste-svelte-tag-ok:";
 
 const tableReason = "from $lib/components/ui/table";
 
-const rules: Readonly<Record<string, Rule>> = {
+const rules = {
   button: { name: "Button", reason: "from $lib/components/ui/button" },
   caption: { name: "Table.Caption", reason: tableReason },
   dialog: { name: "Dialog", reason: "from $lib/components/ui/dialog" },
@@ -72,8 +95,7 @@ const rules: Readonly<Record<string, Rule>> = {
   tr: { name: "Table.Row", reason: tableReason },
 };
 
-/** The `input` rule depends on the `type` attribute. */
-const inputRules: Readonly<Record<string, Rule>> = {
+const inputRules = {
   checkbox: { name: "Checkbox", reason: "from $lib/components/ui/checkbox" },
   radio: { name: "RadioGroup", reason: "from $lib/components/ui/radio-group" },
   range: { name: "Slider", reason: "from $lib/components/ui/slider" },
@@ -84,13 +106,17 @@ const defaultInputRule: Rule = {
   reason: "from $lib/components/ui/input",
 };
 
-/** `type="hidden"` stays legal for scope fields in native form posts. */
+const isRuleTag = (tag: string): tag is keyof typeof rules => tag in rules;
+
+const isInputType = (type: string): type is keyof typeof inputRules =>
+  type in inputRules;
+
 const allowedInputTypes = new Set(["hidden"]);
 
 const staticAttributeValue = (
   attributes: readonly Attributelike[],
   name: string
-): string | null => {
+) => {
   const attribute = attributes.find(
     (candidate) => candidate.type === "Attribute" && candidate.name === name
   );
@@ -108,15 +134,32 @@ const staticAttributeValue = (
     .join("");
 };
 
-/**
- * Visit every node in the Svelte AST.
- * Svelte 5.57 does not export a walker, so this walks the tree by shape.
- */
-const walkNodes = (value: unknown, visit: (node: AstNode) => void): void => {
-  const visited = new Set<unknown>();
+const visitChildren = (
+  candidate: AstObject,
+  visitChild: (child: AstObject) => void
+) => {
+  for (const child of Object.values(candidate)) {
+    if (isAstValueList(child)) {
+      for (const item of child) {
+        if (isAstValueObject(item)) {
+          visitChild(item);
+        }
+      }
 
-  const visitValue = (candidate: unknown) => {
-    if (typeof candidate !== "object" || candidate === null) {
+      continue;
+    }
+
+    if (isAstValueObject(child)) {
+      visitChild(child);
+    }
+  }
+};
+
+const walkNodes = (value: AstValue, visit: (node: AstNode) => void) => {
+  const visited = new Set<AstObject>();
+
+  const visitValue = (candidate: AstValue) => {
+    if (!isAstValueObject(candidate)) {
       return;
     }
 
@@ -126,33 +169,21 @@ const walkNodes = (value: unknown, visit: (node: AstNode) => void): void => {
 
     visited.add(candidate);
 
-    const node = candidate as AstNode;
-
-    if (typeof node.type === "string") {
-      visit(node);
+    if (isAstNode(candidate)) {
+      visit(candidate);
     }
 
-    for (const child of Object.values(candidate)) {
-      if (Array.isArray(child)) {
-        for (const item of child) {
-          visitValue(item);
-        }
-
-        continue;
-      }
-
-      visitValue(child);
-    }
+    visitChildren(candidate, visitValue);
   };
 
   visitValue(value);
 };
 
-const lineStarts = (source: string): number[] => {
+const lineStarts = (source: string) => {
   const starts = [0];
 
-  for (const [index, character] of [...source].entries()) {
-    if (character === "\n") {
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === "\n") {
       starts.push(index + 1);
     }
   }
@@ -177,7 +208,7 @@ const toPosition = (starts: readonly number[], offset: number) => {
   return { column: offset - starts[low] + 1, line: low + 1 };
 };
 
-const isSuppressed = (lines: readonly string[], line: number): boolean => {
+const isSuppressed = (lines: readonly string[], line: number) => {
   const block = `${lines[line - 2] ?? ""}\n${lines[line - 1] ?? ""}`;
   const markerIndex = block.lastIndexOf(suppressionMarker);
 
@@ -195,12 +226,9 @@ const isSuppressed = (lines: readonly string[], line: number): boolean => {
   return reason.length > 0;
 };
 
-const findRule = (
-  tag: string,
-  attributes: readonly Attributelike[]
-): Rule | null => {
+const findRule = (tag: string, attributes: readonly Attributelike[]) => {
   if (tag !== "input") {
-    return rules[tag] ?? null;
+    return isRuleTag(tag) ? rules[tag] : null;
   }
 
   const type = staticAttributeValue(attributes, "type");
@@ -209,14 +237,58 @@ const findRule = (
     return null;
   }
 
-  return (type === null ? undefined : inputRules[type]) ?? defaultInputRule;
+  return (
+    (type !== null && isInputType(type) ? inputRules[type] : undefined) ??
+    defaultInputRule
+  );
 };
 
-const describe = (rule: Rule, tag: string): string =>
+const describe = (rule: Rule, tag: string) =>
   `Use ${rule.name} ${rule.reason} instead of <${tag}>.`;
 
-/** Report each banned element in one Svelte file. */
-export const checkSource = (source: string, file: string): Issue[] => {
+type ReportIssue = (offset: number, message: string, rule: string) => void;
+
+const inspectElement = (node: AstNode, report: ReportIssue) => {
+  if (node.type !== "Element" || node.start === undefined) {
+    return;
+  }
+
+  if (node.name === "svelte:element") {
+    if (isString(node.tag)) {
+      const rule = findRule(node.tag, node.attributes ?? []);
+
+      if (rule !== null) {
+        report(
+          node.start,
+          `Do not use <svelte:element this="${node.tag}">. ${describe(rule, node.tag)}`,
+          node.tag
+        );
+      }
+
+      return;
+    }
+
+    report(
+      node.start,
+      "Do not use svelte:element. Use a Catalyst component.",
+      "svelte:element"
+    );
+
+    return;
+  }
+
+  if (node.name === undefined) {
+    return;
+  }
+
+  const rule = findRule(node.name, node.attributes ?? []);
+
+  if (rule !== null) {
+    report(node.start, describe(rule, node.name), node.name);
+  }
+};
+
+export const checkSource = (source: string, file: string) => {
   const starts = lineStarts(source);
   const lines = source.split("\n");
   const issues: Issue[] = [];
@@ -247,50 +319,16 @@ export const checkSource = (source: string, file: string): Issue[] => {
     ];
   }
 
-  walkNodes(tree.html, (node) => {
-    if (node.type !== "Element" || node.start === undefined) {
-      return;
-    }
-
-    if (node.name === "svelte:element") {
-      if (typeof node.tag === "string") {
-        const rule = findRule(node.tag, node.attributes ?? []);
-
-        if (rule !== null) {
-          report(
-            node.start,
-            `Do not use <svelte:element this="${node.tag}">. ${describe(rule, node.tag)}`,
-            node.tag
-          );
-        }
-
-        return;
-      }
-
-      report(
-        node.start,
-        "Do not use svelte:element. Use a Catalyst component.",
-        "svelte:element"
-      );
-
-      return;
-    }
-
-    if (node.name === undefined) {
-      return;
-    }
-
-    const rule = findRule(node.name, node.attributes ?? []);
-
-    if (rule !== null) {
-      report(node.start, describe(rule, node.name), node.name);
-    }
-  });
+  if (isAstValue(tree.html)) {
+    walkNodes(tree.html, (node) => {
+      inspectElement(node, report);
+    });
+  }
 
   return issues;
 };
 
-export const compareIssues = (left: Issue, right: Issue): number => {
+export const compareIssues = (left: Issue, right: Issue) => {
   if (left.file !== right.file) {
     return left.file < right.file ? -1 : 1;
   }
@@ -302,8 +340,7 @@ export const compareIssues = (left: Issue, right: Issue): number => {
   return left.column - right.column;
 };
 
-/** Count the issues of each file, so the baseline survives line moves. */
-export const groupByFile = (issues: readonly Issue[]): Baseline => {
+export const groupByFile = (issues: readonly Issue[]) => {
   const grouped: Baseline = {};
 
   for (const issue of issues) {
@@ -320,7 +357,6 @@ export const groupByFile = (issues: readonly Issue[]): Baseline => {
   return grouped;
 };
 
-/** Split the issues into known baseline sites and new sites. */
 export const splitByBaseline = (
   issues: readonly Issue[],
   baseline: Baseline
@@ -328,6 +364,7 @@ export const splitByBaseline = (
   const allowed = new Map<string, string[]>(
     Object.entries(baseline).map(([file, keys]) => [file, [...keys]])
   );
+
   const newIssues: Issue[] = [];
   let known = 0;
 

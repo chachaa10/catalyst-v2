@@ -1,27 +1,37 @@
-/**
- * The Employer workspace, route by route, on the seeded rows.
- * The employer acts on Marco's application and the own company only.
- */
 import { execFileSync } from "node:child_process";
 
 import { expect, test } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
 
-/** Read one e2e row. The guard refuses any other database. */
-const query = (sql: string): string => {
+const query = (sql: string) => {
   const output = execFileSync(
     "psql",
     [guardE2eDatabase(e2eDatabaseUrl()), "-A", "-t", "-c", sql],
     { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }
   );
+
   return output.trim();
 };
 
-/** The active assignment and company of one employer account. */
+type JsonValue =
+  | JsonRecord
+  | readonly JsonValue[]
+  | boolean
+  | number
+  | string
+  | null;
+
+interface JsonRecord {
+  readonly [key: string]: JsonValue;
+}
+
+const isJsonRecord = (value: unknown): value is JsonRecord =>
+  typeof value === "object" && value !== null;
+
 const scopeOf = (email: string) => {
   const [assignment = "", company = ""] = query(
     `SELECT ra.id, ra."scopeId"
@@ -31,6 +41,7 @@ WHERE u.email = '${email}' AND ra.role = 'EMPLOYER' AND ra."revokedAt" IS NULL
 ORDER BY ra."grantedAt" DESC
 LIMIT 1`
   ).split("|");
+
   return { assignment, company };
 };
 
@@ -85,7 +96,7 @@ test.describe("the employer workspace", () => {
     await expectHeading(page, "Application queue");
 
     await expect(page.getByText("Marco Diaz").first()).toBeVisible();
-    // The Openings destination also starts with "Open", so name the row link.
+
     await page.getByRole("link", { name: "Open", exact: true }).first().click();
     await expectHeading(page, "Marco Diaz");
 
@@ -125,22 +136,37 @@ test.describe("the employer workspace", () => {
     const own = await page.request.get(
       `/employer/data/placements?company=${scope.company}&assignment=${scope.assignment}`
     );
+
     expect(own.status()).toBe(200);
-    const body = await own.json();
-    const rows = body.placements.value;
-    expect(Array.isArray(rows)).toBe(true);
-    for (const row of rows) {
-      expect(row.companyName).toBe(fixtures().company.name);
+    const body: unknown = await own.json();
+
+    if (
+      !isJsonRecord(body) ||
+      !("placements" in body) ||
+      !isJsonRecord(body.placements) ||
+      !("value" in body.placements) ||
+      !Array.isArray(body.placements.value)
+    ) {
+      throw new Error("The placement response has no rows.");
     }
 
-    // Another company's cache key cannot read this company's rows.
+    const rows: unknown[] = body.placements.value;
+    expect(rows.length).toBeGreaterThan(0);
+
+    for (const row of rows) {
+      expect(row).toHaveProperty("companyName", fixtures().company.name);
+    }
+
     const otherCompany = await page.request.get(
       `/employer/data/placements?company=another-company&assignment=${scope.assignment}`
     );
+
     expect(otherCompany.status()).toBe(403);
+
     const otherAssignment = await page.request.get(
       `/employer/data/placements?company=${scope.company}&assignment=another-assignment`
     );
+
     expect(otherAssignment.status()).toBe(403);
   });
 
@@ -162,6 +188,7 @@ test.describe("the employer workspace", () => {
       baseURL,
       javaScriptEnabled: false,
     });
+
     const page = await context.newPage();
 
     try {
@@ -187,11 +214,13 @@ test.describe("the employer workspace", () => {
     await actAs(page, employerEmail);
     await page.goto("/employer/company");
     await expectHeading(page, "Company record");
+
     const registration = page
       .getByRole("region", {
         name: "Check 1 · Company registration",
       })
       .locator('[data-slot="card"]');
+
     await page.emulateMedia({ colorScheme: "light" });
     await expect(registration).toHaveCSS(
       "background-color",

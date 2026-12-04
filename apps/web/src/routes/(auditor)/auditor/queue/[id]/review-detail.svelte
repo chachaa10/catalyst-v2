@@ -1,7 +1,9 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import { Schema } from "effect";
   import { untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -22,57 +24,169 @@
     reviewTone,
     statusLabel
   } from "#lib/ojt/format.js";
+  import type { ReviewRequestDetail } from "#lib/ojt/views.js";
 
   import type { PageProps } from "./$types";
-  import { auditorQueueOptions } from "../queue-query.js";
-  import type { ReviewAction, ReviewFailure } from "./review.js";
+  import { auditorQueueOptions } from "@/routes/(auditor)/auditor/queue/queue-query.js";
+  import type {
+    ReviewAction,
+    ReviewFailure,
+    ReviewResult,
+  } from "./review.js";
   import { reviewDetailOptions, writeReview } from "./review-query.js";
   import ReviewClaimForm from "./review-claim-form.svelte";
   import ReviewConflictForm from "./review-conflict-form.svelte";
   import ReviewDecisionForm from "./review-decision-form.svelte";
-  import type { DecideValues, ReviewFieldErrors } from "./schema.js";
+  import type { DecideValues } from "./schema.js";
 
   let { data, form }: Pick<PageProps, "data" | "form"> = $props();
 
   const client = useQueryClient();
+
+  const reviewKindSchema = z.enum(["company", "representative"]);
+
+  const reviewStatusSchema = z.enum([
+    "draft",
+    "in_review",
+    "approved",
+    "rejected",
+    "returned",
+  ]);
+
+  const reviewFailureSchema = z.object({
+    code: z.string(),
+    error: z.string(),
+    fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+    values: z
+      .object({
+        assignment: z.string(),
+        decision: z.enum(["approved", "rejected", "returned"]),
+        expectedRevision: z.string(),
+        reason: z.string(),
+        requestId: z.string(),
+      })
+      .optional(),
+  });
+
+  const detailOf = (value: typeof data.request) => {
+    const kind = reviewKindSchema.safeParse(value.kind);
+    const status = reviewStatusSchema.safeParse(value.status);
+
+    if (!kind.success || !status.success) {
+      throw new Error("The review request has an unexpected shape.");
+    }
+
+    const detail: ReviewRequestDetail = {
+      ...value,
+      kind: kind.data,
+      status: status.data,
+    };
+
+    return detail;
+  };
+
+  const writeResultOf = (value: Awaited<ReturnType<typeof writeReview>>) => {
+    if ("outcome" in value && value.outcome !== undefined) {
+      return { ok: true, outcome: value.outcome } satisfies ReviewResult;
+    }
+
+    if ("failure" in value) {
+      const parsed = reviewFailureSchema.safeParse(value.failure);
+
+      if (parsed.success) {
+        return { ok: false, failure: parsed.data } satisfies ReviewResult;
+      }
+    }
+
+    return {
+      ok: false,
+      failure: {
+        code: "INTERNAL",
+        error: "Could not save the review change. Try again.",
+      } satisfies ReviewFailure,
+    } satisfies ReviewResult;
+  };
+
+  const detail = $derived(detailOf(data.request));
+
   const options = $derived(
-    reviewDetailOptions(client, data.scope, data.request.id, data.request)
+    reviewDetailOptions(client, data.scope, detail.id, detail)
   );
+
   const queueOptions = $derived(
     auditorQueueOptions(client, data.scope, "", [])
   );
+
   const query = createQuery(() => options);
   const request = $derived(query.data ?? data.request);
 
-  // The load owns the first render. A navigation brings its fresh copy into
-  // the scoped cache instead of serving an older browser copy.
+  
+  
   $effect(() => {
-    client.setQueryData(options.queryKey, data.request);
+    client.setQueryData(options.queryKey, detail);
   });
 
+  const isText = (value: unknown): value is string =>
+    Schema.is(Schema.String)(value);
+
+  const isStringArrayRecord = (
+    value: unknown
+  ): value is Record<string, string[]> =>
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.every(isText)
+    );
+
+  const isDecideValues = (value: unknown): value is DecideValues =>
+    typeof value === "object" &&
+    value !== null &&
+    "assignment" in value &&
+    typeof value.assignment === "string" &&
+    "requestId" in value &&
+    typeof value.requestId === "string" &&
+    "decision" in value &&
+    (value.decision === "approved" ||
+      value.decision === "returned" ||
+      value.decision === "rejected") &&
+    "expectedRevision" in value &&
+    typeof value.expectedRevision === "string" &&
+    "reason" in value &&
+    typeof value.reason === "string";
+
   const initial = untrack(() => form);
-  const initialFailure = ((): ReviewFailure | null => {
-    if (!initial || !("message" in initial) || !initial.message) {
+
+  const initialFailure = (() => {
+    if (
+      !initial ||
+      !("message" in initial) ||
+      !isText(initial.message) ||
+      initial.message.length === 0
+    ) {
       return null;
     }
+
     return {
       code:
-        "code" in initial && typeof initial.code === "string"
+        "code" in initial && isText(initial.code)
           ? initial.code
           : "VALIDATION",
       error: initial.message,
       fieldErrors:
-        "fieldErrors" in initial
-          ? (initial.fieldErrors as ReviewFieldErrors | undefined)
+        "fieldErrors" in initial && isStringArrayRecord(initial.fieldErrors)
+          ? initial.fieldErrors
           : undefined,
       values:
-        "values" in initial
-          ? (initial.values as DecideValues | undefined)
+        "values" in initial && isDecideValues(initial.values)
+          ? initial.values
           : undefined,
-    };
+    } satisfies ReviewFailure;
   })();
+
   const initialNotice =
-    initial && "notice" in initial && typeof initial.notice === "string"
+    initial && "notice" in initial && isText(initial.notice)
       ? initial.notice
       : null;
 
@@ -81,41 +195,52 @@
   let status = $state("");
   let pending = $state(false);
 
-  const write = async (action: ReviewAction): Promise<boolean> => {
+  const write = async (action: ReviewAction) => {
     if (pending) {
       return false;
     }
+
     pending = true;
     failure = null;
     notice = "";
     status = "Saving review change…";
-    const result = await writeReview(
-      client,
-      options,
-      queueOptions,
-      data.scope,
-      data.request.id,
-      action
+
+    const result = writeResultOf(
+      await writeReview(
+        client,
+        options,
+        queueOptions,
+        data.scope,
+        data.request.id,
+        action
+      )
     );
+
     pending = false;
+
     if (!result.ok) {
       const { failure: nextFailure } = result;
       failure = nextFailure;
       status = "";
+
       return false;
     }
+
     if (result.outcome.status === "unchanged") {
       const { message } = result.outcome;
       status = message;
+
       return false;
     }
+
     const { notice: nextNotice } = result.outcome;
     notice = nextNotice;
     status = "";
+
     return true;
   };
 
-  const claim = (): Promise<boolean> =>
+  const claim = () =>
     write({
       action: "claim",
       values: {
@@ -124,7 +249,7 @@
       },
     });
 
-  const conflict = (): Promise<boolean> =>
+  const conflict = () =>
     write({
       action: "conflict",
       values: {
@@ -133,7 +258,7 @@
       },
     });
 
-  const decide = (values: DecideValues): Promise<boolean> =>
+  const decide = (values: DecideValues) =>
     write({ action: "decide", values });
 </script>
 

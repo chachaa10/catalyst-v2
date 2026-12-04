@@ -1,7 +1,11 @@
 import { auditForTarget } from "@catalyst-v2/core/audit";
 import { decideCompany, getCompany } from "@catalyst-v2/core/organizations";
-import type { CompanyStatus } from "@catalyst-v2/core/organizations";
+import type {
+  CompanyDetail,
+  CompanyStatus,
+} from "@catalyst-v2/core/organizations";
 import { error, fail } from "@sveltejs/kit";
+import { Schema } from "effect";
 import { z } from "zod";
 
 import { feedback, fill } from "#lib/feedback/register.ts";
@@ -15,12 +19,39 @@ import type { Actions, PageServerLoad } from "./$types";
 import type { DecisionOption } from "./schema.js";
 import { companyDecisionFormSchema } from "./schema.js";
 
-/**
- * The decision list for one status. The Company Auditor approves or rejects a
- * registration. The Admin keeps the recruitment exception: suspend and
- * reinstate. See AUD-WF-002.
- */
-const optionsFor = (status: CompanyStatus): DecisionOption[] => {
+const isText = (value: unknown): value is string =>
+  Schema.is(Schema.String)(value);
+
+const companyDetailSchema = Schema.Struct({
+  accreditation: Schema.NullOr(Schema.String),
+  activePlacements: Schema.Finite,
+  address: Schema.String,
+  contactEmail: Schema.String,
+  contactName: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  industry: Schema.String,
+  members: Schema.Finite,
+  moaEndsAt: Schema.NullOr(Schema.String),
+  moaStatus: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  postings: Schema.Finite,
+  rejectionReason: Schema.NullOr(Schema.String),
+  status: Schema.String,
+  suspensionReason: Schema.NullOr(Schema.String),
+  website: Schema.NullOr(Schema.String),
+});
+
+const isCompanyDetail = (value: unknown): value is CompanyDetail =>
+  Schema.is(companyDetailSchema)(value);
+
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+
+  return isText(value) ? value : "";
+};
+
+const optionsFor = (status: CompanyStatus) => {
   if (status === "approved") {
     return [
       {
@@ -29,8 +60,9 @@ const optionsFor = (status: CompanyStatus): DecisionOption[] => {
         label: "Suspend",
         reason: "required",
       },
-    ];
+    ] satisfies DecisionOption[];
   }
+
   if (status === "suspended") {
     return [
       {
@@ -39,9 +71,10 @@ const optionsFor = (status: CompanyStatus): DecisionOption[] => {
         label: "Reinstate",
         reason: "required",
       },
-    ];
+    ] satisfies DecisionOption[];
   }
-  return [];
+
+  return [] satisfies DecisionOption[];
 };
 
 const entries = {
@@ -53,22 +86,38 @@ const entries = {
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
-  if (!actor) {
+
+  if (actor === null || actor === undefined) {
     error(401, "Unauthorized");
   }
+
   const can = loadCan(actor);
-  const company = await runtime.runPromise(
+
+  const result = await runServerEffect(
     getCompany({ actor, companyId: params.id })
   );
+
+  if (!result.ok) {
+    error(appErrorStatus(result.error), appErrorMessage(result.error));
+  }
+
+  const raw: unknown = result.value;
+
+  if (!isCompanyDetail(raw)) {
+    error(500, "Company data is invalid.");
+  }
+
   const audit = await runtime.runPromise(
     auditForTarget({ actor, targetId: params.id, targetType: "company" })
   );
-  const decisionOptions = optionsFor(company.status).filter((option) =>
+
+  const decisionOptions = optionsFor(raw.status).filter((option) =>
     can("company", option.action)
   );
+
   return {
     audit,
-    company,
+    company: raw,
     decisionOptions,
     values: {
       decision: decisionOptions[0]?.decision ?? "approve",
@@ -81,16 +130,19 @@ export const actions = {
   decide: async ({ params, request }) => {
     const { actor } = await loadAdminActor(request.headers);
     const form = await request.formData();
+
     const parsed = companyDecisionFormSchema.safeParse({
-      decision: String(form.get("decision") ?? ""),
-      reason: String(form.get("reason") ?? ""),
+      decision: field(form, "decision"),
+      reason: field(form, "reason"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         errors: z.flattenError(parsed.error).fieldErrors,
         notice: null,
       });
     }
+
     const result = await runServerEffect(
       decideCompany({
         actor,
@@ -99,19 +151,41 @@ export const actions = {
         reason: parsed.data.reason,
       })
     );
+
     const entry = entries[parsed.data.decision];
+
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         error: fill(entry.failure, { reason: appErrorMessage(result.error) }),
         notice: null,
       });
     }
-    const [company, audit] = await Promise.all([
-      runtime.runPromise(getCompany({ actor, companyId: params.id })),
+
+    const [companyResult, audit] = await Promise.all([
+      runServerEffect(getCompany({ actor, companyId: params.id })),
       runtime.runPromise(
         auditForTarget({ actor, targetId: params.id, targetType: "company" })
       ),
     ]);
-    return { announce: entry.announce, audit, company, notice: entry.success };
+
+    if (!companyResult.ok) {
+      error(
+        appErrorStatus(companyResult.error),
+        appErrorMessage(companyResult.error)
+      );
+    }
+
+    const raw: unknown = companyResult.value;
+
+    if (!isCompanyDetail(raw)) {
+      error(500, "Company data is invalid.");
+    }
+
+    return {
+      announce: entry.announce,
+      audit,
+      company: raw,
+      notice: entry.success,
+    };
   },
 } satisfies Actions;

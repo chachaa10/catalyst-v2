@@ -10,7 +10,14 @@
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLButtonElement>, HTMLButtonElement> = $props();
 
-	const sidebar = useSidebar();
+	const isSidebar = (value: unknown): value is { toggle: () => void } =>
+		typeof value === "object" &&
+		value !== null &&
+		"toggle" in value &&
+		typeof value.toggle === "function";
+
+	const context = useSidebar();
+	const sidebar = isSidebar(context) ? context : null;
 </script>
 
 <button
@@ -19,7 +26,7 @@
 	data-slot="sidebar-rail"
 	aria-label="Toggle Sidebar"
 	tabindex={-1}
-	onclick={sidebar.toggle}
+	onclick={() => sidebar?.toggle()}
 	title="Toggle Sidebar"
 	class={cn(
 		"hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",

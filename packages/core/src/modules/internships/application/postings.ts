@@ -1,53 +1,48 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
-import { checkRecruitmentGate } from "../../verification/verification.public";
-import type { PostingInput } from "../domain/posting";
-import type { PostingFacts } from "../domain/posting-policy";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { PostingInput } from "@core/modules/internships/domain/posting";
+import type { PostingFacts } from "@core/modules/internships/domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
   canReopenPosting,
   postingFieldErrors,
   publishBlockOf,
-} from "../domain/posting-policy";
+} from "@core/modules/internships/domain/posting-policy";
+import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
+import type { Actor } from "@core/shared/actor";
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
+import { DateTime, Effect } from "effect";
+
 import { InternshipsRepository } from "./ports/internships-repository";
 
-/**
- * The program choices for the posting form.
- * An employer holds `posting:create`, so the read uses that grant. It returns
- * the code, the name, and the id only. The hours target stays school-internal.
- */
 export const listPostingPrograms = Effect.fn("internships.listPostingPrograms")(
   function* listPostingPrograms(input: { actor: Actor }) {
-    yield* authorize({
-      action: "create",
-      actor: input.actor,
-      resource: "posting",
-      targetType: "posting",
+    return yield* Effect.gen(function* listPrograms() {
+      yield* authorize({
+        action: "create",
+        actor: input.actor,
+        resource: "posting",
+        targetType: "posting",
+      });
+      const repository = yield* InternshipsRepository;
+
+      return yield* repository.listProgramOptions;
     });
-    const repository = yield* InternshipsRepository;
-    return yield* repository.listProgramOptions();
   }
 );
 
 const companyScopeOf = (actor: Actor) =>
-  actor.scopeType === "company" && actor.scopeId
+  actor.scopeType === "company" &&
+  actor.scopeId !== null &&
+  actor.scopeId !== ""
     ? { id: actor.scopeId, type: "company" as const }
     : null;
 
-/**
- * The grant check runs first, so a wrong role gets a denial row.
- * The scope check then limits the row to the own company. The repository
- * compares the posting company with the actor company as well.
- */
 const authorizeCompanyPosting = Effect.fn(
   "internships.authorizeCompanyPosting"
 )(function* authorizeCompanyPosting(input: {
@@ -60,21 +55,23 @@ const authorizeCompanyPosting = Effect.fn(
     action: input.action,
     actor: input.actor,
     resource: "posting",
-    ...(scope ? { scope } : {}),
+    scope,
     targetId: input.postingId ?? null,
     targetType: "posting",
   });
+
   if (!scope) {
     return yield* validationError("The account holds no company scope.");
   }
+
   return scope;
 });
 
-/** The dates arrive as ISO strings. An unreadable date is a field error. */
 const toFields = (input: PostingInput) => {
   const startsAt = new Date(input.startsAt);
   const endsAt = new Date(input.endsAt);
   const applicationDeadline = new Date(input.applicationDeadline);
+
   if (
     Number.isNaN(startsAt.getTime()) ||
     Number.isNaN(endsAt.getTime()) ||
@@ -82,6 +79,7 @@ const toFields = (input: PostingInput) => {
   ) {
     return null;
   }
+
   return {
     applicationDeadline,
     conditions: input.conditions,
@@ -96,17 +94,15 @@ const toFields = (input: PostingInput) => {
   };
 };
 
-/**
- * The employer reads its own posting.
- * A wrong company and a missing posting return the same answer.
- */
 const ownedFacts = Effect.fn("internships.ownedFacts")(
   function* ownedFacts(input: { actor: Actor; postingId: string }) {
     const repository = yield* InternshipsRepository;
     const facts = yield* repository.getPostingFacts(input.postingId);
+
     if (!facts || facts.companyId !== input.actor.scopeId) {
       return yield* notFoundError("Posting not found.");
     }
+
     return facts;
   }
 );
@@ -117,16 +113,21 @@ export const createPosting = Effect.fn("internships.createPosting")(
       action: "create",
       actor: input.actor,
     });
-    // A draft needs no recruitment approval. A publication does.
+
     const fields = toFields(input.input);
+
     if (!fields) {
       return yield* validationError("Enter a valid date.");
     }
+
     const [firstError] = postingFieldErrors(fields);
-    if (firstError) {
+
+    if (firstError !== undefined) {
       return yield* validationError(firstError);
     }
+
     const repository = yield* InternshipsRepository;
+
     return yield* repository.createPosting({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -137,7 +138,6 @@ export const createPosting = Effect.fn("internships.createPosting")(
   }
 );
 
-/** The employer edits a posting before the first application (BR-071). */
 export const updatePosting = Effect.fn("internships.updatePosting")(
   function* updatePosting(input: {
     actor: Actor;
@@ -149,10 +149,12 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
       actor: input.actor,
       postingId: input.postingId,
     });
+
     const facts = yield* ownedFacts({
       actor: input.actor,
       postingId: input.postingId,
     });
+
     if (!canEditPosting(facts)) {
       return yield* conflictError(
         facts.applicationCount > 0
@@ -160,15 +162,21 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
           : "A closed posting does not change."
       );
     }
+
     const fields = toFields(input.input);
+
     if (!fields) {
       return yield* validationError("Enter a valid date.");
     }
+
     const [firstError] = postingFieldErrors(fields);
-    if (firstError) {
+
+    if (firstError !== undefined) {
       return yield* validationError(firstError);
     }
+
     const repository = yield* InternshipsRepository;
+
     return yield* repository.updatePosting({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -180,10 +188,6 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
   }
 );
 
-/**
- * The employer publishes a posting.
- * The company and the acting representative need approval first.
- */
 export const publishPosting = Effect.fn("internships.publishPosting")(
   function* publishPosting(input: { actor: Actor; postingId: string }) {
     yield* authorizeCompanyPosting({
@@ -191,20 +195,26 @@ export const publishPosting = Effect.fn("internships.publishPosting")(
       actor: input.actor,
       postingId: input.postingId,
     });
+
     const facts = yield* ownedFacts({
       actor: input.actor,
       postingId: input.postingId,
     });
-    const block = publishBlockOf(facts, new Date());
+
+    const now = yield* DateTime.now;
+
+    const block = publishBlockOf(facts, DateTime.toDateUtc(now));
+
     if (block) {
-      // The message names the exact block, so the employer knows what to change.
       return yield* conflictError(block.message);
     }
+
     yield* checkRecruitmentGate({
       companyId: facts.companyId,
       userId: input.actor.userId,
     });
     const repository = yield* InternshipsRepository;
+
     return yield* repository.publishPosting({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -214,7 +224,6 @@ export const publishPosting = Effect.fn("internships.publishPosting")(
   }
 );
 
-/** The employer closes a published posting with a reason. */
 export const closePosting = Effect.fn("internships.closePosting")(
   function* closePosting(input: {
     actor: Actor;
@@ -227,19 +236,24 @@ export const closePosting = Effect.fn("internships.closePosting")(
       postingId: input.postingId,
     });
     const reason = input.reason.trim();
+
     if (reason.length < 5) {
       return yield* validationError(
         "Write a reason with 5 characters or more."
       );
     }
+
     const facts = yield* ownedFacts({
       actor: input.actor,
       postingId: input.postingId,
     });
+
     if (!canClosePosting(facts)) {
       return yield* conflictError("Only a published posting closes.");
     }
+
     const repository = yield* InternshipsRepository;
+
     return yield* repository.closePosting({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -250,7 +264,6 @@ export const closePosting = Effect.fn("internships.closePosting")(
   }
 );
 
-/** The employer reopens a closed posting before its deadline. */
 export const reopenPosting = Effect.fn("internships.reopenPosting")(
   function* reopenPosting(input: { actor: Actor; postingId: string }) {
     yield* authorizeCompanyPosting({
@@ -258,20 +271,26 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
       actor: input.actor,
       postingId: input.postingId,
     });
+
     const facts = yield* ownedFacts({
       actor: input.actor,
       postingId: input.postingId,
     });
-    if (!canReopenPosting(facts, new Date())) {
+
+    const now = yield* DateTime.now;
+
+    if (!canReopenPosting(facts, DateTime.toDateUtc(now))) {
       return yield* conflictError(
         "A posting reopens before its deadline while the term is active."
       );
     }
+
     yield* checkRecruitmentGate({
       companyId: facts.companyId,
       userId: input.actor.userId,
     });
     const repository = yield* InternshipsRepository;
+
     return yield* repository.reopenPosting({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -294,6 +313,7 @@ export const listPostings = Effect.fn("internships.listPostings")(
       targetType: "posting",
     });
     const repository = yield* InternshipsRepository;
+
     return yield* repository.listPostings({
       companyId: input.actor.role === "employer" ? input.actor.scopeId : null,
       role: input.actor.role,
@@ -315,18 +335,18 @@ export const getPosting = Effect.fn("internships.getPosting")(
     });
     const repository = yield* InternshipsRepository;
     const posting = yield* repository.getPosting(input.postingId);
+
     if (!posting) {
       return yield* notFoundError("Posting not found.");
     }
+
     if (
       input.actor.role === "employer" &&
       posting.companyId !== input.actor.scopeId
     ) {
       return yield* forbiddenError("The posting belongs to another company.");
     }
-    // A student reads only a published posting for the own program in the
-    // active term. The list applies that rule, so the id read reuses it
-    // instead of holding a second copy that can drift.
+
     if (input.actor.role === "student") {
       const visible = yield* repository.listPostings({
         companyId: null,
@@ -334,10 +354,12 @@ export const getPosting = Effect.fn("internships.getPosting")(
         search: "",
         userId: input.actor.userId,
       });
+
       if (!visible.some((row) => row.id === input.postingId)) {
         return yield* notFoundError("Posting not found.");
       }
     }
+
     return posting;
   }
 );

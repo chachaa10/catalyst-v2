@@ -5,17 +5,14 @@ export type VerificationStatus =
   | "rejected"
   | "closed_unapproved";
 
-export const canReopenCase = (status: VerificationStatus): boolean =>
+export const canReopenCase = (status: VerificationStatus) =>
   status === "rejected";
 
-/** The admin assigns one auditor to a submitted case. */
-export const canAssignCase = (status: VerificationStatus): boolean =>
+export const canAssignCase = (status: VerificationStatus) =>
   status === "submitted";
 
-/** A case with no decision closes unapproved when the term ends. */
-export const isUndecidedCase = (status: VerificationStatus): boolean =>
+export const isUndecidedCase = (status: VerificationStatus) =>
   status === "draft" || status === "submitted";
 
-/** The whole days since the employer submitted the case. */
-export const caseAgeDays = (startedAt: Date, now: Date = new Date()): number =>
+export const caseAgeDays = (startedAt: Date, now: Date = new Date()) =>
   Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 86_400_000));

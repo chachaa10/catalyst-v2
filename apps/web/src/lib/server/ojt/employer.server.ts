@@ -26,108 +26,104 @@ import type {
 import type {
   CompanyCheckView,
   CompanyEvidenceRow,
-  CompanyPlacementView,
   CompanyStatus,
   CompanyView,
-  MembershipStatus,
-  OwnMembershipView,
 } from "#lib/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
-/**
- * The Employer adapter for the company record.
- *
- * Two separate checks decide whether the account may recruit in Catalyst:
- * the company registration, and the authority of the person who acts for it.
- * The core owns both checks. This adapter reads the state and submits the
- * evidence. It never decides a check, and it holds no school decision.
- */
-
-/** The own company file download route. The core grants the read by document. */
 export const employerFileHref = (documentId: string) =>
   `/employer/files/${documentId}`;
 
-/** The company identity state from the registration review. */
 const toCompanyStatus = (input: {
   company: CompanyDetail | null;
   registration: RecruitmentSubmissionStatus | null;
-}): CompanyStatus => {
+}) => {
   if (input.company?.status === "suspended") {
     return "suspended";
   }
+
   if (input.registration === "approved") {
     return "verified";
   }
+
   if (input.registration === "rejected") {
     return "rejected";
   }
+
   if (input.registration === "returned") {
     return "returned";
   }
+
   if (input.registration === "in_review") {
     return "pending";
   }
+
   return "unverified";
 };
 
-const toMembershipStatus = (
-  clearance: RecruitmentClearance
-): MembershipStatus => {
+const toMembershipStatus = (clearance: RecruitmentClearance) => {
   if (clearance.representativeReview === "approved") {
     return "active";
   }
+
   if (clearance.representativeReview === "rejected") {
     return "revoked";
   }
+
   if (clearance.membershipActive) {
     return "pending";
   }
+
   return "none";
 };
 
-const toRepresentativeStatus = (
-  clearance: RecruitmentClearance
-): CompanyView["representativeStatus"] => {
+const toRepresentativeStatus = (clearance: RecruitmentClearance) => {
   if (clearance.representativeReview === "approved") {
     return "verified";
   }
+
   if (clearance.representativeReview === "rejected") {
     return "rejected";
   }
+
   return clearance.representativeReview === "returned" ? "returned" : "pending";
 };
 
-/** The reason that keeps recruitment closed, in the order the core checks it. */
 const blockedReason = (input: {
   company: CompanyDetail | null;
   clearance: RecruitmentClearance;
   companyStatus: CompanyStatus;
   representativeStatus: CompanyView["representativeStatus"];
-}): string | null => {
+}) => {
   if (input.companyStatus === "suspended") {
     return "The school suspended recruitment for this company. Live placements continue.";
   }
+
   if (input.clearance.companyReview !== "approved") {
     return "The Company Auditor has not approved the company registration. You cannot publish a posting yet.";
   }
+
   if (input.clearance.representativeReview !== "approved") {
     return input.representativeStatus === "rejected"
       ? "The Company Auditor rejected your access to this company. Ask the school which evidence to send."
       : "The Company Auditor has not approved your access to this company. You cannot publish a posting yet.";
   }
+
   return null;
 };
 
 type CheckKind = CompanyCheckView["key"];
 
-/**
- * The newest request of one check.
- * The screen reads the reason and the decision owner from it, so the two
- * checks never borrow each other's state.
- */
+const isCheckState = (value: string): value is CompanyCheckView["state"] =>
+  value === "missing" ||
+  value === "in_review" ||
+  value === "returned" ||
+  value === "approved" ||
+  value === "rejected";
+
 const checkOf = (
   rows: readonly {
     auditorName: string | null;
@@ -138,37 +134,35 @@ const checkOf = (
     submittedAt: string | null;
   }[],
   kind: CheckKind
-): CompanyCheckView => {
+) => {
   const rowsOfKind = rows
     .filter((row) => row.kind === kind)
     .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
+
   const [latest] = rowsOfKind.slice(-1);
+
   return {
     key: kind,
     label: recruitmentReviewKindLabels[kind],
     ownerName: latest?.auditorName ?? null,
     reason: latest?.decisionReason ?? null,
     state:
-      (latest?.latestStatus as CompanyCheckView["state"] | null) ?? "missing",
+      latest !== undefined &&
+      latest.latestStatus !== null &&
+      isCheckState(latest.latestStatus)
+        ? latest.latestStatus
+        : "missing",
     submittedAt: latest?.submittedAt ?? null,
   };
 };
 
-/**
- * core: organizations.getCompany({ actor, companyId: actor.scopeId })
- * core: verification.readRecruitmentClearance({ companyId, userId })
- * core: verification.listReviewRequests({ actor })
- *
- * The company row and the two review states come together, so the screen
- * never says "approved" from one check alone.
- */
-export const getOwnCompany = async (
+export const getOwnCompany: (
   input: ActorInput
-): Promise<OjtResult<CompanyView>> => {
+) => Promise<OjtResult<CompanyView>> = async (input) => {
   const companyId =
     input.actor.scopeType === "company" ? input.actor.scopeId : null;
 
-  if (!companyId) {
+  if (companyId === null || companyId === "") {
     return {
       failure: {
         code: "VALIDATION",
@@ -179,10 +173,22 @@ export const getOwnCompany = async (
     };
   }
 
-  const company = await runOjt(getCompany({ actor: input.actor, companyId }));
+  const company: OjtResult<CompanyDetail | null> = await runOjt(
+    getCompany({ actor: input.actor, companyId })
+  );
 
   if (!company.ok) {
     return company;
+  }
+
+  if (company.value === null) {
+    return {
+      failure: {
+        code: "NOT_FOUND",
+        message: "The company details are not on record.",
+      },
+      ok: false,
+    };
   }
 
   const [clearance, requests] = await Promise.all([
@@ -202,7 +208,9 @@ export const getOwnCompany = async (
     company: company.value,
     registration: clearance.value.companyReview,
   });
+
   const representativeStatus = toRepresentativeStatus(clearance.value);
+
   const blocked = blockedReason({
     clearance: clearance.value,
     company: company.value,
@@ -210,10 +218,6 @@ export const getOwnCompany = async (
     representativeStatus,
   });
 
-  /**
-   * The company read holds no document list, so the screen names the two
-   * checks and the reason. It never shows a file row it cannot open.
-   */
   const evidence: CompanyEvidenceRow[] = [];
 
   return {
@@ -238,25 +242,16 @@ export const getOwnCompany = async (
 };
 
 export interface OwnCompanySave {
-  /** The company that already holds this name and address, if any. */
   duplicateCompanyName: string | null;
   result: OjtResult<null>;
 }
 
-/**
- * core: organizations.findMatchingCompany({ actor, name, address }) before a
- * new company. BR-024 blocks a second record for one company, so the screen
- * sends the employer to the existing one.
- * core: organizations.resubmitCompany({ actor, companyId, company }) for an
- * existing company. organizations.signupEmployer({ actor, company }) when the
- * account holds no company yet.
- */
 export const saveOwnCompany = async (input: {
   actor: Actor;
   address: string;
   contactEmail: string;
   name: string;
-}): Promise<OwnCompanySave> => {
+}) => {
   const companyId =
     input.actor.scopeType === "company" ? input.actor.scopeId : null;
 
@@ -270,9 +265,7 @@ export const saveOwnCompany = async (input: {
     website: null,
   };
 
-  if (!companyId) {
-    // The rule lives in the core. The screen needs the existing name to
-    // offer the join, so the adapter reads the match first.
+  if (companyId === null || companyId === "") {
     const held = await runOjt(
       findMatchingCompany({
         actor: input.actor,
@@ -280,9 +273,11 @@ export const saveOwnCompany = async (input: {
         name: input.name,
       })
     );
+
     if (!held.ok) {
       return { duplicateCompanyName: null, result: held };
     }
+
     if (held.value) {
       return {
         duplicateCompanyName: held.value.name,
@@ -297,15 +292,16 @@ export const saveOwnCompany = async (input: {
     }
   }
 
-  const result = companyId
-    ? await runOjt(
-        resubmitCompany({
-          actor: input.actor,
-          company: profile,
-          companyId,
-        })
-      )
-    : await runOjt(signupEmployer({ actor: input.actor, company: profile }));
+  const result =
+    companyId !== null && companyId !== ""
+      ? await runOjt(
+          resubmitCompany({
+            actor: input.actor,
+            company: profile,
+            companyId,
+          })
+        )
+      : await runOjt(signupEmployer({ actor: input.actor, company: profile }));
 
   return {
     duplicateCompanyName: null,
@@ -313,18 +309,11 @@ export const saveOwnCompany = async (input: {
   };
 };
 
-/**
- * core: organizations.listCompanies({ actor, search }) to resolve the company
- * id, then organizations.requestMembership({ actor, actorName, companyId }).
- *
- * The request grants nothing. The Admin decides, and a second request for the
- * same company answers with the pending row instead of a second write.
- */
 export const requestCompanyMembership = async (input: {
   actor: Actor;
   actorName: string;
   companyName: string;
-}): Promise<OjtResult<null>> => {
+}) => {
   const name = input.companyName.trim();
 
   if (name.length < 2) {
@@ -368,11 +357,8 @@ export const requestCompanyMembership = async (input: {
   return result.ok ? { ok: true, value: null } : result;
 };
 
-/** core: organizations.listOwnMemberships({ actor }) */
-export const listOwnMembershipRequests = (
-  input: ActorInput
-): Promise<OjtResult<OwnMembershipView[]>> =>
-  runOjt(listOwnMemberships({ actor: input.actor })).then((result) =>
+export const listOwnMembershipRequests = async (input: ActorInput) =>
+  await runOjt(listOwnMemberships({ actor: input.actor })).then((result) =>
     result.ok
       ? {
           ok: true,
@@ -388,16 +374,11 @@ export const listOwnMembershipRequests = (
       : result
   );
 
-/**
- * core: documents.authorizePrivateUpload({ ownerType: "company",
- * type: "registration" }), then
- * verification.submitCompanyRegistrationEvidence({ actor, documentIds })
- */
 export const uploadRegistrationEvidence = async (input: {
   actor: Actor;
   file: UploadedFile;
-}): Promise<OjtResult<null>> => {
-  const stored = await runOjt(
+}) => {
+  const stored = await runOjt<{ documentId: string }, unknown>(
     storePrivateUpload({
       actor: input.actor,
       file: input.file,
@@ -420,16 +401,11 @@ export const uploadRegistrationEvidence = async (input: {
   return submitted.ok ? { ok: true, value: null } : submitted;
 };
 
-/**
- * core: documents.authorizePrivateUpload({ ownerType: "company",
- * type: "representative_authority" }), then
- * verification.submitRepresentativeEvidence({ actor, documentIds })
- */
 export const uploadRepresentativeEvidence = async (input: {
   actor: Actor;
   file: UploadedFile;
-}): Promise<OjtResult<null>> => {
-  const stored = await runOjt(
+}) => {
+  const stored = await runOjt<{ documentId: string }, unknown>(
     storePrivateUpload({
       actor: input.actor,
       file: input.file,
@@ -457,16 +433,11 @@ export interface PrivateFileGrantView {
   storageKey: string;
 }
 
-/**
- * core: documents.openPrivateFile({ actor, documentId })
- * One route serves the company evidence and the applicant files, because the
- * core scope check decides what this account may open.
- */
-export const readEmployerFile = (input: {
+export const readEmployerFile = async (input: {
   actor: Actor;
   documentId: string;
-}): Promise<OjtResult<PrivateFileGrantView>> =>
-  runOjt(
+}) =>
+  await runOjt(
     openPrivateFile({ actor: input.actor, documentId: input.documentId })
   ).then((result) =>
     result.ok
@@ -480,32 +451,22 @@ export const readEmployerFile = (input: {
       : result
   );
 
-/** core: documents.openPrivateFile({ actor, documentId }) */
-export const readCompanyEvidence = (input: {
+export const readCompanyEvidence = async (input: {
   actor: Actor;
   documentId: string;
-}): Promise<OjtResult<PrivateFileGrantView>> => readEmployerFile(input);
+}) => await readEmployerFile(input);
 
-/**
- * core: documents.openPrivateFile({ actor, documentId }) for the resume or the
- * endorsement. The core allows an applicant file only for the own company with
- * a live consent, and it writes the read audit row.
- */
-export const readApplicantFile = (input: {
+export const readApplicantFile = async (input: {
   actor: Actor;
   applicationId: string;
   documentId: string;
-}): Promise<OjtResult<PrivateFileGrantView>> => readEmployerFile(input);
+}) => await readEmployerFile(input);
 
-/**
- * core: organizations.listCompanyPlacements({ actor, search })
- * Nine narrow fields. No student email, no student ID, no file, no hours.
- */
-export const listCompanyPlacements = (input: {
+export const listCompanyPlacements = async (input: {
   actor: Actor;
   search: string;
-}): Promise<OjtResult<CompanyPlacementView[]>> =>
-  runOjt(
+}) =>
+  await runOjt(
     listCompanyPlacementsCore({ actor: input.actor, search: input.search })
   ).then((result) =>
     result.ok

@@ -1,55 +1,114 @@
-/**
- * The action transport for the Admin forms in this migration slice.
- *
- * A TanStack form posts to a named SvelteKit action without an enhanced-form
- * navigation. The native POST stays on the form, so the same action still
- * renders server feedback when JavaScript is off.
- */
 import { applyAction, deserialize } from "$app/forms";
+import { z } from "zod";
 
 import { settle } from "#lib/settle.ts";
 
+const failureTextSchema = z
+  .string()
+  .optional()
+  .transform((value) =>
+    value !== undefined && value.trim().length > 0 ? value : undefined
+  );
+
+const failureSchema = z.object({
+  error: failureTextSchema,
+  message: failureTextSchema,
+});
+
+const resultSchema = z.discriminatedUnion("type", [
+  z.object({
+    data: z.unknown().optional(),
+    location: z.string(),
+    status: z.number(),
+    type: z.literal("success"),
+  }),
+  z.object({
+    data: z.unknown().optional(),
+    location: z.string(),
+    status: z.number(),
+    type: z.literal("failure"),
+  }),
+  z.object({
+    location: z.string(),
+    status: z.number(),
+    type: z.literal("redirect"),
+  }),
+  z.object({
+    location: z.string().optional(),
+    status: z.number().optional(),
+    type: z.literal("error"),
+  }),
+]);
+
+interface FailureData {
+  readonly [key: string]: string | undefined;
+  readonly error?: string;
+  readonly message?: string;
+}
+
+export type AdminFailureData = FailureData;
+
 export type AdminActionResult<T> =
   | { data: T; type: "success" }
-  | { data: Record<string, unknown>; type: "failure" }
+  | { data: FailureData; type: "failure" }
   | { type: "error" }
   | { type: "redirect" };
 
-export const postAdminAction = async <T extends Record<string, unknown>>(
+export const postAdminAction = async <T>(
   action: string,
-  values: Record<string, string>
-): Promise<AdminActionResult<T>> => {
+  values: Record<string, string>,
+  parseSuccess?: z.ZodType<T>
+) => {
   const body = new URLSearchParams(values);
+
   const sent = await settle(async () => {
     const response = await fetch(`?/${action}`, {
       body,
       headers: { accept: "application/json", "x-sveltekit-action": "true" },
       method: "POST",
     });
-    return deserialize<T, Record<string, unknown>>(await response.text());
+
+    return deserialize(await response.text());
   });
-  if (!sent.ok) {
+
+  const raw: unknown = sent.ok ? sent.value : null;
+  const parsed = resultSchema.safeParse(raw);
+
+  if (!parsed.success) {
     return { type: "error" };
   }
-  const result = sent.value;
-  if (result.type === "success" && result.data) {
-    return { data: result.data, type: "success" };
+
+  const result = parsed.data;
+
+  if (result.type === "success") {
+    const success = (parseSuccess ?? z.custom<T>()).safeParse(result.data);
+
+    return success.success
+      ? { data: success.data, type: "success" }
+      : { type: "error" };
   }
-  if (result.type === "failure" && result.data) {
-    return { data: result.data, type: "failure" };
+
+  if (result.type === "failure") {
+    const failure = failureSchema.safeParse(result.data);
+
+    return {
+      data: failure.success ? failure.data : {},
+      type: "failure",
+    };
   }
+
   if (result.type === "redirect") {
-    await applyAction(result);
+    await applyAction({
+      location: result.location,
+      status: result.status,
+      type: "redirect",
+    });
+
     return { type: "redirect" };
   }
+
   return { type: "error" };
 };
 
-/** Read one error sentence from an action failure body. */
-export const failureText = (
-  data: Record<string, unknown>,
-  fallback: string
-): string => {
-  const text = data["message"] ?? data["error"];
-  return typeof text === "string" && text.trim().length > 0 ? text : fallback;
-};
+export const failureText = (data: FailureData, fallback: string) =>
+  data.message ?? data.error ?? fallback;

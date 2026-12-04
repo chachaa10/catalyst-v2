@@ -8,18 +8,27 @@
   import { schoolTerms } from "#lib/documents/terms.js";
 
   import type { PageProps } from "./$types";
-  import { postAction, stateOf } from "../login/form-transport.js";
+  import { postAction, stateOf } from "@/routes/login/form-transport.js";
   import { acceptTermsSchema } from "./schema";
 
   let { data, form }: PageProps = $props();
   const published = $derived(data.terms);
-  // A short published copy is a placeholder. The page keeps the full document.
+  
   const publishedIsComplete = $derived(isCompleteCopy(published?.body));
 
   interface TermsFormState {
     error?: string;
   }
-  const initial = untrack(() => (form as TermsFormState | null) ?? null);
+
+  const isTermsFormState = (value: unknown): value is TermsFormState =>
+    typeof value === "object" &&
+    value !== null &&
+    (!("error" in value) || typeof value.error === "string");
+
+  const initial = untrack(() =>
+    form !== null && isTermsFormState(form) ? form : null
+  );
+
   let failure = $state(initial?.error ?? "");
   let status = $state("");
 
@@ -29,12 +38,16 @@
       failure = "";
       status = "Saving acceptance…";
       const outcome = await postAction("accept", value);
+
       if (!outcome.ok) {
-        failure = outcome.error;
+        failure = outcome.error ?? "";
         status = "";
+
         return;
       }
-      const state = stateOf(outcome.result);
+
+      const state = outcome.result ? stateOf(outcome.result) : null;
+
       if (state?.error) {
         failure = state.error;
         status = "";
@@ -42,6 +55,7 @@
     },
     validators: { onBlur: acceptTermsSchema, onSubmit: acceptTermsSchema },
   }));
+
   const submitting = termsForm.useSelector((state) => state.isSubmitting);
 </script>
 

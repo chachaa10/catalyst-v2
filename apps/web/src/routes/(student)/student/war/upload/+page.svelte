@@ -35,13 +35,87 @@
   let { data, form: actionForm }: PageProps = $props();
 
   const client = useQueryClient();
-  const values = $derived(
-    (actionForm && "values" in actionForm && actionForm.values
-      ? actionForm.values
-      : data.form) as Record<string, string | number>
+
+  const formValuesSchema = z.record(
+    z.string(),
+    z.union([z.string(), z.number()])
   );
+
+  type FormValues = z.infer<typeof formValuesSchema>;
+
+  const isFormValues = (
+    value: FormValues | null | undefined
+  ): value is FormValues => formValuesSchema.safeParse(value).success;
+
+  const uploadFailureSchema = z.object({ error: z.string() }).loose();
+
+  const isUploadFailure = (value: unknown): value is UploadFailure =>
+    uploadFailureSchema.safeParse(value).success;
+
+  const values = $derived(
+    actionForm && "values" in actionForm && isFormValues(actionForm.values)
+      ? actionForm.values
+      : data.form
+  );
+
+  const warStatusSchema = z.enum([
+    "draft",
+    "hours_recorded",
+    "in_review",
+    "none",
+    "returned",
+  ]);
+
+  const warWeekSchema = z.object({
+    decidedAt: z.string().nullable(),
+    id: z.string(),
+    returnReason: z.string().nullable(),
+    revision: z.number(),
+    signedFile: z
+      .object({ fileName: z.string(), href: z.string(), sizeBytes: z.number() })
+      .nullable(),
+    status: warStatusSchema,
+    studentName: z.string(),
+    submittedAt: z.string().nullable(),
+    totalMinutes: z.number().nullable(),
+    weekEnd: z.string(),
+    weekNumber: z.number(),
+    weekStart: z.string(),
+  });
+
+  interface WarWeekSource {
+    decidedAt: string | null;
+    id: string;
+    returnReason: string | null;
+    revision: number;
+    signedFile: unknown;
+    status: string;
+    studentName: string;
+    submittedAt: string | null;
+    totalMinutes: number | null;
+    weekEnd: string;
+    weekNumber: number;
+    weekStart: string;
+  }
+
+  const warWeeksOf = (
+    value: readonly WarWeekSource[] | null | undefined
+  ) => {
+    const parsed = z.array(warWeekSchema).safeParse(value);
+
+    return parsed.success ? parsed.data : [];
+  };
+
+  const warToneOf = (status: string) => {
+    const parsed = warStatusSchema.safeParse(status);
+
+    return parsed.success ? warTone[parsed.data] : undefined;
+  };
+
   const weeks = $derived(
-    data.weeks.toSorted((left, right) => right.weekNumber - left.weekNumber)
+    warWeeksOf(data.weeks).toSorted(
+      (left, right) => right.weekNumber - left.weekNumber
+    )
   );
 
   const signedWeekSchema = z.object({
@@ -62,18 +136,18 @@
       if (!element) {
         return;
       }
+
       failure = null;
       const body = new FormData(element);
-      const result = await submitUpload(
-        client,
-        data.scope,
-        data.weeks,
-        body
-      );
+
+      const result = await submitUpload(client, data.scope, weeks, body);
+
       if (!result.ok) {
         ({ failure } = result);
+
         return;
       }
+
       formApi.reset({
         reportId: "",
         weekEnd: data.form.weekEnd,
@@ -87,25 +161,43 @@
 
   let failure = $state<UploadFailure | null>(
     untrack(() =>
-      actionForm && "error" in actionForm
-        ? (actionForm as UploadFailure)
-        : null
+      actionForm && isUploadFailure(actionForm) ? actionForm : null
     )
   );
+
   let element: HTMLFormElement | undefined;
+
   const rememberForm = (node: HTMLFormElement) => {
     element = node;
+
     return () => {
       element = undefined;
     };
   };
 
-  const messages = (errors: readonly unknown[]) =>
-    errors.map((entry) =>
-      typeof entry === "string"
-        ? entry
-        : ((entry as { message?: string })?.message ?? String(entry))
-    );
+  const formErrorSchema = z.union([
+    z.string(),
+    z.object({ message: z.string() }).loose(),
+  ]);
+
+  const formErrorsSchema = z.array(formErrorSchema);
+
+  type FormErrors = z.infer<typeof formErrorsSchema>;
+
+  const isTextFieldError = (entry: FormErrors[number]): entry is string =>
+    z.string().safeParse(entry).success;
+
+  type MessageEntries = readonly unknown[] | null | undefined;
+
+  const messages = (errors: MessageEntries) => {
+    const parsed = formErrorsSchema.safeParse(errors ?? []);
+
+    return parsed.success
+      ? parsed.data.map((entry) =>
+          isTextFieldError(entry) ? entry : entry.message
+        )
+      : [];
+  };
 </script>
 
 <svelte:head>
@@ -290,7 +382,7 @@
               </p>
             </div>
             <div class="flex items-center gap-2">
-              <StatusBadge label={statusLabel(week.status)} tone={warTone[week.status]} />
+              <StatusBadge label={statusLabel(week.status)} tone={warToneOf(week.status)} />
               <span class="text-[12px] text-muted-foreground">
                 Sent {formatDate(week.submittedAt)}
               </span>

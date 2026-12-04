@@ -22,9 +22,11 @@
   } = $props();
 
   const initial = untrack(() => initialForm ?? null);
+
   let failure = $state.raw<AuthFormState | null>(
     initial?.error || initial?.errors ? initial : null
   );
+
   let status = $state("");
   let resend = $state("");
   let showPassword = $state(false);
@@ -39,36 +41,53 @@
       status = "Signing in…";
       resend = "";
       const sent = await postAction("signIn", value);
+
       if (!sent.ok) {
         failure = { error: sent.error };
         status = "";
+
         return;
       }
-      const state = stateOf(sent.result);
+
+      const state =
+        sent.result === undefined ? null : stateOf(sent.result);
+
       if (state?.error || state?.errors) {
         failure = state;
         status = "";
+
         return;
       }
+
       formApi.reset(signInDefaults);
       status = "";
     },
     validators: { onBlur: signInSchema, onSubmit: signInSchema },
   }));
+
   const submitting = signInForm.useSelector((state) => state.isSubmitting);
 
   const resendVerification = async () => {
     const { identifier } = signInForm.state.values;
+
     if (!identifier) {
       return;
     }
+
     const sent = await postAction("resend", { identifier });
+
     if (!sent.ok) {
-      resend = sent.error;
+      resend =
+        sent.error ?? "The service is unavailable. Try again.";
+
       return;
     }
+
+    const state =
+      sent.result === undefined ? null : stateOf(sent.result);
+
     resend =
-      stateOf(sent.result)?.error ??
+      state?.error ??
       "If the account needs verification, an email is on the way.";
   };
 </script>

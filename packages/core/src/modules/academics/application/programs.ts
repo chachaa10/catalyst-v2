@@ -1,8 +1,9 @@
+import type { ProgramRow } from "@core/modules/academics/domain/academics";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listPrograms = Effect.fn("academics.listPrograms")(
@@ -14,15 +15,13 @@ export const listPrograms = Effect.fn("academics.listPrograms")(
       targetType: "program",
     });
     const repository = yield* AcademicsRepository;
-    return yield* repository.listPrograms();
+
+    const programs: ProgramRow[] = yield* repository.listPrograms;
+
+    return programs satisfies ProgramRow[];
   }
 );
 
-/**
- * Any adviser assigned to the program sets the shared target.
- * The admin does not enter it. The target applies to every student in the
- * program who has not completed OJT.
- */
 export const setProgramHoursTarget = Effect.fn(
   "academics.setProgramHoursTarget"
 )(function* setProgramHoursTarget(input: {
@@ -37,10 +36,13 @@ export const setProgramHoursTarget = Effect.fn(
     targetId: input.id,
     targetType: "program",
   });
+
   if (!Number.isInteger(input.minutes) || input.minutes <= 0) {
     return yield* validationError("Enter the target in whole minutes.");
   }
+
   const repository = yield* AcademicsRepository;
+
   return yield* repository.setProgramHoursTarget({
     actorId: input.actor.userId,
     actorRole: input.actor.role,
@@ -63,6 +65,7 @@ export const setProgramOjtStart = Effect.fn("academics.setProgramOjtStart")(
       targetType: "program",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.setProgramOjtStart({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

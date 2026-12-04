@@ -1,18 +1,17 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import { forbiddenError } from "../../../shared/errors";
-import type { ScopeType } from "../../../shared/roles";
 import type {
   PermissionAction,
   PermissionGrantRow,
   PermissionResource,
-} from "../domain/permissions";
-import { grantKey } from "../domain/permissions";
+} from "@core/modules/identity/domain/permissions";
+import { grantKey } from "@core/modules/identity/domain/permissions";
+import type { Actor } from "@core/shared/actor";
+import { forbiddenError } from "@core/shared/errors";
+import type { ScopeType } from "@core/shared/roles";
+import { Effect } from "effect";
+
 import { DenialAuditWriter } from "./ports/denial-audit-writer";
 import { IdentityRepository } from "./ports/identity-repository";
 
-/** The record scope of one target. The admin holds the global scope. */
 export interface RecordScope {
   id: string;
   type: ScopeType;
@@ -29,10 +28,6 @@ export interface AuthorizeInput {
   targetType: string;
 }
 
-/**
- * One guard for the role, the permission, and the scope.
- * A denial writes an audit row and returns a forbidden error.
- */
 export const authorize = Effect.fn("identity.authorize")(function* authorize(
   input: AuthorizeInput
 ) {
@@ -57,23 +52,28 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
         targetId: input.targetId ?? null,
         targetType: input.targetType,
       });
+
       return yield* forbiddenError(
         "You do not have permission for this action."
       );
     });
 
   const grants = yield* repository.grantsForRole(input.actor.role);
+
   const allowed = grants.some(
     (row) => row.allowed && grantKey(row.resource, row.action) === grant
   );
+
   if (!allowed) {
     return yield* deny("no permission");
   }
 
   const { scope } = input;
+
   if (scope && input.actor.scopeType !== "global") {
     const inScope =
       scope.type === input.actor.scopeType && scope.id === input.actor.scopeId;
+
     if (!inScope) {
       return yield* deny("out of scope");
     }
@@ -82,26 +82,23 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
   return grant;
 });
 
-/** The grant set for the actor role. The screen uses it to hide controls. */
 export const getActorGrants = Effect.fn("identity.getActorGrants")(
   function* getActorGrants(input: { actor: Actor }) {
     const repository = yield* IdentityRepository;
+
     return yield* repository.grantsForRole(input.actor.role);
   }
 );
 
-/**
- * Read the grant set without a failure. The screen calls this to decide which
- * control to show. The screen is not the security boundary.
- */
 export const grantsForActor = (
   grants: readonly Pick<PermissionGrantRow, "action" | "allowed" | "resource">[]
 ) => {
   const set = new Set<string>(
-    grants
-      .filter((row) => row.allowed)
-      .map((row) => grantKey(row.resource, row.action))
+    grants.flatMap((row) =>
+      row.allowed ? [grantKey(row.resource, row.action)] : []
+    )
   );
+
   return (resource: PermissionResource, action: PermissionAction) =>
     set.has(grantKey(resource, action));
 };

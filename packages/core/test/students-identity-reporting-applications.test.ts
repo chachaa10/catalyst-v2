@@ -1,48 +1,38 @@
-/**
- * The student, identity, reporting, application, and audit slices against a
- * real database.
- * Each test opens one transaction and rolls it back.
- */
 import { RoleScope, UserRole, UserState } from "@catalyst-v2/db/generated";
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-
 import {
   applyToPosting,
   reviewApplication,
   scheduleInterview,
   withdrawApplication,
-} from "../src/modules/applications/applications.public";
-import { archiveOldAuditRows } from "../src/modules/audit/audit.public";
+} from "@core/modules/applications/applications.public";
+import { archiveOldAuditRows } from "@core/modules/audit/audit.public";
 import {
   assignRole,
   getActorGrants,
   roles,
-} from "../src/modules/identity/identity.public";
-import { loadOjtAggregate } from "../src/modules/reporting/reporting.public";
+} from "@core/modules/identity/identity.public";
+import { loadOjtAggregate } from "@core/modules/reporting/reporting.public";
 import {
   getStudent,
   listStudentOptions,
   listStudents,
   requestDataSubject,
-} from "../src/modules/students/students.public";
-import { seedApplication } from "./harness/application-fixtures";
-import { withTestDatabase } from "./harness/database";
-import { seedMinimum } from "./harness/fixtures";
-import { createActor } from "./harness/recruitment-fixtures";
+} from "@core/modules/students/students.public";
+import { seedApplication } from "@core/test/harness/application.fixture";
+import { withTestDatabase } from "@core/test/harness/database";
+import { seedMinimum } from "@core/test/harness/minimum.fixture";
+import { createActor } from "@core/test/harness/recruitment.fixture";
 import {
   seedLivePlacement as seedStudentLivePlacement,
   seedProgram,
   seedSectionCourse,
   seedStudent,
   studentId,
-} from "./harness/students-fixtures";
-import { seedLivePlacement } from "./harness/workflow-fixtures";
+} from "@core/test/harness/students.fixture";
+import { seedLivePlacement } from "@core/test/harness/workflow.fixture";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
 
-/**
- * The error code and the message, or "ok" when the use case succeeds.
- * A refusal is a value here, not an exception.
- */
 const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
   E extends { code: string; message: string },
@@ -72,19 +62,21 @@ const apply = (seed: Awaited<ReturnType<typeof seedApplication>>) =>
   });
 
 describe("student roster reads", () => {
-  it("lists the active student records for the admin", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("lists the active student records for the admin", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const nina = await seedStudent(db, seed, {
         firstName: "Nina",
         surname: "Santos",
       });
+
       const bo = await seedStudent(db, seed, { firstName: "Bo" });
 
       const rows = await run(listStudents({ actor: seed.adminActor }));
 
       const ids = rows.map((row) => row.studentId).toSorted();
-      expect(ids).toEqual([nina.studentId, bo.studentId].toSorted());
+      expect(ids).toStrictEqual([nina.studentId, bo.studentId].toSorted());
       expect(rows.find((row) => row.id === nina.id)).toMatchObject({
         accountState: "none",
         name: "Nina Santos",
@@ -95,11 +87,13 @@ describe("student roster reads", () => {
         userId: null,
         yearLevel: 3,
       });
-    }));
+    });
+  });
 
-  it("reads one student record and writes the sensitive read row", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reads one student record and writes the sensitive read row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const student = await seedStudent(db, seed, {
         firstName: "Nina",
         surname: "Santos",
@@ -117,9 +111,11 @@ describe("student roster reads", () => {
         studentId: student.studentId,
         surname: "Santos",
       });
+
       const audits = await db.auditEvent.findMany({
         where: { action: "student_record.read", targetId: student.id },
       });
+
       expect(audits).toHaveLength(1);
       expect(audits[0]?.outcome).toBe("done");
       expect(audits[0]?.actorRole).toBe("admin");
@@ -128,30 +124,33 @@ describe("student roster reads", () => {
         outcomeOf(getStudent({ actor: seed.adminActor, id: "no-such-student" }))
       );
 
-      expect(missing).toEqual({
+      expect(missing).toStrictEqual({
         code: "NOT_FOUND",
         message: "Student not found.",
       });
-    }));
+    });
+  });
 
-  it("holds the narrow program and section course options", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("holds the narrow program and section course options", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const options = await run(listStudentOptions({ actor: seed.adminActor }));
 
       const program = options.programs.find((row) => row.id === seed.programId);
+
       const sectionCourse = options.sectionCourses.find(
         (row) => row.id === seed.sectionCourseId
       );
+
       expect(options.institutionId).toBe(seed.institutionId);
-      expect(program).toEqual({
+      expect(program).toStrictEqual({
         code: "BSCE",
         id: seed.programId,
         name: "BS Civil Engineering",
         ojtStartYear: 3,
       });
-      expect(sectionCourse).toEqual({
+      expect(sectionCourse).toStrictEqual({
         courseCode: "OJT",
         id: seed.sectionCourseId,
         programId: seed.programId,
@@ -159,13 +158,13 @@ describe("student roster reads", () => {
         termId: seed.termId,
         yearLevel: 3,
       });
-      expect(Object.keys(program ?? {}).toSorted()).toEqual([
+      expect(Object.keys(program ?? {}).toSorted()).toStrictEqual([
         "code",
         "id",
         "name",
         "ojtStartYear",
       ]);
-      expect(Object.keys(sectionCourse ?? {}).toSorted()).toEqual([
+      expect(Object.keys(sectionCourse ?? {}).toSorted()).toStrictEqual([
         "courseCode",
         "id",
         "programId",
@@ -173,31 +172,37 @@ describe("student roster reads", () => {
         "termId",
         "yearLevel",
       ]);
-    }));
+    });
+  });
 
-  it("the adviser roster read", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("the adviser roster read", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
       const placed = await seedStudent(db, seed, { firstName: "Placed" });
       const other = await seedStudent(db, seed, { firstName: "Other" });
-      // The adviser of record holds one live placement of the first student.
+
       await seedStudentLivePlacement(db, seed, placed.id);
 
       const rows = await run(listStudents({ actor: seed.adviserActor }));
 
-      expect(rows.map((row) => row.studentId)).toEqual([placed.studentId]);
+      expect(rows.map((row) => row.studentId)).toStrictEqual([
+        placed.studentId,
+      ]);
       expect(rows.map((row) => row.studentId)).not.toContain(other.studentId);
-    }));
+    });
+  });
 
-  it("reads the own student record and refuses another student record", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("reads the own student record and refuses another student record", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const account = await createActor(db, {
         name: "Sam Student",
         role: UserRole.STUDENT,
         scopeId: seed.programId,
         scopeType: RoleScope.PROGRAM,
       });
+
       const own = await db.studentProfile.create({
         data: {
           firstName: "Sam",
@@ -209,6 +214,7 @@ describe("student roster reads", () => {
         },
         select: { id: true },
       });
+
       const other = await seedStudent(db, seed, { firstName: "Other" });
 
       const detail = await run(getStudent({ actor: account, id: own.id }));
@@ -220,23 +226,26 @@ describe("student roster reads", () => {
         outcomeOf(getStudent({ actor: account, id: other.id }))
       );
 
-      expect(foreign).toEqual({
+      expect(foreign).toStrictEqual({
         code: "NOT_FOUND",
         message: "Student not found.",
       });
-    }));
+    });
+  });
 });
 
 describe("student data subject request", () => {
-  it("records the request of the signed-in student with one audit row", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("records the request of the signed-in student with one audit row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const account = await createActor(db, {
         name: "Sam Student",
         role: UserRole.STUDENT,
         scopeId: seed.programId,
         scopeType: RoleScope.PROGRAM,
       });
+
       const profile = await db.studentProfile.create({
         data: {
           firstName: "Sam",
@@ -264,26 +273,33 @@ describe("student data subject request", () => {
         status: "submitted",
         type: "access",
       });
+
       const stored = await db.dataSubjectRequest.findUniqueOrThrow({
         where: { id: row.id },
       });
+
       expect(stored.profileId).toBe(profile.id);
+
       const audits = await db.auditEvent.findMany({
         where: { action: "data_request.create", targetId: row.id },
       });
+
       expect(audits).toHaveLength(1);
       expect(audits[0]?.actorRole).toBe("student");
-    }));
+    });
+  });
 
-  it("refuses short details and keeps no row", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("refuses short details and keeps no row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const account = await createActor(db, {
         name: "Sam Student",
         role: UserRole.STUDENT,
         scopeId: seed.programId,
         scopeType: RoleScope.PROGRAM,
       });
+
       await db.studentProfile.create({
         data: {
           firstName: "Sam",
@@ -305,19 +321,20 @@ describe("student data subject request", () => {
         )
       );
 
-      expect(outcome).toEqual({
+      expect(outcome).toStrictEqual({
         code: "VALIDATION",
         message: "Enter the details. Use 10 characters or more.",
       });
-      expect(await db.dataSubjectRequest.count()).toBe(0);
-    }));
+      await expect(db.dataSubjectRequest.count()).resolves.toBe(0);
+    });
+  });
 });
 
 describe("role assignment and grants", () => {
-  it("assigns the role with the chosen scope and one audit row", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("assigns the role with the chosen scope and one audit row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
-      // One user holds one active role, so the target starts without one.
+
       const targetId = "user-new-auditor";
       await db.user.create({
         data: {
@@ -347,30 +364,37 @@ describe("role assignment and grants", () => {
         scopeType: "program",
         userId: targetId,
       });
+
       const stored = await db.userRoleAssignment.findUniqueOrThrow({
         where: { id: created.id },
       });
+
       expect(stored.role).toBe("AUDITOR");
       expect(stored.scopeType).toBe("PROGRAM");
+
       const audits = await db.auditEvent.findMany({
         where: {
           action: "identity.role.assign",
           targetId,
         },
       });
+
       expect(audits).toHaveLength(1);
       expect(audits[0]?.actorRole).toBe("admin");
-    }));
+    });
+  });
 
-  it("refuses a scope that the role does not take and a caller that is not the admin", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("refuses a scope that the role does not take and a caller that is not the admin", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
+
       const target = await createActor(db, {
         name: "Sam Student",
         role: UserRole.STUDENT,
         scopeId: seed.programId,
         scopeType: RoleScope.PROGRAM,
       });
+
       const count = await db.userRoleAssignment.count();
 
       const wrongScope = await run(
@@ -384,6 +408,7 @@ describe("role assignment and grants", () => {
           })
         )
       );
+
       const notAdmin = await run(
         outcomeOf(
           assignRole({
@@ -396,56 +421,73 @@ describe("role assignment and grants", () => {
         )
       );
 
-      expect(wrongScope).toEqual({
+      expect(wrongScope).toStrictEqual({
         code: "VALIDATION",
         message: "adviser cannot use section scope.",
       });
-      expect(notAdmin).toEqual({
+      expect(notAdmin).toStrictEqual({
         code: "FORBIDDEN",
         message: "Only an admin can assign roles.",
       });
-      expect(await db.userRoleAssignment.count()).toBe(count);
-    }));
+      await expect(db.userRoleAssignment.count()).resolves.toBe(count);
+    });
+  });
 
-  it("returns the grant set and refuses a role without the student grant", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("returns the grant set and refuses a role without the student grant", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
 
       const auditorGrants = await run(
         getActorGrants({ actor: seed.auditorActor })
       );
+
       const adminGrants = await run(getActorGrants({ actor: seed.adminActor }));
 
-      expect(grantKeys(adminGrants)).toContain("student:read");
-      expect(grantKeys(auditorGrants)).toContain("company:read");
-      expect(grantKeys(auditorGrants)).not.toContain("student:read");
-      expect(auditorGrants.every((row) => row.allowed)).toBe(true);
-      expect(roles).toContain(seed.auditorActor.role);
+      expect({
+        adminStudentGrant: grantKeys(adminGrants).includes("student:read"),
+        auditorAllowed: auditorGrants.every((row) => row.allowed),
+        auditorCompanyGrant: grantKeys(auditorGrants).includes("company:read"),
+        auditorRole: roles.includes(seed.auditorActor.role),
+        auditorStudentGrant: grantKeys(auditorGrants).includes("student:read"),
+      }).toStrictEqual({
+        adminStudentGrant: true,
+        auditorAllowed: true,
+        auditorCompanyGrant: true,
+        auditorRole: true,
+        auditorStudentGrant: false,
+      });
 
       const refusal = await run(
         outcomeOf(listStudents({ actor: seed.auditorActor }))
       );
 
-      expect(refusal).toEqual({
+      expect(refusal).toStrictEqual({
         code: "FORBIDDEN",
         message: "You do not have permission for this action.",
       });
+
       const denial = await db.auditEvent.findFirstOrThrow({
         where: { action: "student.read", outcome: "denied" },
       });
-      expect(denial.actorRole).toBe("auditor");
-      expect(denial.targetType).toBe("student");
-    }));
+
+      expect({
+        actorRole: denial.actorRole,
+        targetType: denial.targetType,
+      }).toStrictEqual({ actorRole: "auditor", targetType: "student" });
+    });
+  });
 });
 
 describe("OJT aggregate", () => {
-  it("counts the placements for the admin and respects the filters", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("counts the placements for the admin and respects the filters", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedLivePlacement(db, { targetMinutes: 48_600 });
+
       const secondProgramId = await seedProgram(db, seed, {
         code: "BSEE",
         ojtStartYear: 4,
       });
+
       const secondTermId = "term-second";
       await db.term.create({
         data: {
@@ -455,16 +497,18 @@ describe("OJT aggregate", () => {
           institutionId: seed.institutionId,
           name: "Second Semester",
           startsAt: new Date("2027-01-04T00:00:00.000Z"),
-          // The school holds one active term.
+
           state: "planned",
         },
       });
+
       const secondSectionCourseId = await seedSectionCourse(db, seed, {
         programId: secondProgramId,
         sectionCode: "BSEE4A",
         termId: secondTermId,
         yearLevel: 4,
       });
+
       const otherProfile = await db.studentProfile.create({
         data: {
           firstName: "Other",
@@ -475,7 +519,7 @@ describe("OJT aggregate", () => {
         },
         select: { id: true },
       });
-      // A placement holds an application, or a clearance with no hours.
+
       const otherApplication = await db.application.create({
         data: {
           consentAt: new Date("2027-01-02T00:00:00.000Z"),
@@ -487,6 +531,7 @@ describe("OJT aggregate", () => {
         },
         select: { id: true },
       });
+
       await db.placement.create({
         data: {
           adviserId: seed.adviserActor.userId,
@@ -510,6 +555,7 @@ describe("OJT aggregate", () => {
       const all = await run(
         loadOjtAggregate({ action: "read", actor: seed.adminActor })
       );
+
       const inProgram = await run(
         loadOjtAggregate({
           action: "read",
@@ -517,6 +563,7 @@ describe("OJT aggregate", () => {
           filter: { programId: secondProgramId },
         })
       );
+
       const inTerm = await run(
         loadOjtAggregate({
           action: "read",
@@ -524,6 +571,7 @@ describe("OJT aggregate", () => {
           filter: { termId: seed.termId },
         })
       );
+
       const completed = await run(
         loadOjtAggregate({
           action: "read",
@@ -531,6 +579,7 @@ describe("OJT aggregate", () => {
           filter: { status: "completed" },
         })
       );
+
       const active = await run(
         loadOjtAggregate({
           action: "read",
@@ -539,55 +588,76 @@ describe("OJT aggregate", () => {
         })
       );
 
-      expect(all.totals).toEqual({
-        active: 1,
-        completed: 1,
-        ended: 0,
-        placements: 2,
-        recordedMinutes: 0,
+      expect({
+        byProgram: all.byProgram.map((row) => [
+          row.programCode,
+          row.placements,
+        ]),
+        byTerm: all.byTerm.map((row) => row.termId).toSorted(),
+        firstTarget: all.byProgram.find(
+          (row) => row.programId === seed.programId
+        )?.targetMinutes,
+        secondTarget: all.byProgram.find(
+          (row) => row.programId === secondProgramId
+        )?.targetMinutes,
+        totals: all.totals,
+      }).toStrictEqual({
+        byProgram: [
+          ["BSCE", 1],
+          ["BSEE", 1],
+        ],
+        byTerm: [seed.termId, secondTermId].toSorted(),
+        firstTarget: 48_600,
+        secondTarget: null,
+        totals: {
+          active: 1,
+          completed: 1,
+          ended: 0,
+          placements: 2,
+          recordedMinutes: 0,
+        },
       });
-      expect(
-        all.byProgram.map((row) => [row.programCode, row.placements])
-      ).toEqual([
-        ["BSCE", 1],
-        ["BSEE", 1],
-      ]);
-      expect(
-        all.byProgram.find((row) => row.programId === seed.programId)
-          ?.targetMinutes
-      ).toBe(48_600);
-      expect(
-        all.byProgram.find((row) => row.programId === secondProgramId)
-          ?.targetMinutes
-      ).toBeNull();
-      expect(all.byTerm.map((row) => row.termId).toSorted()).toEqual(
-        [seed.termId, secondTermId].toSorted()
-      );
 
-      expect(inProgram.totals).toEqual({
-        active: 0,
-        completed: 1,
-        ended: 0,
-        placements: 1,
-        recordedMinutes: 0,
+      expect({
+        byProgram: inProgram.byProgram.map((row) => row.programId),
+        totals: inProgram.totals,
+      }).toStrictEqual({
+        byProgram: [secondProgramId],
+        totals: {
+          active: 0,
+          completed: 1,
+          ended: 0,
+          placements: 1,
+          recordedMinutes: 0,
+        },
       });
-      expect(inProgram.byProgram.map((row) => row.programId)).toEqual([
-        secondProgramId,
-      ]);
-      expect(inTerm.totals).toEqual({
-        active: 1,
-        completed: 0,
-        ended: 0,
-        placements: 1,
-        recordedMinutes: 0,
-      });
-      expect(inTerm.byTerm.map((row) => row.termId)).toEqual([seed.termId]);
-      expect(completed.totals).toEqual(inProgram.totals);
-      expect(active.totals).toEqual(inTerm.totals);
-    }));
 
-  it("keeps the adviser out of the school totals", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect({
+        byTerm: inTerm.byTerm.map((row) => row.termId),
+        totals: inTerm.totals,
+      }).toStrictEqual({
+        byTerm: [seed.termId],
+        totals: {
+          active: 1,
+          completed: 0,
+          ended: 0,
+          placements: 1,
+          recordedMinutes: 0,
+        },
+      });
+
+      expect({
+        active: active.totals,
+        completed: completed.totals,
+      }).toStrictEqual({
+        active: inTerm.totals,
+        completed: inProgram.totals,
+      });
+    });
+  });
+
+  it("keeps the adviser out of the school totals", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedLivePlacement(db);
 
       const outcome = await run(
@@ -596,16 +666,17 @@ describe("OJT aggregate", () => {
         )
       );
 
-      expect(outcome).toEqual({
+      expect(outcome).toStrictEqual({
         code: "FORBIDDEN",
         message: "The OJT totals belong to the Admin report.",
       });
-    }));
+    });
+  });
 });
 
 describe("application interview and withdrawal", () => {
-  it("schedules the interview for a live application", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("schedules the interview for a live application", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db);
       const applied = await run(apply(seed));
       const scheduledAt = later(4);
@@ -620,29 +691,42 @@ describe("application interview and withdrawal", () => {
         })
       );
 
-      expect(detail.status).toBe("interview");
-      expect(detail.interview).toMatchObject({
-        mode: "onsite",
-        notes: "Bring the signed endorsement letter.",
-        scheduledAt,
+      expect({
+        interview: detail.interview,
+        nextStepNote: detail.nextStepNote,
+        status: detail.status,
+      }).toMatchObject({
+        interview: {
+          mode: "onsite",
+          notes: "Bring the signed endorsement letter.",
+          scheduledAt,
+        },
+        nextStepNote: "Interview",
+        status: "interview",
       });
-      expect(detail.nextStepNote).toBe("Interview");
+
       const stored = await db.interview.findFirstOrThrow({
         where: { applicationId: applied.applicationId },
       });
+
       expect(stored.createdById).toBe(seed.recruitment.employerActor.userId);
+
       const audits = await db.auditEvent.findMany({
         where: {
           action: "application.interview",
           targetId: applied.applicationId,
         },
       });
-      expect(audits).toHaveLength(1);
-      expect(audits[0]?.outcome).toBe("done");
-    }));
 
-  it("refuses an interview without a live application", () =>
-    withTestDatabase(async ({ db, run }) => {
+      expect({
+        count: audits.length,
+        outcome: audits[0]?.outcome,
+      }).toStrictEqual({ count: 1, outcome: "done" });
+    });
+  });
+
+  it("refuses an interview without a live application", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db);
       const applied = await run(apply(seed));
       await run(
@@ -663,6 +747,7 @@ describe("application interview and withdrawal", () => {
           })
         )
       );
+
       const missing = await run(
         outcomeOf(
           scheduleInterview({
@@ -674,19 +759,20 @@ describe("application interview and withdrawal", () => {
         )
       );
 
-      expect(withdrawn).toEqual({
+      expect(withdrawn).toStrictEqual({
         code: "CONFLICT",
         message: "The application does not take an interview.",
       });
-      expect(missing).toEqual({
+      expect(missing).toStrictEqual({
         code: "NOT_FOUND",
         message: "Application not found.",
       });
-      expect(await db.interview.count()).toBe(0);
-    }));
+      await expect(db.interview.count()).resolves.toBe(0);
+    });
+  });
 
-  it("stops the employer decision after the withdrawal", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("stops the employer decision after the withdrawal", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplication(db);
       const applied = await run(apply(seed));
 
@@ -697,6 +783,7 @@ describe("application interview and withdrawal", () => {
           reason: "I chose another posting.",
         })
       );
+
       const decision = await run(
         outcomeOf(
           reviewApplication({
@@ -709,28 +796,31 @@ describe("application interview and withdrawal", () => {
       );
 
       expect(withdrawn.status).toBe("withdrawn");
-      expect(decision).toEqual({
+      expect(decision).toStrictEqual({
         code: "CONFLICT",
         message: "The application does not move to that state.",
       });
+
       const stored = await db.application.findUniqueOrThrow({
         where: { id: applied.applicationId },
       });
+
       expect(stored.status).toBe("withdrawn");
-      expect(
-        await db.auditEvent.count({
+      await expect(
+        db.auditEvent.count({
           where: {
             action: "application.review",
             targetId: applied.applicationId,
           },
         })
-      ).toBe(0);
-    }));
+      ).resolves.toBe(0);
+    });
+  });
 });
 
 describe("audit archive", () => {
-  it("moves the old rows and keeps them", () =>
-    withTestDatabase(async ({ db, run }) => {
+  it("moves the old rows and keeps them", async () => {
+    await withTestDatabase(async ({ db, run }) => {
       const seed = await seedMinimum(db);
       await db.auditEvent.create({
         data: {
@@ -758,19 +848,33 @@ describe("audit archive", () => {
       const archived = await run(
         archiveOldAuditRows({ cutoff: new Date("2026-02-01T00:00:00.000Z") })
       );
+
       const rows = await db.auditEvent.findMany({
         orderBy: { createdAt: "asc" },
       });
+
       const second = await run(
         archiveOldAuditRows({ cutoff: new Date("2026-02-01T00:00:00.000Z") })
       );
 
-      expect(archived).toBe(1);
-      expect(rows).toHaveLength(2);
-      expect(rows[0]?.targetId).toBe("old-placement");
-      expect(rows[0]?.archivedAt).not.toBeNull();
-      expect(rows[1]?.targetId).toBe("new-placement");
-      expect(rows[1]?.archivedAt).toBeNull();
-      expect(second).toBe(0);
-    }));
+      expect({
+        archived,
+        firstArchived:
+          rows[0]?.archivedAt !== null && rows[0]?.archivedAt !== undefined,
+        firstTarget: rows[0]?.targetId,
+        rowCount: rows.length,
+        second,
+        secondArchived: rows[1]?.archivedAt === null,
+        secondTarget: rows[1]?.targetId,
+      }).toStrictEqual({
+        archived: 1,
+        firstArchived: true,
+        firstTarget: "old-placement",
+        rowCount: 2,
+        second: 0,
+        secondArchived: true,
+        secondTarget: "new-placement",
+      });
+    });
+  });
 });

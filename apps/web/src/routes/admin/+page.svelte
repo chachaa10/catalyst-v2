@@ -10,6 +10,7 @@
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check"
   import { createForm } from "@tanstack/svelte-form"
   import { createQuery } from "@tanstack/svelte-query"
+  import { z } from "zod"
 
   import {
     ConfirmDialog,
@@ -47,8 +48,64 @@
     notice: Notice
   }
 
-  const query = createQuery(() => adminHomeOptions(data.scope, data))
-  const home: AdminHomeView = $derived(query.data ?? data)
+  const actionStateSchema = z.enum([
+    "access",
+    "courses",
+    "ready",
+    "roster",
+    "term_absent",
+    "term_planned",
+    "unavailable",
+  ])
+
+  const statusToneSchema = z.enum([
+    "success",
+    "warning",
+    "danger",
+    "active",
+    "neutral",
+    "attention",
+  ])
+
+  const setupStateSchema = z.enum(["blocked", "done", "open"])
+
+  const cardKeySchema = z.enum([
+    "data-requests",
+    "failed-notices",
+    "open-overrides",
+    "pending-companies",
+    "placements-near-end",
+    "verification-cases",
+  ])
+
+  const homeFromData: (value: PageProps["data"]) => AdminHomeView = (
+    value
+  ) => ({
+    blockedStaff: value.blockedStaff,
+    cards: value.cards.map((card) => ({
+      ...card,
+      key: cardKeySchema.parse(card.key),
+    })),
+    counts: value.counts,
+    failedNotices: value.failedNotices,
+    nextAction: {
+      ...value.nextAction,
+      state: actionStateSchema.parse(value.nextAction.state),
+      tone: statusToneSchema.parse(value.nextAction.tone),
+    },
+    setupChecks: value.setupChecks.map((check) => ({
+      ...check,
+      state: setupStateSchema.parse(check.state),
+    })),
+    term: value.term,
+    unreadNotices: value.unreadNotices,
+  })
+
+  const query = createQuery(() =>
+    adminHomeOptions(data.scope, homeFromData(data))
+  )
+
+  const home: AdminHomeView = $derived(query.data ?? homeFromData(data))
   const counts: AdminQueueCounts = $derived(home.counts)
   const term: AdminTerm | null = $derived(home.term)
 
@@ -134,30 +191,72 @@
       .filter(Boolean)
       .join(" · ")
 
-  const noticeTones: Record<string, StatusTone> = {
+  const noticeTones = {
     failed: "danger",
     queued: "warning",
     sent: "success",
+  } satisfies Record<"failed" | "queued" | "sent", StatusTone>
+
+  const toneFor = (status: string) => {
+    switch (status) {
+      case "failed":
+      case "queued":
+      case "sent": {
+        return noticeTones[status];
+      }
+
+      default: {
+        return "neutral";
+      }
+    }
   }
-  const toneFor = (status: string) => noticeTones[status] ?? "neutral"
+
+  const isActionOutcome = (value: unknown): value is ActionOutcome => {
+    if (typeof value !== "object" || value === null) {
+      return false
+    }
+
+    if (!("announce" in value) || typeof value.announce !== "string") {
+      return false
+    }
+
+    if (
+      !("notice" in value) ||
+      typeof value.notice !== "object" ||
+      value.notice === null
+    ) {
+      return false
+    }
+
+    return (
+      "text" in value.notice &&
+      typeof value.notice.text === "string" &&
+      "tone" in value.notice &&
+      (value.notice.tone === "error" || value.notice.tone === "success")
+    )
+  }
 
   const showOutcome = (outcome: ActionOutcome) => {
     feedback = outcome
     announcement = outcome.announce
   }
 
-  /** The daily sweep is a side effect. No query key changes on this write. */
+  
   const jobsForm = createForm(() => ({
     defaultValues: {},
     onSubmit: async () => {
       const result = await postAdminAction<ActionOutcome>("runJobs", {})
-      if (result.type === "success") {
+
+      if (result.type === "success" && isActionOutcome(result.data)) {
         showOutcome(result.data)
+
         return
       }
+
       announcement = "The daily jobs did not finish. Try again."
     },
   }))
+
   const jobsRunning = jobsForm.useSelector((state) => state.isSubmitting)
 
   const resendForm = createForm(() => ({
@@ -166,13 +265,17 @@
       const result = await postAdminAction<ActionOutcome>("resend", {
         noticeId: value.noticeId,
       })
+
       resending = false
-      if (result.type === "success") {
+
+      if (result.type === "success" && isActionOutcome(result.data)) {
         showOutcome(result.data)
         dialogOpen = false
         pending = null
+
         return
       }
+
       announcement = "The notice was not sent. The email service refused it."
     },
   }))
@@ -183,12 +286,14 @@
     dialogOpen = true
   }
 
-  /** The dialog names the notice, the recipient, and the recorded failure. */
+  
   const resendDescription = $derived.by(() => {
     if (pending === null) {
       return ""
     }
+
     const failure = (pending.error?.trim() || "No reason was recorded").replace(/[.!?]+$/u, "")
+
     return `Notice: ${pending.subject}. Recipient: ${pending.recipientEmail}. Last failure: ${failure}. A resend sends a new copy and keeps the failed row.`
   })
 
@@ -196,23 +301,26 @@
     if (!pending || resending || !pending.id) {
       return false
     }
+
     resending = true
     await resendForm.handleSubmit()
+
     return true
   }
 
-  const columns = (): DataTableColumn<NotificationRow>[] => [
-    { cell: subjectCell, header: "Notice", key: "subject", sortable: true },
-    {
-      cell: recipientCell,
-      header: "Recipient",
-      key: "recipientEmail",
-      sortable: true,
-    },
-    { cell: errorCell, header: "Error", key: "error" },
-    { cell: timeCell, header: "Queued", key: "createdAt", sortable: true },
-    { align: "right", cell: actionCell, header: "Action", key: "action" },
-  ]
+  const columns = () =>
+    [
+      { cell: subjectCell, header: "Notice", key: "subject", sortable: true },
+      {
+        cell: recipientCell,
+        header: "Recipient",
+        key: "recipientEmail",
+        sortable: true,
+      },
+      { cell: errorCell, header: "Error", key: "error" },
+      { cell: timeCell, header: "Queued", key: "createdAt", sortable: true },
+      { align: "right", cell: actionCell, header: "Action", key: "action" },
+    ] satisfies DataTableColumn<NotificationRow>[]
 </script>
 
 {#snippet subjectCell(row: NotificationRow)}

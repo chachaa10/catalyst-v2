@@ -24,17 +24,12 @@ import {
   readOwnNoticeCounts,
 } from "#lib/server/ojt/notices.server.js";
 
-/**
- * One read per employer screen. Both `load` and the matching data endpoint
- * call these functions, so the first render and an interactive refresh return
- * the same shape. Every read stays request scoped and starts from the actor.
- */
-
 export const readNotices = async (actor: Actor) => {
   const [notices, counts] = await Promise.all([
     listOwnNoticesFor({ actor, limit: 5 }),
     readOwnNoticeCounts({ actor }),
   ]);
+
   return {
     counts: counts.ok ? counts.value : { failed: 0, unread: 0 },
     notices,
@@ -50,6 +45,7 @@ export const readDashboard = async (actor: Actor) => {
       listCompanyPlacements({ actor, search: "" }),
       readNotices(actor),
     ]);
+
   return {
     applications,
     company,
@@ -65,6 +61,7 @@ export const readCompany = async (actor: Actor) => {
     getOwnCompany({ actor }),
     listOwnMembershipRequests({ actor }),
   ]);
+
   return { company, memberships };
 };
 
@@ -73,16 +70,20 @@ export const readPostings = async (actor: Actor, search: string) => {
     listOwnPostings({ actor, search }),
     listPrograms({ actor }),
   ]);
+
   return { postings, programs, search, today: todayManilaDate() };
 };
 
 export const readPosting = async (actor: Actor, postingId: string) => {
   const posting = requireOjt(await getOwnPosting({ actor, postingId }));
+
   const [programs, companyBlock] = await Promise.all([
     listPrograms({ actor }),
     readPublishBlock({ actor, companyId: posting.companyId }),
   ]);
+
   const recruitmentBlock = companyBlock.ok ? companyBlock.value : null;
+
   const block = publishBlockOf(
     {
       applicationCount: posting.applicationCount,
@@ -95,6 +96,7 @@ export const readPosting = async (actor: Actor, postingId: string) => {
     },
     new Date()
   );
+
   return {
     canEdit: !editLockOf(posting).locked,
     lock: editLockOf(posting),
@@ -119,9 +121,7 @@ export const readPosting = async (actor: Actor, postingId: string) => {
   };
 };
 
-export const toApplicationStatus = (
-  value: string
-): ApplicationStatus | undefined =>
+export const toApplicationStatus = (value: string) =>
   applicationStatuses.find((status) => status === value);
 
 export const readApplications = async (
@@ -138,6 +138,7 @@ export const readApplication = async (actor: Actor, applicationId: string) => {
   const application = requireOjt(
     await getCompanyApplication({ actor, applicationId })
   );
+
   return { application, offerId: application.offerId };
 };
 

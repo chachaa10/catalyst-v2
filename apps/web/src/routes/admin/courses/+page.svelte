@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { CourseRow } from "@catalyst-v2/core/academics";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { Schema } from "effect";
+  import { SvelteMap } from "svelte/reactivity";
   import { onDestroy } from "svelte";
 
   import { formatCount } from "#lib/admin/format.ts";
@@ -30,7 +32,7 @@
   let savedRows = $state<Record<string, boolean>>({});
   let pendingRows = $state<Record<string, boolean>>({});
   let status = $state("");
-  const savedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const savedTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 
   onDestroy(() => {
     for (const timer of savedTimers.values()) {
@@ -38,11 +40,15 @@
     }
   });
 
+  const isText = (value: unknown): value is string =>
+    Schema.is(Schema.String)(value);
+
   const failure = $derived(
-    form && "error" in form && typeof form.error === "string"
-      ? (form as CourseFailure)
+    form && "error" in form && isText(form.error)
+      ? (form satisfies CourseFailure)
       : null
   );
+
   const initial = $derived(failure?.values?.id ? failure : null);
 
   const announcement = $derived(
@@ -53,9 +59,11 @@
 
   const markSaved = (id: string) => {
     const running = savedTimers.get(id);
+
     if (running) {
       clearTimeout(running);
     }
+
     savedRows = { ...savedRows, [id]: true };
     savedTimers.set(
       id,
@@ -70,29 +78,37 @@
     const row = courses.find((course) => course.id === values.id);
     rowErrors = { ...rowErrors, [values.id]: "" };
     savedRows = { ...savedRows, [values.id]: false };
+
     if (row && Number(values.hours) === row.defaultHours) {
       status = "OJT hours unchanged. No save was needed.";
+
       return;
     }
+
     status = "Saving OJT hours…";
     pendingRows = { ...pendingRows, [values.id]: true };
     const result = await saveCourseHours(client, options, values);
     pendingRows = { ...pendingRows, [values.id]: false };
+
     if (!result.ok) {
+      const failureError = result.failure?.["error"];
       rowErrors = {
         ...rowErrors,
-        [values.id]:
-          (result.failure?.["error"] as string | undefined) ??
-          result.error ??
-          "The hours were not saved. Try again.",
+        [values.id]: isText(failureError)
+          ? failureError
+          : (result.error ?? "The hours were not saved. Try again."),
       };
       status = "";
+
       return;
     }
+
     if (result.data?.["unchanged"] === true) {
       status = "OJT hours unchanged. No save was needed.";
+
       return;
     }
+
     markSaved(values.id);
     status = "";
   };

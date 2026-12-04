@@ -1,24 +1,37 @@
 import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import type { RequestHandler } from "@sveltejs/kit";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 import { z } from "zod";
 
-import { runServerEffect } from "../../../lib/server/effect-result.server";
-import { runtime } from "../../../lib/server/runtime.server";
-import { auth, db } from "../../../services";
+import { runServerEffect } from "@/lib/server/effect-result.server";
+import { runtime } from "@/lib/server/runtime.server";
+import { auth, db } from "@/services";
 
 const requestSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
 });
 
+class VerificationFailure extends Data.TaggedError("VerificationFailure")<{
+  cause?: unknown;
+  message: string;
+}> {}
+
+const verificationFailure = ({ cause }: { cause?: unknown }) =>
+  new VerificationFailure({
+    cause,
+    message:
+      cause instanceof Error
+        ? cause.message
+        : "The verification email was not sent.",
+  });
+
 const NEUTRAL_MESSAGE =
   "If the account needs verification, an email is on the way.";
 
-const neutralResponse = (): Response =>
-  Response.json({ message: NEUTRAL_MESSAGE });
+const neutralResponse = () => Response.json({ message: NEUTRAL_MESSAGE });
 
 export const POST: RequestHandler = async ({ getClientAddress, request }) => {
-  const body = await request.json().catch(() => null);
+  const body: unknown = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -83,9 +96,9 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
 
   const sent = await runServerEffect(
     Effect.tryPromise({
-      catch: (error) => error,
-      try: () =>
-        auth.api.sendVerificationEmail({
+      catch: (error) => verificationFailure({ cause: error }),
+      try: async () =>
+        await auth.api.sendVerificationEmail({
           body: { callbackURL: "/dashboard", email },
           headers: request.headers,
         }),
@@ -94,7 +107,7 @@ export const POST: RequestHandler = async ({ getClientAddress, request }) => {
 
   if (!sent.ok) {
     console.error("Verification email send failed", {
-      error: sent.error instanceof Error ? sent.error.message : sent.error,
+      error: verificationFailure({ cause: sent.error }).message,
     });
   }
 

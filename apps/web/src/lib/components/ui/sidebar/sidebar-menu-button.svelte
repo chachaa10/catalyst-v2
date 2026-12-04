@@ -52,7 +52,26 @@
 		child?: Snippet<[{ props: Record<string, unknown> }]>;
 	} = $props();
 
-	const sidebar = useSidebar();
+	interface SidebarContext {
+		isMobile: boolean;
+		state: "expanded" | "collapsed";
+	}
+
+	const isSidebarContext = (value: unknown): value is SidebarContext =>
+		typeof value === "object" &&
+		value !== null &&
+		"isMobile" in value &&
+		typeof value.isMobile === "boolean" &&
+		"state" in value &&
+		(value.state === "expanded" || value.state === "collapsed");
+
+	const context = useSidebar();
+
+	if (!isSidebarContext(context)) {
+		throw new Error("Sidebar context is missing.");
+	}
+
+	const sidebar = context;
 
 	const buttonProps = $derived({
 		class: cn(sidebarMenuButtonVariants({ variant, size }), className),

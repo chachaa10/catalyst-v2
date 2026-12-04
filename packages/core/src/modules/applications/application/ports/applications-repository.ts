@@ -1,17 +1,16 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { Actor } from "../../../../shared/actor";
-import type { AppError } from "../../../../shared/errors";
 import type {
   ApplicationDetail,
   ApplicationRow,
   OfferRow,
-} from "../../domain/application";
+} from "@core/modules/applications/domain/application";
 import type {
   ApplicationStatus,
   InterviewMode,
-} from "../../domain/application-policy";
+} from "@core/modules/applications/domain/application-policy";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
 export interface ApplyInput {
   actorId: string;
@@ -34,7 +33,6 @@ export interface ApplicationsQuery {
   status?: ApplicationStatus;
 }
 
-/** One offer that the sweep expired, with the application that moved. */
 export interface ExpiredOfferResult {
   applicationId: string;
   applicationStatus: ApplicationStatus;
@@ -42,27 +40,18 @@ export interface ExpiredOfferResult {
   responseDeadline: string;
 }
 
-export interface ApplicationsRepositoryShape {
-  /**
-   * Expire each open offer whose deadline passed.
-   * One transaction writes the offer state, the application state, and one
-   * audit row for each offer.
-   */
+export interface ApplicationsRepositoryContract {
   readonly expireOffers: (input: {
     actorId: string;
     actorRole: string;
     now: Date;
   }) => Effect.Effect<ExpiredOfferResult[], AppError>;
-  /** The employer sends the first useful response. */
+
   readonly addInterview: (input: {
     actor: Actor;
     interview: InterviewInput;
   }) => Effect.Effect<ApplicationDetail, AppError>;
-  /**
-   * Write the application and record the consent.
-   * The adapter checks eligibility, the posting gate, the duplicate rule, and
-   * the two files in one transaction.
-   */
+
   readonly apply: (
     input: ApplyInput
   ) => Effect.Effect<ApplicationRow, AppError>;
@@ -81,7 +70,7 @@ export interface ApplicationsRepositoryShape {
     { application: ApplicationRow; offer: OfferRow },
     AppError
   >;
-  /** The employer moves an application through the review states. */
+
   readonly reviewApplication: (input: {
     actor: Actor;
     applicationId: string;
@@ -113,5 +102,5 @@ export interface ApplicationsRepositoryShape {
 
 export class ApplicationsRepository extends Context.Service<
   ApplicationsRepository,
-  ApplicationsRepositoryShape
+  ApplicationsRepositoryContract
 >()("catalyst-v2/applications/ApplicationsRepository") {}

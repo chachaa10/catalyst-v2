@@ -1,7 +1,3 @@
-/**
- * The run prepares one e2e database and one session. The specs then read the
- * stored session instead of the sign-in form.
- */
 import { mkdirSync } from "node:fs";
 
 import { request } from "@playwright/test";
@@ -17,9 +13,9 @@ import {
 } from "./env";
 import { startStorageStub, stopStorageStub } from "./storage-stub";
 
-/** Sign in through the password route and keep the cookie as a storage state. */
-const signIn = async (): Promise<void> => {
+const signIn = async () => {
   const context = await request.newContext({ baseURL });
+
   const response = await context.post("/api/login", {
     data: {
       identifier: adminCredentials.email,
@@ -38,13 +34,14 @@ const signIn = async (): Promise<void> => {
   await context.dispose();
 };
 
-export default async function globalSetup(): Promise<() => Promise<void>> {
+export default async function globalSetup() {
   prepareE2eDatabase();
   await signIn();
   const storage = await startStorageStub();
   process.stdout.write(
     `The e2e database ${databaseNameOf(e2eDatabaseUrl())} is ready.\n`
   );
+
   return async () => {
     await stopStorageStub(storage);
   };

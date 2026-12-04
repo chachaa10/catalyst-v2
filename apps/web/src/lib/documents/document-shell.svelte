@@ -16,7 +16,7 @@
     updated,
     version,
   }: {
-    /** Publishes a free text copy instead of the section list. */
+    
     body?: Snippet;
     footerExtra?: Snippet;
     heading: string;
@@ -31,6 +31,7 @@
 
   const wordCount = $derived.by(() => {
     let total = 0;
+
     for (const section of sections) {
       const text = [
         section.title,
@@ -38,13 +39,17 @@
         ...(section.bullets ?? []),
         section.note ?? "",
       ].join(" ");
+
       total += text.split(/\s+/u).filter(Boolean).length;
     }
+
     return total;
   });
+
   const readingMinutes = $derived(Math.max(1, Math.round(wordCount / 200)));
-  // A version that is a date already carries the date. Do not repeat it.
+  
   const versionIsDate = $derived(/^\d{4}-\d{2}-\d{2}$/u.test(version));
+
   const meta = $derived(
     [
       `Version ${version}`,
@@ -58,6 +63,7 @@
 
   const focusTarget = () => {
     const id = window.location.hash.replace("#", "");
+
     if (id.length > 0) {
       const target = document.querySelector<HTMLElement>(`#${id}`);
       target?.focus({ preventScroll: true });
@@ -75,23 +81,26 @@
         (entry): entry is { id: string; node: HTMLElement } =>
           entry.node instanceof HTMLElement
       );
+
     const firstId = sections[0]?.id ?? "";
     const lastId = sections.at(-1)?.id ?? firstId;
 
     const readPosition = () => {
       const line = Math.max(120, window.innerHeight * 0.35);
       let currentId = firstId;
+
       for (const entry of nodes) {
         if (entry.node.getBoundingClientRect().top <= line) {
           currentId = entry.id;
         }
       }
 
-      // A short last section can never cross the reading line. The page end
-      // marks it instead, so the last item still answers a click.
+      
+      
       const atEnd =
         window.scrollY + window.innerHeight >=
         document.documentElement.scrollHeight - 8;
+
       activeId = atEnd ? lastId : currentId;
 
       const span = document.documentElement.scrollHeight - window.innerHeight;

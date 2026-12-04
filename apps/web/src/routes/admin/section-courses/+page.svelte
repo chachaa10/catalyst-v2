@@ -5,6 +5,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { tick } from "svelte";
+  import { z } from "zod";
 
   import { formatCount, matchCount } from "#lib/admin/format.ts";
   import {
@@ -27,8 +28,6 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
-
-  import { fieldMessages } from "../terms/form-action.js";
 
   import { courseLabel, groupBySection } from "./helpers.js";
   import {
@@ -53,25 +52,81 @@
   let status = $state("");
   let assignError = $state("");
   let formElement: HTMLFormElement | undefined;
+
+  const isString = (value: unknown): value is string =>
+    typeof value === "string";
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
   };
 
-  const failure = $derived(
-    form && "error" in form && typeof form.error === "string" ? (form as { error: string; errors?: Record<string, string[]> }) : null
-  );
+  const isStringArrayRecord = (
+    value: unknown
+  ): value is Record<string, string[]> =>
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.every(isString)
+    );
+
+  const messageTextSchema = z.string();
+  const messageObjectSchema = z.looseObject({ message: z.string() });
+
+  const validationMessages: (errors: readonly unknown[]) => string[] = (
+    errors
+  ) =>
+    errors.flatMap((entry) => {
+      const text = messageTextSchema.safeParse(entry);
+
+      if (text.success) {
+        return [text.data];
+      }
+
+      const structured = messageObjectSchema.safeParse(entry);
+
+      return structured.success ? [structured.data.message] : [];
+    });
+
+  const isBulkOutcome = (value: unknown): value is BulkOutcome =>
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    (value.status === "changed" || value.status === "unchanged");
+
+  const failure = $derived.by(() => {
+    if (!form || !("error" in form) || !isString(form.error)) {
+      return null;
+    }
+
+    return {
+      error: form.error,
+      errors:
+        "errors" in form && isStringArrayRecord(form.errors)
+          ? form.errors
+          : undefined,
+    };
+  });
+
   const outcome = $derived(
-    form && "outcome" in form ? (form.outcome as BulkOutcome | null) : null
+    form && "outcome" in form && isBulkOutcome(form.outcome)
+      ? form.outcome
+      : null
   );
+
   const notice = $derived(form && "notice" in form ? form.notice : null);
 
   const failed = $derived(outcome?.failed ?? []);
+
   const succeededSections = $derived(
     outcome?.succeeded ? groupBySection(courses, outcome.succeeded) : []
   );
+
   const succeededCount = $derived(outcome?.succeeded?.length ?? 0);
   const hasResult = $derived(outcome !== null && outcome !== undefined);
 
@@ -79,9 +134,11 @@
     if (!hasResult || failed.length === 0) {
       return "";
     }
+
     if (succeededCount === 0) {
       return `No course changed. ${formatCount(failed.length, "course")} did not change.`;
     }
+
     return `The adviser changed on ${formatCount(succeededCount, "course")}. ${formatCount(failed.length, "course")} did not change.`;
   });
 
@@ -95,28 +152,34 @@
       if (selected.length === 0) {
         return;
       }
+
       status = "Assigning adviser…";
       assignError = "";
+
       const adviserName =
         data.advisers.find((adviser) => adviser.id === value.adviserId)?.name ?? "";
+
       const result = await bulkAssignAdvisers(
         client,
         options,
         { ...value, ids: selected },
         adviserName
       );
+
       if (!result.ok) {
         status = "";
+        const failedMessage = result.failure?.["error"];
         assignError =
-          (result.failure?.["error"] as string | undefined) ??
+          (isString(failedMessage) ? failedMessage : undefined) ??
           result.error ??
           "The adviser was not changed. [Retry]";
+
         return;
       }
+
+      const confirmed: unknown = result.data?.["outcome"];
       status =
-        result.data?.["outcome"] &&
-        typeof result.data["outcome"] === "object" &&
-        (result.data["outcome"] as BulkOutcome).status === "unchanged"
+        isBulkOutcome(confirmed) && confirmed.status === "unchanged"
           ? "Adviser unchanged. No courses changed."
           : "";
       selected = [];
@@ -130,6 +193,7 @@
       onSubmit: bulkAssignDraftSchema,
     },
   }));
+
   const isAssigning = assignForm.useSelector((state) => state.isSubmitting);
   const assignValues = assignForm.useSelector((state) => state.values);
 
@@ -283,7 +347,7 @@
     >
       <assignForm.Field name="adviserId">
         {#snippet children(field)}
-          {@const errors = failure?.errors?.adviserId ?? fieldMessages(field.state.meta.errors)}
+          {@const errors = failure?.errors?.adviserId ?? validationMessages(field.state.meta.errors)}
           <div class="grid gap-1">
             <Label for="bulk-adviser" class="text-xs">Adviser</Label>
             <NativeSelect

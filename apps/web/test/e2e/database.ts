@@ -1,7 +1,3 @@
-/**
- * One fresh e2e database per run. The database holds only seed rows, so a run
- * starts from the same state every time.
- */
 import { execFileSync } from "node:child_process";
 
 import {
@@ -12,21 +8,20 @@ import {
   repositoryRoot,
 } from "./env";
 
-const psql = (database: string, statement: string): void => {
+const psql = (database: string, statement: string) => {
   execFileSync("psql", [database, "-v", "ON_ERROR_STOP=1", "-c", statement], {
     stdio: "pipe",
   });
 };
 
-/** Drop and create the e2e database. The guard stops any other name. */
-export const createDatabase = (): void => {
+export const createDatabase = () => {
   const base = baseDatabaseUrl();
   guardE2eDatabase();
   psql(base, `DROP DATABASE IF EXISTS "${e2eDatabaseName}" WITH (FORCE)`);
   psql(base, `CREATE DATABASE "${e2eDatabaseName}"`);
 };
 
-export const migrate = (): void => {
+export const migrate = () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   execFileSync("bunx", ["prisma", "migrate", "deploy"], {
     cwd: `${repositoryRoot}/packages/db`,
@@ -35,7 +30,7 @@ export const migrate = (): void => {
   });
 };
 
-export const seed = (): void => {
+export const seed = () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   execFileSync("bun", [`${import.meta.dirname}/seed.ts`], {
     env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },
@@ -43,7 +38,7 @@ export const seed = (): void => {
   });
 };
 
-export const prepareE2eDatabase = (): void => {
+export const prepareE2eDatabase = () => {
   createDatabase();
   migrate();
   seed();

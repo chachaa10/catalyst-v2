@@ -28,10 +28,12 @@
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
 
-  import { postFormAction } from "../../action-client.js";
+  import { postFormAction } from "@/routes/(student)/student/action-client.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+
+  const failureSchema = z.object({ message: z.string().optional() });
 
   const posting = $derived(data.posting);
   const student = $derived(data.student.ok ? data.student.value : null);
@@ -72,7 +74,9 @@
     if (!myApplication) {
       return "/student/applications";
     }
+
     const base = `/student/applications/${myApplication.applicationId}`;
+
     return data.search.length > 0
       ? `${base}?search=${encodeURIComponent(data.search)}`
       : base;
@@ -88,6 +92,7 @@
         value.name.toLowerCase().endsWith(".pdf")),
     { message: "Choose one PDF file, up to 10 MB." }
   );
+
   const applySchema = z.object({
     search: z.string(),
     consent: z.boolean().refine((value) => value, {
@@ -97,6 +102,8 @@
     resume: pdfFile,
   });
 
+  type ApplyValues = z.infer<typeof applySchema>;
+
   let pending = $state(false);
   let status = $state("");
   let message = $state("");
@@ -104,45 +111,61 @@
 
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
   };
 
-  const applyForm = createForm(() => ({
-    defaultValues: {
+  const applyDefaults = (search: string) => {
+    const values: ApplyValues = {
       consent: false,
-      endorsement: null as File | null,
-      resume: null as File | null,
-      search: data.search,
-    },
+      endorsement: null,
+      resume: null,
+      search,
+    };
+
+    return values;
+  };
+
+  const applyForm = createForm(() => ({
+    defaultValues: applyDefaults(data.search),
     validators: { onBlur: applySchema, onSubmit: applySchema },
     onSubmit: async () => {
       if (pending || !formElement) {
         return;
       }
+
       pending = true;
       message = "";
       status = "Sending the application…";
       const result = await postFormAction(formElement, "?/apply");
       pending = false;
+
       if (!result.ok) {
         status = "";
         message = "The application did not reach the server. Try again.";
+
         return;
       }
+
       if (result.value.type === "failure") {
         status = "";
-        const failure = result.value.data as { message?: string } | null;
+        const messageText = failureSchema.safeParse(result.value.data).data?.message;
+
         message =
-          failure?.message ?? "The application was not sent. Check the files.";
+          messageText ?? "The application was not sent. Check the files.";
+
         return;
       }
+
       if (result.value.type === "error") {
         status = "";
         message = "The application did not reach the server. Try again.";
+
         return;
       }
+
       status = "Application sent.";
     },
     onSubmitInvalid: async () => {
@@ -150,10 +173,16 @@
       formElement?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     },
   }));
+
   const isSubmitting = applyForm.useSelector((state) => state.isSubmitting);
   const applyValues = applyForm.useSelector((state) => state.values);
+
   const errorOf = (errors: unknown[]) =>
-    errors.map(String).filter((text) => text.length > 0);
+    errors
+      .values()
+      .map(String)
+      .filter((text) => text.length > 0)
+      .toArray();
 </script>
 
 <svelte:head>

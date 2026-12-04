@@ -2,17 +2,8 @@ import type {
   PostingStatus,
   PublishBlockCode,
 } from "@catalyst-v2/core/internships";
+import { publishBlockCodes } from "@catalyst-v2/core/internships";
 
-/**
- * The two notes that the Employer posting screen reads.
- *
- * The core names the publish block and writes the message. This file names the
- * change that clears the block, and the work that the employer keeps after the
- * edit locks. The screen shows both, so a blocked action always carries its
- * next step.
- */
-
-/** The fix for one block. A change the employer makes, not a repeat of it. */
 const fixByCode: Record<PublishBlockCode, string> = {
   deadline_passed: "Set a later application deadline, then publish.",
   free_slot_missing: "Add one slot or more, then publish.",
@@ -22,11 +13,12 @@ const fixByCode: Record<PublishBlockCode, string> = {
 
 const fallbackFix = "Check the company and the posting, then publish again.";
 
-/** The fix for a named block. An unknown code still names the next check. */
-export const publishBlockFixFor = (code: string): string =>
-  fixByCode[code as PublishBlockCode] ?? fallbackFix;
+const isPublishBlockCode = (value: string): value is PublishBlockCode =>
+  publishBlockCodes.some((candidate) => candidate === value);
 
-/** The lock on the posting fields, and the work that stays open. */
+export const publishBlockFixFor = (code: string) =>
+  isPublishBlockCode(code) ? fixByCode[code] : fallbackFix;
+
 export interface EditLock {
   locked: boolean;
   reason: string;
@@ -35,16 +27,12 @@ export interface EditLock {
 
 const openLock: EditLock = { locked: false, reason: "", stillAllowed: [] };
 
-/**
- * The first application locks the fields (BR-071). A closed posting never
- * changes. The reason says why, and the list says what remains.
- */
 export const editLockOf = (input: {
   applicationCount: number;
   status: PostingStatus;
-}): EditLock => {
+}) => {
   if (input.status === "closed") {
-    return {
+    const lock: EditLock = {
       locked: true,
       reason: "A closed posting does not change.",
       stillAllowed: [
@@ -53,9 +41,12 @@ export const editLockOf = (input: {
         "Open a new posting for a new period.",
       ],
     };
+
+    return lock;
   }
+
   if (input.applicationCount > 0) {
-    return {
+    const lock: EditLock = {
       locked: true,
       reason: "The first application locks the edit.",
       stillAllowed: [
@@ -65,6 +56,9 @@ export const editLockOf = (input: {
         "Open a new posting for a new period.",
       ],
     };
+
+    return lock;
   }
+
   return openLock;
 };

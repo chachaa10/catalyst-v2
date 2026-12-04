@@ -11,11 +11,12 @@
   import type { OwnMembershipView } from "#lib/ojt/views.js";
 
   import { joinCompanySchema } from "./schemas.js";
-  import type { EmployerScope } from "../employer-scope.js";
-  import { employerBody, employerWrite } from "../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
   import type { PageProps } from "./$types";
 
   type CompanyData = PageProps["data"]["company"];
+
   type MembershipData = PageProps["data"]["memberships"];
 
   let {
@@ -44,6 +45,7 @@
     onSubmit: async ({ value }) => {
       problem = "";
       message = "";
+
       const result = await employerWrite<
         { company: CompanyData; memberships: MembershipData }
       >({
@@ -69,16 +71,24 @@
         }),
         queryKey,
       });
-      if (result.ok) {
+
+      if ("outcome" in result && result.outcome !== undefined) {
         message = result.outcome.message ?? "The request is on record.";
+
         return;
       }
-      problem = "transport" in result
-        ? "The result is unknown. Open the company record again."
-        : result.failure.error;
+
+      if ("failure" in result && result.failure !== undefined) {
+        problem = result.failure.error;
+
+        return;
+      }
+
+      problem = "The result is unknown. Open the company record again.";
     },
     validators: { onSubmit: joinCompanySchema },
   }));
+
   const submitting = joinForm.useSelector((state) => state.isSubmitting);
 </script>
 

@@ -1,24 +1,24 @@
-import type { Database } from "../../src/index";
+import type { Database } from "@db/index";
+
 import type { Prisma } from "../generated/client";
 import { CompanyStatus, MembershipStatus } from "../generated/client";
-import { COMPANIES, EMPLOYERS } from "./fixtures";
-import type { CompanyView, EmployerView, SeedPeople } from "./types";
+import { COMPANIES, EMPLOYERS } from "./seed.fixture";
+import type { CompanyView, SeedPeople } from "./types";
 import { addDays, getOrThrow, newId, numberedKey, slugify } from "./utils";
 
 export const seedCompanies = async (
   db: Database,
   people: SeedPeople,
   now: Date
-): Promise<{
-  companies: Map<string, CompanyView>;
-  employers: EmployerView[];
-}> => {
+) => {
   const employersByCompany = new Map(
     people.employers.map((employer) => [employer.fixture.companyKey, employer])
   );
+
   const employersByKey = new Map(
     people.employers.map((employer) => [employer.fixture.key, employer])
   );
+
   const companies = new Map<string, CompanyView>();
   const membershipIdByUser = new Map<string, string>();
   const companyRows: Prisma.CompanyCreateManyInput[] = [];

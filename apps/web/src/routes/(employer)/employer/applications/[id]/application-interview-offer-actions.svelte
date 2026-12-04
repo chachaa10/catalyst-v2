@@ -2,6 +2,7 @@
   import { createForm } from "@tanstack/svelte-form";
   import { useQueryClient } from "@tanstack/svelte-query";
   import type { QueryKey } from "@tanstack/svelte-query";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -33,9 +34,9 @@
     offerDraftSchema,
     withdrawDraftSchema,
   } from "./schemas.js";
-  import type { EmployerScope } from "../../employer-scope.js";
-  import { employerBody, employerWrite } from "../../employer-query.js";
-  import type { EmployerResult } from "../../employer-query.js";
+  import type { EmployerScope } from "@/routes/(employer)/employer/employer-scope.js";
+  import { employerBody, employerWrite } from "@/routes/(employer)/employer/employer-query.js";
+  import type { EmployerResult } from "@/routes/(employer)/employer/employer-query.js";
 
   interface Props {
     alsoInvalidate: QueryKey[];
@@ -58,26 +59,83 @@
     queryKey,
     scope,
   }: Props = $props();
+
   const client = useQueryClient();
+
   interface CacheData {
     application: PageProps["data"]["application"];
     offerId: string | null;
   }
+
+  type WriteResult = Awaited<ReturnType<typeof employerWrite<CacheData>>>;
+
+  const employerResultSchema = z.discriminatedUnion("ok", [
+    z.object({
+      ok: z.literal(true),
+      outcome: z.looseObject({
+        status: z.enum(["changed", "unchanged"]),
+        data: z.unknown().optional(),
+        message: z.string().optional(),
+      }),
+    }),
+    z.object({
+      ok: z.literal(false),
+      failure: z.looseObject({ error: z.string() }),
+    }),
+    z.object({ ok: z.literal(false), transport: z.literal(true) }),
+  ]);
+
+  const isEmployerResult = (
+    value: WriteResult
+  ): value is EmployerResult => employerResultSchema.safeParse(value).success;
+
+  const report = (result: WriteResult) => {
+    if (isEmployerResult(result)) {
+      onResult(result);
+    }
+  };
+
+  const applicationDataSchema = z.looseObject({
+    applicationId: z.string(),
+    companyName: z.string(),
+    postingTitle: z.string(),
+    status: z.string(),
+  });
+
+  const offerDataSchema = z.looseObject({
+    offerDeadline: z.string(),
+    offerId: z.string(),
+  });
+
+  const isApplicationData = (
+    value: unknown
+  ): value is PageProps["data"]["application"] =>
+    applicationDataSchema.safeParse(value).success;
+
+  const isOfferData = (
+    value: unknown
+  ): value is { offerDeadline: string; offerId: string } =>
+    offerDataSchema.safeParse(value).success;
+
   let offerDialogOpen = $state(false);
   let offerProblem = $state("");
   let withdrawDialogOpen = $state(false);
+
   const openOffer = $derived(
     application.status === "offered" && application.offerStatus === "open"
   );
+
   const record = $derived({
     companyName: application.companyName,
     postingTitle: application.postingTitle,
     studentName: application.studentName,
   });
 
+  const interviewMode = () => application.interview?.mode ?? "onsite";
+
   const interviewForm = createForm(() => ({
     defaultValues: {
-      mode: application.interview?.mode ?? ("onsite" as "onsite" | "phone" | "video"),
+      mode: interviewMode(),
       notes: application.interview?.notes ?? "",
       scheduledAt: "",
     },
@@ -106,8 +164,9 @@
         }),
         queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as PageProps["data"]["application"] | undefined;
-          return saved
+          const saved: unknown = raw.data;
+
+          return isApplicationData(saved)
             ? {
                 ...snapshot,
                 application: { ...snapshot.application, ...saved },
@@ -115,10 +174,12 @@
             : snapshot;
         },
       });
-      onResult(result);
+
+      report(result);
     },
     validators: { onBlur: interviewDraftSchema, onSubmit: interviewDraftSchema },
   }));
+
   const interviewSubmitting = interviewForm.useSelector(
     (state) => state.isSubmitting
   );
@@ -130,6 +191,7 @@
     },
     onSubmit: async ({ value }) => {
       const responseDeadline = value.responseDeadline ?? offerDeadlineValue;
+
       const result = await employerWrite<CacheData>({
         action: "offer",
         alsoInvalidate,
@@ -149,12 +211,12 @@
         }),
         queryKey,
         reconcile: (snapshot, raw) => {
-          const saved = raw.data as
-            | { offerDeadline: string; offerId: string }
-            | undefined;
-          if (!saved) {
+          const saved: unknown = raw.data;
+
+          if (!isOfferData(saved)) {
             return snapshot;
           }
+
           return {
             ...snapshot,
             application: {
@@ -168,13 +230,16 @@
           };
         },
       });
-      onResult(result);
+
+      report(result);
+
       if (result.ok) {
         offerDialogOpen = false;
       }
     },
     validators: { onSubmit: offerDraftSchema },
   }));
+
   const offerSubmitting = offerForm.useSelector((state) => state.isSubmitting);
 
   const withdrawForm = createForm(() => ({
@@ -200,7 +265,8 @@
         }),
         queryKey,
       });
-      onResult(result);
+
+      report(result);
     },
     validators: { onSubmit: withdrawDraftSchema },
   }));
@@ -212,6 +278,7 @@
       effect: "send_offer",
     })
   );
+
   const withdrawConfirm = $derived(
     employerActionConfirm({ ...record, deadline: null, effect: "withdraw_offer" })
   );
@@ -219,8 +286,10 @@
   const askOffer = () => {
     if (!offerDeadlineValue) {
       offerProblem = "Pick the answer deadline before you send the offer.";
+
       return;
     }
+
     offerProblem = "";
     offerDialogOpen = true;
   };
@@ -228,11 +297,15 @@
   const confirmOffer = () => {
     offerForm.setFieldValue("responseDeadline", offerDeadlineValue);
     void offerForm.handleSubmit();
+
+    return { ok: true };
   };
 
   const confirmWithdraw = (reason: string) => {
     withdrawForm.setFieldValue("reason", reason);
     void withdrawForm.handleSubmit();
+
+    return { ok: true };
   };
 </script>
 

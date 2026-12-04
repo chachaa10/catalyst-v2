@@ -1,11 +1,10 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
 import type { CompanyProfileInput } from "./ports/organizations-repository";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
-/** A rejected company returns to pending when the employer submits again. */
 export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
   function* resubmitCompany(input: {
     actor: Actor;
@@ -21,6 +20,7 @@ export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
       targetType: "company",
     });
     const repository = yield* OrganizationsRepository;
+
     return yield* repository.resubmitCompany({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

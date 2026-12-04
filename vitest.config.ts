@@ -1,15 +1,27 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
 
+const aliases = {
+  "@": fileURLToPath(new URL("apps/web/src", import.meta.url)),
+  "@auth": fileURLToPath(new URL("packages/auth/src", import.meta.url)),
+  "@core": fileURLToPath(new URL("packages/core/src", import.meta.url)),
+  "@db": fileURLToPath(new URL("packages/db/src", import.meta.url)),
+};
+
 export default defineConfig({
+  resolve: { alias: aliases },
   test: {
     environment: "node",
-    // One database per checkout. Run the files one at a time, so a file never
-    // sees the rows of another file before its rollback.
+
     fileParallelism: false,
-    globalSetup: ["packages/core/test/harness/global-setup.ts"],
-    include: ["packages/core/test/**/*.test.ts", "apps/web/test/**/*.test.ts"],
+    globalSetup: ["packages/core/src/test/harness/global-setup.ts"],
+    include: [
+      "apps/web/src/**/*.test.ts",
+      "apps/web/test/**/*.test.ts",
+      "packages/core/src/**/*.test.ts",
+      "packages/core/test/**/*.test.ts",
+    ],
     pool: "forks",
-    testTimeout: 30_000,
-    hookTimeout: 120_000,
   },
 });

@@ -14,26 +14,35 @@ export const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 export const appRoot = path.join(repositoryRoot, "apps/web");
 
 /** Load one environment file without overwriting a set value. */
-const loadEnvFile = (file: string): void => {
+const loadEnvFile = (file: string) => {
   if (!existsSync(file)) {
     return;
   }
+
   for (const line of readFileSync(file, "utf-8").split("\n")) {
     const match = /^(?<key>[A-Z_]+)=(?<value>.*)$/u.exec(line.trim());
-    const key = match?.groups?.["key"];
-    const value = match?.groups?.["value"];
-    if (!(key && value !== undefined) || process.env[key] !== undefined) {
+    const key = match?.groups?.key;
+    const value = match?.groups?.value;
+
+    if (
+      key === undefined ||
+      key === "" ||
+      value === undefined ||
+      process.env[key] !== undefined
+    ) {
       continue;
     }
+
     process.env[key] = value.replaceAll(/^["']|["']$/gu, "");
   }
 };
 
 loadEnvFile(path.join(appRoot, ".env.local"));
+
 loadEnvFile(path.join(repositoryRoot, ".env"));
 
 /** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
-export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
+export const e2ePort = Number(process.env.E2E_PORT ?? "4173");
 export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */
@@ -42,37 +51,41 @@ export const e2eDatabasePrefix = "catalyst_e2e_";
 const checkoutKey = createHash("sha1").update(repositoryRoot).digest("hex");
 
 export const e2eDatabaseName =
-  process.env["E2E_DATABASE_NAME"] ??
+  process.env.E2E_DATABASE_NAME ??
   `${e2eDatabasePrefix}${checkoutKey.slice(0, 8)}`;
 
 /**
  * The server the migrations and the seed connect to before the database exists.
  * The suite uses the local Docker Postgres unless a caller names another server.
  */
-export const baseDatabaseUrl = (): string =>
-  process.env["E2E_DATABASE_URL"] ?? LOCAL_DATABASE_URL;
+export const baseDatabaseUrl = () =>
+  process.env.E2E_DATABASE_URL ?? LOCAL_DATABASE_URL;
 
-export const databaseNameOf = (url: string): string =>
+export const databaseNameOf = (url: string) =>
   decodeURIComponent(new URL(url).pathname.replace(/^\//u, ""));
 
-export const e2eDatabaseUrl = (): string => {
+export const e2eDatabaseUrl = () => {
   const url = new URL(baseDatabaseUrl());
   url.pathname = `/${e2eDatabaseName}`;
+
   return url.toString();
 };
 
 /** The name the development database uses. That database is off limits. */
-const developmentDatabaseName = (): string | null => {
+const developmentDatabaseName = () => {
   const file = path.join(appRoot, ".env.local");
+
   if (existsSync(file)) {
     for (const line of readFileSync(file, "utf-8").split("\n")) {
       const match = /^DATABASE_URL="?(?<value>[^"]+)"?$/u.exec(line.trim());
-      const value = match?.groups?.["value"];
-      if (value) {
+      const value = match?.groups?.value;
+
+      if (value !== undefined && value !== "") {
         return databaseNameOf(value);
       }
     }
   }
+
   return databaseNameOf(LOCAL_DATABASE_URL);
 };
 
@@ -80,18 +93,21 @@ const developmentDatabaseName = (): string | null => {
  * Refuse to run against any database but the e2e one. The development database
  * holds the team records, so a mistyped name must stop the run.
  */
-export const guardE2eDatabase = (url: string = e2eDatabaseUrl()): string => {
+export const guardE2eDatabase = (url: string = e2eDatabaseUrl()) => {
   const name = databaseNameOf(url);
+
   if (!name.startsWith(e2eDatabasePrefix)) {
     throw new Error(
       `Refuse to run: "${name}" is not an e2e database. Use ${e2eDatabasePrefix}<key>.`
     );
   }
+
   if (name === developmentDatabaseName()) {
     throw new Error(
       "Refuse to run: the e2e database is the development database."
     );
   }
+
   return url;
 };
 
@@ -113,5 +129,5 @@ export const adminCredentials = {
  * the local build output only, and the output folder is git ignored.
  */
 export const varlockKey =
-  process.env["E2E_VARLOCK_KEY"] ??
+  process.env.E2E_VARLOCK_KEY ??
   "00000000000000000000000000000000000000000000000000000000e2e0c0de";

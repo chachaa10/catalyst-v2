@@ -1,10 +1,6 @@
-/**
- * The shell proves the six nav groups and one heading for every route in the
- * route map. A route that is missing from this file has no screen yet.
- */
 import { test } from "@playwright/test";
 
-import { fixtures } from "./fixtures";
+import { fixtures } from "./e2e.fixture";
 import { expectHeading, expectNavGroups, expectShell } from "./journeys";
 
 interface RouteCheck {

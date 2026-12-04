@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
   import { untrack } from "svelte";
+  import { z } from "zod";
   import { invalidateAll } from "$app/navigation";
   import DownloadIcon from "@lucide/svelte/icons/download";
 
@@ -36,7 +37,32 @@
 
   let { data, form: actionForm }: PageProps = $props();
 
-  const records = $derived(data.records.ok ? data.records.value : null);
+  const isRecordsFailure = (value: unknown): value is RecordsFailure =>
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "string";
+
+  const records = $derived(
+    data.records.ok &&
+    "value" in data.records &&
+    data.records.value !== undefined
+      ? data.records.value
+      : null
+  );
+
+  const failureSchema = z.object({
+    failure: z.object({ message: z.string() }),
+  });
+
+  type RecordsResult = PageProps["data"]["records"];
+
+  const failureMessage = (value: RecordsResult) => {
+    const parsed = failureSchema.safeParse(value);
+
+    return parsed.success ? parsed.data.failure.message : "";
+  };
+
   const history = $derived(
     records === null
       ? []
@@ -45,30 +71,32 @@
         )
   );
 
-  /** The newest revision is the state of the report that the student reads. */
+  
   const newest = $derived(history[0] ?? null);
   const accepted = $derived(newest?.status === "accepted");
   const waiting = $derived(newest?.status === "in_review");
   const returned = $derived(newest?.status === "returned");
 
-  /** The send needs the signed PEF, so the send waits for the PEF gate. */
+  
   const canSend = $derived(
     records !== null && records.pefOpen && !accepted && !waiting
   );
 
   const initialFailure = untrack(() =>
-    actionForm && "error" in actionForm
-      ? (actionForm as RecordsFailure)
-      : null
+    isRecordsFailure(actionForm) ? actionForm : null
   );
+
   const initialNotice = untrack(() =>
     actionForm && "notice" in actionForm ? String(actionForm.notice) : ""
   );
+
   let failure = $state<RecordsFailure | null>(initialFailure);
   let notice = $state(initialNotice);
   let element: HTMLFormElement | undefined;
+
   const rememberForm = (node: HTMLFormElement) => {
     element = node;
+
     return () => {
       element = undefined;
     };
@@ -80,18 +108,24 @@
       if (!element) {
         return;
       }
+
       failure = null;
       notice = "";
       const result = await sendRecordUpload(new FormData(element));
+
       if (!result.ok) {
         ({ failure } = result);
+
         return;
       }
+
       ({ notice } = result);
       formApi.reset({ acknowledged: false });
+
       if (element) {
         element.reset();
       }
+
       await invalidateAll();
     },
     validators: { onSubmit: narrativeSchema },
@@ -124,7 +158,7 @@
   {/if}
   {#if !data.records.ok}
     <Banner
-      description={data.records.failure.message}
+      description={failureMessage(data.records)}
       title="The OJT records are not available"
       tone="warning"
     />

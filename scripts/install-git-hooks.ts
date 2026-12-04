@@ -1,10 +1,5 @@
 import { spawnSync } from "node:child_process";
 
-/**
- * Point git at the tracked hook folder.
- * The folder holds the pre-commit hook that runs `bun run check` and
- * `bun run check-types`. Run this script after a fresh clone.
- */
 const hooksPath = ".githooks";
 
 const result = spawnSync(

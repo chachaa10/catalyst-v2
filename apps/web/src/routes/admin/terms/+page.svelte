@@ -34,19 +34,20 @@
   let announcement = $state("");
 
   const terms = $derived(data.terms.ok ? data.terms.value : []);
+
   const activeFilters = $derived(
     (data.filter.search ? 1 : 0) +
       (data.filter.state === "all" ? 0 : 1) +
       (data.filter.archive === "active" ? 0 : 1)
   );
 
-  // The count and the drawn page agree after a filter drops the row count.
+  
   const pageCount = $derived(Math.max(1, Math.ceil(terms.length / pageSize)));
   const currentPage = $derived(Math.min(pageNumber, pageCount));
 
   const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
 
-  // A filter submit clears the last count, so the new count is spoken.
+  
   beforeNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -57,7 +58,7 @@
     }
   });
 
-  // The result is spoken after a filter applies, never on first paint.
+  
   afterNavigate((navigation) => {
     if (navigation.shallow && navigation.type === "goto") {
       return;
@@ -66,6 +67,7 @@
     if (navigation.type !== "form") {
       return;
     }
+
     pageNumber = 1;
     announcement = data.terms.ok
       ? matchCount(data.terms.value.length, "term")
@@ -80,12 +82,16 @@
     pageSize = size;
   };
 
-  const tone = (state: string): StatusTone => {
-    if (state === "active") {
-      return "active";
-    }
-    return state === "closed" ? "neutral" : "warning";
-  };
+  const toneByState = {
+    active: "active",
+    closed: "neutral",
+  } as const satisfies Partial<Record<string, StatusTone>>;
+
+  const isToneState = (state: string): state is keyof typeof toneByState =>
+    Object.hasOwn(toneByState, state);
+
+  const tone = (state: string) =>
+    (isToneState(state) ? toneByState[state] : "warning") satisfies StatusTone;
 
   const stateOptions = buildOptions(
     "All states",
@@ -101,9 +107,13 @@
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
+
       if (value.search.trim()) {params.set("search", value.search.trim());}
+
       if (value.state !== "all") {params.set("state", value.state);}
+
       if (value.archive !== "active") {params.set("archive", value.archive);}
+
       const query = params.toString();
       await goto(query ? `/admin/terms?${query}` : "/admin/terms");
     },

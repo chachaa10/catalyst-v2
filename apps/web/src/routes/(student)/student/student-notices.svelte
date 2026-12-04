@@ -18,11 +18,12 @@
   import type { NoticeBoard } from "./home.server.js";
   import { noticeBoardOptions, writeNoticeBoard } from "./notice-query.js";
   import type { StudentScope } from "./notice-query.js";
+  import type { PageProps } from "./$types";
 
   interface Props {
     action: string;
     board: NoticeBoard;
-    form: Record<string, unknown> | null;
+    form: PageProps["form"];
     links: Record<string, { href: string; label: string }>;
     scope: StudentScope;
     title: string;
@@ -43,6 +44,7 @@
 
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -54,9 +56,11 @@
       if (pending || !formElement) {
         return;
       }
+
       pending = true;
       message = "";
       status = "Marking the notices as read…";
+
       const result = await writeNoticeBoard(
         queryClient,
         options,
@@ -64,24 +68,31 @@
         formElement,
         action
       );
+
       pending = false;
+
       if (!result.ok) {
         const { message: text } = result;
         status = "";
-        message = text;
+        message = text ?? "";
+
         return;
       }
+
       const { notice } = result;
-      status = notice;
+      status = notice ?? "";
     },
   }));
+
   const markReadValues = markReadForm.useSelector((state) => state.values);
 
   const relatedLabel = (type: string | null) => {
     if (!type) {
       return "Portal notice";
     }
+
     const link = links[type];
+
     return link ? link.label : type.replaceAll("_", " ");
   };
 </script>

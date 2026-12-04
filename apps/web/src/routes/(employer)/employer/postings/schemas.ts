@@ -5,10 +5,6 @@ import {
 } from "@catalyst-v2/core/internships";
 import { z } from "zod";
 
-/**
- * The browser form uses Manila wall-clock strings for dates. The action turns
- * those into ISO instants and runs the core posting schema before the write.
- */
 export const postingDraftSchema = z.object({
   applicationDeadline: z.string().min(1, "Enter the deadline."),
   conditions: z.string().max(2000),

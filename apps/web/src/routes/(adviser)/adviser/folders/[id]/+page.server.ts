@@ -1,4 +1,5 @@
-import { fail } from "@sveltejs/kit";
+import { error, fail } from "@sveltejs/kit";
+import { z } from "zod";
 
 import {
   checkClearanceDecision,
@@ -11,26 +12,62 @@ import {
   decideClearance,
   getAdviserClearance,
   ojtFailureStatus,
-  requireOjt,
 } from "#lib/server/ojt/gateway.server.js";
+import { adviserActor } from "@/routes/(adviser)/adviser/adviser-request.server.js";
 
-import { adviserActor } from "../../adviser-request.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-/** ADV-WF-004. The adviser alone clears the student to start. */
+const failureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const internalFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} as const;
+
+const failureOf = (result: { ok: boolean }) => {
+  const parsed = failureSchema.safeParse(
+    "failure" in result ? result.failure : undefined
+  );
+
+  return parsed.success ? parsed.data : internalFailure;
+};
+
 export const load = (async ({ depends, parent, params, url }) => {
   depends("app:adviser");
   const { actor } = await parent();
 
+  const back = reviewBackLink(url.searchParams.get("from"), {
+    href: "/adviser/placements",
+    label: "Back to the students",
+  });
+
+  const clearance = await getAdviserClearance({
+    actor,
+    clearanceId: params.id,
+  });
+
+  const failure = failureOf(clearance);
+
+  const folder =
+    clearance.ok && "value" in clearance
+      ? clearance.value
+      : error(ojtFailureStatus(failure), failure.message);
+
   return {
-    // A case opened from the review queue returns to the same filter and row.
-    back: reviewBackLink(url.searchParams.get("from"), {
-      href: "/adviser/placements",
-      label: "Back to the students",
-    }),
-    folder: requireOjt(
-      await getAdviserClearance({ actor, clearanceId: params.id })
-    ),
+    back,
+    folder,
     scope: {
       assignmentId: actor.assignmentId,
       role: actor.role,
@@ -44,6 +81,7 @@ export const actions = {
     const actor = await adviserActor(locals);
     const body = await request.formData();
     const assignment = body.get("assignment");
+
     if (assignment !== null && assignment !== actor.assignmentId) {
       return fail(403, {
         message: "The active role changed. Reopen the folder.",
@@ -61,9 +99,10 @@ export const actions = {
 
     if (!check.ok) {
       const { fieldErrors } = check;
+
       return fail(400, {
         fieldErrors,
-        // A decision without a copy names the reload, not a field.
+
         message:
           fieldErrors.expectedRevision ??
           "Check the marked fields. The folder keeps its state.",
@@ -71,9 +110,8 @@ export const actions = {
       });
     }
 
-    // The copy check above already refuses a missing revision. This guard keeps
-    // the type honest, and it never sends a decision without a copy.
     const { expectedRevision } = check.values;
+
     if (expectedRevision === null) {
       return fail(400, {
         fieldErrors: { expectedRevision: missingRevisionMessage },
@@ -82,7 +120,6 @@ export const actions = {
       });
     }
 
-    // The revision comes from the screen. A newer copy refuses the decision.
     const result = await decideClearance({
       actor,
       clearanceId: params.id,
@@ -95,9 +132,11 @@ export const actions = {
     });
 
     if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
+      const failure = failureOf(result);
+
+      return fail(ojtFailureStatus(failure), {
         fieldErrors: {},
-        message: result.failure.message,
+        message: failure.message,
         values: check.values,
       });
     }

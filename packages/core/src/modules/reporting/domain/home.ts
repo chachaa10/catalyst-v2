@@ -1,7 +1,3 @@
-/**
- * The admin home counts the work that waits.
- * Each card opens its list with the filter that produced the count.
- */
 export const queueRoles = [
   "pending-companies",
   "verification-cases",
@@ -38,10 +34,9 @@ export interface AdminHomeCard {
   value: number;
 }
 
-/** The window for a placement that is near its end. */
 export const placementNearEndDays = 14;
 
-export const adminHomeCards = (counts: AdminQueueCounts): AdminHomeCard[] => [
+export const adminHomeCards = (counts: AdminQueueCounts) => [
   {
     href: "/admin/companies?status=pending",
     key: "pending-companies",

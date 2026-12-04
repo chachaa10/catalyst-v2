@@ -4,7 +4,6 @@ import {
   isDataRequestStatus,
   listDataRequests,
 } from "@catalyst-v2/core/reporting";
-import type { DataRequestRow } from "@catalyst-v2/core/reporting";
 import { error, fail } from "@sveltejs/kit";
 import { z } from "zod";
 
@@ -12,8 +11,8 @@ import { feedback, fill } from "#lib/feedback/register.js";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
 import { runServerEffect } from "#lib/server/effect-result.server.js";
 import { loadCan, requirePermission } from "#lib/server/permission.js";
+import { requestAdminActor } from "@/routes/admin/home.server.js";
 
-import { requestAdminActor } from "../home.server.js";
 import type { Actions, PageServerLoad } from "./$types";
 import { dataRequestDecisionSchema } from "./schema.js";
 
@@ -25,9 +24,6 @@ const entries = {
 export const load = (async ({ parent, url }) => {
   const layout = await parent();
   const { actor } = layout;
-  if (!actor) {
-    error(401, "Unauthorized");
-  }
   await requirePermission({
     action: "read",
     actor,
@@ -41,11 +37,13 @@ export const load = (async ({ parent, url }) => {
   const listed = await runServerEffect(
     listDataRequests({ actor, now: new Date(), status: status || null })
   );
+
   if (!listed.ok) {
     error(appErrorStatus(listed.error), appErrorMessage(listed.error));
   }
 
   const can = loadCan(actor);
+
   return {
     canDecide: can("data_request", "decide"),
     limit: dataRequestSchoolDayLimit,
@@ -60,19 +58,24 @@ export const load = (async ({ parent, url }) => {
   };
 }) satisfies PageServerLoad;
 
-const fieldText = (form: FormData, name: string) =>
-  String(form.get(name) ?? "");
+const fieldText = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
 
 export const actions = {
   decide: async ({ locals, request }) => {
     const actor = await requestAdminActor(locals);
     const form = await request.formData();
+
     const parsed = dataRequestDecisionSchema.safeParse({
       actionTaken: fieldText(form, "actionTaken"),
       decision: fieldText(form, "decision"),
       id: fieldText(form, "id"),
       reason: fieldText(form, "reason"),
     });
+
     await requirePermission({
       action: "decide",
       actor,
@@ -80,6 +83,7 @@ export const actions = {
       targetId: parsed.success ? parsed.data.id : null,
       targetType: "data_request",
     });
+
     if (!parsed.success) {
       return fail(400, {
         announce: "",
@@ -100,6 +104,7 @@ export const actions = {
     );
 
     const entry = entries[parsed.data.decision];
+
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         announce: "",
@@ -119,7 +124,7 @@ export const actions = {
       announce: entry.announce,
       notice: { text: entry.success, tone: "success" as const },
       outcome: {
-        row: result.value as DataRequestRow,
+        row: result.value,
         status: "changed" as const,
       },
     };

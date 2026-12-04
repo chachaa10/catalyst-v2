@@ -1,10 +1,9 @@
 import { parseReviewFilter } from "#lib/ojt/review-queue.js";
+import { rememberAdviserActor } from "@/routes/(adviser)/adviser/adviser-request.server.js";
 
-import { rememberAdviserActor } from "../adviser-request.server.js";
 import type { PageServerLoad } from "./$types";
 import { loadReviewQueue } from "./queue.server.js";
 
-/** ADV-WF-001. One queue for the three kinds of work that wait. */
 export const load = (async ({ depends, locals, parent, url }) => {
   depends("app:adviser");
   const { actor } = await parent();

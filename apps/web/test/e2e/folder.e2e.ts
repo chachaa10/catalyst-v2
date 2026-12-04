@@ -1,12 +1,8 @@
-/**
- * The initial folder checklist. Omar sends an outside company folder.
- * Jose sends a folder from a Catalyst offer.
- */
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { baseURL } from "./env";
-import { fixtures } from "./fixtures";
 import { expectHeading } from "./journeys";
 import { actAs } from "./session";
 
@@ -36,7 +32,6 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
   await page.goto("/student/placement");
   await expectHeading(page, "Initial folder");
 
-  // Omar holds no accepted offer, so the outside route is the open choice.
   await expect(
     page.getByRole("radio", { name: /Outside company/u })
   ).toBeChecked();
@@ -54,7 +49,6 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
     .setInputFiles(pdf("acceptance.pdf"));
   await page.getByRole("button", { name: "Send the full folder" }).click();
 
-  // Every known error shows at once. The entered name and the valid file stay.
   await expect(
     page.getByText("Check the marked fields. Your other entries stay.")
   ).toBeVisible();
@@ -71,7 +65,6 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
     "Mabini Trading"
   );
 
-  // The one column fits a 320 CSS pixel screen.
   expect(
     await page.evaluate(
       () =>
@@ -80,13 +73,11 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
     )
   ).toBe(false);
 
-  // The keyboard reaches the fields in reading order.
   await page.getByLabel("Outside company name").focus();
   await expect(page.getByLabel("Outside company name")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Outside company address")).toBeFocused();
 
-  // The valid file stays. Complete the outside folder and send it once.
   await page
     .getByLabel("Outside company address")
     .fill("9 Mabini Street, Cebu City");
@@ -98,7 +89,7 @@ test("the outside checklist keeps valid work and sends one receipt on a phone", 
 
   await expect(page.getByText("Send receipt", { exact: true })).toBeVisible();
   await expect(page.getByText("Mabini Trading", { exact: true })).toBeVisible();
-  // The receipt names each file. The folder history keeps the same names.
+
   await expect(page.getByText("acceptance.pdf").first()).toBeVisible();
   await expect(page.getByText("moa.pdf").first()).toBeVisible();
   await expect(page.getByText("scr.pdf").first()).toBeVisible();
@@ -115,7 +106,6 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
   await page.goto("/student/placement");
   await expectHeading(page, "Initial folder");
 
-  // Jose holds one accepted Catalyst offer.
   await expect(
     page.getByRole("radio", { name: /Catalyst offer/u })
   ).toBeChecked();
@@ -129,15 +119,16 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
   await expect(page.getByText("moa.pdf")).toBeVisible();
   await expect(page.getByText("scr.pdf")).toBeVisible();
 
-  // The server saves the folder, but the browser loses the reply.
   let sent = false;
   await page.route(
     (url) => url.pathname === "/student/placement" && url.search === "?/submit",
     async (route) => {
       if (sent) {
         await route.continue();
+
         return;
       }
+
       sent = true;
       await route.fetch();
       await route.abort("failed");
@@ -148,7 +139,7 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
   await expect(
     page.getByText("The send result is unknown", { exact: true })
   ).toBeVisible();
-  // The send button stays closed until the result is known.
+
   await expect(
     page.getByRole("button", { name: "Send the full folder" })
   ).toBeDisabled();
@@ -167,7 +158,6 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
   const received = page.getByText("Received", { exact: true });
   const firstTime = await received.locator("..").locator("dd").textContent();
 
-  // The repeat send returns the same receipt. It adds no revision.
   const repeat = await page.request.post(
     `${baseURL}/student/placement?/submit`,
     {
@@ -179,14 +169,17 @@ test("a lost reply waits for a check, and a repeat send keeps the receipt", asyn
       },
     }
   );
+
   expect(repeat.ok()).toBe(true);
   await page.reload();
   await expect(page.getByText("Send receipt", { exact: true })).toBeVisible();
   await expect(page.getByText("Revision 1").first()).toBeVisible();
+
   const secondTime = await page
     .getByText("Received", { exact: true })
     .locator("..")
     .locator("dd")
     .textContent();
+
   expect(secondTime).toBe(firstTime);
 });

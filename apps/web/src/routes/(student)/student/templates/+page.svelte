@@ -15,6 +15,26 @@
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
+
+  const templates = $derived(
+    "value" in data.templates ? data.templates.value : []
+  );
+
+  const templateFailure = $derived(
+    "failure" in data.templates && data.templates.failure !== undefined
+      ? data.templates.failure
+      : null
+  );
+
+  const announcements = $derived(
+    "value" in data.announcements ? data.announcements.value : []
+  );
+
+  const announcementFailure = $derived(
+    "failure" in data.announcements && data.announcements.failure !== undefined
+      ? data.announcements.failure
+      : null
+  );
 </script>
 
 <svelte:head>
@@ -27,26 +47,26 @@
     title="Forms and instructions"
   />
 
-  {#if !data.templates.ok && data.templates.failure.code === "NOT_FOUND"}
+  {#if templateFailure?.code === "NOT_FOUND"}
     <Banner
       description="The Admin assigns your section course first. Your adviser then publishes the seven forms."
       title="No section course yet"
       tone="info"
     />
-  {:else if !data.templates.ok}
+  {:else if templateFailure}
     <Banner
-      description={data.templates.failure.message}
+      description={templateFailure.message}
       title="The forms are not available"
       tone="warning"
     />
-  {:else if data.templates.value.length === 0}
+  {:else if templates.length === 0}
     <EmptyState
       description="Your adviser publishes the forms for your section course. Check again after the orientation."
       title="No form published yet"
     />
   {:else}
     <div class="grid gap-3">
-      {#each data.templates.value as template (template.kind)}
+      {#each templates as template (template.kind)}
         <Card>
           <CardHeader class="gap-1">
             <CardTitle class="text-base font-semibold">{template.label}</CardTitle>
@@ -74,12 +94,12 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-3">
-      {#if !data.announcements.ok && data.announcements.failure.code !== "UNAVAILABLE"}
-        <Banner description={data.announcements.failure.message} tone="warning" />
-      {:else if !data.announcements.ok || data.announcements.value.length === 0}
+      {#if announcementFailure && announcementFailure.code !== "UNAVAILABLE"}
+        <Banner description={announcementFailure.message} tone="warning" />
+      {:else if announcementFailure || announcements.length === 0}
         <p class="text-sm text-muted-foreground">No announcement yet.</p>
       {:else}
-        {#each data.announcements.value as announcement (announcement.id)}
+        {#each announcements as announcement (announcement.id)}
           <div class="rounded-lg border border-border bg-card p-3">
             <p class="text-sm font-semibold text-foreground">{announcement.title}</p>
             <p class="mt-1 text-[13px] leading-5 text-muted-foreground">{announcement.body}</p>

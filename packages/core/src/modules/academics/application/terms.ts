@@ -1,9 +1,14 @@
+import type { TermDetail } from "@core/modules/academics/domain/academics";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
+
+const parseTermDate = (value: string) => new Date(value);
+
+const isInvalidTermDate = (value: Date) => Number.isNaN(value.getTime());
 
 export const listTerms = Effect.fn("academics.listTerms")(
   function* listTerms(input: {
@@ -19,6 +24,7 @@ export const listTerms = Effect.fn("academics.listTerms")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.listTerms({
       archive: input.archive,
       search: input.search.trim(),
@@ -39,6 +45,7 @@ export const getTerm = Effect.fn("academics.getTerm")(function* getTerm(input: {
     targetType: "term",
   });
   const repository = yield* AcademicsRepository;
+
   return yield* repository.getTerm(input.id);
 });
 
@@ -51,7 +58,10 @@ export const getActiveTerm = Effect.fn("academics.getActiveTerm")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
-    return yield* repository.findActiveTerm();
+
+    const active: TermDetail | null = yield* repository.findActiveTerm;
+
+    return active satisfies TermDetail | null;
   }
 );
 
@@ -70,17 +80,21 @@ export const createTerm = Effect.fn("academics.createTerm")(
       resource: "term",
       targetType: "term",
     });
-    const startsAt = new Date(input.startsAt);
-    const endsAt = new Date(input.endsAt);
-    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    const startsAt = parseTermDate(input.startsAt);
+    const endsAt = parseTermDate(input.endsAt);
+
+    if (isInvalidTermDate(startsAt) || isInvalidTermDate(endsAt)) {
       return yield* validationError("Enter valid start and end dates.");
     }
+
     if (startsAt >= endsAt) {
       return yield* validationError(
         "The end date must be after the start date."
       );
     }
+
     const repository = yield* AcademicsRepository;
+
     return yield* repository.createTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -108,6 +122,7 @@ export const setTermState = Effect.fn("academics.setTermState")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.setTermState({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -134,17 +149,21 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
       targetId: input.id,
       targetType: "term",
     });
-    const startsAt = new Date(input.startsAt);
-    const endsAt = new Date(input.endsAt);
-    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    const startsAt = parseTermDate(input.startsAt);
+    const endsAt = parseTermDate(input.endsAt);
+
+    if (isInvalidTermDate(startsAt) || isInvalidTermDate(endsAt)) {
       return yield* validationError("Enter valid start and end dates.");
     }
+
     if (startsAt >= endsAt) {
       return yield* validationError(
         "The end date must be after the start date."
       );
     }
+
     const repository = yield* AcademicsRepository;
+
     return yield* repository.updateTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -167,6 +186,7 @@ export const archiveTerm = Effect.fn("academics.archiveTerm")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.archiveTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -186,6 +206,7 @@ export const restoreTerm = Effect.fn("academics.restoreTerm")(
       targetType: "term",
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.restoreTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

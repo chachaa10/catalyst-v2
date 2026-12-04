@@ -1,5 +1,6 @@
 import { postingFormSchema } from "@catalyst-v2/core/internships/contract";
 import { fail } from "@sveltejs/kit";
+import { Schema } from "effect";
 import { z } from "zod";
 
 import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
@@ -11,20 +12,21 @@ import {
   reopenOwnPosting,
   saveOwnPosting,
 } from "#lib/server/ojt/marketplace.server.js";
-
 import {
   employerActor,
   guardCompany,
   invalid,
   outcome,
-} from "../../employer-action.server.js";
-import { readPosting } from "../../employer-reads.server.js";
-import { employerScopeOf } from "../../employer-scope.js";
-import { closePostingDraftSchema } from "../schemas.js";
+} from "@/routes/(employer)/employer/employer-action.server.js";
+import { readPosting } from "@/routes/(employer)/employer/employer-reads.server.js";
+import { employerScopeOf } from "@/routes/(employer)/employer/employer-scope.js";
+import { closePostingDraftSchema } from "@/routes/(employer)/employer/postings/schemas.js";
+
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
+
   return {
     ...(await readPosting(actor, params.id)),
     scope: employerScopeOf(actor),
@@ -34,32 +36,57 @@ export const load = (async ({ parent, params }) => {
 const failed = (message: string, values?: Record<string, string>) =>
   fail(400, { error: message, kept: true, values });
 
+const isText = (value: FormDataEntryValue | null): value is string =>
+  Schema.is(Schema.String)(value);
+
+const failureMessage = ({ cause }: { cause: unknown }) =>
+  Schema.is(Schema.Struct({ message: Schema.String }))(cause)
+    ? cause.message
+    : "The posting was not saved.";
+
+const formText = (body: FormData, name: string, fallback = "") => {
+  const value = body.get(name);
+
+  return isText(value) ? value : fallback;
+};
+
 const postingFromForm = (body: FormData) => {
-  const startsAt = manilaDateToIso(String(body.get("startsAt") ?? ""));
-  const endsAt = manilaDateToIso(String(body.get("endsAt") ?? ""));
+  const startsAt = manilaDateToIso(formText(body, "startsAt"));
+  const endsAt = manilaDateToIso(formText(body, "endsAt"));
+
   const applicationDeadline = manilaDateToIso(
-    String(body.get("applicationDeadline") ?? "")
+    formText(body, "applicationDeadline")
   );
-  if (!startsAt || !endsAt || !applicationDeadline) {
+
+  if (
+    startsAt === null ||
+    startsAt === "" ||
+    endsAt === null ||
+    endsAt === "" ||
+    applicationDeadline === null ||
+    applicationDeadline === ""
+  ) {
     return {
       message: "Enter the start date, the end date, and the deadline.",
       ok: false as const,
     };
   }
-  const conditions = String(body.get("conditions") ?? "").trim();
+
+  const conditions = formText(body, "conditions").trim();
+
   return {
     ok: true as const,
     value: {
       applicationDeadline,
       conditions: conditions.length > 0 ? conditions : null,
-      description: String(body.get("description") ?? ""),
+      description: formText(body, "description"),
       endsAt,
-      location: String(body.get("location") ?? ""),
-      programId: String(body.get("programId") ?? ""),
+      location: formText(body, "location"),
+      programId: formText(body, "programId"),
       slots: Number(body.get("slots") ?? "1"),
       startsAt,
-      title: String(body.get("title") ?? ""),
-      workMode: String(body.get("workMode") ?? "onsite"),
+      title: formText(body, "title"),
+      workMode: formText(body, "workMode", "onsite"),
     },
   };
 };
@@ -69,19 +96,24 @@ export const actions = {
     const actor = await employerActor(locals);
     const body = await request.formData();
     guardCompany(actor, body);
+
     const values = {
       postingId: params.id,
-      reason: String(body.get("reason") ?? ""),
+      reason: formText(body, "reason"),
     };
+
     const parsed = closePostingDraftSchema.safeParse(values);
+
     if (!parsed.success) {
       return invalid(
         "State the reason in 5 characters or more.",
         values,
-        z.flattenError(parsed.error).fieldErrors as Record<string, string[]>
+        z.flattenError(parsed.error).fieldErrors
       );
     }
+
     const current = await getOwnPosting({ actor, postingId: params.id });
+
     if (
       current.ok &&
       current.value.status === "closed" &&
@@ -89,14 +121,17 @@ export const actions = {
     ) {
       return outcome(false, { message: "The posting is already closed." });
     }
+
     const result = await closeOwnPosting({
       actor,
       postingId: params.id,
       reason: parsed.data.reason,
     });
+
     if (!result.ok) {
       return failed(result.failure.message);
     }
+
     return outcome(true, {
       data: result.value,
       message: "The posting is closed. The reason stays on record.",
@@ -107,14 +142,17 @@ export const actions = {
     const body = await request.formData();
     guardCompany(actor, body);
     const current = await getOwnPosting({ actor, postingId: params.id });
+
     if (current.ok && current.value.status === "published") {
       return outcome(false, { message: "The posting is already published." });
     }
+
     const result = await publishOwnPosting({ actor, postingId: params.id });
+
     if (!result.ok) {
-      // The core names the exact block. The draft stays a draft.
       return failed(result.failure.message);
     }
+
     return outcome(true, {
       data: result.value,
       message: "The posting is published. Students see it in their program.",
@@ -125,13 +163,17 @@ export const actions = {
     const body = await request.formData();
     guardCompany(actor, body);
     const current = await getOwnPosting({ actor, postingId: params.id });
+
     if (current.ok && current.value.status === "published") {
       return outcome(false, { message: "The posting is already open." });
     }
+
     const result = await reopenOwnPosting({ actor, postingId: params.id });
+
     if (!result.ok) {
       return failed(result.failure.message);
     }
+
     return outcome(true, {
       data: result.value,
       message: "The posting is open again.",
@@ -141,21 +183,26 @@ export const actions = {
     const actor = await employerActor(locals);
     const body = await request.formData();
     guardCompany(actor, body);
-    // A failed save keeps the fields that the employer typed.
-    const values: Record<string, string> = { ...postingFormValuesOf(body) };
+
+    const values = { ...postingFormValuesOf(body) };
     const posted = postingFromForm(body);
+
     if (!posted.ok) {
       return invalid(posted.message, values);
     }
+
     const parsed = postingFormSchema.safeParse(posted.value);
+
     if (!parsed.success) {
       return invalid(
         parsed.error.issues[0]?.message ?? "Check the posting fields.",
         values,
-        z.flattenError(parsed.error).fieldErrors as Record<string, string[]>
+        z.flattenError(parsed.error).fieldErrors
       );
     }
+
     const current = await getOwnPosting({ actor, postingId: params.id });
+
     if (
       current.ok &&
       current.value.title === parsed.data.title &&
@@ -181,9 +228,11 @@ export const actions = {
       fields: parsed.data,
       postingId: params.id,
     });
-    if (!result.ok) {
-      return failed(result.failure.message, values);
+
+    if ("failure" in result) {
+      return failed(failureMessage({ cause: result.failure }), values);
     }
+
     return outcome(true, {
       data: result.value,
       message: "The posting is saved.",

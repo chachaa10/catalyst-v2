@@ -1,10 +1,13 @@
 import { authorize } from "@catalyst-v2/core/identity";
-import { Effect } from "effect";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import { validationError } from "@core/shared/errors";
+import { DateTime, Effect, Option } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
 import { requirePlacement } from "./placement-write";
 import { PlacementsRepository } from "./ports/placements-repository";
+
+const fail = (error: AppError) => Effect.fail(error);
 
 export const endPlacement = Effect.fn("placements.endPlacement")(
   function* endPlacement(input: {
@@ -21,20 +24,30 @@ export const endPlacement = Effect.fn("placements.endPlacement")(
       targetType: "placement",
     });
     const reason = input.reason.trim();
+
     if (reason.length === 0) {
-      return yield* validationError("A reason is needed to end a placement.");
+      return yield* fail(
+        validationError("A reason is needed to end a placement.")
+      );
     }
-    const effectiveDate = new Date(input.effectiveDate);
-    if (Number.isNaN(effectiveDate.getTime())) {
-      return yield* validationError("An effective date is needed.");
+
+    const parsedEffectiveDate = DateTime.make(input.effectiveDate);
+
+    if (Option.isNone(parsedEffectiveDate)) {
+      return yield* fail(validationError("An effective date is needed."));
     }
+
+    const effectiveDate = DateTime.toDate(parsedEffectiveDate.value);
+
     const repository = yield* PlacementsRepository;
+
     const result = yield* repository.endPlacement({
       actorId: input.actor.userId,
       effectiveDate,
       placementId: input.placementId,
       reason,
     });
+
     return yield* requirePlacement(result, {
       notFound: "Placement not found.",
       stateBlocked: "Only an active placement can end.",

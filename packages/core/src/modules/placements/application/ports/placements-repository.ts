@@ -1,8 +1,7 @@
+import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
+import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
-import type { PlacementStatus } from "../../domain/placement-policy";
 
 export interface PlacementRow {
   adviserId: string;
@@ -17,7 +16,7 @@ export interface PlacementRow {
 
 export interface PlacementTimeTotals {
   approvedHours: number;
-  /** Zero when the placement has no course target, as an LCC placement. */
+
   courseHours: number;
 }
 
@@ -27,7 +26,6 @@ export interface EvaluationSummary {
   status: string;
 }
 
-/** The role and the scope that limit a placement read. */
 export interface PlacementViewer {
   readonly companyId: string | null;
   readonly role: string;
@@ -40,7 +38,6 @@ export interface AdviserOption {
 }
 
 export interface PlacementDetail extends PlacementRow {
-  /** `null` on a placement that came from an adviser clearance. */
   companyId: string | null;
   completionId: string | null;
   completionStatus: string;
@@ -54,15 +51,10 @@ export interface PlacementDetail extends PlacementRow {
   totals: PlacementTimeTotals;
 }
 
-/**
- * `not_found` marks a missing record. `state_blocked` marks a record whose
- * state refuses the action. The use case turns the tag into the error.
- */
 export type PlacementWrite<A> =
   | { failure: "not_found" | "state_blocked" }
   | { value: A };
 
-/** The result of an end, for both the earlier and the LCC placement. */
 export interface PlacementEnd {
   endedAt: string;
   endedReason: string;
@@ -70,7 +62,7 @@ export interface PlacementEnd {
   status: PlacementStatus;
 }
 
-export interface PlacementsRepositoryShape {
+export interface PlacementsRepositoryContract {
   readonly endPlacement: (input: {
     actorId: string;
     effectiveDate: Date;
@@ -81,7 +73,7 @@ export interface PlacementsRepositoryShape {
     id: string,
     viewer: PlacementViewer
   ) => Effect.Effect<PlacementDetail | null, AppError>;
-  readonly listAdvisers: () => Effect.Effect<AdviserOption[], AppError>;
+  readonly listAdvisers: Effect.Effect<AdviserOption[], AppError>;
   readonly listPlacements: (query: {
     search: string;
     status?: PlacementStatus;
@@ -91,5 +83,5 @@ export interface PlacementsRepositoryShape {
 
 export class PlacementsRepository extends Context.Service<
   PlacementsRepository,
-  PlacementsRepositoryShape
+  PlacementsRepositoryContract
 >()("catalyst-v2/placements/PlacementsRepository") {}

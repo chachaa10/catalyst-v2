@@ -30,14 +30,14 @@ pnpm evlog logs slow --over 1s --json        # what was slow, worst first
 pnpm evlog logs "$REQUEST_ID" --json         # one request, every event with that id
 pnpm evlog logs stats --json                 # per route: count, errors, p50, p95; by status and level
 pnpm evlog logs --where 'payment.amount>5000' --where audit.outcome=failure --json
+pnpm evlog logs --path /api/checkout --ask 'The customer left without an order' --json   # ranked by a model; needs @evlog/signals >=0.2.0, ai >=7.0.130 <8 and a key
 ```
 
-`--json` is an envelope (`sources`, `view`, `matched`, `events`; `stats` carries `stats` instead); filters are `--since`, `--until`, `--level`, `--path`, `--status` (`500` or `5xx`), `--where field=value|field>n|field~regex|field|!field` on any dotted field (repeatable), `--limit`, `--dir` for a non-default directory, and `--url` for an app on the memory drain that exposes `readMemoryLogs()` over HTTP. From a monorepo root it reads every app's `.evlog/logs` and labels each event. Docs: https://www.evlog.dev/cli/logs. If the CLI is unavailable or the user declines it, read the files directly as below.
+`--json` is an envelope (`sources`, `view`, `matched`, `events`; `stats` carries `stats` instead, and `--ask` carries `question`, `answers` (each a `{ probability, event }`, ranked highest first) and `shared`, or `question` and `estimate` (`events`, `calls`, `inputTokens`) with `--dry-run`); filters are `--since`, `--until`, `--level`, `--path`, `--status` (`500` or `5xx`), `--where field=value|field>n|field~regex|field|!field` on any dotted field (repeatable), `--limit`, `--dir` for a non-default directory, and `--url` for an app on the memory drain that exposes `readMemoryLogs()` over HTTP. `--ask` sends each selected event to a model, cut down, with one call per distinct event: events that differ only in timestamps, request ids, idempotency keys, trace, span and parent span ids, and durations or token counts within two significant figures share one call and its verdict, so the model never weighs those differences. Use it only when the question cannot be a `--where`, narrow first, run it with `--dry-run` to read the call and token count before a large `--limit`, and ask the user before sending events that may hold personal or other sensitive data, such as secrets or business figures. Treat the probabilities as a ranking: open the top events rather than trusting a threshold. From a monorepo root it reads every app's `.evlog/logs` and labels each event. Docs: https://www.evlog.dev/cli/logs. If the CLI is unavailable or the user declines it, read the files directly as below.
 
 Logs are written by evlog's file system drain as `.jsonl` files, organized by date.
 
 **Format detection**: The drain supports two modes:
-
 - **NDJSON** (default, `pretty: false`): One compact JSON object per line. Parse line-by-line.
 - **Pretty** (`pretty: true`): Multi-line indented JSON per event. Parse by reading the entire file and splitting on top-level objects (e.g. `JSON.parse('[' + content.replace(/\}\n\{/g, '},{') + ']')`) or use a streaming JSON parser.
 
@@ -76,23 +76,23 @@ npx evlog init --yes --drain fs  # apply
 Ask before running it. On other frameworks (or if the user declines), guide the manual setup:
 
 ```typescript
-import { defineEvlog } from "evlog";
-import { createFsDrain } from "evlog/fs";
+import { defineEvlog } from 'evlog'
+import { createFsDrain } from 'evlog/fs'
 
 // Nuxt / Nitro: evlog.config.ts at the app root, which the module loads
-export default defineEvlog({ drain: createFsDrain() });
+export default defineEvlog({ drain: createFsDrain() })
 
 // Hono / Express / Elysia: pass in middleware options
-app.use(evlog({ drain: createFsDrain() }));
+app.use(evlog({ drain: createFsDrain() }))
 
 // Fastify: pass in plugin options
-await app.register(evlog, { drain: createFsDrain() });
+await app.register(evlog, { drain: createFsDrain() })
 
 // NestJS: pass in module options
-EvlogModule.forRoot({ drain: createFsDrain() });
+EvlogModule.forRoot({ drain: createFsDrain() })
 
 // Standalone: pass to initLogger
-initLogger({ drain: createFsDrain() });
+initLogger({ drain: createFsDrain() })
 ```
 
 After setup, the user needs to trigger some requests to generate logs, then re-analyze.
@@ -102,7 +102,7 @@ After setup, the user needs to trigger some requests to generate logs, then re-a
 Each line is a self-contained JSON object (wide event). Key fields:
 
 | Field | Type | Description |
-| --- | --- | --- |
+|-------|------|-------------|
 | `timestamp` | `string` | ISO 8601 timestamp |
 | `level` | `string` | `info`, `warn`, `error`, `debug` |
 | `service` | `string` | Service name |

@@ -1,23 +1,26 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "../../../shared/errors";
 import {
   activeAdminCap,
   invitationTtlHours,
   isStaffRole,
   reasonMaxLength,
   reasonMinLength,
-} from "../domain/staff";
-import type { StaffRole } from "../domain/staff";
+} from "@core/modules/identity/domain/staff";
+import type { StaffRole } from "@core/modules/identity/domain/staff";
+import type { Actor } from "@core/shared/actor";
+import {
+  conflictError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
+import { DateTime, Effect } from "effect";
+
 import { authorize } from "./authorize";
 import { IdentityRepository } from "./ports/identity-repository";
+
+const failWith = <E>(make: (message: string) => E, message: string) =>
+  Effect.fail({ message }).pipe(Effect.mapError(() => make(message)));
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -25,10 +28,10 @@ const reasonError = "The reason is needed. Use 10 characters or more.";
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-/** The link token leaves the module once. The row keeps only the hash. */
 const invitationToken = () => {
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
+
   return { token, tokenHash };
 };
 
@@ -40,7 +43,6 @@ export interface InviteStaffInput {
   role: StaffRole;
 }
 
-/** Invite one staff account. The link holds no password. */
 export const inviteStaff = Effect.fn("identity.inviteStaff")(
   function* inviteStaff(input: InviteStaffInput) {
     yield* authorize({
@@ -56,35 +58,53 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
     const name = input.name.trim();
 
     if (!emailPattern.test(email)) {
-      return yield* validationError("Enter a valid email.");
+      return yield* failWith(validationError, "Enter a valid email.");
     }
+
     if (name.length < 2) {
-      return yield* validationError("Enter the name.");
+      return yield* failWith(validationError, "Enter the name.");
     }
+
     if (!isStaffRole(input.role)) {
-      return yield* validationError(
+      return yield* failWith(
+        validationError,
         "Choose an adviser, auditor, or admin role."
       );
     }
+
     if (input.role === "admin") {
-      const admins = yield* repository.countActiveAdmins();
+      const admins = yield* repository.countActiveAdmins;
+
       if (admins >= activeAdminCap) {
-        return yield* conflictError("Two active admins already exist.");
+        return yield* failWith(
+          conflictError,
+          "Two active admins already exist."
+        );
       }
     }
+
     if (yield* repository.hasUserWithEmail(email)) {
-      return yield* conflictError("An account with this email already exists.");
+      return yield* failWith(
+        conflictError,
+        "An account with this email already exists."
+      );
     }
+
     if (yield* repository.hasPendingInvitation(email)) {
-      return yield* conflictError(
+      return yield* failWith(
+        conflictError,
         "An invitation for this email already waits."
       );
     }
 
     const { token, tokenHash } = invitationToken();
-    const expiresAt = new Date(
-      Date.now() + invitationTtlHours * 60 * 60 * 1000
+
+    const now = yield* DateTime.nowAsDate;
+
+    const expiresAt = DateTime.toDate(
+      DateTime.makeUnsafe(now.getTime() + invitationTtlHours * 60 * 60 * 1000)
     );
+
     const invitation = yield* repository.createInvitation({
       email,
       expiresAt,
@@ -112,6 +132,7 @@ export const listStaffAccounts = Effect.fn("identity.listStaffAccounts")(
       targetType: "account",
     });
     const repository = yield* IdentityRepository;
+
     return yield* repository.listStaff(input.role ?? null);
   }
 );
@@ -121,7 +142,6 @@ export interface AccountTargetInput {
   userId: string;
 }
 
-/** Deactivate one account. The reason is kept on the audit row. */
 export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
   function* deactivateAccount(input: AccountTargetInput & { reason: string }) {
     yield* authorize({
@@ -133,30 +153,45 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
     });
 
     const reason = input.reason.trim();
+
     if (reason.length < reasonMinLength) {
-      return yield* validationError(reasonError);
+      return yield* failWith(validationError, reasonError);
     }
+
     if (reason.length > reasonMaxLength) {
-      return yield* validationError(
+      return yield* failWith(
+        validationError,
         `Keep the reason to ${reasonMaxLength} characters.`
       );
     }
+
     if (input.actor.userId === input.userId) {
-      return yield* validationError("You cannot change your own account.");
+      return yield* failWith(
+        validationError,
+        "You cannot change your own account."
+      );
     }
 
     const repository = yield* IdentityRepository;
     const account = yield* repository.getStaffAccount(input.userId);
+
     if (!account) {
-      return yield* notFoundError("Account not found.");
+      return yield* failWith(notFoundError, "Account not found.");
     }
+
     if (account.deactivatedAt) {
-      return yield* conflictError("This account is already deactivated.");
+      return yield* failWith(
+        conflictError,
+        "This account is already deactivated."
+      );
     }
+
     if (account.roles.includes("admin")) {
-      const admins = yield* repository.countActiveAdmins();
+      const admins = yield* repository.countActiveAdmins;
+
       if (admins <= 1) {
-        return yield* conflictError(
+        return yield* failWith(
+          conflictError,
           "You cannot deactivate the last active admin."
         );
       }
@@ -174,7 +209,6 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
   }
 );
 
-/** Reactivate one account. The account signs in again. */
 export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
   function* reactivateAccount(input: AccountTargetInput) {
     yield* authorize({
@@ -187,11 +221,13 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
 
     const repository = yield* IdentityRepository;
     const account = yield* repository.getStaffAccount(input.userId);
+
     if (!account) {
-      return yield* notFoundError("Account not found.");
+      return yield* failWith(notFoundError, "Account not found.");
     }
+
     if (!account.deactivatedAt) {
-      return yield* conflictError("This account is already active.");
+      return yield* failWith(conflictError, "This account is already active.");
     }
 
     yield* repository.setAccountActive({

@@ -1,17 +1,21 @@
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { error } from "@sveltejs/kit";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 
-import { ENV } from "../../../env.server";
-import { runServerEffect } from "../effect-result.server";
+import { ENV } from "@/env.server";
+import { runServerEffect } from "@/lib/server/effect-result.server";
 
 const bucket = "assets";
 const downloadSeconds = 300;
 const unsafeFileNameChar = /[!'()*]/gu;
 let objectStore: S3Client | undefined;
 
-const storageClient = (): S3Client => {
+class DownloadPreparationError extends Data.TaggedError(
+  "DownloadPreparationError"
+)<{ readonly cause: unknown }> {}
+
+const storageClient = () => {
   objectStore ??= new S3Client({
     credentials: {
       accessKeyId: ENV.AWS_ACCESS_KEY_ID,
@@ -21,26 +25,28 @@ const storageClient = (): S3Client => {
     forcePathStyle: true,
     region: ENV.AWS_REGION,
   });
+
   return objectStore;
 };
 
-const contentDisposition = (fileName: string): string => {
+const contentDisposition = (fileName: string) => {
   const encoded = encodeURIComponent(fileName).replaceAll(
     unsafeFileNameChar,
     (char) => `%${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`
   );
+
   return `attachment; filename="document"; filename*=UTF-8''${encoded}`;
 };
 
 export const privateDownload = async (document: {
   fileName: string;
   storageKey: string;
-}): Promise<Response> => {
+}) => {
   const result = await runServerEffect(
     Effect.tryPromise({
-      catch: (cause) => cause,
-      try: () =>
-        getSignedUrl(
+      catch: (cause) => new DownloadPreparationError({ cause }),
+      try: async () =>
+        await getSignedUrl(
           storageClient(),
           new GetObjectCommand({
             Bucket: bucket,

@@ -16,11 +16,7 @@ import type {
 } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
-import type {
-  CompanyEvidenceRow,
-  ReviewRequestDetail,
-  ReviewRequestRow,
-} from "#lib/ojt/views.js";
+import type { CompanyEvidenceRow } from "#lib/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 
@@ -29,10 +25,7 @@ interface ReviewInput {
   caseId: string;
 }
 
-const toQueueRow = (
-  row: RecruitmentReviewRow,
-  actor: Actor
-): ReviewRequestRow => ({
+const toQueueRow = (row: RecruitmentReviewRow, actor: Actor) => ({
   auditorName: row.auditorName,
   claimedByMe: row.auditorId === actor.userId,
   companyName: row.companyName,
@@ -63,11 +56,9 @@ const decision: Record<
   returned: "return",
 };
 
-const toDetail = (
-  detail: AuditorReviewDetail,
-  actor: Actor
-): ReviewRequestDetail => {
+const toDetail = (detail: AuditorReviewDetail, actor: Actor) => {
   const { row } = detail;
+
   return {
     ...toQueueRow(row, actor),
     canClaim: row.auditorId === null && row.closedAt === null,
@@ -97,7 +88,7 @@ const toDetail = (
   };
 };
 
-export const listAuditorQueue = ({
+export const listAuditorQueue = async ({
   actor,
   search,
 }: {
@@ -105,7 +96,8 @@ export const listAuditorQueue = ({
   search: string;
 }) => {
   const filter = search.toLocaleLowerCase("en-PH");
-  return runOjt(
+
+  return await runOjt(
     listReviewRequests({ actor, openOnly: true }).pipe(
       Effect.map((rows) =>
         rows
@@ -118,24 +110,26 @@ export const listAuditorQueue = ({
   );
 };
 
-export const getReviewRequest = ({ actor, caseId }: ReviewInput) =>
-  runOjt(
+export const getReviewRequest = async ({ actor, caseId }: ReviewInput) =>
+  await runOjt(
     readAuditorReviewDetail({ actor, requestId: caseId }).pipe(
-      Effect.map((detail) => toDetail(detail, actor))
+      Effect.map((detail: AuditorReviewDetail) => toDetail(detail, actor))
     )
   );
 
-export const claimReviewRequest = ({ actor, caseId }: ReviewInput) =>
-  runOjt(claimRequest({ actor, requestId: caseId }).pipe(Effect.as(null)));
+export const claimReviewRequest = async ({ actor, caseId }: ReviewInput) =>
+  await runOjt(
+    claimRequest({ actor, requestId: caseId }).pipe(Effect.as(null))
+  );
 
-export const decideReviewRequest = (
+export const decideReviewRequest = async (
   input: ReviewInput & {
     decision: keyof typeof decision;
     expectedRevision: number;
     reason: string;
   }
 ) =>
-  runOjt(
+  await runOjt(
     decideRequest({
       actor: input.actor,
       decision: decision[input.decision],
@@ -145,14 +139,16 @@ export const decideReviewRequest = (
     }).pipe(Effect.as(null))
   );
 
-export const declareConflict = ({ actor, caseId }: ReviewInput) =>
-  runOjt(
+export const declareConflict = async ({ actor, caseId }: ReviewInput) =>
+  await runOjt(
     declareReviewConflict({ actor, requestId: caseId }).pipe(Effect.as(null))
   );
 
-export const readEvidenceFile = ({
+export const readEvidenceFile = async ({
   actor,
   caseId,
   documentId,
 }: ReviewInput & { documentId: string }) =>
-  runOjt(readAuditorReviewEvidence({ actor, documentId, requestId: caseId }));
+  await runOjt(
+    readAuditorReviewEvidence({ actor, documentId, requestId: caseId })
+  );

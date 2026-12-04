@@ -1,15 +1,9 @@
-/**
- * Issue 35: a student compares eligible postings, reads the application
- * receipt, and answers an offer with a current state check. The journey runs
- * on the seeded rows. Nina holds the apply posting and the open offer. Noa
- * studies in the program that holds no posting.
- */
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import { fixtures } from "./e2e.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
-import { fixtures } from "./fixtures";
 import { actAs, studentEmail } from "./session";
 
 const pdf = Buffer.from(
@@ -19,9 +13,10 @@ const pdf = Buffer.from(
 const updateOfferStatus = async (
   offerId: string,
   status: "expired" | "open"
-): Promise<void> => {
+) => {
   const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
   const db = createPrismaClient({ DATABASE_URL: databaseUrl });
+
   try {
     await db.offer.update({ data: { status }, where: { id: offerId } });
   } finally {
@@ -29,50 +24,77 @@ const updateOfferStatus = async (
   }
 };
 
-/** The WCAG contrast ratio of an element's text against its nearest ground. */
-const contrastRatio = (locator: Locator): Promise<number> =>
-  locator.evaluate((element) => {
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const parse = (value: string): [number, number, number, number] => {
-      const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
-      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
-    };
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const channel = (value: number): number => {
-      const scaled = value / 255;
-      return scaled <= 0.03928
-        ? scaled / 12.92
-        : ((scaled + 0.055) / 1.055) ** 2.4;
-    };
-    const luminance = ([red, green, blue]: [number, number, number, number]) =>
-      0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-    const ground = (node: Element | null): [number, number, number, number] => {
-      let current = node;
-      while (current) {
-        const colour = parse(getComputedStyle(current).backgroundColor);
-        if (colour[3] > 0) {
-          return colour;
-        }
-        current = current.parentElement;
+const contrastRatio = async (locator: Locator) =>
+  await locator.evaluate((element) => {
+    const weights = [0.2126, 0.7152, 0.0722];
+
+    const luminance = (parts: number[]) => {
+      let total = 0;
+
+      for (const [index, value] of parts.slice(0, 3).entries()) {
+        const scaled = value / 255;
+
+        const linear =
+          scaled <= 0.03928
+            ? scaled / 12.92
+            : ((scaled + 0.055) / 1.055) ** 2.4;
+
+        total += (weights[index] ?? 0) * linear;
       }
-      return [255, 255, 255, 1];
+
+      return total;
     };
 
-    const text = parse(getComputedStyle(element).color);
-    const background = ground(element);
+    const textParts =
+      getComputedStyle(element)
+        .color.match(/[\d.]+/gu)
+        ?.map(Number) ?? [];
+
+    const text = [
+      textParts[0] ?? 0,
+      textParts[1] ?? 0,
+      textParts[2] ?? 0,
+      textParts[3] ?? 1,
+    ];
+
+    let current: Element | null = element;
+    let background = [255, 255, 255, 1];
+
+    while (current) {
+      const parts =
+        getComputedStyle(current)
+          .backgroundColor.match(/[\d.]+/gu)
+          ?.map(Number) ?? [];
+
+      const colour = [
+        parts[0] ?? 0,
+        parts[1] ?? 0,
+        parts[2] ?? 0,
+        parts[3] ?? 1,
+      ];
+
+      if (colour[3] > 0) {
+        background = colour;
+        break;
+      }
+
+      current = current.parentElement;
+    }
+
     const lighter = Math.max(luminance(text), luminance(background));
     const darker = Math.min(luminance(text), luminance(background));
+
     return (lighter + 0.05) / (darker + 0.05);
   });
 
-const overflowOf = (page: Page): Promise<number> =>
-  page.evaluate(
+const overflowOf = async (page: Page) =>
+  await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
       document.documentElement.clientWidth
   );
 
-const signInAs = async (page: Page, email: string): Promise<void> => {
+const signInAs = async (page: Page, email: string) => {
   await actAs(page, email);
 };
 
@@ -87,6 +109,7 @@ test.describe("the student offer journey", () => {
       .locator('[data-slot="card"]')
       .filter({ hasText: "Data Analyst Intern" })
       .first();
+
     await expect(
       page.getByText("Data Analyst Intern", { exact: true })
     ).toBeVisible();
@@ -216,15 +239,15 @@ test.describe("the student offer journey", () => {
     await expect(dialog).toContainText("Horizon Labs");
     await expect(dialog).toContainText("QA Tester Intern");
     await expect(dialog).toContainText("does not clear you to start");
-    // The answer updates the keyed application record without a full reload.
+
     await page.evaluate(() => {
-      (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
+      Object.assign(window, { e2eMarker: "kept" });
     });
     await dialog.getByRole("button", { name: "Accept the offer" }).click();
 
     expect(
-      await page.evaluate(
-        () => (window as unknown as { e2eMarker?: string }).e2eMarker
+      await page.evaluate(() =>
+        "e2eMarker" in window ? window.e2eMarker : null
       )
     ).toBe("kept");
     await expect(
@@ -246,8 +269,7 @@ test.describe("the student offer journey", () => {
   test("the offer keeps keyboard focus and AA contrast", async ({ page }) => {
     const { nina } = fixtures().studentOffers;
     await signInAs(page, nina.email);
-    // Nina accepted the offer in the journey above, so the contrast check uses
-    // the receipt text that stays on the page.
+
     await page.goto(`/student/applications/${nina.offerApplicationId}`);
     await expect(
       page.getByText("Application receipt", { exact: true })
@@ -255,9 +277,11 @@ test.describe("the student offer journey", () => {
 
     const receipt = page.getByText("Application receipt", { exact: true });
     const next = page.getByText(/initial folder next/u);
+
     const ratios = await Promise.all(
-      [receipt, next].map((item) => contrastRatio(item))
+      [receipt, next].map(async (item) => await contrastRatio(item))
     );
+
     for (const ratio of ratios) {
       expect(ratio).toBeGreaterThanOrEqual(4.5);
     }
@@ -289,6 +313,7 @@ test.describe("the student offer journey", () => {
     await expect(page.getByText(/Next: You/u)).toBeVisible();
 
     await updateOfferStatus(noa.offerId, "expired");
+
     try {
       await page.getByRole("button", { name: "Accept the offer" }).click();
       await page

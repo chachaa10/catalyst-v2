@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { CourseRow } from "@catalyst-v2/core/academics";
   import { createForm } from "@tanstack/svelte-form";
+  import { z } from "zod";
 
   import { LoadingButton } from "#lib/components/app/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-
-  import { fieldMessages } from "../terms/form-action.js";
 
   import { courseHoursDraftSchema } from "./schema.js";
 
@@ -36,14 +35,32 @@
       onSubmit: courseHoursDraftSchema,
     },
   }));
+
   const isSubmitting = hoursForm.useSelector((state) => state.isSubmitting);
   const inputId = $derived(`hours-${mobile ? "mobile-" : ""}${course.id}`);
   const errorId = $derived(`${inputId}-error`);
 
-  // A saved write changes the row behind this form. Keep the visible draft in
-  // step with the confirmed value without disturbing a value being typed.
+  const textSchema = z.string();
+  const messageSchema = z.object({ message: z.string() });
+
+  const errorMessages = (errors: readonly unknown[]) =>
+    errors.flatMap((entry) => {
+      const text = textSchema.safeParse(entry);
+
+      if (text.success) {
+        return [text.data];
+      }
+
+      const message = messageSchema.safeParse(entry);
+
+      return message.success ? [message.data.message] : [];
+    });
+
+  
+  
   $effect(() => {
     const next = String(course.defaultHours);
+
     if (next !== hoursForm.state.values.hours && !isSubmitting.current) {
       hoursForm.setFieldValue("hours", next);
     }
@@ -65,7 +82,7 @@
 >
   <hoursForm.Field name="hours">
     {#snippet children(field)}
-      {@const messages = fieldMessages(field.state.meta.errors)}
+      {@const messages = errorMessages(field.state.meta.errors)}
       <div class="grid gap-1.5">
         {#if mobile}
           <Field.Label class="text-[13px] font-semibold text-foreground" for={inputId}>

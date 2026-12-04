@@ -3,20 +3,11 @@ import { z } from "zod";
 import { maxRangesPerDay, parseDayRanges } from "./war-ranges.js";
 import { isValidIsoDate } from "./week.js";
 
-/**
- * One time range of a day, as the form holds it. An empty pair adds no range.
- * The student can add more than one range for a split shift.
- */
 export const timeRangeSchema = z.object({
   end: z.string().trim().max(5, "Use a time like 08:30."),
   start: z.string().trim().max(5, "Use a time like 08:30."),
 });
 
-/**
- * One day row of a WAR draft. The row carries its own text, so a later journal
- * edit does not change it. The ranges record when the student worked. They
- * never set the net minutes.
- */
 export const warDaySchema = z.object({
   accomplishments: z
     .string()
@@ -69,9 +60,11 @@ export const warDraftSchema = z
   .superRefine((value, context) => {
     for (const [index, day] of value.days.entries()) {
       const ranges = parseDayRanges(day.timeRanges);
+
       if (ranges.ok) {
         continue;
       }
+
       const [issue] = ranges.issues;
       context.addIssue({
         code: "custom",
@@ -81,17 +74,21 @@ export const warDraftSchema = z
     }
 
     const filled = value.days.filter((day) => netMinutesOf(day) > 0);
+
     if (filled.length === 0) {
       context.addIssue({
         code: "custom",
         message: "Add the net hours for at least one day.",
         path: ["days"],
       });
+
       return;
     }
+
     const missingText = value.days.find(
       (day) => netMinutesOf(day) > 0 && day.accomplishments.length === 0
     );
+
     if (missingText) {
       context.addIssue({
         code: "custom",
@@ -103,7 +100,6 @@ export const warDraftSchema = z
 
 export type WarDraftForm = typeof warDraftSchema;
 
-/** A signed report. The student picks the covered week and one PDF. */
 export const signedWarSchema = z.object({
   reportId: z.string().trim().default(""),
   weekEnd: z.string().trim().refine(isValidIsoDate, "Pick the week end."),

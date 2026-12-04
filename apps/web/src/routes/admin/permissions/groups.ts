@@ -1,4 +1,3 @@
-/** Client-safe shapes for one permission group. Core imports stay on the server. */
 export interface Group {
   kind: "role" | "resource";
   value: string;
@@ -69,4 +68,4 @@ export const title = (value: string) =>
     .join(" ");
 
 export const allowedKeys = (cells: readonly PermissionCell[]) =>
-  cells.filter((cell) => cell.allowed).map((cell) => cell.key);
+  cells.flatMap((cell) => (cell.allowed ? [cell.key] : []));

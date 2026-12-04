@@ -1,7 +1,7 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listAudit = Effect.fn("academics.listAudit")(
@@ -18,6 +18,7 @@ export const listAudit = Effect.fn("academics.listAudit")(
       targetType: input.targetType,
     });
     const repository = yield* AcademicsRepository;
+
     return yield* repository.auditFor(input.targetType, input.targetId);
   }
 );

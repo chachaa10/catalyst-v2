@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const createStudentSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
+  email: z.string().trim().pipe(z.email("Enter a valid email address.")),
   extensionName: z.string().trim().max(32, "Keep the name extension short."),
   firstName: z.string().trim().min(1, "Enter the first name."),
   lastName: z.string().trim().min(1, "Enter the last name."),
@@ -19,7 +19,6 @@ export const createStudentSchema = z.object({
 
 export type CreateStudentSchema = typeof createStudentSchema;
 
-/** The browser keeps the year select as text until the action coerces it. */
 export const studentDraftSchema = z
   .object({
     email: z.string(),

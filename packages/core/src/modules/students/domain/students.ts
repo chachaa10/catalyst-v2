@@ -1,7 +1,3 @@
-/**
- * The student form holds nine fields. The CSV template holds the same nine.
- * The field order is the contract for the import file.
- */
 export const studentFieldNames = [
   "studentId",
   "firstName",
@@ -39,12 +35,14 @@ export type CsvParseResult =
 
 const BOM = /^\uFEFF/u;
 
-const splitLine = (line: string): string[] => {
+const splitLine = (line: string) => {
   const cells: string[] = [];
   let value = "";
   let quoted = false;
+
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index];
+
     if (quoted) {
       if (char === '"' && line[index + 1] === '"') {
         value += '"';
@@ -63,54 +61,74 @@ const splitLine = (line: string): string[] => {
       value += char;
     }
   }
+
   cells.push(value.trim());
+
   return cells;
 };
 
-/** Read the CSV text. A bad header or an empty file stops the import. */
-export const parseStudentCsv = (text: string): CsvParseResult => {
+export const parseStudentCsv = (text: string) => {
   const lines = text
     .replace(BOM, "")
     .split(/\r?\n/u)
     .filter((line) => line.trim().length > 0);
+
   const [header, ...body] = lines;
-  if (!header) {
-    return { error: "The file holds no row.", ok: false };
+
+  if (header === undefined || header === "") {
+    return {
+      error: "The file holds no row.",
+      ok: false,
+    } satisfies CsvParseResult;
   }
+
   const headerCells = splitLine(header).map((cell) => cell.toLowerCase());
+
   const matches = headerCells.every(
     (cell, index) => cell === csvColumns[index]?.toLowerCase()
   );
+
   if (headerCells.length !== csvColumns.length || !matches) {
-    return { error: "The header does not match the template.", ok: false };
+    return {
+      error: "The header does not match the template.",
+      ok: false,
+    } satisfies CsvParseResult;
   }
+
   if (body.length === 0) {
-    return { error: "The file holds no row.", ok: false };
+    return {
+      error: "The file holds no row.",
+      ok: false,
+    } satisfies CsvParseResult;
   }
+
   return {
     ok: true,
     records: body.map((line, index) => ({
       cells: splitLine(line),
       line: index + 2,
     })),
-  };
+  } satisfies CsvParseResult;
 };
 
-/** Split `SECTION COURSE` or `SECTION/COURSE` into the two codes. */
-export const splitSectionCourse = (
-  value: string
-): { courseCode: string; sectionCode: string } | null => {
+export const splitSectionCourse = (value: string) => {
   const parts = value
     .trim()
     .split(/[\s/]+/u)
     .filter(Boolean);
+
   if (parts.length < 2) {
     return null;
   }
+
   const courseCode = parts.at(-1) ?? "";
   const sectionCode = parts.slice(0, -1).join(" ");
+
   return sectionCode.length > 0 && courseCode.length > 0
-    ? { courseCode, sectionCode }
+    ? ({ courseCode, sectionCode } satisfies {
+        courseCode: string;
+        sectionCode: string;
+      })
     : null;
 };
 
@@ -163,7 +181,6 @@ export interface StudentOptions {
   sectionCourses: SectionCourseOption[];
 }
 
-/** The resolved record that the repository writes. */
 export interface SaveStudentRecord {
   actorId: string;
   actorRole: string;

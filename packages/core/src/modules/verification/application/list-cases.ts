@@ -1,8 +1,8 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { authorize } from "../../identity/identity.public";
-import type { VerificationStatus } from "../domain/case-policy";
 import { VerificationRepository } from "./ports/verification-repository";
 
 export const listCases = Effect.fn("verification.listCases")(
@@ -18,6 +18,7 @@ export const listCases = Effect.fn("verification.listCases")(
       targetType: "case",
     });
     const repository = yield* VerificationRepository;
+
     return yield* repository.listCases({
       auditorId:
         input.actor.role === "auditor" ? input.actor.userId : undefined,

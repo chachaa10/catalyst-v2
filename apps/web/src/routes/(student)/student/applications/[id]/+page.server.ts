@@ -14,8 +14,9 @@ import {
   respondToOwnOffer,
   withdrawOwnApplication,
 } from "#lib/server/ojt/marketplace.server.js";
+import type { OjtFailure } from "#lib/server/ojt/result.server.js";
+import { studentFeedback } from "@/routes/(student)/student/feedback.js";
 
-import { studentFeedback } from "../../feedback.js";
 import type { Actions, PageServerLoad } from "./$types";
 
 const respondFormSchema = z.object({
@@ -29,8 +30,42 @@ const withdrawFormSchema = z.object({
 
 const fieldErrors = (error: z.ZodError) => z.flattenError(error).fieldErrors;
 
+const stringField = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
+
+const ojtFailureSchema = z.object({
+  code: z.enum([
+    "UNAVAILABLE",
+    "VALIDATION",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "DATABASE",
+    "INTERNAL",
+  ]),
+  message: z.string(),
+});
+
+const fallbackFailure = {
+  code: "INTERNAL",
+  message: "The request failed. Try again.",
+} satisfies OjtFailure;
+
+const failureOf: (result: { ok: boolean; failure?: unknown }) => OjtFailure = (
+  result
+) => {
+  const parsed = ojtFailureSchema.safeParse(result.failure);
+
+  return parsed.success ? parsed.data : fallbackFailure;
+};
+
 export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
+
   const application = requireOjt(
     await getOwnApplication({ actor, applicationId: params.id })
   );
@@ -52,30 +87,34 @@ export const actions = {
   respond: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+
     const parsed = respondFormSchema.safeParse({
-      offerId: String(body.get("offerId") ?? ""),
+      offerId: stringField(body, "offerId"),
       response: body.get("response") === "decline" ? "decline" : "accept",
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrors(parsed.error),
         message: parsed.error.issues[0]?.message ?? "Check the offer answer.",
       });
     }
-    // The core contract checks the same shape before the write.
+
     respondOfferSchema.parse(parsed.data);
 
-    // Recheck the page record before the commit. A stale tab can hold an old
-    // offer id after the company withdraws the offer or the student answers.
     const current = await getOwnApplication({
       actor,
       applicationId: params.id,
     });
+
     if (!current.ok) {
-      return fail(ojtFailureStatus(current.failure), {
-        message: current.failure.message,
+      const failure = failureOf(current);
+
+      return fail(ojtFailureStatus(failure), {
+        message: failure.message,
       });
     }
+
     if (current.value.offerId !== parsed.data.offerId) {
       return fail(409, {
         message:
@@ -87,11 +126,13 @@ export const actions = {
       parsed.data.response === "accept"
         ? studentFeedback.acceptOffer
         : studentFeedback.declineOffer;
+
     const same =
       (parsed.data.response === "accept" &&
         current.value.offerStatus === "accepted") ||
       (parsed.data.response === "decline" &&
         current.value.offerStatus === "declined");
+
     if (same) {
       return {
         notice: withoutBracketHint(entry.success),
@@ -107,9 +148,11 @@ export const actions = {
     });
 
     if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
+      const failure = failureOf(result);
+
+      return fail(ojtFailureStatus(failure), {
         message: withoutBracketHint(
-          entry.failure.replace("<reason>", result.failure.message)
+          entry.failure.replace("<reason>", failure.message)
         ),
       });
     }
@@ -122,15 +165,18 @@ export const actions = {
   withdraw: async ({ locals, params, request }) => {
     const actor = await actorForRequest(locals.session, "student");
     const body = await request.formData();
+
     const parsed = withdrawFormSchema.safeParse({
-      reason: String(body.get("reason") ?? ""),
+      reason: stringField(body, "reason"),
     });
+
     if (!parsed.success) {
       return fail(400, {
         fieldErrors: fieldErrors(parsed.error),
         message: parsed.error.issues[0]?.message ?? "Check the reason.",
       });
     }
+
     withdrawApplicationSchema.parse({
       applicationId: params.id,
       reason: parsed.data.reason,
@@ -143,11 +189,13 @@ export const actions = {
     });
 
     if (!result.ok) {
-      return fail(ojtFailureStatus(result.failure), {
+      const failure = failureOf(result);
+
+      return fail(ojtFailureStatus(failure), {
         message: withoutBracketHint(
           studentFeedback.withdrawApplication.failure.replace(
             "<reason>",
-            result.failure.message
+            failure.message
           )
         ),
       });

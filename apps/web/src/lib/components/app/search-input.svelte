@@ -28,7 +28,13 @@
   onMount(() => () => clearTimeout(timer));
 
   const handleInput = (event: Event) => {
-    text = (event.currentTarget as HTMLInputElement).value;
+    const target = event.currentTarget;
+
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    text = target.value;
     clearTimeout(timer);
     timer = setTimeout(() => {
       value = text;

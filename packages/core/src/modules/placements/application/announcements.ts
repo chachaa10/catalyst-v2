@@ -1,34 +1,42 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
+import { recordAuditEvent } from "@core/modules/audit/audit.public";
+import { authorize } from "@core/modules/identity/identity.public";
+import {
+  announcementProblems,
+  announcementReasonProblem,
+} from "@core/modules/placements/domain/announcement";
+import type { Actor } from "@core/shared/actor";
 import {
   forbiddenError,
   notFoundError,
   validationError,
-} from "../../../shared/errors";
-import { recordAuditEvent } from "../../audit/audit.public";
-import { authorize } from "../../identity/identity.public";
-import {
-  announcementProblems,
-  announcementReasonProblem,
-} from "../domain/announcement";
+} from "@core/shared/errors";
+import type { AppError } from "@core/shared/errors";
+import { DateTime, Effect, Option } from "effect";
+
 import { AnnouncementRepository } from "./ports/announcement-repository";
+
+const toAnnouncementDate = (value: string) => {
+  const parsed = DateTime.make(value);
+
+  return Option.isNone(parsed)
+    ? new Date(Number.NaN)
+    : DateTime.toDate(parsed.value);
+};
 
 const requireAdviser = Effect.fn("placements.requireAdviser")(
   function* requireAdviser(actor: Actor) {
     if (actor.role !== "adviser") {
-      return yield* forbiddenError(
+      const failure: AppError = forbiddenError(
         "The notice belongs to the adviser account."
       );
+
+      return yield* failure;
     }
+
+    return actor;
   }
 );
 
-/**
- * The adviser posts one notice to one own section course.
- * A section course outside the assignment answers forbidden and writes a
- * denial row, so the refusal is never a silent empty result.
- */
 export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
   function* postAnnouncement(input: {
     actor: Actor;
@@ -45,19 +53,30 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
       targetType: "announcement",
     });
     yield* requireAdviser(input.actor);
-    const endsAt = input.endsAt ? new Date(input.endsAt) : null;
+
+    const endsAt =
+      input.endsAt === null || input.endsAt === undefined || input.endsAt === ""
+        ? null
+        : toAnnouncementDate(input.endsAt);
+
     const [firstProblem] = announcementProblems({
       body: input.body,
       endsAt,
       title: input.title,
     });
-    if (firstProblem) {
-      return yield* validationError(firstProblem);
+
+    if (firstProblem !== undefined) {
+      const failure: AppError = validationError(firstProblem);
+
+      return yield* failure;
     }
+
     const repository = yield* AnnouncementRepository;
+
     const owned = yield* repository.adviserSectionCourseIds({
       adviserId: input.actor.userId,
     });
+
     if (!owned.includes(input.sectionCourseId)) {
       yield* recordAuditEvent({
         action: "announcement.create",
@@ -69,10 +88,14 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
         targetId: input.sectionCourseId,
         targetType: "announcement",
       });
-      return yield* forbiddenError(
+
+      const failure: AppError = forbiddenError(
         "The section course belongs to another adviser."
       );
+
+      return yield* failure;
     }
+
     return yield* repository.postAnnouncement({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -84,11 +107,6 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
   }
 );
 
-/**
- * The adviser edits one own notice.
- * The row keeps its id, and the audit row holds the changed fields and the
- * previous title. The edit sends no notice.
- */
 export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
   function* updateAnnouncement(input: {
     actor: Actor;
@@ -106,42 +124,65 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     });
     yield* requireAdviser(input.actor);
     const repository = yield* AnnouncementRepository;
+
     const current = yield* repository.readAdviserAnnouncement({
       adviserId: input.actor.userId,
       announcementId: input.announcementId,
     });
+
     if (!current) {
-      return yield* notFoundError("Notice not found.");
+      const failure: AppError = notFoundError("Notice not found.");
+
+      return yield* failure;
     }
+
     const title = (input.title ?? current.title).trim();
     const body = (input.body ?? current.body).trim();
-    const currentEndsAt = current.endsAt ? new Date(current.endsAt) : null;
+
+    const currentEndsAt =
+      current.endsAt === null || current.endsAt === ""
+        ? null
+        : toAnnouncementDate(current.endsAt);
+
     let endsAt = currentEndsAt;
+
     if (input.endsAt === null) {
       endsAt = null;
     } else if (input.endsAt !== undefined) {
-      endsAt = new Date(input.endsAt);
+      endsAt = toAnnouncementDate(input.endsAt);
     }
+
     const changed: string[] = [];
+
     if (input.title !== undefined && title !== current.title) {
       changed.push("title");
     }
+
     if (input.body !== undefined && body !== current.body) {
       changed.push("body");
     }
+
     if (
       input.endsAt !== undefined &&
       (endsAt?.toISOString() ?? null) !== current.endsAt
     ) {
       changed.push("endsAt");
     }
+
     if (changed.length === 0) {
-      return yield* validationError("Change at least one field.");
+      const failure: AppError = validationError("Change at least one field.");
+
+      return yield* failure;
     }
+
     const [firstProblem] = announcementProblems({ body, endsAt, title });
-    if (firstProblem) {
-      return yield* validationError(firstProblem);
+
+    if (firstProblem !== undefined) {
+      const failure: AppError = validationError(firstProblem);
+
+      return yield* failure;
     }
+
     return yield* repository.updateAnnouncement({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -155,7 +196,6 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
   }
 );
 
-/** The notices of the own section courses. A removed notice stays out. */
 export const listAdviserAnnouncements = Effect.fn(
   "placements.listAdviserAnnouncements"
 )(function* listAdviserAnnouncements(input: { actor: Actor }) {
@@ -167,13 +207,13 @@ export const listAdviserAnnouncements = Effect.fn(
   });
   yield* requireAdviser(input.actor);
   const repository = yield* AnnouncementRepository;
+
   return yield* repository.listAdviserAnnouncements({
     adviserId: input.actor.userId,
-    now: new Date(),
+    now: yield* DateTime.nowAsDate,
   });
 });
 
-/** The posted notices of the student section courses. */
 export const listSectionAnnouncements = Effect.fn(
   "placements.listSectionAnnouncements"
 )(function* listSectionAnnouncements(input: { actor: Actor }) {
@@ -183,22 +223,23 @@ export const listSectionAnnouncements = Effect.fn(
     resource: "announcement",
     targetType: "announcement",
   });
+
   if (input.actor.role !== "student") {
-    return yield* forbiddenError(
+    const failure: AppError = forbiddenError(
       "The section board belongs to the student account."
     );
+
+    return yield* failure;
   }
+
   const repository = yield* AnnouncementRepository;
+
   return yield* repository.listSectionAnnouncements({
-    now: new Date(),
+    now: yield* DateTime.nowAsDate,
     userId: input.actor.userId,
   });
 });
 
-/**
- * The adviser removes one own notice.
- * The row stays with its removal time, and the audit row holds the reason.
- */
 export const removeAnnouncement = Effect.fn("placements.removeAnnouncement")(
   function* removeAnnouncement(input: {
     actor: Actor;
@@ -214,19 +255,20 @@ export const removeAnnouncement = Effect.fn("placements.removeAnnouncement")(
     });
     yield* requireAdviser(input.actor);
     const problem = announcementReasonProblem(input.reason);
-    if (problem) {
-      return yield* validationError(problem);
+
+    if (problem !== null) {
+      const failure: AppError = validationError(problem);
+
+      return yield* failure;
     }
+
     const repository = yield* AnnouncementRepository;
-    const removed = yield* repository.removeAnnouncement({
+
+    return yield* repository.removeAnnouncement({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
       announcementId: input.announcementId,
       reason: input.reason.trim(),
     });
-    if (!removed) {
-      return yield* notFoundError("Notice not found.");
-    }
-    return removed;
   }
 );

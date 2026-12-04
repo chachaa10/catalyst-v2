@@ -1,11 +1,3 @@
-/**
- * Issue 36: a student prepares or sends a Weekly Accomplishment Report and
- * sees the hours that count. The private journal feeds a draft. A signed file
- * can go without a draft. The adviser records the signed total once, or returns
- * the week with a reason. The earlier versions stay on record.
- *
- * The journey also holds the phone, keyboard, contrast, and recovery checks.
- */
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -14,7 +6,6 @@ import { actAs, adviserEmail, studentEmail } from "./session";
 
 const noteBody = "Cleaned 2 office computers and checked the network cable.";
 
-/** The smallest file that the upload check reads as a PDF. */
 const signedPdf = (label: string) => ({
   buffer: Buffer.from(
     `%PDF-1.4\n% ${label}\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n`
@@ -23,15 +14,10 @@ const signedPdf = (label: string) => ({
   name: `${label}.pdf`,
 });
 
-/** The one file input that a form holds. The screen names the drop area. */
-const fileInput = (page: Page): Locator =>
+const fileInput = (page: Page) =>
   page.locator('input[type="file"][name="file"]');
 
-/** A control keeps the 44 by 44 CSS pixel target that the spec asks for. */
-const expectTouchTarget = async (
-  locator: Locator,
-  name: string
-): Promise<void> => {
+const expectTouchTarget = async (locator: Locator, name: string) => {
   const box = await locator.boundingBox();
   expect(
     box?.height ?? 0,
@@ -43,54 +29,69 @@ const expectTouchTarget = async (
   ).toBeGreaterThanOrEqual(44);
 };
 
-/** The day count from one ISO day. */
-const dayAfter = (iso: string, days: number): string =>
+const dayAfter = (iso: string, days: number) =>
   new Date(new Date(`${iso}T00:00:00.000Z`).getTime() + days * 86_400_000)
     .toISOString()
     .slice(0, 10);
 
-/** The WCAG contrast ratio of an element's text against its nearest ground. */
-const contrastRatio = (locator: Locator): Promise<number> =>
-  locator.evaluate((element) => {
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const parse = (value: string): [number, number, number, number] => {
-      const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
-      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+const contrastRatio = async (locator: Locator) =>
+  await locator.evaluate((element) => {
+    const digits = /[\d.]+/gu;
+
+    const parse = (value: string) => {
+      const parts = value.match(digits)?.map(Number) ?? [];
+
+      return [
+        parts[0] ?? 0,
+        parts[1] ?? 0,
+        parts[2] ?? 0,
+        parts[3] ?? 1,
+      ] satisfies [number, number, number, number];
     };
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs in the browser
-    const channel = (value: number): number => {
-      const scaled = value / 255;
+
+    const scale = 255;
+
+    const channel = (value: number) => {
+      const scaled = value / scale;
+
       return scaled <= 0.03928
         ? scaled / 12.92
         : ((scaled + 0.055) / 1.055) ** 2.4;
     };
+
     const luminance = ([red, green, blue]: [number, number, number, number]) =>
       0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-    const ground = (node: Element | null): [number, number, number, number] => {
+
+    const ground = (node: Element | null) => {
       let current = node;
+
       while (current) {
         const colour = parse(getComputedStyle(current).backgroundColor);
+
         if (colour[3] > 0) {
           return colour;
         }
+
         current = current.parentElement;
       }
-      return [255, 255, 255, 1];
+
+      return [255, 255, 255, 1] satisfies [number, number, number, number];
     };
 
     const text = parse(getComputedStyle(element).color);
     const background = ground(element);
     const lighter = Math.max(luminance(text), luminance(background));
     const darker = Math.min(luminance(text), luminance(background));
+
     return (lighter + 0.05) / (darker + 0.05);
   });
 
-/**
- * Send one form action from a stale tab. The browser would send the origin, so
- * the request does the same. A refused decision answers with the failure code.
- */
-const postAction = (page: Page, path: string, form: Record<string, string>) =>
-  page.request.post(`${baseURL}${path}`, {
+const postAction = async (
+  page: Page,
+  path: string,
+  form: Record<string, string>
+) =>
+  await page.request.post(`${baseURL}${path}`, {
     form,
     headers: { origin: baseURL },
   });
@@ -101,7 +102,6 @@ test.describe("the weekly report journey", () => {
   }) => {
     await actAs(page, studentEmail);
 
-    // The student writes one private note.
     await page.goto("/student/journal");
     await expect(
       page.getByRole("heading", { level: 1, name: "Private journal" })
@@ -112,13 +112,13 @@ test.describe("the weekly report journey", () => {
       page.getByRole("button", { name: "Save the change" }).first()
     ).toBeVisible();
 
-    // Hold the client scripts so the server-rendered form is visible first.
     const clientScripts = Promise.withResolvers<undefined>();
     await page.route("**/_app/immutable/**/*.js", async (route) => {
       await clientScripts.promise;
       await route.continue();
     });
     const noteSelect = page.getByLabel("Journal note");
+
     try {
       await page.goto("/student/war/new", { waitUntil: "domcontentloaded" });
       await expect(
@@ -129,7 +129,6 @@ test.describe("the weekly report journey", () => {
       clientScripts.resolve(undefined);
     }
 
-    // The draft copies the note once the form can handle the selection.
     await expect(noteSelect).toBeEnabled();
     await noteSelect.selectOption({ index: 1 });
     await page.getByRole("button", { name: "Copy into the day" }).click();
@@ -138,11 +137,13 @@ test.describe("the weekly report journey", () => {
     const values = await page
       .getByRole("textbox", { name: "Accomplishments" })
       .evaluateAll((nodes) =>
-        nodes.map((node) => (node as HTMLTextAreaElement).value)
+        nodes.map((node) =>
+          node instanceof HTMLTextAreaElement ? node.value : ""
+        )
       );
+
     expect(values.filter((value) => value === noteBody)).toHaveLength(1);
 
-    // The adviser reaches neither the journal page nor its text.
     await actAs(page, adviserEmail);
     const refused = await page.goto("/student/journal");
     expect(refused?.status()).toBe(403);
@@ -150,7 +151,6 @@ test.describe("the weekly report journey", () => {
     await page.goto("/adviser");
     await expect(page.getByRole("link", { name: /journal/iu })).toHaveCount(0);
 
-    // The student takes the note back out.
     await actAs(page, studentEmail);
     await page.goto("/student/journal");
     await page.getByRole("button", { name: "Delete the note" }).click();
@@ -166,14 +166,12 @@ test.describe("the weekly report journey", () => {
       page.getByRole("heading", { level: 1, name: "Weekly reports" })
     ).toBeVisible();
 
-    // The seed holds one draft week, one signed week, and one recorded week.
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
     await expect(page.getByText("In review", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Hours recorded", { exact: true }).first()
     ).toBeVisible();
 
-    // The counted hours stay apart from the drafts. One recorded week holds 10 h.
     await expect(
       page.getByText("Recorded", { exact: true }).first()
     ).toBeVisible();
@@ -187,7 +185,6 @@ test.describe("the weekly report journey", () => {
     const reason =
       "The weekly total does not match the daily hours. Correct the total and get a new signature.";
 
-    // The adviser finds the signed week in the queue and reads the file.
     await actAs(page, adviserEmail);
     await page.goto("/adviser/war?search=Maria");
     const openReport = page.getByRole("link", { name: "Open the report" });
@@ -213,18 +210,17 @@ test.describe("the weekly report journey", () => {
       )
     ).toBeVisible();
 
-    // A stale tab cannot decide the same revision twice.
     const secondReturn = await postAction(
       page,
       `${reviewPath}?/returnForCorrection`,
       { reason: "A second decision on the same revision." }
     );
+
     expect(secondReturn.status()).toBe(404);
     expect(await secondReturn.text()).toContain(
       "This week holds no signed report that waits for a decision."
     );
 
-    // The student reads the reason and the need for a new signature.
     await actAs(page, studentEmail);
     await page.goto("/student/war");
     await expect(
@@ -248,13 +244,11 @@ test.describe("the weekly report journey", () => {
   test("a signed WAR goes without a draft, a corrected copy needs a new signature, and the total counts once", async ({
     page,
   }) => {
-    // The journey signs in four times, so it holds a larger budget.
     test.slow();
 
     const reason =
       "The week number is wrong on the signed copy. Get the correct week signed again.";
 
-    // The student sends a signed week that has no Catalyst draft.
     await actAs(page, studentEmail);
     await page.goto("/student/war/upload");
     await expect(
@@ -264,7 +258,6 @@ test.describe("the weekly report journey", () => {
       page.getByText(/You do not enter the daily rows again/u)
     ).toBeVisible();
 
-    // The seed holds the last three weeks, so the new week takes the next one.
     const defaultStart = await page.getByLabel("Week start").inputValue();
     const weekStart = dayAfter(defaultStart, 7);
     const weekEnd = dayAfter(weekStart, 6);
@@ -278,13 +271,11 @@ test.describe("the weekly report journey", () => {
     const weekPath = new URL(page.url()).pathname;
     const adviserPath = weekPath.replace("/student/war/", "/adviser/war/");
 
-    // The week page is the receipt. The file waits for the adviser.
     await expect(
       page.getByText("In review", { exact: true }).first()
     ).toBeVisible();
     await expect(page.getByText("Revision 1").first()).toBeVisible();
 
-    // The same send again opens the week that Catalyst holds. It counts once.
     await page.goto("/student/war/upload");
     await page.getByLabel("Week start").fill(weekStart);
     await page.getByLabel("Week end").fill(weekEnd);
@@ -297,7 +288,6 @@ test.describe("the weekly report journey", () => {
       page.getByText("In review", { exact: true }).first()
     ).toBeVisible();
 
-    // The adviser returns that week with a reason.
     await actAs(page, adviserEmail);
     await page.goto(adviserPath);
     await page.getByLabel("Return for correction").fill(reason);
@@ -308,7 +298,6 @@ test.describe("the weekly report journey", () => {
       )
     ).toBeVisible();
 
-    // The student sends the corrected and signed copy of the same week.
     await actAs(page, studentEmail);
     await page.goto(weekPath);
     await expect(
@@ -335,7 +324,6 @@ test.describe("the weekly report journey", () => {
       page.getByText(/Reason: The week number is wrong/u)
     ).toBeVisible();
 
-    // The adviser decision controls keep the 44 pixel target on a phone.
     await actAs(page, adviserEmail);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(adviserPath);
@@ -348,7 +336,6 @@ test.describe("the weekly report journey", () => {
       "Return the report"
     );
 
-    // The adviser records the total that the signed copy shows.
     await page.getByLabel("Hours", { exact: true }).fill("7");
     await page.getByLabel("Minutes", { exact: true }).fill("30");
     await page.getByRole("button", { name: "Record hours" }).click();
@@ -363,14 +350,13 @@ test.describe("the weekly report journey", () => {
       )
     ).toBeVisible();
 
-    // A stale tab cannot record the same revision twice.
     const secondRecord = await postAction(page, `${adviserPath}?/recordHours`, {
       hours: "7",
       minutes: "30",
     });
+
     expect(secondRecord.status()).toBe(404);
 
-    // The student sees the counted hours and both signed versions.
     await actAs(page, studentEmail);
     await page.goto("/student/war");
     await expect(page.getByText("17 h 30 min")).toBeVisible();
@@ -395,7 +381,6 @@ test.describe("the weekly report journey", () => {
     await actAs(page, studentEmail);
     await page.setViewportSize({ width: 320, height: 720 });
 
-    // The weekly report controls keep the 44 pixel target on a phone.
     await page.goto("/student/war");
     await expect(
       page.getByRole("heading", { level: 1, name: "Weekly reports" })
@@ -418,21 +403,19 @@ test.describe("the weekly report journey", () => {
     );
 
     await page.goto("/student/war/upload");
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => await document.fonts.ready);
 
-    // The screen never scrolls sideways at 320 CSS pixels.
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
+
     expect(overflow).toBeLessThanOrEqual(1);
 
-    // The one main action keeps the 44 by 44 CSS pixel target.
     const submit = page.getByRole("button", { name: "Submit signed WAR" });
     await expectTouchTarget(submit, "Submit signed WAR");
 
-    // The file control takes keyboard focus and shows the focus ring.
     const chooseFile = page.getByRole("button", { name: "Choose a file" });
     const weekNumber = page.getByLabel("Week number");
     await weekNumber.focus();
@@ -442,7 +425,8 @@ test.describe("the weekly report journey", () => {
       .poll(
         async () => {
           await page.keyboard.press("Tab");
-          return chooseFile.evaluate(
+
+          return await chooseFile.evaluate(
             (element) => element === document.activeElement
           );
         },
@@ -452,18 +436,19 @@ test.describe("the weekly report journey", () => {
 
     const focus = await chooseFile.evaluate((element) => {
       const style = getComputedStyle(element);
+
       return {
         boxShadow: style.boxShadow,
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
       };
     });
+
     expect(
       focus.boxShadow !== "none" ||
         (focus.outlineStyle !== "none" && focus.outlineWidth !== "0px")
     ).toBe(true);
 
-    // A send without a file states the problem and keeps the week values.
     await weekNumber.fill("4");
     await submit.click();
     await expect(
@@ -471,14 +456,15 @@ test.describe("the weekly report journey", () => {
     ).toBeVisible();
     await expect(weekNumber).toHaveValue("4");
 
-    // The text stays inside the screen when the student enlarges it.
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => await document.fonts.ready);
+
     const enlarged = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth
     );
+
     expect(enlarged).toBeLessThanOrEqual(1);
   });
 
@@ -507,24 +493,25 @@ test.describe("the weekly report journey", () => {
       },
     ];
 
-    /** Read every text of the screen in one theme. */
-    const checkTheme = async (theme: string): Promise<void> => {
+    const checkTheme = async (theme: string) => {
       if (theme === "dark") {
-        await page.evaluate(() =>
-          document.documentElement.classList.add("dark")
-        );
+        await page.evaluate(() => {
+          document.documentElement.classList.add("dark");
+        });
       }
-      // The controls animate their colours. The check reads the end state.
+
       await page.addStyleTag({
         content:
           "*, *::before, *::after { transition-duration: 0s !important; }",
       });
+
       const ratios = await Promise.all(
         texts.map(async (text) => ({
           name: text.name,
           ratio: await contrastRatio(text.locator),
         }))
       );
+
       for (const row of ratios) {
         expect(
           row.ratio,

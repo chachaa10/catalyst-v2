@@ -1,20 +1,21 @@
+import { authorize } from "@core/modules/identity/identity.public";
+import type { CompanyDecision } from "@core/modules/organizations/domain/company-policy";
+import { needsReason } from "@core/modules/organizations/domain/company-policy";
+import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import type { PermissionAction } from "../../identity/domain/permissions";
-import { authorize } from "../../identity/identity.public";
-import type { CompanyDecision } from "../domain/company-policy";
-import { needsReason } from "../domain/company-policy";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
-const actionFor = (decision: CompanyDecision): PermissionAction => {
+const actionFor = (decision: CompanyDecision) => {
   if (decision === "suspend") {
     return "suspend";
   }
+
   if (decision === "reinstate") {
     return "reinstate";
   }
+
   return "decide";
 };
 
@@ -34,10 +35,13 @@ export const decideCompany = Effect.fn("organizations.decideCompany")(
       targetType: "company",
     });
     const reason = input.reason.trim();
+
     if (needsReason(input.decision) && reason.length === 0) {
       return yield* validationError("The reason is needed.");
     }
+
     const repository = yield* OrganizationsRepository;
+
     return yield* repository.decideCompany({
       actorId: input.actor.userId,
       actorRole: input.actor.role,

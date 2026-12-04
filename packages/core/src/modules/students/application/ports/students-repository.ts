@@ -1,7 +1,3 @@
-import { Context } from "effect";
-import type { Effect } from "effect";
-
-import type { AppError } from "../../../../shared/errors";
 import type {
   DataRequestRow,
   DataRequestType,
@@ -14,13 +10,11 @@ import type {
   StudentDetail,
   StudentOptions,
   StudentRow,
-} from "../../domain/students";
+} from "@core/modules/students/domain/students";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
 
-/**
- * The role and the scope that limit a student record read. An Admin reads the
- * roster. An adviser reads the own students. A student reads the own record.
- * An employer reads a student who applied to the own company.
- */
 export interface StudentViewer {
   readonly companyId: string | null;
   readonly role: string;
@@ -53,11 +47,7 @@ export interface CreateDataRequestInput {
   type: DataRequestType;
 }
 
-/**
- * The students module owns this data access.
- * A use case calls the port. The persistence layer implements it.
- */
-export interface StudentsRepositoryShape {
+export interface StudentsRepositoryPort {
   readonly listStudents: (
     viewer: StudentViewer
   ) => Effect.Effect<StudentRow[], AppError>;
@@ -65,7 +55,7 @@ export interface StudentsRepositoryShape {
     id: string,
     viewer: StudentViewer
   ) => Effect.Effect<StudentDetail | null, AppError>;
-  readonly listOptions: () => Effect.Effect<StudentOptions, AppError>;
+  readonly listOptions: Effect.Effect<StudentOptions, AppError>;
   readonly findProgram: (
     code: string
   ) => Effect.Effect<ProgramOption | null, AppError>;
@@ -106,5 +96,5 @@ export interface StudentsRepositoryShape {
 
 export class StudentsRepository extends Context.Service<
   StudentsRepository,
-  StudentsRepositoryShape
+  StudentsRepositoryPort
 >()("catalyst-v2/students/StudentsRepository") {}

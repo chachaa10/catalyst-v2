@@ -2,6 +2,7 @@
   import { createSectionSchema } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { tick, untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     FormActions,
@@ -13,20 +14,93 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
 
-  import type { FormError } from "../../terms/form-action.js";
-  import { fieldMessages, submitValues } from "../../terms/form-action.js";
+  import { fieldMessages, postAction } from "@/routes/admin/terms/form-action.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
 
   type Values = typeof data.values;
-  const initial = untrack(
-    () => (form && "values" in form && form.values ? form : null) as FormError<Values> | null
-  );
+
+  interface FormError<V> {
+    error: string | null;
+    errors?: Partial<Record<keyof V, string[]>>;
+    values?: V;
+  }
+
+  const submitValues = async (action: string, values: Values) => {
+    const result = await postAction(action, values, true);
+
+    if (!result) {
+      return "Could not save. Reopen the page and try again.";
+    }
+
+    if (result.type === "failure" || result.type === "error") {
+      const payload = result.type === "failure" ? result.data : undefined;
+
+      const parsed = z
+        .object({
+          error: z.string().optional(),
+          message: z.string().optional(),
+        })
+        .safeParse(payload);
+
+      if (parsed.success) {
+        if (parsed.data.error) {
+          return parsed.data.error;
+        }
+
+        if (parsed.data.message) {
+          return parsed.data.message;
+        }
+      }
+
+      return "Could not save. Try again.";
+    }
+
+    return null;
+  };
+
+  const runtimeValueSchema = z.union([
+    z.string(),
+    z.number(),
+    z.bigint(),
+    z.boolean(),
+    z.null(),
+    z.undefined(),
+    z.array(z.union([z.string(), z.number(), z.bigint(), z.boolean()])),
+  ]);
+
+  const messages = (name: keyof Values, errors: readonly unknown[]) => {
+    const server = initial?.errors?.[name];
+
+    if (server && server.length > 0) {
+      return server;
+    }
+
+    const parsed = runtimeValueSchema.safeParse(errors);
+
+    return parsed.success ? fieldMessages(parsed.data) : [];
+  };
+
+  const formErrorSchema = z.object({
+    error: z.string().nullable().optional(),
+    values: z.object({
+      code: z.string(),
+      programCode: z.string(),
+      termCode: z.string(),
+    }),
+  });
+
+  const isFormError = (value: unknown): value is FormError<Values> =>
+    formErrorSchema.safeParse(value).success;
+
+  const initial = untrack(() => (form && isFormError(form) ? form : null));
   let failure = $state(initial?.error ?? "");
   let formElement: HTMLFormElement | undefined;
+
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -45,6 +119,7 @@
     },
     validators: { onBlur: createSectionSchema, onSubmit: createSectionSchema },
   }));
+
   const isSubmitting = sectionForm.useSelector((state) => state.isSubmitting);
 </script>
 
@@ -88,7 +163,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.code ??
-                fieldMessages(field.state.meta.errors)}
+                messages("code", field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="code">Section code</Field.Label>
                 <Input
@@ -114,7 +189,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.termCode ??
-                fieldMessages(field.state.meta.errors)}
+                messages("termCode", field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="termCode">Term</Field.Label>
                 <NativeSelect
@@ -152,7 +227,7 @@
             {#snippet children(field)}
               {@const errors =
                 initial?.errors?.programCode ??
-                fieldMessages(field.state.meta.errors)}
+                messages("programCode", field.state.meta.errors)}
               <Field.Field data-invalid={errors.length ? true : undefined}>
                 <Field.Label for="programCode">Program</Field.Label>
                 <NativeSelect

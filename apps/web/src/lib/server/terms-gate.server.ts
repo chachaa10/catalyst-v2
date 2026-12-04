@@ -17,7 +17,7 @@ const workspacePaths = [
 
 const routeGroup = /\([^/]+\)\//gu;
 
-const isUnder = (path: string, root: string): boolean =>
+const isUnder = (path: string, root: string) =>
   path === root || path.startsWith(`${root}/`);
 
 export const termsGate: Handle = async ({ event, resolve }) => {
@@ -25,21 +25,20 @@ export const termsGate: Handle = async ({ event, resolve }) => {
   const path = event.route.id?.replaceAll(routeGroup, "") ?? "";
   const needsCheck = workspacePaths.some((root) => isUnder(path, root));
 
-  if (!session?.user.emailVerified || !needsCheck) {
-    return resolve(event);
+  if (session?.user.emailVerified !== true || !needsCheck) {
+    return await resolve(event);
   }
 
   const state = await runServerEffect(getTermsStatus(session.user.id));
+
   if (!state.ok) {
     return new Response("Could not check Terms acceptance.", { status: 503 });
   }
 
   if (state.value.pending === null) {
-    return resolve(event);
+    return await resolve(event);
   }
 
-  // A hook response bypasses the action serializer. Enhanced forms still
-  // need the redirect result so the client can navigate to the Terms page.
   if (
     event.request.method === "POST" &&
     event.request.headers.get("x-sveltekit-action") === "true"

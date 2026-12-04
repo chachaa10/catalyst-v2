@@ -1,7 +1,7 @@
 import type { Actor, Role } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
-export const requireActor = (actor: Actor | null): Actor => {
+export const requireActor = (actor: Actor | null) => {
   if (!actor) {
     error(401, "Unauthorized");
   }
@@ -9,7 +9,7 @@ export const requireActor = (actor: Actor | null): Actor => {
   return actor;
 };
 
-export const requireRole = (actor: Actor | null, ...roles: Role[]): Actor => {
+export const requireRole = (actor: Actor | null, ...roles: Role[]) => {
   const resolved = requireActor(actor);
 
   if (!roles.includes(resolved.role)) {

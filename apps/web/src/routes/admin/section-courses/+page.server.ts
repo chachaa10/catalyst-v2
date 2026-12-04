@@ -18,7 +18,12 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+const field = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
+
 const entry = feedback.changeAdviser;
 
 export const load = (async ({ request, url }) => {
@@ -34,6 +39,7 @@ export const load = (async ({ request, url }) => {
       { concurrency: "unbounded" }
     )
   );
+
   if (!result.ok) {
     error(500, appErrorMessage(result.error));
   }
@@ -55,16 +61,22 @@ export const actions = {
   bulkAssign: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
+
     const values = {
       adviserId: field(form, "adviserId"),
-      ids: form
-        .getAll("ids")
-        .filter((value): value is string => typeof value === "string"),
+      ids: form.getAll("ids").flatMap((value) => {
+        const parsed = z.string().safeParse(value);
+
+        return parsed.success ? [parsed.data] : [];
+      }),
       reason: field(form, "reason"),
     };
+
     const parsed = bulkReassignAdvisersSchema.safeParse(values);
+
     if (!parsed.success) {
       const reason = parsed.error.issues[0]?.message ?? "Check the form.";
+
       return fail(400, {
         announce: null,
         error: fill(entry.failure, { reason }),
@@ -75,17 +87,18 @@ export const actions = {
       });
     }
 
-    // Every selected row already holds the adviser and no note is added. The
-    // action reports an unchanged outcome and writes nothing.
     if (parsed.data.reason.trim() === "") {
       const current = await runServerEffect(
         listSectionCourses({ actor, search: "" })
       );
+
       if (current.ok) {
         const selected = new Set(parsed.data.ids);
+
         const unchanged = current.value
           .filter((row) => selected.has(row.id))
           .every((row) => row.adviserId === parsed.data.adviserId);
+
         if (unchanged && current.value.some((row) => selected.has(row.id))) {
           return {
             announce: "Adviser unchanged. No courses changed.",
@@ -99,8 +112,10 @@ export const actions = {
     const result = await runServerEffect(
       reassignAdvisers({ ...parsed.data, actor })
     );
+
     if (!result.ok) {
       const reason = appErrorMessage(result.error);
+
       return fail(appErrorStatus(result.error), {
         announce: null,
         error: fill(entry.failure, { reason }),
@@ -111,11 +126,14 @@ export const actions = {
     }
 
     const advisers = await runServerEffect(listAdvisers({ actor }));
+
     const adviserName = advisers.ok
       ? (advisers.value.find((row) => row.id === parsed.data.adviserId)?.name ??
         parsed.data.adviserId)
       : parsed.data.adviserId;
+
     const notice = fill(entry.success, { name: adviserName });
+
     return {
       announce: entry.announce,
       notice,

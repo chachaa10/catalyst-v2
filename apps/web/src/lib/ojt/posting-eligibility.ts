@@ -1,8 +1,3 @@
-/**
- * The short eligibility note on a posting card. The server checks the real
- * rule when the student applies. This note uses the facts that the screen can
- * read and states the unknown case without a promise.
- */
 export type PostingEligibilityState =
   | "applied"
   | "blocked"
@@ -20,40 +15,54 @@ export const postingEligibilityNote = (input: {
   hasActivePlacement: boolean;
   ojtStartYear: number;
   yearLevel: number | null;
-}): PostingEligibilityNote => {
+}) => {
   if (input.alreadyApplied) {
-    return {
+    const note = {
       detail:
         "Your application is on file. Open My applications to read the next step.",
       label: "You applied",
       state: "applied",
-    };
+    } satisfies PostingEligibilityNote;
+
+    return note;
   }
+
   if (input.hasActivePlacement) {
-    return {
+    const note = {
       detail:
         "You already hold an active placement. The school does not take a second application while that placement is active.",
       label: "Not eligible now",
       state: "blocked",
-    };
+    } satisfies PostingEligibilityNote;
+
+    return note;
   }
+
   if (input.yearLevel === null) {
-    return {
+    const note = {
       detail: `This posting starts at year ${input.ojtStartYear}. The school checks your year level and enrollment when you apply.`,
       label: "Check eligibility",
       state: "unknown",
-    };
+    } satisfies PostingEligibilityNote;
+
+    return note;
   }
+
   if (input.yearLevel < input.ojtStartYear) {
-    return {
+    const note = {
       detail: `This posting starts at year ${input.ojtStartYear}. You are in year ${input.yearLevel}.`,
       label: "Not eligible yet",
       state: "blocked",
-    };
+    } satisfies PostingEligibilityNote;
+
+    return note;
   }
-  return {
+
+  const note = {
     detail: `Open to year ${input.ojtStartYear} and above students in your program. The school checks your enrollment when you apply.`,
     label: "Eligible to apply",
     state: "open",
-  };
+  } satisfies PostingEligibilityNote;
+
+  return note;
 };

@@ -16,7 +16,7 @@ const tags = (source: string) =>
 
 describe("the native element rule", () => {
   it("reports a native element that has a component", () => {
-    expect(tags("<button>Save</button>")).toEqual(["button"]);
+    expect(tags("<button>Save</button>")).toStrictEqual(["button"]);
   });
 
   it("reports the component that replaces the element", () => {
@@ -30,11 +30,11 @@ describe("the native element rule", () => {
   });
 
   it("keeps the text and layout elements", () => {
-    expect(tags("<div><p>Note</p><span>1</span></div>")).toEqual([]);
+    expect(tags("<div><p>Note</p><span>1</span></div>")).toStrictEqual([]);
   });
 
   it("reports a form control", () => {
-    expect(tags('<input name="email" /><textarea></textarea>')).toEqual([
+    expect(tags('<input name="email" /><textarea></textarea>')).toStrictEqual([
       "input",
       "textarea",
     ]);
@@ -47,7 +47,9 @@ describe("the native element rule", () => {
   });
 
   it("keeps a hidden input", () => {
-    expect(tags('<input type="hidden" name="id" value="1" />')).toEqual([]);
+    expect(tags('<input type="hidden" name="id" value="1" />')).toStrictEqual(
+      []
+    );
   });
 
   it("names the Select component for a select element", () => {
@@ -68,20 +70,19 @@ describe("the native element rule", () => {
   });
 
   it("reports a table part", () => {
-    expect(tags("<table><tbody><tr><td>x</td></tr></tbody></table>")).toEqual([
-      "table",
-      "tbody",
-      "tr",
-      "td",
-    ]);
+    expect(
+      tags("<table><tbody><tr><td>x</td></tr></tbody></table>")
+    ).toStrictEqual(["table", "tbody", "tr", "td"]);
   });
 
   it("reports svelte:element", () => {
-    expect(tags("<svelte:element this={tag} />")).toEqual(["svelte:element"]);
+    expect(tags("<svelte:element this={tag} />")).toStrictEqual([
+      "svelte:element",
+    ]);
   });
 
   it("reports a static svelte:element tag", () => {
-    expect(tags('<svelte:element this="button" />')).toEqual(["button"]);
+    expect(tags('<svelte:element this="button" />')).toStrictEqual(["button"]);
   });
 
   it("keeps an element with a reason above it", () => {
@@ -90,7 +91,7 @@ describe("the native element rule", () => {
       "<button>Close</button>",
     ].join("\n");
 
-    expect(tags(source)).toEqual([]);
+    expect(tags(source)).toStrictEqual([]);
   });
 
   it("reports an element when the marker holds no reason", () => {
@@ -99,11 +100,11 @@ describe("the native element rule", () => {
       "<button>Close</button>",
     ].join("\n");
 
-    expect(tags(source)).toEqual(["button"]);
+    expect(tags(source)).toStrictEqual(["button"]);
   });
 
   it("reports a broken file once", () => {
-    expect(tags("<div>{#if}</div>")).toEqual(["svelte-parse-error"]);
+    expect(tags("<div>{#if}</div>")).toStrictEqual(["svelte-parse-error"]);
   });
 });
 
@@ -111,7 +112,7 @@ describe("the baseline ratchet", () => {
   const issues = checkSource("<button>a</button><button>b</button>", file);
 
   it("groups the sites by file and rule", () => {
-    expect(groupByFile(issues)).toEqual({ [file]: ["button", "button"] });
+    expect(groupByFile(issues)).toStrictEqual({ [file]: ["button", "button"] });
   });
 
   it("keeps the known sites and reports nothing new", () => {
@@ -119,8 +120,8 @@ describe("the baseline ratchet", () => {
       [file]: ["button", "button"],
     });
 
-    expect({ known, stale }).toEqual({ known: 2, stale: 0 });
-    expect(newIssues).toEqual([]);
+    expect({ known, stale }).toStrictEqual({ known: 2, stale: 0 });
+    expect(newIssues).toStrictEqual([]);
   });
 
   it("reports the sites above the baseline", () => {
@@ -134,6 +135,6 @@ describe("the baseline ratchet", () => {
       [file]: ["button", "button", "label"],
     });
 
-    expect({ known, stale }).toEqual({ known: 2, stale: 1 });
+    expect({ known, stale }).toStrictEqual({ known: 2, stale: 1 });
   });
 });

@@ -1,34 +1,46 @@
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
 import type {
   ApplicationStatus,
   InterviewMode,
-} from "../domain/application-policy";
+} from "@core/modules/applications/domain/application-policy";
 import {
   consentText,
   employerReviewStatuses,
   offerDeadlineIsValid,
   reasonMaxLength,
   reasonMinLength,
-} from "../domain/application-policy";
+} from "@core/modules/applications/domain/application-policy";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { AuthorizeInput } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import {
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
+import { DateTime, Effect, Option } from "effect";
+
 import { ApplicationsRepository } from "./ports/applications-repository";
 
+const failWith = <E>(make: (message: string) => E, message: string) =>
+  Effect.fail({ message }).pipe(Effect.mapError(() => make(message)));
+
 const companyScope = (actor: Actor) =>
-  actor.scopeType === "company" && actor.scopeId
+  actor.scopeType === "company" &&
+  actor.scopeId !== null &&
+  actor.scopeId.length > 0
     ? { id: actor.scopeId, type: "company" as const }
     : null;
 
-/**
- * The student applies to a posting.
- * The student records consent before the files reach the employer.
- */
+const trimmedOrNull = (value?: string | null) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = value.trim().slice(0, reasonMaxLength);
+
+  return text.length === 0 ? null : text;
+};
+
 export const applyToPosting = Effect.fn("applications.applyToPosting")(
   function* applyToPosting(input: {
     actor: Actor;
@@ -44,18 +56,23 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
       targetId: input.postingId,
       targetType: "application",
     });
+
     if (!input.consent) {
-      return yield* validationError(consentText);
+      return yield* failWith(validationError, consentText);
     }
+
     if (
       input.resumeDocumentId.trim().length === 0 ||
       input.endorsementDocumentId.trim().length === 0
     ) {
-      return yield* validationError(
+      return yield* failWith(
+        validationError,
         "Attach the resume and the adviser-signed endorsement letter."
       );
     }
+
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.apply({
       actorId: input.actor.userId,
       consent: true,
@@ -66,7 +83,6 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
   }
 );
 
-/** The student withdraws an own application before a decision. */
 export const withdrawApplication = Effect.fn(
   "applications.withdrawApplication"
 )(function* withdrawApplication(input: {
@@ -82,17 +98,14 @@ export const withdrawApplication = Effect.fn(
     targetType: "application",
   });
   const repository = yield* ApplicationsRepository;
+
   return yield* repository.withdrawApplication({
     actor: input.actor,
     applicationId: input.applicationId,
-    reason: input.reason?.trim().slice(0, reasonMaxLength) || null,
+    reason: trimmedOrNull(input.reason),
   });
 });
 
-/**
- * The employer answers an application.
- * The first useful response stops the delay flag.
- */
 export const reviewApplication = Effect.fn("applications.reviewApplication")(
   function* reviewApplication(input: {
     actor: Actor;
@@ -101,28 +114,34 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
     status: ApplicationStatus;
   }) {
     const scope = companyScope(input.actor);
-    yield* authorize({
+
+    const authorization: AuthorizeInput = {
       action: "review",
       actor: input.actor,
       resource: "application",
-      ...(scope ? { scope } : {}),
       targetId: input.applicationId,
       targetType: "application",
-    });
+    };
+
+    yield* authorize(
+      scope === null ? authorization : { ...authorization, scope }
+    );
+
     if (!employerReviewStatuses.includes(input.status)) {
-      return yield* validationError("Choose a review state.");
+      return yield* failWith(validationError, "Choose a review state.");
     }
+
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.reviewApplication({
       actor: input.actor,
       applicationId: input.applicationId,
-      note: input.note?.trim().slice(0, reasonMaxLength) || null,
+      note: trimmedOrNull(input.note),
       status: input.status,
     });
   }
 );
 
-/** The employer records or reschedules one interview. */
 export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
   function* scheduleInterview(input: {
     actor: Actor;
@@ -132,32 +151,41 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
     scheduledAt: string;
   }) {
     const scope = companyScope(input.actor);
-    yield* authorize({
+
+    const authorization: AuthorizeInput = {
       action: "create",
       actor: input.actor,
       resource: "interview",
-      ...(scope ? { scope } : {}),
       targetId: input.applicationId,
       targetType: "application",
-    });
-    const scheduledAt = new Date(input.scheduledAt);
-    if (Number.isNaN(scheduledAt.getTime())) {
-      return yield* validationError("Enter the interview time.");
+    };
+
+    yield* authorize(
+      scope === null ? authorization : { ...authorization, scope }
+    );
+
+    const parsedScheduledAt = DateTime.make(input.scheduledAt);
+
+    if (Option.isNone(parsedScheduledAt)) {
+      return yield* failWith(validationError, "Enter the interview time.");
     }
+
+    const scheduledAt = DateTime.toDate(parsedScheduledAt.value);
+
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.addInterview({
       actor: input.actor,
       interview: {
         applicationId: input.applicationId,
         mode: input.mode,
-        notes: input.notes?.trim().slice(0, reasonMaxLength) || null,
+        notes: trimmedOrNull(input.notes),
         scheduledAt,
       },
     });
   }
 );
 
-/** The employer sends one open offer with a response deadline. */
 export const sendOffer = Effect.fn("applications.sendOffer")(
   function* sendOffer(input: {
     actor: Actor;
@@ -165,22 +193,35 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
     responseDeadline: string;
   }) {
     const scope = companyScope(input.actor);
-    yield* authorize({
+
+    const authorization: AuthorizeInput = {
       action: "create",
       actor: input.actor,
       resource: "offer",
-      ...(scope ? { scope } : {}),
       targetId: input.applicationId,
       targetType: "offer",
-    });
-    const responseDeadline = new Date(input.responseDeadline);
+    };
+
+    yield* authorize(
+      scope === null ? authorization : { ...authorization, scope }
+    );
+
+    const parsedDeadline = DateTime.make(input.responseDeadline);
+
     if (
-      Number.isNaN(responseDeadline.getTime()) ||
-      !offerDeadlineIsValid(responseDeadline)
+      Option.isNone(parsedDeadline) ||
+      !offerDeadlineIsValid(DateTime.toDate(parsedDeadline.value))
     ) {
-      return yield* validationError("Enter a response deadline in the future.");
+      return yield* failWith(
+        validationError,
+        "Enter a response deadline in the future."
+      );
     }
+
+    const responseDeadline = DateTime.toDate(parsedDeadline.value);
+
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.sendOffer({
       actor: input.actor,
       applicationId: input.applicationId,
@@ -189,7 +230,6 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
   }
 );
 
-/** The employer withdraws an open offer. The application returns to shortlist. */
 export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
   function* withdrawOffer(input: {
     actor: Actor;
@@ -197,21 +237,29 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
     reason: string;
   }) {
     const scope = companyScope(input.actor);
-    yield* authorize({
+
+    const authorization: AuthorizeInput = {
       action: "withdraw",
       actor: input.actor,
       resource: "offer",
-      ...(scope ? { scope } : {}),
       targetId: input.offerId,
       targetType: "offer",
-    });
+    };
+
+    yield* authorize(
+      scope === null ? authorization : { ...authorization, scope }
+    );
     const reason = input.reason.trim();
+
     if (reason.length < reasonMinLength) {
-      return yield* validationError(
+      return yield* failWith(
+        validationError,
         `Write a reason with ${reasonMinLength} characters or more.`
       );
     }
+
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.withdrawOffer({
       actor: input.actor,
       offerId: input.offerId,
@@ -220,10 +268,6 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
   }
 );
 
-/**
- * The student answers an offer.
- * An acceptance withdraws the other open applications and reserves the slot.
- */
 export const respondToOffer = Effect.fn("applications.respondToOffer")(
   function* respondToOffer(input: {
     actor: Actor;
@@ -238,6 +282,7 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
       targetType: "offer",
     });
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.respondOffer({
       actor: input.actor,
       offerId: input.offerId,
@@ -246,10 +291,6 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
   }
 );
 
-/**
- * The sweep for the offers that passed their deadline.
- * The parent holds the scheduled job. This pass authorises the Admin only.
- */
 export const expireOffers = Effect.fn("applications.expireOffers")(
   function* expireOffers(input: { actor: Actor; now?: string | null }) {
     yield* authorize({
@@ -258,20 +299,34 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
       resource: "offer",
       targetType: "offer",
     });
+
     if (input.actor.role !== "admin") {
-      return yield* forbiddenError("The offer sweep belongs to the Admin job.");
+      return yield* failWith(
+        forbiddenError,
+        "The offer sweep belongs to the Admin job."
+      );
     }
-    const now = input.now ? new Date(input.now) : new Date();
-    if (Number.isNaN(now.getTime())) {
-      return yield* validationError("Enter a valid cutoff time.");
+
+    const now =
+      input.now === null || input.now === undefined || input.now.length === 0
+        ? DateTime.make(yield* DateTime.nowAsDate)
+        : DateTime.make(input.now);
+
+    if (Option.isNone(now)) {
+      return yield* failWith(validationError, "Enter a valid cutoff time.");
     }
+
+    const cutoff = DateTime.toDate(now.value);
+
     const repository = yield* ApplicationsRepository;
+
     const offers = yield* repository.expireOffers({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
-      now,
+      now: cutoff,
     });
-    return { expired: offers.length, now: now.toISOString(), offers };
+
+    return { expired: offers.length, now: cutoff.toISOString(), offers };
   }
 );
 
@@ -288,6 +343,7 @@ export const listApplications = Effect.fn("applications.listApplications")(
       targetType: "application",
     });
     const repository = yield* ApplicationsRepository;
+
     return yield* repository.listApplications({
       actor: input.actor,
       search: input.search.trim(),
@@ -306,13 +362,16 @@ export const getApplication = Effect.fn("applications.getApplication")(
       targetType: "application",
     });
     const repository = yield* ApplicationsRepository;
+
     const application = yield* repository.getApplication({
       actor: input.actor,
       applicationId: input.applicationId,
     });
+
     if (!application) {
-      return yield* notFoundError("Application not found.");
+      return yield* failWith(notFoundError, "Application not found.");
     }
+
     return application;
   }
 );

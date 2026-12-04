@@ -8,14 +8,18 @@ export {
   reopenPosting,
   updatePosting,
 } from "./application/postings";
+
 export { InternshipsRepository } from "./application/ports/internships-repository";
+
 export type {
-  InternshipsRepositoryShape,
+  InternshipsRepositoryContract,
   PostingWriteInput,
   PostingsQuery,
   ProgramOption,
 } from "./application/ports/internships-repository";
+
 export type { PostingDetail, PostingInput, PostingRow } from "./domain/posting";
+
 export type {
   PostingFacts,
   PostingStatus,
@@ -23,6 +27,7 @@ export type {
   PublishBlockCode,
   WorkMode,
 } from "./domain/posting-policy";
+
 export {
   canClosePosting,
   canEditPosting,
@@ -40,6 +45,7 @@ export {
   slotsStayWithinLimit,
   workModes,
 } from "./domain/posting-policy";
+
 export {
   closePostingSchema,
   postingFormSchema,
@@ -48,6 +54,7 @@ export {
   postingStatusSchema,
   workModeSchema,
 } from "./internships.contract";
+
 export type {
   ClosePostingPayload,
   PostingFormPayload,

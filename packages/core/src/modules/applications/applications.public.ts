@@ -10,25 +10,30 @@ export {
   withdrawApplication,
   withdrawOffer,
 } from "./application/applications";
+
 export { ApplicationsRepository } from "./application/ports/applications-repository";
+
 export type {
   ApplicationsQuery,
-  ApplicationsRepositoryShape,
+  ApplicationsRepositoryContract,
   ApplyInput,
   ExpiredOfferResult,
   InterviewInput,
 } from "./application/ports/applications-repository";
+
 export type {
   ApplicationDetail,
   ApplicationRow,
   OfferRow,
 } from "./domain/application";
+
 export type {
   ApplicationStatus,
   EligibilityFacts,
   InterviewMode,
   OfferStatus,
 } from "./domain/application-policy";
+
 export {
   activeApplicationStatuses,
   isExpiredOffer,
@@ -46,6 +51,7 @@ export {
   reasonMaxLength,
   reasonMinLength,
 } from "./domain/application-policy";
+
 export {
   applicationListQuerySchema,
   expireOffersSchema,
@@ -60,6 +66,7 @@ export {
   withdrawApplicationSchema,
   withdrawOfferSchema,
 } from "./applications.contract";
+
 export type {
   ApplicationListQuery,
   ExpireOffersPayload,

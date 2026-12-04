@@ -7,6 +7,7 @@
   import SaveIcon from "@lucide/svelte/icons/save";
   import XIcon from "@lucide/svelte/icons/x";
   import { onDestroy, untrack } from "svelte";
+  import { z } from "zod";
 
   import {
     Banner,
@@ -42,12 +43,19 @@
   import type { FolderRoute, FolderSlotKey } from "#lib/ojt/clearance.js";
   import { clearanceTone, formatDate, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
-  import type { FolderDraftFileView, FolderDraftView } from "#lib/ojt/views.js";
+  import type {
+    ClearanceSubmissionRow,
+    ClearanceView,
+    FolderDraftFileView,
+    FolderDraftRead,
+    FolderDraftView,
+  } from "#lib/ojt/views.js";
+  import type { OjtFailure } from "#lib/server/ojt/result.server.js";
   import { cn } from "#lib/utils.js";
   import { settle } from "#lib/settle.ts";
 
   import { folderOptions, writeFolder } from "./folder-query.js";
-  import type { FolderPredicted } from "./folder-query.js";
+  import type { FolderPredicted, FolderRecord } from "./folder-query.js";
   import type { PageProps } from "./$types";
 
   interface FolderValuesView {
@@ -67,21 +75,187 @@
     values?: FolderValuesView;
   }
 
-  /** One folder item in the editor. A slot holds a new file or a saved file. */
+  
   interface SlotState {
     file: File | null;
     pickerOpen: boolean;
     saved: FolderDraftFileView | null;
   }
 
+  interface FolderFormValues {
+    companyAcceptance: File | null;
+    memorandum: File | null;
+    outsideCompanyAddress: string;
+    outsideCompanyName: string;
+    route: FolderRoute | "";
+    statementOfCoResponsibility: File | null;
+  }
+
+  const unavailable: OjtFailure = {
+    code: "UNAVAILABLE",
+    message: "The folder is not available.",
+  };
+
+  interface WriteResultView {
+    draft?: FolderDraftView | null;
+    message?: string;
+    notice?: string;
+    ok: boolean;
+  }
+
+  const writeFailureSchema = z.object({ message: z.string() });
+  const writeNoticeSchema = z.object({ notice: z.string() });
+
+  const docKindSchema = z.enum([
+    "company_acceptance",
+    "memorandum_of_agreement",
+    "statement_of_co_responsibility",
+  ]);
+
+  const clearanceSubmissionSchema = z.object({
+    decidedAt: z.string().nullable(),
+    decision: z.enum(["cleared", "in_review", "returned"]),
+    evidence: z.array(
+      z.object({
+        file: z.object({
+          fileName: z.string(),
+          href: z.string(),
+          sizeBytes: z.number(),
+        }),
+        kind: docKindSchema,
+      })
+    ),
+    id: z.string(),
+    returnReason: z.string().nullable(),
+    revision: z.number(),
+    submittedAt: z.string(),
+  }) satisfies z.ZodType<ClearanceSubmissionRow>;
+
+  const clearanceViewSchema = z.object({
+    adviserName: z.string().nullable(),
+    hostName: z.string(),
+    requiredKinds: z.array(docKindSchema),
+    route: z.enum(["outside", "portal"]),
+    state: z.enum(["cleared", "needs_review", "none", "returned"]),
+    submissions: z.array(clearanceSubmissionSchema),
+  }) satisfies z.ZodType<ClearanceView>;
+
+  const folderDraftSchema = z.object({
+    files: z.array(
+      z.object({
+        documentId: z.string(),
+        fileName: z.string(),
+        kind: docKindSchema,
+        sizeBytes: z.number(),
+      })
+    ),
+    outsideCompanyAddress: z.string(),
+    outsideCompanyName: z.string(),
+    route: z.union([z.null(), z.literal("outside"), z.literal("portal")]),
+    savedAt: z.string(),
+  }) satisfies z.ZodType<FolderDraftView>;
+
+  const writeDraftSchema = z.object({
+    draft: folderDraftSchema.nullable().optional(),
+  });
+
+  const folderDraftReadSchema = z.object({
+    draft: folderDraftSchema.nullable(),
+    heldReason: z.enum(["cleared", "in_review"]).nullable(),
+    open: z.boolean(),
+    restore: z.boolean(),
+  }) satisfies z.ZodType<FolderDraftRead>;
+
+  const emptyDraft = () => ({
+    files: [],
+    outsideCompanyAddress: "",
+    outsideCompanyName: "",
+    route: null,
+    savedAt: "",
+  }) satisfies FolderDraftView;
+
+  const writeMessage = (result: WriteResultView) => {
+    const parsed = writeFailureSchema.safeParse(result);
+
+    return parsed.success ? parsed.data.message : "Could not save. Try again.";
+  };
+
+  const writeNotice = (result: WriteResultView) => {
+    const parsed = writeNoticeSchema.safeParse(result);
+
+    return parsed.success ? parsed.data.notice : "";
+  };
+
+  const writeDraft = (result: WriteResultView) => {
+    const parsed = writeDraftSchema.safeParse(result);
+
+    return parsed.success ? (parsed.data.draft ?? emptyDraft()) : null;
+  };
+
+  const isOkResult = <T>(result: {
+    ok: boolean;
+    value?: T;
+  }): result is { ok: true; value: T } =>
+    result.ok && "value" in result && result.value !== undefined;
+
+  const isFailedResult = <T>(result: {
+    ok: boolean;
+    failure?: T;
+  }): result is { ok: false; failure: T } =>
+    !result.ok && "failure" in result && result.failure !== undefined;
+
+  const isFolderFormResult = (value: unknown): value is FolderFormResult =>
+    typeof value === "object" && value !== null;
+
+  const isFolderRoute = (value: string): value is FolderRoute =>
+    value === "outside" || value === "portal";
+
   let { data, form }: PageProps = $props();
 
-  const actionForm = $derived(form as FolderFormResult | null);
+  const actionForm = $derived(isFolderFormResult(form) ? form : null);
   const queryClient = useQueryClient();
-  const initialFolder = untrack(() => ({
-    clearance: data.clearance,
-    draft: data.draft,
-  }));
+
+  const clearanceResult = () => {
+    const source = data.clearance;
+
+    if (isFailedResult<OjtFailure>(source)) {
+      return source;
+    }
+
+    if (isOkResult<unknown>(source)) {
+      const parsed = clearanceViewSchema.nullable().safeParse(source.value);
+
+      return parsed.success
+        ? { ok: true as const, value: parsed.data }
+        : { failure: unavailable, ok: false as const };
+    }
+
+    return { failure: unavailable, ok: false as const };
+  };
+
+  const draftResult = () => {
+    const source = data.draft;
+
+    if (isFailedResult<OjtFailure>(source)) {
+      return source;
+    }
+
+    if (isOkResult<unknown>(source)) {
+      const parsed = folderDraftReadSchema.safeParse(source.value);
+
+      return parsed.success
+        ? { ok: true as const, value: parsed.data }
+        : { failure: unavailable, ok: false as const };
+    }
+
+    return { failure: unavailable, ok: false as const };
+  };
+
+  const folderRecord = () =>
+    ({ clearance: clearanceResult(), draft: draftResult() }) satisfies FolderRecord;
+
+  const initialFolder = untrack(folderRecord);
+
   const options = $derived(folderOptions(data.scope, initialFolder));
   const query = createQuery(() => options);
   const folder = $derived(query.data ?? initialFolder);
@@ -91,13 +265,16 @@
       ...actionForm?.draftFieldErrors,
       ...actionForm?.fieldErrors,
     };
+
     return { ...fromServer, ...clientErrors };
   });
+
   const clearance = $derived(folder.clearance.ok ? folder.clearance.value : null);
   const placement = $derived(data.placement.ok ? data.placement.value : null);
   const acceptedOffer = $derived(data.acceptedOffer);
   const templates = $derived(data.templates.ok ? data.templates.value : []);
   const latest = $derived(clearance?.submissions.at(-1) ?? null);
+
   const receipt = $derived(
     clearance?.state === "needs_review" ? latest : null
   );
@@ -113,18 +290,21 @@
     data.draft.ok && data.draft.value.restore ? data.draft.value.draft : null
   );
 
-  const initialRoute = (): FolderRoute | "" => {
+  const initialRoute: () => FolderRoute | "" = () => {
     const saved = actionForm?.values?.route;
+
     if (saved === "outside" || saved === "portal") {
       return saved;
     }
+
     if (restoredDraft?.route) {
       return restoredDraft.route;
     }
+
     return acceptedOffer ? "portal" : "outside";
   };
 
-  const savedFileFor = (key: FolderSlotKey): FolderDraftFileView | null =>
+  const savedFileFor = (key: FolderSlotKey) =>
     restoredDraft?.files.find((file) => file.kind === folderSlotKinds[key]) ??
     null;
 
@@ -145,6 +325,7 @@
       saved: savedFileFor("statementOfCoResponsibility"),
     },
   });
+
   let lastChosen = $state<Record<FolderSlotKey, File | null>>({
     companyAcceptance: null,
     memorandum: null,
@@ -161,11 +342,13 @@
   let clientErrors = $state<Record<string, string>>({});
   let status = $state("");
   let submitAction = $state<"submit" | "saveDraft" | "removeDraft">("submit");
+
   let undo = $state<{
     fileName: string;
     previous: SlotState;
     slot: FolderSlotKey;
   } | null>(null);
+
   let undoOpen = $state(false);
   let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -174,9 +357,13 @@
   const templateFor = (kind: string) =>
     templates.find((row) => row.kind === kind) ?? null;
 
-  const errorFor = (field: string) => fieldErrors[field] ?? "";
+  const errorFor = (field: string) => {
+    const parsed = z.record(z.string(), z.string()).safeParse(fieldErrors);
 
-  /** The tone of one folder copy. A copy in review waits for the adviser. */
+    return parsed.success ? (parsed.data[field] ?? "") : "";
+  };
+
+  
   const submissionTone = (decision: "cleared" | "in_review" | "returned") =>
     clearanceTone[decision === "in_review" ? "needs_review" : decision];
 
@@ -185,21 +372,24 @@
   const slotFileName = (key: FolderSlotKey) =>
     slots[key].file?.name ?? slots[key].saved?.fileName ?? "";
 
-  const formatSize = (size: number): string => {
+  const formatSize = (size: number) => {
     const mb = size / (1024 * 1024);
+
     return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`;
   };
 
-  /** Show the picker so the student can replace a saved draft file. */
+  
   const openSlotPicker = (key: FolderSlotKey) => {
     slots[key] = { ...slots[key], pickerOpen: true };
   };
 
   const offerUndo = (slot: FolderSlotKey, previous: SlotState) => {
     const fileName = previous.file?.name ?? previous.saved?.fileName ?? "";
+
     if (!fileName) {
       return;
     }
+
     undo = { fileName, previous, slot };
     undoOpen = true;
   };
@@ -209,19 +399,22 @@
       lastChosen[key] = file;
       undo = null;
       undoOpen = false;
+
       return;
     }
+
     const previous: SlotState = {
       file: lastChosen[key],
       pickerOpen: false,
       saved: slots[key].saved,
     };
+
     slots[key] = { file: null, pickerOpen: false, saved: null };
     lastChosen[key] = null;
     offerUndo(key, previous);
   };
 
-  /** Remove a file that the saved draft holds. Undo puts it back. */
+  
   const removeSavedFile = (key: FolderSlotKey) => {
     const previous = slots[key];
     slots[key] = { file: null, pickerOpen: false, saved: null };
@@ -232,16 +425,18 @@
     if (!undo) {
       return;
     }
+
     slots[undo.slot] = undo.previous;
     lastChosen[undo.slot] = undo.previous.file;
     undo = null;
     undoOpen = false;
   };
 
-  /** Copy the confirmed draft into the editor. The server answered first. */
+  
   const applySavedDraft = (draft: FolderDraftView) => {
     const { files, savedAt: savedTime } = draft;
     savedAt = savedTime;
+
     for (const row of folderSlotMarkers) {
       slots[row.field] = {
         file: null,
@@ -250,51 +445,94 @@
       };
       lastChosen[row.field] = null;
     }
+
     undo = null;
     undoOpen = false;
   };
 
-  const kept = (): FolderSlotKey[] =>
+  const kept = () =>
     folderSlotMarkers
       .filter(
         (row) =>
           slots[row.field].saved !== null && slots[row.field].file === null
       )
-      .map((row) => row.field);
+      .map((row) => row.field) satisfies FolderSlotKey[];
 
-  const predicted = (value: {
+  const predicted: (value: {
     outsideCompanyAddress: string;
     outsideCompanyName: string;
     route: string;
-  }): FolderPredicted => ({
+  }) => FolderPredicted = (value) => ({
     outsideCompanyAddress: value.outsideCompanyAddress,
     outsideCompanyName: value.outsideCompanyName,
     route: value.route,
     savedAt: new Date().toISOString(),
   });
 
+  const beginWrite = (draftAction: boolean) => {
+    if (draftAction) {
+      sending = true;
+      unknown = false;
+      slow = false;
+      clearTimeout(slowTimer);
+      slowTimer = setTimeout(() => {
+        if (sending) {
+          slow = true;
+        }
+      }, 8000);
+
+      return;
+    }
+
+    savingDraft = true;
+    draftOutage = false;
+  };
+
+  const applyWriteFailure = (
+    text: string,
+    action: "submit" | "saveDraft" | "removeDraft"
+  ) => {
+    status = "";
+
+    if (action === "submit") {
+      unknown = text.includes("did not reach");
+      draftError = unknown ? "" : text;
+
+      return;
+    }
+
+    if (text.includes("did not reach")) {
+      draftOutage = true;
+    }
+
+    draftError = text;
+  };
+
+  const folderDefaults: FolderFormValues = {
+    companyAcceptance: null,
+    memorandum: null,
+    outsideCompanyAddress: untrack(
+      () =>
+        actionForm?.values?.outsideCompanyAddress ??
+        restoredDraft?.outsideCompanyAddress ??
+        ""
+    ),
+    outsideCompanyName: untrack(
+      () =>
+        actionForm?.values?.outsideCompanyName ??
+        restoredDraft?.outsideCompanyName ??
+        ""
+    ),
+    route: untrack(initialRoute),
+    statementOfCoResponsibility: null,
+  };
+
   const folderForm = createForm(() => ({
-    defaultValues: {
-      companyAcceptance: null as File | null,
-      memorandum: null as File | null,
-      outsideCompanyAddress: untrack(
-        () =>
-          actionForm?.values?.outsideCompanyAddress ??
-          restoredDraft?.outsideCompanyAddress ??
-          ""
-      ),
-      outsideCompanyName: untrack(
-        () =>
-          actionForm?.values?.outsideCompanyName ??
-          restoredDraft?.outsideCompanyName ??
-          ""
-      ),
-      route: untrack(initialRoute) as string,
-      statementOfCoResponsibility: null as File | null,
-    },
+    defaultValues: folderDefaults,
     onSubmit: async ({ value }) => {
       const action = submitAction;
       clientErrors = {};
+
       if (action === "submit") {
         const check = checkFolderInput(
           {
@@ -307,32 +545,24 @@
           },
           { hasAcceptedOffer: acceptedOffer !== null, kept: kept() }
         );
+
         if (!check.ok) {
           clientErrors = check.fieldErrors;
           status = "";
+
           return;
         }
       }
+
       if (!formElement) {
         unknown = true;
+
         return;
       }
 
       const draftAction = action === "submit";
-      if (draftAction) {
-        sending = true;
-        unknown = false;
-        slow = false;
-        clearTimeout(slowTimer);
-        slowTimer = setTimeout(() => {
-          if (sending) {
-            slow = true;
-          }
-        }, 8000);
-      } else {
-        savingDraft = true;
-        draftOutage = false;
-      }
+      beginWrite(draftAction);
+
       status = draftAction ? "Sending the folder…" : "Saving the draft…";
 
       const result = await writeFolder(
@@ -348,32 +578,20 @@
       sending = false;
       savingDraft = false;
       slow = false;
-      if (!result.ok) {
-        const { message: text } = result;
-        status = "";
-        if (action === "submit") {
-          unknown = text.includes("did not reach");
-          draftError = unknown ? "" : text;
-        } else {
-          if (text.includes("did not reach")) {
-            draftOutage = true;
-          }
-          draftError = text;
-        }
+
+      if (!isOkResult(result)) {
+        applyWriteFailure(writeMessage(result), action);
+
         return;
       }
+
       draftError = "";
-      status = result.notice;
-      if (result.draft !== undefined) {
-        applySavedDraft(
-          result.draft ?? {
-            files: [],
-            outsideCompanyAddress: "",
-            outsideCompanyName: "",
-            route: null,
-            savedAt: "",
-          }
-        );
+      status = writeNotice(result);
+
+      const draft = writeDraft(result);
+
+      if (draft !== null) {
+        applySavedDraft(draft);
       }
     },
   }));
@@ -385,6 +603,7 @@
 
   const rememberForm = (element: HTMLFormElement) => {
     formElement = element;
+
     return () => {
       formElement = undefined;
     };
@@ -392,12 +611,15 @@
 
   const checkSend = async (event: MouseEvent) => {
     event.preventDefault();
+
     if (checkingSend) {
       return;
     }
+
     checkingSend = true;
     const checked = await settle(() => query.refetch());
     checkingSend = false;
+
     if (
       checked.ok &&
       checked.value.isSuccess &&
@@ -409,9 +631,13 @@
   };
 
   const onFormSubmit = (event: SubmitEvent) => {
-    const action = (event.submitter as HTMLButtonElement | null)?.getAttribute(
-      "formaction"
-    );
+    const { submitter } = event;
+
+    const action =
+      submitter !== null && "getAttribute" in submitter
+        ? submitter.getAttribute("formaction")
+        : null;
+
     if (action === "?/saveDraft") {
       submitAction = "saveDraft";
     } else if (action === "?/removeDraft") {
@@ -419,10 +645,13 @@
     } else {
       submitAction = "submit";
     }
+
     event.preventDefault();
+
     if (sending || savingDraft || folderForm.state.isSubmitting) {
       return;
     }
+
     void folderForm.handleSubmit();
   };
 </script>
@@ -717,7 +946,11 @@
                   value={field.state.value}
                   class="grid gap-3 sm:grid-cols-2"
                   name={field.name}
-                  onValueChange={(value) => field.handleChange(value)}
+                  onValueChange={(value) => {
+                    if (isFolderRoute(value)) {
+                      field.handleChange(value);
+                    }
+                  }}
                 >
                   <Label
                     class={cn(

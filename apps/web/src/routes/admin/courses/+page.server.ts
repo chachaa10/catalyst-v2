@@ -14,7 +14,12 @@ import { loadCan, requirePermission } from "#lib/server/permission.ts";
 import type { Actions, PageServerLoad } from "./$types";
 import { courseHoursSchema } from "./schema.js";
 
-const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+const field = (form: FormData, name: string) => {
+  const value = z.string().safeParse(form.get(name));
+
+  return value.success ? value.data : "";
+};
+
 const entry = feedback.saveOjtHours;
 
 export const load = (async ({ request }) => {
@@ -27,11 +32,12 @@ export const load = (async ({ request }) => {
   });
 
   const result = await runServerEffect(listCourses({ actor }));
+
   if (!result.ok) {
     error(appErrorStatus(result.error), appErrorMessage(result.error));
   }
 
-  const can = await loadCan(actor);
+  const can = loadCan(actor);
 
   return {
     canUpdate: can("course", "update"),
@@ -48,10 +54,12 @@ export const actions = {
   saveHours: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
+
     const values = {
       hours: field(form, "hours"),
       id: field(form, "id"),
     };
+
     const parsed = courseHoursSchema.safeParse({
       hours: values.hours,
       id: values.id,
@@ -75,11 +83,11 @@ export const actions = {
       });
     }
 
-    // A repeat of the saved value is an unchanged outcome. It writes no audit
-    // row and asks the client to leave the cached list alone.
     const current = await runServerEffect(listCourses({ actor }));
+
     if (current.ok) {
       const row = current.value.find((course) => course.id === parsed.data.id);
+
       if (row?.defaultHours === parsed.data.hours) {
         return {
           hours: parsed.data.hours,
@@ -96,6 +104,7 @@ export const actions = {
         id: parsed.data.id,
       })
     );
+
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         error: fill(entry.failure, { reason: appErrorMessage(result.error) }),

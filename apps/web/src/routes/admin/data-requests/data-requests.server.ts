@@ -1,5 +1,4 @@
 import type { Actor } from "@catalyst-v2/core/identity";
-/** The request-scoped read behind the interactive data request list. */
 import {
   isDataRequestStatus,
   listDataRequests,
@@ -18,11 +17,14 @@ export const readDataRequests = async (actor: Actor, statusParam: string) => {
     targetType: "data_request",
   });
   const status = isDataRequestStatus(statusParam) ? statusParam : "";
+
   const listed = await runServerEffect(
     listDataRequests({ actor, now: new Date(), status: status || null })
   );
+
   if (!listed.ok) {
     error(appErrorStatus(listed.error), appErrorMessage(listed.error));
   }
+
   return listed.value;
 };

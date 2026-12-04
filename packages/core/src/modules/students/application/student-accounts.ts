@@ -1,21 +1,19 @@
 import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
-import { Effect } from "effect";
-
-import type { Actor } from "../../../shared/actor";
-import { validationError } from "../../../shared/errors";
-import { authorize } from "../../identity/identity.public";
+import { authorize } from "@core/modules/identity/identity.public";
 import type {
   StudentAccountBatch,
   StudentAccountCandidate,
   StudentAccountSkipped,
-} from "../domain/students";
+} from "@core/modules/students/domain/students";
+import type { Actor } from "@core/shared/actor";
+import type { AppError } from "@core/shared/errors";
+import { validationError } from "@core/shared/errors";
+import { Effect } from "effect";
+
 import { StudentsRepository } from "./ports/students-repository";
 
-/**
- * Create one account for each selected student.
- * The password is generated here and leaves once, in the email.
- * The first sign-in must change it.
- */
+const fail = (error: AppError) => Effect.fail(error);
+
 export const createStudentAccounts = Effect.fn(
   "students.createStudentAccounts"
 )(function* createStudentAccounts(input: {
@@ -32,14 +30,16 @@ export const createStudentAccounts = Effect.fn(
   const profileIds = [
     ...new Set(input.profileIds.map((id) => id.trim()).filter(Boolean)),
   ];
+
   if (profileIds.length === 0) {
-    return yield* validationError("Select at least one student.");
+    return yield* fail(validationError("Select at least one student."));
   }
 
   const repository = yield* StudentsRepository;
   const candidates = yield* repository.selectAccountCandidates(profileIds);
   const skipped: StudentAccountSkipped[] = [];
   const ready: StudentAccountCandidate[] = [];
+
   for (const candidate of candidates) {
     if (candidate.hasAccount) {
       skipped.push({
@@ -47,7 +47,11 @@ export const createStudentAccounts = Effect.fn(
         reason: "The account already exists.",
         studentId: candidate.studentId,
       });
-    } else if (candidate.email) {
+    } else if (
+      candidate.email !== null &&
+      candidate.email !== undefined &&
+      candidate.email.length > 0
+    ) {
       ready.push(candidate);
     } else {
       skipped.push({
@@ -65,6 +69,7 @@ export const createStudentAccounts = Effect.fn(
   const passwords = new Map(
     ready.map((candidate) => [candidate.profileId, generateTemporaryPassword()])
   );
+
   yield* repository.createAccounts({
     accounts: ready.map((candidate) => ({
       email: (candidate.email ?? "").toLowerCase(),

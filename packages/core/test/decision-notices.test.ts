@@ -1,10 +1,8 @@
-import { describe, expect, it } from "vitest";
-
-import { expireOffers } from "../src/modules/applications/applications.public";
+import { expireOffers } from "@core/modules/applications/applications.public";
 import {
   deliverNoticeOutbox,
   renderNoticeSubject,
-} from "../src/modules/notifications/notifications.public";
+} from "@core/modules/notifications/notifications.public";
 import {
   decideClearance,
   decideNarrativeReport,
@@ -12,25 +10,24 @@ import {
   requestClearance,
   submitNarrativeReport,
   submitSignedWar,
-} from "../src/modules/placements/placements.public";
-import { withTestDatabase } from "./harness/database";
-import type { TestSuite } from "./harness/database";
-import { uniqueSlug } from "./harness/fixtures";
+} from "@core/modules/placements/placements.public";
+import { withTestDatabase } from "@core/test/harness/database";
+import type { TestSuite } from "@core/test/harness/database";
+import { uniqueSlug } from "@core/test/harness/minimum.fixture";
 import {
   seedDocument,
   seedLivePlacement,
   seedWorkflow,
-} from "./harness/workflow-fixtures";
+} from "@core/test/harness/workflow.fixture";
+import { Schema } from "effect";
+import { describe, expect, it } from "vitest";
 
 const now = new Date("2026-11-20T00:00:00.000Z");
 
-/**
- * Deliver the queued notices and return the rows of one template.
- * The delivery clock sits ahead of the queue time, so the outbox is due.
- */
 const noticesFor = async (suite: TestSuite, template: string) => {
   await suite.run(deliverNoticeOutbox({ now: new Date(Date.now() + 60_000) }));
-  return suite.db.notification.findMany({
+
+  return await suite.db.notification.findMany({
     orderBy: { createdAt: "asc" },
     select: {
       payload: true,
@@ -48,21 +45,30 @@ interface NoticeRow {
   template: string;
 }
 
-const variablesOf = (row: NoticeRow | undefined): Record<string, string> => {
-  const payload = row?.payload as
-    | { variables?: Record<string, string> }
-    | null
-    | undefined;
-  return payload?.variables ?? {};
+const idSchema = Schema.Struct({ id: Schema.String });
+
+const stringRecordSchema = Schema.Record(Schema.String, Schema.String);
+
+const noticeVariablesSchema = Schema.Struct({
+  variables: Schema.optional(stringRecordSchema),
+});
+
+const variablesOf = (row: NoticeRow | undefined) => {
+  const payload = row?.payload;
+
+  if (!Schema.is(noticeVariablesSchema)(payload)) {
+    return {};
+  }
+
+  return payload.variables ?? {};
 };
 
-/** The subject of one notice, built from its template and variables. */
-/** The three sealed files of a complete initial folder. */
 const seedFolder = async (
   suite: TestSuite,
   seed: Awaited<ReturnType<typeof seedWorkflow>>
 ) => {
   const owner = { ownerId: seed.profileId, ownerType: "student_profile" };
+
   const [acceptance, memorandum, statement] = await Promise.all([
     seedDocument(suite.db, {
       ...owner,
@@ -83,6 +89,7 @@ const seedFolder = async (
       uploadedById: seed.student.userId,
     }),
   ]);
+
   return [
     { documentId: acceptance.id, kind: "company_acceptance" as const },
     { documentId: memorandum.id, kind: "memorandum_of_agreement" as const },
@@ -93,7 +100,7 @@ const seedFolder = async (
   ];
 };
 
-const subjectOf = (row: NoticeRow | undefined): string =>
+const subjectOf = (row: NoticeRow | undefined) =>
   renderNoticeSubject(row?.template ?? "", variablesOf(row));
 
 const signedWar = async (
@@ -104,6 +111,7 @@ const signedWar = async (
   const weekStart = new Date(
     Date.UTC(2026, 8, 7) + weeksFromStart * 7 * 86_400_000
   );
+
   const document = await seedDocument(suite.db, {
     fileName: `war-${weeksFromStart + 1}.pdf`,
     ownerId: seed.placementId,
@@ -111,27 +119,34 @@ const signedWar = async (
     type: "weekly_report",
     uploadedById: seed.student.userId,
   });
-  const submission = await suite.run(
-    submitSignedWar({
-      actor: seed.student,
-      contentSha256: `${weeksFromStart + 1}`.padStart(64, "b"),
-      documentId: document.id,
-      weekStart: weekStart.toISOString(),
-    })
+
+  const submission = Schema.decodeSync(idSchema)(
+    await suite.run(
+      submitSignedWar({
+        actor: seed.student,
+        contentSha256: `${weeksFromStart + 1}`.padStart(64, "b"),
+        documentId: document.id,
+        weekStart: weekStart.toISOString(),
+      })
+    )
   );
+
   return { submission, weekStart };
 };
 
 describe("clearance notices", () => {
-  it("sends one returned notice with the reason and no reason in the subject", () =>
-    withTestDatabase(async (suite) => {
+  it("sends one returned notice with the reason and no reason in the subject", async () => {
+    await withTestDatabase(async (suite) => {
       const seed = await seedWorkflow(suite.db);
-      const folder = await suite.run(
-        requestClearance({
-          actor: seed.student,
-          applicationId: seed.applicationId,
-          evidence: await seedFolder(suite, seed),
-        })
+
+      const folder = Schema.decodeSync(idSchema)(
+        await suite.run(
+          requestClearance({
+            actor: seed.student,
+            applicationId: seed.applicationId,
+            evidence: await seedFolder(suite, seed),
+          })
+        )
       );
 
       await suite.run(
@@ -146,25 +161,31 @@ describe("clearance notices", () => {
 
       const rows = await noticesFor(suite, "student_clearance_returned");
       expect(rows).toHaveLength(1);
-      expect(rows[0]?.userId).toBe(seed.student.userId);
-      expect(rows[0]?.relatedId).toBe(folder.id);
+      expect({
+        relatedId: rows[0]?.relatedId,
+        userId: rows[0]?.userId,
+      }).toStrictEqual({ relatedId: folder.id, userId: seed.student.userId });
       expect(subjectOf(rows[0])).toBe("Your initial folder needs a correction");
       expect(subjectOf(rows[0])).not.toContain("attorney seal");
-      expect(variablesOf(rows[0])).toEqual({
+      expect(variablesOf(rows[0])).toStrictEqual({
         reason: "The MOA holds no attorney seal.",
         status: "returned",
       });
-    }));
+    });
+  });
 
-  it("sends one cleared notice without a reason", () =>
-    withTestDatabase(async (suite) => {
+  it("sends one cleared notice without a reason", async () => {
+    await withTestDatabase(async (suite) => {
       const seed = await seedWorkflow(suite.db);
-      const folder = await suite.run(
-        requestClearance({
-          actor: seed.student,
-          applicationId: seed.applicationId,
-          evidence: await seedFolder(suite, seed),
-        })
+
+      const folder = Schema.decodeSync(idSchema)(
+        await suite.run(
+          requestClearance({
+            actor: seed.student,
+            applicationId: seed.applicationId,
+            evidence: await seedFolder(suite, seed),
+          })
+        )
       );
 
       await suite.run(
@@ -182,13 +203,14 @@ describe("clearance notices", () => {
       const rows = await noticesFor(suite, "student_clearance_cleared");
       expect(rows).toHaveLength(1);
       expect(subjectOf(rows[0])).toBe("You are cleared to start OJT");
-      expect(variablesOf(rows[0])).toEqual({ status: "cleared" });
-    }));
+      expect(variablesOf(rows[0])).toStrictEqual({ status: "cleared" });
+    });
+  });
 });
 
 describe("WAR notices", () => {
-  it("names the week on a record and keeps the reason on a return", () =>
-    withTestDatabase(async (suite) => {
+  it("names the week on a recorded WAR", async () => {
+    await withTestDatabase(async (suite) => {
       const seed = await seedLivePlacement(suite.db, { targetMinutes: 600 });
       const first = await signedWar(suite, seed, 0);
 
@@ -209,6 +231,13 @@ describe("WAR notices", () => {
         status: "recorded",
         week: "1",
       });
+    });
+  });
+
+  it("keeps the reason on a returned WAR", async () => {
+    await withTestDatabase(async (suite) => {
+      const seed = await seedLivePlacement(suite.db, { targetMinutes: 600 });
+      const first = await signedWar(suite, seed, 0);
 
       await suite.run(
         decideWar({
@@ -225,12 +254,13 @@ describe("WAR notices", () => {
         "Your WAR for week 1 needs a correction"
       );
       expect(subjectOf(returned[0])).not.toContain("signature");
-      expect(variablesOf(returned[0])).toEqual({
+      expect(variablesOf(returned[0])).toStrictEqual({
         reason: "The supervisor signature is missing.",
         status: "returned",
         week: "1",
       });
-    }));
+    });
+  });
 });
 
 const reachedTarget = async (suite: TestSuite) => {
@@ -244,6 +274,7 @@ const reachedTarget = async (suite: TestSuite) => {
       submissionId: war.submission.id,
     })
   );
+
   const narrative = await seedDocument(suite.db, {
     fileName: "narrative.pdf",
     ownerId: seed.placementId,
@@ -251,19 +282,23 @@ const reachedTarget = async (suite: TestSuite) => {
     type: "narrative_report",
     uploadedById: seed.student.userId,
   });
-  const submitted = await suite.run(
-    submitNarrativeReport({
-      actor: seed.student,
-      documentId: narrative.id,
-      placementId: seed.placementId,
-    })
+
+  const submitted = Schema.decodeSync(idSchema)(
+    await suite.run(
+      submitNarrativeReport({
+        actor: seed.student,
+        documentId: narrative.id,
+        placementId: seed.placementId,
+      })
+    )
   );
+
   return { seed, submitted };
 };
 
 describe("Narrative notices", () => {
-  it("sends a return with the reason and an acceptance with none", () =>
-    withTestDatabase(async (suite) => {
+  it("sends a return with the reason", async () => {
+    await withTestDatabase(async (suite) => {
       const { seed, submitted } = await reachedTarget(suite);
 
       await suite.run(
@@ -282,10 +317,25 @@ describe("Narrative notices", () => {
         "Your Narrative Report needs a correction"
       );
       expect(subjectOf(returned[0])).not.toContain("signed PEF");
-      expect(variablesOf(returned[0])).toEqual({
+      expect(variablesOf(returned[0])).toStrictEqual({
         reason: "The signed PEF is missing from the report.",
         status: "returned",
       });
+    });
+  });
+
+  it("sends an acceptance without a reason", async () => {
+    await withTestDatabase(async (suite) => {
+      const { seed, submitted } = await reachedTarget(suite);
+
+      await suite.run(
+        decideNarrativeReport({
+          actor: seed.adviserActor,
+          decision: "return",
+          reason: "The signed PEF is missing from the report.",
+          submissionId: submitted.id,
+        })
+      );
 
       const corrected = await seedDocument(suite.db, {
         fileName: "narrative-2.pdf",
@@ -294,13 +344,17 @@ describe("Narrative notices", () => {
         type: "narrative_report",
         uploadedById: seed.student.userId,
       });
-      const second = await suite.run(
-        submitNarrativeReport({
-          actor: seed.student,
-          documentId: corrected.id,
-          placementId: seed.placementId,
-        })
+
+      const second = Schema.decodeSync(idSchema)(
+        await suite.run(
+          submitNarrativeReport({
+            actor: seed.student,
+            documentId: corrected.id,
+            placementId: seed.placementId,
+          })
+        )
       );
+
       await suite.run(
         decideNarrativeReport({
           actor: seed.adviserActor,
@@ -312,16 +366,18 @@ describe("Narrative notices", () => {
       const accepted = await noticesFor(suite, "student_narrative_accepted");
       expect(accepted).toHaveLength(1);
       expect(subjectOf(accepted[0])).toBe("Your Narrative Report was accepted");
-      expect(variablesOf(accepted[0])).toEqual({ status: "accepted" });
+      expect(variablesOf(accepted[0])).toStrictEqual({ status: "accepted" });
       expect(variablesOf(accepted[0])).not.toHaveProperty("reason");
-    }));
+    });
+  });
 });
 
 describe("offer expiry notice", () => {
-  it("tells the student once when the offer expires", () =>
-    withTestDatabase(async (suite) => {
+  it("tells the student once when the offer expires", async () => {
+    await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: 600 });
+
       const resume = await seedDocument(db, {
         fileName: "resume.pdf",
         ownerId: seed.profileId,
@@ -329,6 +385,7 @@ describe("offer expiry notice", () => {
         type: "resume",
         uploadedById: seed.student.userId,
       });
+
       const posting = await db.posting.create({
         data: {
           slug: uniqueSlug("posting"),
@@ -348,6 +405,7 @@ describe("offer expiry notice", () => {
         },
         select: { id: true },
       });
+
       const application = await db.application.create({
         data: {
           consentAt: new Date("2026-10-01T00:00:00.000Z"),
@@ -358,6 +416,7 @@ describe("offer expiry notice", () => {
         },
         select: { id: true },
       });
+
       const offer = await db.offer.create({
         data: {
           applicationId: application.id,
@@ -374,10 +433,17 @@ describe("offer expiry notice", () => {
 
       const rows = await noticesFor(suite, "student_offer_expired");
       expect(rows).toHaveLength(1);
-      expect(rows[0]?.userId).toBe(seed.student.userId);
-      expect(rows[0]?.relatedId).toBe(offer.id);
-      expect(rows[0]?.relatedType).toBe("offer");
+      expect({
+        relatedId: rows[0]?.relatedId,
+        relatedType: rows[0]?.relatedType,
+        userId: rows[0]?.userId,
+      }).toStrictEqual({
+        relatedId: offer.id,
+        relatedType: "offer",
+        userId: seed.student.userId,
+      });
       expect(subjectOf(rows[0])).toBe("Your offer expired");
-      expect(variablesOf(rows[0])).toEqual({ status: "expired" });
-    }));
+      expect(variablesOf(rows[0])).toStrictEqual({ status: "expired" });
+    });
+  });
 });

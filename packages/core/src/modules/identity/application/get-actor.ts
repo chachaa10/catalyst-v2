@@ -1,7 +1,7 @@
+import { grantKey } from "@core/modules/identity/domain/permissions";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import type { Actor } from "../../../shared/actor";
-import { grantKey } from "../domain/permissions";
 import { IdentityRepository } from "./ports/identity-repository";
 
 export const getActor = Effect.fn("identity.getActor")(

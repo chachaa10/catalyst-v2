@@ -36,22 +36,28 @@
   let { data, form }: PageProps = $props();
 
   const queryClient = useQueryClient();
+
   const initialRecord = untrack(() => ({
     application: data.application,
     offerId: data.offerId,
   }));
+
   const options = $derived(
     applicationOptions(data.scope, data.application.applicationId, initialRecord)
   );
+
   const query = createQuery(() => options);
   const record = $derived(query.data ?? initialRecord);
   const application = $derived(record.application);
+
   const openOffer = $derived(
     application.status === "offered" && application.offerStatus === "open"
   );
+
   const canWithdraw = $derived(
     !["accepted", "withdrawn", "rejected"].includes(application.status)
   );
+
   const guidance = $derived(
     applicationGuidance({
       offerStatus: application.offerStatus,
@@ -71,18 +77,23 @@
 
   const rememberAccept = (element: HTMLFormElement) => {
     acceptForm = element;
+
     return () => {
       acceptForm = undefined;
     };
   };
+
   const rememberDecline = (element: HTMLFormElement) => {
     declineForm = element;
+
     return () => {
       declineForm = undefined;
     };
   };
+
   const rememberWithdraw = (element: HTMLFormElement) => {
     withdrawForm = element;
+
     return () => {
       withdrawForm = undefined;
     };
@@ -112,13 +123,17 @@
     response: "accept" | "decline"
   ) => {
     const element = response === "accept" ? acceptForm : declineForm;
+
     if (!element) {
       unknown = true;
+
       return;
     }
+
     status = `Saving the ${response}…`;
     message = "";
     unknown = false;
+
     const result = await writeApplication(
       queryClient,
       options,
@@ -126,38 +141,49 @@
       action,
       response
     );
+
     if (!result.ok) {
-      const { message: text } = result;
+
+      const text =
+        result.message ?? "The answer did not reach the server. Try again.";
+
       status = "";
       message = text;
       unknown = text.startsWith("The result is unknown");
+
       return;
     }
-    const { notice } = result;
-    status = notice;
+
+    status = result.notice ?? "Application changed.";
     offerDialogOpen = false;
   };
 
-  const confirmOffer = () => {
-    submitAnswer("respond", pendingResponse);
+  const confirmOffer = async () => {
+    await submitAnswer("respond", pendingResponse);
   };
 
-  const confirmWithdraw = (reason: string) => {
+  const confirmWithdraw = async (reason: string) => {
     withdrawFormApi.setFieldValue("reason", reason);
-    void tick().then(() => withdrawFormApi.handleSubmit());
+    await tick();
+    await withdrawFormApi.handleSubmit();
   };
 
   const submitWithdraw = async ({ value }: { value: { reason: string } }) => {
     if (!withdrawForm) {
       unknown = true;
+
       return;
     }
+
     const reasonField = withdrawForm.elements.namedItem("reason");
+
     if (reasonField instanceof HTMLInputElement) {
       reasonField.value = value.reason;
     }
+
     status = "Withdrawing the application…";
     message = "";
+
     const result = await writeApplication(
       queryClient,
       options,
@@ -165,14 +191,16 @@
       "withdraw",
       "accept"
     );
+
     if (!result.ok) {
-      const { message: text } = result;
       status = "";
-      message = text;
+      message =
+        result.message ?? "The answer did not reach the server. Try again.";
+
       return;
     }
-    const { notice } = result;
-    status = notice;
+
+    status = result.notice ?? "Application changed.";
     withdrawDialogOpen = false;
   };
 
@@ -184,15 +212,18 @@
     defaultValues: { offerId: data.offerId ?? "", response: "accept" },
     onSubmit: () => submitAnswer("respond", "accept"),
   }));
+
   const declineFormApi = createForm(() => ({
     defaultValues: { offerId: data.offerId ?? "", response: "decline" },
     onSubmit: () => submitAnswer("respond", "decline"),
   }));
+
   const withdrawFormApi = createForm(() => ({
     defaultValues: { reason: "" },
     validators: { onSubmit: withdrawFormSchema },
     onSubmit: submitWithdraw,
   }));
+
   const withdrawValues = withdrawFormApi.useSelector((state) => state.values);
   const isSubmitting = acceptFormApi.useSelector((state) => state.isSubmitting);
 </script>

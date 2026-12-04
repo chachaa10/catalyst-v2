@@ -1,8 +1,3 @@
-/**
- * The shapes of the adviser forms. One schema serves the browser validator
- * and the SvelteKit action, so a field reads the same rule on both sides.
- * Business rules stay in the core use case.
- */
 import { z } from "zod";
 
 import {
@@ -23,6 +18,7 @@ const calendarDay = (message: string) =>
       (value) => {
         const [year, month, day] = value.split("-").map(Number);
         const date = new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, day ?? 0));
+
         return (
           date.getUTCFullYear() === year &&
           date.getUTCMonth() === (month ?? 0) - 1 &&
@@ -53,11 +49,14 @@ export const clearanceDecisionSchema = z
           path: ["reason"],
         });
       }
+
       return;
     }
+
     const startsAt = calendarDay("Enter the OJT start date.").safeParse(
       value.startsAt
     );
+
     if (!startsAt.success) {
       context.addIssue({
         code: "custom",
@@ -66,9 +65,11 @@ export const clearanceDecisionSchema = z
         path: ["startsAt"],
       });
     }
+
     const endsAt = calendarDay("Enter the OJT end date.").safeParse(
       value.endsAt
     );
+
     if (!endsAt.success) {
       context.addIssue({
         code: "custom",
@@ -87,6 +88,7 @@ export const clearanceDecisionSchema = z
         path: ["endsAt"],
       });
     }
+
     if (value.supervisorName.trim().length < 2) {
       context.addIssue({
         code: "custom",
@@ -109,6 +111,7 @@ export const warHoursSchema = z
   .superRefine((value, context) => {
     const hours = Number(value.hours);
     const minutes = Number(value.minutes);
+
     if (
       !Number.isSafeInteger(hours) ||
       !Number.isSafeInteger(minutes) ||
@@ -208,17 +211,19 @@ export const templatePublishSchema = z.object({
     .min(10, "Write the instructions with 10 characters or more."),
 });
 
-/** Read one field error map from a safe parse. */
 export const fieldErrorsOf = (result: {
   success: false;
   error: z.ZodError;
-}): Record<string, string> => {
-  const errors: Record<string, string> = {};
+}) => {
+  const errors = new Map<string, string>();
+
   for (const issue of result.error.issues) {
     const key = String(issue.path[0] ?? "form");
-    if (!(key in errors)) {
-      errors[key] = issue.message;
+
+    if (!errors.has(key)) {
+      errors.set(key, issue.message);
     }
   }
-  return errors;
+
+  return Object.fromEntries(errors) satisfies Record<string, string>;
 };

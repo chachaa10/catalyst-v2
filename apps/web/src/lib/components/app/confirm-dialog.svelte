@@ -1,5 +1,6 @@
 <script lang="ts">
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
+  import { z } from "zod";
 
   import {
     AlertDialog,
@@ -15,15 +16,6 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { cn } from "#lib/utils.js";
 
-  /**
-   * A confirmation is a decision, not a form. It holds a reason only when the
-   * reason is the decision itself, such as an audited archive note.
-   *
-   * `onConfirm` may return `false` or `{ ok: false, error }`. The dialog then
-   * stays open with the typed reason intact and shows the sentence it
-   * received. The caller closes the dialog on success, or the dialog closes
-   * itself when `onConfirm` reports no failure.
-   */
   let {
     open = $bindable(false),
     title,
@@ -48,16 +40,35 @@
     reason?: "none" | "optional" | "required";
     reasonLabel?: string;
     reasonPlaceholder?: string;
-    /** The reason text. Bind it to keep the words when the dialog reopens. */
     value?: string;
-    /** A failure sentence from the caller, shown inside the dialog. */
     error?: string;
-    /** Return `false` or `{ ok: false, error }` to keep the dialog open. */
-    onConfirm?: (reason: string) => unknown | Promise<unknown>;
+    onConfirm?: (reason: string) =>
+      | ConfirmOutcome
+      | Promise<ConfirmOutcome>
+      | Promise<void>;
     class?: string;
   } = $props();
 
   type ConfirmOutcome = boolean | { ok: boolean; error?: string } | undefined;
+
+  const confirmOutcomeSchema = z.union([
+    z.boolean(),
+    z.undefined(),
+    z.object({
+      error: z.string().optional().catch(undefined),
+      ok: z.boolean(),
+    }),
+  ]);
+
+  const outcomeOf = (cause: unknown) => {
+    const outcome = confirmOutcomeSchema.safeParse(cause);
+
+    if (!outcome.success) {
+      return;
+    }
+
+    return outcome.data;
+  };
 
   let busy = $state(false);
   let localError = $state("");
@@ -69,8 +80,10 @@
   const confirm = async () => {
     if (requiresReason && value.trim().length === 0) {
       localError = "Enter a reason before you continue.";
+
       return;
     }
+
     if (busy) {
       return;
     }
@@ -78,8 +91,10 @@
     busy = true;
     localError = "";
     let outcome: ConfirmOutcome;
+
     try {
-      outcome = (await onConfirm?.(value.trim())) as ConfirmOutcome;
+      const answer = await onConfirm?.(value.trim());
+      outcome = outcomeOf(answer);
     } catch {
       outcome = { ok: false, error: "The action did not run. Try again." };
     } finally {
@@ -88,10 +103,13 @@
 
     if (outcome === false) {
       localError = "The action did not run. Try again.";
+
       return;
     }
-    if (typeof outcome === "object" && outcome !== null && outcome.ok === false) {
+
+    if (outcome instanceof Object && "ok" in outcome && outcome.ok === false) {
       localError = outcome.error ?? "The action did not run. Try again.";
+
       return;
     }
 
@@ -103,8 +121,6 @@
 <AlertDialog
   bind:open
   onOpenChange={(next) => {
-    // Esc or an outside click must not throw away a reason while the action
-    // is still running.
     if (!next && busy) {
       open = true;
     }

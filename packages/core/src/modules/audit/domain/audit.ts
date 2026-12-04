@@ -1,17 +1,24 @@
-/**
- * The audit trail answers who changed what, when, and why.
- * The row holds IDs only. The screen joins the names.
- * The trail is append-only.
- */
 export const auditOutcomes = ["done", "denied", "failed"] as const;
 
 export type AuditOutcome = (typeof auditOutcomes)[number];
+
+export interface AuditMetadata {
+  readonly [key: string]: AuditMetadataValue;
+}
+
+export type AuditMetadataValue =
+  | boolean
+  | number
+  | string
+  | readonly AuditMetadataValue[]
+  | AuditMetadata
+  | null;
 
 export interface AuditInput {
   action: string;
   actorId: string | null;
   actorRole: string | null;
-  metadata?: Record<string, unknown> | null;
+  metadata?: AuditMetadata | null;
   outcome: AuditOutcome;
   reason?: string | null;
   requestId?: string | null;
@@ -27,7 +34,7 @@ export interface AuditRow {
   archivedAt: Date | null;
   createdAt: Date;
   id: string;
-  metadata: Record<string, unknown> | null;
+  metadata: AuditMetadata | null;
   outcome: AuditOutcome;
   reason: string | null;
   requestId: string | null;
@@ -35,7 +42,6 @@ export interface AuditRow {
   targetType: string;
 }
 
-/** One page of audit rows and the total that matches the filter. */
 export interface AuditPage {
   rows: AuditRow[];
   total: number;
@@ -53,10 +59,6 @@ export interface AuditFilter {
 
 export const auditReasonMaxLength = 500;
 
-/**
- * The fixed list of reads that write an audit row.
- * A read outside this list writes no row.
- */
 export const auditSensitiveReads = [
   "student_record",
   "resume",
@@ -72,7 +74,6 @@ export const auditSensitiveReads = [
 
 export type AuditSensitiveRead = (typeof auditSensitiveReads)[number];
 
-/** Every record type that can hold an audit trail. */
 export const auditTargetTypes = [
   "account",
   "accreditation",
@@ -111,15 +112,16 @@ export const auditTargetTypes = [
 
 export type AuditTargetType = (typeof auditTargetTypes)[number];
 
-export const trimReason = (
-  reason: string | null | undefined
-): string | null => {
-  if (!reason) {
+export const trimReason = (reason: string | null | undefined) => {
+  if (reason === null || reason === undefined || reason.length === 0) {
     return null;
   }
+
   const text = reason.trim();
+
   if (text.length === 0) {
     return null;
   }
+
   return text.slice(0, auditReasonMaxLength);
 };

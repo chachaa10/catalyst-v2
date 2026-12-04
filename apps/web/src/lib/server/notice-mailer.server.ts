@@ -4,11 +4,6 @@ import { Effect, Layer } from "effect";
 
 import { sendMail } from "#lib/mail.server.js";
 
-/**
- * The Gmail transport for the queued notices.
- * The SMTP client, the retries, and the sender address live in mail.server.
- * A refused send becomes one failure, so the row keeps the reason.
- */
 export const GmailNoticeMailer = Layer.succeed(
   NoticeMailer,
   NoticeMailer.of({
@@ -20,7 +15,7 @@ export const GmailNoticeMailer = Layer.succeed(
               ? `The email was not sent. ${cause.message}`
               : "The email was not sent."
           ),
-        try: () => sendMail(message),
+        try: async () => await sendMail(message),
       }).pipe(Effect.as(undefined)),
   })
 );
