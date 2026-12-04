@@ -14,7 +14,7 @@ import {
 } from "./employer-rows";
 import type { EmployerOpeningRows } from "./employer-rows";
 import { repositoryRoot } from "./env";
-import { expectHeading } from "./journeys";
+import { expectAnnouncement, expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
 
 const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
@@ -22,8 +22,14 @@ const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
 const dateIn = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-const offerDeadline = "2026-12-20";
-const offerDeadlineText = "Dec 20, 2026";
+const offerDeadline = dateIn(16);
+
+const offerDeadlineText = new Intl.DateTimeFormat("en-PH", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Asia/Manila",
+  year: "numeric",
+}).format(new Date(offerDeadline));
 
 let rows: EmployerOpeningRows;
 
@@ -491,6 +497,10 @@ test.describe("the employer application actions", () => {
     await expect(dialog).toContainText("not clearance to start OJT");
     await dialog.getByRole("button", { name: "Send the offer" }).click();
 
+    await expectAnnouncement(
+      page,
+      /^The offer is open\. Acceptance is not clearance to start\./u
+    );
     await expect(nextAction(page).getByText("Offer open")).toBeVisible();
     await expect(
       nextAction(page).getByText("Wait for the student answer.")

@@ -6,7 +6,6 @@
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { feedback } from "#lib/feedback/register.ts";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     Table,
@@ -307,15 +306,15 @@
                         : entry.action === column.key
                   )}
                   {#if cell}
-                    
-                    <Checkbox
+                    <Input
                       aria-label={`${cell.resource} ${cell.action} for ${roleLabel(cell.role)}`}
                       checked={wanted.includes(cell.key)}
-                      class="size-5 cursor-pointer rounded-[4px] border-border bg-card accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
+                      class="size-5 cursor-pointer rounded-[4px] border-border bg-card p-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
                       disabled={!canUpdate || isSubmitting.current}
                       name="cells"
+                      onchange={() => toggle(cell.key)}
+                      type="checkbox"
                       value={cell.key}
-                      onCheckedChange={() => toggle(cell.key)}
                     />
                   {/if}
                 </TableCell>

@@ -21,6 +21,7 @@ export default defineConfig({
       "apps/web/test/**/*.test.ts",
       "packages/core/src/**/*.test.ts",
       "packages/core/test/**/*.test.ts",
+      "packages/db/src/**/*.test.ts",
     ],
     pool: "forks",
   },

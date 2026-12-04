@@ -2,6 +2,7 @@ import { PrismaClient } from "@catalyst-v2/db/generated";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import type { DatabaseConfig } from "./config";
+import { normalizeSslMode } from "./connection-string";
 
 const LOCAL_HOSTS = new Set(["0.0.0.0", "127.0.0.1", "::1", "localhost"]);
 
@@ -18,7 +19,7 @@ export const pointsToLocalDatabase = (url: string) => {
 
 export const createPrismaClient = (env: DatabaseConfig) =>
   new PrismaClient({
-    adapter: new PrismaPg(env.DATABASE_URL),
+    adapter: new PrismaPg(normalizeSslMode(env.DATABASE_URL)),
   });
 
 export type Database = ReturnType<typeof createPrismaClient>;

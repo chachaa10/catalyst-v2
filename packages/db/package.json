@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
+    "./connection-string": "./src/connection-string.ts",
     "./generated": "./prisma/generated/client.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },

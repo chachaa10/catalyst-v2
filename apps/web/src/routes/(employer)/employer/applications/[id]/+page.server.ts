@@ -129,7 +129,11 @@ export const actions = {
     const body = await request.formData();
     guardCompany(actor, body);
     const values = { responseDeadline: text(body, "responseDeadline") };
-    const parsed = parseValues(offerDraftSchema, values);
+
+    const parsed = parseValues(offerDraftSchema, {
+      applicationId: params.id,
+      ...values,
+    });
 
     if (!parsed.ok) {
       return invalid(parsed.message, values, parsed.errors);

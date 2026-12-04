@@ -122,7 +122,7 @@ Open [http://localhost:5173](http://localhost:5173).
 
 `bun run db:migrate:prod` reads `DATABASE_URL` or `DATABASE_URL_UNPOOLED` from the environment. When neither variable exists, it reads the repository root `.env.neon.production.local`. It uses the unpooled URL when both variables exist. It refuses the development host.
 
-`bun run db:seed:prod` reads the same env file. It uses the pooled URL. It refuses the development host and any local host. The seed empties every table before it loads the data, so run it only against a production database.
+`bun run db:seed:prod` reads the same env file. It uses the pooled URL. It refuses the development host and any local host. Both production commands rewrite legacy `sslmode=prefer`, `sslmode=require`, and `sslmode=verify-ca` values to `sslmode=verify-full`. The seed empties every table before it loads the data, so run it only against a production database.
 
 ## Documentation
 

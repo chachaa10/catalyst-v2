@@ -32,18 +32,16 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
       targetId: input.applicationId ?? null,
       targetType: "clearance_submission",
     });
+    const applicationId = trimmedOrNull(input.applicationId);
     const outsideHost = input.outsideHost ?? null;
 
-    const hasApplication =
-      input.applicationId !== undefined && input.applicationId !== "";
-
-    if (hasApplication && outsideHost !== null) {
+    if (applicationId !== null && outsideHost !== null) {
       return yield* validationError(
         "Choose a Catalyst offer or an outside company, not both."
       );
     }
 
-    if (!hasApplication && outsideHost === null) {
+    if (applicationId === null && outsideHost === null) {
       return yield* validationError(
         "Choose the accepted offer or enter the outside company."
       );
@@ -63,7 +61,7 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
 
     return yield* repository.requestClearance({
       actorId: input.actor.userId,
-      applicationId: trimmedOrNull(input.applicationId),
+      applicationId,
       evidence: input.evidence,
       outsideHost:
         outsideHost === null

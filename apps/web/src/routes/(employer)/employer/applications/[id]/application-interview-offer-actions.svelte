@@ -69,7 +69,7 @@
 
   type WriteResult = Awaited<ReturnType<typeof employerWrite<CacheData>>>;
 
-  const employerResultSchema = z.discriminatedUnion("ok", [
+  const employerResultSchema = z.union([
     z.object({
       ok: z.literal(true),
       outcome: z.looseObject({

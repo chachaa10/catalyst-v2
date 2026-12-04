@@ -96,16 +96,6 @@
     message: "The folder is not available.",
   };
 
-  interface WriteResultView {
-    draft?: FolderDraftView | null;
-    message?: string;
-    notice?: string;
-    ok: boolean;
-  }
-
-  const writeFailureSchema = z.object({ message: z.string() });
-  const writeNoticeSchema = z.object({ notice: z.string() });
-
   const docKindSchema = z.enum([
     "company_acceptance",
     "memorandum_of_agreement",
@@ -155,10 +145,6 @@
     savedAt: z.string(),
   }) satisfies z.ZodType<FolderDraftView>;
 
-  const writeDraftSchema = z.object({
-    draft: folderDraftSchema.nullable().optional(),
-  });
-
   const folderDraftReadSchema = z.object({
     draft: folderDraftSchema.nullable(),
     heldReason: z.enum(["cleared", "in_review"]).nullable(),
@@ -173,24 +159,6 @@
     route: null,
     savedAt: "",
   }) satisfies FolderDraftView;
-
-  const writeMessage = (result: WriteResultView) => {
-    const parsed = writeFailureSchema.safeParse(result);
-
-    return parsed.success ? parsed.data.message : "Could not save. Try again.";
-  };
-
-  const writeNotice = (result: WriteResultView) => {
-    const parsed = writeNoticeSchema.safeParse(result);
-
-    return parsed.success ? parsed.data.notice : "";
-  };
-
-  const writeDraft = (result: WriteResultView) => {
-    const parsed = writeDraftSchema.safeParse(result);
-
-    return parsed.success ? (parsed.data.draft ?? emptyDraft()) : null;
-  };
 
   const isOkResult = <T>(result: {
     ok: boolean;
@@ -433,8 +401,8 @@
   };
 
   
-  const applySavedDraft = (draft: FolderDraftView) => {
-    const { files, savedAt: savedTime } = draft;
+  const applySavedDraft = (draft: FolderDraftView | null) => {
+    const { files, savedAt: savedTime } = draft ?? emptyDraft();
     savedAt = savedTime;
 
     for (const row of folderSlotMarkers) {
@@ -579,19 +547,17 @@
       savingDraft = false;
       slow = false;
 
-      if (!isOkResult(result)) {
-        applyWriteFailure(writeMessage(result), action);
+      if (!result.ok) {
+        applyWriteFailure(result.message, action);
 
         return;
       }
 
       draftError = "";
-      status = writeNotice(result);
+      status = result.notice;
 
-      const draft = writeDraft(result);
-
-      if (draft !== null) {
-        applySavedDraft(draft);
+      if (result.draft !== undefined) {
+        applySavedDraft(result.draft);
       }
     },
   }));

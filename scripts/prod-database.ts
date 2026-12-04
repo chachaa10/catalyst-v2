@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
+import { normalizeSslMode } from "@catalyst-v2/db/connection-string";
+
 const root = path.join(import.meta.dirname, "..");
 
 const prodEnvPath = path.join(root, ".env.neon.production.local");
@@ -135,5 +137,5 @@ export const resolveProdDatabaseUrl = (
     return fail(command, "The database URL must use the postgres scheme.");
   }
 
-  return { host, url: target };
+  return { host, url: normalizeSslMode(target) };
 };

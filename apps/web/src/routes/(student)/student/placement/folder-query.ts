@@ -180,7 +180,7 @@ const emptyDraft = () => ({
   restore: false,
 });
 
-const applyOutcome = (
+const applyOutcome: (
   client: QueryClient,
   queryKey: readonly unknown[],
   filter: { exact: boolean; queryKey: readonly unknown[] },
@@ -189,6 +189,15 @@ const applyOutcome = (
   confirmed: FolderRecord | undefined,
   stillCurrent: () => boolean,
   rollback: () => void
+) => FolderWriteResult = (
+  client,
+  queryKey,
+  filter,
+  data,
+  previous,
+  confirmed,
+  stillCurrent,
+  rollback
 ) => {
   if (data?.unchanged === true) {
     rollback();
@@ -286,13 +295,20 @@ const toFolderSuccess = (value: ActionData | null) => {
   };
 };
 
-export const writeFolder = async (
+export const writeFolder: (
   client: QueryClient,
   options: Options,
   scope: FolderScope,
   element: HTMLFormElement,
   action: FolderAction,
   predicted: FolderPredicted | null
+) => Promise<FolderWriteResult> = async (
+  client,
+  options,
+  scope,
+  element,
+  action,
+  predicted
 ) => {
   const active = locks.get(client) ?? new Set<string>();
   locks.set(client, active);
@@ -320,12 +336,18 @@ export const writeFolder = async (
       };
 };
 
-const commitFolder = async (
+const commitFolder: (
   client: QueryClient,
   options: Options,
   element: HTMLFormElement,
   action: FolderAction,
   predicted: FolderPredicted | null
+) => Promise<FolderWriteResult> = async (
+  client,
+  options,
+  element,
+  action,
+  predicted
 ) => {
   const { queryKey } = options;
   const filter = { exact: true, queryKey };
