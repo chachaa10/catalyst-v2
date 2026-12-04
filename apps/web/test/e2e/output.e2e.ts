@@ -62,6 +62,12 @@ test.describe("output screens", () => {
   test("a data request decision waits for the action taken and the reason", async ({
     page,
   }) => {
+    const pageErrors: Error[] = [];
+
+    page.on("pageerror", (error) => {
+      pageErrors.push(error);
+    });
+
     await page.goto("/admin/data-requests");
     await expectShell(page);
     await expectHeading(page, "Data requests");
@@ -85,5 +91,6 @@ test.describe("output screens", () => {
     await reason.fill("The student asked for the record.");
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
+    expect(pageErrors).toEqual([]);
   });
 });
