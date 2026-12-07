@@ -1,6 +1,5 @@
 import { applyAction, deserialize } from "$app/forms";
 import type { ActionResult } from "$app/forms";
-import type { SectionCourseListRow } from "@catalyst-v2/core/academics";
 import type { QueryClient, QueryKey } from "@tanstack/svelte-query";
 import { queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
@@ -25,7 +24,6 @@ export interface BulkOutcome {
 const sectionCourseListRowSchema = z.object({
   adviserId: z.string(),
   adviserName: z.string(),
-  archivedAt: z.union([z.null(), z.coerce.date()]),
   courseCode: z.string(),
   courseName: z.string(),
   id: z.string(),
@@ -37,6 +35,8 @@ const sectionCourseListRowSchema = z.object({
 });
 
 const sectionCourseRowsSchema = z.array(sectionCourseListRowSchema);
+
+export type SectionCourseListRow = z.infer<typeof sectionCourseListRowSchema>;
 
 const bulkOutcomeSchema = z.object({
   adviserId: z.string().optional(),

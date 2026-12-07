@@ -13,7 +13,6 @@ import { loadCan, requirePermission } from "@/lib/server/permission.js";
 import type { PageServerLoad } from "./$types";
 
 const states = new Set(["all", "planned", "active", "closed"]);
-const archives = new Set(["active", "archived", "all"]);
 
 type ReadResult<T> =
   | { ok: true; value: T }
@@ -42,11 +41,9 @@ export const load = (async ({ request, url }) => {
   const search = url.searchParams.get("search") ?? "";
   const rawState = url.searchParams.get("state") ?? "all";
   const state = states.has(rawState) ? rawState : "all";
-  const rawArchive = url.searchParams.get("archive") ?? "active";
-  const archive = archives.has(rawArchive) ? rawArchive : "active";
 
   const result = await runServerEffect(
-    listTerms({ actor, archive, search, state })
+    listTerms({ actor, archive: "active", search, state })
   );
 
   const can = loadCan(actor);
@@ -57,7 +54,7 @@ export const load = (async ({ request, url }) => {
 
   return {
     canCreate: can("term", "create"),
-    filter: { archive, search, state },
+    filter: { search, state },
     terms,
   };
 }) satisfies PageServerLoad;

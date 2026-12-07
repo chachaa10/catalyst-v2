@@ -4,7 +4,6 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -15,13 +14,11 @@
     FilterSelect,
     FilterSubmit,
     PageHeader,
-    StatusBadge,
   } from "#lib/components/app/index.js";
   import type { DataTableColumn } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { archiveOptions } from "#lib/admin/filter-options.ts";
   import { formatCount } from "#lib/admin/format.ts";
 
   import type { PageProps } from "./$types";
@@ -35,8 +32,7 @@
   );
 
   const activeFilters = $derived(
-    [data.search, data.programCode, data.termCode].filter(Boolean).length +
-      (data.archive === "active" ? 0 : 1)
+    [data.search, data.programCode, data.termCode].filter(Boolean).length
   );
 
   const count = $derived(formatCount(data.total, "section"));
@@ -57,10 +53,6 @@
 
     if (data.termCode) {
       params.set("term", data.termCode);
-    }
-
-    if (data.archive !== "active") {
-      params.set("archive", data.archive);
     }
 
     if (size !== 20) {
@@ -99,7 +91,6 @@
 
   const filterForm = createForm(() => ({
     defaultValues: {
-      archive: data.archive,
       program: data.programCode,
       search: data.search,
       size: String(data.pageSize),
@@ -114,25 +105,12 @@
 
       if (value.term) {params.set("term", value.term);}
 
-      if (value.archive !== "active") {params.set("archive", value.archive);}
-
       if (Number(value.size) !== 20) {params.set("size", value.size);}
 
       const query = params.toString();
       await goto(query ? `/admin/sections?${query}` : "/admin/sections");
     },
   }));
-
-  $effect(() => {
-    const { archive, pageSize, programCode, search, termCode } = data;
-    untrack(() => {
-      filterForm.setFieldValue("archive", archive);
-      filterForm.setFieldValue("program", programCode);
-      filterForm.setFieldValue("search", search);
-      filterForm.setFieldValue("size", String(pageSize));
-      filterForm.setFieldValue("term", termCode);
-    });
-  });
 
   const columns = $derived<DataTableColumn<SectionRow>[]>([
     { cell: codeCell, header: "Code", key: "code", sortable: true },
@@ -167,9 +145,6 @@
     >
       {section.code}
     </a>
-    {#if section.archivedAt}
-      <StatusBadge label="Archived" tone="neutral" />
-    {/if}
   </div>
 {/snippet}
 
@@ -213,9 +188,6 @@
         </p>
       </div>
     </div>
-    {#if section.archivedAt}
-      <StatusBadge label="Archived" tone="neutral" />
-    {/if}
     <p class="text-xs text-muted-foreground">
       {formatCount(section.courseCount, "course")} · {formatCount(
         section.studentCount,
@@ -228,7 +200,7 @@
 {#snippet emptyState()}
   <EmptyState
     description={filtered
-      ? "No section matches these filters. Reset the filters or include archived records."
+      ? "No section matches these filters. Reset the filters."
       : "Create the first section for a program and a term."}
     title="No sections found"
   >
@@ -255,108 +227,87 @@
   </PageHeader>
 
   <FilterBar activeCount={activeFilters}>
-    {#snippet children()}
-      <form
-        action="/admin/sections"
-        aria-label="Filter sections"
-        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-        method="get"
-        novalidate
-        onsubmit={(event) => {
-          event.preventDefault();
-          void filterForm.handleSubmit();
-        }}
-      >
-        {#if data.pageSize !== 20}
-          <filterForm.Field name="size">
-            {#snippet children(field)}
-              <input name={field.name} type="hidden" value={field.state.value} />
-            {/snippet}
-          </filterForm.Field>
+    <form
+      action="/admin/sections"
+      aria-label="Filter sections"
+      class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+      method="get"
+      novalidate
+      onsubmit={(event) => {
+        event.preventDefault();
+        void filterForm.handleSubmit();
+      }}
+    >
+      {#if data.pageSize !== 20}
+        <filterForm.Field name="size">
+          {#snippet children(field)}
+            <input name={field.name} type="hidden" value={field.state.value} />
+          {/snippet}
+        </filterForm.Field>
+      {/if}
+
+      <filterForm.Field name="search">
+        {#snippet children(field)}
+          <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
+            <Label for="section-search">Search</Label>
+            <Input
+              class="h-12 w-full text-base"
+              id="section-search"
+              name={field.name}
+              onblur={field.handleBlur}
+              oninput={(event) => field.handleChange(event.currentTarget.value)}
+              placeholder="Code, program, or term"
+              type="search"
+              value={field.state.value}
+            />
+          </div>
+        {/snippet}
+      </filterForm.Field>
+
+      <filterForm.Field name="program">
+        {#snippet children(field)}
+          <div class="grid min-w-0 gap-1.5">
+            <Label for="section-program">Program code</Label>
+            <Input
+              aria-describedby="section-program-hint"
+              class="h-12 w-full text-base"
+              id="section-program"
+              name={field.name}
+              onblur={field.handleBlur}
+              oninput={(event) => field.handleChange(event.currentTarget.value)}
+              placeholder="BSA"
+              value={field.state.value}
+            />
+          </div>
+        {/snippet}
+      </filterForm.Field>
+
+      <filterForm.Field name="term">
+        {#snippet children(field)}
+          <div class="grid min-w-0 gap-1.5">
+            <Label for="section-term">Term</Label>
+            <FilterSelect
+              class="h-12 w-full text-base"
+              id="section-term"
+              name={field.name}
+              onValueChange={(value) => {
+                field.handleBlur();
+                field.handleChange(value);
+              }}
+              options={termOptions}
+              value={field.state.value}
+            />
+          </div>
+        {/snippet}
+      </filterForm.Field>
+
+      <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
+        <FilterSubmit class="h-12" />
+        {#if activeFilters > 0}
+          <Button class="h-12" href="/admin/sections" variant="ghost">Reset</Button>
         {/if}
-
-        <filterForm.Field name="search">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
-          <Label for="section-search">Search</Label>
-          <Input
-            class="h-12 w-full text-base"
-            id="section-search"
-            name={field.name}
-            onblur={field.handleBlur}
-            oninput={(event) => field.handleChange(event.currentTarget.value)}
-            placeholder="Code, program, or term"
-            type="search"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="program">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="section-program">Program code</Label>
-          <Input
-            aria-describedby="section-program-hint"
-            class="h-12 w-full text-base"
-            id="section-program"
-            name={field.name}
-            onblur={field.handleBlur}
-            oninput={(event) => field.handleChange(event.currentTarget.value)}
-            placeholder="BSA"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="term">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="section-term">Term</Label>
-          <FilterSelect
-            class="h-12 w-full text-base"
-            id="section-term"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={termOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="archive">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="section-archive">Archive</Label>
-          <FilterSelect
-            class="h-12 w-full text-base"
-            id="section-archive"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={archiveOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
-          <FilterSubmit class="h-12" />
-          {#if activeFilters > 0}
-            <Button class="h-12" href="/admin/sections" variant="ghost">Reset</Button>
-          {/if}
-        </div>
-      </form>
-    {/snippet}
+      </div>
+    </form>
   </FilterBar>
 
   {#if !data.sections.ok}

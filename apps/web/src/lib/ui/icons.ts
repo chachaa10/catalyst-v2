@@ -1,7 +1,6 @@
 export type IconName =
   | "alert-circle"
   | "alert-triangle"
-  | "archive"
   | "arrow-left"
   | "arrow-right"
   | "award"
@@ -65,7 +64,6 @@ export const iconPaths: Record<IconName, string[]> = {
     "M12 9v4",
     "M12 17h.01",
   ],
-  archive: ["M3 3h18v5H3z", "M5 8v12h14V8", "M10 12h4"],
   "arrow-left": ["M19 12H5", "m12 19-7-7 7-7"],
   "arrow-right": ["M5 12h14", "m12 5 7 7-7 7"],
   award: [

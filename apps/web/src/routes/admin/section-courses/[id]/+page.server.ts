@@ -1,12 +1,8 @@
 import {
-  archiveRecordSchema,
-  archiveSectionCourse,
   getSectionCourse,
   listAdvisers,
   reassignAdviser,
   reassignAdviserSchema,
-  restoreRecordSchema,
-  restoreSectionCourse,
 } from "@catalyst-v2/core/academics";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { Effect } from "effect";
@@ -45,7 +41,6 @@ const loadResultSchema = z.object({
         .nullable()
         .transform((id) => id ?? ""),
       adviserName: z.string(),
-      archivedAt: z.coerce.date().nullable(),
       courseCode: z.string(),
       courseName: z.string(),
       id: z.string(),
@@ -60,14 +55,6 @@ const loadResultSchema = z.object({
 });
 
 const entry = feedback.changeAdviser;
-
-const saveFailed = (status: number, reason: string) => {
-  const text = fill(feedback.saveSectionCourse.failure, {
-    "field error": reason,
-  });
-
-  return fail(status, { announce: text, message: text });
-};
 
 export const load = (async ({ params, request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
@@ -107,35 +94,6 @@ export const load = (async ({ params, request, url }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-  archive: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = archiveRecordSchema.safeParse({
-      reason: field(form, "reason"),
-    });
-
-    if (!parsed.success) {
-      return saveFailed(
-        400,
-        parsed.error.issues[0]?.message ?? "Enter a reason."
-      );
-    }
-
-    const result = await runServerEffect(
-      archiveSectionCourse({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return saveFailed(
-        appErrorStatus(result.error),
-        appErrorMessage(result.error)
-      );
-    }
-
-    return redirect(303, `/admin/section-courses/${params.id}?notice=archived`);
-  },
-
   reassign: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();
@@ -179,35 +137,6 @@ export const actions = {
       303,
       `/admin/section-courses/${params.id}?notice=reassigned`
     );
-  },
-
-  restore: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = restoreRecordSchema.safeParse({
-      reason: field(form, "reason") || "Restored by an admin.",
-    });
-
-    if (!parsed.success) {
-      return saveFailed(
-        400,
-        parsed.error.issues[0]?.message ?? "Check the reason."
-      );
-    }
-
-    const result = await runServerEffect(
-      restoreSectionCourse({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return saveFailed(
-        appErrorStatus(result.error),
-        appErrorMessage(result.error)
-      );
-    }
-
-    return redirect(303, `/admin/section-courses/${params.id}?notice=restored`);
   },
 } satisfies Actions;
 

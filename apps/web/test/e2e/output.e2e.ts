@@ -49,16 +49,6 @@ test.describe("output screens", () => {
     });
   });
 
-  test("the archive shows the row count and offers no restore control", async ({
-    page,
-  }) => {
-    await page.goto("/admin/archive");
-    await expectShell(page);
-    await expectHeading(page, "Archive");
-    await expect(page.getByText("0 rows match.")).toBeVisible();
-    await expect(page.getByRole("button", { name: /restore/iu })).toBeHidden();
-  });
-
   test("a data request decision waits for the action taken and the reason", async ({
     page,
   }) => {

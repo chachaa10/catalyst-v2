@@ -101,7 +101,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
         page("/admin/placements", "Placements"),
         page("/admin/audit", "Audit trail"),
         page("/admin/reports", "Reports"),
-        page("/admin/archive", "Archive"),
         page("/admin/data-requests", "Data requests"),
       ],
     },

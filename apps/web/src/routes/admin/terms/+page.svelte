@@ -4,7 +4,6 @@
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
 
   import {
     Banner,
@@ -22,7 +21,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { archiveOptions, buildOptions } from "#lib/admin/filter-options.ts";
+  import { buildOptions } from "#lib/admin/filter-options.ts";
   import { formatCount, formatDate, matchCount } from "#lib/admin/format.ts";
 
   import type { PageProps } from "./$types";
@@ -36,9 +35,7 @@
   const terms = $derived(data.terms.ok ? data.terms.value : []);
 
   const activeFilters = $derived(
-    (data.filter.search ? 1 : 0) +
-      (data.filter.state === "all" ? 0 : 1) +
-      (data.filter.archive === "active" ? 0 : 1)
+    (data.filter.search ? 1 : 0) + (data.filter.state === "all" ? 0 : 1)
   );
 
   
@@ -59,21 +56,6 @@
   });
 
   
-  afterNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type !== "form") {
-      return;
-    }
-
-    pageNumber = 1;
-    announcement = data.terms.ok
-      ? matchCount(data.terms.value.length, "term")
-      : "";
-  });
-
   const changePage = (next: number) => {
     pageNumber = next;
   };
@@ -101,31 +83,45 @@
 
   const filterForm = createForm(() => ({
     defaultValues: {
-      archive: data.filter.archive,
       search: data.filter.search,
       state: data.filter.state,
     },
     onSubmit: async ({ value }) => {
       const params = new URLSearchParams();
 
-      if (value.search.trim()) {params.set("search", value.search.trim());}
+      if (value.search.trim()) {
+        params.set("search", value.search.trim());
+      }
 
-      if (value.state !== "all") {params.set("state", value.state);}
-
-      if (value.archive !== "active") {params.set("archive", value.archive);}
+      if (value.state !== "all") {
+        params.set("state", value.state);
+      }
 
       const query = params.toString();
       await goto(query ? `/admin/terms?${query}` : "/admin/terms");
     },
   }));
 
-  $effect(() => {
-    const { archive, search, state } = data.filter;
-    untrack(() => {
-      filterForm.setFieldValue("archive", archive);
-      filterForm.setFieldValue("search", search);
-      filterForm.setFieldValue("state", state);
-    });
+  const syncFilterForm = () => {
+    filterForm.setFieldValue("search", data.filter.search);
+    filterForm.setFieldValue("state", data.filter.state);
+  };
+
+  afterNavigate((navigation) => {
+    syncFilterForm();
+
+    if (navigation.shallow && navigation.type === "goto") {
+      return;
+    }
+
+    if (navigation.type !== "form") {
+      return;
+    }
+
+    pageNumber = 1;
+    announcement = data.terms.ok
+      ? matchCount(data.terms.value.length, "term")
+      : "";
   });
 </script>
 
@@ -155,17 +151,13 @@
 {/snippet}
 
 {#snippet stateCell(term: TermRow)}
-  {#if term.archivedAt}
-    <StatusBadge label="Archived" tone="neutral" />
-  {:else}
-    <StatusBadge label={term.state} tone={tone(term.state)} />
-  {/if}
+  <StatusBadge label={term.state} tone={tone(term.state)} />
 {/snippet}
 
 {#snippet emptyState()}
   <EmptyState
     title="No terms found."
-    description="Create a term or change the filters. Archived terms are hidden by default."
+    description="Create a term or change the filters."
   >
     {#snippet action()}
       {#if data.canCreate}
@@ -195,11 +187,10 @@
   />
 
   <FilterBar activeCount={activeFilters}>
-    {#snippet children()}
-      <form
+    <form
         action="/admin/terms"
         aria-label="Filter terms"
-        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
         method="get"
         onsubmit={(event) => {
           event.preventDefault();
@@ -242,25 +233,6 @@
           {/snippet}
         </filterForm.Field>
 
-        <filterForm.Field name="archive">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="term-archive">Archive</Label>
-          <FilterSelect
-            class="h-12 w-full text-base"
-            id="term-archive"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={archiveOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
         <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
           <FilterSubmit class="h-12" />
           {#if activeFilters > 0}
@@ -268,7 +240,6 @@
           {/if}
         </div>
       </form>
-    {/snippet}
   </FilterBar>
 
   {#if !data.terms.ok}

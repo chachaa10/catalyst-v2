@@ -1,10 +1,6 @@
 import {
-  archiveRecordSchema,
-  archiveTerm,
   getTerm,
   listAudit,
-  restoreRecordSchema,
-  restoreTerm,
   setTermState,
   setTermStateSchema,
   updateTerm,
@@ -122,33 +118,6 @@ export const actions = {
     return redirect(303, `/admin/terms/${params.id}?notice=active`);
   },
 
-  archive: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = archiveRecordSchema.safeParse({
-      reason: field(form, "reason"),
-    });
-
-    if (!parsed.success) {
-      return fail(400, {
-        message: parsed.error.issues[0]?.message ?? "Enter a reason.",
-      });
-    }
-
-    const result = await runServerEffect(
-      archiveTerm({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        message: appErrorMessage(result.error),
-      });
-    }
-
-    return redirect(303, `/admin/terms/${params.id}`);
-  },
-
   close: async ({ params, request }) => {
     const actor = await requireStateWrite(request, params);
     const form = await request.formData();
@@ -177,33 +146,6 @@ export const actions = {
     }
 
     return redirect(303, `/admin/terms/${params.id}?notice=closed`);
-  },
-
-  restore: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = restoreRecordSchema.safeParse({
-      reason: field(form, "reason") || "Restored by an admin.",
-    });
-
-    if (!parsed.success) {
-      return fail(400, {
-        message: parsed.error.issues[0]?.message ?? "Check the reason.",
-      });
-    }
-
-    const result = await runServerEffect(
-      restoreTerm({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        message: appErrorMessage(result.error),
-      });
-    }
-
-    return redirect(303, `/admin/terms/${params.id}`);
   },
 
   update: async ({ params, request }) => {

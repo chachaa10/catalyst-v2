@@ -333,14 +333,6 @@ export const feedback = {
     screen: "ADM-SC-020",
     success: "12 rows match.",
   },
-  filterArchive: {
-    action: "Filter the archive",
-    announce: "12 rows match.",
-    failure: "The filter did not apply. [Retry]",
-    id: "ADM-AF-048",
-    screen: "ADM-SC-023",
-    success: "12 rows match.",
-  },
   approveDataRequest: {
     action: "Approve a data request",
     announce: "Request approved.",

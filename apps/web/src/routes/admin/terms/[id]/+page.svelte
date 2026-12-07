@@ -1,11 +1,7 @@
 <script lang="ts">
-import { invalidate } from "$app/navigation";
+  import { invalidate } from "$app/navigation";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
-  import {
-    archiveRecordSchema,
-    updateTermSchema,
-  } from "@catalyst-v2/core/academics/contract";
+  import { updateTermSchema } from "@catalyst-v2/core/academics/contract";
   import { createForm } from "@tanstack/svelte-form";
   import { Schema } from "effect";
   import { tick, untrack } from "svelte";
@@ -27,9 +23,7 @@ import { invalidate } from "$app/navigation";
   import { feedback } from "#lib/feedback/register.ts";
 
   import * as Field from "#lib/components/ui/field/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
 
   import { postAction } from "@/routes/admin/terms/form-action.js";
@@ -139,11 +133,8 @@ import { invalidate } from "$app/navigation";
   const term = $derived(data.term);
   const audit = $derived(data.audit);
 
-  let archivePanelOpen = $state(false);
-  let restoreOpen = $state(false);
   let closeOpen = $state(false);
   let activateOpen = $state(false);
-  let archiveError = $state("");
   let confirmPending = $state(false);
 
   const noticeText = $derived.by(() => {
@@ -196,7 +187,7 @@ import { invalidate } from "$app/navigation";
   };
 
   const confirm = async (
-    action: "activate" | "close" | "restore",
+    action: "activate" | "close",
     values: Record<string, string>
   ) => {
     if (confirmPending) {
@@ -224,24 +215,6 @@ import { invalidate } from "$app/navigation";
     return { ok: true } satisfies ConfirmOutcome;
   };
 
-  const archiveForm = createForm(() => ({
-    defaultValues: { reason: "" },
-    onSubmit: async ({ value }) => {
-      const result = await postAction("?/archive", value);
-
-      if (result?.type === "redirect") {
-        archivePanelOpen = false;
-        archiveError = "";
-
-        return;
-      }
-
-      archiveError = failureText(result, "The term was not archived. Try again.");
-    },
-    validators: { onSubmit: archiveRecordSchema },
-  }));
-
-  const isArchiving = archiveForm.useSelector((state) => state.isSubmitting);
 </script>
 
 <svelte:head>
@@ -277,13 +250,6 @@ import { invalidate } from "$app/navigation";
     notice={updateNotice || noticeText}
   />
 
-  {#if term.archivedAt}
-    <Banner
-      description="This term sits in the archive. Restore it before you change its details or state."
-      tone="warning"
-    />
-  {/if}
-
   <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:grid-cols-4 sm:p-5">
     <div class="min-w-0">
       <dt class="text-sm font-medium text-muted-foreground">Audit events</dt>
@@ -305,7 +271,6 @@ import { invalidate } from "$app/navigation";
 
   <div class="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
     <div class="space-y-6">
-      {#if !term.archivedAt}
         <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
           <header class="grid gap-1">
             <h2 class="text-xl leading-snug font-semibold">Edit term</h2>
@@ -441,9 +406,7 @@ import { invalidate } from "$app/navigation";
             </div>
           </form>
         </section>
-      {/if}
 
-      {#if !term.archivedAt}
         <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
           <header class="grid gap-1">
             <h2 class="text-xl leading-snug font-semibold">Term state</h2>
@@ -496,7 +459,6 @@ import { invalidate } from "$app/navigation";
             {/if}
           </div>
         </section>
-      {/if}
 
       <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
         <header class="grid gap-1">
@@ -561,113 +523,6 @@ import { invalidate } from "$app/navigation";
       </section>
 
       <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        {#if term.archivedAt}
-          <header class="grid gap-1">
-            <h2 class="text-xl leading-snug font-semibold">Restore term</h2>
-            <p class="max-w-prose leading-relaxed text-muted-foreground">
-              Restored terms keep their previous state. Review the state when the
-              records are ready.
-            </p>
-          </header>
-          
-          <form action="?/restore" method="post">
-            <Button
-              class="h-10"
-              disabled={confirmPending}
-              onclick={(event) => {
-                event.preventDefault();
-                restoreOpen = true;
-              }}
-              type="submit"
-              variant="secondary"
-            >
-              Restore term
-            </Button>
-          </form>
-        {:else}
-          <header class="grid gap-1">
-            <h2 class="text-xl leading-snug font-semibold">Archive term</h2>
-            <p class="max-w-prose leading-relaxed text-muted-foreground">
-              Archiving hides the term from active lists. The term must not be
-              active and must have no active sections.
-            </p>
-          </header>
-          {#if archivePanelOpen}
-            <form
-              class="grid gap-3"
-              method="post"
-              action="?/archive"
-              novalidate
-              onsubmit={(event) => {
-                event.preventDefault();
-                if (!isArchiving.current) {
-                  void archiveForm.handleSubmit();
-                }
-              }}
-            >
-              <archiveForm.Field name="reason">
-                {#snippet children(field)}
-                  {@const errors =
-                    errorMessages(field.state.meta.errors)}
-                  <div class="grid gap-1.5">
-                    <Label class="font-semibold text-foreground" for="archive-reason">Reason</Label>
-                    <Textarea
-                      aria-describedby={errors.length || archiveError ? "archive-reason-error" : undefined}
-                      aria-invalid={errors.length || archiveError ? "true" : undefined}
-                      id="archive-reason"
-                      name={field.name}
-                      onblur={field.handleBlur}
-                      oninput={(event) => field.handleChange(event.currentTarget.value)}
-                      placeholder="Why is this term archived?"
-                      value={field.state.value}
-                    />
-                    {#if errors.length}
-                      <Field.Error errors={errors.map((message) => ({ message }))} id="archive-reason-error" />
-                    {/if}
-                  </div>
-                {/snippet}
-              </archiveForm.Field>
-
-              {#if archiveError}
-                <p class="flex items-start gap-2 text-sm font-medium text-danger-ink" id="archive-reason-error" role="alert">
-                  <CircleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  {archiveError}
-                </p>
-              {/if}
-
-              <div class="flex flex-wrap items-center gap-2">
-                <LoadingButton
-                  class="h-10"
-                  disabled={isArchiving.current}
-                  loading={isArchiving.current}
-                  loadingLabel="Archiving term"
-                  type="submit"
-                  variant="destructive"
-                >
-                  Archive term
-                </LoadingButton>
-                <Button
-                  class="h-10"
-                  onclick={() => {
-                    archivePanelOpen = false;
-                    archiveError = "";
-                  }}
-                  type="button"
-                  variant="secondary"
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          {:else}
-            <Button class="h-10" onclick={() => (archivePanelOpen = true)} variant="destructive">
-              Archive term
-            </Button>
-          {/if}
-        {/if}
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
         <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Related records</h2></header>
         <ul class="divide-y divide-border">
           <li>
@@ -685,14 +540,6 @@ import { invalidate } from "$app/navigation";
     </aside>
   </div>
 </div>
-
-<ConfirmDialog
-  bind:open={restoreOpen}
-  confirmLabel="Restore term"
-  description="Restored terms keep their previous state. The audit row records the restore."
-  onConfirm={(reason) => confirm("restore", { reason: reason || "Restored by an admin." })}
-  title="Restore this term?"
-/>
 
 <ConfirmDialog
   bind:open={closeOpen}

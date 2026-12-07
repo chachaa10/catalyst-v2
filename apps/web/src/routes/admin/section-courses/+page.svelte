@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { SectionCourseListRow } from "@catalyst-v2/core/academics";
   import { bulkAssignDraftSchema } from "./draft-schemas.js";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { createForm } from "@tanstack/svelte-form";
@@ -34,7 +33,10 @@
     bulkAssignAdvisers,
     sectionCourseListOptions,
   } from "./section-courses-query.js";
-  import type { BulkOutcome } from "./section-courses-query.js";
+  import type {
+    BulkOutcome,
+    SectionCourseListRow,
+  } from "./section-courses-query.js";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();

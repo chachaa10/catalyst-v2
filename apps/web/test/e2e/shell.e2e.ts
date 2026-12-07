@@ -147,11 +147,6 @@ const routes: RouteCheck[] = [
     path: () => "/admin/reports",
   },
   {
-    heading: () => "Archive",
-    label: "the archive",
-    path: () => "/admin/archive",
-  },
-  {
     heading: () => "Data requests",
     label: "the data requests",
     path: () => "/admin/data-requests",

@@ -20,7 +20,7 @@ const specLabels: Record<RoleKey, string[]> = {
   student: ["Home", "Internships", "My internship", "School forms"],
 };
 
-const oldLinks: Record<RoleKey, string[]> = {
+const navLinks: Record<RoleKey, string[]> = {
   admin: [
     "/admin",
     "/admin/terms",
@@ -37,7 +37,6 @@ const oldLinks: Record<RoleKey, string[]> = {
     "/admin/placements",
     "/admin/audit",
     "/admin/reports",
-    "/admin/archive",
     "/admin/data-requests",
   ],
   adviser: [
@@ -154,8 +153,8 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it.each(roles)("%s keeps every old link inside a section", (role) => {
-    for (const href of oldLinks[role]) {
+  it.each(roles)("%s keeps every nav link inside a section", (role) => {
+    for (const href of navLinks[role]) {
       const section = sectionOfPath(role, href);
       const utility = accountUtilities(role).some((item) => item.href === href);
       expect(

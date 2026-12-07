@@ -298,7 +298,7 @@ test.describe("a failed report read", () => {
 });
 
 test.describe("the retained records", () => {
-  test("the archive, the audit trail, and the privacy requests stay one step away", async ({
+  test("the audit trail and the privacy requests stay one step away", async ({
     page,
   }) => {
     await page.goto(reportPath);
@@ -313,7 +313,6 @@ test.describe("the retained records", () => {
     await expect(
       records.getByRole("link", { name: "Audit trail" })
     ).toBeVisible();
-    await expect(records.getByRole("link", { name: "Archive" })).toBeVisible();
 
     await records.getByRole("link", { name: "Data requests" }).click();
     await expectHeading(page, "Data requests");
@@ -326,9 +325,6 @@ test.describe("the retained records", () => {
 
     const audit = await page.goto("/admin/audit");
     expect(audit?.status(), "/admin/audit is refused").toBe(403);
-
-    const archive = await page.goto("/admin/archive");
-    expect(archive?.status(), "/admin/archive is refused").toBe(403);
   });
 });
 

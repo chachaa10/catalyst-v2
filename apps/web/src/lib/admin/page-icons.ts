@@ -1,4 +1,3 @@
-import Archive from "@lucide/svelte/icons/archive";
 import Briefcase from "@lucide/svelte/icons/briefcase";
 import Building2 from "@lucide/svelte/icons/building-2";
 import CalendarOff from "@lucide/svelte/icons/calendar-off";
@@ -39,7 +38,6 @@ const pageIcons: readonly { href: string; icon: IconComponent }[] = [
   { href: "/admin/placements", icon: Briefcase },
   { href: "/admin/audit", icon: History },
   { href: "/admin/reports", icon: ChartColumn },
-  { href: "/admin/archive", icon: Archive },
   { href: "/admin/data-requests", icon: Inbox },
   { href: "/admin", icon: LayoutDashboard },
 ];

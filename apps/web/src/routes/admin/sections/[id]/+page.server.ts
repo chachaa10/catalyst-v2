@@ -1,9 +1,5 @@
 import {
-  archiveRecordSchema,
-  archiveSection,
   getSection,
-  restoreRecordSchema,
-  restoreSection,
   updateSection,
   updateSectionSchema,
 } from "@catalyst-v2/core/academics";
@@ -34,12 +30,6 @@ const field = (form: FormData, name: string) => {
 
 const entry = feedback.saveSection;
 
-const saveFailed = (status: number, reason: string) => {
-  const text = fill(entry.failure, { "field error": reason });
-
-  return fail(status, { announce: text, message: text });
-};
-
 export const load = (async ({ params, request, url }) => {
   const { actor, user } = await requireAdmin(request.headers);
 
@@ -65,64 +55,6 @@ export const load = (async ({ params, request, url }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-  archive: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = archiveRecordSchema.safeParse({
-      reason: field(form, "reason"),
-    });
-
-    if (!parsed.success) {
-      return saveFailed(
-        400,
-        parsed.error.issues[0]?.message ?? "Enter a reason."
-      );
-    }
-
-    const result = await runServerEffect(
-      archiveSection({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return saveFailed(
-        appErrorStatus(result.error),
-        appErrorMessage(result.error)
-      );
-    }
-
-    return redirect(303, `/admin/sections/${params.id}?notice=archived`);
-  },
-
-  restore: async ({ params, request }) => {
-    const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-
-    const parsed = restoreRecordSchema.safeParse({
-      reason: field(form, "reason") || "Restored by an admin.",
-    });
-
-    if (!parsed.success) {
-      return saveFailed(
-        400,
-        parsed.error.issues[0]?.message ?? "Check the reason."
-      );
-    }
-
-    const result = await runServerEffect(
-      restoreSection({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return saveFailed(
-        appErrorStatus(result.error),
-        appErrorMessage(result.error)
-      );
-    }
-
-    return redirect(303, `/admin/sections/${params.id}?notice=restored`);
-  },
-
   update: async ({ params, request }) => {
     const { actor } = await requireAdmin(request.headers);
     const form = await request.formData();

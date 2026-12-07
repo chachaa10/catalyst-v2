@@ -2,7 +2,6 @@ const statusLabels = new Map(
   Object.entries({
     active: "Active",
     approved: "Approved",
-    archived: "Archived",
     closed: "Closed",
     completed: "Completed",
     deactivated: "Deactivated",

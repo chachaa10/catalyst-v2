@@ -12,7 +12,6 @@ import { runServerEffect } from "@/lib/server/effect-result.server";
 
 import type { PageServerLoad } from "./$types";
 
-const archives = new Set(["active", "archived", "all"]);
 const pageSizes = new Set([10, 20, 50]);
 const defaultPageSize = 20;
 
@@ -48,8 +47,6 @@ export const load = (async ({ request, url }) => {
   const search = url.searchParams.get("search") ?? "";
   const programCode = url.searchParams.get("program") ?? "";
   const termCode = url.searchParams.get("term") ?? "";
-  const rawArchive = url.searchParams.get("archive") ?? "active";
-  const archive = archives.has(rawArchive) ? rawArchive : "active";
   const pageSize = sizeOf(url.searchParams.get("size"));
   const requestedPage = pageOf(url.searchParams.get("page"));
 
@@ -58,7 +55,7 @@ export const load = (async ({ request, url }) => {
       {
         sections: listSections({
           actor,
-          archive,
+          archive: "active",
           programCode,
           search,
           termCode,
@@ -81,7 +78,6 @@ export const load = (async ({ request, url }) => {
 
   return {
     actor,
-    archive,
     page,
     pageSize,
     programCode,
