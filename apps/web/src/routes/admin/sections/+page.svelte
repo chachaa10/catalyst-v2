@@ -304,12 +304,9 @@
             name={field.name}
             onblur={field.handleBlur}
             oninput={(event) => field.handleChange(event.currentTarget.value)}
-            placeholder="For example BSIT"
+            placeholder="BSA"
             value={field.state.value}
           />
-          <p class="text-[13px] text-muted-foreground" id="section-program-hint">
-            Enter the exact program code, for example BSIT.
-          </p>
         </div>
           {/snippet}
         </filterForm.Field>
