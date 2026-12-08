@@ -5,7 +5,7 @@
     "build": {
       "dependsOn": ["^build", "@catalyst-v2/db#db:generate"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".svelte-kit/**", "build/**"]
+      "outputs": [".svelte-kit/**", ".vercel/output/**", "build/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
