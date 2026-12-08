@@ -16,10 +16,9 @@
     StatusBadge,
     UndoBar,
   } from "#lib/components/app/index.js"
-  import type { StatusTone, DataTableColumn } from "#lib/components/app/index.js"
+  import type { DataTableColumn } from "#lib/components/app/index.js"
   import { matchCount } from "#lib/admin/format.ts"
   import { Button } from "#lib/components/ui/button/index.js"
-  import * as Field from "#lib/components/ui/field/index.js"
   import { Label } from "#lib/components/ui/label/index.js"
   import { Textarea } from "#lib/components/ui/textarea/index.js"
   import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
@@ -56,6 +55,12 @@
     error: z.string().optional(),
     message: z.string().optional(),
   })
+
+  interface FailureTextData {
+    [key: string]: string | undefined
+    error?: string
+    message?: string
+  }
 
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 
@@ -146,9 +151,19 @@
       if (result.type === "failure") {
         const parsedFailure = failureDataSchema.safeParse(result.data)
 
+        const failureData: FailureTextData = {}
+
+        if (parsedFailure.success && parsedFailure.data.error !== undefined) {
+          failureData.error = parsedFailure.data.error
+        }
+
+        if (parsedFailure.success && parsedFailure.data.message !== undefined) {
+          failureData.message = parsedFailure.data.message
+        }
+
         panelError = withoutBracketHint(
           failureText(
-            parsedFailure.success ? parsedFailure.data : {},
+            failureData,
             "The account was not deactivated. Try again."
           )
         )

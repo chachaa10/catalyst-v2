@@ -95,7 +95,7 @@ export const canReopenPosting = (facts: PostingFacts, now: Date) =>
   facts.termState === "active" &&
   facts.applicationDeadline.getTime() > now.getTime();
 
-export interface PostingAcceptance {
+interface PostingAcceptance {
   allowed: boolean;
   reason: string | null;
 }

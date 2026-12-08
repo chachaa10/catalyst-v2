@@ -77,7 +77,7 @@
     {#snippet actions()}
       <StatusBadge
         label={statusLabel(placement.clearanceState)}
-        tone={clearanceToneFor(placement.clearanceState)}
+        tone={clearanceToneFor(placement.clearanceState) ?? "neutral"}
       />
       <Button href={data.back.href} variant="outline">{data.back.label}</Button>
     {/snippet}
@@ -112,7 +112,7 @@
                 {/if}
               </p>
             </div>
-            <StatusBadge label={statusLabel(week.status)} tone={warToneFor(week.status)} />
+            <StatusBadge label={statusLabel(week.status)} tone={warToneFor(week.status) ?? "neutral"} />
           </div>
         {/each}
       {/if}

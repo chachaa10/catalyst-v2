@@ -21,19 +21,19 @@ export interface StudentViewer {
   readonly userId: string;
 }
 
-export interface FindSectionCourseInput {
+interface FindSectionCourseInput {
   courseCode: string;
   programId: string;
   sectionCode: string;
 }
 
-export interface SaveImportInput {
+interface SaveImportInput {
   actorId: string;
   actorRole: string;
   rows: ImportSaveRow[];
 }
 
-export interface NewStudentAccounts {
+interface NewStudentAccounts {
   accounts: NewStudentAccount[];
   actorId: string;
   actorRole: string;

@@ -314,13 +314,18 @@ export const listPostings = Effect.fn("internships.listPostings")(
     });
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.listPostings({
+    const query: Parameters<typeof repository.listPostings>[0] = {
       companyId: input.actor.role === "employer" ? input.actor.scopeId : null,
       role: input.actor.role,
       search: input.search.trim(),
-      status: input.status,
       userId: input.actor.userId,
-    });
+    };
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listPostings(query);
   }
 );
 

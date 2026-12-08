@@ -111,7 +111,7 @@ const capture = async (
   device: string,
   size: { height: number; width: number }
 ) => {
-  const phase = process.env.EVIDENCE_PHASE ?? "after";
+  const phase = process.env["EVIDENCE_PHASE"] ?? "after";
   await page.setViewportSize(size);
   await page.screenshot({
     fullPage: true,
@@ -370,8 +370,8 @@ test.describe("the Admin setup contrast", () => {
 
 test.describe("the setup states for the pull request", () => {
   test.skip(
-    process.env.ADMIN_SHOTS === undefined ||
-      process.env.ADMIN_SHOTS.length === 0,
+    process.env["ADMIN_SHOTS"] === undefined ||
+      process.env["ADMIN_SHOTS"].length === 0,
     "Set ADMIN_SHOTS=1 to write the shots."
   );
 

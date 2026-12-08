@@ -1,5 +1,4 @@
 import { applyAction, deserialize } from "$app/forms";
-import type { ActionResult } from "$app/forms";
 
 import { settle } from "#lib/settle.ts";
 
@@ -23,10 +22,14 @@ export const unique = (messages: string[]) => [
 const isAuthFormState = (value: unknown): value is AuthFormState =>
   typeof value === "object" && value !== null;
 
+const decodeAction = (text: string) => deserialize(text);
+
+type FormActionResult = ReturnType<typeof decodeAction>;
+
 const isBooleanValue = (value: string | boolean): value is boolean =>
   typeof value === "boolean";
 
-export const stateOf = (result: ActionResult) => {
+export const stateOf = (result: FormActionResult) => {
   if (result.type === "failure" || result.type === "success") {
     const data: unknown = result.data ?? null;
 
@@ -36,8 +39,8 @@ export const stateOf = (result: ActionResult) => {
   return null;
 };
 
-export type PostOutcome =
-  | { readonly ok: true; readonly result: ActionResult }
+type PostOutcome =
+  | { readonly ok: true; readonly result: FormActionResult }
   | { readonly ok: false; readonly error: string };
 
 export const postAction = async (action: string, values: FormValues) => {

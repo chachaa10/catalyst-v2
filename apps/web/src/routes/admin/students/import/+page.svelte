@@ -13,7 +13,6 @@
     PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
-  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { rosterChecks } from "#lib/admin/roster-checks.ts";
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";

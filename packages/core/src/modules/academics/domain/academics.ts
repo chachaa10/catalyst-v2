@@ -9,7 +9,7 @@ export const sectionYearLevel = (code: string) => {
     normalizeSectionCode(code)
   );
 
-  const yearLevel = match?.groups?.yearLevel;
+  const yearLevel = match?.groups?.["yearLevel"];
 
   return yearLevel === undefined ? null : Number(yearLevel);
 };
@@ -142,14 +142,6 @@ export interface CreateTermInput {
   name: string;
   startsAt: Date;
   state: string;
-}
-
-export interface AddHolidayInput {
-  actorId: string;
-  actorRole: string;
-  date: Date;
-  name: string;
-  termId: string;
 }
 
 export interface CreateSectionInput {

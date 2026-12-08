@@ -22,8 +22,8 @@
 
   interface FormError<V> {
     error: string | null;
-    errors?: Partial<Record<keyof V, string[]>>;
-    values?: V;
+    errors?: Partial<Record<keyof V, string[]>> | undefined;
+    values?: V | undefined;
   }
 
   const valuesSchema = z.object({

@@ -1,5 +1,3 @@
-import type { Database } from "@db/index";
-
 import type {
   AdviserFixture,
   ApplicationFixture,
@@ -28,7 +26,7 @@ export interface CourseView {
   programId: string;
 }
 
-export interface TermView {
+interface TermView {
   code: string;
   id: string;
   name: string;
@@ -74,7 +72,7 @@ export interface PostingView {
 }
 
 export interface ApplicationView {
-  coverLetterDocumentId?: string;
+  coverLetterDocumentId?: string | undefined;
   fixture: ApplicationFixture;
   id: string;
   posting: PostingView;
@@ -112,14 +110,4 @@ export interface Academics {
   sectionCourses: Map<string, SectionCourseView>;
   sections: Map<string, SectionView>;
   term: TermView;
-}
-
-export interface SeedContext {
-  academics: Academics;
-  companies: Map<string, CompanyView>;
-  db: Database;
-  employers: EmployerView[];
-  now: Date;
-  people: SeedPeople;
-  students: StudentView[];
 }

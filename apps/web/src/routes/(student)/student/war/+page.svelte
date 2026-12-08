@@ -210,7 +210,6 @@
     />
   {:else if weeks.length === 0}
     <EmptyState
-      action={undefined}
       description="Start a week with a draft, or upload a report that the supervisor already signed."
       title="No weekly report yet"
     />

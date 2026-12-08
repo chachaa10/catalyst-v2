@@ -66,7 +66,7 @@ const contrastRatio = async (locator: Locator) =>
           .backgroundColor.match(/[\d.]+/gu)
           ?.map(Number) ?? [];
 
-      const colour = [
+      const colour: [number, number, number, number] = [
         parts[0] ?? 0,
         parts[1] ?? 0,
         parts[2] ?? 0,

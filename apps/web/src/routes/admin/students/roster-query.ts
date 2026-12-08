@@ -1,4 +1,3 @@
-import type { ActionResult } from "$app/forms";
 import type { StudentRow } from "@catalyst-v2/core/students";
 import type { QueryClient, QueryKey } from "@tanstack/svelte-query";
 import { queryOptions } from "@tanstack/svelte-query";
@@ -38,6 +37,8 @@ interface RosterWriteOutcome {
   readonly ok: boolean;
 }
 
+type RosterPostResult = Awaited<ReturnType<typeof postAction>>;
+
 const studentRowSchema = z.object({
   accountState: z.enum(["active", "deactivated", "none"]),
   email: z.string(),
@@ -74,13 +75,16 @@ const isRosterActionData = (value: unknown): value is RosterActionData =>
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const reconcileCache = async (
   client: QueryClient,
   plan: RosterCachePlan,
   filter: { readonly exact: true; readonly queryKey: QueryKey },
   snapshot: StudentRow[],
   previous: { readonly dataUpdatedAt: number } | undefined,
-  result: ActionResult | null
+  result: RosterPostResult
 ) => {
   const data =
     result?.type === "success" && isRosterActionData(result.data)
@@ -90,9 +94,11 @@ const reconcileCache = async (
   const next = data === undefined ? null : plan.reconcile(snapshot, data);
 
   if (next === null) {
-    client.setQueryData(plan.queryKey, snapshot, {
-      updatedAt: previous?.dataUpdatedAt,
-    });
+    client.setQueryData(
+      plan.queryKey,
+      snapshot,
+      setDataOptions(previous?.dataUpdatedAt)
+    );
 
     return;
   }
@@ -101,23 +107,25 @@ const reconcileCache = async (
   await client.invalidateQueries(filter);
 };
 
-const outcomeOf = (result: ActionResult | null) => {
+const outcomeOf = (result: RosterPostResult) => {
   if (result?.type === "redirect") {
     return { ok: true } satisfies RosterWriteOutcome;
   }
 
   if (result?.type === "success") {
-    return {
-      data: isRosterActionData(result.data) ? result.data : undefined,
-      ok: true,
-    } satisfies RosterWriteOutcome;
+    const data = isRosterActionData(result.data) ? result.data : undefined;
+
+    return (
+      data === undefined ? { ok: true } : { data, ok: true }
+    ) satisfies RosterWriteOutcome;
   }
 
   if (result?.type === "failure") {
-    return {
-      failure: isRosterActionData(result.data) ? result.data : undefined,
-      ok: false,
-    } satisfies RosterWriteOutcome;
+    const failure = isRosterActionData(result.data) ? result.data : undefined;
+
+    return (
+      failure === undefined ? { ok: false } : { failure, ok: false }
+    ) satisfies RosterWriteOutcome;
   }
 
   return {
@@ -155,9 +163,11 @@ const writeRosterCache = async (
     const next = plan.optimistic(snapshot);
 
     if (next !== snapshot) {
-      client.setQueryData(plan.queryKey, next, {
-        updatedAt: previous?.dataUpdatedAt,
-      });
+      client.setQueryData(
+        plan.queryKey,
+        next,
+        setDataOptions(previous?.dataUpdatedAt)
+      );
     }
   }
 

@@ -19,13 +19,13 @@ const isRecord = (value: unknown): value is JsonObject =>
 
 const isAdminHomeView = (value: unknown): value is AdminHomeView =>
   isRecord(value) &&
-  Array.isArray(value.blockedStaff) &&
-  Array.isArray(value.cards) &&
-  isRecord(value.counts) &&
-  Array.isArray(value.failedNotices) &&
-  isRecord(value.nextAction) &&
-  Array.isArray(value.setupChecks) &&
-  typeof value.unreadNotices === "number";
+  Array.isArray(value["blockedStaff"]) &&
+  Array.isArray(value["cards"]) &&
+  isRecord(value["counts"]) &&
+  Array.isArray(value["failedNotices"]) &&
+  isRecord(value["nextAction"]) &&
+  Array.isArray(value["setupChecks"]) &&
+  typeof value["unreadNotices"] === "number";
 
 export interface HomeScope {
   assignmentId: string;

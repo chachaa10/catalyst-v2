@@ -34,12 +34,7 @@ import type {
 } from "@catalyst-v2/core/placements";
 
 import { toManilaDateInput } from "#lib/ojt/manila.js";
-import type {
-  AdviserClearanceRow,
-  AdviserNarrativeRow,
-  NarrativeStatus,
-  WarWeekRow,
-} from "#lib/ojt/views.js";
+import type { NarrativeStatus } from "#lib/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
@@ -531,12 +526,6 @@ export const listAdviserNarratives = async (input: ActorInput) =>
       ? { ok: true, value: result.value.narratives.map(toNarrativeRow) }
       : result
   );
-
-export interface AdviserReviewQueueSources {
-  folders: OjtResult<AdviserClearanceRow[]>;
-  narratives: OjtResult<AdviserNarrativeRow[]>;
-  war: OjtResult<WarWeekRow[]>;
-}
 
 const listUnavailable = (message: string) => ({
   failure: { code: "UNAVAILABLE", message },

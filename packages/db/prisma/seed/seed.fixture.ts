@@ -206,7 +206,7 @@ export interface SectionFixture {
   yearLevel: 3 | 4;
 }
 
-export const BASE_SECTIONS = [
+const BASE_SECTIONS = [
   {
     adviserKey: "elena",
     code: "BSIS3A",
@@ -251,7 +251,7 @@ export interface AdviserFixture {
   sectionCode: string;
 }
 
-export const BASE_ADVISERS = [
+const BASE_ADVISERS = [
   {
     email: "adviser1@example.com",
     key: "elena",
@@ -315,7 +315,7 @@ export interface CompanyFixture {
   website: string;
 }
 
-export const BASE_COMPANIES = [
+const BASE_COMPANIES = [
   {
     address: "12F One Cyber Tower, Quezon City",
     description:
@@ -385,7 +385,7 @@ export interface EmployerFixture {
   name: string;
 }
 
-export const BASE_EMPLOYERS = [
+const BASE_EMPLOYERS = [
   {
     companyKey: "northwind",
     email: "employer1@example.com",
@@ -420,7 +420,7 @@ export const BASE_EMPLOYERS = [
 
 export interface PostingFixture {
   companyKey: string;
-  conditions?: string;
+  conditions?: string | undefined;
   description: string;
   key: string;
   location: string;
@@ -431,7 +431,7 @@ export interface PostingFixture {
   workMode: WorkMode;
 }
 
-export const BASE_POSTINGS: readonly PostingFixture[] = [
+const BASE_POSTINGS: readonly PostingFixture[] = [
   {
     companyKey: "northwind",
     conditions: "Basic networking and troubleshooting skills.",
@@ -546,18 +546,18 @@ export const BASE_POSTINGS: readonly PostingFixture[] = [
 ] satisfies readonly PostingFixture[];
 
 export interface ApplicationFixture {
-  coverLetter?: boolean;
-  decidedDaysAgo?: number;
+  coverLetter?: boolean | undefined;
+  decidedDaysAgo?: number | undefined;
   key: string;
   postingKey: string;
-  rejectionReason?: string;
+  rejectionReason?: string | undefined;
   status: ApplicationStatus;
   studentKey: string;
   submittedDaysAgo: number;
-  withdrawnDaysAgo?: number;
+  withdrawnDaysAgo?: number | undefined;
 }
 
-export const BASE_APPLICATIONS: readonly ApplicationFixture[] = [
+const BASE_APPLICATIONS: readonly ApplicationFixture[] = [
   {
     coverLetter: true,
     decidedDaysAgo: 70,
@@ -673,7 +673,7 @@ export interface InterviewFixture {
   offsetDays: number;
 }
 
-export const BASE_INTERVIEWS = [
+const BASE_INTERVIEWS = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -703,12 +703,12 @@ export const BASE_INTERVIEWS = [
 export interface OfferFixture {
   applicationKey: string;
   companyKey: string;
-  respondedDaysAgo?: number;
+  respondedDaysAgo?: number | undefined;
   responseDeadlineOffset: number;
   status: OfferStatus;
 }
 
-export const BASE_OFFERS: readonly OfferFixture[] = [
+const BASE_OFFERS: readonly OfferFixture[] = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -761,15 +761,15 @@ export const BASE_OFFERS: readonly OfferFixture[] = [
 
 export interface WeeklyReportFixture {
   approvedHours: number;
-  employerComment?: string;
+  employerComment?: string | undefined;
   placementKey: string;
-  rejectionReason?: string;
+  rejectionReason?: string | undefined;
   revision: number;
   status: WeeklyReportStatus;
   weekOffset: number;
 }
 
-export const BASE_WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
+const BASE_WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
   {
     approvedHours: 40,
     employerComment:
@@ -818,7 +818,7 @@ export const BASE_WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
   },
 ] satisfies readonly WeeklyReportFixture[];
 
-export interface EvaluationScoreFixture {
+interface EvaluationScoreFixture {
   criterion: EvaluationCriterion;
   score: number;
 }
@@ -833,7 +833,7 @@ export interface EvaluationFixture {
   summaryScore?: string;
 }
 
-export const BASE_EVALUATIONS: readonly EvaluationFixture[] = [
+const BASE_EVALUATIONS: readonly EvaluationFixture[] = [
   {
     comments:
       "Jose worked well with the operations team and met every deadline.",

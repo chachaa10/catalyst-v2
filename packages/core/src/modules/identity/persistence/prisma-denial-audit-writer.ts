@@ -49,19 +49,22 @@ export const createPrismaDenialAuditWriter = (
               ? undefined
               : metadata;
 
-          await db.auditEvent.create({
-            data: {
-              action: input.action,
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: jsonMetadata,
-              outcome: input.outcome,
-              reason: trimReason(input.reason),
-              requestId: input.requestId ?? null,
-              targetId: input.targetId ?? null,
-              targetType: input.targetType,
-            },
-          });
+          const data: Prisma.AuditEventUncheckedCreateInput = {
+            action: input.action,
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: input.outcome,
+            reason: trimReason(input.reason),
+            requestId: input.requestId ?? null,
+            targetId: input.targetId ?? null,
+            targetType: input.targetType,
+          };
+
+          if (jsonMetadata !== undefined) {
+            data.metadata = jsonMetadata;
+          }
+
+          await db.auditEvent.create({ data });
         },
       }),
   }) satisfies DenialAuditWriter["Service"];

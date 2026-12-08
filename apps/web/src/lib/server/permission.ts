@@ -17,7 +17,7 @@ export const requirePermission = async (
   }
 };
 
-export const grantsOf = (actor: Actor) => actor.grants ?? [];
+const grantsOf = (actor: Actor) => actor.grants ?? [];
 
 export const loadCan = (actor: Actor) => {
   const grants = grantsOf(actor);

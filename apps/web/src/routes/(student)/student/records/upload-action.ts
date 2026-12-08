@@ -7,7 +7,7 @@ export interface RecordsFailure {
   error: string;
 }
 
-export type RecordsWrite =
+type RecordsWrite =
   | { ok: true; notice: string }
   | { ok: false; failure: RecordsFailure };
 

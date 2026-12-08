@@ -349,7 +349,7 @@
     >
       <assignForm.Field name="adviserId">
         {#snippet children(field)}
-          {@const errors = failure?.errors?.adviserId ?? validationMessages(field.state.meta.errors)}
+          {@const errors = failure?.errors?.["adviserId"] ?? validationMessages(field.state.meta.errors)}
           <div class="grid gap-1">
             <Label for="bulk-adviser" class="text-xs">Adviser</Label>
             <NativeSelect

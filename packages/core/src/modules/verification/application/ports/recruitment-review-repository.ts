@@ -26,7 +26,7 @@ export interface RecruitmentReviewRow {
   submittedAt: string | null;
 }
 
-export interface RecruitmentEvidenceView {
+interface RecruitmentEvidenceView {
   readonly id: string;
   readonly fileName: string;
   readonly sizeBytes: number;

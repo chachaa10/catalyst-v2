@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { settle } from "#lib/settle.ts";
 
-export type ActionValue = string | string[] | null | undefined;
+type ActionValue = string | string[] | null | undefined;
 
 export type ActionData = Record<string, ActionValue>;
 
@@ -58,9 +58,3 @@ export const postFormAction = async (
       data: sent.data ?? null,
     };
   });
-
-export const actionData = (result: FormActionResult) =>
-  result.type === "success" ? result.data : null;
-
-export const actionFailure = (result: FormActionResult) =>
-  result.type === "failure" ? result.data : null;

@@ -13,7 +13,7 @@ import type {
 import { generateOjtFixtures } from "./generate-ojt";
 import { BASE_STUDENTS } from "./seed.fixture";
 
-export interface PlacementFixture {
+interface PlacementFixture {
   endedReason?: string;
   endsOffset: number;
   startsOffset: number;
@@ -21,7 +21,7 @@ export interface PlacementFixture {
   supervisorName: string;
 }
 
-export interface ClearanceRevisionFixture {
+interface ClearanceRevisionFixture {
   decision: PlacementClearanceDecision;
   evidence: readonly ClearanceDocumentKind[];
   returnReason?: string;
@@ -35,13 +35,13 @@ export interface ClearanceFixture {
   outsideCompanyAddress?: string;
   outsideCompanyName?: string;
 
-  placement?: PlacementFixture;
+  placement?: PlacementFixture | undefined;
   revisions: readonly ClearanceRevisionFixture[];
   status: PlacementClearanceStatus;
   studentKey: string;
 }
 
-export const BASE_CLEARANCES: readonly ClearanceFixture[] = [
+const BASE_CLEARANCES: readonly ClearanceFixture[] = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -225,7 +225,7 @@ export interface JournalEntryFixture {
   placementKey: string;
 }
 
-export const BASE_JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
+const BASE_JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
   {
     body: "Set up the onboarding laptop and the account for the new service desk staff.",
     entryOffset: -10,
@@ -264,7 +264,7 @@ export const BASE_JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
   },
 ];
 
-export interface WarDraftDayFixture {
+interface WarDraftDayFixture {
   accomplishments: string;
 
   dayIndex: number;
@@ -280,7 +280,7 @@ export interface WarDraftFixture {
   supervisorName: string;
 }
 
-export interface WarRevisionFixture {
+interface WarRevisionFixture {
   contentSeed: string;
   decidedDaysAfter?: number;
   recordedMinutes?: number;
@@ -291,7 +291,7 @@ export interface WarRevisionFixture {
 }
 
 export interface WarWeekFixture {
-  draft?: WarDraftFixture;
+  draft?: WarDraftFixture | undefined;
   key: string;
   placementKey: string;
   revisions: readonly WarRevisionFixture[];
@@ -306,7 +306,7 @@ const recordedWeeks = (
   minutes: number,
   firstWeekOffset: number
 ) =>
-  Array.from({ length: count }, (_item, index) => ({
+  Array.from({ length: count }, (...[, index]) => ({
     key: `${placementKey}-week-${index + 1}`,
     placementKey,
     revisions: [
@@ -322,7 +322,7 @@ const recordedWeeks = (
     weekOffset: firstWeekOffset + index,
   })) satisfies readonly WarWeekFixture[];
 
-export const BASE_WAR_WEEKS: readonly WarWeekFixture[] = [
+const BASE_WAR_WEEKS: readonly WarWeekFixture[] = [
   {
     draft: {
       days: [
@@ -551,7 +551,7 @@ export const BASE_WAR_WEEKS: readonly WarWeekFixture[] = [
   },
 ];
 
-export interface NarrativeRevisionFixture {
+interface NarrativeRevisionFixture {
   contentSeed: string;
   decidedDaysAfter?: number;
   recordedMinutes?: number;
@@ -567,7 +567,7 @@ export interface NarrativeFixture {
   revisions: readonly NarrativeRevisionFixture[];
 }
 
-export const BASE_NARRATIVES: readonly NarrativeFixture[] = [
+const BASE_NARRATIVES: readonly NarrativeFixture[] = [
   {
     key: "jose-narrative",
     placementKey: "jose-bluehorizon-ops",
@@ -699,7 +699,7 @@ export const OJT_TEMPLATES: readonly TemplateFixture[] = [
   },
 ];
 
-export interface RecruitmentSubmissionFixture {
+interface RecruitmentSubmissionFixture {
   decisionItem?: string;
   decisionReason?: string;
   decidedDaysAgo?: number;
@@ -719,7 +719,7 @@ export interface RecruitmentRequestFixture {
   submissions: readonly RecruitmentSubmissionFixture[];
 }
 
-export const BASE_RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
+const BASE_RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
   {
     auditorKey: "carmen",
     closedDaysAgo: 96,
@@ -806,7 +806,7 @@ export interface TargetChangeFixture {
   recordedDaysAgo: number;
 }
 
-export const BASE_PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
+const BASE_PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
   {
     adviserKey: "elena",
     newTargetMinutes: 25_800,

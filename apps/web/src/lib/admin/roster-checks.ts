@@ -5,7 +5,7 @@ export interface RosterCheckRow {
   studentId: string;
 }
 
-export interface RosterCheckFailure {
+interface RosterCheckFailure {
   line: number;
   reason: string;
   studentId: string;
@@ -55,9 +55,12 @@ export const rosterChecks = (rows: RosterCheckRow[]) => {
       continue;
     }
 
+    const reason = row.errors[0]?.trim();
+
     failedRows.push({
       line: row.line,
-      reason: row.errors[0]?.trim() || "No reason recorded.",
+      reason:
+        reason !== undefined && reason !== "" ? reason : "No reason recorded.",
       studentId: row.studentId,
     });
   }

@@ -119,7 +119,12 @@ const contrastRatio = async (locator: Locator) =>
         : ((scaled + 0.055) / 1.055) ** 2.4;
     };
 
-    const luminance = ([red, green, blue]: readonly number[]) =>
+    const luminance = ([red, green, blue]: readonly [
+      number,
+      number,
+      number,
+      number,
+    ]) =>
       0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
 
     const ground = (node: Element | null) => {

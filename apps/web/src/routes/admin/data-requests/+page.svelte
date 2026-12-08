@@ -109,8 +109,8 @@
         Schema.is(Schema.Record(Schema.String, Schema.Unknown))(entry) &&
         "message" in entry
       ) {
-        return isText(entry.message) && entry.message !== ""
-          ? [entry.message]
+        return isText(entry["message"]) && entry["message"] !== ""
+          ? [entry["message"]]
           : []
       }
 

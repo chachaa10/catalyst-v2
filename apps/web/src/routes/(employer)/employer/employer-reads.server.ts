@@ -129,7 +129,9 @@ export const readApplications = async (
   search: string,
   status?: ApplicationStatus
 ) => ({
-  applications: await listCompanyApplications({ actor, search, status }),
+  applications: await (status === undefined
+    ? listCompanyApplications({ actor, search })
+    : listCompanyApplications({ actor, search, status })),
   search,
   status: status ?? "",
 });

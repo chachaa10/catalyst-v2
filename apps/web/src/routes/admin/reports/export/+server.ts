@@ -45,16 +45,17 @@ export const GET: RequestHandler = async ({ request, url }) => {
     ? url.searchParams.get("term")
     : null;
 
+  const status = placementStatuses.find(
+    (value) => value === (url.searchParams.get("status") ?? "")
+  );
+
   const result = await runServerEffect(
     exportOjtAggregate({
       actor,
-      filter: {
-        programId: program,
-        status: placementStatuses.find(
-          (value) => value === (url.searchParams.get("status") ?? "")
-        ),
-        termId: term,
-      },
+      filter:
+        status === undefined
+          ? { programId: program, termId: term }
+          : { programId: program, status, termId: term },
     })
   );
 

@@ -122,7 +122,7 @@ const factsOf = (record: PostingRecord) => ({
 });
 
 interface PostingFilter {
-  status?: PostingsQuery["status"];
+  status?: PostingFacts["status"];
 
   title?: { contains: string; mode: "insensitive" };
 }
@@ -417,13 +417,15 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the postings."),
       try: async () => {
-        const filter: PostingFilter = {
-          status: query.status ?? undefined,
-          title:
-            query.search.length > 0
-              ? { contains: query.search, mode: "insensitive" }
-              : undefined,
-        };
+        const filter: PostingFilter = {};
+
+        if (query.status !== undefined) {
+          filter.status = query.status;
+        }
+
+        if (query.search.length > 0) {
+          filter.title = { contains: query.search, mode: "insensitive" };
+        }
 
         if (query.role === "employer") {
           return await findEmployerPostings(db, query.companyId, filter);

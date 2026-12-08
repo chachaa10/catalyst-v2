@@ -4,11 +4,6 @@ interface CourseLabelSource {
   sectionCode: string;
 }
 
-export interface SectionAssignment {
-  sectionCode: string;
-  courseCodes: string[];
-}
-
 export const courseLabel = (courses: CourseLabelSource[], id: string) => {
   const course = courses.find((item) => item.id === id);
 
@@ -16,11 +11,6 @@ export const courseLabel = (courses: CourseLabelSource[], id: string) => {
     ? id
     : `${course.courseCode} · ${course.sectionCode}`;
 };
-
-export const allCoursesSelected = (
-  courses: CourseLabelSource[],
-  selected: string[]
-) => courses.length > 0 && selected.length === courses.length;
 
 export const groupBySection = (courses: CourseLabelSource[], ids: string[]) => {
   const sections = new Map<string, string[]>();

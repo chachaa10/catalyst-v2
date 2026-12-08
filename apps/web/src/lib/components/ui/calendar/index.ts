@@ -10,8 +10,6 @@ export { default as Months } from "./calendar-months.svelte";
 
 export { default as GridRow } from "./calendar-grid-row.svelte";
 
-export { default as Heading } from "./calendar-heading.svelte";
-
 export { default as GridBody } from "./calendar-grid-body.svelte";
 
 export { default as GridHead } from "./calendar-grid-head.svelte";

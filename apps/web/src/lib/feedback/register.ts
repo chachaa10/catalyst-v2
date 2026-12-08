@@ -359,8 +359,6 @@ export const feedback = {
   },
 } as const satisfies Record<string, FeedbackEntry>;
 
-export type FeedbackKey = keyof typeof feedback;
-
 export const fill = (text: string, values: Record<string, string>) => {
   let result = text;
 

@@ -8,7 +8,7 @@ export interface EffectiveTerms {
   readonly effectiveAt: Date;
 }
 
-export interface TermsStatus {
+interface TermsStatus {
   readonly current: EffectiveTerms | null;
   readonly pending: EffectiveTerms | null;
 }

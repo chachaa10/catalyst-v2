@@ -8,7 +8,10 @@ import {
 } from "@/lib/documents/published-copy.js";
 
 const words = (count: number) =>
-  Array.from({ length: count }, (_value, index) => `word${index}`).join(" ");
+  Array.from(
+    Array.from({ length: count }).keys(),
+    (index) => `word${index}`
+  ).join(" ");
 
 const copyTextSchema = z.union([z.string(), z.null(), z.undefined()]);
 

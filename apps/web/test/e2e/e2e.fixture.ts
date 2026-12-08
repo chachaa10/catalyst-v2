@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { fixturesPath } from "./env";
 
-export interface E2eFixtures {
+interface E2eFixtures {
   admin: { email: string; password: string };
   clearance: { id: string };
   company: { address: string; id: string; name: string };

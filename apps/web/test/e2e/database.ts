@@ -14,14 +14,14 @@ const psql = (database: string, statement: string) => {
   });
 };
 
-export const createDatabase = () => {
+const createDatabase = () => {
   const base = baseDatabaseUrl();
   guardE2eDatabase();
   psql(base, `DROP DATABASE IF EXISTS "${e2eDatabaseName}" WITH (FORCE)`);
   psql(base, `CREATE DATABASE "${e2eDatabaseName}"`);
 };
 
-export const migrate = () => {
+const migrate = () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   execFileSync("bunx", ["prisma", "migrate", "deploy"], {
     cwd: `${repositoryRoot}/packages/db`,
@@ -30,7 +30,7 @@ export const migrate = () => {
   });
 };
 
-export const seed = () => {
+const seed = () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   execFileSync("bun", [`${import.meta.dirname}/seed.ts`], {
     env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },

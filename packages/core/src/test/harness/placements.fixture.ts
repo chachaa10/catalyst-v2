@@ -1,21 +1,9 @@
 import type { Database } from "@catalyst-v2/db";
-import type { Actor } from "@core/shared/actor";
+import type { Prisma } from "@catalyst-v2/db/generated";
 
-import type { MinimumSeed } from "./minimum.fixture";
 import { seedMinimum, uniqueSlug } from "./minimum.fixture";
 
-export type SeededEvaluation = "adviser" | "employer";
-
-export interface PlacementSeed extends MinimumSeed {
-  readonly adviserEvaluationId: string | null;
-  readonly companyId: string;
-  readonly employerEvaluationId: string | null;
-  readonly inactiveAdviserActor: Actor;
-  readonly nextAdviserActor: Actor;
-  readonly placementId: string;
-  readonly profileId: string;
-  readonly studentUserId: string;
-}
+type SeededEvaluation = "adviser" | "employer";
 
 export interface PlacementOptions {
   approvedHours?: number;
@@ -208,16 +196,19 @@ export const seedPlacement = async (
       },
     });
 
-    await db.weeklyReport.create({
-      data: {
-        approvedHours: options.approvedHours,
-        documentId: report.id,
-        placementId,
-        status: "approved",
-        weekEnd: new Date("2026-08-09T00:00:00.000Z"),
-        weekStart: new Date("2026-08-03T00:00:00.000Z"),
-      },
-    });
+    const reportData: Prisma.WeeklyReportUncheckedCreateInput = {
+      documentId: report.id,
+      placementId,
+      status: "approved",
+      weekEnd: new Date("2026-08-09T00:00:00.000Z"),
+      weekStart: new Date("2026-08-03T00:00:00.000Z"),
+    };
+
+    if (options.approvedHours !== undefined) {
+      reportData.approvedHours = options.approvedHours;
+    }
+
+    await db.weeklyReport.create({ data: reportData });
   }
 
   const nextAdviserActor = await createAccount(db, {

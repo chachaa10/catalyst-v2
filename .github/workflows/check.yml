@@ -43,7 +43,7 @@ jobs:
         if: matrix.check == 'lint'
         run: bun run db:generate
 
-      - name: Run type-aware Oxlint, Oxfmt, and native tags
+      - name: Run type-aware Oxlint, Oxfmt, native tags, and dead-code checks
         if: matrix.check == 'lint'
         run: bun run check
 

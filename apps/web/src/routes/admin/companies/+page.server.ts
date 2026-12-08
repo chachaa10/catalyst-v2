@@ -48,7 +48,9 @@ export const load = (async ({ parent, url }) => {
   const requestedPage = pageOf(url.searchParams.get("page"));
 
   const listed = await runServerEffect(
-    listCompanies({ actor, search, status })
+    status === undefined
+      ? listCompanies({ actor, search })
+      : listCompanies({ actor, search, status })
   );
 
   const companies: ReadResult<CompanyRow[]> = listed.ok

@@ -34,9 +34,6 @@ import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
-export const employerFileHref = (documentId: string) =>
-  `/employer/files/${documentId}`;
-
 const toCompanyStatus = (input: {
   company: CompanyDetail | null;
   registration: RecruitmentSubmissionStatus | null;
@@ -240,11 +237,6 @@ export const getOwnCompany: (
     },
   };
 };
-
-export interface OwnCompanySave {
-  duplicateCompanyName: string | null;
-  result: OjtResult<null>;
-}
 
 export const saveOwnCompany = async (input: {
   actor: Actor;
@@ -450,17 +442,6 @@ export const readEmployerFile = async (input: {
         }
       : result
   );
-
-export const readCompanyEvidence = async (input: {
-  actor: Actor;
-  documentId: string;
-}) => await readEmployerFile(input);
-
-export const readApplicantFile = async (input: {
-  actor: Actor;
-  applicationId: string;
-  documentId: string;
-}) => await readEmployerFile(input);
 
 export const listCompanyPlacements = async (input: {
   actor: Actor;

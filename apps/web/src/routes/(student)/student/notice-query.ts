@@ -149,7 +149,6 @@ const outcomeOf = (result: FormActionResult) => {
 export const writeNoticeBoard = async (
   client: QueryClient,
   options: Options,
-  scope: StudentScope,
   element: HTMLFormElement,
   action: string
 ) => {

@@ -50,7 +50,22 @@
   const failureOf = (value: RequestFailureSource | null | undefined) => {
     const parsed = requestFailureSchema.safeParse(value);
 
-    return parsed.success ? (parsed.data satisfies RequestFailure) : null;
+    if (!parsed.success) {
+      return null;
+    }
+
+    const { error, errors, values } = parsed.data;
+    const failure: RequestFailure = { error };
+
+    if (errors !== undefined) {
+      failure.errors = errors;
+    }
+
+    if (values !== undefined) {
+      failure.values = values;
+    }
+
+    return failure;
   };
 
   const requestStatusSchema = z.enum([
@@ -186,7 +201,7 @@
         <input name="assignment" type="hidden" value={data.scope.assignmentId} />
         <form.Field name="type">
           {#snippet children(field)}
-            {@const errors = failure?.errors?.type ?? messages(field.state.meta.errors)}
+            {@const errors = failure?.errors?.["type"] ?? messages(field.state.meta.errors)}
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label for="request-type">Request type</Field.Label>
               <NativeSelect
@@ -212,7 +227,7 @@
 
         <form.Field name="details">
           {#snippet children(field)}
-            {@const errors = failure?.errors?.details ?? messages(field.state.meta.errors)}
+            {@const errors = failure?.errors?.["details"] ?? messages(field.state.meta.errors)}
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label for="request-details">Details</Field.Label>
               <Textarea

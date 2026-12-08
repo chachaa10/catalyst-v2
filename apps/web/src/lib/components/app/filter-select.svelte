@@ -8,6 +8,16 @@
   } from "#lib/components/ui/select/index.js";
   import { cn } from "#lib/utils.js";
 
+  interface SelectForwardedProps {
+    name?: string;
+    onValueChange?: (value: string) => void;
+  }
+
+  interface TriggerForwardedProps {
+    id?: string;
+    "aria-label"?: string;
+  }
+
   let {
     value = $bindable(""),
     options,
@@ -37,19 +47,45 @@
   const resolvedPlaceholder = $derived(
     placeholder ?? emptyLabel ?? "Select one"
   );
+
+  const selectProps = $derived.by(() => {
+    const props: SelectForwardedProps = {};
+
+    if (name !== undefined) {
+      props.name = name;
+    }
+
+    if (onValueChange !== undefined) {
+      props.onValueChange = onValueChange;
+    }
+
+    return props;
+  });
+
+  const triggerProps = $derived.by(() => {
+    const props: TriggerForwardedProps = {};
+
+    if (id !== undefined) {
+      props.id = id;
+    }
+
+    if (label !== undefined) {
+      props["aria-label"] = label;
+    }
+
+    return props;
+  });
 </script>
 
 <Select
   type="single"
-  {name}
+  {...selectProps}
   {disabled}
-  {onValueChange}
   items={options}
   bind:value
 >
   <SelectTrigger
-    {id}
-    aria-label={label}
+    {...triggerProps}
     class={cn("h-12 w-full data-[size=default]:h-12", className)}
     data-slot="filter-select-trigger"
   >

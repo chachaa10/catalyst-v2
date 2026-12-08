@@ -24,11 +24,8 @@
     NativeSelect,
     NativeSelectOption
   } from "#lib/components/ui/native-select/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
-import { formatDate } from "#lib/ojt/format.js";
-  import type { WarDraftForm } from "#lib/ojt/war-schema.js";
-  import { warDraftSchema } from "#lib/ojt/war-schema.js";
-import { weekDays } from "#lib/ojt/week.js";
+  import { formatDate } from "#lib/ojt/format.js";
+  import { weekDays } from "#lib/ojt/week.js";
 import WarDailyWork from "./war-daily-work.svelte";
 
   import type { JournalEntry } from "#lib/ojt/views.js";
@@ -48,16 +45,69 @@ import WarDailyWork from "./war-daily-work.svelte";
   let { action, form: initialForm, journalNotes, scope, showDelete }: Props =
     $props();
 
+  interface WriteFailure {
+    error: string;
+    errors?: Record<string, string[]> | undefined;
+    values?: DraftFailure["values"] | undefined;
+  }
+
+  type WriteOutcome =
+    | {
+        kind: "saved" | "deleted" | "signed";
+        message?: string | undefined;
+        reportId: string;
+        status: "changed";
+      }
+    | { kind: "saved"; reportId: string; status: "unchanged" };
+
+  const toDraftFailure = (value: WriteFailure) => {
+    const failure: DraftFailure = { error: value.error };
+
+    if (value.errors !== undefined) {
+      failure.errors = value.errors;
+    }
+
+    if (value.values !== undefined) {
+      failure.values = value.values;
+    }
+
+    return failure;
+  };
+
+  const toDraftOutcome = (value: WriteOutcome) => {
+    if (value.status === "unchanged") {
+      const unchanged: DraftOutcome = {
+        kind: "saved",
+        reportId: value.reportId,
+        status: "unchanged",
+      };
+
+      return unchanged;
+    }
+
+    const outcome: DraftOutcome = {
+      kind: value.kind,
+      reportId: value.reportId,
+      status: "changed",
+    };
+
+    if (value.message !== undefined) {
+      outcome.message = value.message;
+    }
+
+    return outcome;
+  };
+
   const isWriteFailure = (result: {
     ok: boolean;
-    failure?: DraftFailure;
-  }): result is { ok: false; failure: DraftFailure } =>
+    failure?: WriteFailure | undefined;
+  }): result is { ok: false; failure: WriteFailure } =>
     !result.ok && result.failure !== undefined;
 
   const isWriteOutcome = (result: {
     ok: boolean;
-    outcome?: DraftOutcome;
-  }): result is { ok: true; outcome: DraftOutcome } =>
+    outcome?: WriteOutcome | undefined;
+  }): result is { ok: true; outcome: WriteOutcome } =>
     result.ok && result.outcome !== undefined;
 
   const client = useQueryClient();
@@ -69,7 +119,7 @@ import WarDailyWork from "./war-daily-work.svelte";
       const result = await sendDraftAction(action, scope.assignmentId, value);
 
       if (isWriteFailure(result)) {
-        ({ failure } = result);
+        failure = toDraftFailure(result.failure);
 
         return;
       }
@@ -82,7 +132,9 @@ import WarDailyWork from "./war-daily-work.svelte";
         return;
       }
 
-      if (result.outcome.status === "unchanged") {
+      const outcome = toDraftOutcome(result.outcome);
+
+      if (outcome.status === "unchanged") {
         status = "That draft is already saved. No changes made.";
 
         return;
@@ -104,15 +156,6 @@ import WarDailyWork from "./war-daily-work.svelte";
   let noteId = $state("");
   let copied = $state("");
   let canSelectNote = $state(false);
-  let editorElement: HTMLFormElement | undefined;
-
-  const rememberEditor = (element: HTMLFormElement) => {
-    editorElement = element;
-
-    return () => {
-      editorElement = undefined;
-    };
-  };
 
   onMount(() => {
     canSelectNote = true;
@@ -191,7 +234,6 @@ import WarDailyWork from "./war-daily-work.svelte";
 
 <form
   action={action}
-  {@attach rememberEditor}
   class="space-y-6"
   method="POST"
   onsubmit={submit}

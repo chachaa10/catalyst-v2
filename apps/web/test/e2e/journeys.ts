@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { sectionOfPath } from "@/lib/navigation/work-nav";
 
-export const navGroups = [
+const navGroups = [
   "Home",
   "School setup",
   "People",
@@ -23,7 +23,7 @@ export const expectNavGroups = async (page: Page) => {
   expect(labels.map((label) => label.trim())).toEqual([...navGroups]);
 };
 
-export const expectCurrentItem = async (page: Page) => {
+const expectCurrentItem = async (page: Page) => {
   const nav = page.getByRole("navigation", { name: "Admin navigation" });
 
   const current = nav.locator("a[aria-current]");
@@ -58,22 +58,4 @@ export const expectAnnouncement = async (page: Page, text: string | RegExp) => {
   await expect(
     page.locator('main [role="status"]').filter({ hasText: /\S/u }).first()
   ).toHaveText(text);
-};
-
-export const expectReasonDialog = async (
-  page: Page,
-  title: string,
-  confirmLabel: string
-) => {
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(title);
-  await expect(
-    dialog.getByRole("button", { name: confirmLabel })
-  ).toBeDisabled();
-  await expect(dialog.getByRole("status")).toHaveText(
-    "Enter a reason to continue."
-  );
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toBeHidden();
 };

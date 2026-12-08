@@ -308,7 +308,7 @@ test.describe("the student next action", () => {
 
 test.describe("the Home states for the pull request", () => {
   test.skip(
-    process.env.HOME_SHOTS === undefined || process.env.HOME_SHOTS === "",
+    process.env["HOME_SHOTS"] === undefined || process.env["HOME_SHOTS"] === "",
     "Set HOME_SHOTS=1 to write the screenshots."
   );
 

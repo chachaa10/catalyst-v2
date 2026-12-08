@@ -5,7 +5,6 @@
 
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
 
   import type { OwnMembershipView } from "#lib/ojt/views.js";

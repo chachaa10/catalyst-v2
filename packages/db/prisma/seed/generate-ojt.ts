@@ -40,7 +40,7 @@ const CLEARANCE_EVIDENCE = [
 
 const SCORE_TARGETS = [18_000, 25_200, 25_800] as const;
 
-export interface GeneratedOjtFixtures {
+interface GeneratedOjtFixtures {
   clearances: ClearanceFixture[];
   journalEntries: JournalEntryFixture[];
   narratives: NarrativeFixture[];

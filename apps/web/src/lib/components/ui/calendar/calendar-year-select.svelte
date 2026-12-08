@@ -7,6 +7,7 @@
 		SelectValue,
 	} from "#lib/components/ui/select/index.js";
 	import { cn } from "#lib/utils.js";
+	import { isFormatFunction } from "#lib/components/ui/date-format.js";
 
 	let {
 		class: className,
@@ -23,7 +24,8 @@
 	} = $props();
 
 	const yearLabel = (year: number) => {
-		if (typeof yearFormat === "function") return yearFormat(year);
+		if (isFormatFunction(yearFormat)) {return yearFormat(year);}
+
 		return new Intl.DateTimeFormat("en-US", { year: yearFormat, timeZone: "UTC" }).format(
 			new Date(Date.UTC(year, 0, 1))
 		);

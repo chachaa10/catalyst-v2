@@ -1797,6 +1797,49 @@ export const createPrismaAcademicsRepository = (db: Database) =>
               })
             : [];
 
+          const where: Prisma.SectionCourseWhereInput = {
+            section: { archivedAt: null },
+          };
+
+          if (search) {
+            where.OR = [
+              {
+                section: {
+                  code: { contains: search, mode: "insensitive" },
+                },
+              },
+              {
+                practicumCourse: {
+                  code: { contains: search, mode: "insensitive" },
+                },
+              },
+              {
+                practicumCourse: {
+                  name: { contains: search, mode: "insensitive" },
+                },
+              },
+              {
+                section: {
+                  program: { code: { contains: search, mode: "insensitive" } },
+                },
+              },
+              {
+                section: {
+                  term: { code: { contains: search, mode: "insensitive" } },
+                },
+              },
+              ...(matchingAdvisers.length > 0
+                ? [
+                    {
+                      adviserId: {
+                        in: matchingAdvisers.map((adviser) => adviser.id),
+                      },
+                    },
+                  ]
+                : []),
+            ];
+          }
+
           const rows = await db.sectionCourse.findMany({
             include: {
               _count: { select: { enrollments: true } },
@@ -1814,51 +1857,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
               { section: { code: "asc" } },
               { practicumCourse: { code: "asc" } },
             ],
-            where: {
-              OR: search
-                ? [
-                    {
-                      section: {
-                        code: { contains: search, mode: "insensitive" },
-                      },
-                    },
-                    {
-                      practicumCourse: {
-                        code: { contains: search, mode: "insensitive" },
-                      },
-                    },
-                    {
-                      practicumCourse: {
-                        name: { contains: search, mode: "insensitive" },
-                      },
-                    },
-                    {
-                      section: {
-                        program: {
-                          code: { contains: search, mode: "insensitive" },
-                        },
-                      },
-                    },
-                    {
-                      section: {
-                        term: {
-                          code: { contains: search, mode: "insensitive" },
-                        },
-                      },
-                    },
-                    ...(matchingAdvisers.length > 0
-                      ? [
-                          {
-                            adviserId: {
-                              in: matchingAdvisers.map((adviser) => adviser.id),
-                            },
-                          },
-                        ]
-                      : []),
-                  ]
-                : undefined,
-              section: { archivedAt: null },
-            },
+            where,
           });
 
           const adviserIds = [...new Set(rows.map((row) => row.adviserId))];
@@ -1894,8 +1893,45 @@ export const createPrismaAcademicsRepository = (db: Database) =>
     listSections: (filter) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not list the sections."),
-        try: async () =>
-          await db.section.findMany({
+        try: async () => {
+          const search = filter.search.trim();
+          const where: Prisma.SectionWhereInput = {};
+          const archivedAt = archivedWhere(filter.archive);
+
+          if (archivedAt !== undefined) {
+            where.archivedAt = archivedAt;
+          }
+
+          if (search) {
+            where.OR = [
+              { code: { contains: search, mode: "insensitive" } },
+              {
+                program: { code: { contains: search, mode: "insensitive" } },
+              },
+              {
+                program: { name: { contains: search, mode: "insensitive" } },
+              },
+              { term: { code: { contains: search, mode: "insensitive" } } },
+              {
+                term: { name: { contains: search, mode: "insensitive" } },
+              },
+            ];
+          }
+
+          if (filter.programCode) {
+            where.program = {
+              code: {
+                contains: filter.programCode.trim().toLowerCase(),
+                mode: "insensitive",
+              },
+            };
+          }
+
+          if (filter.termCode) {
+            where.term = { code: filter.termCode.trim() };
+          }
+
+          return await db.section.findMany({
             include: {
               program: true,
               sectionCourses: {
@@ -1906,63 +1942,9 @@ export const createPrismaAcademicsRepository = (db: Database) =>
             },
             orderBy: { code: "asc" },
             take: 100,
-            where: {
-              OR: filter.search.trim()
-                ? [
-                    {
-                      code: {
-                        contains: filter.search.trim(),
-                        mode: "insensitive",
-                      },
-                    },
-                    {
-                      program: {
-                        code: {
-                          contains: filter.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                    {
-                      program: {
-                        name: {
-                          contains: filter.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                    {
-                      term: {
-                        code: {
-                          contains: filter.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                    {
-                      term: {
-                        name: {
-                          contains: filter.search.trim(),
-                          mode: "insensitive",
-                        },
-                      },
-                    },
-                  ]
-                : undefined,
-              archivedAt: archivedWhere(filter.archive),
-              program: filter.programCode
-                ? {
-                    code: {
-                      contains: filter.programCode.trim().toLowerCase(),
-                      mode: "insensitive",
-                    },
-                  }
-                : undefined,
-              term: filter.termCode
-                ? { code: filter.termCode.trim() }
-                : undefined,
-            },
-          }),
+            where,
+          });
+        },
       }).pipe(
         Effect.map((rows) =>
           rows.map((row) => ({
@@ -1985,8 +1967,27 @@ export const createPrismaAcademicsRepository = (db: Database) =>
     listTerms: (filter) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not list the terms."),
-        try: async () =>
-          await db.term.findMany({
+        try: async () => {
+          const search = filter.search.trim();
+          const where: Prisma.TermWhereInput = {};
+          const archivedAt = archivedWhere(filter.archive);
+
+          if (archivedAt !== undefined) {
+            where.archivedAt = archivedAt;
+          }
+
+          if (search) {
+            where.OR = [
+              { code: { contains: search, mode: "insensitive" } },
+              { name: { contains: search, mode: "insensitive" } },
+            ];
+          }
+
+          if (filter.state !== "all") {
+            where.state = { equals: toTermState(filter.state) };
+          }
+
+          return await db.term.findMany({
             include: {
               sections: {
                 include: {
@@ -1998,30 +1999,9 @@ export const createPrismaAcademicsRepository = (db: Database) =>
             },
             orderBy: { startsAt: "desc" },
             take: 100,
-            where: {
-              OR: filter.search.trim()
-                ? [
-                    {
-                      code: {
-                        contains: filter.search.trim(),
-                        mode: "insensitive",
-                      },
-                    },
-                    {
-                      name: {
-                        contains: filter.search.trim(),
-                        mode: "insensitive",
-                      },
-                    },
-                  ]
-                : undefined,
-              archivedAt: archivedWhere(filter.archive),
-              state:
-                filter.state === "all"
-                  ? undefined
-                  : { equals: toTermState(filter.state) },
-            },
-          }),
+            where,
+          });
+        },
       }).pipe(
         Effect.map((rows) =>
           rows.map((row) => ({

@@ -31,11 +31,6 @@ export {
 } from "./alert-dialog-header.svelte";
 
 export {
-  default as Trigger,
-  default as AlertDialogTrigger,
-} from "./alert-dialog-trigger.svelte";
-
-export {
   default as Overlay,
   default as AlertDialogOverlay,
 } from "./alert-dialog-overlay.svelte";

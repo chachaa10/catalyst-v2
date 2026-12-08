@@ -66,9 +66,6 @@ export interface ReviewRequestFacts {
   requestId: string;
 }
 
-export const acceptsSubmission = (request: ReviewRequestFacts) =>
-  request.closedAt === null;
-
 export const canDecideRequest = (
   request: ReviewRequestFacts,
   auditorId: string
@@ -85,10 +82,6 @@ export const canClaimRequest = (
 
 export const canAssignRequest = (request: ReviewRequestFacts) =>
   request.closedAt === null && request.auditorId === null;
-
-export const hasConflict = (request: ReviewRequestFacts) => request.conflicted;
-
-export const nextRevision = (current: number | null) => (current ?? 0) + 1;
 
 export const recruitmentGateCodes = [
   "allowed",

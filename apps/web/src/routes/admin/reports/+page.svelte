@@ -53,7 +53,7 @@
   const csvFileName = (response: Response) => {
     const disposition = response.headers.get("content-disposition") ?? ""
 
-    return /filename="(?<name>[^"]+)"/u.exec(disposition)?.groups?.name ?? "ojt-report.csv"
+    return /filename="(?<name>[^"]+)"/u.exec(disposition)?.groups?.["name"] ?? "ojt-report.csv"
   }
 
   

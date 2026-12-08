@@ -143,14 +143,14 @@ test.describe("the employer workspace", () => {
     if (
       !isJsonRecord(body) ||
       !("placements" in body) ||
-      !isJsonRecord(body.placements) ||
-      !("value" in body.placements) ||
-      !Array.isArray(body.placements.value)
+      !isJsonRecord(body["placements"]) ||
+      !("value" in body["placements"]) ||
+      !Array.isArray(body["placements"]["value"])
     ) {
       throw new Error("The placement response has no rows.");
     }
 
-    const rows: unknown[] = body.placements.value;
+    const rows: unknown[] = body["placements"]["value"];
     expect(rows.length).toBeGreaterThan(0);
 
     for (const row of rows) {

@@ -59,7 +59,7 @@ const isCapturedMessage = (value: PrintableValue): value is CapturedMessage => {
   );
 };
 
-const useColor = process.stdout.isTTY && process.env.NO_COLOR === undefined;
+const useColor = process.stdout.isTTY && process.env["NO_COLOR"] === undefined;
 
 const paint = (code: string, text: string) =>
   useColor ? `\u001B[${code}m${text}\u001B[0m` : text;
@@ -172,7 +172,7 @@ const headerLine = (event: WideEvent) => {
     parts.push(`${method} ${path}`);
   }
 
-  const status = Predicate.isNumber(event.status) ? event.status : null;
+  const status = Predicate.isNumber(event["status"]) ? event["status"] : null;
 
   if (status !== null) {
     parts.push(paint(status >= 400 ? "31" : "32", String(status)));

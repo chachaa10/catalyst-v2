@@ -16,16 +16,9 @@ export {
 
 export { default as Label, default as FieldLabel } from "./field-label.svelte";
 
-export { default as Title, default as FieldTitle } from "./field-title.svelte";
-
 export {
   default as Description,
   default as FieldDescription,
 } from "./field-description.svelte";
-
-export {
-  default as Separator,
-  default as FieldSeparator,
-} from "./field-separator.svelte";
 
 export { default as Error, default as FieldError } from "./field-error.svelte";

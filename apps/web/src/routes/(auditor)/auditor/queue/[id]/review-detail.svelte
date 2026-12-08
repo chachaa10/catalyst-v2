@@ -37,7 +37,7 @@
   import ReviewClaimForm from "./review-claim-form.svelte";
   import ReviewConflictForm from "./review-conflict-form.svelte";
   import ReviewDecisionForm from "./review-decision-form.svelte";
-  import type { DecideValues } from "./schema.js";
+  import type { DecideValues, ReviewFieldErrors } from "./schema.js";
 
   let { data, form }: Pick<PageProps, "data" | "form"> = $props();
 
@@ -85,6 +85,25 @@
     return detail;
   };
 
+  const failureOf = (value: {
+    code: string;
+    error: string;
+    fieldErrors?: ReviewFieldErrors | undefined;
+    values?: DecideValues | undefined;
+  }) => {
+    const failure: ReviewFailure = { code: value.code, error: value.error };
+
+    if (value.fieldErrors !== undefined) {
+      failure.fieldErrors = value.fieldErrors;
+    }
+
+    if (value.values !== undefined) {
+      failure.values = value.values;
+    }
+
+    return failure;
+  };
+
   const writeResultOf = (value: Awaited<ReturnType<typeof writeReview>>) => {
     if ("outcome" in value && value.outcome !== undefined) {
       return { ok: true, outcome: value.outcome } satisfies ReviewResult;
@@ -94,7 +113,7 @@
       const parsed = reviewFailureSchema.safeParse(value.failure);
 
       if (parsed.success) {
-        return { ok: false, failure: parsed.data } satisfies ReviewResult;
+        return { ok: false, failure: failureOf(parsed.data) } satisfies ReviewResult;
       }
     }
 
@@ -168,7 +187,7 @@
       return null;
     }
 
-    return {
+    return failureOf({
       code:
         "code" in initial && isText(initial.code)
           ? initial.code
@@ -182,7 +201,7 @@
         "values" in initial && isDecideValues(initial.values)
           ? initial.values
           : undefined,
-    } satisfies ReviewFailure;
+    });
   })();
 
   const initialNotice =

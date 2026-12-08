@@ -47,8 +47,8 @@
     today,
   }: {
     canChooseProgram: boolean;
-    initialErrors?: Partial<Record<string, string[]>>;
-    initialValues?: Record<string, string>;
+    initialErrors?: Partial<Record<string, string[]>> | undefined;
+    initialValues?: Record<string, string> | undefined;
     programs: Program[];
     queryKey: QueryKey;
     scope: EmployerScope;
@@ -137,7 +137,7 @@
   <div class="grid gap-3 sm:grid-cols-2">
     <draftForm.Field name="programId">
       {#snippet children(field)}
-        {@const errors = initialErrors?.programId ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+        {@const errors = initialErrors?.["programId"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="posting-program">Program</Field.Label>
           <NativeSelect
@@ -163,7 +163,7 @@
     </draftForm.Field>
     <draftForm.Field name="location">
       {#snippet children(field)}
-        {@const errors = initialErrors?.location ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+        {@const errors = initialErrors?.["location"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="posting-location">Place</Field.Label>
           <Input
@@ -184,7 +184,7 @@
 
   <draftForm.Field name="title">
     {#snippet children(field)}
-      {@const errors = initialErrors?.title ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+      {@const errors = initialErrors?.["title"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
       <Field.Field data-invalid={errors.length ? true : undefined}>
         <Field.Label for="posting-title">Title</Field.Label>
         <Input
@@ -204,7 +204,7 @@
 
   <draftForm.Field name="description">
     {#snippet children(field)}
-      {@const errors = initialErrors?.description ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+      {@const errors = initialErrors?.["description"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
       <Field.Field data-invalid={errors.length ? true : undefined}>
         <Field.Label for="posting-description">Description</Field.Label>
         <Textarea
@@ -259,7 +259,7 @@
     </draftForm.Field>
     <draftForm.Field name="slots">
       {#snippet children(field)}
-        {@const errors = initialErrors?.slots ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+        {@const errors = initialErrors?.["slots"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="posting-slots">Slots</Field.Label>
           <Input
@@ -280,7 +280,7 @@
     </draftForm.Field>
     <draftForm.Field name="startsAt">
       {#snippet children(field)}
-        {@const errors = initialErrors?.startsAt ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+        {@const errors = initialErrors?.["startsAt"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="posting-start">Starts</Field.Label>
           <Input
@@ -301,7 +301,7 @@
     </draftForm.Field>
     <draftForm.Field name="endsAt">
       {#snippet children(field)}
-        {@const errors = initialErrors?.endsAt ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+        {@const errors = initialErrors?.["endsAt"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="posting-end">Ends</Field.Label>
           <Input
@@ -324,7 +324,7 @@
 
   <draftForm.Field name="applicationDeadline">
     {#snippet children(field)}
-      {@const errors = initialErrors?.applicationDeadline ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
+      {@const errors = initialErrors?.["applicationDeadline"] ?? field.state.meta.errors.map((entry) => entry?.message ?? "")}
       <Field.Field data-invalid={errors.length ? true : undefined}>
         <Field.Label for="posting-deadline">Application deadline</Field.Label>
         <Input

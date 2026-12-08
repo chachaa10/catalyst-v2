@@ -116,7 +116,6 @@ export const actions = {
     if (parsed.data.adviserId === (await currentAdviser(request, params.id))) {
       return fail(400, {
         error: "The adviser is already assigned. No change was made.",
-        errors: undefined,
         values,
       } satisfies FormError<typeof values>);
     }
@@ -128,7 +127,6 @@ export const actions = {
     if (!result.ok) {
       return fail(appErrorStatus(result.error), {
         error: fill(entry.failure, { reason: appErrorMessage(result.error) }),
-        errors: undefined,
         values,
       } satisfies FormError<typeof values>);
     }

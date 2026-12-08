@@ -79,7 +79,11 @@ const toMailError = ({ cause: error }: { cause?: unknown }) => {
   return new MailError({ cause: error, code, message, retryable });
 };
 
-const assertMessage = ({ subject, text, to }: MailMessage) => {
+const assertMessage = ({
+  subject,
+  text,
+  to,
+}: Pick<MailMessage, "subject" | "text" | "to">) => {
   if (!EMAIL_PATTERN.test(to)) {
     throw new MailError({
       code: "EINVALID",
@@ -178,7 +182,7 @@ const ensureTransport = async () => {
 };
 
 export const sendMail = async ({ html, subject, text, to }: MailMessage) => {
-  assertMessage({ html, subject, text, to });
+  assertMessage({ subject, text, to });
 
   const info = await Effect.runPromise(
     Effect.gen(function* sendMailEffect() {

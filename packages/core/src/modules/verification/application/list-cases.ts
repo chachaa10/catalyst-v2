@@ -19,11 +19,21 @@ export const listCases = Effect.fn("verification.listCases")(
     });
     const repository = yield* VerificationRepository;
 
-    return yield* repository.listCases({
-      auditorId:
-        input.actor.role === "auditor" ? input.actor.userId : undefined,
+    const auditorId =
+      input.actor.role === "auditor" ? input.actor.userId : undefined;
+
+    const query: Parameters<typeof repository.listCases>[0] = {
       search: input.search,
-      status: input.status,
-    });
+    };
+
+    if (auditorId !== undefined) {
+      query.auditorId = auditorId;
+    }
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listCases(query);
   }
 );

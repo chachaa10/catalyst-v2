@@ -124,13 +124,14 @@ const addHolidayFromForm = async (
   const parsed = addHolidaySchema.safeParse(values);
 
   if (!parsed.success) {
-    return fail(400, {
-      error: feedback.addHoliday.failure,
-      errors: preserveValues
-        ? z.flattenError(parsed.error).fieldErrors
-        : undefined,
-      values: preserveValues ? values : undefined,
-    } satisfies HolidayFailure);
+    const failure: HolidayFailure = { error: feedback.addHoliday.failure };
+
+    if (preserveValues) {
+      failure.errors = z.flattenError(parsed.error).fieldErrors;
+      failure.values = values;
+    }
+
+    return fail(400, failure);
   }
 
   const result = await runServerEffect(
@@ -143,10 +144,13 @@ const addHolidayFromForm = async (
   );
 
   if (!result.ok) {
-    return fail(appErrorStatus(result.error), {
-      error: feedback.addHoliday.failure,
-      values: preserveValues ? values : undefined,
-    } satisfies HolidayFailure);
+    const failure: HolidayFailure = { error: feedback.addHoliday.failure };
+
+    if (preserveValues) {
+      failure.values = values;
+    }
+
+    return fail(appErrorStatus(result.error), failure);
   }
 
   return outcome(result.value.holiday, "added", result.value.changed);

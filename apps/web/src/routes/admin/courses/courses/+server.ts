@@ -9,7 +9,7 @@ import {
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ request, url }) => {
-  const assignment = courseScope(request, url.searchParams.get("assignment"));
+  const assignment = courseScope(url.searchParams.get("assignment"));
   const { actor } = await requireAdmin(request.headers);
 
   if (actor.assignmentId !== assignment) {

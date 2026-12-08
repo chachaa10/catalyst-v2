@@ -46,11 +46,7 @@ const openPage = async (page: Page, route: string) => {
   await page.waitForLoadState("networkidle");
 };
 
-const clickUntilDialog = async (
-  page: Page,
-  control: Locator,
-  dialog: Locator
-) => {
+const clickUntilDialog = async (control: Locator, dialog: Locator) => {
   await expect(async () => {
     await control.click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
@@ -459,7 +455,6 @@ test.describe("the employer application actions", () => {
     );
     await page.getByLabel("Answer deadline").fill(offerDeadline);
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Send the offer" }),
       page.getByRole("alertdialog")
     );
@@ -485,7 +480,6 @@ test.describe("the employer application actions", () => {
 
     const dialog = page.getByRole("alertdialog");
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Send the offer" }),
       dialog
     );
@@ -518,7 +512,6 @@ test.describe("the employer application actions", () => {
     await expect(nextAction(page).getByText("New")).toBeVisible();
     const dialog = page.getByRole("alertdialog");
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Reject the application", exact: true }),
       dialog
     );
@@ -558,7 +551,7 @@ const shotOf = async (page: Page, name: string, width: number) => {
     fullPage: true,
     path: path.join(
       evidenceDir,
-      `${process.env.ISSUE40_PHASE ?? "after"}-${name}.png`
+      `${process.env["ISSUE40_PHASE"] ?? "after"}-${name}.png`
     ),
   });
 };
@@ -613,8 +606,8 @@ const captureStates = (device: { name: string; width: number }) => {
 
 test.describe("the before and after states for the pull request", () => {
   test.skip(
-    process.env.ISSUE40_SHOTS === undefined ||
-      process.env.ISSUE40_SHOTS.length === 0,
+    process.env["ISSUE40_SHOTS"] === undefined ||
+      process.env["ISSUE40_SHOTS"].length === 0,
     "Set ISSUE40_SHOTS=1 to write the screenshots."
   );
 

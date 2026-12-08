@@ -178,7 +178,3 @@ export const withTestDatabase = async (
 ) => {
   await attemptTest(body, 1, options);
 };
-
-export const closeTestDatabase = async () => {
-  await client.$disconnect();
-};

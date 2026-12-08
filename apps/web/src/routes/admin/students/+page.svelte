@@ -44,14 +44,11 @@
   let createOpen = $state(false);
   let status = $state("");
   let createFormElement = $state<HTMLFormElement | null>(null);
-  let formElement: HTMLFormElement | undefined;
 
   const rememberForm = (element: HTMLFormElement) => {
-    formElement = element;
     createFormElement = element;
 
     return () => {
-      formElement = undefined;
       createFormElement = null;
     };
   };

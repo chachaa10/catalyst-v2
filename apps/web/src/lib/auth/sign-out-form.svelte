@@ -10,7 +10,6 @@
     buttonClass?: string;
     class?: string;
     label?: string;
-    pendingLabel?: string;
     variant?: ButtonProps["variant"];
   }
 
@@ -18,7 +17,6 @@
     buttonClass = "",
     class: className = "",
     label = "Sign out",
-    pendingLabel = "Signing out…",
     variant = "outline",
   }: Props = $props();
 
@@ -69,7 +67,7 @@
   }}
 >
   <Button class={buttonClass} disabled={pending} type="submit" {variant}>
-    {pending ? pendingLabel : label}
+    {pending ? "Signing out…" : label}
   </Button>
   {#if failure}
     <p class="mt-2 text-sm text-destructive" role="alert">{failure}</p>

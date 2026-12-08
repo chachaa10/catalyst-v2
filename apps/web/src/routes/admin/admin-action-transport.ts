@@ -48,12 +48,6 @@ interface FailureData {
 
 export type AdminFailureData = FailureData;
 
-export type AdminActionResult<T> =
-  | { data: T; type: "success" }
-  | { data: FailureData; type: "failure" }
-  | { type: "error" }
-  | { type: "redirect" };
-
 export const postAdminAction = async <T>(
   action: string,
   values: Record<string, string>,

@@ -405,7 +405,7 @@ const evidenceDir = path.join(repositoryRoot, "tmp", "issue-43-evidence");
 
 const capture = async (page: Page, name: string) => {
   mkdirSync(evidenceDir, { recursive: true });
-  const prefix = process.env.ISSUE43_SHOTS_PREFIX ?? "after";
+  const prefix = process.env["ISSUE43_SHOTS_PREFIX"] ?? "after";
   await page.screenshot({
     fullPage: true,
     path: path.join(evidenceDir, `${prefix}-${name}.png`),
@@ -419,7 +419,8 @@ const settled = async (page: Page) => {
 
 test.describe("the records states for the pull request", () => {
   test.skip(
-    process.env.ISSUE43_SHOTS === undefined || process.env.ISSUE43_SHOTS === "",
+    process.env["ISSUE43_SHOTS"] === undefined ||
+      process.env["ISSUE43_SHOTS"] === "",
     "Set ISSUE43_SHOTS=1 to write the screenshots."
   );
 

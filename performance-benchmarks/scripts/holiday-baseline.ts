@@ -152,7 +152,7 @@ for (const sameDate of [false, true]) {
   const results = await Promise.all(
     Array.from(
       { length: 8 },
-      async (_, index) =>
+      async (...[, index]) =>
         await add(
           "add",
           dates[sameDate ? 20 : 12 + index],

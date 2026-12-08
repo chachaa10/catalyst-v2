@@ -26,22 +26,10 @@ export const loadCourses = async (request: Request) => {
   return result.value;
 };
 
-export const courseScope = (request: Request, assignment: string | null) => {
+export const courseScope = (assignment: string | null) => {
   if (assignment === null) {
     error(403, "The active role changed. Reopen Courses.");
   }
 
   return assignment;
-};
-
-export const requireCourseReader = async (request: Request) => {
-  const { actor } = await requireAdmin(request.headers);
-  await requirePermission({
-    action: "read",
-    actor,
-    resource: "course",
-    targetType: "course",
-  });
-
-  return actor;
 };

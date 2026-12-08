@@ -44,6 +44,9 @@ const failureOf = (result: { ok: boolean }) => {
   return parsed.success ? parsed.data : internalFailure;
 };
 
+const fieldValue = <T extends object, K extends keyof T>(value: T, key: K) =>
+  value[key];
+
 export const load = (async ({ depends, parent, params, url }) => {
   depends("app:adviser");
   const { actor } = await parent();
@@ -99,18 +102,19 @@ export const actions = {
 
     if (!check.ok) {
       const { fieldErrors } = check;
+      const revisionMessage = fieldValue(fieldErrors, "expectedRevision");
 
       return fail(400, {
         fieldErrors,
 
         message:
-          fieldErrors.expectedRevision ??
+          revisionMessage ??
           "Check the marked fields. The folder keeps its state.",
         values: check.values,
       });
     }
 
-    const { expectedRevision } = check.values;
+    const expectedRevision = fieldValue(check.values, "expectedRevision");
 
     if (expectedRevision === null) {
       return fail(400, {

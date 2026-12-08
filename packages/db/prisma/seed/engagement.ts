@@ -17,7 +17,7 @@ import type {
 } from "./types";
 import { addDays, getOrThrow, newId, numberedKey, slugify } from "./utils";
 
-export interface Engagement {
+interface Engagement {
   applications: Map<string, ApplicationView>;
   postings: Map<string, PostingView>;
 }

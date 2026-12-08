@@ -19,7 +19,7 @@ const isPublishBlockCode = (value: string): value is PublishBlockCode =>
 export const publishBlockFixFor = (code: string) =>
   isPublishBlockCode(code) ? fixByCode[code] : fallbackFix;
 
-export interface EditLock {
+interface EditLock {
   locked: boolean;
   reason: string;
   stillAllowed: string[];

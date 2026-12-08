@@ -20,7 +20,13 @@ export const getCase = Effect.fn("verification.getCase")(
     const auditorId =
       input.actor.role === "auditor" ? input.actor.userId : undefined;
 
-    const row = yield* repository.getCase({ auditorId }, input.caseId);
+    const query: Parameters<typeof repository.getCase>[0] = {};
+
+    if (auditorId !== undefined) {
+      query.auditorId = auditorId;
+    }
+
+    const row = yield* repository.getCase(query, input.caseId);
 
     if (row === null) {
       const failure: AppError = notFoundError("Case not found.");

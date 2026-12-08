@@ -7,8 +7,3 @@ export interface HolidayUndo {
   name: string;
   termId: string;
 }
-
-export interface HolidayActionOutcome {
-  error: string | null;
-  undo: HolidayUndo | null;
-}

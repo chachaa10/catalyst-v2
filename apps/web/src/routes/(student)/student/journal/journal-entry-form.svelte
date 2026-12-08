@@ -67,9 +67,9 @@
         />
       {/snippet}
     </edit.Field>
-    {#if ownFailure?.errors?.body}
+    {#if ownFailure?.errors?.["body"]}
       <p class="text-[13px] font-medium text-danger" role="alert">
-        {ownFailure.errors.body[0]}
+        {ownFailure.errors["body"][0]}
       </p>
     {/if}
     <edit.Field name="entryDate">

@@ -45,8 +45,7 @@ import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
-export const studentFileHref = (documentId: string) =>
-  `/student/files/${documentId}`;
+const studentFileHref = (documentId: string) => `/student/files/${documentId}`;
 
 const toFileRef = (file: CoreFileRef | null | undefined) =>
   file
@@ -547,6 +546,10 @@ export const getOwnClearance = async (input: ActorInput) => {
 
   const [row] = rows.value;
 
+  if (row === undefined) {
+    return { ok: true, value: null };
+  }
+
   const state = toClearanceState(row);
 
   const submissions: ClearanceSubmissionRow[] = row.revisions.map(
@@ -586,7 +589,7 @@ export type FolderSlot =
   | "memorandum"
   | "statementOfCoResponsibility";
 
-export interface FolderSavedSlot {
+interface FolderSavedSlot {
   documentId: string;
 }
 
@@ -978,11 +981,6 @@ export const submitNarrativeReport = async (input: {
     },
   };
 };
-
-export interface PrivateFileGrantView {
-  fileName: string;
-  storageKey: string;
-}
 
 export const readOwnFile = async (input: {
   actor: Actor;

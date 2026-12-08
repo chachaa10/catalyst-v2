@@ -18,11 +18,7 @@
   } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import {
-    NativeSelect,
-    NativeSelectOption,
-  } from "#lib/components/ui/native-select/index.js";
-    import { postingTone, statusLabel } from "#lib/ojt/format.js";
+  import { postingTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import type { PageProps } from "./$types";
@@ -128,8 +124,6 @@
   let publishProblem = $state("");
   let publishFailed = $state(false);
   let actionProblem = $state("");
-  let updateProblem = $state("");
-  let updateMessage = $state("");
 
   type Detail = PageProps["data"]["posting"];
 
@@ -241,8 +235,8 @@
 
   {#if failure}
     <Banner
+      {...(keptDraft || kept ? { title: "The draft stays unpublished" } : {})}
       description={failure}
-      title={keptDraft || kept ? "The draft stays unpublished" : undefined}
       tone="error"
     />
   {/if}

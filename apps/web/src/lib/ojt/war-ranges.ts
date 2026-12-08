@@ -8,12 +8,12 @@ export interface TimeRangeMinutes {
   startMinute: number;
 }
 
-export interface RangeIssue {
+interface RangeIssue {
   index: number;
   message: string;
 }
 
-export type RangeParseResult =
+type RangeParseResult =
   | { readonly issues: RangeIssue[]; readonly ok: false }
   | { readonly ok: true; readonly ranges: TimeRangeMinutes[] };
 
@@ -28,8 +28,8 @@ export const parseClockTime = (value: string) => {
     return null;
   }
 
-  const hour = Number(match.groups?.hour ?? Number.NaN);
-  const minute = Number(match.groups?.minute ?? Number.NaN);
+  const hour = Number(match.groups?.["hour"] ?? Number.NaN);
+  const minute = Number(match.groups?.["minute"] ?? Number.NaN);
 
   if (Number.isNaN(hour) || Number.isNaN(minute)) {
     return null;

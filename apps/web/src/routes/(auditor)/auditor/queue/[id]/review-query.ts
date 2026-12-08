@@ -29,6 +29,9 @@ import type { DecideValues, ReviewFieldErrors } from "./schema.js";
 
 const pendingWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const reviewDetailPayloadSchema = z.object({
   canClaim: z.boolean(),
   canDecide: z.boolean(),
@@ -182,6 +185,23 @@ const reviewFailureSchema = z.object({
     .optional(),
 });
 
+const reviewFailureOf = (failure: z.infer<typeof reviewFailureSchema>) => {
+  const result: ReviewFailure = {
+    code: failure.code,
+    error: failure.error,
+  };
+
+  if (failure.fieldErrors !== undefined) {
+    result.fieldErrors = failure.fieldErrors;
+  }
+
+  if (failure.values !== undefined) {
+    result.values = failure.values;
+  }
+
+  return result;
+};
+
 const resultOf = (value: Awaited<ReturnType<typeof sendAction>>) => {
   if ("outcome" in value && value.outcome !== undefined) {
     return { ok: true, outcome: value.outcome } satisfies ReviewResult;
@@ -191,7 +211,10 @@ const resultOf = (value: Awaited<ReturnType<typeof sendAction>>) => {
     const parsed = reviewFailureSchema.safeParse(value.failure);
 
     if (parsed.success) {
-      return { ok: false, failure: parsed.data } satisfies ReviewResult;
+      return {
+        ok: false,
+        failure: reviewFailureOf(parsed.data),
+      } satisfies ReviewResult;
     }
   }
 
@@ -253,9 +276,15 @@ const failureResult = (data: ActionData) => {
   const failure: ReviewFailure = {
     code: data.code ?? "VALIDATION",
     error: data.message ?? "Could not save the review change. Try again.",
-    fieldErrors: data.fieldErrors,
-    values: data.values,
   };
+
+  if (data.fieldErrors !== undefined) {
+    failure.fieldErrors = data.fieldErrors;
+  }
+
+  if (data.values !== undefined) {
+    failure.values = data.values;
+  }
 
   return { ok: false, failure } satisfies ReviewResult;
 };
@@ -359,9 +388,11 @@ const settleCaches = (
       ? detailOf(reconcileDetail(confirmedDetail, outcome, scope))
       : confirmedDetail;
 
-    client.setQueryData(detailOptions.queryKey, next ?? confirmedDetail, {
-      updatedAt: detailUpdatedAt,
-    });
+    client.setQueryData(
+      detailOptions.queryKey,
+      next ?? confirmedDetail,
+      setDataOptions(detailUpdatedAt)
+    );
   }
 
   if (confirmedQueue && snap.queueStillCurrent()) {
@@ -369,9 +400,11 @@ const settleCaches = (
       ? rowsOf(reconcileQueue(confirmedQueue, write, outcome))
       : confirmedQueue;
 
-    client.setQueryData(queueOptions.queryKey, next ?? confirmedQueue, {
-      updatedAt: queueUpdatedAt,
-    });
+    client.setQueryData(
+      queueOptions.queryKey,
+      next ?? confirmedQueue,
+      setDataOptions(queueUpdatedAt)
+    );
   }
 };
 

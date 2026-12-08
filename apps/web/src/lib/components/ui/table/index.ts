@@ -9,11 +9,6 @@ export {
 
 export { default as Cell, default as TableCell } from "./table-cell.svelte";
 
-export {
-  default as Footer,
-  default as TableFooter,
-} from "./table-footer.svelte";
-
 export { default as Head, default as TableHead } from "./table-head.svelte";
 
 export {

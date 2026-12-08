@@ -14,7 +14,9 @@ export const load = (async ({ parent, url }) => {
   const status = toStatus(url.searchParams.get("status") ?? "");
 
   const memberships = await runtime.runPromise(
-    listMemberships({ actor, search, status })
+    status === undefined
+      ? listMemberships({ actor, search })
+      : listMemberships({ actor, search, status })
   );
 
   return { memberships, search, status: status ?? "" };

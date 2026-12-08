@@ -1,14 +1,6 @@
-import type { Context } from "effect";
-
 import type { StudentsRepository as StudentsRepositoryKey } from "./application/ports/students-repository";
 
-export type StudentsRepositoryPort =
-  typeof StudentsRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+export type StudentsRepositoryPort = typeof StudentsRepositoryKey.Service;
 
 export { createStudentAccounts } from "./application/student-accounts";
 
@@ -67,7 +59,6 @@ export {
   maxCsvBytes,
   parseStudentCsv,
   splitSectionCourse,
-  studentFieldNames,
   studentIdPattern,
   studentYearLevels,
 } from "./domain/students";

@@ -63,12 +63,6 @@ export interface ReviewQueueView {
   total: number;
 }
 
-export const emptyReviewFilter: ReviewFilter = {
-  focus: "",
-  kind: "all",
-  search: "",
-};
-
 const reviewKindStrings: readonly string[] = reviewKinds;
 
 const isReviewKind = (value: string | null): value is ReviewKind =>
@@ -76,8 +70,6 @@ const isReviewKind = (value: string | null): value is ReviewKind =>
 
 const isFocusId = (value: string) =>
   /^review-(?:folders|war|narratives)-.+/u.test(value);
-
-export const focusIdOf = (item: ReviewItem) => item.focusId;
 
 export const parseReviewFilter = (params: URLSearchParams) => {
   const kind = params.get("kind");

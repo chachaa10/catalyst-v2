@@ -4,7 +4,7 @@ import type { Handle } from "@sveltejs/kit/hooks";
 
 import { runServerEffect } from "./effect-result.server";
 
-export const termsPath = "/terms-and-conditions";
+const termsPath = "/terms-and-conditions";
 
 const workspacePaths = [
   "/dashboard",

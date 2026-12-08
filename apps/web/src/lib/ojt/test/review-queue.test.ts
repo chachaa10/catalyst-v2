@@ -318,6 +318,11 @@ describe("the review queue links", () => {
     );
 
     expect(row).toBeDefined();
+
+    if (row === undefined) {
+      throw new Error("The review queue has no row for the filter.");
+    }
+
     const href = reviewCaseHref(row, filter);
     expect(href.startsWith("/adviser/war/war-1?from=")).toBeTruthy();
     const from = new URL(href, "http://local.test").searchParams.get("from");

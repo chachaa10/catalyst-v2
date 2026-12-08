@@ -1,0 +1,60 @@
+{
+  "$schema": "https://unpkg.com/knip@6.53.0/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "hello.ts",
+        "neon.ts",
+        "vite-aliases.js",
+        "scripts/*.ts",
+        "performance-benchmarks/scripts/*.ts"
+      ],
+      "project": [
+        "*.ts",
+        "*.js",
+        "scripts/**/*.ts",
+        "performance-benchmarks/**/*.ts"
+      ],
+      "ignoreBinaries": ["psql"]
+    },
+    "apps/web": {
+      "entry": [
+        "vite.config.ts",
+        "src/app.html",
+        "src/hooks.server.ts",
+        "src/lib/components/**/index.ts",
+        "src/routes/**/*.{ts,js}",
+        "scripts/*.ts",
+        "test/**/*.test.ts",
+        "test/e2e/**/*.e2e.ts",
+        "test/e2e/global-setup.ts"
+      ],
+      "project": [
+        "src/**/*.{svelte,ts,js,css}",
+        "scripts/**/*.ts",
+        "test/**/*.ts"
+      ],
+      "ignoreDependencies": ["@typescript/native"],
+      "ignoreFiles": ["src/**/*.svelte"],
+      "ignoreIssues": {
+        "src/lib/ui/models.ts": ["exports", "types"],
+        "src/lib/components/ui/sidebar/constants.ts": ["exports"],
+        "src/lib/components/ui/sidebar/context.svelte.ts": ["exports", "types"],
+        "src/lib/ojt/views.ts": ["types"],
+        "src/lib/ui/accent.ts": ["exports"]
+      },
+      "ignoreUnresolved": ["\\.svelte$"]
+    },
+    "packages/core": {
+      "entry": ["test/**/*.test.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "packages/db": {
+      "entry": ["scripts/*.ts"],
+      "project": ["src/**/*.ts", "prisma/**/*.ts", "scripts/**/*.ts"]
+    },
+    "packages/auth": {
+      "project": ["src/**/*.ts"]
+    }
+  }
+}

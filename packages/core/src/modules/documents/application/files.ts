@@ -37,13 +37,18 @@ export interface RecordUploadInput {
 export const authorizePrivateUpload = Effect.fn(
   "documents.authorizePrivateUpload"
 )(function* authorizePrivateUpload(input: DocumentOwnerQuery) {
-  yield* authorize({
+  const access: Parameters<typeof authorize>[0] = {
     action: "upload",
     actor: input.actor,
     resource: "document",
-    targetId: input.ownerId,
     targetType: "document",
-  });
+  };
+
+  if (input.ownerId !== undefined) {
+    access.targetId = input.ownerId;
+  }
+
+  yield* authorize(access);
   const repository = yield* DocumentsRepository;
   const ownerId = yield* repository.resolveUploadOwner(input);
 

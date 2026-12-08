@@ -50,8 +50,8 @@
   let sent = $state("")
 
   const pageError = $derived(
-    form && "error" in form && form.error
-      ? withoutBracketHint(form.error)
+    form && "error" in form && form["error"]
+      ? withoutBracketHint(form["error"])
       : ""
   )
 
@@ -125,7 +125,7 @@
     role.charAt(0).toUpperCase() + role.slice(1);
 
   const notice = $derived(
-    sent || (form && "success" in form && form.success ? form.success : "")
+    sent || (form && "success" in form && form["success"] ? form["success"] : "")
   );
 </script>
 

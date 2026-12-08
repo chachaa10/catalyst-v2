@@ -28,11 +28,6 @@ const localHosts = new Set([
   "[::1]",
 ]);
 
-export interface ProductionDatabase {
-  host: string;
-  url: string;
-}
-
 const fail = (command: string, message: string): never => {
   console.error(`${command}: ${message}`);
   process.exit(1);

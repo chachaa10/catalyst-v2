@@ -98,11 +98,17 @@
     const notice =
       "notice" in value ? textSchema.safeParse(value.notice) : null;
 
-    return {
-      fieldErrors,
-      message: message?.success ? message.data : undefined,
-      notice: notice?.success ? notice.data : undefined,
-    } satisfies ActionFeedback;
+    const feedback: ActionFeedback = { fieldErrors };
+
+    if (message?.success === true) {
+      feedback.message = message.data;
+    }
+
+    if (notice?.success === true) {
+      feedback.notice = notice.data;
+    }
+
+    return feedback;
   };
 
   const feedback = $derived(feedbackOf(form));
@@ -135,7 +141,7 @@
       kind: "",
       sectionCourseId: "",
     },
-    onSubmit: async ({ value, formApi }) => {
+    onSubmit: async ({ formApi }) => {
       if (!formElement) {
         return;
       }

@@ -13,7 +13,7 @@ export interface UploadFailure {
   values?: Record<string, string>;
 }
 
-export type UploadWrite =
+type UploadWrite =
   | { ok: true; location: string; unchanged: boolean }
   | { ok: false; failure: UploadFailure };
 
@@ -33,7 +33,7 @@ const uploadFailureSchema = z.object({
   values: z.record(z.string(), z.string()).optional(),
 });
 
-export const sendUpload = async (body: FormData) => {
+const sendUpload = async (body: FormData) => {
   const response = await fetch("?/submit", {
     body,
     headers: { accept: "application/json", "x-sveltekit-action": "true" },
@@ -62,7 +62,17 @@ export const sendUpload = async (body: FormData) => {
       } satisfies UploadWrite;
     }
 
-    return { ok: false, failure: parsed.data } satisfies UploadWrite;
+    const failure: UploadFailure = { error: parsed.data.error };
+
+    if (parsed.data.errors !== undefined) {
+      failure.errors = parsed.data.errors;
+    }
+
+    if (parsed.data.values !== undefined) {
+      failure.values = parsed.data.values;
+    }
+
+    return { ok: false, failure } satisfies UploadWrite;
   }
 
   return {

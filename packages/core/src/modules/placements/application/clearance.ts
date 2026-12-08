@@ -128,9 +128,14 @@ export const listClearances = Effect.fn("placements.listClearances")(
     });
     const repository = yield* PlacementWorkflowRepository;
 
-    return yield* repository.listClearances({
+    const query: Parameters<typeof repository.listClearances>[0] = {
       actor: input.actor,
-      status: input.status,
-    });
+    };
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listClearances(query);
   }
 );

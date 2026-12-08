@@ -273,16 +273,23 @@ export const decideReviewRequest = Effect.fn(
 
   const repository = yield* RecruitmentReviewRepository;
 
+  const decisionItemInput: Parameters<typeof cleanDecisionItem>[0] = {
+    decision: input.decision,
+    reason,
+  };
+
+  if (input.decisionItem !== undefined) {
+    decisionItemInput.decisionItem = input.decisionItem;
+  }
+
+  const decisionItem = cleanDecisionItem(decisionItemInput);
+
   return yield* repository.decideRequest({
     actorId: input.actor.userId,
     actorRole: input.actor.role,
     auditorId: input.actor.userId,
     decision: input.decision,
-    decisionItem: cleanDecisionItem({
-      decision: input.decision,
-      decisionItem: input.decisionItem,
-      reason,
-    }),
+    decisionItem,
     expectedRevision: input.expectedRevision,
     reason,
     requestId: input.requestId,

@@ -2,7 +2,6 @@
   import { PageHeader } from "#lib/components/app/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
 
-  import type { GroupView } from "./groups.js";
   import { allowedKeys } from "./groups.js";
   import GroupSelector from "./group-selector.svelte";
   import MatrixView from "./permissions-matrix.svelte";

@@ -4,13 +4,11 @@ import { Effect, Layer } from "effect";
 import { InternshipsRepository } from "./application/ports/internships-repository";
 import { createPrismaInternshipsRepository } from "./persistence/prisma-internships-repository";
 
-export const InternshipsRepositoryLive = Layer.effect(
+export const InternshipsLayer = Layer.effect(
   InternshipsRepository,
-  Effect.gen(function* InternshipsRepositoryLive() {
+  Effect.gen(function* buildRepository() {
     const { db } = yield* DatabaseService;
 
     return InternshipsRepository.of(createPrismaInternshipsRepository(db));
   })
 );
-
-export const InternshipsLayer = InternshipsRepositoryLive;

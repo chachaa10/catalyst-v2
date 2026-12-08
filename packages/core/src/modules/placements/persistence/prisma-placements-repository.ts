@@ -13,16 +13,9 @@ import type {
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
 import { canEndPlacement } from "@core/modules/placements/domain/placement-policy";
 import { databaseError } from "@core/shared/errors";
-import type { Context } from "effect";
 import { Effect } from "effect";
 
-type PlacementsRepositoryPort =
-  typeof PlacementsRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+type PlacementsRepositoryPort = typeof PlacementsRepositoryKey.Service;
 
 type PlacementTransaction = Parameters<
   Parameters<Database["$transaction"]>[0]

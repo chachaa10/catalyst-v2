@@ -19,14 +19,7 @@ import type {
 } from "@catalyst-v2/core/placements";
 
 import { toManilaDateInput } from "#lib/ojt/manila.js";
-import type {
-  AnnouncementView,
-  ClearanceView,
-  HoursProgress,
-  NoticeView,
-  PlacementSummary,
-  WarWeekRow,
-} from "#lib/ojt/views.js";
+import type { NoticeView, WarWeekRow } from "#lib/ojt/views.js";
 import { runOjt } from "#lib/server/ojt/result.server.js";
 import type { OjtFailure, OjtResult } from "#lib/server/ojt/result.server.js";
 
@@ -163,14 +156,6 @@ export interface NoticeBoard {
   notices: NoticeView[];
 }
 
-export interface StudentHomeData extends NoticeBoard {
-  announcements: OjtResult<AnnouncementView[]>;
-  clearance: OjtResult<ClearanceView | null>;
-  hours: OjtResult<HoursProgress>;
-  placement: OjtResult<PlacementSummary | null>;
-  warWeeks: OjtResult<WarWeekRow[]>;
-}
-
 export const loadOwnNoticeBoard = async (actor: Actor) => {
   const [notices, counts] = await Promise.all([
     runOjt(listOwnNotices({ actor, limit: 5 })),
@@ -188,15 +173,18 @@ export const loadStudentHome = async (actor: Actor) => {
   const placementId = placement.ok ? (placement.value?.id ?? null) : null;
 
   const [clearance, announcements, board, weeks] = await Promise.all([
-    runOjt(listClearances({ actor })).then((result) =>
-      result.ok
-        ? {
-            ok: true,
-            value:
-              result.value.length > 0 ? toClearance(result.value[0]) : null,
-          }
-        : failed(result.failure)
-    ),
+    runOjt(listClearances({ actor })).then((result) => {
+      if (!result.ok) {
+        return failed(result.failure);
+      }
+
+      const [first] = result.value;
+
+      return {
+        ok: true,
+        value: first === undefined ? null : toClearance(first),
+      };
+    }),
     runOjt(listSectionAnnouncements({ actor })).then((result) =>
       result.ok
         ? { ok: true, value: result.value.map(toAnnouncement) }

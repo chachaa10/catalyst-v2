@@ -167,7 +167,7 @@ if (isProduction && isDevelopment) {
 }
 
 const target = isProduction ? "production" : "development";
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env["DATABASE_URL"];
 
 if (connectionString === undefined || connectionString.length === 0) {
   throw new Error("DATABASE_URL is not set");
@@ -175,10 +175,10 @@ if (connectionString === undefined || connectionString.length === 0) {
 
 if (
   !pointsToLocalDatabase(connectionString) &&
-  process.env.NEON_BRANCH !== target
+  process.env["NEON_BRANCH"] !== target
 ) {
   process.stderr.write(
-    `Refuse to seed ${target}: NEON_BRANCH is ${process.env.NEON_BRANCH ?? "missing"}.\n`
+    `Refuse to seed ${target}: NEON_BRANCH is ${process.env["NEON_BRANCH"] ?? "missing"}.\n`
   );
   process.exit(1);
 }

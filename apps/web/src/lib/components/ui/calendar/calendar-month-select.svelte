@@ -7,6 +7,7 @@
 		SelectValue,
 	} from "#lib/components/ui/select/index.js";
 	import { cn } from "#lib/utils.js";
+	import { isFormatFunction } from "#lib/components/ui/date-format.js";
 
 	let {
 		class: className,
@@ -25,7 +26,8 @@
 	} = $props();
 
 	const monthLabel = (month: number) => {
-		if (typeof monthFormat === "function") return monthFormat(month);
+		if (isFormatFunction(monthFormat)) {return monthFormat(month);}
+
 		return new Intl.DateTimeFormat(locale, { month: monthFormat, timeZone: "UTC" }).format(
 			new Date(Date.UTC(2020, month - 1, 15))
 		);

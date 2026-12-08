@@ -9,10 +9,15 @@ export const readOjtAggregate = Effect.fn("reporting.readOjtAggregate")(
     actor: Actor;
     filter?: OjtAggregateFilter;
   }) {
-    return yield* loadOjtAggregate({
+    const query: Parameters<typeof loadOjtAggregate>[0] = {
       action: "read",
       actor: input.actor,
-      filter: input.filter,
-    });
+    };
+
+    if (input.filter !== undefined) {
+      query.filter = input.filter;
+    }
+
+    return yield* loadOjtAggregate(query);
   }
 );

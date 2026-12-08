@@ -15,7 +15,7 @@
     SortingState,
   } from "@tanstack/svelte-table"
   import { Schema } from "effect"
-  import type { Snippet } from "svelte"
+  import type { ComponentProps, Snippet } from "svelte"
   import { SvelteMap } from "svelte/reactivity"
   import { untrack } from "svelte"
 
@@ -114,7 +114,7 @@
     columns.map((column) => {
       const { cell } = column
 
-      return {
+      const def: ColumnDef<DataTableFeatures, T, unknown> = {
         id: column.key,
         header: column.sortable
           ? ({ column: sortColumn }: HeaderContext<DataTableFeatures, T, unknown>) =>
@@ -136,11 +136,14 @@
         enableSorting: column.sortable === true,
         enableColumnFilter: column.filterable === true,
         filterFn: equalsFilter,
-        cell: cell
-          ? ({ row }: CellContext<DataTableFeatures, T, unknown>) =>
-              renderSnippet(cell, row.original)
-          : undefined,
       }
+
+      if (cell) {
+        def.cell = ({ row }: CellContext<DataTableFeatures, T, unknown>) =>
+          renderSnippet(cell, row.original)
+      }
+
+      return def
     })
   )
 
@@ -209,6 +212,28 @@
 
     return result
   })
+
+  const filterProps = (column: DataTableColumn<T>) => {
+    const current = table.getColumn(column.key)?.getFilterValue()
+    const filterValue = Schema.is(Schema.String)(current) ? current : ""
+
+    const props: ComponentProps<typeof DataTableFilter> = {
+      label: column.header,
+      options: filterOptions.get(column.key) ?? [],
+      value: filterValue,
+      onSelect: (value: string) => {
+        table.getColumn(column.key)?.setFilterValue(
+          value === "" ? undefined : value
+        )
+      },
+    }
+
+    if (column.filterLabel !== undefined) {
+      props.format = column.filterLabel
+    }
+
+    return props
+  }
 
   const activeFilterCount = $derived(
     (table.atoms.columnFilters?.get() ?? []).length
@@ -294,14 +319,7 @@
   {#if filterColumns.length > 0 && rows.length > 0}
     <div class="flex flex-wrap items-center gap-2">
       {#each filterColumns as column (column.key)}
-        <DataTableFilter
-          label={column.header}
-          format={column.filterLabel}
-          options={filterOptions.get(column.key) ?? []}
-          value={(table.getColumn(column.key)?.getFilterValue() as string) ?? ""}
-          onSelect={(value) =>
-            table.getColumn(column.key)?.setFilterValue(value === "" ? undefined : value)}
-        />
+        <DataTableFilter {...filterProps(column)} />
       {/each}
       {#if activeFilterCount > 0}
         <Button

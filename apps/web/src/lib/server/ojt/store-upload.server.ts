@@ -37,7 +37,7 @@ export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
       type,
     }).problems;
 
-    if (problem) {
+    if (problem !== undefined && problem !== "") {
       return yield* validationError(problem) satisfies AppError;
     }
 

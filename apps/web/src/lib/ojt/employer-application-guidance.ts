@@ -1,6 +1,6 @@
 import type { ApplicationStatus, OfferStatus } from "./views.js";
 
-export type EmployerNextKey =
+type EmployerNextKey =
   | "decide"
   | "interview"
   | "none"
@@ -8,7 +8,7 @@ export type EmployerNextKey =
   | "review"
   | "wait";
 
-export interface EmployerNextAction {
+interface EmployerNextAction {
   label: string;
 
   action: string;
@@ -119,12 +119,6 @@ export type EmployerCostlyEffect =
   | "reject_application"
   | "send_offer"
   | "withdraw_offer";
-
-export interface EmployerActionConfirm {
-  confirmLabel: string;
-  detail: string;
-  title: string;
-}
 
 export const employerActionConfirm = (input: {
   companyName: string;

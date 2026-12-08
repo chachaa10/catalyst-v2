@@ -1,11 +1,5 @@
 import type { AuthEmailKind } from "@catalyst-v2/auth";
 
-export interface RenderedEmail {
-  html: string;
-  subject: string;
-  text: string;
-}
-
 const BRAND = "Catalyst OJT";
 const COBALT = "#0070c0";
 const COBALT_DEEP = "#005a9e";
@@ -89,63 +83,7 @@ const renderLayout = (input: {
 
 const textFooter = `\n\n--\n${BRAND}\nThis is an automated message. Do not reply.\nIf you need help, contact the OJT office.`;
 
-const credentialsBox = (email: string, password: string) =>
-  `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:24px 0 0;background-color:${CHALK};border:1px solid ${LINE};border-radius:12px;">
-    <tr>
-      <td style="padding:18px 20px;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${STONE};">Email</div>
-        <div style="margin-top:4px;font-size:15px;font-weight:600;color:${INK};">${escapeHtml(email)}</div>
-        <div style="height:14px;line-height:14px;">&nbsp;</div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${STONE};">Temporary password</div>
-        <div style="margin-top:4px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:16px;font-weight:700;color:${INK};">${escapeHtml(password)}</div>
-      </td>
-    </tr>
-  </table>`;
-
-export const renderAccountEmail = (input: {
-  email: string;
-  loginUrl: string;
-  name: string;
-  password: string;
-}) => {
-  const subject = "Your Catalyst OJT account is ready";
-
-  const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
-<p style="margin:0;">Your Catalyst OJT account is ready. Use the details below to sign in for the first time.</p>
-${credentialsBox(input.email, input.password)}
-<p style="margin:24px 0 0;">${button(input.loginUrl, "Sign in to Catalyst")}</p>
-<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:${STONE};">Change the temporary password when you sign in. Do not share this password. If you did not expect this account, contact the OJT office.</p>
-${fallbackLink(input.loginUrl)}`;
-
-  const text = `${textGreeting(input.name)}
-
-Your Catalyst OJT account is ready. Use the details below to sign in for the first time.
-
-Email: ${input.email}
-Temporary password: ${input.password}
-
-Sign in: ${input.loginUrl}
-
-Change the temporary password when you sign in.
-Do not share this password.
-If you did not expect this account, contact the OJT office.${textFooter}`;
-
-  return {
-    html: renderLayout({
-      body,
-      preview:
-        "Your Catalyst OJT account is ready. Sign in with the temporary password.",
-      title: "Your account is ready",
-    }),
-    subject,
-    text,
-  };
-};
-
-export const renderPasswordResetEmail = (input: {
-  name?: string;
-  url: string;
-}) => {
+const renderPasswordResetEmail = (input: { name?: string; url: string }) => {
   const subject = "Reset your Catalyst OJT password";
 
   const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
@@ -173,7 +111,7 @@ If you did not request this, ignore this email. Your password will not change.${
   };
 };
 
-export const renderVerifyEmail = (input: { name?: string; url: string }) => {
+const renderVerifyEmail = (input: { name?: string; url: string }) => {
   const subject = "Verify your Catalyst OJT email";
 
   const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>

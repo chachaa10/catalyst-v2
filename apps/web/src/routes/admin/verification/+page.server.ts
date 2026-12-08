@@ -54,7 +54,11 @@ export const load = (async ({ parent, url }) => {
   const pageSize = sizeOf(url.searchParams.get("size"));
   const requestedPage = pageOf(url.searchParams.get("page"));
 
-  const listed = await runServerEffect(listCases({ actor, search, status }));
+  const listed = await runServerEffect(
+    status === undefined
+      ? listCases({ actor, search })
+      : listCases({ actor, search, status })
+  );
 
   const cases: ReadResult<VerificationCaseRow[]> = listed.ok
     ? { ok: true, value: listed.value }

@@ -9,7 +9,7 @@ export const returnReasonMinLength = 10;
 const isCount = (revision: number) =>
   Number.isSafeInteger(revision) && revision > 0;
 
-export interface ClearanceDecisionValues {
+interface ClearanceDecisionValues {
   decision: ClearanceDecision;
   endsAt: string;
 
@@ -19,7 +19,7 @@ export interface ClearanceDecisionValues {
   supervisorName: string;
 }
 
-export interface ClearanceDecisionCheck {
+interface ClearanceDecisionCheck {
   fieldErrors: Record<string, string>;
   ok: boolean;
   values: ClearanceDecisionValues;
@@ -74,12 +74,13 @@ export const checkClearanceDecision = (input: ClearanceDecisionInput) => {
   const endsAt = calendarDay(textOf(input.endsAt)) ?? "";
 
   if (expectedRevision === null) {
-    fieldErrors.expectedRevision = missingRevisionMessage;
+    fieldErrors["expectedRevision"] = missingRevisionMessage;
   }
 
   if (decision === "returned") {
     if (reason.length < returnReasonMinLength) {
-      fieldErrors.reason = `Name the item to correct in ${returnReasonMinLength} characters or more.`;
+      fieldErrors["reason"] =
+        `Name the item to correct in ${returnReasonMinLength} characters or more.`;
     }
 
     const returnedCheck: ClearanceDecisionCheck = {
@@ -99,17 +100,17 @@ export const checkClearanceDecision = (input: ClearanceDecisionInput) => {
   }
 
   if (startsAt === "") {
-    fieldErrors.startsAt = "Enter the OJT start date.";
+    fieldErrors["startsAt"] = "Enter the OJT start date.";
   }
 
   if (endsAt === "") {
-    fieldErrors.endsAt = "Enter the OJT end date.";
+    fieldErrors["endsAt"] = "Enter the OJT end date.";
   } else if (startsAt !== "" && endsAt <= startsAt) {
-    fieldErrors.endsAt = "The end date must follow the start date.";
+    fieldErrors["endsAt"] = "The end date must follow the start date.";
   }
 
   if (supervisorName.length < 2) {
-    fieldErrors.supervisorName = "Enter the company supervisor name.";
+    fieldErrors["supervisorName"] = "Enter the company supervisor name.";
   }
 
   const clearedCheck: ClearanceDecisionCheck = {

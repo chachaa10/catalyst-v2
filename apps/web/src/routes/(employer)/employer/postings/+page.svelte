@@ -85,8 +85,8 @@
 
   {#if failure}
     <Banner
+      {...(kept ? { title: "The opening is not saved" } : {})}
       description={kept ? `${failure} Your entries stay in this form.` : failure}
-      title={kept ? "The opening is not saved" : undefined}
       tone="error"
     />
   {/if}

@@ -70,6 +70,10 @@
 
   const company = $derived(confirmed.company.ok ? confirmed.company.value : null);
 
+  const registration = $derived(company?.checks[0]);
+
+  const authority = $derived(company?.checks[1]);
+
   const membershipRows = $derived(
     confirmed.memberships.ok ? confirmed.memberships.value : []
   );
@@ -209,20 +213,20 @@
           </CardHeader>
           <CardContent class="space-y-3">
             <StatusBadge
-              label={checkStateLabel(company.checks[0].state)}
-              tone={checkStateTone(company.checks[0].state)}
+              label={checkStateLabel(registration?.state ?? "missing")}
+              tone={checkStateTone(registration?.state ?? "missing")}
             />
             <dl class="grid gap-2 text-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <dt class="text-muted-foreground">Decision owner</dt>
                 <dd class="text-foreground">
-                  {company.checks[0].ownerName ?? "Waiting for a Company Auditor"}
+                  {registration?.ownerName ?? "Waiting for a Company Auditor"}
                 </dd>
               </div>
-              {#if company.checks[0].reason}
+              {#if registration?.reason}
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <dt class="text-muted-foreground">Reason</dt>
-                  <dd class="text-foreground">{company.checks[0].reason}</dd>
+                  <dd class="text-foreground">{registration?.reason}</dd>
                 </div>
               {/if}
             </dl>
@@ -255,20 +259,20 @@
           </CardHeader>
           <CardContent class="space-y-3">
             <StatusBadge
-              label={checkStateLabel(company.checks[1].state)}
-              tone={checkStateTone(company.checks[1].state)}
+              label={checkStateLabel(authority?.state ?? "missing")}
+              tone={checkStateTone(authority?.state ?? "missing")}
             />
             <dl class="grid gap-2 text-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <dt class="text-muted-foreground">Decision owner</dt>
                 <dd class="text-foreground">
-                  {company.checks[1].ownerName ?? "Waiting for a Company Auditor"}
+                  {authority?.ownerName ?? "Waiting for a Company Auditor"}
                 </dd>
               </div>
-              {#if company.checks[1].reason}
+              {#if authority?.reason}
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <dt class="text-muted-foreground">Reason</dt>
-                  <dd class="text-foreground">{company.checks[1].reason}</dd>
+                  <dd class="text-foreground">{authority?.reason}</dd>
                 </div>
               {/if}
             </dl>
@@ -322,8 +326,8 @@
     <CardContent>
       <SaveCompanyForm
         {company}
-        initialErrors={fieldErrors}
-        initialValues={fieldValues}
+        {...(fieldErrors ? { initialErrors: fieldErrors } : {})}
+        {...(fieldValues ? { initialValues: fieldValues } : {})}
         {queryKey}
         {scope}
         onDuplicate={(name) => (duplicateName = name)}

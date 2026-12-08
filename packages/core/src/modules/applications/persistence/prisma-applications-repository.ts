@@ -915,14 +915,20 @@ export const createPrismaApplicationsRepository = (db: Database) =>
                 ]
               : undefined;
 
+          const where: Prisma.ApplicationWhereInput = { ...scope };
+
+          if (searchFilter !== undefined) {
+            where.OR = searchFilter;
+          }
+
+          if (query.status !== undefined) {
+            where.status = query.status;
+          }
+
           const records = await db.application.findMany({
             orderBy: { submittedAt: "desc" },
             select: applicationSelect,
-            where: {
-              ...scope,
-              OR: searchFilter,
-              status: query.status,
-            },
+            where,
           });
 
           return records.map((record) => toRow(normalizeRecord(record)));

@@ -34,7 +34,7 @@ const signIn = async () => {
   await context.dispose();
 };
 
-export default async function globalSetup() {
+const globalSetup = async () => {
   prepareE2eDatabase();
   await signIn();
   const storage = await startStorageStub();
@@ -45,4 +45,6 @@ export default async function globalSetup() {
   return async () => {
     await stopStorageStub(storage);
   };
-}
+};
+
+export default globalSetup;

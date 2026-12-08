@@ -60,7 +60,7 @@ const readNullableString = (value: JsonInput) =>
   Predicate.isString(value) ? value : null;
 
 const variablesOf = (payload: JsonInput) => {
-  const variables = asRecord(asRecord(payload).variables);
+  const variables = asRecord(asRecord(payload)["variables"]);
   const result: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(variables)) {
@@ -105,11 +105,11 @@ const parsePayload = (value: Prisma.JsonValue) => {
   const record = asRecord(value);
 
   return {
-    recipientEmail: readString(record.recipientEmail),
-    recipientUserId: readString(record.recipientUserId),
-    relatedId: readNullableString(record.relatedId),
-    relatedType: readNullableString(record.relatedType),
-    template: readString(record.template),
+    recipientEmail: readString(record["recipientEmail"]),
+    recipientUserId: readString(record["recipientUserId"]),
+    relatedId: readNullableString(record["relatedId"]),
+    relatedType: readNullableString(record["relatedType"]),
+    template: readString(record["template"]),
     variables: variablesOf(value),
   } satisfies NoticeOutboxPayload;
 };
@@ -118,14 +118,27 @@ const notificationWhere = (input: {
   readonly status?: NotificationStatus | null;
   readonly unreadOnly?: boolean;
   readonly userId?: string | null;
-}) => ({
-  readAt: input.unreadOnly === true ? null : undefined,
-  status: input.status ?? undefined,
-  userId:
-    input.userId !== null && input.userId !== undefined && input.userId !== ""
-      ? input.userId
-      : undefined,
-});
+}) => {
+  const where: Prisma.NotificationWhereInput = {};
+
+  if (input.unreadOnly === true) {
+    where.readAt = null;
+  }
+
+  if (input.status !== null && input.status !== undefined) {
+    where.status = input.status;
+  }
+
+  if (
+    input.userId !== null &&
+    input.userId !== undefined &&
+    input.userId !== ""
+  ) {
+    where.userId = input.userId;
+  }
+
+  return where;
+};
 
 export const createPrismaNotificationsRepository = (db: Database) => {
   const repository: NotificationsRepositoryContract = {

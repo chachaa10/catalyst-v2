@@ -196,12 +196,6 @@ export const reportFilterSearchParams = (filter: ReportFilter) => {
 export const reportFileName = (slug: ReportSlug, now: Date) =>
   `${slug}-${now.toISOString().slice(0, 10)}.csv`;
 
-export interface ReportPage<Row> {
-  rowCount: number;
-  rows: Row[];
-  updatedAt: string | null;
-}
-
 export interface ReportSummary {
   rowCount: number;
   slug: ReportSlug;

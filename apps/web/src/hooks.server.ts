@@ -6,6 +6,7 @@ import type { Handle } from "@sveltejs/kit/hooks";
 import { svelteKitHandler } from "better-auth/svelte-kit";
 import { Effect } from "effect";
 import { initLogger } from "evlog";
+import type { LoggerConfig } from "evlog";
 import { identifyUser } from "evlog/better-auth";
 import { createEvlogHooks } from "evlog/sveltekit";
 
@@ -26,15 +27,37 @@ import { termsGate } from "./lib/server/terms-gate.server";
 import { settle } from "./lib/settle.ts";
 import { auth, db } from "./services";
 
-initLogger({
-  drain: dev ? createDevDrain() : undefined,
+const loggerConfig: LoggerConfig = {
   env: { service: "catalyst-v2-web" },
   silent: dev,
-});
+};
+
+if (dev) {
+  loggerConfig.drain = createDevDrain();
+}
+
+initLogger(loggerConfig);
 
 const { handle: evlogHandle, handleError } = createEvlogHooks({
   redact: true,
 });
+
+const evlogKitHandle: Handle = async ({ event, resolve }) => {
+  const input: Parameters<typeof evlogHandle>[0] = {
+    event: {
+      locals: event.locals,
+      request: event.request,
+      url: event.url,
+    },
+    resolve: async () => await resolve(event),
+  };
+
+  if (event.platform !== undefined) {
+    input.event.platform = event.platform;
+  }
+
+  return await evlogHandle(input);
+};
 
 const payloadHandle: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;
@@ -155,7 +178,7 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
 };
 
 export const handle = sequence(
-  evlogHandle,
+  evlogKitHandle,
   payloadHandle,
   evlogAuthHandle,
   authHandle,

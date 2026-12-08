@@ -50,7 +50,15 @@ const decision = (input: RuntimeValue) => {
     studentName: "Nina Vidal",
   };
 
-  return { ...base, ...decodeOverride(input) };
+  const override = decodeOverride(input);
+
+  return {
+    companyName: override.companyName ?? base.companyName,
+    decision: override.decision ?? base.decision,
+    endsAt: override.endsAt ?? base.endsAt,
+    startsAt: override.startsAt ?? base.startsAt,
+    studentName: override.studentName ?? base.studentName,
+  };
 };
 
 describe("the clearance decision check", () => {
@@ -73,9 +81,9 @@ describe("the clearance decision check", () => {
     });
 
     expect(check.ok).toBeFalsy();
-    expect(check.fieldErrors.startsAt).toBe("Enter the OJT start date.");
-    expect(check.fieldErrors.endsAt).toBe("Enter the OJT end date.");
-    expect(check.fieldErrors.supervisorName).toBe(
+    expect(check.fieldErrors["startsAt"]).toBe("Enter the OJT start date.");
+    expect(check.fieldErrors["endsAt"]).toBe("Enter the OJT end date.");
+    expect(check.fieldErrors["supervisorName"]).toBe(
       "Enter the company supervisor name."
     );
     expect(check.values.startsAt).toBe("");
@@ -88,7 +96,7 @@ describe("the clearance decision check", () => {
     });
 
     expect(check.ok).toBeFalsy();
-    expect(check.fieldErrors.endsAt).toBe(
+    expect(check.fieldErrors["endsAt"]).toBe(
       "The end date must follow the start date."
     );
 
@@ -98,7 +106,7 @@ describe("the clearance decision check", () => {
     });
 
     expect(sameDay.ok).toBeFalsy();
-    expect(sameDay.fieldErrors.endsAt).toBe(
+    expect(sameDay.fieldErrors["endsAt"]).toBe(
       "The end date must follow the start date."
     );
   });
@@ -107,7 +115,7 @@ describe("the clearance decision check", () => {
     const check = checkClearanceDecision({ ...returned(), reason: "No seal" });
 
     expect(check.ok).toBeFalsy();
-    expect(check.fieldErrors.reason).toBe(
+    expect(check.fieldErrors["reason"]).toBe(
       `Name the item to correct in ${returnReasonMinLength} characters or more.`
     );
   });
@@ -129,7 +137,7 @@ describe("the clearance decision check", () => {
 
     expect(check.ok).toBeFalsy();
     expect(check.values.decision).toBe("returned");
-    expect(check.fieldErrors.reason).toBe(
+    expect(check.fieldErrors["reason"]).toBe(
       `Name the item to correct in ${returnReasonMinLength} characters or more.`
     );
   });
@@ -141,7 +149,7 @@ describe("the clearance decision check", () => {
     });
 
     expect(missing.ok).toBeFalsy();
-    expect(missing.fieldErrors.expectedRevision).toBe(
+    expect(missing.fieldErrors["expectedRevision"]).toBe(
       "Reload the folder. The decision needs the copy that waits for a check."
     );
 
@@ -151,7 +159,7 @@ describe("the clearance decision check", () => {
     });
 
     expect(blank.ok).toBeFalsy();
-    expect(blank.fieldErrors.expectedRevision).toBe(
+    expect(blank.fieldErrors["expectedRevision"]).toBe(
       "Reload the folder. The decision needs the copy that waits for a check."
     );
   });
@@ -161,7 +169,7 @@ describe("the clearance decision check", () => {
       const check = checkClearanceDecision({ ...cleared(), expectedRevision });
 
       expect(check.ok, `revision ${expectedRevision}`).toBeFalsy();
-      expect(check.fieldErrors.expectedRevision).toBe(
+      expect(check.fieldErrors["expectedRevision"]).toBe(
         "Reload the folder. The decision needs the copy that waits for a check."
       );
     }

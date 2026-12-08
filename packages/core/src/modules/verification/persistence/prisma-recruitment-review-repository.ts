@@ -28,19 +28,13 @@ import {
   validationError,
 } from "@core/shared/errors";
 import { shortKey } from "@core/shared/keys";
-import type { Context } from "effect";
 import { Effect } from "effect";
 
 import { auditorReviewReads } from "./prisma-auditor-review-reads";
 import { attachAuditor, holdReview } from "./prisma-recruitment-review-guards";
 
 type RecruitmentReviewRepositoryPort =
-  typeof RecruitmentReviewRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+  typeof RecruitmentReviewRepositoryKey.Service;
 
 const submissionSummary = {
   orderBy: { revision: "desc" },

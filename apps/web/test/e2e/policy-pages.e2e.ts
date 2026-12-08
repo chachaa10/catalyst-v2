@@ -9,7 +9,14 @@ const clearSession = async (page: Page) => {
 const parseColour = (value: string) => {
   const parts = value.match(/[\d.]+/gu)?.map(Number) ?? [];
 
-  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+  const colour: [number, number, number, number] = [
+    parts[0] ?? 0,
+    parts[1] ?? 0,
+    parts[2] ?? 0,
+    parts[3] ?? 1,
+  ];
+
+  return colour;
 };
 
 const colourChannel = (value: number) => {
@@ -18,7 +25,7 @@ const colourChannel = (value: number) => {
   return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
 };
 
-const luminance = (colour: number[]) => {
+const luminance = (colour: readonly [number, number, number, number]) => {
   const [red, green, blue] = colour;
 
   return (
@@ -37,7 +44,9 @@ const pickGround = (colours: string[]) => {
     }
   }
 
-  return [255, 255, 255, 1];
+  const white: [number, number, number, number] = [255, 255, 255, 1];
+
+  return white;
 };
 
 const contrastRatio = async (locator: Locator) => {
@@ -71,10 +80,15 @@ test.describe("the school document pages", () => {
     baseURL,
     playwright,
   }) => {
-    const guest = await playwright.request.newContext({
-      baseURL,
-      extraHTTPHeaders: { origin: baseURL ?? "" },
-    });
+    const headers = { origin: baseURL ?? "" };
+
+    const guest =
+      baseURL === undefined
+        ? await playwright.request.newContext({ extraHTTPHeaders: headers })
+        : await playwright.request.newContext({
+            baseURL,
+            extraHTTPHeaders: headers,
+          });
 
     await guest.clearCookies();
 
@@ -85,7 +99,7 @@ test.describe("the school document pages", () => {
     });
 
     expect(native.status()).toBe(303);
-    expect(native.headers().location).toBe("/login");
+    expect(native.headers()["location"]).toBe("/login");
 
     const enhanced = await guest.post("/terms-and-conditions?/accept", {
       form: { version: "unused" },

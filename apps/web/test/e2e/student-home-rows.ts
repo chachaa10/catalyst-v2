@@ -21,11 +21,6 @@ export const homeFolders = [
 
 export type HomeFolder = (typeof homeFolders)[number];
 
-export interface HomeStudent {
-  email: string;
-  name: string;
-}
-
 const returnReason = "The MOA carries no attorney seal.";
 const firstHomeStudentNumber = 90_000_000;
 

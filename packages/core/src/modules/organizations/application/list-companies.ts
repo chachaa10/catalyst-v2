@@ -28,10 +28,18 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
     });
     const repository = yield* OrganizationsRepository;
 
-    return yield* repository.listCompanies({
-      companyId,
+    const query: Parameters<typeof repository.listCompanies>[0] = {
       search: input.search,
-      status: input.status,
-    });
+    };
+
+    if (companyId !== undefined) {
+      query.companyId = companyId;
+    }
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listCompanies(query);
   }
 );

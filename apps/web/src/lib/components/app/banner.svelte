@@ -3,10 +3,9 @@
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
   import InfoIcon from "@lucide/svelte/icons/info";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
-  import XIcon from "@lucide/svelte/icons/x";
   import type { Snippet } from "svelte";
 
-  import { Alert, AlertAction, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
+  import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { cn } from "#lib/utils.js";
   import type { BannerTone } from "./types.js";
 
@@ -15,8 +14,6 @@
     title,
     description,
     action,
-    dismissible = false,
-    onDismiss,
     open = $bindable(true),
     class: className,
   }: {
@@ -24,8 +21,6 @@
     title?: string;
     description: string;
     action?: Snippet;
-    dismissible?: boolean;
-    onDismiss?: () => void;
     open?: boolean;
     class?: string;
   } = $props();
@@ -45,11 +40,6 @@
       "border-success/25 bg-success-soft text-success-ink [&_[data-slot=alert-title]]:text-success-ink",
     warning:
       "border-warning/30 bg-warning-soft text-warning-ink [&_[data-slot=alert-title]]:text-warning-ink",
-  };
-
-  const dismiss = () => {
-    open = false;
-    onDismiss?.();
   };
 </script>
 
@@ -73,19 +63,5 @@
         </div>
       {/if}
     </div>
-
-    {#if dismissible}
-      <AlertAction>
-        <button
-          type="button"
-          class="grid size-8 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/10"
-          aria-label="Dismiss"
-          title="Dismiss"
-          onclick={dismiss}
-        >
-          <XIcon class="size-4" aria-hidden="true" />
-        </button>
-      </AlertAction>
-    {/if}
   </Alert>
 {/if}

@@ -1,16 +1,5 @@
 const maxBytes = 10 * 1024 * 1024;
 
-export type PdfUpload =
-  | { readonly message: string; readonly ok: false }
-  | { readonly file: UploadedPdf; readonly ok: true };
-
-export interface UploadedPdf {
-  bytes: Uint8Array;
-  contentType: string;
-  fileName: string;
-  sizeBytes: number;
-}
-
 export const readPdfUpload = async (request: Request, field: string) =>
   await readPdfFrom(await request.formData(), field);
 

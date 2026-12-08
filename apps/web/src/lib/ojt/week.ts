@@ -2,13 +2,12 @@ const dayInMs = 86_400_000;
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
-export const parseIsoDate = (value: string) =>
-  new Date(`${value}T00:00:00.000Z`);
+const parseIsoDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
-export const addDays = (iso: string, days: number) =>
+const addDays = (iso: string, days: number) =>
   isoDate(new Date(parseIsoDate(iso).getTime() + days * dayInMs));
 
-export const weekdayLabels = [
+const weekdayLabels = [
   "Monday",
   "Tuesday",
   "Wednesday",

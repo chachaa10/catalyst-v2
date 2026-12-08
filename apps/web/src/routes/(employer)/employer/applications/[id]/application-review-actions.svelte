@@ -4,7 +4,7 @@
   import type { QueryKey } from "@tanstack/svelte-query";
   import { z } from "zod";
 
-  import { ConfirmDialog, StatusBadge } from "#lib/components/app/index.js";
+  import { ConfirmDialog } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,

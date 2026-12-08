@@ -1,4 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 
@@ -18,9 +19,17 @@ const hasText = (value: string | null | undefined): value is string =>
 const studentProfileFile: OwnerLookup = async (db, input) => {
   const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
 
+  const where: Prisma.StudentProfileWhereInput = {
+    userId: input.actor.userId,
+  };
+
+  if (ownerId !== undefined) {
+    where.id = ownerId;
+  }
+
   const profile = await db.studentProfile.findFirst({
     select: { id: true },
-    where: { id: ownerId, userId: input.actor.userId },
+    where,
   });
 
   return profile?.id ?? null;
@@ -29,13 +38,18 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
 const studentPlacementFile: OwnerLookup = async (db, input) => {
   const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
 
+  const where: Prisma.PlacementWhereInput = {
+    profile: { userId: input.actor.userId },
+    status: "active",
+  };
+
+  if (ownerId !== undefined) {
+    where.id = ownerId;
+  }
+
   const placement = await db.placement.findFirst({
     select: { id: true },
-    where: {
-      id: ownerId,
-      profile: { userId: input.actor.userId },
-      status: "active",
-    },
+    where,
   });
 
   return placement?.id ?? null;

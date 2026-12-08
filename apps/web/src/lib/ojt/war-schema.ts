@@ -3,12 +3,12 @@ import { z } from "zod";
 import { maxRangesPerDay, parseDayRanges } from "./war-ranges.js";
 import { isValidIsoDate } from "./week.js";
 
-export const timeRangeSchema = z.object({
+const timeRangeSchema = z.object({
   end: z.string().trim().max(5, "Use a time like 08:30."),
   start: z.string().trim().max(5, "Use a time like 08:30."),
 });
 
-export const warDaySchema = z.object({
+const warDaySchema = z.object({
   accomplishments: z
     .string()
     .trim()
@@ -98,8 +98,6 @@ export const warDraftSchema = z
     }
   });
 
-export type WarDraftForm = typeof warDraftSchema;
-
 export const signedWarSchema = z.object({
   reportId: z.string().trim().default(""),
   weekEnd: z.string().trim().refine(isValidIsoDate, "Pick the week end."),
@@ -111,8 +109,6 @@ export const signedWarSchema = z.object({
   weekStart: z.string().trim().refine(isValidIsoDate, "Pick the week start."),
 });
 
-export type SignedWarForm = typeof signedWarSchema;
-
 export const narrativeSchema = z.object({
   acknowledged: z
     .boolean()
@@ -121,5 +117,3 @@ export const narrativeSchema = z.object({
       "Confirm that the report holds every attachment."
     ),
 });
-
-export type NarrativeForm = typeof narrativeSchema;

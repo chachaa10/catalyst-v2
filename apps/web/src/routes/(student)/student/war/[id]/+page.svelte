@@ -134,7 +134,7 @@
     {#snippet actions()}
       <StatusBadge
         label={statusLabel(detail.status)}
-        tone={warToneFor(detail.status)}
+        tone={warToneFor(detail.status) ?? "neutral"}
       />
       <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
     {/snippet}
@@ -182,7 +182,7 @@
               <span class="text-muted-foreground">Status</span>
               <StatusBadge
                 label={statusLabel(detail.status)}
-                tone={warToneFor(detail.status)}
+                tone={warToneFor(detail.status) ?? "neutral"}
               />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -263,7 +263,7 @@
                         entry.decision === "recorded"
                           ? "hours_recorded"
                           : entry.decision
-                      )}
+                      ) ?? "neutral"}
                     />
                   </div>
                   <p class="mt-1 text-[13px] text-muted-foreground">

@@ -5,9 +5,6 @@
   import type { PageProps } from "./$types";
 
   const { data }: PageProps = $props();
-
-  const linkClass =
-    "inline-flex min-h-11 items-center font-semibold text-primary-ink underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 </script>
 
 <svelte:head>

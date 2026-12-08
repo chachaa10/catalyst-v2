@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const databaseUrl = testDatabaseUrl();
 
-process.env.__VARLOCK_ENV = JSON.stringify({
+process.env["__VARLOCK_ENV"] = JSON.stringify({
   config: {
     BETTER_AUTH_SECRET: { value: "test-auth-secret" },
     BETTER_AUTH_URL: { value: "https://catalyst.test" },

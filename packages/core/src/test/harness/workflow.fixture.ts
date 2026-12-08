@@ -1,24 +1,8 @@
 import type { Database } from "@catalyst-v2/db";
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
-import type { Actor } from "@core/shared/actor";
 
-import type { MinimumSeed } from "./minimum.fixture";
 import { seedMinimum, uniqueSlug } from "./minimum.fixture";
 import { createActor } from "./recruitment.fixture";
-
-export interface WorkflowSeed extends ApplicantSeed {
-  readonly applicationId: string;
-}
-
-export interface ApplicantSeed extends MinimumSeed {
-  readonly companyId: string;
-  readonly endorsementDocumentId: string;
-  readonly postingId: string;
-  readonly profileId: string;
-  readonly resumeDocumentId: string;
-  readonly student: Actor;
-  readonly studentId: string;
-}
 
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
