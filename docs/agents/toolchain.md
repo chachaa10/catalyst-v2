@@ -9,7 +9,7 @@
 
 TypeScript 7 does not ship the compiler API that SvelteKit 3.4.1 and `svelte-check` need. The split keeps the native compiler and the older API available in one install.
 
-`bun check` checks `.ts` files with each package's `tsconfig.json`. It follows project references and writes no build output. `svelte-check` checks `.svelte` files and CSS. Its `js` diagnostic source is off, so it does not repeat the TypeScript check. Type errors inside Svelte scripts still come from `svelte-check`.
+`bun check` checks `.ts` files with each package's `tsconfig.json`. It checks workspace source directly and writes no build output. Workspace tsconfigs do not use project references or emit declarations. `svelte-check` checks `.svelte` files and CSS. Its `js` diagnostic source is off, so it does not repeat the TypeScript check. Type errors inside Svelte scripts still come from `svelte-check`.
 
 - `check-types` runs `bun check` in every package. The web task also runs `svelte-kit sync` and `svelte-check --diagnostic-sources 'svelte,css'`.
 - `build` runs Vite. Workspace packages export TypeScript source and need no declaration build.

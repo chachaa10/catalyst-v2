@@ -1,9 +1,4 @@
 {
-  "references": [
-    {
-      "path": "../../packages/core"
-    }
-  ],
   "extends": "$app/tsconfig",
   "include": ["src", "test", "*", "scripts"],
   "exclude": ["src/service-worker"],
