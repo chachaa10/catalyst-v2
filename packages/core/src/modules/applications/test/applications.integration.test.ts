@@ -525,7 +525,13 @@ describe("application reads", () => {
       );
 
       expect(rows).toHaveLength(1);
-      expect(rows[0]?.companyName).toBe(rows[0]?.companyName);
+
+      const company = await db.company.findUniqueOrThrow({
+        select: { name: true },
+        where: { id: seed.recruitment.companyId },
+      });
+
+      expect(rows[0]?.companyName).toBe(company.name);
       expect(rows[0]?.studentName).toBe("Sam Student");
       expect(Object.keys(rows[0] ?? {})).not.toContain("email");
       expect(Object.keys(rows[0] ?? {})).not.toContain("studentId");

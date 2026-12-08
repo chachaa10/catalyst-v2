@@ -91,6 +91,16 @@ describe("the clearance decision check", () => {
     expect(check.fieldErrors.endsAt).toBe(
       "The end date must follow the start date."
     );
+
+    const sameDay = checkClearanceDecision({
+      ...cleared(),
+      endsAt: "2026-12-01",
+    });
+
+    expect(sameDay.ok).toBeFalsy();
+    expect(sameDay.fieldErrors.endsAt).toBe(
+      "The end date must follow the start date."
+    );
   });
 
   it("refuses a return reason that is shorter than the minimum", () => {
@@ -114,9 +124,14 @@ describe("the clearance decision check", () => {
     const check = checkClearanceDecision({
       ...returned(),
       decision: "approve everything",
+      reason: "short",
     });
 
+    expect(check.ok).toBeFalsy();
     expect(check.values.decision).toBe("returned");
+    expect(check.fieldErrors.reason).toBe(
+      `Name the item to correct in ${returnReasonMinLength} characters or more.`
+    );
   });
 
   it("refuses a decision that carries no copy revision", () => {
@@ -190,10 +205,9 @@ describe("the clearance decision effect", () => {
     expect(text).toContain("Northwind Systems Inc.");
     expect(text).toContain("Dec 1, 2026");
     expect(text).toContain("Mar 1, 2027");
-    expect([
-      text.includes("The adviser writes one clearance decision."),
-      text.includes("The student can start OJT."),
-    ]).toStrictEqual([true, true]);
+    expect(text).toContain(
+      "The adviser writes one clearance decision. The student can start OJT."
+    );
   });
 
   it("names the student and the next actor before a return", () => {

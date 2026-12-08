@@ -10,7 +10,9 @@ test.describe("records screens", () => {
     await page.goto("/admin/placements");
     await expectShell(page);
     await expectHeading(page, "Placements");
-    await expect(page.getByText(/^\d+ placements?(?: found)?$/u)).toBeVisible();
+    await expect(
+      page.getByText(/^[1-9]\d* placements?(?: found)?$/u)
+    ).toBeVisible();
 
     await page.goto(`/admin/placements/${fixtures().placement.id}`);
     await expectHeading(page, `Placement ${fixtures().placement.studentCode}`);

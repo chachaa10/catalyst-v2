@@ -15,18 +15,15 @@ const tags = (source: string) =>
     .map((issue) => issue.rule);
 
 describe("the native element rule", () => {
-  it("reports a native element that has a component", () => {
-    expect(tags("<button>Save</button>")).toStrictEqual(["button"]);
-  });
+  it("reports the component that replaces a native element", () => {
+    const issues = checkSource("<button>Save</button>", file);
 
-  it("reports the component that replaces the element", () => {
-    const [issue] = checkSource("<button>Save</button>", file);
-
-    expect(issue?.message).toBe(
+    expect(issues.map((issue) => issue.rule)).toStrictEqual(["button"]);
+    expect(issues[0]?.message).toBe(
       "Use Button from $lib/components/ui/button instead of <button>."
     );
-    expect(issue?.line).toBe(1);
-    expect(issue?.column).toBe(1);
+    expect(issues[0]?.line).toBe(1);
+    expect(issues[0]?.column).toBe(1);
   });
 
   it("keeps the text and layout elements", () => {

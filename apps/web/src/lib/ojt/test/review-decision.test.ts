@@ -74,6 +74,8 @@ describe("the review decision check", () => {
     });
 
     expect(check.message).toBe(missingReviewRevisionMessage);
-    expect(check.fieldErrors.reason).toBeDefined();
+    expect(check.fieldErrors.reason).toBe(
+      `Name the item to correct in ${reviewReasonMinLength} characters or more.`
+    );
   });
 });

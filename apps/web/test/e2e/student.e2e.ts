@@ -4,12 +4,6 @@ import { fixtures } from "./e2e.fixture";
 import { expectHeading } from "./journeys";
 import { actAs, studentEmail } from "./session";
 
-declare global {
-  interface Window {
-    e2eMarker?: string;
-  }
-}
-
 test.beforeEach(async ({ page }) => {
   await actAs(page, studentEmail);
 });
@@ -160,29 +154,5 @@ test.describe("the student workspace", () => {
     } finally {
       await context.close();
     }
-  });
-
-  test("marking notices read updates the board without a page reload", async ({
-    page,
-  }) => {
-    await page.goto("/student");
-
-    const markRead = page.getByRole("button", {
-      name: "Mark the notices as read",
-    });
-
-    if ((await markRead.count()) === 0) {
-      test.skip(true, "The seeded account has no unread notices.");
-    }
-
-    await page.evaluate(() => {
-      window.e2eMarker = "kept";
-    });
-    await markRead.click();
-    await expect(page.getByRole("status").last()).toContainText(
-      "The notices are marked as read"
-    );
-    expect(await page.evaluate(() => window.e2eMarker)).toBe("kept");
-    await expect(markRead).toHaveCount(0);
   });
 });

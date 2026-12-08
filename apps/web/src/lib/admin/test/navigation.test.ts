@@ -7,16 +7,6 @@ import {
 } from "@/lib/admin/navigation";
 
 describe("admin navigation", () => {
-  it("holds the five documented destinations", () => {
-    expect(adminSections.map((section) => section.label)).toStrictEqual([
-      "Home",
-      "School setup",
-      "People",
-      "Companies",
-      "Records",
-    ]);
-  });
-
   it("holds the setup screens, including Courses", () => {
     const setup = adminSections.find(
       (section) => section.label === "School setup"

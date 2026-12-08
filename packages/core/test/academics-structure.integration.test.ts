@@ -17,8 +17,6 @@ import {
   listSectionCourses,
   listSections,
   listTerms,
-  PRACTICUM_COURSES,
-  PROGRAMS,
   reassignAdviser,
   reassignAdvisers,
   restoreSection,
@@ -926,7 +924,13 @@ describe("catalog", () => {
 
       const catalog = await run(getCatalog({ actor: seed.adminActor }));
 
-      expect(catalog.courses).toHaveLength(PRACTICUM_COURSES.length);
+      expect(catalog.courses).toHaveLength(14);
+      expect(catalog.courses).toContainEqual({
+        code: "OJT",
+        defaultHours: 300,
+        name: "On-the-Job Training",
+        programCode: "bsce",
+      });
       expect(
         catalog.courses.find((course) => course.programCode === "bsce")
       ).toMatchObject({
@@ -946,10 +950,19 @@ describe("catalog", () => {
 
       const catalog = await run(getCatalog({ actor: bareAdmin }));
 
-      expect(catalog.programs).toStrictEqual(
-        PROGRAMS.map((program) => program)
-      );
-      expect(catalog.courses).toHaveLength(PRACTICUM_COURSES.length);
+      expect(catalog.programs).toHaveLength(14);
+      expect(catalog.programs).toContainEqual({
+        code: "bsce",
+        name: "BS Civil Engineering",
+        ojtStartYear: 3,
+      });
+      expect(catalog.courses).toHaveLength(14);
+      expect(catalog.courses).toContainEqual({
+        code: "OJT",
+        defaultHours: 300,
+        name: "On-the-Job Training",
+        programCode: "bsce",
+      });
     });
   });
 });

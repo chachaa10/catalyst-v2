@@ -15,13 +15,6 @@ describe("Postgres SSL mode normalization", () => {
     }
   );
 
-  it("keeps explicit verify-full", () => {
-    const value =
-      "postgresql://user:pass@db.example.test/app?sslmode=verify-full";
-
-    expect(normalizeSslMode(value)).toBe(value);
-  });
-
   it("keeps libpq compatibility", () => {
     const value =
       "postgresql://user:pass@db.example.test/app?uselibpqcompat=true&sslmode=require";
@@ -29,15 +22,11 @@ describe("Postgres SSL mode normalization", () => {
     expect(normalizeSslMode(value)).toBe(value);
   });
 
-  it("keeps URLs without sslmode", () => {
-    const value = "postgresql://user:pass@db.example.test/app";
-
-    expect(normalizeSslMode(value)).toBe(value);
-  });
-
-  it("keeps invalid values", () => {
-    const value = "not a connection string";
-
+  it.each([
+    "postgresql://user:pass@db.example.test/app?sslmode=verify-full",
+    "postgresql://user:pass@db.example.test/app",
+    "not a connection string",
+  ])("keeps %s unchanged", (value) => {
     expect(normalizeSslMode(value)).toBe(value);
   });
 });

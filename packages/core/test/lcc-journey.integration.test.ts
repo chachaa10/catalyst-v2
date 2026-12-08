@@ -559,7 +559,7 @@ describe("the correction journey", () => {
     });
   });
 
-  it("has no facade that moves the reviewer of a clearance placement", async () => {
+  it("moves the reviewer of a clearance placement and keeps its hours", async () => {
     await withTestDatabase(async (suite) => {
       const { db, run } = suite;
       const seed = await seedLivePlacement(db, { targetMinutes: target });

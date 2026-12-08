@@ -139,7 +139,12 @@ describe("the day range parser", () => {
   it("fails a range that ends at its start", () => {
     const result = parseDayRanges([{ end: "09:00", start: "09:00" }]);
 
-    expect(result.ok).toBeFalsy();
+    expect(result).toStrictEqual({
+      issues: [
+        { index: 0, message: "The time out must be after the time in." },
+      ],
+      ok: false,
+    });
   });
 
   it("fails a range with a time that Catalyst cannot read", () => {
@@ -174,7 +179,13 @@ describe("the day range parser", () => {
       { end: "17:00", start: "12:00" },
     ]);
 
-    expect(result.ok).toBeTruthy();
+    expect(result).toStrictEqual({
+      ok: true,
+      ranges: [
+        { endMinute: 720, startMinute: 480 },
+        { endMinute: 1020, startMinute: 720 },
+      ],
+    });
   });
 });
 
@@ -216,6 +227,10 @@ describe("the draft schema with split shifts", () => {
     );
 
     expect(result.success).toBeTruthy();
+    expect(result.data?.days[0]?.timeRanges).toStrictEqual([
+      { end: "12:00", start: "08:00" },
+      { end: "21:00", start: "13:00" },
+    ]);
   });
 
   it("reports an overlapping range on the day that holds it", () => {

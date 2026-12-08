@@ -36,4 +36,11 @@ describe("Terms acceptance", () => {
   it("uses publication time when versions share an effective date", () => {
     expect(termsToAccept(current, material, terms("2", 12, 2))).toBeNull();
   });
+
+  it("uses the version when the dates and the publication time match", () => {
+    expect(termsToAccept(current, material, terms("4", 12))).toBeNull();
+    expect(termsToAccept(current, material, terms("2", 12))).toStrictEqual(
+      current
+    );
+  });
 });

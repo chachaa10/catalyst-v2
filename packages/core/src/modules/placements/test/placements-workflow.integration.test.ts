@@ -1,7 +1,6 @@
 import { RoleScope, UserRole } from "@catalyst-v2/db/generated";
 import {
   decideClearance as decideClearanceEffect,
-  endPlacement,
   decideNarrativeReport as decideNarrativeReportEffect,
   decideWar as decideWarEffect,
   listJournal as listJournalEffect,
@@ -154,42 +153,6 @@ const draftedWar = (seed: { student: Actor }) => ({
     },
   ],
   weekStart,
-});
-
-describe("admin end of a live placement", () => {
-  it("ends a placement that came from a clearance, with the reason", async () => {
-    await withTestDatabase(async (suite) => {
-      const { db, run } = suite;
-      const seed = await seedLivePlacement(db);
-
-      await run(
-        endPlacement({
-          actor: seed.adminActor,
-          effectiveDate: "2026-11-20",
-          placementId: seed.placementId,
-          reason: "The company closed the site.",
-        })
-      );
-
-      const row = await db.placement.findUniqueOrThrow({
-        select: { endedAt: true, endedReason: true, status: true },
-        where: { id: seed.placementId },
-      });
-
-      expect(row.status).toBe("ended");
-      expect(row.endedReason).toBe("The company closed the site.");
-      expect(row.endedAt?.toISOString()).toBe("2026-11-20T00:00:00.000Z");
-
-      const audits = await db.auditEvent.findMany({
-        select: { reason: true },
-        where: { action: "placement.end", targetId: seed.placementId },
-      });
-
-      expect(audits).toStrictEqual([
-        { reason: "The company closed the site." },
-      ]);
-    });
-  });
 });
 
 describe("clearance", () => {

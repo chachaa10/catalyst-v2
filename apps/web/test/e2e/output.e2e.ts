@@ -13,7 +13,9 @@ test.describe("output screens", () => {
     await expect(page.getByRole("button", { name: "Resend" })).toBeHidden();
   });
 
-  test("the OJT report shows totals and offers the CSV", async ({ page }) => {
+  test("the OJT report describes the aggregate and offers the CSV", async ({
+    page,
+  }) => {
     await page.goto("/admin/reports");
     await expectShell(page);
     await expectHeading(page, "OJT report");

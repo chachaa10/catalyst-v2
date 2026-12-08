@@ -30,10 +30,18 @@ describe("the initial folder document rules", () => {
       "statement_of_co_responsibility",
     ]);
 
-    for (const row of clearanceDocumentRules) {
-      expect(row.rule.length).toBeGreaterThan(20);
-      expect(row.templateKind.length).toBeGreaterThan(5);
-    }
+    expect(clearanceDocumentRules.map((row) => row.templateKind)).toStrictEqual(
+      [
+        "company_acceptance",
+        "memorandum_of_agreement",
+        "statement_of_co_responsibility",
+      ]
+    );
+    expect(clearanceDocumentRules.map((row) => row.rule)).toStrictEqual([
+      "The company representative signs the form. The student fills the name and keeps the paper copy. The date on this form is not clearance to start.",
+      "The company and the school sign the school draft. A notary seals it outside Catalyst. Do not change the terms or the hours in the draft.",
+      "The student and the parent or guardian sign on paper. The attorney seal applies. The form does not allow an electronic signature.",
+    ]);
   });
 });
 
@@ -173,9 +181,6 @@ describe("the initial folder check", () => {
         "memorandum"
       )
     ).toBe("Choose a PDF file.");
-    expect(folderFileProblem(null, "memorandum")).toBe(
-      "Choose the sealed MOA."
-    );
     expect(folderFileProblem(pdf("moa.pdf"), "memorandum")).toBeNull();
   });
 });

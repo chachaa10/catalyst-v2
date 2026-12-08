@@ -72,11 +72,13 @@ describe("the Manila date input parser", () => {
 
 describe("the Manila display", () => {
   it("writes a date for a reader", () => {
-    expect(formatManilaDate("2026-01-11T16:00:00.000Z")).toContain("2026");
+    expect(formatManilaDate("2026-01-11T16:00:00.000Z")).toBe("Jan 12, 2026");
   });
 
   it("writes a time for a reader", () => {
-    expect(formatManilaDateTime("2026-01-12T00:30:00.000Z")).toContain("8:30");
+    expect(formatManilaDateTime("2026-01-12T00:30:00.000Z")).toBe(
+      "Jan 12, 2026, 8:30 AM"
+    );
   });
 
   it("states a missing value", () => {

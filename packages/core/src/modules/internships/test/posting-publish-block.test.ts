@@ -55,22 +55,27 @@ describe("the publish block", () => {
     expect(block?.message).toBe("The posting is not a draft.");
   });
 
-  it("holds one code and one message for each block", () => {
-    expect(publishBlockCodes).toHaveLength(4);
+  it("blocks a planned term and a closed posting", () => {
+    const planned = openDraft({ termState: "planned" });
+    const closed = openDraft({ status: "closed" });
 
-    const cases: PostingFacts[] = [
-      openDraft(),
-      openDraft({ termState: "planned" }),
-      openDraft({ applicationDeadline: new Date("2026-11-01T00:00:00.000Z") }),
-      openDraft({ filledSlots: 2 }),
-      openDraft({ status: "published" }),
-      openDraft({ status: "closed" }),
-    ];
+    expect(publishBlockOf(planned, now)).toStrictEqual({
+      code: "term_not_active",
+      message: "The term takes no new posting.",
+    });
+    expect(canPublishPosting(planned, now)).toBeFalsy();
 
-    for (const facts of cases) {
-      expect(publishBlockOf(facts, now) === null).toBe(
-        canPublishPosting(facts, now)
-      );
-    }
+    expect(publishBlockOf(closed, now)).toStrictEqual({
+      code: "not_a_draft",
+      message: "The posting is not a draft.",
+    });
+    expect(canPublishPosting(closed, now)).toBeFalsy();
+
+    expect(publishBlockCodes).toStrictEqual([
+      "not_a_draft",
+      "term_not_active",
+      "deadline_passed",
+      "free_slot_missing",
+    ]);
   });
 });

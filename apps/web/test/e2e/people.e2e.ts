@@ -56,6 +56,10 @@ test.describe("people screens", () => {
     await page.goto("/admin/permissions");
     await expectShell(page);
     await expectHeading(page, "Permission matrix");
+    await expect(
+      page.getByRole("checkbox", { name: /^account read for /u })
+    ).toHaveCount(5);
+
     const save = page.getByRole("button", { name: "Save changes" }).first();
     await expect(save).toBeDisabled();
 

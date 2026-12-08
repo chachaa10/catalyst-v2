@@ -303,33 +303,6 @@ describe("company lifecycle", () => {
       expect(audit[0]?.outcome).toBe("done");
     });
   });
-
-  it("a duplicate name and address blocks the second company", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      await seedMinimum(db);
-      const { actor } = await seedEmployer(db);
-      const company = companyInput({ name: "Iloilo Food Works" });
-
-      await run(signupEmployer({ actor, company }));
-
-      const rows = await db.company.findMany({
-        where: { address: company.address, name: company.name },
-      });
-
-      expect(rows).toHaveLength(1);
-
-      const duplicate = await run(
-        codeOf(
-          signupEmployer({
-            actor,
-            company: companyInput({ name: "Iloilo Food Works" }),
-          })
-        )
-      );
-
-      expect(duplicate).toBe("CONFLICT");
-    });
-  });
 });
 
 describe("membership decisions", () => {

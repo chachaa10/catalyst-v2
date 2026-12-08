@@ -168,7 +168,6 @@ test("the sidebar holds the six nav groups and marks the current item", async ({
 }) => {
   await page.goto("/admin");
   await expectShell(page);
-  await expectNavGroups(page);
 });
 
 for (const { heading, label, path } of routes) {

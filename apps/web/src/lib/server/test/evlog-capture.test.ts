@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { CapturedJsonValue } from "@/lib/server/evlog-capture.server";
-import { describeRequest } from "@/lib/server/evlog-capture.server";
+import {
+  describeRequest,
+  PAYLOAD_LIMIT_BYTES,
+} from "@/lib/server/evlog-capture.server";
 
 const jsonRequest: (path: string, body: CapturedJsonValue) => Request = (
   path,
@@ -77,5 +80,69 @@ describe("describeRequest payload capture", () => {
         secret
       );
     }
+  });
+
+  it("drops forbidden keys and redacts credentials inside arrays", async () => {
+    const password = "ArrayPassword-raw-012";
+
+    const captured = await describeRequest(
+      jsonRequest("/api/anything", {
+        items: [
+          { password, token: "raw.array.token" },
+          { constructor: "drop this", safe: "visible-value" },
+        ],
+      }),
+      "/api/anything"
+    );
+
+    expect(captured.body).toStrictEqual({
+      items: [
+        { password: "[REDACTED]", token: "[REDACTED]" },
+        { safe: "visible-value" },
+      ],
+    });
+    expect(JSON.stringify(captured)).not.toContain(password);
+  });
+
+  it("omits a body outside the API and a type it cannot read", async () => {
+    const outside = await describeRequest(
+      new Request("https://catalyst.test/student/journal", {
+        body: "private note",
+        headers: { "content-type": "text/plain" },
+        method: "POST",
+      }),
+      "/student/journal"
+    );
+
+    expect(outside.omitted).toBe("not-an-api-route");
+    expect(Object.hasOwn(outside, "body")).toBeFalsy();
+
+    const binary = await describeRequest(
+      new Request("https://catalyst.test/api/anything", {
+        body: "raw bytes",
+        headers: { "content-type": "application/octet-stream" },
+        method: "POST",
+      }),
+      "/api/anything"
+    );
+
+    expect(binary.omitted).toBe("content-type");
+    expect(Object.hasOwn(binary, "body")).toBeFalsy();
+  });
+
+  it("clips an oversized JSON body and marks it truncated", async () => {
+    const note = "x".repeat(PAYLOAD_LIMIT_BYTES + 100);
+
+    const captured = await describeRequest(
+      jsonRequest("/api/anything", { note }),
+      "/api/anything"
+    );
+
+    expect(captured.truncated).toBeTruthy();
+    expect(captured.body).toBeTypeOf("string");
+    expect(String(captured.body).length).toBeLessThanOrEqual(
+      PAYLOAD_LIMIT_BYTES
+    );
+    expect(captured.body).not.toContain(note);
   });
 });

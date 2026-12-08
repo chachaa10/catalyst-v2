@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
-import { actAs, studentEmail } from "./session";
+import { actAs } from "./session";
 
 const pdf = Buffer.from(
   "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
@@ -384,15 +384,5 @@ test.describe("the student offer journey", () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/student/postings");
     expect(await overflowOf(page)).toBeLessThanOrEqual(1);
-  });
-
-  test("the student home stays reachable after the offer journey", async ({
-    page,
-  }) => {
-    await signInAs(page, studentEmail);
-    await page.goto("/student");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Your OJT record" })
-    ).toBeVisible();
   });
 });

@@ -78,7 +78,10 @@ describe("the Student Home next action", () => {
     expect(action.label).toBe("With adviser");
     expect(action.description).toContain("Elena Ramos");
 
-    expect(action.action?.href).not.toBe("/student/placement");
+    expect(action.action).toStrictEqual({
+      href: "/student/templates",
+      label: "Read the school forms",
+    });
   });
 
   it("asks for the corrected set when the adviser returned the folder", () => {

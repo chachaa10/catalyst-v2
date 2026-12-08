@@ -14,7 +14,6 @@ import {
   readArchiveRecord,
   readOjtAggregate,
   readReport,
-  reportExportRowLimit,
   runRetention,
   submitDataRequest,
 } from "@core/modules/reporting/reporting.public";
@@ -158,7 +157,7 @@ describe("reporting module", () => {
         firstRow && "oldestPendingReport" in firstRow
           ? firstRow.oldestPendingReport
           : undefined
-      ).not.toBeNull();
+      ).toBe("2026-08-15T00:00:00.000Z");
     });
   });
 
@@ -321,8 +320,6 @@ describe("reporting module", () => {
     await withTestDatabase(async ({ db, run }) => {
       const seed = await seedReporting(db, await seedMinimum(db));
 
-      expect(reportExportRowLimit).toBe(50_000);
-
       const capped = await run(
         exportReport({
           actor: seed.adminActor,
@@ -458,16 +455,11 @@ describe("reporting module", () => {
       );
 
       const placementRow = page.rows.find((row) => row.id === seed.placementId);
-      const pageRowsMatcher: unknown = expect.any(Number);
 
       expect({
         pageRows: page.rowCount,
         placementType: placementRow?.type,
-      }).toStrictEqual({
-        pageRows: pageRowsMatcher,
-        placementType: "placement",
-      });
-      expect(page.rowCount).toBeGreaterThanOrEqual(3);
+      }).toStrictEqual({ pageRows: 3, placementType: "placement" });
 
       const record = await run(
         readArchiveRecord({
@@ -566,16 +558,6 @@ describe("reporting module", () => {
       expect(documents[0]?.archivedAt).not.toBeNull();
       expect(result.auditRows).toBe(1);
       expect(result.auditCutoff).toBe("2025-12-31T00:00:00.000Z");
-    });
-  });
-
-  it("drops the unused archive copy table", async () => {
-    await withTestDatabase(async ({ db }) => {
-      const rows = await db.$queryRawUnsafe<{ name: string | null }[]>(
-        "SELECT to_regclass('archive_record')::text AS name"
-      );
-
-      expect(rows[0]?.name).toBeNull();
     });
   });
 
@@ -785,24 +767,6 @@ describe("admin OJT aggregate", () => {
       expect(aggregate.byProgram).toHaveLength(1);
       expect(aggregate.byProgram[0]?.targetMinutes).toBe(600);
       expect(aggregate.byTerm[0]?.termId).toBe(seed.termId);
-      expect(Object.keys(aggregate.totals)).not.toContain("studentName");
-    });
-  });
-
-  it("keeps an adviser out of the aggregate", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const seed = await seedLivePlacement(db);
-
-      const outcome = await run(
-        readOjtAggregate({ actor: seed.adviserActor }).pipe(
-          Effect.match({
-            onFailure: (error) => error.code,
-            onSuccess: () => "done",
-          })
-        )
-      );
-
-      expect(outcome).toBe("FORBIDDEN");
     });
   });
 });

@@ -6,8 +6,6 @@ import { describe, expect, it } from "vitest";
 
 const ROUTE_ROOT = path.join(import.meta.dirname, "../src/routes/admin");
 
-const allowed = new Map<string, string>();
-
 const routePath = (file: string) =>
   path.relative(ROUTE_ROOT, file).split(path.sep).join("/");
 
@@ -42,35 +40,17 @@ const routesWithActions = () =>
     .toSorted();
 
 describe("the admin action feedback register", () => {
-  it("is imported by every action file, or the file holds an allow-list reason", () => {
-    const uncovered = routesWithActions().filter((route) => {
-      if (allowed.has(route)) {
-        return false;
-      }
-
-      return !importsRegister(
-        readFileSync(path.join(ROUTE_ROOT, route), "utf-8") satisfies string
-      );
-    });
+  it("is imported by every action file", () => {
+    const uncovered = routesWithActions().filter(
+      (route) =>
+        !importsRegister(
+          readFileSync(path.join(ROUTE_ROOT, route), "utf-8") satisfies string
+        )
+    );
 
     expect(
       uncovered,
-      "Every admin action file shows the register text. Import `feedback` and `fill`, or add the file to the allow-list with the reason it holds no row."
-    ).toStrictEqual([]);
-  });
-
-  it("holds a written reason for each allow-list entry", () => {
-    for (const [route, reason] of allowed) {
-      expect(reason.trim().length, `${route} needs a reason`).toBeGreaterThan(
-        0
-      );
-    }
-  });
-
-  it("holds no allow-list entry for a file that no longer holds actions", () => {
-    const live = new Set(routesWithActions());
-    expect(
-      [...allowed.keys()].filter((route) => !live.has(route))
+      "Every admin action file imports `feedback` and `fill` so the action shows its result."
     ).toStrictEqual([]);
   });
 });

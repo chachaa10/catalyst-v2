@@ -46,6 +46,7 @@ describe("OJT course and hours", () => {
       expect(course).toMatchObject({
         code: "OJT",
         defaultHours: 300,
+        livePlacementCount: 0,
         name: "On-the-Job Training",
         programCode: "BSCE",
       });

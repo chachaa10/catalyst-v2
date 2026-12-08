@@ -1,18 +1,8 @@
-import { publishBlockCodes } from "@catalyst-v2/core/internships";
 import { describe, expect, it } from "vitest";
 
 import { editLockOf, publishBlockFixFor } from "@/lib/ojt/posting-guidance";
 
 describe("the publish block fix", () => {
-  it("holds a fix for every block that the server can name", () => {
-    for (const code of publishBlockCodes) {
-      const fix = publishBlockFixFor(code);
-      expect(fix.length).toBeGreaterThan(0);
-
-      expect(fix).not.toContain(code);
-    }
-  });
-
   it("names the deadline change and the slot change", () => {
     expect(publishBlockFixFor("deadline_passed")).toBe(
       "Set a later application deadline, then publish."

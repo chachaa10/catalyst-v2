@@ -154,27 +154,9 @@ describe("the own notices", () => {
       );
 
       expect(unread).toHaveLength(0);
-    });
-  });
 
-  it("marks nothing a second time", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const seed = await seedWorkflow(db);
-      await seedNotice(db, {
-        createdAt: new Date("2026-11-01T00:00:00.000Z"),
-        template: "student_war_recorded",
-        userId: seed.student.userId,
-      });
+      const second = await run(markNoticesRead({ actor: seed.student, now }));
 
-      const first = await run(
-        markNoticesRead({ actor: seed.student, now: new Date() })
-      );
-
-      const second = await run(
-        markNoticesRead({ actor: seed.student, now: new Date() })
-      );
-
-      expect(first).toBe(1);
       expect(second).toBe(0);
     });
   });

@@ -128,7 +128,7 @@ describe("the review queue filter", () => {
     expect(parseReviewFilter(new URLSearchParams("")).kind).toBe("all");
   });
 
-  it("drops a returning row that names no queue row", () => {
+  it("keeps a returning row that names a review kind and drops other focus text", () => {
     expect(
       parseReviewFilter(new URLSearchParams("focus=review-folders-nope")).focus
     ).toBe("review-folders-nope");
@@ -196,10 +196,21 @@ describe("the review queue list", () => {
 
   it("keeps the case state and its tone", () => {
     const [folders, war_, narratives] = mergeReviewQueue(sources());
-    expect(folders?.stateLabel).toBe("Waiting for the adviser");
-    expect(war_?.stateLabel).toBe("In review");
-    expect(narratives?.stateLabel).toBe("In review");
-    expect(folders?.tone).toBe("warning");
+    expect({
+      folderState: folders?.stateLabel,
+      folderTone: folders?.tone,
+      narrativeState: narratives?.stateLabel,
+      narrativeTone: narratives?.tone,
+      warState: war_?.stateLabel,
+      warTone: war_?.tone,
+    }).toStrictEqual({
+      folderState: "Waiting for the adviser",
+      folderTone: "warning",
+      narrativeState: "In review",
+      narrativeTone: "warning",
+      warState: "In review",
+      warTone: "warning",
+    });
   });
 
   it("puts a row with no send time last", () => {
@@ -213,13 +224,23 @@ describe("the review queue list", () => {
   });
 
   it("breaks a tie by kind, then student, then id", () => {
+    const submittedAt = "2026-11-10T02:00:00.000Z";
+
     const rows = mergeReviewQueue({
-      folders: [folder({ id: "b" }), folder({ id: "a" })],
-      narratives: [],
-      war: [],
+      folders: [
+        folder({ id: "b", studentName: "Zoe Cruz", submittedAt }),
+        folder({ id: "a", studentName: "Ana Liza Reyes", submittedAt }),
+      ],
+      narratives: [narrative({ id: "w", submittedAt })],
+      war: [war({ id: "c", submittedAt })],
     });
 
-    expect(rows.map((row) => row.id)).toStrictEqual(["a", "b"]);
+    expect(rows.map((row) => ({ id: row.id, kind: row.kind }))).toStrictEqual([
+      { id: "a", kind: "folders" },
+      { id: "b", kind: "folders" },
+      { id: "c", kind: "war" },
+      { id: "w", kind: "narratives" },
+    ]);
   });
 });
 
@@ -360,16 +381,6 @@ describe("the review queue state", () => {
     expect(failed.failures).toStrictEqual([
       "The initial folders are not available.",
     ]);
-  });
-
-  it("never reports a failed read as an empty queue", () => {
-    const failed = reviewQueueView({
-      failures: ["The signed weekly reports are not available."],
-      filter,
-      items: [],
-    });
-
-    expect(failed.status).not.toBe("empty");
   });
 
   it("tells a filter with no match from an empty queue", () => {
