@@ -3,13 +3,20 @@ import type { Database } from "@db/index";
 import {
   DataSubjectRequestStatus,
   DataSubjectRequestType,
+  MatchFeedbackKind,
   NotificationChannel,
   NotificationStatus,
   OutboxStatus,
+  SkillState,
   UserRole,
 } from "../generated/client";
-import { PERMISSIONS } from "./seed.fixture";
-import type { ApplicationView, SeedPeople, StudentView } from "./types";
+import { PERMISSIONS, SKILLS } from "./seed.fixture";
+import type {
+  ApplicationView,
+  PostingView,
+  SeedPeople,
+  StudentView,
+} from "./types";
 import { addDays, getAt, getOrThrow, newId } from "./utils";
 
 const notificationRows = (students: StudentView[], now: Date) =>
@@ -123,11 +130,70 @@ const dataSubjectRows = (
   },
 ];
 
+const skillRows = SKILLS.map((skill) => ({
+  category: skill.category,
+  id: newId(),
+  name: skill.name,
+  state: SkillState.active,
+}));
+
+const studentSkillRows = (students: StudentView[], now: Date) =>
+  students.flatMap((student, studentIndex) => {
+    const start = studentIndex % (SKILLS.length - 1);
+
+    return SKILLS.slice(start, start + 2).map((_skill, skillIndex) => ({
+      addedAt: addDays(now, -(studentIndex % 20) - skillIndex),
+      id: newId(),
+      profileId: student.profileId,
+      skillId: skillRows[start + skillIndex]?.id ?? "",
+    }));
+  });
+
+const postingSkillRows = (postings: readonly PostingView[], now: Date) =>
+  postings.flatMap((posting, postingIndex) => {
+    const start = postingIndex % (SKILLS.length - 2);
+
+    return SKILLS.slice(start, start + 2).map((_skill, skillIndex) => ({
+      addedAt: addDays(now, -(postingIndex % 15) - skillIndex),
+      id: newId(),
+      postingId: posting.id,
+      skillId: skillRows[start + skillIndex]?.id ?? "",
+    }));
+  });
+
+const matchFeedbackRows = (
+  students: StudentView[],
+  postings: readonly PostingView[],
+  now: Date
+) =>
+  students.flatMap((student, studentIndex) => {
+    if (studentIndex % 10 !== 0) {
+      return [];
+    }
+
+    const posting =
+      postings.find(
+        (entry) => entry.fixture.programCode === student.fixture.programCode
+      ) ?? getAt(postings, 0);
+
+    return [
+      {
+        createdAt: addDays(now, -(studentIndex % 20)),
+        id: newId(),
+        kind: MatchFeedbackKind.not_interested,
+        postingId: posting.id,
+        profileId: student.profileId,
+        reason: "The schedule does not fit the term.",
+      },
+    ];
+  });
+
 export const seedPlatform = async (
   db: Database,
   people: SeedPeople,
   students: StudentView[],
   applications: Map<string, ApplicationView>,
+  postings: readonly PostingView[],
   now: Date
 ) => {
   const permissionRows = PERMISSIONS.map((permission) => ({
@@ -145,6 +211,13 @@ export const seedPlatform = async (
       permissionId: permission.id,
       role: UserRole.ADMIN,
     })),
+  });
+
+  await db.skill.createMany({ data: skillRows });
+  await db.studentSkill.createMany({ data: studentSkillRows(students, now) });
+  await db.postingSkill.createMany({ data: postingSkillRows(postings, now) });
+  await db.matchFeedback.createMany({
+    data: matchFeedbackRows(students, postings, now),
   });
 
   await db.matchSetting.upsert({

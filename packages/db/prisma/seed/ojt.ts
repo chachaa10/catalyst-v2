@@ -309,36 +309,39 @@ const seedRecruitment = async (
 };
 
 const seedTemplates = async (db: Database, academics: Academics, now: Date) => {
-  const sectionCourse = getOrThrow(academics.sectionCourses, "BSIS3A:OJT");
-  const { adviserId } = sectionCourse;
   const documentRows: Prisma.DocumentCreateManyInput[] = [];
   const templateRows: Prisma.OjtTemplateCreateManyInput[] = [];
 
-  for (const fixture of OJT_TEMPLATES) {
-    const document = fileRow({
-      fileName: `ojt-${fixture.kind}-v${fixture.version}.pdf`,
-      ownerId: adviserId,
-      sizeBytes: 120_000,
-      storageKey: `seed/templates/${fixture.kind}-v${fixture.version}.pdf`,
-      type: DocumentType.ojt_template,
-      uploadedById: adviserId,
-    });
+  for (const [sectionCourseKey, sectionCourse] of academics.sectionCourses) {
+    const sectionKey = sectionCourseKey.replaceAll(":", "-");
+    const { adviserId } = sectionCourse;
 
-    documentRows.push(document);
-    templateRows.push({
-      documentId: document.id,
-      id: newId(),
-      instructions: fixture.instructions,
-      kind: fixture.kind,
-      publishedAt: addDays(now, -fixture.publishedDaysAgo),
-      publishedById: adviserId,
-      retiredAt:
-        fixture.retiredDaysAgo === undefined
-          ? null
-          : addDays(now, -fixture.retiredDaysAgo),
-      sectionCourseId: sectionCourse.id,
-      version: fixture.version,
-    });
+    for (const fixture of OJT_TEMPLATES) {
+      const document = fileRow({
+        fileName: `ojt-${sectionKey}-${fixture.kind}-v${fixture.version}.pdf`,
+        ownerId: adviserId,
+        sizeBytes: 120_000,
+        storageKey: `seed/templates/${sectionKey}/${fixture.kind}-v${fixture.version}.pdf`,
+        type: DocumentType.ojt_template,
+        uploadedById: adviserId,
+      });
+
+      documentRows.push(document);
+      templateRows.push({
+        documentId: document.id,
+        id: newId(),
+        instructions: fixture.instructions,
+        kind: fixture.kind,
+        publishedAt: addDays(now, -fixture.publishedDaysAgo),
+        publishedById: adviserId,
+        retiredAt:
+          fixture.retiredDaysAgo === undefined
+            ? null
+            : addDays(now, -fixture.retiredDaysAgo),
+        sectionCourseId: sectionCourse.id,
+        version: fixture.version,
+      });
+    }
   }
 
   await db.document.createMany({ data: documentRows });

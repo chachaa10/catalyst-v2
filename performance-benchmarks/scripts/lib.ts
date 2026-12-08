@@ -7,10 +7,10 @@ export const PASSWORD = process.env.BENCH_PASSWORD ?? "Qwert1234";
 
 export const ACCOUNTS = {
   admin: "catalyst.jobportal@gmail.com",
-  adviser: "daniel.bautista@lcc.edu.ph",
-  auditor: "carmen.aquino@lcc.edu.ph",
-  employer: "antonio.reyes@metrocarehealth.ph",
-  student: "maria.santos@lcc.edu.ph",
+  adviser: "adviser5@example.com",
+  auditor: "auditor1@example.com",
+  employer: "employer3@example.com",
+  student: "student1@example.com",
 } as const;
 
 export type Role = keyof typeof ACCOUNTS;

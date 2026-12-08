@@ -10,6 +10,8 @@ import type {
   RecruitmentSubmissionStatus,
   WarSubmissionStatus,
 } from "../generated/client";
+import { generateOjtFixtures } from "./generate-ojt";
+import { BASE_STUDENTS } from "./seed.fixture";
 
 export interface PlacementFixture {
   endedReason?: string;
@@ -39,7 +41,7 @@ export interface ClearanceFixture {
   studentKey: string;
 }
 
-export const CLEARANCES: readonly ClearanceFixture[] = [
+export const BASE_CLEARANCES: readonly ClearanceFixture[] = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -223,7 +225,7 @@ export interface JournalEntryFixture {
   placementKey: string;
 }
 
-export const JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
+export const BASE_JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
   {
     body: "Set up the onboarding laptop and the account for the new service desk staff.",
     entryOffset: -10,
@@ -320,7 +322,7 @@ const recordedWeeks = (
     weekOffset: firstWeekOffset + index,
   })) satisfies readonly WarWeekFixture[];
 
-export const WAR_WEEKS: readonly WarWeekFixture[] = [
+export const BASE_WAR_WEEKS: readonly WarWeekFixture[] = [
   {
     draft: {
       days: [
@@ -565,7 +567,7 @@ export interface NarrativeFixture {
   revisions: readonly NarrativeRevisionFixture[];
 }
 
-export const NARRATIVES: readonly NarrativeFixture[] = [
+export const BASE_NARRATIVES: readonly NarrativeFixture[] = [
   {
     key: "jose-narrative",
     placementKey: "jose-bluehorizon-ops",
@@ -717,7 +719,7 @@ export interface RecruitmentRequestFixture {
   submissions: readonly RecruitmentSubmissionFixture[];
 }
 
-export const RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
+export const BASE_RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
   {
     auditorKey: "carmen",
     closedDaysAgo: 96,
@@ -804,7 +806,7 @@ export interface TargetChangeFixture {
   recordedDaysAgo: number;
 }
 
-export const PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
+export const BASE_PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
   {
     adviserKey: "elena",
     newTargetMinutes: 25_800,
@@ -812,4 +814,36 @@ export const PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
     programCode: "bsis",
     recordedDaysAgo: 20,
   },
+];
+
+const generated = generateOjtFixtures(BASE_STUDENTS.length);
+
+export const CLEARANCES: readonly ClearanceFixture[] = [
+  ...BASE_CLEARANCES,
+  ...generated.clearances,
+];
+
+export const JOURNAL_ENTRIES: readonly JournalEntryFixture[] = [
+  ...BASE_JOURNAL_ENTRIES,
+  ...generated.journalEntries,
+];
+
+export const WAR_WEEKS: readonly WarWeekFixture[] = [
+  ...BASE_WAR_WEEKS,
+  ...generated.warWeeks,
+];
+
+export const NARRATIVES: readonly NarrativeFixture[] = [
+  ...BASE_NARRATIVES,
+  ...generated.narratives,
+];
+
+export const RECRUITMENT_REQUESTS: readonly RecruitmentRequestFixture[] = [
+  ...BASE_RECRUITMENT_REQUESTS,
+  ...generated.recruitmentRequests,
+];
+
+export const PROGRAM_TARGET_CHANGES: readonly TargetChangeFixture[] = [
+  ...BASE_PROGRAM_TARGET_CHANGES,
+  ...generated.targetChanges,
 ];

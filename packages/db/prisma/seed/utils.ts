@@ -9,6 +9,16 @@ const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 
 export const newId = () => randomUUID();
 
+export const chunk = <T>(items: readonly T[], size: number) => {
+  const batches: T[][] = [];
+
+  for (let index = 0; index < items.length; index += size) {
+    batches.push(items.slice(index, index + size));
+  }
+
+  return batches;
+};
+
 export const slugify = (text: string, maxLength = 48) => {
   const slug = text
     .normalize("NFKD")
@@ -51,7 +61,7 @@ export const startOfUtcWeek = (date: Date) => {
   return startOfUtcDay(addDays(date, offset));
 };
 
-export const getOrThrow = <T>(map: Map<string, T>, key: string) => {
+export const getOrThrow = <T>(map: ReadonlyMap<string, T>, key: string) => {
   const value = map.get(key);
 
   if (value === undefined) {

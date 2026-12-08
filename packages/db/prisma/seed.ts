@@ -163,7 +163,14 @@ const main = async () => {
     );
   }
 
-  await seedPlatform(db, people, students, engagement.applications, now);
+  await seedPlatform(
+    db,
+    people,
+    students,
+    engagement.applications,
+    [...engagement.postings.values()],
+    now
+  );
 };
 
 const exit = await Effect.runPromiseExit(

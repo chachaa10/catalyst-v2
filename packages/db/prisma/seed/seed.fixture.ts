@@ -10,6 +10,7 @@ import type {
   WeeklyReportStatus,
   WorkMode,
 } from "../generated/client";
+import { generateFixtures } from "./generate";
 
 export interface ProgramFixture {
   code: string;
@@ -74,9 +75,9 @@ export interface StudentFixture {
   yearLevel: 3 | 4;
 }
 
-export const STUDENTS = [
+export const BASE_STUDENTS = [
   {
-    email: "maria.santos@lcc.edu.ph",
+    email: "student1@example.com",
     firstName: "Maria Clara",
     key: "maria",
     lastName: "Santos",
@@ -88,7 +89,7 @@ export const STUDENTS = [
     yearLevel: 3,
   },
   {
-    email: "jose.reyes@lcc.edu.ph",
+    email: "student2@example.com",
     firstName: "Jose Miguel",
     key: "jose",
     lastName: "Reyes",
@@ -100,7 +101,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "ana.delacruz@lcc.edu.ph",
+    email: "student3@example.com",
     firstName: "Ana Liza",
     key: "ana",
     lastName: "Dela Cruz",
@@ -112,7 +113,7 @@ export const STUDENTS = [
     yearLevel: 3,
   },
   {
-    email: "paolo.garcia@lcc.edu.ph",
+    email: "student4@example.com",
     firstName: "Paolo Vincent",
     key: "paolo",
     lastName: "Garcia",
@@ -124,7 +125,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "sofia.mendoza@lcc.edu.ph",
+    email: "student5@example.com",
     firstName: "Sofia Marie",
     key: "sofia",
     lastName: "Mendoza",
@@ -136,7 +137,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "miguel.torres@lcc.edu.ph",
+    email: "student6@example.com",
     firstName: "Miguel Antonio",
     key: "miguel",
     lastName: "Torres",
@@ -148,7 +149,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "isabela.navarro@lcc.edu.ph",
+    email: "student7@example.com",
     firstName: "Isabela Rose",
     key: "isabela",
     lastName: "Navarro",
@@ -160,7 +161,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "gabriel.aquino@lcc.edu.ph",
+    email: "student8@example.com",
     firstName: "Gabriel Luis",
     key: "gabriel",
     lastName: "Aquino",
@@ -172,7 +173,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "camille.villanueva@lcc.edu.ph",
+    email: "student9@example.com",
     firstName: "Camille Joy",
     key: "camille",
     lastName: "Villanueva",
@@ -184,7 +185,7 @@ export const STUDENTS = [
     yearLevel: 4,
   },
   {
-    email: "rafael.lim@lcc.edu.ph",
+    email: "student10@example.com",
     firstName: "Rafael Domingo",
     key: "rafael",
     lastName: "Lim",
@@ -205,7 +206,7 @@ export interface SectionFixture {
   yearLevel: 3 | 4;
 }
 
-export const SECTIONS = [
+export const BASE_SECTIONS = [
   {
     adviserKey: "elena",
     code: "BSIS3A",
@@ -250,33 +251,33 @@ export interface AdviserFixture {
   sectionCode: string;
 }
 
-export const ADVISERS = [
+export const BASE_ADVISERS = [
   {
-    email: "elena.ramos@lcc.edu.ph",
+    email: "adviser1@example.com",
     key: "elena",
     name: "Elena Ramos",
     sectionCode: "BSIS3A",
   },
   {
-    email: "mark.villanueva@lcc.edu.ph",
+    email: "adviser2@example.com",
     key: "mark",
     name: "Mark Villanueva",
     sectionCode: "BSBA4A",
   },
   {
-    email: "ramon.castillo@lcc.edu.ph",
+    email: "adviser3@example.com",
     key: "ramon",
     name: "Ramon Castillo",
     sectionCode: "BSPSYCH4A",
   },
   {
-    email: "grace.fernandez@lcc.edu.ph",
+    email: "adviser4@example.com",
     key: "grace",
     name: "Grace Fernandez",
     sectionCode: "BSHM4A",
   },
   {
-    email: "daniel.bautista@lcc.edu.ph",
+    email: "adviser5@example.com",
     key: "daniel",
     name: "Daniel Bautista",
     sectionCode: "BSIS4A",
@@ -291,12 +292,12 @@ export interface AuditorFixture {
 
 export const AUDITORS = [
   {
-    email: "carmen.aquino@lcc.edu.ph",
+    email: "auditor1@example.com",
     key: "carmen",
     name: "Carmen Aquino",
   },
   {
-    email: "paolo.mendoza@lcc.edu.ph",
+    email: "auditor2@example.com",
     key: "paolomendoza",
     name: "Paolo Mendoza",
   },
@@ -314,7 +315,7 @@ export interface CompanyFixture {
   website: string;
 }
 
-export const COMPANIES = [
+export const BASE_COMPANIES = [
   {
     address: "12F One Cyber Tower, Quezon City",
     description:
@@ -384,34 +385,34 @@ export interface EmployerFixture {
   name: string;
 }
 
-export const EMPLOYERS = [
+export const BASE_EMPLOYERS = [
   {
     companyKey: "northwind",
-    email: "roberto.cruz@northwindsystems.ph",
+    email: "employer1@example.com",
     key: "roberto",
     name: "Roberto Cruz",
   },
   {
     companyKey: "bluehorizon",
-    email: "liza.manalo@bluehorizonlogistics.ph",
+    email: "employer2@example.com",
     key: "liza",
     name: "Liza Manalo",
   },
   {
     companyKey: "metrocare",
-    email: "antonio.reyes@metrocarehealth.ph",
+    email: "employer3@example.com",
     key: "antonio",
     name: "Antonio Reyes",
   },
   {
     companyKey: "summit",
-    email: "victor.lim@summitbuilders.ph",
+    email: "employer4@example.com",
     key: "victor",
     name: "Victor Lim",
   },
   {
     companyKey: "greenfield",
-    email: "teresa.gonzales@greenfieldfoods.ph",
+    email: "employer5@example.com",
     key: "teresa",
     name: "Teresa Gonzales",
   },
@@ -430,7 +431,7 @@ export interface PostingFixture {
   workMode: WorkMode;
 }
 
-export const POSTINGS: readonly PostingFixture[] = [
+export const BASE_POSTINGS: readonly PostingFixture[] = [
   {
     companyKey: "northwind",
     conditions: "Basic networking and troubleshooting skills.",
@@ -556,7 +557,7 @@ export interface ApplicationFixture {
   withdrawnDaysAgo?: number;
 }
 
-export const APPLICATIONS: readonly ApplicationFixture[] = [
+export const BASE_APPLICATIONS: readonly ApplicationFixture[] = [
   {
     coverLetter: true,
     decidedDaysAgo: 70,
@@ -672,7 +673,7 @@ export interface InterviewFixture {
   offsetDays: number;
 }
 
-export const INTERVIEWS = [
+export const BASE_INTERVIEWS = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -707,7 +708,7 @@ export interface OfferFixture {
   status: OfferStatus;
 }
 
-export const OFFERS: readonly OfferFixture[] = [
+export const BASE_OFFERS: readonly OfferFixture[] = [
   {
     applicationKey: "maria-northwind-support",
     companyKey: "northwind",
@@ -768,7 +769,7 @@ export interface WeeklyReportFixture {
   weekOffset: number;
 }
 
-export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
+export const BASE_WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
   {
     approvedHours: 40,
     employerComment:
@@ -832,7 +833,7 @@ export interface EvaluationFixture {
   summaryScore?: string;
 }
 
-export const EVALUATIONS: readonly EvaluationFixture[] = [
+export const BASE_EVALUATIONS: readonly EvaluationFixture[] = [
   {
     comments:
       "Jose worked well with the operations team and met every deadline.",
@@ -896,3 +897,89 @@ export const PERMISSIONS = [
   { action: "read", resource: "permissions" },
   { action: "write", resource: "permissions" },
 ] as const satisfies readonly PermissionFixture[];
+
+export interface SkillFixture {
+  category: string;
+  name: string;
+}
+
+export const SKILLS = [
+  { category: "analysis", name: "Data analysis" },
+  { category: "analysis", name: "Reporting" },
+  { category: "communication", name: "Documentation" },
+  { category: "communication", name: "Presentation" },
+  { category: "operations", name: "Records management" },
+  { category: "operations", name: "Scheduling" },
+  { category: "technology", name: "Database basics" },
+  { category: "technology", name: "Spreadsheet tools" },
+  { category: "technology", name: "Technical support" },
+  { category: "workflow", name: "Process improvement" },
+  { category: "workflow", name: "Quality checks" },
+  { category: "workflow", name: "Team coordination" },
+] as const satisfies readonly SkillFixture[];
+
+const generated = generateFixtures({
+  baseAdviserCount: BASE_ADVISERS.length,
+  baseCompanyCount: BASE_COMPANIES.length,
+  baseStudents: BASE_STUDENTS,
+  baseStudentCount: BASE_STUDENTS.length,
+  programCodes: PROGRAMS.map((program) => program.code),
+  targetAdvisers: 20,
+  targetCompanies: 50,
+  targetStudents: 1000,
+});
+
+export const SECTIONS: readonly SectionFixture[] = [
+  ...BASE_SECTIONS,
+  ...generated.sections,
+];
+
+export const ADVISERS: readonly AdviserFixture[] = [
+  ...BASE_ADVISERS,
+  ...generated.advisers,
+];
+
+export const COMPANIES: readonly CompanyFixture[] = [
+  ...BASE_COMPANIES,
+  ...generated.companies,
+];
+
+export const EMPLOYERS: readonly EmployerFixture[] = [
+  ...BASE_EMPLOYERS,
+  ...generated.employers,
+];
+
+export const POSTINGS: readonly PostingFixture[] = [
+  ...BASE_POSTINGS,
+  ...generated.postings,
+];
+
+export const STUDENTS: readonly StudentFixture[] = [
+  ...BASE_STUDENTS,
+  ...generated.students,
+];
+
+export const APPLICATIONS: readonly ApplicationFixture[] = [
+  ...BASE_APPLICATIONS,
+  ...generated.applications,
+];
+
+export const INTERVIEWS: readonly InterviewFixture[] = [
+  ...BASE_INTERVIEWS,
+  ...generated.interviews,
+];
+
+export const OFFERS: readonly OfferFixture[] = [
+  ...BASE_OFFERS,
+  ...generated.offers,
+];
+
+export const WEEKLY_REPORTS: readonly WeeklyReportFixture[] = [
+  ...BASE_WEEKLY_REPORTS,
+  ...generated.weeklyReports,
+];
+
+export const EVALUATIONS: readonly EvaluationFixture[] = [
+  ...BASE_EVALUATIONS,
+  ...generated.evaluations,
+];

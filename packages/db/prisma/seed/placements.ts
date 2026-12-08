@@ -20,7 +20,7 @@ import type {
   PlacementView,
   StudentView,
 } from "./types";
-import { addDays, getOrThrow, newId, startOfUtcWeek } from "./utils";
+import { addDays, chunk, getOrThrow, newId, startOfUtcWeek } from "./utils";
 
 export type PlacementMap = Map<string, PlacementView>;
 
@@ -459,11 +459,15 @@ export const seedPlacements = async (
   await db.clearanceEvidence.createMany({ data: built.evidenceRows });
   await db.placement.createMany({ data: built.placementRows });
 
-  await db.timeEntry.createMany({
-    data: [...built.placements.values()].flatMap((placement) =>
-      timeEntryRowsFor(placement, now)
-    ),
-  });
+  const timeEntries = [...built.placements.values()].flatMap((placement) =>
+    timeEntryRowsFor(placement, now)
+  );
+
+  await Promise.all(
+    chunk(timeEntries, 250).map(
+      async (batch) => await db.timeEntry.createMany({ data: batch })
+    )
+  );
 
   await seedReports(db, built.placements, now);
   await seedEvaluations(db, built.placements, now);
