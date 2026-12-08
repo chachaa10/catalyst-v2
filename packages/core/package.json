@@ -27,16 +27,12 @@
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {
-    "build": "tsc -b",
-    "check-types": "tsc -b && tsc -p tsconfig.test.json"
+    "check-types": "bun check --no-script -p tsconfig.test.json"
   },
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
     "effect": "catalog:",
     "zod": "catalog:"
-  },
-  "devDependencies": {
-    "typescript": "catalog:"
   }
 }

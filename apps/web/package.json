@@ -9,13 +9,13 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "bunx tsc6 -b ../../packages/core && bun scripts/run-vite.ts build",
+    "build": "bun scripts/run-vite.ts build",
     "preview": "bun scripts/run-vite.ts preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check-types": "bunx tsc6 -b ../../packages/core && svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
-    "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "check-types": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,css'",
+    "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,css'",
     "check:svelte-tags": "bun scripts/check-svelte-tags.ts",
-    "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
+    "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,css' --watch",
     "env:generate": "varlock codegen",
     "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes && bun ../../scripts/patch-auth-schema.ts"
   },

@@ -3,19 +3,21 @@
   "ui": "tui",
   "tasks": {
     "build": {
-      "dependsOn": ["^build", "db:generate"],
+      "dependsOn": ["^build", "@catalyst-v2/db#db:generate"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", ".svelte-kit/**", "build/**"]
+      "outputs": [".svelte-kit/**", "build/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "check-types": {
-      "dependsOn": ["^check-types", "db:generate"],
-      "outputs": ["dist/**"]
+      "dependsOn": ["transit", "@catalyst-v2/db#db:generate"]
     },
     "dev": {
-      "dependsOn": ["^db:generate"],
+      "dependsOn": ["@catalyst-v2/db#db:generate"],
       "cache": false,
       "persistent": true
     },
@@ -26,7 +28,7 @@
       "passThroughEnv": ["*"]
     },
     "db:generate": {
-      "cache": false,
+      "outputs": ["prisma/generated/**"],
       "interactive": false
     },
     "db:migrate": {

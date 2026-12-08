@@ -9,8 +9,7 @@
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
-    "build": "tsc -b",
-    "check-types": "tsc -b && tsc -p tsconfig.seed.json",
+    "check-types": "bun check --no-script -p tsconfig.seed.json",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
@@ -29,7 +28,6 @@
   },
   "devDependencies": {
     "prisma": "^7.10.1",
-    "typescript": "catalog:",
     "varlock": "catalog:"
   }
 }
