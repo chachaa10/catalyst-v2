@@ -27,7 +27,8 @@
         "scripts/*.ts",
         "test/**/*.test.ts",
         "test/e2e/**/*.e2e.ts",
-        "test/e2e/global-setup.ts"
+        "test/e2e/global-setup.ts",
+        "test/e2e/seed.ts"
       ],
       "project": [
         "src/**/*.{svelte,ts,js,css}",
