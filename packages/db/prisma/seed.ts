@@ -13,6 +13,14 @@ import { seedOjt } from "./seed/ojt";
 import { seedOrganizations } from "./seed/organizations";
 import { seedPlacements } from "./seed/placements";
 import { seedPlatform } from "./seed/platform";
+import {
+  ADMIN,
+  ADVISERS,
+  AUDITORS,
+  EMPLOYERS,
+  STUDENTS,
+} from "./seed/seed.fixture";
+import { quoteIdentifier } from "./seed/utils";
 
 class SeedFailed extends Data.TaggedError("SeedFailed")<{
   cause: unknown;
@@ -87,6 +95,69 @@ const TRUNCATE_SQL = `
   RESTART IDENTITY CASCADE
 `;
 
+const COUNT_TABLES = [
+  "user",
+  "student_profile",
+  "course_enrollment",
+  "user_role_assignment",
+  "company",
+  "company_membership",
+  "section",
+  "section_course",
+  "posting",
+  "application",
+  "interview",
+  "offer",
+  "placement_clearance",
+  "placement",
+  "time_entry",
+  "weekly_report",
+  "evaluation",
+  "evaluation_score",
+  "journal_entry",
+  "war_submission",
+  "narrative_submission",
+  "skill",
+  "student_skill",
+  "posting_skill",
+  "match_feedback",
+  "recruitment_review_request",
+  "recruitment_submission",
+  "ojt_template",
+] as const;
+
+const COUNT_SQL = `${COUNT_TABLES.map(
+  (table) =>
+    `SELECT '${table}' AS table_name, count(*)::text AS row_count FROM ${quoteIdentifier(table)}`
+).join("\nUNION ALL\n")}\nORDER BY table_name`;
+
+const log = (message: string) => process.stdout.write(`${message}\n`);
+
+const sampleLine = (label: string, email: string, name: string) =>
+  `  ${label.padEnd(12)} ${email.padEnd(34)} ${name}`;
+
+const printSampleAccounts = () => {
+  log("Sample accounts:");
+
+  for (const [index, student] of STUDENTS.slice(0, 5).entries()) {
+    log(sampleLine(`student${index + 1}`, student.email, student.name));
+  }
+
+  for (const [index, employer] of EMPLOYERS.slice(0, 5).entries()) {
+    log(sampleLine(`employer${index + 1}`, employer.email, employer.name));
+  }
+
+  for (const [index, adviser] of ADVISERS.slice(0, 5).entries()) {
+    log(sampleLine(`adviser${index + 1}`, adviser.email, adviser.name));
+  }
+
+  for (const [index, auditor] of AUDITORS.slice(0, 2).entries()) {
+    log(sampleLine(`auditor${index + 1}`, auditor.email, auditor.name));
+  }
+
+  log(sampleLine("admin", ADMIN.email, ADMIN.name));
+};
+
 const args = new Set(process.argv.slice(2));
 const isProduction = args.has("--prod");
 const isDevelopment = args.has("--dev");
@@ -124,20 +195,59 @@ const emptyDatabase = async () => {
   await db.$executeRawUnsafe(TRUNCATE_SQL);
 };
 
+const printTableCounts = async () => {
+  const rows =
+    await db.$queryRawUnsafe<{ row_count: string; table_name: string }[]>(
+      COUNT_SQL
+    );
+
+  log("Table counts:");
+
+  for (const row of rows) {
+    log(`  ${row.table_name.padEnd(28)} ${row.row_count}`);
+  }
+};
+
 const main = async () => {
+  const startedAt = performance.now();
+
+  log(`Seeding ${target} database`);
   await emptyDatabase();
+  log("Cleared existing seed tables");
 
   const people = await seedAccounts(db);
+
+  const accountCount =
+    1 +
+    people.advisers.length +
+    people.auditors.length +
+    people.employers.length +
+    people.students.length;
+
+  log(`Accounts: ${accountCount} users`);
+  printSampleAccounts();
 
   const academics = await seedAcademics(db, people, now, {
     syntheticTargets: !isProduction,
   });
 
+  log(
+    `Academics: ${academics.programs.size} programs, ${academics.sections.size} sections, ${academics.sectionCourses.size} section courses`
+  );
+
   const students = await seedStudentProfiles(db, people, academics);
+
+  log(`Students: ${students.length} profiles and enrollments`);
+
   const { companies, employers } = await seedCompanies(db, people, now);
 
+  log(`Companies: ${companies.size} companies, ${employers.length} employers`);
+
   await seedRoleAssignments(db, people, students, employers, academics, now);
+  log("Role assignments: complete");
+
   await seedOrganizations(db, people, academics, companies, now);
+  log("Organization records: complete");
 
   const engagement = await seedEngagement(
     db,
@@ -145,6 +255,10 @@ const main = async () => {
     companies,
     students,
     now
+  );
+
+  log(
+    `Engagement: ${engagement.postings.size} postings, ${engagement.applications.size} applications`
   );
 
   const placements = await seedPlacements(
@@ -155,12 +269,15 @@ const main = async () => {
     now
   );
 
+  log(`Placements: ${placements.size} records`);
+
   if (!isProduction) {
     await seedOjt(
       db,
       { academics, companies, employers, people, placements },
       now
     );
+    log("Development OJT data: complete");
   }
 
   await seedPlatform(
@@ -171,6 +288,13 @@ const main = async () => {
     [...engagement.postings.values()],
     now
   );
+
+  log("Platform data: complete");
+  await printTableCounts();
+
+  const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+
+  log(`Seed data is ready in ${seconds}s`);
 };
 
 const exit = await Effect.runPromiseExit(
@@ -180,9 +304,7 @@ const exit = await Effect.runPromiseExit(
   })
 );
 
-if (Exit.isSuccess(exit)) {
-  process.stdout.write("Seed data is ready.\n");
-} else {
+if (!Exit.isSuccess(exit)) {
   const raw: unknown = Cause.squash(exit.cause);
 
   const failure =
