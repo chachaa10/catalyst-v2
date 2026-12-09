@@ -50,18 +50,16 @@
     role={tone === "error" ? "alert" : "status"}
   >
     <Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-    <div class="grid gap-0.5">
-      {#if title}
-        <AlertTitle>{title}</AlertTitle>
-      {/if}
-      <AlertDescription class="text-current">
-        {description}
-      </AlertDescription>
-      {#if action}
-        <div class="mt-2 flex flex-wrap items-center gap-2">
-          {@render action()}
-        </div>
-      {/if}
-    </div>
+    {#if title}
+      <AlertTitle>{title}</AlertTitle>
+    {/if}
+    <AlertDescription class="col-start-2 text-current">
+      {description}
+    </AlertDescription>
+    {#if action}
+      <div class="col-start-2 mt-2 flex flex-wrap items-center gap-2">
+        {@render action()}
+      </div>
+    {/if}
   </Alert>
 {/if}

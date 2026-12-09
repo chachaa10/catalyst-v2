@@ -251,7 +251,10 @@ test.describe("the student offer journey", () => {
       page.getByText("Offer accepted. The employer is told.").last()
     ).toBeVisible();
     await expect(
-      page.getByText("Offer accepted", { exact: true })
+      page.getByText(
+        "Your OJT Adviser checks the initial folder. An accepted offer is not clearance to start OJT.",
+        { exact: true }
+      )
     ).toBeVisible();
     const folder = page.getByRole("link", { name: "Open the initial folder" });
     await expect(folder).toHaveAttribute("href", "/student/placement");
@@ -273,7 +276,12 @@ test.describe("the student offer journey", () => {
     ).toBeVisible();
 
     const receipt = page.getByText("Application receipt", { exact: true });
-    const next = page.getByText(/initial folder next/u);
+    const next = page
+      .getByRole("region", { name: /Next:/u })
+      .locator("p")
+      .first();
+
+    await expect(next).toBeVisible();
 
     const ratios = await Promise.all(
       [receipt, next].map(async (item) => await contrastRatio(item))

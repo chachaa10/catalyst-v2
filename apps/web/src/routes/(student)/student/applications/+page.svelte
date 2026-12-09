@@ -4,7 +4,7 @@
   import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
   import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { applicationTone, statusLabel } from "#lib/ojt/format.js";
+  import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
 
   import SearchForm from "@/routes/(student)/student/search-form.svelte";
@@ -74,15 +74,15 @@
       title="No application yet"
     />
   {:else}
-    <div class="divide-y divide-border/70 overflow-hidden rounded-2xl bg-card">
-      <ul>
+    <div class="overflow-hidden rounded-2xl bg-card">
+      <ul class="divide-y divide-border/70">
         {#each applications as application (application.applicationId)}
           <li>
             <a
               href={applicationHref(application.applicationId)}
-              class="flex items-start gap-4 p-4 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none sm:p-5"
+              class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none sm:p-5"
             >
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1 basis-64">
                 <div class="space-y-1">
                   <span
                     class="block text-base font-semibold text-balance text-foreground"
@@ -92,7 +92,7 @@
                   </p>
                 </div>
                 <div
-                  class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-normal text-muted-foreground"
+                  class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-normal tabular-nums text-muted-foreground"
                 >
                   <span>
                     Sent {formatManilaDateTime(application.submittedAt)}
@@ -100,25 +100,34 @@
                   {#if application.nextStepAt}
                     <span>Next step {formatManilaDateTime(application.nextStepAt)}</span>
                   {/if}
-                  {#if application.offerStatus}
-                    <span>
-                      Offer {statusLabel(application.offerStatus)}{#if application.offerDeadline}
-                        · Answer by {formatManilaDate(application.offerDeadline)}
-                      {/if}
-                    </span>
-                  {/if}
                 </div>
               </div>
-              <div class="flex shrink-0 items-center gap-3">
-                <StatusBadge
-                  class="shrink-0"
-                  label={statusLabel(application.status)}
-                  tone={applicationTone[application.status]}
-                />
-                <ArrowRightIcon
-                  class="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
+              <div class="flex shrink-0 flex-col items-end gap-2 text-right">
+                {#if application.offerStatus === "open" && application.offerDeadline}
+                  <span
+                    class="text-sm font-semibold tabular-nums text-wallet-deep"
+                  >
+                    Answer by {formatManilaDate(application.offerDeadline)}
+                  </span>
+                {/if}
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                  {#if application.offerStatus === "declined" || application.offerStatus === "expired"}
+                    <StatusBadge
+                      class="shrink-0"
+                      label={`Offer ${statusLabel(application.offerStatus)}`}
+                      tone={offerTone[application.offerStatus]}
+                    />
+                  {/if}
+                  <StatusBadge
+                    class="shrink-0"
+                    label={statusLabel(application.status)}
+                    tone={applicationTone[application.status]}
+                  />
+                  <ArrowRightIcon
+                    class="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
             </a>
           </li>

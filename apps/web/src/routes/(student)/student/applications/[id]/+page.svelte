@@ -274,9 +274,15 @@
     />
   {/if}
 
-  <section aria-labelledby="next-step-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+  <section
+    aria-labelledby="next-step-heading"
+    class="rounded-2xl bg-primary-soft p-5 sm:p-6"
+  >
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <h2 id="next-step-heading" class="text-lg font-semibold text-foreground">
+      <h2
+        id="next-step-heading"
+        class="text-2xl font-semibold text-balance text-wallet-deep"
+      >
         Next: {guidance.nextActorLabel}
       </h2>
       <StatusBadge
@@ -299,7 +305,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <StatusBadge label="Offer open" tone="warning" />
           {#if application.offerDeadline}
-            <span class="text-sm font-normal text-muted-foreground">
+            <span class="text-sm font-semibold tabular-nums text-wallet-deep">
               Answer by {formatManilaDate(application.offerDeadline)}
             </span>
           {/if}
@@ -359,17 +365,13 @@
           />
         {/if}
       {:else if application.offerStatus}
-        <StatusBadge
-          label={`Offer ${statusLabel(application.offerStatus)}`}
-          tone={offerTone[application.offerStatus]}
-        />
         {#if application.status === "accepted"}
-          <Banner
-            description="Your OJT Adviser checks the initial folder next. This acceptance is not clearance to start OJT."
-            title="Offer accepted"
-            tone="success"
-          />
           <Button href="/student/placement" size="lg">Open the initial folder</Button>
+        {:else}
+          <StatusBadge
+            label={`Offer ${statusLabel(application.offerStatus)}`}
+            tone={offerTone[application.offerStatus]}
+          />
         {/if}
       {:else}
         <p class="text-sm font-normal text-muted-foreground">
@@ -380,7 +382,7 @@
       {#if application.interview}
         <div class="space-y-1">
           <p class="text-sm font-semibold text-foreground">Interview</p>
-          <p class="text-sm font-normal text-muted-foreground">
+          <p class="text-sm font-normal tabular-nums text-muted-foreground">
             {formatManilaDateTime(application.interview.scheduledAt)} ·
             {application.interview.mode}
           </p>
@@ -420,14 +422,8 @@
       </div>
       <div>
         <dt class="font-normal text-muted-foreground">Sent</dt>
-        <dd class="font-semibold text-foreground">
+        <dd class="font-semibold tabular-nums text-foreground">
           {formatManilaDateTime(application.submittedAt)}
-        </dd>
-      </div>
-      <div>
-        <dt class="font-normal text-muted-foreground">Files</dt>
-        <dd class="font-semibold text-foreground">
-          Resume and adviser-signed endorsement letter
         </dd>
       </div>
     </dl>
@@ -444,7 +440,9 @@
       {#if application.endorsementDocumentId}
         <p class="font-normal text-foreground">Endorsement letter attached</p>
       {/if}
-      <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
+      <p
+        class="max-w-[65ch] text-sm font-normal tabular-nums text-muted-foreground"
+      >
         Consent recorded {formatManilaDateTime(application.consentAt)}. A download needs the
         audited private file route, so this screen shows no file link.
       </p>
