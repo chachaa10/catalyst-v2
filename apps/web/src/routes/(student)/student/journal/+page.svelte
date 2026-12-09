@@ -322,6 +322,7 @@
 
     {#if entries.length === 0}
       <EmptyState
+        class="w-full max-w-[40rem]"
         description="Notes stay private. Use them to write the weekly report faster."
         title="No note yet"
       />

@@ -76,13 +76,14 @@
   );
 
   const recordedHeadline = $derived.by(() => {
-    const minutes = records?.hours.recordedMinutes ?? 0;
+    const duration = formatDuration(records?.hours.recordedMinutes ?? 0);
+    const parts = /^(?<value>[0-9]+)\s+(?<unit>.+)$/u.exec(duration);
 
-    if (minutes >= 60) {
-      return { unit: "h", value: Math.floor(minutes / 60) };
+    if (parts?.groups === undefined) {
+      return { unit: "", value: duration };
     }
 
-    return { unit: "min", value: minutes };
+    return { unit: parts.groups.unit ?? "", value: parts.groups.value ?? duration };
   });
 
   const hoursPercent = $derived.by(() => {
@@ -219,7 +220,7 @@
             >
               {recordedHeadline.value}
             </span>
-            <span class="text-xl font-semibold text-wallet-accent">
+            <span class="text-2xl font-semibold text-wallet-accent">
               {recordedHeadline.unit} recorded
             </span>
           </p>
@@ -228,7 +229,7 @@
           >
             Recorded {formatDuration(records.hours.recordedMinutes)}. Program target {formatHoursTarget(records.hours.targetMinutes)}.
           </p>
-          {#if records.hours.targetMinutes !== null && hoursPercent !== null}
+          {#if records.hours.targetMinutes !== null && records.hours.targetMinutes > 0 && hoursPercent !== null}
             <div
               class="mt-4 h-3 rounded-full bg-primary-soft"
               role="progressbar"
@@ -374,16 +375,7 @@
                 <p class="text-sm font-semibold tabular-nums text-wallet-deep">
                   Revision {row.revision}
                 </p>
-                <div class="flex items-center gap-3">
-                  {#if row.recordedMinutes !== null}
-                    <span
-                      class="text-sm font-semibold tabular-nums text-success-ink"
-                    >
-                      +{formatDuration(row.recordedMinutes)}
-                    </span>
-                  {/if}
-                  <StatusBadge label={statusLabel(row.status)} tone={narrativeTone[row.status]} />
-                </div>
+                <StatusBadge label={statusLabel(row.status)} tone={narrativeTone[row.status]} />
               </div>
               <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <p class="text-sm font-normal text-muted-foreground tabular-nums">
