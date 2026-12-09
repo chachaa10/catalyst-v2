@@ -114,9 +114,11 @@ test.describe("the student offer journey", () => {
     await expect(row.getByText("Makati City")).toBeVisible();
     await row.click();
     await expect(page.getByText("Apply by", { exact: true })).toBeVisible();
+
     const preview = page.getByRole("complementary", {
       name: "Posting preview",
     });
+
     await expect(preview.getByText("Eligible to apply")).toBeVisible();
     await expect(preview.getByText(/Open to year 4/u)).toBeVisible();
   });

@@ -77,10 +77,29 @@
       .join("")
       .toUpperCase();
 
+  let previewAnnouncement = $state("");
+
   const onPostingActivate = (event: MouseEvent, postingId: string) => {
+    if (
+      event.detail === 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+
     if (window.matchMedia("(min-width: 1024px)").matches) {
       event.preventDefault();
       selectedId = postingId;
+
+      const posting = filteredPostings.find((row) => row.id === postingId);
+
+      previewAnnouncement = posting
+        ? `Previewing ${posting.title}, ${posting.companyName}`
+        : "";
     }
   };
 
@@ -289,14 +308,14 @@
         {#each filteredPostings as posting (posting.id)}
           {@const note = noteFor(posting)}
           {@const days = daysUntilDeadline(posting.applicationDeadline)}
-          {@const isSelected = selectedPosting?.id === posting.id}
+          {@const isSelected = selectedId === posting.id}
           <li>
             <a
               href={postingHref(posting.id)}
               aria-current={isSelected ? "true" : undefined}
               class={cn(
                 "block rounded-2xl bg-card p-4 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                isSelected && "bg-primary-soft/50 ring-2 ring-primary"
+                isSelected && "lg:bg-primary-soft/50 lg:ring-2 lg:ring-primary"
               )}
               onclick={(event) => onPostingActivate(event, posting.id)}
             >
@@ -337,6 +356,8 @@
           </li>
         {/each}
       </ul>
+
+      <p class="sr-only" role="status" aria-live="polite">{previewAnnouncement}</p>
 
       {#if selectedPosting}
         {@const selectedNote = noteFor(selectedPosting)}
@@ -411,8 +432,13 @@
 
             <h3 class="mt-5 text-base font-semibold text-foreground">Placement overview</h3>
             <p class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground line-clamp-3">
-              {selectedPosting.description}{#if selectedPosting.conditions}{" "}Conditions: {selectedPosting.conditions}{/if}
+              {selectedPosting.description}
             </p>
+            {#if selectedPosting.conditions}
+              <p class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+                Conditions: {selectedPosting.conditions}
+              </p>
+            {/if}
 
             <div
               class={cn(
@@ -435,7 +461,7 @@
             </div>
 
             <div class="mt-5">
-              <Button class="w-full" href={postingHref(selectedPosting.id)} size="lg">
+              <Button class="w-full font-semibold" href={postingHref(selectedPosting.id)} size="lg">
                 Open full posting
               </Button>
             </div>

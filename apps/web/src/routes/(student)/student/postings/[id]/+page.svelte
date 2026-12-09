@@ -16,6 +16,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import { cn } from "#lib/utils.js";
   import { applicationGuidance } from "#lib/ojt/application-guidance.js";
   import {
     formatManilaDate,
@@ -66,6 +67,10 @@
           status: myApplication.status,
         })
       : null
+  );
+
+  const showsApplyForm = $derived(
+    data.applicationsOk && myApplication === null && eligibility.state !== "blocked"
   );
 
   const today = todayManilaDate();
@@ -230,7 +235,12 @@
   />
 
   <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-    <div class="order-first space-y-4 lg:order-2 lg:sticky lg:top-24">
+    <div
+      class={cn(
+        "order-first space-y-4 lg:order-2",
+        !showsApplyForm && "lg:sticky lg:top-24"
+      )}
+    >
       <section aria-labelledby="slots-heading" class="rounded-2xl bg-card p-5 sm:p-6">
         <h2 id="slots-heading" class="sr-only">Slots and deadline</h2>
         <p class="flex items-baseline justify-between gap-4">
@@ -310,7 +320,7 @@
             </p>
           {/if}
           <div class="mt-5">
-            <Button href={applicationHref} size="lg">Open the application</Button>
+            <Button class="font-semibold" href={applicationHref} size="lg">Open the application</Button>
           </div>
         {:else if eligibility.state === "blocked"}
           <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
@@ -405,6 +415,7 @@
 
               <div class="flex justify-end">
                 <Button
+                  class="font-semibold"
                   disabled={pending || isSubmitting.current}
                   size="lg"
                   type="submit"
