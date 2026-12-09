@@ -2,8 +2,22 @@ import type { PostingStatus, WorkMode } from "./posting-policy";
 
 export interface PostingRow {
   applicationCount: number;
+  companyAddress: string;
+  companyContactName: string;
+  companyDescription: string | null;
   companyId: string;
+  companyIndustry: string;
   companyName: string;
+  companyWebsite: string | null;
+  endsAt: string;
+  moaEndsAt: string | null;
+  moaStatus: string | null;
+  ojtTargetMinutes: number | null;
+  programName: string;
+  skills: string[];
+  startsAt: string;
+  termCode: string;
+  termState: "active" | "closed" | "planned";
 
   applicationDeadline: string;
   conditions: string | null;

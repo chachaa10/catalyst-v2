@@ -2,7 +2,7 @@ export const postingStatuses = ["draft", "published", "closed"] as const;
 
 export type PostingStatus = (typeof postingStatuses)[number];
 
-export const workModes = ["onsite", "remote", "hybrid"] as const;
+export const workModes = ["onsite"] as const;
 
 export type WorkMode = (typeof workModes)[number];
 

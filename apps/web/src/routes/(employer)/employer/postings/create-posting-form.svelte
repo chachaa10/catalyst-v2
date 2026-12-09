@@ -24,11 +24,6 @@
     fallback = ""
   ) => values?.[key] ?? fallback;
 
-  const isWorkMode = (
-    value: string
-  ): value is "onsite" | "remote" | "hybrid" =>
-    value === "onsite" || value === "remote" || value === "hybrid";
-
   type PostingData = PageProps["data"]["postings"];
 
   type ProgramData = PageProps["data"]["programs"];
@@ -68,7 +63,7 @@
     slots: keptValue(initialValues, "slots", "1"),
     startsAt: keptValue(initialValues, "startsAt"),
     title: keptValue(initialValues, "title"),
-    workMode: keptValue(initialValues, "workMode", "onsite"),
+    workMode: "onsite",
   });
 
   const draftForm = createForm(() => ({
@@ -88,17 +83,33 @@
           const pending: PostingRow = {
             applicationCount: 0,
             applicationDeadline: value.applicationDeadline,
+            companyAddress: "",
+            companyContactName: "",
+            companyDescription: null,
             companyId: scope.companyId,
+            companyIndustry: "",
             companyName: "",
+            companyWebsite: null,
+            conditions: value.conditions || null,
+            description: value.description,
+            endsAt: value.endsAt,
             filledSlots: 0,
             id: "pending-posting",
             location: value.location,
+            moaEndsAt: null,
+            moaStatus: null,
             ojtStartYear: Number(value.startsAt.slice(0, 4)),
+            ojtTargetMinutes: null,
             programCode: programs.find((row) => row.id === value.programId)?.code ?? "",
+            programName: "",
+            skills: [],
             slots: Number(value.slots),
+            startsAt: value.startsAt,
             status: "draft",
+            termCode: "",
+            termState: "planned",
             title: value.title,
-            workMode: isWorkMode(value.workMode) ? value.workMode : "onsite",
+            workMode: "onsite",
           };
 
           return { ok: true as const, value: [pending, ...current.value] };
@@ -243,17 +254,8 @@
       {#snippet children(field)}
         <Field.Field>
           <Field.Label for="posting-mode">Work mode</Field.Label>
-          <NativeSelect
-            class="w-full"
-            id="posting-mode"
-            name={field.name}
-            onchange={(event) => field.handleChange(event.currentTarget.value as "onsite" | "remote" | "hybrid")}
-            value={field.state.value}
-          >
-            <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
-            <NativeSelectOption value="remote">Remote</NativeSelectOption>
-            <NativeSelectOption value="hybrid">Hybrid</NativeSelectOption>
-          </NativeSelect>
+          <Input id="posting-mode" readonly value="Onsite" />
+          <input name={field.name} type="hidden" value="onsite" />
         </Field.Field>
       {/snippet}
     </draftForm.Field>

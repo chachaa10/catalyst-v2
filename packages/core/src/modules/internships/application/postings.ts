@@ -303,6 +303,7 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
 export const listPostings = Effect.fn("internships.listPostings")(
   function* listPostings(input: {
     actor: Actor;
+    scope?: "all" | "mine";
     search: string;
     status?: PostingFacts["status"];
   }) {
@@ -317,6 +318,7 @@ export const listPostings = Effect.fn("internships.listPostings")(
     const query: Parameters<typeof repository.listPostings>[0] = {
       companyId: input.actor.role === "employer" ? input.actor.scopeId : null,
       role: input.actor.role,
+      scope: input.scope ?? "mine",
       search: input.search.trim(),
       userId: input.actor.userId,
     };
@@ -356,6 +358,7 @@ export const getPosting = Effect.fn("internships.getPosting")(
       const visible = yield* repository.listPostings({
         companyId: null,
         role: "student",
+        scope: "all",
         search: "",
         userId: input.actor.userId,
       });

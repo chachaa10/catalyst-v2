@@ -3,6 +3,8 @@
   import { onMount, untrack } from "svelte";
   import InfoIcon from "@lucide/svelte/icons/info";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
+  import ArrowUpRightIcon from "@lucide/svelte/icons/arrow-up-right";
+  import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
 
   import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
   import type { StatusTone } from "#lib/components/app/types.js";
@@ -19,18 +21,26 @@
   import SearchForm from "@/routes/(student)/student/search-form.svelte";
 
   import { postingBoardOptions } from "./posting-query.js";
+  import type { PostingProgramScope } from "./postings.server.js";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
   let search = $state(untrack(() => data.search));
-  const board = $derived({ ...data, search });
+
+  let programScope = $state<PostingProgramScope>(
+    untrack(() => data.programScope)
+  );
+
+  const board = $derived({ ...data, programScope, search });
 
   const options = $derived(
     postingBoardOptions(
       data.scope,
       board,
-      search === data.search ? data : undefined
+      search === data.search && programScope === data.programScope
+        ? data
+        : undefined
     )
   );
 
@@ -43,28 +53,26 @@
 
   const hasActivePlacement = $derived(student?.placementState === "active");
 
-  type WorkModeFilter = "all" | "hybrid" | "onsite" | "remote";
+  const setProgramScope = (scope: PostingProgramScope) => {
+    programScope = scope;
+    selectedId = null;
 
-  const workModeOptions: { label: string; value: WorkModeFilter }[] = [
-    { label: "All", value: "all" },
-    { label: "Hybrid", value: "hybrid" },
-    { label: "Onsite", value: "onsite" },
-    { label: "Remote", value: "remote" },
-  ];
+    const url = new URL(window.location.href);
 
-  let workModeFilter = $state<WorkModeFilter>("all");
+    if (scope === "all") {
+      url.searchParams.set("scope", "all");
+    } else {
+      url.searchParams.delete("scope");
+    }
 
-  const filteredPostings = $derived(
-    workModeFilter === "all"
-      ? postings
-      : postings.filter((posting) => posting.workMode === workModeFilter)
-  );
+    window.history.replaceState(window.history.state, "", url.href);
+  };
 
   let selectedId = $state<string | null>(null);
 
   const selectedPosting = $derived(
-    filteredPostings.find((posting) => posting.id === selectedId) ??
-      filteredPostings[0] ??
+    postings.find((posting) => posting.id === selectedId) ??
+      postings[0] ??
       null
   );
 
@@ -95,7 +103,7 @@
       event.preventDefault();
       selectedId = postingId;
 
-      const posting = filteredPostings.find((row) => row.id === postingId);
+      const posting = postings.find((row) => row.id === postingId);
 
       previewAnnouncement = posting
         ? `Previewing ${posting.title}, ${posting.companyName}`
@@ -103,13 +111,30 @@
     }
   };
 
-  const noteFor = (posting: (typeof postings)[number]) =>
-    postingEligibilityNote({
+  const isOtherProgram = (posting: (typeof postings)[number]) =>
+    student !== null &&
+    posting.programCode.toLowerCase() !== student.programCode.toLowerCase();
+
+  const noteFor = (posting: (typeof postings)[number]) => {
+    const note = postingEligibilityNote({
       alreadyApplied: appliedIds.has(posting.id),
       hasActivePlacement: student?.placementState === "active",
       ojtStartYear: posting.ojtStartYear,
       yearLevel: student?.yearLevel ?? null,
     });
+
+    if (note.state !== "applied" && isOtherProgram(posting)) {
+      const otherNote: ReturnType<typeof postingEligibilityNote> = {
+        detail: `This posting is for ${posting.programName} students. Switch to My program to see postings for your program.`,
+        label: "Other program",
+        state: "unknown",
+      };
+
+      return otherNote;
+    }
+
+    return note;
+  };
 
   const eligibilityTone: Record<PostingEligibilityState, StatusTone> = {
     applied: "active",
@@ -122,6 +147,16 @@
     search.length > 0
       ? `/student/postings/${postingId}?search=${encodeURIComponent(search)}`
       : `/student/postings/${postingId}`;
+
+  const hoursLabel = (minutes: number | null) => {
+    if (minutes === null) {
+      return null;
+    }
+
+    const hours = minutes / 60;
+
+    return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hours`;
+  };
 
   let today = $state(todayManilaDate());
 
@@ -169,7 +204,7 @@
 
 <div class="space-y-6">
   <StudentPageHeader
-    description="Published postings for your program in the active term."
+    description="Browse published OJT postings by program, compare slots, and inspect requirements."
     title="Find a company"
     titleClass="text-wallet-deep"
   >
@@ -182,6 +217,40 @@
           Active placement on file
         </span>
       {/if}
+      <div
+        class="inline-flex flex-wrap items-center gap-1 rounded-full bg-muted p-1"
+        role="group"
+        aria-label="Filter postings by program"
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={programScope === "mine"}
+          class={cn(
+            "h-10 min-h-10 rounded-full px-3.5 text-sm",
+            programScope === "mine"
+              ? "bg-primary-soft font-semibold text-primary-ink hover:bg-primary-soft"
+              : "font-normal text-muted-foreground hover:text-foreground"
+          )}
+          onclick={() => setProgramScope("mine")}
+        >
+          {`My program (${student?.programCode.toUpperCase() ?? "…"})${confirmed.mineCount !== null ? ` ${confirmed.mineCount}` : ""}`}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={programScope === "all"}
+          class={cn(
+            "h-10 min-h-10 rounded-full px-3.5 text-sm",
+            programScope === "all"
+              ? "bg-primary-soft font-semibold text-primary-ink hover:bg-primary-soft"
+              : "font-normal text-muted-foreground hover:text-foreground"
+          )}
+          onclick={() => setProgramScope("all")}
+        >
+          {`All programs${confirmed.allCount !== null ? ` ${confirmed.allCount}` : ""}`}
+        </Button>
+      </div>
     {/snippet}
   </StudentPageHeader>
 
@@ -195,7 +264,7 @@
           onSearch={(term) => {
             search = term;
           }}
-          placeholder="Posting title"
+          placeholder="Search role, company, or city..."
           value={data.search}
         />
       </div>
@@ -210,39 +279,11 @@
         >Clear the search</Button>
       {/if}
     </div>
-    <div class="flex flex-wrap items-center gap-3">
-      <div
-        class="inline-flex flex-wrap items-center gap-1 rounded-full bg-muted p-1"
-        role="group"
-        aria-label="Filter by work mode"
-      >
-        {#each workModeOptions as option (option.value)}
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-pressed={workModeFilter === option.value}
-            class={cn(
-              "h-10 min-h-10 rounded-full px-3.5 text-sm",
-              workModeFilter === option.value
-                ? "bg-primary-soft font-semibold text-primary-ink hover:bg-primary-soft"
-                : "font-normal text-muted-foreground hover:text-foreground"
-            )}
-            onclick={() => {
-              workModeFilter = option.value;
-            }}
-          >{option.label}</Button>
-        {/each}
-      </div>
-      {#if postings.length > 0 && confirmed.applicationsOk && confirmed.studentOk}
-        <p class="text-sm font-normal text-muted-foreground tabular-nums">
-          {#if workModeFilter === "all"}
-            {postings.length} open posting{#if postings.length === 1}{:else}s{/if}
-          {:else}
-            {filteredPostings.length} shown
-          {/if}
-        </p>
-      {/if}
-    </div>
+    {#if postings.length > 0 && confirmed.applicationsOk && confirmed.studentOk}
+      <p class="text-sm font-normal text-muted-foreground tabular-nums">
+        {postings.length} posting{#if postings.length === 1}{:else}s{/if} shown
+      </p>
+    {/if}
   </div>
 
   {#if query.isFetching && search.length > 0}
@@ -269,7 +310,7 @@
     />
   {:else if postings.length === 0 && search.length > 0}
     <EmptyState
-      description={`No published posting matches "${search}". Clear the search to see every open posting for your program.`}
+      description={`No published posting matches "${search}". Clear the search to see every open posting.`}
       title="No posting matches your search"
     >
       {#snippet action()}
@@ -284,28 +325,15 @@
     </EmptyState>
   {:else if postings.length === 0}
     <EmptyState
-      description="Your program has no published posting in the active term. You can also bring a company that you found outside Catalyst to your adviser."
+      description={programScope === "all"
+        ? "No published posting is open in the active term. You can also bring a company that you found outside Catalyst to your adviser."
+        : "Your program has no published posting in the active term. Switch to All programs, or bring a company that you found outside Catalyst to your adviser."}
       title="No open posting"
     />
-  {:else if filteredPostings.length === 0}
-    <EmptyState
-      description="No open posting uses this work mode. Choose All to see every open posting."
-      title="No posting matches this filter"
-    >
-      {#snippet action()}
-        <Button
-          size="lg"
-          type="button"
-          onclick={() => {
-            workModeFilter = "all";
-          }}
-        >Show all work modes</Button>
-      {/snippet}
-    </EmptyState>
   {:else}
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <ul class="space-y-3">
-        {#each filteredPostings as posting (posting.id)}
+        {#each postings as posting (posting.id)}
           {@const note = noteFor(posting)}
           {@const days = daysUntilDeadline(posting.applicationDeadline)}
           {@const isSelected = selectedId === posting.id}
@@ -321,7 +349,10 @@
             >
               <div class="flex items-start gap-3">
                 <span
-                  class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-semibold text-wallet-deep"
+                  class={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-semibold text-wallet-deep",
+                    isSelected && "lg:bg-wallet-accent lg:text-white"
+                  )}
                   aria-hidden="true"
                 >{monogramFor(posting.companyName)}</span>
                 <div class="min-w-0 flex-1">
@@ -344,7 +375,7 @@
               </div>
               <div class="mt-3 flex items-end justify-between gap-3">
                 <p class="min-w-0 text-sm font-normal tabular-nums text-muted-foreground">
-                  {posting.programCode.toUpperCase()} · {posting.workMode} · {posting.location}
+                  {posting.programCode.toUpperCase()} · Onsite · {posting.location}
                 </p>
                 <StatusBadge
                   class="shrink-0"
@@ -362,6 +393,7 @@
       {#if selectedPosting}
         {@const selectedNote = noteFor(selectedPosting)}
         {@const selectedDays = daysUntilDeadline(selectedPosting.applicationDeadline)}
+        {@const selectedHours = hoursLabel(selectedPosting.ojtTargetMinutes)}
         <aside class="sticky top-24 hidden lg:block" aria-label="Posting preview">
           <div class="rounded-2xl bg-card p-5 sm:p-6">
             <div class="flex items-start justify-between gap-4">
@@ -379,11 +411,16 @@
                   </p>
                 </div>
               </div>
-              <StatusBadge
-                class="shrink-0"
-                label={selectedNote.label}
-                tone={eligibilityTone[selectedNote.state]}
-              />
+              <div class="flex shrink-0 flex-col items-end gap-2">
+                <StatusBadge
+                  label={selectedNote.label}
+                  tone={eligibilityTone[selectedNote.state]}
+                />
+                <Button href={postingHref(selectedPosting.id)} size="sm" variant="outline">
+                  Open full posting
+                  <ArrowUpRightIcon class="size-4" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
 
             <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -391,8 +428,8 @@
                 class="rounded-md bg-primary-soft px-2 py-1 text-meta font-semibold text-primary-ink"
               >{selectedPosting.programCode.toUpperCase()}</span>
               <span
-                class="rounded-md bg-muted px-2 py-1 text-meta font-semibold whitespace-nowrap text-muted-foreground capitalize"
-              >{selectedPosting.workMode}</span>
+                class="rounded-md bg-muted px-2 py-1 text-meta font-semibold whitespace-nowrap text-muted-foreground"
+              >Onsite</span>
               <span class="inline-flex items-center gap-1.5 text-sm font-normal text-muted-foreground">
                 <MapPinIcon class="size-4 shrink-0" aria-hidden="true" />
                 {selectedPosting.location}
@@ -440,31 +477,61 @@
               </p>
             {/if}
 
-            <div
-              class={cn(
-                "mt-5 rounded-xl p-4",
-                selectedNote.state === "blocked" && "bg-warning-soft",
-                selectedNote.state === "applied" && "bg-primary-soft",
-                selectedNote.state !== "blocked" &&
-                  selectedNote.state !== "applied" &&
-                  "bg-muted"
-              )}
-            >
-              <p
-                class={cn(
-                  "max-w-[65ch] text-sm leading-6 font-normal",
-                  selectedNote.state === "blocked" ? "text-warning-ink" : "text-foreground"
-                )}
-              >
-                {selectedNote.detail}
-              </p>
+            <div class="mt-5 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-xl bg-muted p-4">
+                <p class="text-sm font-semibold text-foreground">Required OJT hours</p>
+                <p class="mt-1 text-sm font-normal text-muted-foreground">
+                  {selectedHours
+                    ? `${selectedHours} · ${selectedPosting.termCode}`
+                    : "Not set for this program"}
+                </p>
+              </div>
+              <div class="rounded-xl bg-muted p-4">
+                <p class="text-sm font-semibold text-foreground">Work period</p>
+                <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">
+                  {formatManilaDate(selectedPosting.startsAt)} to {formatManilaDate(
+                    selectedPosting.endsAt
+                  )}
+                </p>
+              </div>
             </div>
 
-            <div class="mt-5">
-              <Button class="w-full font-semibold" href={postingHref(selectedPosting.id)} size="lg">
-                Open full posting
-              </Button>
-            </div>
+            {#if selectedNote.state === "blocked" && hasActivePlacement}
+              <div class="mt-5 rounded-xl bg-warning-soft p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-warning-ink">Applications paused</p>
+                    <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-warning-ink">
+                      {selectedNote.detail}
+                    </p>
+                  </div>
+                  <Button class="bg-card font-semibold" href="/student/placement" size="lg" variant="ghost">
+                    View active OJT
+                    <ArrowRightIcon class="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            {:else}
+              <div
+                class={cn(
+                  "mt-5 rounded-xl p-4",
+                  selectedNote.state === "blocked" && "bg-warning-soft",
+                  selectedNote.state === "applied" && "bg-primary-soft",
+                  selectedNote.state !== "blocked" &&
+                    selectedNote.state !== "applied" &&
+                    "bg-muted"
+                )}
+              >
+                <p
+                  class={cn(
+                    "max-w-[65ch] text-sm leading-6 font-normal",
+                    selectedNote.state === "blocked" ? "text-warning-ink" : "text-foreground"
+                  )}
+                >
+                  {selectedNote.detail}
+                </p>
+              </div>
+            {/if}
           </div>
         </aside>
       {/if}
@@ -472,7 +539,7 @@
   {/if}
   {#if query.isRefetchError}
     <Banner
-      description="The postings could not refresh. Reopen Find a company to check the list."
+      description="The postings could not refresh. Reopen Find a company."
       tone="warning"
     />
   {/if}

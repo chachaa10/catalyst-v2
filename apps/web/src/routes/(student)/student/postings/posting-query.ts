@@ -12,6 +12,23 @@ const isOjtResult = (value: unknown): value is OjtResultMarker =>
   "ok" in value &&
   typeof value.ok === "boolean";
 
+const isCount = (value: unknown): value is number => typeof value === "number";
+
+const isCountOrNull = (value: unknown): value is number | null =>
+  value === null || isCount(value);
+
+const hasScopeCounts = (value: unknown): value is PostingBoard =>
+  typeof value === "object" &&
+  value !== null &&
+  "programScope" in value &&
+  (value.programScope === "all" || value.programScope === "mine") &&
+  "applicationCount" in value &&
+  isCount(value.applicationCount) &&
+  "mineCount" in value &&
+  isCountOrNull(value.mineCount) &&
+  "allCount" in value &&
+  isCountOrNull(value.allCount);
+
 const isPostingBoard = (value: unknown): value is PostingBoard =>
   typeof value === "object" &&
   value !== null &&
@@ -26,7 +43,8 @@ const isPostingBoard = (value: unknown): value is PostingBoard =>
   "student" in value &&
   isOjtResult(value.student) &&
   "studentOk" in value &&
-  typeof value.studentOk === "boolean";
+  typeof value.studentOk === "boolean" &&
+  hasScopeCounts(value);
 
 export interface PostingScope {
   assignmentId: string;
@@ -41,6 +59,7 @@ export const postingBoardOptions = (
 ) => {
   const params = new URLSearchParams({
     assignment: scope.assignmentId,
+    scope: board.programScope,
     search: board.search,
   });
 
@@ -74,6 +93,7 @@ export const postingBoardOptions = (
       scope.userId,
       scope.role,
       scope.assignmentId,
+      board.programScope,
       board.search,
     ],
     refetchOnReconnect: false,

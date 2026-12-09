@@ -167,7 +167,7 @@ test.describe("the student offer journey", () => {
     await page.getByRole("link", { name: "Data Analyst Intern" }).click();
     await page.getByRole("link", { name: "Open full posting" }).click();
     await expect(
-      page.getByRole("link", { name: "Back to the postings" })
+      page.getByRole("link", { name: "Back to Find a company" })
     ).toHaveAttribute("href", "/student/postings?search=Data");
 
     await page.setInputFiles("#apply-resume", {

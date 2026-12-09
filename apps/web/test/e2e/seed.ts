@@ -974,7 +974,7 @@ const seed = async () => {
         termId: ids.term,
         slug: "data-analyst-intern",
         title: "Data Analyst Intern",
-        workMode: "hybrid",
+        workMode: "onsite",
       },
       {
         applicationDeadline: addDays(now, 25),

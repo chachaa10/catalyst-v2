@@ -1,4 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   PostingWriteInput,
@@ -26,7 +27,21 @@ const postingSelect = {
   _count: { select: { applications: true } },
   applicationDeadline: true,
   closeReason: true,
-  company: { select: { name: true } },
+  company: {
+    select: {
+      address: true,
+      contactName: true,
+      description: true,
+      industry: true,
+      moas: {
+        orderBy: { startsAt: "desc" },
+        select: { endsAt: true, status: true },
+        take: 1,
+      },
+      name: true,
+      website: true,
+    },
+  },
   companyId: true,
   conditions: true,
   description: true,
@@ -34,9 +49,20 @@ const postingSelect = {
   filledSlots: true,
   id: true,
   location: true,
-  program: { select: { code: true, ojtStartYear: true } },
+  program: {
+    select: {
+      code: true,
+      name: true,
+      ojtStartYear: true,
+      ojtTargetMinutes: true,
+    },
+  },
   programId: true,
   publishedAt: true,
+  skills: {
+    orderBy: { addedAt: "asc" },
+    select: { skill: { select: { name: true } } },
+  },
   slots: true,
   startsAt: true,
   status: true,
@@ -50,7 +76,15 @@ interface PostingRecord {
   _count: { applications: number };
   applicationDeadline: Date;
   closeReason: string | null;
-  company: { name: string };
+  company: {
+    address: string;
+    contactName: string;
+    description: string | null;
+    industry: string;
+    moas: { endsAt: Date; status: string }[];
+    name: string;
+    website: string | null;
+  };
   companyId: string;
   conditions: string | null;
   description: string;
@@ -58,7 +92,13 @@ interface PostingRecord {
   filledSlots: number;
   id: string;
   location: string;
-  program: { code: string; ojtStartYear: number };
+  program: {
+    code: string;
+    name: string;
+    ojtStartYear: number;
+    ojtTargetMinutes: number | null;
+  };
+  skills: { skill: { name: string } }[];
   programId: string;
   publishedAt: Date | null;
   slots: number;
@@ -83,15 +123,29 @@ const trimmedOrNull = (value: string | null | undefined) => {
 const toRow = (record: PostingRecord) => ({
   applicationCount: record._count.applications,
   applicationDeadline: record.applicationDeadline.toISOString(),
+  companyAddress: record.company.address,
+  companyContactName: record.company.contactName,
+  companyDescription: record.company.description,
   companyId: record.companyId,
+  companyIndustry: record.company.industry,
   companyName: record.company.name,
+  companyWebsite: record.company.website,
   conditions: record.conditions,
   description: record.description,
+  endsAt: record.endsAt.toISOString(),
   filledSlots: record.filledSlots,
   id: record.id,
   location: record.location,
+  moaEndsAt: record.company.moas[0]?.endsAt.toISOString() ?? null,
+  moaStatus: record.company.moas[0]?.status ?? null,
   ojtStartYear: record.program.ojtStartYear,
+  ojtTargetMinutes: record.program.ojtTargetMinutes,
   programCode: record.program.code,
+  programName: record.program.name,
+  skills: record.skills.map((row) => row.skill.name),
+  startsAt: record.startsAt.toISOString(),
+  termCode: record.term.code,
+  termState: record.term.state,
   slots: record.slots,
   status: record.status,
   title: record.title,
@@ -124,9 +178,12 @@ const factsOf = (record: PostingRecord) => ({
 });
 
 interface PostingFilter {
+  OR?: (
+    | { title: { contains: string; mode: "insensitive" } }
+    | { location: { contains: string; mode: "insensitive" } }
+    | { company: { name: { contains: string; mode: "insensitive" } } }
+  )[];
   status?: PostingFacts["status"];
-
-  title?: { contains: string; mode: "insensitive" };
 }
 
 type PostingReader = Pick<Database, "posting" | "studentProfile">;
@@ -163,16 +220,21 @@ const findStudentPostings = async (
     return [];
   }
 
+  const where: Prisma.PostingWhereInput = {
+    ...filter,
+    company: { status: { not: "suspended" } },
+    status: query.status ?? "published",
+    term: { state: "active" },
+  };
+
+  if (query.scope !== "all") {
+    where.programId = profile.programId;
+  }
+
   const records = await client.posting.findMany({
     orderBy: { applicationDeadline: "asc" },
     select: postingSelect,
-    where: {
-      ...filter,
-      company: { status: { not: "suspended" } },
-      programId: profile.programId,
-      status: query.status ?? "published",
-      term: { state: "active" },
-    },
+    where,
   });
 
   return records.map(toRow);
@@ -426,7 +488,16 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
         }
 
         if (query.search.length > 0) {
-          filter.title = { contains: query.search, mode: "insensitive" };
+          const contains = {
+            contains: query.search,
+            mode: "insensitive",
+          } as const;
+
+          filter.OR = [
+            { title: contains },
+            { location: contains },
+            { company: { name: contains } },
+          ];
         }
 
         if (query.role === "employer") {

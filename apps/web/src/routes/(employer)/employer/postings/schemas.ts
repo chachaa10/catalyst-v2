@@ -37,7 +37,7 @@ export const postingDraftSchema = z.object({
       `Use ${postingTitleMinLength} characters or more.`
     )
     .max(140),
-  workMode: z.enum(["onsite", "remote", "hybrid"]),
+  workMode: z.literal("onsite"),
 });
 
 export const closePostingDraftSchema = z.object({

@@ -28,6 +28,7 @@ export interface ProgramOption {
 export interface PostingsQuery {
   companyId?: string | null;
 
+  scope?: "all" | "mine";
   userId: string;
   role: string;
   search: string;

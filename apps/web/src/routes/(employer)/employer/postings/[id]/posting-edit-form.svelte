@@ -13,10 +13,6 @@
   } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import {
-    NativeSelect,
-    NativeSelectOption,
-  } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
 
   import type { PageProps } from "./$types";
@@ -253,19 +249,8 @@
           {#snippet children(field)}
             <Field.Field>
               <Field.Label for="edit-mode">Work mode</Field.Label>
-              <NativeSelect
-                class="w-full"
-                disabled={!confirmed.canEdit}
-                id="edit-mode"
-                name={field.name}
-                onchange={(event) =>
-                  field.handleChange(event.currentTarget.value as "onsite" | "remote" | "hybrid")}
-                value={field.state.value}
-              >
-                <NativeSelectOption value="onsite">Onsite</NativeSelectOption>
-                <NativeSelectOption value="remote">Remote</NativeSelectOption>
-                <NativeSelectOption value="hybrid">Hybrid</NativeSelectOption>
-              </NativeSelect>
+              <Input id="edit-mode" readonly value="Onsite" />
+              <input name={field.name} type="hidden" value="onsite" />
             </Field.Field>
           {/snippet}
         </updateForm.Field>

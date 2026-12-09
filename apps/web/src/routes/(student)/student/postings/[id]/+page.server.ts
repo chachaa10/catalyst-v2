@@ -6,6 +6,7 @@ import { actorForRequest } from "#lib/server/ojt/actor.server.js";
 import {
   applyToPosting,
   getOpenPosting,
+  listOpenPostings,
   listOwnApplications,
   ojtFailureStatus,
   requireOjt,
@@ -35,9 +36,10 @@ export const load = (async ({ parent, params, url }) => {
     await getOpenPosting({ actor, postingId: params.id })
   );
 
-  const [applications, student] = await Promise.all([
+  const [applications, student, openPostings] = await Promise.all([
     listOwnApplications({ actor, search: "" }),
     getOwnStudentFacts({ actor }),
+    listOpenPostings({ actor, scope: "all", search: "" }),
   ]);
 
   const mine = applications.ok
@@ -48,6 +50,14 @@ export const load = (async ({ parent, params, url }) => {
     applicationsOk: applications.ok,
     myApplication: mine ?? null,
     myApplicationId: mine?.applicationId ?? null,
+    openPostings: openPostings.ok
+      ? openPostings.value.map((row) => ({
+          companyName: row.companyName,
+          id: row.id,
+          programCode: row.programCode,
+          title: row.title,
+        }))
+      : [],
     posting,
     search,
     student,

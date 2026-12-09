@@ -153,18 +153,17 @@ describe("a posting read", () => {
     });
   });
 
-  it("hides another program's posting from a student", async () => {
+  it("shows another program's published posting to a student", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const seed = await seedApplicant(db);
       const foreign = await seedForeignPosting(db, seed);
 
-      const outcome = await run(
-        getPosting({ actor: seed.student, postingId: foreign.postingId }).pipe(
-          codeOf
-        )
+      const posting = await run(
+        getPosting({ actor: seed.student, postingId: foreign.postingId })
       );
 
-      expect(outcome).toBe("NOT_FOUND");
+      expect(posting.id).toBe(foreign.postingId);
+      expect(posting.programId).toBe(foreign.programId);
     });
   });
 

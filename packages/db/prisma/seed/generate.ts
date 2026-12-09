@@ -447,11 +447,7 @@ const generatePostings = (
       slots: 50,
       status: postingStatus(postingIndex),
       title: `${role} ${postingIndex + options.baseCompanyCount + 1}`,
-      workMode:
-        getAt(
-          [WorkMode.onsite, WorkMode.hybrid, WorkMode.remote],
-          postingIndex % 3
-        ) ?? WorkMode.onsite,
+      workMode: getAt([WorkMode.onsite], postingIndex % 3) ?? WorkMode.onsite,
     };
   });
 

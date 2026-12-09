@@ -13,8 +13,9 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   }
 
   const search = (url.searchParams.get("search") ?? "").trim();
+  const programScope = url.searchParams.get("scope") === "all" ? "all" : "mine";
 
-  return Response.json(await loadPostingBoard(actor, search), {
+  return Response.json(await loadPostingBoard(actor, search, programScope), {
     headers: { "cache-control": "private, no-store" },
   });
 };

@@ -70,11 +70,13 @@ export const listPrograms = async (input: { actor: Actor }) =>
 
 export const listOpenPostings = async (input: {
   actor: Actor;
+  scope?: "all" | "mine";
   search: string;
 }) =>
   await runOjt(
     listPostings({
       actor: input.actor,
+      scope: input.scope ?? "mine",
       search: input.search,
       status: "published",
     })

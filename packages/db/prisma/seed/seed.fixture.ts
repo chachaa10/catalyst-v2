@@ -456,19 +456,19 @@ const BASE_POSTINGS: readonly PostingFixture[] = [
     slots: 2,
     status: "published",
     title: "Data Analyst Intern",
-    workMode: "hybrid",
+    workMode: "onsite",
   },
   {
     companyKey: "northwind",
     description:
       "Write test cases and check releases before the team ships them to clients.",
     key: "northwind-qa",
-    location: "Remote",
+    location: "Makati",
     programCode: "bsis",
     slots: 1,
     status: "draft",
     title: "QA Tester Intern",
-    workMode: "remote",
+    workMode: "onsite",
   },
   {
     companyKey: "bluehorizon",
@@ -492,7 +492,7 @@ const BASE_POSTINGS: readonly PostingFixture[] = [
     slots: 1,
     status: "closed",
     title: "Supply Chain Intern",
-    workMode: "hybrid",
+    workMode: "onsite",
   },
   {
     companyKey: "metrocare",
