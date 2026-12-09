@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { expectHeading, expectShell } from "./journeys";
+import { expect, test } from "./test";
 
 test.describe("output screens", () => {
   test("the home hides the resend control when no notice failed", async ({

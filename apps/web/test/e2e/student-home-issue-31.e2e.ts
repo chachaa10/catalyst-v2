@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
@@ -16,6 +15,7 @@ import {
   returnedReason,
 } from "./student-home-rows";
 import type { HomeFolder } from "./student-home-rows";
+import { expect, test } from "./test";
 
 const students = new Map<HomeFolder, string>();
 

@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { adminCredentials } from "./env";
+import { expect, test } from "./test";
 
 const entryHeading = "Find an internship. Host a student.";
 const studentEmail = "e2e.student@lcc.edu.ph";

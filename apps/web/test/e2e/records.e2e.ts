@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { expectHeading, expectShell } from "./journeys";
+import { expect, test } from "./test";
 
 test.describe("records screens", () => {
   test("the placement list shows its count and the placement screen asks for a reason", async ({

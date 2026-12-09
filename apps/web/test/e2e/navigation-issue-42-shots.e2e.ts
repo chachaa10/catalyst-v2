@@ -1,10 +1,10 @@
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { adminCredentials, repositoryRoot } from "./env";
 import { actAs, studentEmail } from "./session";
+import { expect, test } from "./test";
 
 const shotsDir =
   process.env["NAV_SHOTS_DIR"] ??

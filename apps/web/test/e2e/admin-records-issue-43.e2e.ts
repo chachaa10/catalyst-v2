@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { textContrast } from "./contrast";
@@ -10,6 +9,7 @@ import { fixtures } from "./e2e.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase, repositoryRoot } from "./env";
 import { expectHeading, expectShell } from "./journeys";
 import { actAs, adviserEmail } from "./session";
+import { expect, test } from "./test";
 
 const totalsRegion = (page: Page) =>
   page.getByRole("region", { name: "OJT totals" });

@@ -1,10 +1,10 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { actAs } from "./session";
+import { expect, test } from "./test";
 
 const pdf = Buffer.from(
   "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"

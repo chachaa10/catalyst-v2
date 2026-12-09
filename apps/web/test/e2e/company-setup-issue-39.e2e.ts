@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, test } from "@playwright/test";
 import type { Browser, Locator, Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
@@ -12,6 +11,7 @@ import {
 } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, auditorEmail, employerEmail } from "./session";
+import { expect, test } from "./test";
 
 const unjoinedEmail = "e2e.unjoined@redwoodtrading.test";
 

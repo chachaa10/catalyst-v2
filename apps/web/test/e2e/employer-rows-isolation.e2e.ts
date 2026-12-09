@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import {
   closeEmployerDatabase,
@@ -8,6 +6,7 @@ import {
   programOfStudent,
   touchSeededProgram,
 } from "./employer-rows";
+import { expect, test } from "./test";
 
 test.afterAll(async () => {
   await closeEmployerDatabase();

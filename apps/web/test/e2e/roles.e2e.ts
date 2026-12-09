@@ -1,6 +1,5 @@
-import { expect, request, test } from "@playwright/test";
-
 import { adminCredentials, baseURL } from "./env";
+import { expect, request, test } from "./test";
 
 const roles = [
   {

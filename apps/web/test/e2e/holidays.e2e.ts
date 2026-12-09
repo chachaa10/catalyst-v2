@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
 import type { Locator } from "@playwright/test";
+
+import { expect, test } from "./test";
 
 const dateInTerm = async (input: Locator, offset: number) => {
   const day = new Date(`${await input.getAttribute("min")}T00:00:00.000Z`);

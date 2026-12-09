@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { expectHeading } from "./journeys";
 import { actAs } from "./session";
+import { expect, test } from "./test";
 
 const isSaveDraftRequest = (url: URL) =>
   url.pathname === "/student/placement" && url.search === "?/saveDraft";

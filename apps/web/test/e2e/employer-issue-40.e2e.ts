@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -16,6 +15,7 @@ import type { EmployerOpeningRows } from "./employer-rows";
 import { repositoryRoot } from "./env";
 import { expectAnnouncement, expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
+import { expect, test } from "./test";
 
 const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
 

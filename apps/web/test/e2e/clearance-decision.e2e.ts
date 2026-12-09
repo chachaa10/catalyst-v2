@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { baseURL } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, adviserEmail } from "./session";
+import { expect, test } from "./test";
 
 test.describe.configure({ mode: "serial" });
 

@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
+
+import { expect, test } from "./test";
 
 const clearSession = async (page: Page) => {
   await page.context().clearCookies();

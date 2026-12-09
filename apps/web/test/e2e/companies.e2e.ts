@@ -1,7 +1,6 @@
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { expectHeading, expectShell } from "./journeys";
+import { expect, test } from "./test";
 
 test.describe("companies screens", () => {
   test("the company screen asks for a reason before it suspends", async ({

@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { baseURL } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, adviserEmail, studentEmail } from "./session";
+import { expect, test } from "./test";
 
 const noteBody = "Cleaned 2 office computers and checked the network cable.";
 

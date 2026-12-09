@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, request, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
 import {
@@ -9,6 +8,7 @@ import {
   e2eDatabaseUrl,
   guardE2eDatabase,
 } from "./env";
+import { expect, request, test } from "./test";
 
 const apiRequestBudget = 100;
 

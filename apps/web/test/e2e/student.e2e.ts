@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { expectHeading } from "./journeys";
 import { actAs, studentEmail } from "./session";
+import { expect, test } from "./test";
 
 test.beforeEach(async ({ page }) => {
   await actAs(page, studentEmail);

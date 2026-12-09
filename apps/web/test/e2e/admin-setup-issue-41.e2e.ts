@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { adminCredentials } from "./env";
 import { expectHeading, expectShell } from "./journeys";
 import { actAs } from "./session";
+import { expect, test } from "./test";
 
 const csvHeader =
   "studentId,firstName,middleName,surname,extensionName,yearLevel,program,sectionCourse,email";

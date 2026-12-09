@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
+import { expect, test } from "./test";
 
 const query = (sql: string) => {
   const output = execFileSync(
