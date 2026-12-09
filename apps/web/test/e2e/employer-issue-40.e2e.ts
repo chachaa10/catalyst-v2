@@ -416,10 +416,10 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     const light = await colorsOf(page, "In review");
     expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
 
-    await page.addInitScript(() => {
+    await page.reload();
+    await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await page.reload();
     await expect(nextAction(page).getByText("In review")).toBeVisible();
     const dark = await colorsOf(page, "In review");
     expect(contrastRatio(dark.text, dark.fill)).toBeGreaterThanOrEqual(4.5);

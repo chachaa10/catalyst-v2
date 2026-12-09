@@ -284,10 +284,10 @@ test.describe("the student next action", () => {
     const light = await colorsOf(page, "Due");
     expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
 
-    await page.addInitScript(() => {
+    await page.reload();
+    await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await page.reload();
     await expect(
       nextAction(page).getByText("Due", { exact: true })
     ).toBeVisible();

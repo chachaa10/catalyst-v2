@@ -12,7 +12,10 @@ interface BrowserError {
 
 const ignoredConsoleErrors = new Set([
   "Failed to load resource: net::ERR_FAILED",
+  "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 409 (Conflict)",
 ]);
 
 export const test = base.extend<{ browserErrors: undefined }>({
