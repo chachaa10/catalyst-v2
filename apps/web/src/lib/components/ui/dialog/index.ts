@@ -1,4 +1,4 @@
-export { default as Root, default as Dialog } from "./dialog.svelte";
+export { default as Dialog, default as Root } from "./dialog.svelte";
 
 export {
   default as Title,
