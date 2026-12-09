@@ -1,5 +1,6 @@
 <script lang="ts">
-  import RoleShell from "@/components/role-shell.svelte";
+  import { StudentShell } from "#lib/components/student/index.js";
+
   import type { LayoutProps } from "./$types";
 
   let { data, children }: LayoutProps = $props();
@@ -9,6 +10,6 @@
   <title>Student · Catalyst</title>
 </svelte:head>
 
-<RoleShell role="student" user={data.user}>
+<StudentShell user={data.user}>
   {@render children()}
-</RoleShell>
+</StudentShell>

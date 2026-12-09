@@ -20,6 +20,50 @@ test.describe("the student workspace", () => {
     ).toBeVisible();
   });
 
+  test("the account menu reaches data requests and sign out", async ({
+    page,
+  }) => {
+    await page.goto("/student");
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+
+    await expect(
+      page.getByRole("menuitem", { name: "Data requests" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Privacy statement" })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+
+    await expect(
+      page.getByRole("menuitem", { name: "Data requests" })
+    ).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Account menu" })
+    ).toBeFocused();
+  });
+
+  test("the mobile width shows the bottom bar and section tabs", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/student/war");
+
+    const studentNav = page.getByRole("navigation", { name: "Student" });
+
+    await expect(
+      studentNav.getByRole("link", { name: "Find a company" })
+    ).toBeVisible();
+    await expect(
+      studentNav.getByRole("link", { name: "My OJT" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Weekly reports" })
+    ).toBeVisible();
+  });
+
   test("the journal keeps a note and deletes it", async ({ page }) => {
     await page.goto("/student/journal");
     await expectHeading(page, "Private journal");

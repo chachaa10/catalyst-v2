@@ -1,0 +1,56 @@
+<script lang="ts">
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import type { Snippet } from "svelte";
+
+  interface Props {
+    actions?: Snippet;
+    backHref?: string;
+    backLabel?: string;
+    class?: string;
+    description?: string;
+    title: string;
+  }
+
+  let {
+    actions,
+    backHref,
+    backLabel = "Back",
+    class: className,
+    description,
+    title,
+  }: Props = $props();
+</script>
+
+<header class={className}>
+  {#if backHref}
+    <a
+      href={backHref}
+      class="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <ArrowLeft class="size-4 shrink-0" aria-hidden="true" />
+      {backLabel}
+    </a>
+  {/if}
+
+  <div class="flex items-start justify-between gap-6">
+    <div class="min-w-0">
+      <h1
+        class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance"
+      >
+        {title}
+      </h1>
+
+      {#if description}
+        <p class="mt-1 max-w-[65ch] text-sm leading-6 text-muted-foreground">
+          {description}
+        </p>
+      {/if}
+    </div>
+
+    {#if actions}
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        {@render actions()}
+      </div>
+    {/if}
+  </div>
+</header>

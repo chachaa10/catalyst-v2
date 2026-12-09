@@ -214,7 +214,7 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       href: "/student/postings",
       icon: "briefcase",
       id: "internships",
-      label: "Internships",
+      label: "Find a company",
       pages: [
         page("/student/postings", "Open postings"),
         page("/student/applications", "My applications"),
@@ -224,7 +224,7 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       href: "/student/placement",
       icon: "clipboard-list",
       id: "internship",
-      label: "My internship",
+      label: "My OJT",
       pages: [
         page("/student/placement", "Initial folder"),
         page("/student/war", "Weekly reports"),
@@ -236,7 +236,7 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       href: "/student/templates",
       icon: "book-open",
       id: "forms",
-      label: "School forms",
+      label: "Forms",
       pages: [page("/student/templates", "Forms and instructions")],
     },
   ],

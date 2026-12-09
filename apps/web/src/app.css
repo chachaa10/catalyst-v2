@@ -250,6 +250,7 @@
 
 @theme {
   --font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
+  --text-meta: 0.8125rem;
 
   /* Front Desk tokens. */
   --color-primary-hover: #005a9e;

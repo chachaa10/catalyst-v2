@@ -11,10 +11,10 @@
   import {
     Banner,
     EmptyState,
-    PageHeader,
     StatusBadge,
     SummaryCard,
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     Card,
@@ -286,7 +286,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="Your own OJT record. Only recorded hours count toward the program target."
     title="Your OJT record"
   />
