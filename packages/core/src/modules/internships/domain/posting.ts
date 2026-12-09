@@ -6,6 +6,8 @@ export interface PostingRow {
   companyName: string;
 
   applicationDeadline: string;
+  conditions: string | null;
+  description: string;
   filledSlots: number;
   id: string;
   location: string;

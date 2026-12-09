@@ -85,6 +85,8 @@ const toRow = (record: PostingRecord) => ({
   applicationDeadline: record.applicationDeadline.toISOString(),
   companyId: record.companyId,
   companyName: record.company.name,
+  conditions: record.conditions,
+  description: record.description,
   filledSlots: record.filledSlots,
   id: record.id,
   location: record.location,
