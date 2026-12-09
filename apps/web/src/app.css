@@ -367,6 +367,11 @@ body {
   @apply bg-background text-foreground;
 }
 
+html:has(.workspace-shell),
+html:has(.app-shell) {
+  overflow: hidden;
+}
+
 /* The group band. A soft section tint sits behind the page header and fades
    into the canvas, so the page still reads as one surface. */
 .admin-band {
