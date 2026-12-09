@@ -71,7 +71,7 @@
 
 <div class="flex h-svh flex-col bg-background text-foreground">
   <header
-    class="sticky top-0 z-40 grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-card px-4 sm:px-6"
+    class="sticky top-0 z-40 grid h-15 shrink-0 grid-cols-[1fr_auto] items-center border-b border-border bg-card px-4 sm:px-6 lg:grid-cols-[1fr_auto_1fr]"
   >
     <a
       href="/"
@@ -113,7 +113,7 @@
       {/each}
     </nav>
 
-    <div class="shrink-0 justify-self-end">
+    <div class="col-start-2 shrink-0 justify-self-end lg:col-start-3">
       <DropdownMenu>
         <DropdownMenuTrigger>
           {#snippet child({ props })}
