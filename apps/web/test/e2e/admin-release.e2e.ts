@@ -125,6 +125,15 @@ const checkedCells = async (page: Page) =>
       .map((node) => node.value)
   );
 
+const confirmMatrixSave = async (page: Page) => {
+  const dialog = page.getByRole("dialog", {
+    name: "Confirm permission changes",
+  });
+
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+};
+
 const postGroup = async (
   request: APIRequestContext,
   assignment: string,
@@ -255,6 +264,10 @@ test.describe("the permission matrix group", () => {
         { times: 1 }
       );
       await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page.getByRole("dialog")).toContainText(
+        "Invitation · Read · Student"
+      );
+      await confirmMatrixSave(page);
       await expect(target).toBeChecked();
       await expect(
         page.getByRole("button", { name: "Saving..." })
@@ -285,6 +298,7 @@ test.describe("the permission matrix group", () => {
       );
       await target.uncheck();
       await page.getByRole("button", { name: "Save changes" }).click();
+      await confirmMatrixSave(page);
       await expect(
         page.getByText("No permissions changed.").first()
       ).toBeVisible();
@@ -302,6 +316,7 @@ test.describe("the permission matrix group", () => {
       );
       await target.uncheck();
       await page.getByRole("button", { name: "Save changes" }).click();
+      await confirmMatrixSave(page);
       await expect(target).not.toBeChecked();
       fail.resolve(undefined);
       await expect(page.getByRole("alert")).toContainText(

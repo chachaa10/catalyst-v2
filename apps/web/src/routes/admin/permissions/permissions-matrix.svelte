@@ -6,6 +6,14 @@
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { feedback } from "#lib/feedback/register.ts";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+  } from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     Table,
@@ -116,6 +124,7 @@
   let search = $state("");
   let hydrated = $state(false);
 
+  let confirmOpen = $state(false);
   onMount(() => {
     hydrated = true;
   });
@@ -190,6 +199,31 @@
   );
 
   const toggle = (key: string) => {
+  const cellLabel = (key: string) => {
+    const cell = confirmed.cells.find((entry) => entry.key === key);
+
+    if (!cell) {
+      return key;
+    }
+
+    return `${title(cell.resource)} · ${title(cell.action)} · ${title(cell.role)}`;
+  };
+
+  const preview = $derived.by(() => {
+    const next = new Set(wanted);
+
+    return {
+      added: [...next]
+        .filter((key) => !confirmedSet.has(key))
+        .toSorted()
+        .map(cellLabel),
+      removed: [...confirmedSet]
+        .filter((key) => !next.has(key))
+        .toSorted()
+        .map(cellLabel),
+    };
+  });
+
     const next = wanted.includes(key)
       ? wanted.filter((value) => value !== key)
       : [...wanted, key];
@@ -220,6 +254,11 @@
     }
 
     void matrixForm.handleSubmit();
+    confirmOpen = true;
+  };
+
+  const confirmSave = () => {
+    confirmOpen = false;
   };
 
   const rows = $derived(confirmed.rows);
@@ -363,3 +402,44 @@
   </p>
 {/if}
 <ActionFeedback notice={notice} />
+
+  <Dialog bind:open={confirmOpen}>
+    <DialogContent class="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>Confirm permission changes</DialogTitle>
+        <DialogDescription>
+          Review the grants before saving. Nothing changes until you confirm.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div class="grid max-h-72 gap-3 overflow-y-auto">
+        <div>
+          <h3 class="text-sm font-semibold">Allow ({preview.added.length})</h3>
+          <ul class="mt-1 grid gap-1 text-sm text-muted-foreground">
+            {#each preview.added as label (label)}
+              <li>{label}</li>
+            {:else}
+              <li>No new grants.</li>
+            {/each}
+          </ul>
+        </div>
+        <div>
+          <h3 class="text-sm font-semibold">Remove ({preview.removed.length})</h3>
+          <ul class="mt-1 grid gap-1 text-sm text-muted-foreground">
+            {#each preview.removed as label (label)}
+              <li>{label}</li>
+            {:else}
+              <li>No grants removed.</li>
+            {/each}
+          </ul>
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button onclick={() => (confirmOpen = false)} type="button" variant="outline">
+          Cancel
+        </Button>
+        <Button onclick={confirmSave} type="button">Save changes</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
