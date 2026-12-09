@@ -258,7 +258,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label class="text-sm font-medium text-foreground" for="week-number"
+              <Field.Label class="text-sm font-normal text-foreground" for="week-number"
                 >Week number</Field.Label
               >
               <Input
@@ -287,7 +287,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label class="text-sm font-medium text-foreground" for="week-start"
+              <Field.Label class="text-sm font-normal text-foreground" for="week-start"
                 >Week start</Field.Label
               >
               <Input
@@ -313,7 +313,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label class="text-sm font-medium text-foreground" for="week-end"
+              <Field.Label class="text-sm font-normal text-foreground" for="week-end"
                 >Week end</Field.Label
               >
               <Input
@@ -339,7 +339,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label class="text-sm font-medium text-foreground" for="department"
+              <Field.Label class="text-sm font-normal text-foreground" for="department"
                 >Department</Field.Label
               >
               <Input
@@ -364,7 +364,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label
-                class="text-sm font-medium text-foreground"
+                class="text-sm font-normal text-foreground"
                 for="supervisor-name">Supervisor name</Field.Label
               >
               <Input
@@ -390,7 +390,7 @@ import WarDailyWork from "./war-daily-work.svelte";
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label
-                class="text-sm font-medium text-foreground"
+                class="text-sm font-normal text-foreground"
                 for="supervisor-contact">Supervisor contact</Field.Label
               >
               <Input
@@ -433,7 +433,7 @@ import WarDailyWork from "./war-daily-work.svelte";
       {:else}
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div class="grid flex-1 gap-1.5">
-            <Label class="text-sm font-medium text-foreground" for="journal-note"
+            <Label class="text-sm font-normal text-foreground" for="journal-note"
               >Journal note</Label
             >
             <NativeSelect

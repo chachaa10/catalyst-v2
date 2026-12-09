@@ -112,7 +112,7 @@
                       <editor.Field name={`days[${index}].timeRanges[${rangeIndex}].start`}>
                         {#snippet children(field)}
                           <div class="grid gap-1.5">
-                            <Field.Label class="text-sm font-medium text-foreground" for={field.name}>
+                            <Field.Label class="text-sm font-normal text-foreground" for={field.name}>
                               Range {rangeIndex + 1} time in
                             </Field.Label>
                             <Input class="w-full"
@@ -129,7 +129,7 @@
                       <editor.Field name={`days[${index}].timeRanges[${rangeIndex}].end`}>
                         {#snippet children(field)}
                           <div class="grid gap-1.5">
-                            <Field.Label class="text-sm font-medium text-foreground" for={field.name}>
+                            <Field.Label class="text-sm font-normal text-foreground" for={field.name}>
                               Range {rangeIndex + 1} time out
                             </Field.Label>
                             <Input class="w-full"
@@ -167,7 +167,7 @@
                 {@const errors = messages(field.state.meta.errors, field.name)}
                 <div class="grid gap-1.5">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
-                    <Field.Label class="text-sm font-medium text-foreground" for={field.name}>Net hours</Field.Label>
+                    <Field.Label class="text-sm font-normal text-foreground" for={field.name}>Net hours</Field.Label>
                     <Input class="w-full"
                       aria-invalid={errors.length ? true : undefined}
                       id={field.name}
@@ -191,7 +191,7 @@
                 {@const errors = messages(field.state.meta.errors, field.name)}
                 <div class="grid gap-1.5">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
-                    <Field.Label class="text-sm font-medium text-foreground" for={field.name}>Net minutes</Field.Label>
+                    <Field.Label class="text-sm font-normal text-foreground" for={field.name}>Net minutes</Field.Label>
                     <Input class="w-full"
                       aria-invalid={errors.length ? true : undefined}
                       id={field.name}
@@ -218,7 +218,7 @@
             {@const errors = messages(field.state.meta.errors, field.name)}
             <div class="grid gap-1.5">
               <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label class="text-sm font-medium text-foreground" for={field.name}>Accomplishments</Field.Label>
+                <Field.Label class="text-sm font-normal text-foreground" for={field.name}>Accomplishments</Field.Label>
                 <Textarea class="w-full"
                   aria-invalid={errors.length ? true : undefined}
                   id={field.name}
