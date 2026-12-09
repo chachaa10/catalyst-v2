@@ -1,10 +1,5 @@
 {
   "mcpServers": {
-    "better-t-stack": {
-      "command": "bunx",
-      "exposure": "codemode",
-      "args": ["create-better-t-stack@latest", "mcp"]
-    },
     "context7": {
       "command": "npx",
       "exposure": "codemode",

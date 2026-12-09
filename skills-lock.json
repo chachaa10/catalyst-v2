@@ -1,8 +1,8 @@
 {
   "skills": {
     "ai-sdk": {
-      "commit": "978ec9325e40c7e3ab22491a22260ec96534e92b",
-      "computedHash": "59cd2dc82c5458f2819992fc3d27204ed16edfc9170870c6f8f04c44bac17772",
+      "commit": "88a4b681da451db05563f47bffb1394441eb492c",
+      "computedHash": "b335eedb778b7e58ac3387a2b2d852a0ae3f723352fbc25169da7eeea7ab06ed",
       "skillPath": "skills/ai-sdk/SKILL.md",
       "source": "vercel/ai",
       "sourceType": "github"
@@ -50,8 +50,8 @@
       "sourceType": "github"
     },
     "neon-postgres": {
-      "commit": "0ee61459945ce5c1009850d5711e0e97550bed22",
-      "computedHash": "0e1db49f25e9208cb24fa2084a542d52d60a85c09271b915acc3dad6901de6a0",
+      "commit": "13b4b84e425757c261eff578f414f3479c8505df",
+      "computedHash": "57d2b7c8f0523bc7e377ade5ab93a3d2ecb9515373df3c94b3b67f9a4ecb5a2e",
       "skillPath": "skills/neon-postgres/SKILL.md",
       "source": "neondatabase/agent-skills",
       "sourceType": "github"
@@ -92,8 +92,8 @@
       "sourceType": "github"
     },
     "ultracite": {
-      "commit": "f20c7465f610bd6eaa1cc77451ac34ef6ad2d61c",
-      "computedHash": "30a634141d0b85e8d149811e80c98e045d28ddbd132217f38f461c6aaacf2951",
+      "commit": "3005ae545f33ee7431d6d54524a420ee38eb433f",
+      "computedHash": "3d6db81e34b5bb93ace2a8a39f0c58310e0be607f5fccab19ca27612c8f28e28",
       "skillPath": "skills/ultracite/SKILL.md",
       "source": "haydenbleasel/ultracite",
       "sourceType": "github"
