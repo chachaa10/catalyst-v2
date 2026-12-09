@@ -276,6 +276,7 @@ test.describe("the student offer journey", () => {
     ).toBeVisible();
 
     const receipt = page.getByText("Application receipt", { exact: true });
+
     const next = page
       .getByRole("region", { name: /Next:/u })
       .locator("p")
