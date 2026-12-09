@@ -67,10 +67,21 @@
 
   const sectionChoices = $derived([
     { label: "All sections", value: "" },
-    ...[...new Set(data.rows.map((row) => row.sectionCode))]
+    ...[
+      ...new Set(
+        data.rows
+          .filter((row) => program === "all" || row.programCode === program)
+          .map((row) => row.sectionCode)
+      ),
+    ]
       .toSorted()
       .map((value) => ({ label: value, value })),
   ]);
+
+  const changeProgram = (next: string) => {
+    program = next;
+    section = "";
+  };
 
   const placementChoices = $derived([
     { label: "All placements", value: "" },
@@ -394,7 +405,7 @@
             resetPage();
           }} />
         </div>
-        {@render filter("roster-program", "Program", program, programChoices, (value) => (program = value))}
+        {@render filter("roster-program", "Program", program, programChoices, changeProgram)}
         {@render filter("roster-section", "Section", section, sectionChoices, (value) => (section = value))}
         {@render filter("roster-placement", "Placement", placement, placementChoices, (value) => (placement = value))}
         {@render filter("roster-account", "Account", account, accountChoices, (value) => (account = value))}
