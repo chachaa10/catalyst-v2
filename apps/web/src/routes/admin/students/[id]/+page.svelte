@@ -140,9 +140,15 @@
 
   const sections = $derived(
     data.options.sectionCourses.filter(
-      (course) => course.programId === studentValues.current.programId
+      (course) =>
+        course.programId === studentValues.current.programId &&
+        course.yearLevel === Number(studentValues.current.yearLevel)
     )
   );
+
+  const clearSectionCourse = () => {
+    studentForm.setFieldValue("sectionCourseId", "");
+  };
 
   const currentSection = $derived(
     data.options.sectionCourses.find(
@@ -334,7 +340,10 @@
                 {@const errors = messages("yearLevel", field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="yearLevel">Year level</Field.Label>
-                  <NativeSelect aria-invalid={errors.length ? true : undefined} id="yearLevel" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
+                  <NativeSelect aria-invalid={errors.length ? true : undefined} id="yearLevel" name={field.name} onblur={field.handleBlur} onchange={(event) => {
+                      field.handleChange(event.currentTarget.value);
+                      clearSectionCourse();
+                    }} value={field.state.value}>
                     <option value="">Choose the year</option>
                     {#each studentYearLevels as year (year)}
                       <option value={String(year)}>{yearLabel(year)}</option>
@@ -349,7 +358,10 @@
                 {@const errors = messages("programId", field.state.meta.errors)}
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="programId">Program</Field.Label>
-                  <NativeSelect aria-invalid={errors.length ? true : undefined} id="programId" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
+                  <NativeSelect aria-invalid={errors.length ? true : undefined} id="programId" name={field.name} onblur={field.handleBlur} onchange={(event) => {
+                      field.handleChange(event.currentTarget.value);
+                      clearSectionCourse();
+                    }} value={field.state.value}>
                     <option value="">Choose the program</option>
                     {#each data.options.programs as program (program.id)}
                       <option value={program.id}>{programLabel(program.id)}</option>
