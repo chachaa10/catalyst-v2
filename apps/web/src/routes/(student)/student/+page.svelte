@@ -379,6 +379,12 @@
               style:width={`${hoursPercent}%`}
             ></div>
           </div>
+          <div
+            class="mt-2 flex justify-between text-meta font-normal tabular-nums text-muted-foreground"
+          >
+            <span>0 h</span>
+            <span>{formatHoursTarget(hoursTargetMinutes)} target</span>
+          </div>
         {/if}
 
         <div class="mt-5">
@@ -418,42 +424,65 @@
         </div>
       </section>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <a
-          href="/student/war"
-          class="flex min-h-11 flex-col gap-1 rounded-2xl bg-card p-4 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <BookOpenIcon class="size-5 text-primary-ink" aria-hidden="true" />
-          <span class="mt-2 text-sm font-semibold text-foreground">
-            Open weekly reports
-          </span>
-          <span class="text-sm font-normal text-muted-foreground">
-            Create and send
-          </span>
-        </a>
+      <div class="divide-y divide-border/70 rounded-2xl bg-card">
+        {#if nextAction.action?.href !== "/student/war"}
+          <a
+            href="/student/war"
+            class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <BookOpenIcon
+              class="size-5 shrink-0 text-primary-ink"
+              aria-hidden="true"
+            />
+            <span class="text-sm font-semibold text-foreground">
+              Open weekly reports
+            </span>
+            <span class="text-sm font-normal text-muted-foreground">
+              Create and send
+            </span>
+            <ArrowRightIcon
+              class="ml-auto size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </a>
+        {/if}
         <a
           href="/student/war/upload"
-          class="flex min-h-11 flex-col gap-1 rounded-2xl bg-card p-4 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <UploadIcon class="size-5 text-primary-ink" aria-hidden="true" />
-          <span class="mt-2 text-sm font-semibold text-foreground">
+          <UploadIcon
+            class="size-5 shrink-0 text-primary-ink"
+            aria-hidden="true"
+          />
+          <span class="text-sm font-semibold text-foreground">
             Upload signed WAR
           </span>
           <span class="text-sm font-normal text-muted-foreground">
             Signed copy
           </span>
+          <ArrowRightIcon
+            class="ml-auto size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         </a>
         <a
           href="/student/placement"
-          class="flex min-h-11 flex-col gap-1 rounded-2xl bg-card p-4 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <FolderIcon class="size-5 text-primary-ink" aria-hidden="true" />
-          <span class="mt-2 text-sm font-semibold text-foreground">
+          <FolderIcon
+            class="size-5 shrink-0 text-primary-ink"
+            aria-hidden="true"
+          />
+          <span class="text-sm font-semibold text-foreground">
             Initial folder
           </span>
           <span class="text-sm font-normal text-muted-foreground">
             Clearance folder
           </span>
+          <ArrowRightIcon
+            class="ml-auto size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         </a>
       </div>
 
@@ -461,12 +490,20 @@
         aria-labelledby="weekly-reports-heading"
         class="rounded-2xl bg-card p-5 sm:p-6"
       >
-        <h2
-          id="weekly-reports-heading"
-          class="text-lg font-semibold text-foreground"
-        >
-          Recent weekly reports
-        </h2>
+        <div class="flex items-center justify-between gap-4">
+          <h2
+            id="weekly-reports-heading"
+            class="text-lg font-semibold text-foreground"
+          >
+            Recent weekly reports
+          </h2>
+          <a
+            href="/student/war"
+            class="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary-ink hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            View all weeks
+          </a>
+        </div>
 
         {#if !data.warWeeks.ok}
           <p class="mt-3 text-sm font-normal text-muted-foreground">
@@ -488,27 +525,40 @@
                   <p class="text-sm font-semibold text-foreground">
                     {weekLabel(week.weekNumber, week.weekStart)}
                   </p>
-                  <p
-                    class="text-sm font-normal tabular-nums text-muted-foreground"
-                  >
-                    {week.status === "hours_recorded" &&
-                    week.totalMinutes !== null
-                      ? `${formatDuration(week.totalMinutes)} recorded`
-                      : statusLabel(week.status)}
-                  </p>
+                  {#if week.status === "hours_recorded" && week.totalMinutes !== null}
+                    {#if week.decidedAt}
+                      <p
+                        class="text-sm font-normal tabular-nums text-muted-foreground"
+                      >
+                        Recorded {formatDate(week.decidedAt)}
+                      </p>
+                    {/if}
+                  {:else}
+                    <p
+                      class="text-sm font-normal tabular-nums text-muted-foreground"
+                    >
+                      {statusLabel(week.status)}
+                    </p>
+                  {/if}
                 </div>
-                <StatusBadge
-                  label={statusLabel(week.status)}
-                  tone={warToneOf(week.status) ?? "neutral"}
-                />
+                <div class="flex items-center gap-3">
+                  {#if week.status === "hours_recorded" && week.totalMinutes !== null}
+                    <span
+                      class="text-sm font-semibold tabular-nums text-success-ink"
+                    >
+                      +{formatDuration(week.totalMinutes)}
+                    </span>
+                  {/if}
+                  <StatusBadge
+                    label={statusLabel(week.status)}
+                    tone={warToneOf(week.status) ?? "neutral"}
+                  />
+                </div>
               </li>
             {/each}
           </ul>
         {/if}
 
-        <Button class="mt-4" href="/student/war" variant="outline">
-          Open weekly reports
-        </Button>
       </section>
 
     </div>
@@ -611,7 +661,7 @@
       >
     <h2
       id="announcements-heading"
-      class="text-base font-semibold text-muted-foreground"
+      class="text-lg font-semibold text-foreground"
     >
       Instructions from your adviser
     </h2>

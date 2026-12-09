@@ -101,10 +101,6 @@
       >
         {title}
       </h2>
-      <p class="mt-1 text-sm font-normal text-muted-foreground">
-        The newest five notices about your own records. The email copy stays out
-        of this list.
-      </p>
     </div>
     {#if confirmed.counts.unread > 0}
       <StatusBadge label={`${confirmed.counts.unread} unread`} tone="attention" />
@@ -129,7 +125,8 @@
       <ul class="divide-y divide-border">
         {#each rows as notice (notice.id)}
           {@const link = notice.relatedType ? links[notice.relatedType] : undefined}
-          <li class="py-3">
+          {@const related = relatedLabel(notice.relatedType)}
+          <li class="py-2.5">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <p
                 class={cn(
@@ -146,7 +143,9 @@
             <p
               class="mt-1 text-meta font-normal tabular-nums text-muted-foreground"
             >
-              {relatedLabel(notice.relatedType)} · {formatManilaDateTime(notice.createdAt)}
+              {related === notice.subject
+                ? formatManilaDateTime(notice.createdAt)
+                : `${related} · ${formatManilaDateTime(notice.createdAt)}`}
             </p>
             {#if link}
               <a
