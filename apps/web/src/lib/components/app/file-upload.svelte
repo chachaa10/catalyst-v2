@@ -12,6 +12,7 @@
     name,
     label,
     description,
+    descriptionClass = "",
     accept = "application/pdf",
     maxSizeMb = 10,
     value = $bindable(null),
@@ -25,6 +26,7 @@
     name: string;
     label: string;
     description?: string;
+    descriptionClass?: string;
     accept?: string;
     maxSizeMb?: number;
     value?: File | null;
@@ -148,7 +150,10 @@
   <span class="text-sm font-semibold text-foreground">{label}</span>
 
   {#if description}
-    <p id={`${id}-description`} class="text-meta leading-5 font-normal text-muted-foreground">
+    <p
+      id={`${id}-description`}
+      class={cn("text-meta leading-5 font-normal text-muted-foreground", descriptionClass)}
+    >
       {description}
     </p>
   {/if}

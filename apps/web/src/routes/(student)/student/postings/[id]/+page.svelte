@@ -195,6 +195,7 @@
     backLabel="Back to the postings"
     description={`${posting.companyName} · ${posting.programCode.toUpperCase()} · ${posting.workMode}`}
     title={posting.title}
+    titleClass="text-2xl text-wallet-deep sm:text-3xl"
   />
 
   <section aria-labelledby="work-heading" class="rounded-2xl bg-card p-5 sm:p-6">
@@ -214,40 +215,40 @@
     <dl class="mt-4 grid gap-3 text-sm">
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Location</dt>
-        <dd class="font-semibold text-foreground">{posting.location}</dd>
+        <dd class="font-semibold text-foreground tabular-nums">{posting.location}</dd>
       </div>
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Apply by</dt>
-        <dd class="font-semibold text-foreground">
+        <dd class="font-semibold text-foreground tabular-nums">
           {formatManilaDate(posting.applicationDeadline)}
         </dd>
       </div>
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Slots</dt>
-        <dd class="font-semibold text-foreground">
+        <dd class="font-semibold text-foreground tabular-nums">
           {posting.filledSlots} of {posting.slots} filled
         </dd>
       </div>
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Program</dt>
-        <dd class="font-semibold text-foreground">
+        <dd class="font-semibold text-foreground tabular-nums">
           {posting.programCode.toUpperCase()}
         </dd>
       </div>
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Term</dt>
-        <dd class="font-semibold text-foreground">{posting.termCode}</dd>
+        <dd class="font-semibold text-foreground tabular-nums">{posting.termCode}</dd>
       </div>
       <div class="flex items-baseline justify-between gap-4">
         <dt class="font-normal text-muted-foreground">Work period</dt>
-        <dd class="font-semibold text-foreground">
+        <dd class="font-semibold text-foreground tabular-nums">
           {formatManilaDate(posting.startsAt)} to {formatManilaDate(posting.endsAt)}
         </dd>
       </div>
       {#if posting.publishedAt}
         <div class="flex items-baseline justify-between gap-4">
           <dt class="font-normal text-muted-foreground">Published</dt>
-          <dd class="font-semibold text-foreground">
+          <dd class="font-semibold text-foreground tabular-nums">
             {formatManilaDate(posting.publishedAt)}
           </dd>
         </div>
@@ -255,16 +256,17 @@
       {#if posting.closeReason}
         <div class="flex items-baseline justify-between gap-4">
           <dt class="font-normal text-muted-foreground">Close reason</dt>
-          <dd class="font-semibold text-foreground">{posting.closeReason}</dd>
+          <dd class="font-semibold text-foreground tabular-nums">{posting.closeReason}</dd>
         </div>
       {/if}
     </dl>
   </section>
 
-  <section aria-labelledby="apply-heading" class="rounded-2xl bg-card p-5 sm:p-6">
-    <h2 id="apply-heading" class="text-lg font-semibold text-foreground">Apply</h2>
+  <section aria-labelledby="apply-heading" class="rounded-2xl bg-primary-soft p-5 sm:p-6">
+    <h2 id="apply-heading" class="text-lg font-semibold text-wallet-deep">Apply</h2>
     <div class="mt-4 flex flex-wrap items-center gap-2">
       <StatusBadge
+        class="bg-card ring-primary/40"
         icon={eligibilityIcon[eligibility.state]}
         label={eligibility.label}
         tone={eligibilityTone[eligibility.state]}
@@ -290,12 +292,6 @@
         tone="warning"
       />
     {:else if myApplication}
-      <Banner
-        class="mt-4"
-        description="You already hold an application for this posting. One posting and one student hold one active application."
-        title="Application sent"
-        tone="info"
-      />
       {#if guidance}
         <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
           Next: {guidance.nextActorLabel}. {guidance.nextAction}
@@ -304,8 +300,12 @@
       <div class="mt-5">
         <Button href={applicationHref} size="lg">Open the application</Button>
       </div>
+    {:else if eligibility.state === "blocked"}
+      <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+        You cannot send an application while this block applies.
+      </p>
     {:else}
-      <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+      <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
         A Catalyst application sends your resume and your adviser-signed endorsement letter.
       </p>
       <div class="mt-4 space-y-4">
@@ -315,7 +315,7 @@
         {#if message}
           <Banner description={message} tone="error" />
         {/if}
-        <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">
+        <div aria-atomic="true" class={status ? "text-sm font-normal text-foreground" : "sr-only"} role="status">
           {status}
         </div>
 
@@ -341,6 +341,7 @@
               {@const errors = errorOf(field.state.meta.errors)}
               <FileUpload
                 description="One PDF, up to 10 MB."
+                descriptionClass="text-primary-ink"
                 error={errors[0] ??
                   (form?.field === "resume" && form?.message ? form.message : "")}
                 id="apply-resume"
@@ -357,6 +358,7 @@
               {@const errors = errorOf(field.state.meta.errors)}
               <FileUpload
                 description="Signed by your adviser. One PDF, up to 10 MB."
+                descriptionClass="text-primary-ink"
                 error={errors[0] ??
                   (form?.field === "endorsement" && form?.message ? form.message : "")}
                 id="apply-endorsement"
@@ -402,7 +404,7 @@
           </div>
         </form>
 
-        <p class="max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+        <p class="max-w-[65ch] text-sm leading-6 font-normal text-foreground">
           A Catalyst offer is not clearance to start. The adviser checks the initial folder.
         </p>
       </div>

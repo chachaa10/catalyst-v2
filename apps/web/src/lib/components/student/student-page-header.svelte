@@ -2,6 +2,8 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import type { Snippet } from "svelte";
 
+  import { cn } from "#lib/utils.js";
+
   interface Props {
     actions?: Snippet;
     backHref?: string;
@@ -9,6 +11,7 @@
     class?: string;
     description?: string;
     title: string;
+    titleClass?: string;
   }
 
   let {
@@ -18,6 +21,7 @@
     class: className,
     description,
     title,
+    titleClass,
   }: Props = $props();
 </script>
 
@@ -35,7 +39,10 @@
   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
     <div class="min-w-0 flex-1">
       <h1
-        class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance"
+        class={cn(
+          "text-xl font-semibold tracking-[-0.01em] text-foreground text-balance",
+          titleClass
+        )}
       >
         {title}
       </h1>
