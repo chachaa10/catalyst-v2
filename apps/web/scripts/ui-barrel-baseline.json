@@ -1,0 +1,151 @@
+{
+  "apps/web/src/lib/components/ui/avatar/index.ts": [
+    "./avatar-badge.svelte",
+    "./avatar-fallback.svelte",
+    "./avatar-group-count.svelte",
+    "./avatar-group.svelte",
+    "./avatar-image.svelte",
+    "./avatar.svelte"
+  ],
+  "apps/web/src/lib/components/ui/breadcrumb/index.ts": [
+    "./breadcrumb-ellipsis.svelte",
+    "./breadcrumb-item.svelte",
+    "./breadcrumb-link.svelte",
+    "./breadcrumb-list.svelte",
+    "./breadcrumb-page.svelte",
+    "./breadcrumb-separator.svelte"
+  ],
+  "apps/web/src/lib/components/ui/collapsible/index.ts": [
+    "./collapsible-content.svelte",
+    "./collapsible-trigger.svelte",
+    "./collapsible.svelte"
+  ],
+  "apps/web/src/lib/components/ui/command/index.ts": [
+    "./command-dialog.svelte",
+    "./command-empty.svelte",
+    "./command-group.svelte",
+    "./command-input.svelte",
+    "./command-item.svelte",
+    "./command-link-item.svelte",
+    "./command-list.svelte",
+    "./command-loading.svelte",
+    "./command-separator.svelte",
+    "./command-shortcut.svelte"
+  ],
+  "apps/web/src/lib/components/ui/context-menu/index.ts": [
+    "./context-menu-checkbox-item.svelte",
+    "./context-menu-content.svelte",
+    "./context-menu-group-heading.svelte",
+    "./context-menu-group.svelte",
+    "./context-menu-item.svelte",
+    "./context-menu-label.svelte",
+    "./context-menu-portal.svelte",
+    "./context-menu-radio-group.svelte",
+    "./context-menu-radio-item.svelte",
+    "./context-menu-separator.svelte",
+    "./context-menu-shortcut.svelte",
+    "./context-menu-sub-content.svelte",
+    "./context-menu-sub-trigger.svelte",
+    "./context-menu-sub.svelte",
+    "./context-menu-trigger.svelte",
+    "./context-menu.svelte"
+  ],
+  "apps/web/src/lib/components/ui/hover-card/index.ts": [
+    "./hover-card-content.svelte",
+    "./hover-card-portal.svelte",
+    "./hover-card-trigger.svelte",
+    "./hover-card.svelte"
+  ],
+  "apps/web/src/lib/components/ui/input-group/index.ts": [
+    "./input-group-addon.svelte",
+    "./input-group-button.svelte",
+    "./input-group-input.svelte",
+    "./input-group-text.svelte",
+    "./input-group-textarea.svelte",
+    "./input-group.svelte"
+  ],
+  "apps/web/src/lib/components/ui/item/index.ts": [
+    "./item-actions.svelte",
+    "./item-content.svelte",
+    "./item-description.svelte",
+    "./item-footer.svelte",
+    "./item-group.svelte",
+    "./item-header.svelte",
+    "./item-media.svelte",
+    "./item-separator.svelte",
+    "./item-title.svelte"
+  ],
+  "apps/web/src/lib/components/ui/kbd/index.ts": [
+    "./kbd-group.svelte",
+    "./kbd.svelte"
+  ],
+  "apps/web/src/lib/components/ui/pagination/index.ts": [
+    "./pagination-content.svelte",
+    "./pagination-ellipsis.svelte",
+    "./pagination-item.svelte",
+    "./pagination-link.svelte",
+    "./pagination-next-button.svelte",
+    "./pagination-next.svelte",
+    "./pagination-prev-button.svelte",
+    "./pagination-previous.svelte"
+  ],
+  "apps/web/src/lib/components/ui/range-calendar/index.ts": [
+    "./range-calendar-caption.svelte",
+    "./range-calendar-cell.svelte",
+    "./range-calendar-day.svelte",
+    "./range-calendar-grid-body.svelte",
+    "./range-calendar-grid-head.svelte",
+    "./range-calendar-grid-row.svelte",
+    "./range-calendar-grid.svelte",
+    "./range-calendar-head-cell.svelte",
+    "./range-calendar-header.svelte",
+    "./range-calendar-heading.svelte",
+    "./range-calendar-month-select.svelte",
+    "./range-calendar-month.svelte",
+    "./range-calendar-months.svelte",
+    "./range-calendar-nav.svelte",
+    "./range-calendar-next-button.svelte",
+    "./range-calendar-prev-button.svelte",
+    "./range-calendar-year-select.svelte",
+    "./range-calendar.svelte"
+  ],
+  "apps/web/src/lib/components/ui/scroll-area/index.ts": [
+    "./scroll-area-scrollbar.svelte",
+    "./scroll-area.svelte"
+  ],
+  "apps/web/src/lib/components/ui/sidebar/index.ts": [
+    "./sidebar-content.svelte",
+    "./sidebar-footer.svelte",
+    "./sidebar-group-action.svelte",
+    "./sidebar-group-content.svelte",
+    "./sidebar-group-label.svelte",
+    "./sidebar-group.svelte",
+    "./sidebar-header.svelte",
+    "./sidebar-input.svelte",
+    "./sidebar-inset.svelte",
+    "./sidebar-menu-action.svelte",
+    "./sidebar-menu-badge.svelte",
+    "./sidebar-menu-button.svelte",
+    "./sidebar-menu-item.svelte",
+    "./sidebar-menu-skeleton.svelte",
+    "./sidebar-menu-sub-button.svelte",
+    "./sidebar-menu-sub-item.svelte",
+    "./sidebar-menu-sub.svelte",
+    "./sidebar-menu.svelte",
+    "./sidebar-provider.svelte",
+    "./sidebar-rail.svelte",
+    "./sidebar-separator.svelte",
+    "./sidebar-trigger.svelte"
+  ],
+  "apps/web/src/lib/components/ui/toggle-group/index.ts": [
+    "./toggle-group-item.svelte",
+    "./toggle-group.svelte"
+  ],
+  "apps/web/src/lib/components/ui/tooltip/index.ts": [
+    "./tooltip-content.svelte",
+    "./tooltip-portal.svelte",
+    "./tooltip-provider.svelte",
+    "./tooltip-trigger.svelte",
+    "./tooltip.svelte"
+  ]
+}

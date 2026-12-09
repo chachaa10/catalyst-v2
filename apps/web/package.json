@@ -14,6 +14,7 @@
     "check-types": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
     "check:svelte-tags": "bun scripts/check-svelte-tags.ts",
+    "check:ui-barrels": "bun scripts/check-ui-barrels.ts",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings --watch",
     "env:generate": "varlock codegen",
     "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes && bun ../../scripts/patch-auth-schema.ts"
