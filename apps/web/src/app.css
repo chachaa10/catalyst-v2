@@ -92,6 +92,8 @@
   --border: #cbd5e1;
   --input: #cbd5e1;
   --ring: #0070c0;
+  --wallet-deep: #0b3d91;
+  --wallet-accent: #2f7bff;
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--accent);
@@ -207,6 +209,8 @@
   --border: #334155;
   --input: #334155;
   --ring: #4aa8f0;
+  --wallet-deep: #8fb8ff;
+  --wallet-accent: #5ea2ff;
 
   --table-head: #1b2536;
   --table-head-ink: #b4c2d4;
@@ -287,6 +291,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-wallet-deep: var(--wallet-deep);
+  --color-wallet-accent: var(--wallet-accent);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);

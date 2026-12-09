@@ -4,13 +4,6 @@
 
   import { Banner } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
   import StatusBadge from "#lib/components/app/status-badge.svelte";
   import { formatManilaDateTime } from "#lib/ojt/manila.js";
   import { cn } from "#lib/utils.js";
@@ -96,22 +89,28 @@
   };
 </script>
 
-<Card>
-  <CardHeader class="gap-1">
-    <div class="flex flex-wrap items-start justify-between gap-2">
-      <div class="min-w-0">
-        <CardTitle class="text-lg font-semibold">{title}</CardTitle>
-        <CardDescription>
-          The newest five notices about your own records. The email copy stays out
-          of this card.
-        </CardDescription>
-      </div>
-      {#if confirmed.counts.unread > 0}
-        <StatusBadge label={`${confirmed.counts.unread} unread`} tone="attention" />
-      {/if}
+<section
+  aria-labelledby="student-notices-heading"
+  class="rounded-2xl bg-card p-5"
+>
+  <div class="flex flex-wrap items-start justify-between gap-2">
+    <div class="min-w-0">
+      <h2
+        id="student-notices-heading"
+        class="text-lg font-semibold text-foreground"
+      >
+        {title}
+      </h2>
+      <p class="mt-1 text-sm font-normal text-muted-foreground">
+        The newest five notices about your own records. The email copy stays out
+        of this list.
+      </p>
     </div>
-  </CardHeader>
-  <CardContent class="space-y-3">
+    {#if confirmed.counts.unread > 0}
+      <StatusBadge label={`${confirmed.counts.unread} unread`} tone="attention" />
+    {/if}
+  </div>
+  <div class="mt-4 space-y-3">
     {#if !query.isRefetchError && message}
       <Banner description={message} title="The notices were not marked as read" tone="error" />
     {/if}
@@ -123,14 +122,14 @@
       />
     {/if}
     {#if rows.length === 0}
-      <p class="text-sm text-muted-foreground">
+      <p class="text-sm font-normal text-muted-foreground">
         No notice yet. A decision on your record shows here.
       </p>
     {:else}
-      <ul class="grid gap-2">
+      <ul class="divide-y divide-border">
         {#each rows as notice (notice.id)}
           {@const link = notice.relatedType ? links[notice.relatedType] : undefined}
-          <li class="rounded-lg border border-border p-3">
+          <li class="py-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <p
                 class={cn(
@@ -140,16 +139,18 @@
               >
                 {notice.subject}
               </p>
-              <span class="text-[12px] font-medium text-muted-foreground">
+              <span class="text-meta font-normal text-muted-foreground">
                 {notice.readAt === null ? "Unread" : "Read"}
               </span>
             </div>
-            <p class="mt-1 text-[13px] text-muted-foreground">
+            <p
+              class="mt-1 text-meta font-normal tabular-nums text-muted-foreground"
+            >
               {relatedLabel(notice.relatedType)} · {formatManilaDateTime(notice.createdAt)}
             </p>
             {#if link}
               <a
-                class="mt-1 inline-block text-[13px] font-medium text-primary-ink underline underline-offset-2"
+                class="mt-1 inline-block text-sm font-normal text-primary-ink underline underline-offset-2"
                 href={link.href}
               >
                 {link.label}
@@ -188,5 +189,5 @@
     <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">
       {status}
     </div>
-  </CardContent>
-</Card>
+  </div>
+</section>
