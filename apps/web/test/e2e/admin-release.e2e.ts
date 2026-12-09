@@ -240,6 +240,10 @@ test.describe("the permission matrix group", () => {
       name: "invitation read for Student",
     });
 
+    const save = page
+      .locator("form[aria-labelledby='matrix-group-title']")
+      .getByRole("button", { name: "Save changes" });
+
     try {
       const reads: string[] = [];
       page.on("request", (call) => {
@@ -250,9 +254,7 @@ test.describe("the permission matrix group", () => {
 
       await expect(target).not.toBeChecked();
       await target.check();
-      await expect(
-        page.getByRole("button", { name: "Save changes" })
-      ).toBeEnabled();
+      await expect(save).toBeEnabled();
 
       const release = Promise.withResolvers<undefined>();
       await page.route(
@@ -263,7 +265,7 @@ test.describe("the permission matrix group", () => {
         },
         { times: 1 }
       );
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await save.click();
       await expect(page.getByRole("dialog")).toContainText(
         "Invitation · Read · Student"
       );
@@ -275,9 +277,7 @@ test.describe("the permission matrix group", () => {
       expect(reads).toEqual([]);
       release.resolve(undefined);
       await expect(page.getByText("Permissions saved.").first()).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Save changes" })
-      ).toBeDisabled();
+      await expect(save).toBeDisabled();
       expect(reads).toHaveLength(1);
 
       const current = [...original, studentRead];
@@ -297,7 +297,7 @@ test.describe("the permission matrix group", () => {
         { times: 1 }
       );
       await target.uncheck();
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await save.click();
       await confirmMatrixSave(page);
       await expect(
         page.getByText("No permissions changed.").first()
@@ -315,7 +315,7 @@ test.describe("the permission matrix group", () => {
         { times: 1 }
       );
       await target.uncheck();
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await save.click();
       await confirmMatrixSave(page);
       await expect(target).not.toBeChecked();
       fail.resolve(undefined);
