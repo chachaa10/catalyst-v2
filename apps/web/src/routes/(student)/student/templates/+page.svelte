@@ -40,6 +40,7 @@
   <StudentPageHeader
     description="Your adviser shares the current school forms here. A download is not a signature. The school keeps the signed and sealed papers."
     title="Forms and instructions"
+    titleClass="text-wallet-deep"
   />
 
   {#if templateFailure?.code === "NOT_FOUND"}
@@ -60,16 +61,18 @@
       title="No form published yet"
     />
   {:else}
-    <div class="divide-y divide-border/70 overflow-hidden rounded-2xl bg-card">
-      <ul>
+    <div class="overflow-hidden rounded-2xl bg-card">
+      <ul class="divide-y divide-border/70">
         {#each templates as template (template.kind)}
           <li class="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-            <FileTextIcon
-              class="size-5 shrink-0 text-muted-foreground"
+            <span
               aria-hidden="true"
-            />
+              class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft"
+            >
+              <FileTextIcon class="size-5 text-wallet-deep" aria-hidden="true" />
+            </span>
             <div class="min-w-0 flex-1">
-              <p class="text-base font-semibold text-balance text-foreground">
+              <p class="text-base font-semibold text-balance text-wallet-deep">
                 {template.label}
               </p>
               <p
@@ -77,7 +80,9 @@
               >
                 {template.instructions}
               </p>
-              <p class="mt-1 text-sm font-normal text-muted-foreground">
+              <p
+                class="mt-1 text-sm font-normal tabular-nums text-muted-foreground"
+              >
                 Version {template.version} · published {formatDate(template.publishedAt)}
               </p>
             </div>
@@ -121,7 +126,9 @@
               >
                 {announcement.body}
               </p>
-              <p class="mt-1 text-sm font-normal text-muted-foreground">
+              <p
+                class="mt-1 text-sm font-normal tabular-nums text-muted-foreground"
+              >
                 {formatDate(announcement.postedAt)} · {announcement.sectionCourseCode}
               </p>
             </li>

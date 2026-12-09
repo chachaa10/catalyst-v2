@@ -177,6 +177,7 @@
   <StudentPageHeader
     description="Ask the school to show, correct, or delete a record. The school answers each request with the action it took."
     title="Data requests"
+    titleClass="text-wallet-deep"
   />
 
   {#if status}
@@ -210,7 +211,7 @@
         <div class="space-y-1">
           <h2
             id="send-request-heading"
-            class="text-lg font-semibold text-balance text-foreground"
+            class="text-lg font-semibold text-balance text-wallet-deep"
           >
             Send a request
           </h2>
@@ -305,7 +306,7 @@
       </h2>
       <ul class="mt-2 divide-y divide-border/70">
         {#each requests as request (request.id)}
-          <li class="py-4">
+          <li class="py-4 first:pt-3 last:pb-0">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <p class="text-base font-semibold capitalize text-foreground">
                 {request.type}
@@ -321,7 +322,9 @@
             >
               {request.details}
             </p>
-            <p class="mt-1 text-sm font-normal text-muted-foreground">
+            <p
+              class="mt-1 text-sm font-normal tabular-nums text-muted-foreground"
+            >
               Sent {formatDate(String(request.createdAt))}
             </p>
             {#if request.actionTaken}
