@@ -108,13 +108,17 @@ test.describe("the student offer journey", () => {
     const row = page.getByRole("link", { name: "Data Analyst Intern" }).first();
 
     await expect(
-      page.getByText("Data Analyst Intern", { exact: true })
+      page.getByText("Data Analyst Intern", { exact: true }).first()
     ).toBeVisible();
     await expect(page.getByText("Horizon Labs").first()).toBeVisible();
     await expect(row.getByText("Makati City")).toBeVisible();
-    await expect(row.getByText(/Apply by/u)).toBeVisible();
-    await expect(row.getByText("Eligible to apply")).toBeVisible();
-    await expect(row.getByText(/Open to year 4/u)).toBeVisible();
+    await row.click();
+    await expect(page.getByText("Apply by", { exact: true })).toBeVisible();
+    const preview = page.getByRole("complementary", {
+      name: "Posting preview",
+    });
+    await expect(preview.getByText("Eligible to apply")).toBeVisible();
+    await expect(preview.getByText(/Open to year 4/u)).toBeVisible();
   });
 
   test("the list tells no search match from no open posting", async ({
@@ -152,13 +156,14 @@ test.describe("the student offer journey", () => {
     await page.goto("/student/postings?search=Data");
 
     await expect(
-      page.getByText("Data Analyst Intern", { exact: true })
+      page.getByText("Data Analyst Intern", { exact: true }).first()
     ).toBeVisible();
     await expect(
       page.getByText("QA Tester Intern", { exact: true })
     ).toHaveCount(0);
 
     await page.getByRole("link", { name: "Data Analyst Intern" }).click();
+    await page.getByRole("link", { name: "Open full posting" }).click();
     await expect(
       page.getByRole("link", { name: "Back to the postings" })
     ).toHaveAttribute("href", "/student/postings?search=Data");

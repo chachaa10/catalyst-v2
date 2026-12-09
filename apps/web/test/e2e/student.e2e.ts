@@ -159,6 +159,7 @@ test.describe("the student workspace", () => {
     const link = page.getByRole("link", { name: "IT Support Intern" }).first();
     await expect(link).toBeVisible();
     await link.click();
+    await page.getByRole("link", { name: "Open full posting" }).click();
 
     await expect(
       page.getByRole("heading", { level: 1, name: "IT Support Intern" })
