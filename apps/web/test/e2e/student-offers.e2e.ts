@@ -105,19 +105,16 @@ test.describe("the student offer journey", () => {
     await signInAs(page, fixtures().studentOffers.nina.email);
     await page.goto("/student/postings");
 
-    const card = page
-      .locator('[data-slot="card"]')
-      .filter({ hasText: "Data Analyst Intern" })
-      .first();
+    const row = page.getByRole("link", { name: "Data Analyst Intern" }).first();
 
     await expect(
       page.getByText("Data Analyst Intern", { exact: true })
     ).toBeVisible();
     await expect(page.getByText("Horizon Labs").first()).toBeVisible();
-    await expect(card.getByText("Makati City")).toBeVisible();
-    await expect(card.getByText(/Apply by/u)).toBeVisible();
-    await expect(card.getByText("Eligible to apply")).toBeVisible();
-    await expect(card.getByText(/Open to year 4/u)).toBeVisible();
+    await expect(row.getByText("Makati City")).toBeVisible();
+    await expect(row.getByText(/Apply by/u)).toBeVisible();
+    await expect(row.getByText("Eligible to apply")).toBeVisible();
+    await expect(row.getByText(/Open to year 4/u)).toBeVisible();
   });
 
   test("the list tells no search match from no open posting", async ({
@@ -161,7 +158,7 @@ test.describe("the student offer journey", () => {
       page.getByText("QA Tester Intern", { exact: true })
     ).toHaveCount(0);
 
-    await page.getByRole("link", { name: "Open the posting" }).click();
+    await page.getByRole("link", { name: "Data Analyst Intern" }).click();
     await expect(
       page.getByRole("link", { name: "Back to the postings" })
     ).toHaveAttribute("href", "/student/postings?search=Data");
@@ -371,7 +368,7 @@ test.describe("the student offer journey", () => {
 
     await page.goto("/student/postings");
     expect(await overflowOf(page)).toBeLessThanOrEqual(1);
-    const open = page.getByRole("link", { name: "Open the posting" }).first();
+    const open = page.getByRole("link", { name: /Intern/u }).first();
     const openBox = await open.boundingBox();
     expect(openBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 

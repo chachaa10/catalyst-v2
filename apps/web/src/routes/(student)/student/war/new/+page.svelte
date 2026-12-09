@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Banner, PageHeader } from "#lib/components/app/index.js";
+  import { Banner } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
 
   import WarEditor from "@/routes/(student)/student/war/war-editor.svelte";
@@ -13,14 +14,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
+    backHref="/student/war"
+    backLabel="Back to the weeks"
     description="Write the week, copy a private note if it helps, then print it for the supervisor signature."
     title="Create a weekly report"
-  >
-    {#snippet actions()}
-      <Button href="/student/war" variant="outline">Back to the weeks</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
   {#if data.placementFailure}
     <Banner
@@ -36,13 +35,15 @@
     />
     <Button href="/student/placement">Open the initial folder</Button>
   {:else}
-    <WarEditor
-      action="?/saveDraft"
-      form={data.form}
-      journalNotes={data.journal}
-      scope={data.scope}
-      showDelete={false}
-    />
+    <div class="w-full max-w-[40rem]">
+      <WarEditor
+        action="?/saveDraft"
+        form={data.form}
+        journalNotes={data.journal}
+        scope={data.scope}
+        showDelete={false}
+      />
+    </div>
   {/if}
 
   {#if data.journalFailure}

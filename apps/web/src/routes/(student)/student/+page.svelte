@@ -1,28 +1,12 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
-  import BookOpenIcon from "@lucide/svelte/icons/book-open";
-  import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
-  import ClockIcon from "@lucide/svelte/icons/clock";
-  import GraduationCapIcon from "@lucide/svelte/icons/graduation-cap";
   import RotateCwIcon from "@lucide/svelte/icons/rotate-cw";
   import { z } from "zod";
 
-  import {
-    Banner,
-    EmptyState,
-    StatusBadge,
-    SummaryCard,
-  } from "#lib/components/app/index.js";
+  import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
   import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import {
     formatDate,
     formatDuration,
@@ -223,19 +207,34 @@
     announcementsResult.ok ? (announcementsResult.value ?? []) : []
   );
 
-  const recordedWeeks = $derived(
-    weeks.filter((week) => week.status === "hours_recorded")
-  );
-
-  const openWeeks = $derived(
-    weeks.filter((week) => week.status === "in_review")
-  );
-
   const targetReached = $derived(
     hours !== null &&
       hours.targetMinutes !== null &&
       hours.recordedMinutes >= hours.targetMinutes
   );
+
+  const hoursTargetMinutes = $derived(hours?.targetMinutes ?? null);
+
+  const hoursRemainingMinutes = $derived(
+    hours !== null && hoursTargetMinutes !== null
+      ? Math.max(0, hoursTargetMinutes - hours.recordedMinutes)
+      : null
+  );
+
+  const hoursPercent = $derived.by(() => {
+    if (hours === null || hoursTargetMinutes === null) {
+      return null;
+    }
+
+    if (hoursTargetMinutes === 0) {
+      return 100;
+    }
+
+    return Math.min(
+      100,
+      Math.round((hours.recordedMinutes / hoursTargetMinutes) * 100)
+    );
+  });
 
   
   const announcementIsEnded = (notice: {
@@ -291,45 +290,43 @@
     title="Your OJT record"
   />
 
-  <section aria-label="Next action">
-    <Card>
-      <CardHeader class="gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
-          <span class="text-[12px] font-medium text-muted-foreground">Next action</span>
-        </div>
-        <h2 class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance">
-          {nextAction.title}
-        </h2>
-        <CardDescription class="max-w-[70ch] text-[15px] leading-6">
-          {nextAction.description}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {#if nextAction.action}
-          <Button href={nextAction.action.href} size="lg">
-            {nextAction.action.label}
-            <ArrowRightIcon class="size-4" aria-hidden="true" />
-          </Button>
-        {:else}
-          <p class="text-sm text-muted-foreground">
-            The status must load before this screen asks for any document.
-          </p>
-        {/if}
-        {#if nextAction.retry}
-          <Button
-            class="mt-3"
-            disabled={retrying}
-            onclick={retryStatus}
-            type="button"
-            variant="outline"
-          >
-            <RotateCwIcon class="size-4" aria-hidden="true" />
-            {retrying ? "Retrying" : "Retry"}
-          </Button>
-        {/if}
-      </CardContent>
-    </Card>
+  <section
+    aria-label="Next action"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <div class="flex flex-wrap items-center gap-2">
+      <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
+      <span class="text-sm font-normal text-muted-foreground">Next action</span>
+    </div>
+    <h2 class="mt-4 text-xl font-semibold text-balance text-foreground">
+      {nextAction.title}
+    </h2>
+    <p class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+      {nextAction.description}
+    </p>
+    <div class="mt-5 flex flex-wrap items-center gap-3">
+      {#if nextAction.action}
+        <Button href={nextAction.action.href} size="lg">
+          {nextAction.action.label}
+          <ArrowRightIcon class="size-4" aria-hidden="true" />
+        </Button>
+      {:else}
+        <p class="text-sm font-normal text-muted-foreground">
+          The status must load before this screen asks for any document.
+        </p>
+      {/if}
+      {#if nextAction.retry}
+        <Button
+          disabled={retrying}
+          onclick={retryStatus}
+          type="button"
+          variant="outline"
+        >
+          <RotateCwIcon class="size-4" aria-hidden="true" />
+          {retrying ? "Retrying" : "Retry"}
+        </Button>
+      {/if}
+    </div>
   </section>
 
   {#if hoursFailure !== null && hoursFailure.code !== "NOT_FOUND"}
@@ -340,145 +337,179 @@
     />
   {/if}
 
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <SummaryCard
-      hint={
-        hours === null
-          ? "Recorded by the adviser from signed reports."
-          : `Target: ${formatHoursTarget(hours.targetMinutes)}`
-      }
-      icon={ClockIcon}
-      label="Recorded hours"
-      tone={targetReached ? "success" : "active"}
-      value={hours === null ? "—" : formatDuration(hours.recordedMinutes)}
-    />
-    <SummaryCard
-      hint="Each reported week keeps its own status."
-      icon={ClipboardListIcon}
-      label="Weeks with hours"
-      value={String(recordedWeeks.length)}
-    />
-    <SummaryCard
-      hint="The adviser checks the signed file."
-      icon={BookOpenIcon}
-      label="Weeks in review"
-      tone={openWeeks.length > 0 ? "warning" : "neutral"}
-      value={String(openWeeks.length)}
-    />
-    <SummaryCard
-      hint={
-        placement === null
-          ? "A placement shows here after the adviser clears your folder."
-          : `${placement.companyName} · ${statusLabel(placement.status)}`
-      }
-      icon={GraduationCapIcon}
-      label="Placement"
-      tone={placement === null ? "neutral" : "success"}
-      value={placement === null ? "Not started" : "Live"}
-    />
-  </div>
+  <section
+    aria-labelledby="hours-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 id="hours-heading" class="text-lg font-semibold text-foreground">
+        Hours
+      </h2>
+      <p class="text-sm font-normal text-muted-foreground">
+        {hoursTargetMinutes === null
+          ? "Target not confirmed"
+          : `Target ${formatHoursTarget(hoursTargetMinutes)}`}
+      </p>
+    </div>
 
-  <div class="grid gap-4 lg:grid-cols-2">
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Placement and folder</CardTitle>
-        <CardDescription>
-          A company found outside Catalyst follows the same folder check.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        {#if !data.clearance.ok}
-          <p class="text-sm text-muted-foreground">
-            The folder status did not load. Retry the read in the next action panel. Do not send a new folder.
-          </p>
-        {:else if clearance === null}
-          <p class="text-sm text-muted-foreground">
-            No folder record shows here yet. A live placement means the adviser
-            cleared the folder before the start.
-          </p>
-        {:else}
-          <div class="grid gap-2 text-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Status</span>
-              <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Host</span>
-              <span class="font-medium text-foreground">{clearance.hostName}</span>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Adviser</span>
-              <span class="font-medium text-foreground">{clearance.adviserName ?? "—"}</span>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Route</span>
-              <span class="font-medium text-foreground">
-                {clearance.route === "portal" ? "Catalyst posting" : "Outside company"}
-              </span>
-            </div>
+    {#if hours !== null && hoursTargetMinutes !== null && hoursPercent !== null}
+      <div
+        class="mt-4 h-2.5 rounded-full bg-muted"
+        role="progressbar"
+        aria-label={`Hours progress: ${formatDuration(hours.recordedMinutes)} recorded of ${formatHoursTarget(hoursTargetMinutes)} target`}
+        aria-valuemin={0}
+        aria-valuemax={hoursTargetMinutes}
+        aria-valuenow={Math.min(
+          hours.recordedMinutes,
+          hoursTargetMinutes
+        )}
+        aria-valuetext={`${formatDuration(hours.recordedMinutes)} recorded of ${formatHoursTarget(hoursTargetMinutes)} target`}
+      >
+        <div
+          class="h-full rounded-full bg-primary"
+          style:width={`${hoursPercent}%`}
+        ></div>
+      </div>
+    {/if}
+
+    <div class="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+      <p class="text-sm font-normal text-foreground">
+        <strong class="font-semibold">
+          {hours === null
+            ? "—"
+            : `${formatDuration(hours.recordedMinutes)} recorded`}
+        </strong>
+        <span class="text-muted-foreground">from signed reports</span>
+      </p>
+      {#if hoursRemainingMinutes !== null}
+        <p class="text-sm font-normal text-muted-foreground">
+          {formatDuration(hoursRemainingMinutes)} left
+        </p>
+      {/if}
+    </div>
+  </section>
+
+  <section
+    aria-labelledby="placement-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <h2 id="placement-heading" class="text-lg font-semibold text-foreground">
+      Placement and folder
+    </h2>
+
+    {#if !data.clearance.ok}
+      <p class="mt-3 text-sm font-normal text-muted-foreground">
+        The folder status did not load. Retry the read in the next action panel. Do not send a new folder.
+      </p>
+    {:else if clearance === null}
+      <p class="mt-3 text-sm font-normal text-muted-foreground">
+        No folder record shows here yet. A live placement means the adviser
+        cleared the folder before the start.
+      </p>
+    {/if}
+
+    {#if clearance !== null || placement !== null}
+      <dl class="mt-4 grid gap-3 text-sm">
+        {#if clearance !== null}
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="font-normal text-muted-foreground">Host</dt>
+            <dd class="font-semibold text-foreground">{clearance.hostName}</dd>
+          </div>
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="font-normal text-muted-foreground">Adviser</dt>
+            <dd class="font-semibold text-foreground">
+              {clearance.adviserName ?? "—"}
+            </dd>
+          </div>
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="font-normal text-muted-foreground">Route</dt>
+            <dd class="font-semibold text-foreground">
+              {clearance.route === "portal"
+                ? "Catalyst posting"
+                : "Outside company"}
+            </dd>
           </div>
         {/if}
-
-        {#if placement}
-          <div class="rounded-lg border border-border bg-muted/50 p-3 text-sm">
-            <p class="font-semibold text-foreground">{placement.companyName}</p>
-            <p class="text-muted-foreground">
-              {placement.supervisorName ?? "Supervisor not named"} · {placement.programCode}
-            </p>
-            <p class="text-muted-foreground">Started {formatDate(placement.startedAt)}</p>
+        {#if placement !== null}
+          {#if placement.companyName !== clearance?.hostName}
+            <div class="flex items-baseline justify-between gap-4">
+              <dt class="font-normal text-muted-foreground">Company</dt>
+              <dd class="font-semibold text-foreground">
+                {placement.companyName}
+              </dd>
+            </div>
+          {/if}
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="font-normal text-muted-foreground">Supervisor</dt>
+            <dd class="font-semibold text-foreground">
+              {placement.supervisorName ?? "Supervisor not named"}
+            </dd>
+          </div>
+          <div class="flex items-baseline justify-between gap-4">
+            <dt class="font-normal text-muted-foreground">Started</dt>
+            <dd class="font-semibold text-foreground">
+              {formatDate(placement.startedAt)}
+            </dd>
           </div>
         {/if}
+      </dl>
+    {/if}
 
-        {#if data.clearance.ok && !opensTheFolder && clearance !== null}
-          <Button href="/student/placement" variant="outline">
-            Open the initial folder
-          </Button>
-        {/if}
-      </CardContent>
-    </Card>
+    {#if data.clearance.ok && !opensTheFolder && clearance !== null}
+      <Button class="mt-4" href="/student/placement" variant="outline">
+        Open the initial folder
+      </Button>
+    {/if}
+  </section>
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Weekly reports</CardTitle>
-        <CardDescription>
-          Your journal is private and separate from these reports.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        {#if !data.warWeeks.ok}
-          <p class="text-sm text-muted-foreground">{warFailure?.message}</p>
-        {:else if recentWeeks.length === 0}
-          <EmptyState
-            description="A week shows here after you save a draft or upload a signed report."
-            title="No weeks yet"
-          />
-        {:else}
-          <ul class="divide-y divide-border">
-            {#each recentWeeks as week (week.id)}
-              <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div class="min-w-0">
-                  <p class="text-sm font-medium text-foreground">
-                    {weekLabel(week.weekNumber, week.weekStart)}
-                  </p>
-                  <p class="text-[13px] text-muted-foreground">
-                    {week.status === "hours_recorded" && week.totalMinutes !== null
-                      ? `${formatDuration(week.totalMinutes)} recorded`
-                      : statusLabel(week.status)}
-                  </p>
-                </div>
-                <StatusBadge
-                  label={statusLabel(week.status)}
-                  tone={warToneOf(week.status) ?? "neutral"}
-                />
-              </li>
-            {/each}
-          </ul>
-        {/if}
+  <section
+    aria-labelledby="weekly-reports-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <h2
+      id="weekly-reports-heading"
+      class="text-lg font-semibold text-foreground"
+    >
+      Recent weekly reports
+    </h2>
 
-        <Button href="/student/war" variant="outline">Open weekly reports</Button>
-      </CardContent>
-    </Card>
-  </div>
+    {#if !data.warWeeks.ok}
+      <p class="mt-3 text-sm font-normal text-muted-foreground">
+        {warFailure?.message}
+      </p>
+    {:else if recentWeeks.length === 0}
+      <EmptyState
+        class="mt-4"
+        description="A week shows here after you save a draft or upload a signed report."
+        title="No weeks yet"
+      />
+    {:else}
+      <ul class="mt-2 divide-y divide-border">
+        {#each recentWeeks as week (week.id)}
+          <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-foreground">
+                {weekLabel(week.weekNumber, week.weekStart)}
+              </p>
+              <p class="text-sm font-normal text-muted-foreground">
+                {week.status === "hours_recorded" && week.totalMinutes !== null
+                  ? `${formatDuration(week.totalMinutes)} recorded`
+                  : statusLabel(week.status)}
+              </p>
+            </div>
+            <StatusBadge
+              label={statusLabel(week.status)}
+              tone={warToneOf(week.status) ?? "neutral"}
+            />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <Button class="mt-4" href="/student/war" variant="outline">
+      Open weekly reports
+    </Button>
+  </section>
 
   <StudentNotices
     action="?/markRead"
@@ -493,48 +524,51 @@
     title="Notices"
   />
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Instructions from your adviser</CardTitle>
-      <CardDescription>
-        Your adviser posts orientation and hours-check notices here.
-      </CardDescription>
-    </CardHeader>
-    <CardContent>
-      {#if announcementFailure !== null && announcementFailure.code !== "UNAVAILABLE"}
-        <p class="text-sm text-muted-foreground">
-          {announcementFailure.message}
-        </p>
-      {:else if !data.announcements.ok || announcements.length === 0}
-        <p class="text-sm text-muted-foreground">
-          No announcement yet. Read the forms and instructions while you wait.
-        </p>
-      {:else}
-        <ul class="grid gap-3">
-          {#each announcements as announcement (announcement.id)}
-            {@const ended = announcementIsEnded(announcement)}
-            <li class="rounded-lg border border-border bg-card p-3">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <p class="text-sm font-semibold text-foreground">
-                  {announcement.title}
-                </p>
-                <span class="text-[12px] font-medium text-muted-foreground">
-                  {ended ? "Ended" : "Posted"}
-                </span>
-              </div>
-              <p class="mt-1 text-[13px] leading-5 text-muted-foreground">
-                {announcement.body}
+  <section
+    aria-labelledby="announcements-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <h2
+      id="announcements-heading"
+      class="text-base font-semibold text-muted-foreground"
+    >
+      Instructions from your adviser
+    </h2>
+
+    {#if announcementFailure !== null && announcementFailure.code !== "UNAVAILABLE"}
+      <p class="mt-3 text-sm font-normal text-muted-foreground">
+        {announcementFailure.message}
+      </p>
+    {:else if !data.announcements.ok || announcements.length === 0}
+      <p class="mt-3 text-sm font-normal text-muted-foreground">
+        No announcement yet. Read the forms and instructions while you wait.
+      </p>
+    {:else}
+      <ul class="mt-4 grid gap-3">
+        {#each announcements as announcement (announcement.id)}
+          {@const ended = announcementIsEnded(announcement)}
+          <li>
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <p class="text-sm font-semibold text-foreground">
+                {announcement.title}
               </p>
-              <p class="mt-1 text-[12px] text-muted-foreground">
-                {formatDate(announcement.postedAt)} · {announcement.sectionCourseCode}
-                {#if announcement.endsAt}
-                  · ends {formatDate(announcement.endsAt)}
-                {/if}
-              </p>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </CardContent>
-  </Card>
+              <span class="text-sm font-normal text-muted-foreground">
+                {ended ? "Ended" : "Posted"}
+              </span>
+            </div>
+            <p class="mt-1 text-sm leading-6 font-normal text-muted-foreground">
+              {announcement.body}
+            </p>
+            <p class="mt-1 text-sm font-normal text-muted-foreground">
+              {formatDate(announcement.postedAt)} ·
+              {announcement.sectionCourseCode}
+              {#if announcement.endsAt}
+                · ends {formatDate(announcement.endsAt)}
+              {/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 </div>

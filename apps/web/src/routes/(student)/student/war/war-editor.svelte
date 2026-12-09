@@ -10,13 +10,6 @@
     LiveRegion
   } from "#lib/components/app/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
@@ -234,7 +227,7 @@ import WarDailyWork from "./war-daily-work.svelte";
 
 <form
   action={action}
-  class="space-y-6"
+  class="w-full space-y-8"
   method="POST"
   onsubmit={submit}
 >
@@ -247,21 +240,29 @@ import WarDailyWork from "./war-daily-work.svelte";
     <Banner description={failure.error} tone="error" />
   {/if}
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">The week</CardTitle>
-      <CardDescription>
+  <section aria-labelledby="week-heading" class="space-y-4">
+    <div class="space-y-1">
+      <h2
+        id="week-heading"
+        class="text-base font-semibold text-foreground"
+      >
+        The week
+      </h2>
+      <p class="text-sm text-muted-foreground">
         Prefilled from your placement. Check the week number and the dates.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      </p>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2">
       <editor.Field name="weekNumber">
         {#snippet children(field)}
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="week-number">Week number</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground" for="week-number"
+                >Week number</Field.Label
+              >
               <Input
+                class="w-full"
                 aria-invalid={errors.length ? true : undefined}
                 id="week-number"
                 max={52}
@@ -286,8 +287,11 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="week-start">Week start</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground" for="week-start"
+                >Week start</Field.Label
+              >
               <Input
+                class="w-full"
                 aria-invalid={errors.length ? true : undefined}
                 id="week-start"
                 name={field.name}
@@ -309,8 +313,11 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="week-end">Week end</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground" for="week-end"
+                >Week end</Field.Label
+              >
               <Input
+                class="w-full"
                 aria-invalid={errors.length ? true : undefined}
                 id="week-end"
                 name={field.name}
@@ -332,8 +339,11 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="department">Department</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground" for="department"
+                >Department</Field.Label
+              >
               <Input
+                class="w-full"
                 id="department"
                 name={field.name}
                 value={field.state.value}
@@ -353,8 +363,12 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="supervisor-name">Supervisor name</Field.Label>
+              <Field.Label
+                class="text-sm font-medium text-foreground"
+                for="supervisor-name">Supervisor name</Field.Label
+              >
               <Input
+                class="w-full"
                 autocomplete="off"
                 id="supervisor-name"
                 name={field.name}
@@ -375,8 +389,12 @@ import WarDailyWork from "./war-daily-work.svelte";
           {@const errors = messages(field.state.meta.errors, field.name)}
           <div class="grid gap-1.5">
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="supervisor-contact">Supervisor contact</Field.Label>
+              <Field.Label
+                class="text-sm font-medium text-foreground"
+                for="supervisor-contact">Supervisor contact</Field.Label
+              >
               <Input
+                class="w-full"
                 autocomplete="off"
                 id="supervisor-contact"
                 name={field.name}
@@ -391,17 +409,23 @@ import WarDailyWork from "./war-daily-work.svelte";
           </div>
         {/snippet}
       </editor.Field>
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Copy a private note</CardTitle>
-      <CardDescription>
-        Only you can read the journal. The copied text becomes part of this report.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="grid gap-3">
+  <section aria-labelledby="journal-note-heading" class="space-y-4">
+    <div class="space-y-1">
+      <h2
+        id="journal-note-heading"
+        class="text-sm font-semibold text-muted-foreground"
+      >
+        Copy a private note
+      </h2>
+      <p class="text-sm text-muted-foreground">
+        Only you can read the journal. The copied text becomes part of this
+        report.
+      </p>
+    </div>
+    <div class="grid gap-4">
       {#if noteOptions.length === 0}
         <p class="text-sm text-muted-foreground">
           No journal note yet. Write the tasks in the day rows below.
@@ -409,7 +433,9 @@ import WarDailyWork from "./war-daily-work.svelte";
       {:else}
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div class="grid flex-1 gap-1.5">
-            <Label for="journal-note">Journal note</Label>
+            <Label class="text-sm font-medium text-foreground" for="journal-note"
+              >Journal note</Label
+            >
             <NativeSelect
               class="w-full"
               disabled={!canSelectNote}
@@ -436,8 +462,8 @@ import WarDailyWork from "./war-daily-work.svelte";
           </Button>
         </div>
       {/if}
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
   <WarDailyWork {days} {editor} {failure} {messages} values={values} />
 
@@ -458,7 +484,7 @@ import WarDailyWork from "./war-daily-work.svelte";
       href="/student/war"
       size="lg"
       type="button"
-      variant="outline"
+      variant="link"
     >
       Back to the weeks
     </Button>

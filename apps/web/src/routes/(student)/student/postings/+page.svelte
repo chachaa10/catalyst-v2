@@ -1,25 +1,15 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
   import UsersIcon from "@lucide/svelte/icons/users";
 
-  import {
-    Banner,
-    EmptyState,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
+  import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
   import type { StatusTone } from "#lib/components/app/types.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
   import { formatManilaDate } from "#lib/ojt/manila.js";
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
@@ -74,24 +64,22 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
-    description="Compare the published postings for your program and the active term. An offer is not clearance to start OJT."
+  <StudentPageHeader
+    description="Published postings for your program in the active term."
     title="Find a company"
-  >
-    {#snippet actions()}
-      <Button href="/student/applications" size="lg" variant="outline">My applications</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
   <div class="flex flex-wrap items-end gap-3">
-    <SearchForm
-      id="posting-search"
-      onSearch={(term) => {
-        search = term;
-      }}
-      placeholder="Posting title"
-      value={data.search}
-    />
+    <div class="max-w-[30rem]">
+      <SearchForm
+        id="posting-search"
+        onSearch={(term) => {
+          search = term;
+        }}
+        placeholder="Posting title"
+        value={data.search}
+      />
+    </div>
     {#if search.length > 0}
       <Button
         href="/student/postings"
@@ -101,6 +89,11 @@
           search = "";
         }}
       >Clear the search</Button>
+    {/if}
+    {#if postings.length > 0 && confirmed.applicationsOk && confirmed.studentOk}
+      <p class="text-sm text-muted-foreground tabular-nums">
+        {postings.length} open posting{#if postings.length === 1}{:else}s{/if}
+      </p>
     {/if}
   </div>
 
@@ -122,7 +115,7 @@
     />
   {:else if !confirmed.studentOk}
     <Banner
-      description="The list cannot read your year level and placement state, so each card shows the posting rule only. The school checks your record when you apply."
+      description="The list cannot read your year level and placement state, so each row shows the posting rule only. The school checks your record when you apply."
       title="Your eligibility is not available"
       tone="warning"
     />
@@ -135,7 +128,6 @@
         <Button
           href="/student/postings"
           size="lg"
-          variant="outline"
           onclick={() => {
             search = "";
           }}
@@ -148,51 +140,61 @@
       title="No open posting"
     />
   {:else}
-    <div class="grid gap-3">
-      {#each postings as posting (posting.id)}
-        {@const note = noteFor(posting)}
-        <Card>
-          <CardHeader class="gap-1">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <CardTitle class="text-base font-semibold">{posting.title}</CardTitle>
-                <CardDescription>
-                  {posting.companyName} · {posting.programCode.toUpperCase()} · {posting.workMode}
-                </CardDescription>
+    <div class="divide-y divide-border/70 overflow-hidden rounded-2xl bg-card">
+      <ul>
+        {#each postings as posting (posting.id)}
+          {@const note = noteFor(posting)}
+          <li>
+            <a
+              href={postingHref(posting.id)}
+              class="flex items-start gap-4 p-4 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none sm:p-5"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="space-y-1">
+                  <span
+                    class="block text-base font-semibold text-balance text-foreground"
+                  >{posting.title}</span>
+                  <p class="text-sm break-words text-muted-foreground">
+                    {posting.companyName} · {posting.programCode.toUpperCase()} · {posting.workMode}
+                  </p>
+                </div>
+                <div
+                  class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"
+                >
+                  <span class="inline-flex min-w-0 items-center gap-1.5">
+                    <MapPinIcon class="size-4 shrink-0" aria-hidden="true" />
+                    <span class="min-w-0 break-words">{posting.location}</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5">
+                    <CalendarClockIcon class="size-4 shrink-0" aria-hidden="true" />
+                    <span>Apply by {formatManilaDate(posting.applicationDeadline)}</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1.5">
+                    <UsersIcon class="size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {posting.slots - posting.filledSlots} of {posting.slots} slot{#if posting.slots === 1}{:else}s{/if} free
+                    </span>
+                  </span>
+                </div>
+                {#if note.detail}
+                  <p class="mt-2 max-w-[65ch] text-sm text-muted-foreground">{note.detail}</p>
+                {/if}
               </div>
-              <StatusBadge
-                label={note.label}
-                tone={eligibilityTone[note.state]}
-              />
-            </div>
-          </CardHeader>
-          <CardContent class="space-y-3">
-            <dl class="grid gap-2 text-[13px] text-muted-foreground sm:grid-cols-3">
-              <div class="flex items-center gap-2">
-                <MapPinIcon class="size-4 shrink-0" aria-hidden="true" />
-                <dt class="sr-only">Location</dt>
-                <dd class="min-w-0 break-words">{posting.location}</dd>
+              <div class="flex shrink-0 items-center gap-3">
+                <StatusBadge
+                  class="shrink-0"
+                  label={note.label}
+                  tone={eligibilityTone[note.state]}
+                />
+                <ArrowRightIcon
+                  class="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
               </div>
-              <div class="flex items-center gap-2">
-                <CalendarClockIcon class="size-4 shrink-0" aria-hidden="true" />
-                <dt class="sr-only">Application deadline</dt>
-                <dd>Apply by {formatManilaDate(posting.applicationDeadline)}</dd>
-              </div>
-              <div class="flex items-center gap-2">
-                <UsersIcon class="size-4 shrink-0" aria-hidden="true" />
-                <dt class="sr-only">Slots</dt>
-                <dd>
-                  {posting.slots - posting.filledSlots} of {posting.slots} slot{#if posting.slots === 1}{:else}s{/if} free
-                </dd>
-              </div>
-            </dl>
-            <p class="text-[13px] leading-5 text-foreground">{note.detail}</p>
-            <Button href={postingHref(posting.id)} size="lg" variant="outline">
-              Open the posting
-            </Button>
-          </CardContent>
-        </Card>
-      {/each}
+            </a>
+          </li>
+        {/each}
+      </ul>
     </div>
   {/if}
   {#if query.isRefetchError}

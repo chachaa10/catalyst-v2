@@ -156,7 +156,7 @@ test.describe("the student workspace", () => {
     await page.goto("/student/postings");
     await expectHeading(page, "Find a company");
 
-    const link = page.getByRole("link", { name: "Open the posting" }).first();
+    const link = page.getByRole("link", { name: "IT Support Intern" }).first();
     await expect(link).toBeVisible();
     await link.click();
 
