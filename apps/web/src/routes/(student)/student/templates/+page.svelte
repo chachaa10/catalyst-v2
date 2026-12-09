@@ -1,15 +1,10 @@
 <script lang="ts">
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import FileTextIcon from "@lucide/svelte/icons/file-text";
 
-  import { Banner, EmptyState, PageHeader } from "#lib/components/app/index.js";
+  import { Banner, EmptyState } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import { formatDate } from "#lib/ojt/format.js";
 
   import type { PageProps } from "./$types";
@@ -42,7 +37,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="Your adviser shares the current school forms here. A download is not a signature. The school keeps the signed and sealed papers."
     title="Forms and instructions"
   />
@@ -65,50 +60,74 @@
       title="No form published yet"
     />
   {:else}
-    <div class="grid gap-3">
-      {#each templates as template (template.kind)}
-        <Card>
-          <CardHeader class="gap-1">
-            <CardTitle class="text-base font-semibold">{template.label}</CardTitle>
-            <CardDescription>
-              Version {template.version} · published {formatDate(template.publishedAt)}
-            </CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-3">
-            <p class="text-sm leading-6 text-muted-foreground">{template.instructions}</p>
-            <Button href={template.file.href} variant="outline">
+    <div class="divide-y divide-border/70 overflow-hidden rounded-2xl bg-card">
+      <ul>
+        {#each templates as template (template.kind)}
+          <li class="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
+            <FileTextIcon
+              class="size-5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="text-base font-semibold text-balance text-foreground">
+                {template.label}
+              </p>
+              <p
+                class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground"
+              >
+                {template.instructions}
+              </p>
+              <p class="mt-1 text-sm font-normal text-muted-foreground">
+                Version {template.version} · published {formatDate(template.publishedAt)}
+              </p>
+            </div>
+            <Button class="shrink-0 self-start" href={template.file.href} variant="outline">
               <DownloadIcon class="size-4" aria-hidden="true" />
               Download the form
             </Button>
-          </CardContent>
-        </Card>
-      {/each}
+          </li>
+        {/each}
+      </ul>
     </div>
   {/if}
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Instructions from your adviser</CardTitle>
-      <CardDescription>
-        The adviser announces the orientation and the hours check here.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-3">
+  <section
+    aria-labelledby="adviser-instructions-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <h2
+      id="adviser-instructions-heading"
+      class="text-lg font-semibold text-foreground"
+    >
+      Instructions from your adviser
+    </h2>
+    <p
+      class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground"
+    >
+      The adviser announces the orientation and the hours check here.
+    </p>
+    <div class="mt-4">
       {#if announcementFailure && announcementFailure.code !== "UNAVAILABLE"}
         <Banner description={announcementFailure.message} tone="warning" />
       {:else if announcementFailure || announcements.length === 0}
-        <p class="text-sm text-muted-foreground">No announcement yet.</p>
+        <p class="text-sm font-normal text-muted-foreground">No announcement yet.</p>
       {:else}
-        {#each announcements as announcement (announcement.id)}
-          <div class="rounded-lg border border-border bg-card p-3">
-            <p class="text-sm font-semibold text-foreground">{announcement.title}</p>
-            <p class="mt-1 text-[13px] leading-5 text-muted-foreground">{announcement.body}</p>
-            <p class="mt-1 text-[12px] text-muted-foreground">
-              {formatDate(announcement.postedAt)} · {announcement.sectionCourseCode}
-            </p>
-          </div>
-        {/each}
+        <ul class="divide-y divide-border/70">
+          {#each announcements as announcement (announcement.id)}
+            <li class="py-4 first:pt-0 last:pb-0">
+              <p class="text-base font-semibold text-foreground">{announcement.title}</p>
+              <p
+                class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground"
+              >
+                {announcement.body}
+              </p>
+              <p class="mt-1 text-sm font-normal text-muted-foreground">
+                {formatDate(announcement.postedAt)} · {announcement.sectionCourseCode}
+              </p>
+            </li>
+          {/each}
+        </ul>
       {/if}
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 </div>

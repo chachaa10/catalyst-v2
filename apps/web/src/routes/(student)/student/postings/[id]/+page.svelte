@@ -1,29 +1,22 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
-  import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
-  import MapPinIcon from "@lucide/svelte/icons/map-pin";
+  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
+  import InfoIcon from "@lucide/svelte/icons/info";
+  import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { tick } from "svelte";
   import { z } from "zod";
 
   import {
     Banner,
     FileUpload,
-    PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
-  import type { StatusTone } from "#lib/components/app/types.js";
+  import type { IconComponent, StatusTone } from "#lib/components/app/types.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { applicationGuidance } from "#lib/ojt/application-guidance.js";
-  import { postingTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate } from "#lib/ojt/manila.js";
   import { postingEligibilityNote } from "#lib/ojt/posting-eligibility.js";
   import type { PostingEligibilityState } from "#lib/ojt/posting-eligibility.js";
@@ -53,6 +46,13 @@
     blocked: "warning",
     open: "success",
     unknown: "neutral",
+  };
+
+  const eligibilityIcon: Record<PostingEligibilityState, IconComponent> = {
+    applied: CircleCheckIcon,
+    blocked: TriangleAlertIcon,
+    open: CircleCheckIcon,
+    unknown: InfoIcon,
   };
 
   const guidance = $derived(
@@ -190,98 +190,125 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
-    description={`${posting.companyName} · ${posting.location} · ${posting.programCode.toUpperCase()}`}
+  <StudentPageHeader
+    backHref={backHref}
+    backLabel="Back to the postings"
+    description={`${posting.companyName} · ${posting.programCode.toUpperCase()} · ${posting.workMode}`}
     title={posting.title}
-  >
-    {#snippet actions()}
-      <StatusBadge label={statusLabel(posting.status)} tone={postingTone[posting.status]} />
-      <Button href={backHref} size="lg" variant="outline">Back to the postings</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">The work</CardTitle>
-      <CardDescription>
-        {posting.workMode} · {posting.slots} slot{#if posting.slots === 1}{:else}s{/if} ·
-        {posting.filledSlots} filled · {posting.termCode}
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-3 text-sm text-muted-foreground">
-      <p class="leading-6">{posting.description}</p>
+  <section aria-labelledby="work-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="work-heading" class="text-lg font-semibold text-foreground">The work</h2>
+    <div class="mt-3 max-w-[65ch] space-y-3">
+      <p class="text-sm leading-6 font-normal text-foreground">{posting.description}</p>
       {#if posting.conditions}
-        <p class="leading-6">Conditions: {posting.conditions}</p>
+        <p class="text-sm leading-6 font-normal text-muted-foreground">
+          Conditions: {posting.conditions}
+        </p>
       {/if}
-      <div class="grid gap-2 sm:grid-cols-2">
-        <p class="flex items-center gap-2">
-          <MapPinIcon class="size-4 shrink-0" aria-hidden="true" />
-          {posting.location}
-        </p>
-        <p class="flex items-center gap-2">
-          <CalendarClockIcon class="size-4 shrink-0" aria-hidden="true" />
-          Apply by {formatManilaDate(posting.applicationDeadline)}
-        </p>
+    </div>
+  </section>
+
+  <section aria-labelledby="facts-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="facts-heading" class="text-lg font-semibold text-foreground">Posting facts</h2>
+    <dl class="mt-4 grid gap-3 text-sm">
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Location</dt>
+        <dd class="font-semibold text-foreground">{posting.location}</dd>
       </div>
-      <p>
-        {formatManilaDate(posting.startsAt)} to {formatManilaDate(posting.endsAt)}
-      </p>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Apply by</dt>
+        <dd class="font-semibold text-foreground">
+          {formatManilaDate(posting.applicationDeadline)}
+        </dd>
+      </div>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Slots</dt>
+        <dd class="font-semibold text-foreground">
+          {posting.filledSlots} of {posting.slots} filled
+        </dd>
+      </div>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Program</dt>
+        <dd class="font-semibold text-foreground">
+          {posting.programCode.toUpperCase()}
+        </dd>
+      </div>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Term</dt>
+        <dd class="font-semibold text-foreground">{posting.termCode}</dd>
+      </div>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt class="font-normal text-muted-foreground">Work period</dt>
+        <dd class="font-semibold text-foreground">
+          {formatManilaDate(posting.startsAt)} to {formatManilaDate(posting.endsAt)}
+        </dd>
+      </div>
       {#if posting.publishedAt}
-        <p>Published {formatManilaDate(posting.publishedAt)}</p>
+        <div class="flex items-baseline justify-between gap-4">
+          <dt class="font-normal text-muted-foreground">Published</dt>
+          <dd class="font-semibold text-foreground">
+            {formatManilaDate(posting.publishedAt)}
+          </dd>
+        </div>
       {/if}
       {#if posting.closeReason}
-        <p>Close reason: {posting.closeReason}</p>
+        <div class="flex items-baseline justify-between gap-4">
+          <dt class="font-normal text-muted-foreground">Close reason</dt>
+          <dd class="font-semibold text-foreground">{posting.closeReason}</dd>
+        </div>
       {/if}
-    </CardContent>
-  </Card>
+    </dl>
+  </section>
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Eligibility</CardTitle>
-      <CardDescription>
-        The school checks the rule when you apply. The posting does not clear you to start OJT.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-3">
-      <StatusBadge label={eligibility.label} tone={eligibilityTone[eligibility.state]} />
-      <p class="text-sm leading-6 text-foreground">{eligibility.detail}</p>
-      {#if !data.student.ok}
-        <Banner
-          description="The school cannot read your year level and placement state now. The list shows the posting rule only."
-          title="Your eligibility is not available"
-          tone="warning"
-        />
-      {/if}
-    </CardContent>
-  </Card>
-
-  {#if !data.applicationsOk}
-    <Banner
-      description="The school cannot read your applications, so this page does not offer an apply action. Reload the page before you apply."
-      title="Your application state is not available"
-      tone="warning"
-    />
-  {:else if myApplication}
-    <Banner
-      description="You already hold an application for this posting. One posting and one student hold one active application."
-      title="Application sent"
-      tone="info"
-    />
-    {#if guidance}
-      <p class="text-sm leading-6 text-foreground">
-        Next: {guidance.nextActorLabel}. {guidance.nextAction}
-      </p>
+  <section aria-labelledby="apply-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="apply-heading" class="text-lg font-semibold text-foreground">Apply</h2>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      <StatusBadge
+        icon={eligibilityIcon[eligibility.state]}
+        label={eligibility.label}
+        tone={eligibilityTone[eligibility.state]}
+      />
+    </div>
+    <p class="mt-3 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+      {eligibility.detail}
+    </p>
+    {#if !data.student.ok}
+      <Banner
+        class="mt-4"
+        description="The school cannot read your year level and placement state now. The list shows the posting rule only."
+        title="Your eligibility is not available"
+        tone="warning"
+      />
     {/if}
-    <Button href={applicationHref} size="lg">Open the application</Button>
-  {:else}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Apply</CardTitle>
-        <CardDescription>
-          A Catalyst application sends your resume and your adviser-signed endorsement letter.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
+
+    {#if !data.applicationsOk}
+      <Banner
+        class="mt-4"
+        description="The school cannot read your applications, so this page does not offer an apply action. Reload the page before you apply."
+        title="Your application state is not available"
+        tone="warning"
+      />
+    {:else if myApplication}
+      <Banner
+        class="mt-4"
+        description="You already hold an application for this posting. One posting and one student hold one active application."
+        title="Application sent"
+        tone="info"
+      />
+      {#if guidance}
+        <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+          Next: {guidance.nextActorLabel}. {guidance.nextAction}
+        </p>
+      {/if}
+      <div class="mt-5">
+        <Button href={applicationHref} size="lg">Open the application</Button>
+      </div>
+    {:else}
+      <p class="mt-4 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+        A Catalyst application sends your resume and your adviser-signed endorsement letter.
+      </p>
+      <div class="mt-4 space-y-4">
         {#if form?.message}
           <Banner description={form.message} tone="error" />
         {/if}
@@ -352,12 +379,14 @@
                   name={field.name}
                   onCheckedChange={(checked) => field.handleChange(checked === true)}
                 />
-                <Label class="text-[13px] font-normal" for="apply-consent">
-                  I agree that this company may read my resume and endorsement letter.
-                </Label>
-                {#if errors.length}
-                  <p class="text-[13px] font-medium text-destructive" role="alert">{errors[0]}</p>
-                {/if}
+                <div class="grid gap-1">
+                  <Label class="text-sm font-normal" for="apply-consent">
+                    I agree that this company may read my resume and endorsement letter.
+                  </Label>
+                  {#if errors.length}
+                    <p class="text-sm font-normal text-destructive" role="alert">{errors[0]}</p>
+                  {/if}
+                </div>
               </div>
             {/snippet}
           </applyForm.Field>
@@ -373,15 +402,10 @@
           </div>
         </form>
 
-        <p class="text-[13px] leading-5 text-muted-foreground">
+        <p class="max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
           A Catalyst offer is not clearance to start. The adviser checks the initial folder.
         </p>
-      </CardContent>
-    </Card>
-  {/if}
-
-  <Banner
-    description="A company acceptance form and the adviser folder check come next. An accepted offer does not clear you to start."
-    tone="info"
-  />
+      </div>
+    {/if}
+  </section>
 </div>

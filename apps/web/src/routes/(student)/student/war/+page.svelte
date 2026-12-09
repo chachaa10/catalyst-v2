@@ -7,17 +7,10 @@
   import {
     Banner,
     EmptyState,
-    PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import {
     formatDate,
@@ -117,6 +110,14 @@
       hours.targetMinutes !== null &&
       hours.recordedMinutes >= hours.targetMinutes
   );
+
+  const remainingMinutes = $derived(
+    hours !== null && hours.targetMinutes !== null
+      ? Math.max(0, hours.targetMinutes - hours.recordedMinutes)
+      : null
+  );
+
+  const isEmpty = $derived(current.weeks.ok && weeks.length === 0);
 </script>
 
 <svelte:head>
@@ -128,26 +129,46 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="One report for each reporting week. Only the signed report that the adviser records counts toward the target."
     title="Weekly reports"
   >
     {#snippet actions()}
-      <Button href="/student/war/new" size="lg">
-        Create WAR
-        <ArrowRightIcon class="size-4" aria-hidden="true" />
-      </Button>
+      {#if !isEmpty}
+        <Button href="/student/war/new" size="lg">
+          Create WAR
+          <ArrowRightIcon class="size-4" aria-hidden="true" />
+        </Button>
+        <Button href="/student/war/upload" size="lg" variant="outline">
+          <UploadIcon class="size-4" aria-hidden="true" />
+          Upload signed WAR
+        </Button>
+      {/if}
     {/snippet}
-  </PageHeader>
+  </StudentPageHeader>
 
-  <Card>
-    <CardHeader class="gap-1">
-      <CardTitle class="text-lg font-semibold">Recorded hours</CardTitle>
-      <CardDescription>
-        The adviser records the total on the signed report. A submitted week does not count yet.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-3">
+  <section
+    aria-labelledby="recorded-hours-heading"
+    class="rounded-2xl bg-card p-5 sm:p-6"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2
+        id="recorded-hours-heading"
+        class="text-lg font-semibold text-foreground"
+      >
+        Recorded hours
+      </h2>
+      {#if hours && hours.targetMinutes !== null}
+        <p class="text-sm font-normal text-muted-foreground">
+          Target {formatHoursTarget(hours.targetMinutes)}
+        </p>
+      {/if}
+    </div>
+    <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+      The adviser records the total on the signed report. A submitted week does not count yet.
+    </p>
+
+    <div class="mt-4 space-y-3">
       {#if !current.hours.ok}
         <Banner
           description={current.hours.failure.message}
@@ -159,7 +180,7 @@
           <span class="text-3xl font-semibold tabular-nums text-foreground">
             {formatDuration(hours.recordedMinutes)}
           </span>
-          <span class="text-sm text-muted-foreground">
+          <span class="text-sm font-normal tabular-nums text-muted-foreground">
             of {formatHoursTarget(hours.targetMinutes)}
           </span>
         </div>
@@ -174,27 +195,29 @@
             class="h-2"
             value={percent}
           />
-          <p class="text-[13px] text-muted-foreground">
-            {percent}% of the program target
-            {#if targetReached}
-              · the PEF download is open in OJT records
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <p class="text-sm font-normal tabular-nums text-muted-foreground">
+              {percent}% of the program target
+              {#if targetReached}
+                · the PEF download is open in OJT records
+              {/if}
+            </p>
+            {#if remainingMinutes !== null}
+              <p class="text-sm font-normal tabular-nums text-muted-foreground">
+                {formatDuration(remainingMinutes)} left
+              </p>
             {/if}
-          </p>
+          </div>
         {/if}
       {/if}
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
-  <div class="flex flex-wrap items-center gap-2">
-    <Button href="/student/war/new" size="lg">Create WAR</Button>
-    <Button href="/student/war/upload" size="lg" variant="outline">
-      <UploadIcon class="size-4" aria-hidden="true" />
-      Upload signed WAR
-    </Button>
-    <p class="text-[13px] text-muted-foreground">
+  {#if !isEmpty}
+    <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
       A report that you filled outside Catalyst needs no draft.
     </p>
-  </div>
+  {/if}
 
   {#if query.isRefetchError && current.weeks.ok}
     <Banner
@@ -212,25 +235,49 @@
     <EmptyState
       description="Start a week with a draft, or upload a report that the supervisor already signed."
       title="No weekly report yet"
-    />
+    >
+      {#snippet action()}
+        <Button href="/student/war/new" size="lg">
+          Create WAR
+          <ArrowRightIcon class="size-4" aria-hidden="true" />
+        </Button>
+        <Button href="/student/war/upload" size="lg" variant="outline">
+          <UploadIcon class="size-4" aria-hidden="true" />
+          Upload signed WAR
+        </Button>
+      {/snippet}
+    </EmptyState>
   {:else}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Your weeks</CardTitle>
-        <CardDescription>
-          Each week keeps its own history. A returned week does not count.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-3">
+    <section
+      aria-labelledby="your-weeks-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2 id="your-weeks-heading" class="text-lg font-semibold text-foreground">
+        Your weeks
+      </h2>
+      <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+        Each week keeps its own history. A returned week does not count.
+      </p>
+
+      <ul class="mt-2 divide-y divide-border">
         {#each weeks as week (week.id)}
-          <div class="rounded-xl border border-border bg-card p-3">
+          <li class="py-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-sm font-semibold text-foreground">
+                <p class="text-base font-semibold text-foreground">
                   Week {week.weekNumber}
                 </p>
-                <p class="text-[13px] text-muted-foreground">
+                <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">
                   {formatDateRange(week.weekStart, week.weekEnd)}
+                  {#if week.status === "hours_recorded" && week.totalMinutes !== null}
+                    <span aria-hidden="true">·</span>
+                    <span>Recorded</span>
+                    <span class="font-semibold text-foreground">{formatDuration(week.totalMinutes)}</span>
+                  {/if}
+                  {#if week.submittedAt}
+                    <span aria-hidden="true">·</span>
+                    Signed file sent {formatDate(week.submittedAt)}
+                  {/if}
                 </p>
               </div>
               <StatusBadge
@@ -239,35 +286,19 @@
               />
             </div>
 
-            <dl class="mt-2 grid gap-1 text-[13px] text-muted-foreground">
-              {#if week.status === "hours_recorded" && week.totalMinutes !== null}
-                <div class="flex gap-1">
-                  <dt>Recorded</dt>
-                  <dd class="font-medium text-foreground">
-                    {formatDuration(week.totalMinutes)}
-                  </dd>
-                </div>
-              {/if}
-              {#if week.submittedAt}
-                <div class="flex gap-1">
-                  <dt>Signed file sent</dt>
-                  <dd class="text-foreground">{formatDate(week.submittedAt)}</dd>
-                </div>
-              {/if}
-              {#if week.returnReason}
-                <div class="grid gap-0.5">
-                  <dt class="font-medium text-danger-ink">Adviser reason</dt>
-                  <dd class="text-foreground">{week.returnReason}</dd>
-                </div>
-              {/if}
-            </dl>
+            {#if week.returnReason}
+              <div class="mt-2 grid max-w-[65ch] gap-0.5 text-sm">
+                <p class="font-semibold text-danger-ink">Adviser reason</p>
+                <p class="font-normal text-foreground">{week.returnReason}</p>
+              </div>
+            {/if}
 
             <div class="mt-3 flex flex-wrap gap-2">
               <Button href={`/student/war/${week.id}`} size="lg" variant="outline">
                 {week.status === "draft" ? "Open the draft" : "Open the week"}
               </Button>
               {#if week.status === "returned"}
-                <Button href={`/student/war/${week.id}`} size="lg">
+                <Button href={`/student/war/${week.id}`} size="lg" variant="outline">
                   Upload the corrected week
                 </Button>
               {/if}
@@ -277,9 +308,9 @@
                 </Button>
               {/if}
             </div>
-          </div>
+          </li>
         {/each}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   {/if}
 </div>

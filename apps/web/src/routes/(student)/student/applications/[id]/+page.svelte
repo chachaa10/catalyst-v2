@@ -8,17 +8,10 @@
     Banner,
     ConfirmDialog,
     LiveRegion,
-    PageHeader,
     StatusBadge,
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-  } from "#lib/components/ui/card/index.js";
   import {
     applicationGuidance,
     offerResponseGuidance,
@@ -233,18 +226,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
+    backHref={backHref}
+    backLabel="Back to the applications"
     description={`${application.companyName} · sent ${formatManilaDateTime(application.submittedAt)}`}
     title={application.postingTitle}
-  >
-    {#snippet actions()}
-      <StatusBadge
-        label={statusLabel(application.status)}
-        tone={applicationTone[application.status]}
-      />
-      <Button href={backHref} size="lg" variant="outline">Back to the applications</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
   <LiveRegion
     message={status ||
@@ -287,71 +274,51 @@
     />
   {/if}
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Application receipt</CardTitle>
-      <CardDescription>
-        Catalyst recorded this application. The record is the receipt.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-4">
-      <dl class="grid gap-3 text-sm sm:grid-cols-2">
-        <div>
-          <dt class="text-muted-foreground">Company</dt>
-          <dd class="font-medium text-foreground">{application.companyName}</dd>
-        </div>
-        <div>
-          <dt class="text-muted-foreground">Posting</dt>
-          <dd class="font-medium text-foreground">{application.postingTitle}</dd>
-        </div>
-        <div>
-          <dt class="text-muted-foreground">Sent</dt>
-          <dd class="font-medium text-foreground">
-            {formatManilaDateTime(application.submittedAt)}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-muted-foreground">Files</dt>
-          <dd class="font-medium text-foreground">
-            Resume and adviser-signed endorsement letter
-          </dd>
-        </div>
-      </dl>
-      <Banner
-        description={guidance.nextAction}
-        title={`Next: ${guidance.nextActorLabel}`}
-        tone={guidance.nextActor === "none" ? "warning" : "info"}
+  <section aria-labelledby="next-step-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <h2 id="next-step-heading" class="text-lg font-semibold text-foreground">
+        Next: {guidance.nextActorLabel}
+      </h2>
+      <StatusBadge
+        label={statusLabel(application.status)}
+        tone={applicationTone[application.status]}
       />
-    </CardContent>
-  </Card>
+    </div>
+    <p class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+      {guidance.nextAction}
+    </p>
+  </section>
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">The answer</CardTitle>
-      <CardDescription>
-        A company offer is not clearance to start. The adviser checks the initial folder.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-4">
+  <section aria-labelledby="answer-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="answer-heading" class="text-lg font-semibold text-foreground">The answer</h2>
+    <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+      A company offer is not clearance to start. The adviser checks the initial folder.
+    </p>
+    <div class="mt-4 space-y-4">
       {#if openOffer}
         <div class="flex flex-wrap items-center gap-2">
           <StatusBadge label="Offer open" tone="warning" />
           {#if application.offerDeadline}
-            <span class="text-[13px] text-muted-foreground">
+            <span class="text-sm font-normal text-muted-foreground">
               Answer by {formatManilaDate(application.offerDeadline)}
             </span>
           {/if}
         </div>
         {#if record.offerId}
-          <div class="flex flex-wrap gap-2">
-            <Button onclick={() => askOffer("accept")} size="lg" type="button">
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              onclick={() => askOffer("accept")}
+              size="lg"
+              type="button"
+              variant="outline"
+            >
               Accept the offer
             </Button>
             <Button
               onclick={() => askOffer("decline")}
               size="lg"
               type="button"
-              variant="outline"
+              variant="ghost"
             >
               Decline the offer
             </Button>
@@ -405,20 +372,22 @@
           <Button href="/student/placement" size="lg">Open the initial folder</Button>
         {/if}
       {:else}
-        <p class="text-sm text-muted-foreground">
+        <p class="text-sm font-normal text-muted-foreground">
           The company has not sent an offer yet. The company answers first.
         </p>
       {/if}
 
       {#if application.interview}
-        <div class="rounded-lg border border-border bg-muted/50 p-3 text-sm">
-          <p class="font-semibold text-foreground">Interview</p>
-          <p class="text-muted-foreground">
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-foreground">Interview</p>
+          <p class="text-sm font-normal text-muted-foreground">
             {formatManilaDateTime(application.interview.scheduledAt)} ·
             {application.interview.mode}
           </p>
           {#if application.interview.notes}
-            <p class="text-muted-foreground">{application.interview.notes}</p>
+            <p class="text-sm font-normal text-muted-foreground">
+              {application.interview.notes}
+            </p>
           {/if}
         </div>
       {/if}
@@ -430,45 +399,79 @@
           tone="warning"
         />
       {/if}
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Your files</CardTitle>
-      <CardDescription>
-        The company reads the resume and the endorsement letter. It never reads your folder or your journal.
-      </CardDescription>
-    </CardHeader>
-    <CardContent class="grid gap-2 text-sm">
-      <p class="text-foreground">Resume attached</p>
+  <section aria-labelledby="receipt-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="receipt-heading" class="text-lg font-semibold text-foreground">
+      Application receipt
+    </h2>
+    <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+      Catalyst recorded this application. The record is the receipt.
+    </p>
+    <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div>
+        <dt class="font-normal text-muted-foreground">Company</dt>
+        <dd class="font-semibold text-foreground">{application.companyName}</dd>
+      </div>
+      <div>
+        <dt class="font-normal text-muted-foreground">Posting</dt>
+        <dd class="font-semibold text-foreground">{application.postingTitle}</dd>
+      </div>
+      <div>
+        <dt class="font-normal text-muted-foreground">Sent</dt>
+        <dd class="font-semibold text-foreground">
+          {formatManilaDateTime(application.submittedAt)}
+        </dd>
+      </div>
+      <div>
+        <dt class="font-normal text-muted-foreground">Files</dt>
+        <dd class="font-semibold text-foreground">
+          Resume and adviser-signed endorsement letter
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="files-heading" class="rounded-2xl bg-card p-5 sm:p-6">
+    <h2 id="files-heading" class="text-lg font-semibold text-foreground">Your files</h2>
+    <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+      The company reads the resume and the endorsement letter. It never reads your folder or
+      your journal.
+    </p>
+    <div class="mt-4 grid gap-2 text-sm">
+      <p class="font-normal text-foreground">Resume attached</p>
       {#if application.endorsementDocumentId}
-        <p class="text-foreground">Endorsement letter attached</p>
+        <p class="font-normal text-foreground">Endorsement letter attached</p>
       {/if}
-      <p class="text-[13px] text-muted-foreground">
+      <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
         Consent recorded {formatManilaDateTime(application.consentAt)}. A download needs the
         audited private file route, so this screen shows no file link.
       </p>
-    </CardContent>
-  </Card>
+    </div>
+  </section>
 
   {#if canWithdraw}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Withdraw the application</CardTitle>
-        <CardDescription>
-          The company sees that you withdrew. The record stays for history.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-3">
-        <p class="text-sm leading-6 text-foreground">
-          Withdrawing closes this application. You cannot undo it. You can apply to another posting.
+    <section
+      aria-labelledby="withdraw-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2 id="withdraw-heading" class="text-lg font-semibold text-foreground">
+        Withdraw the application
+      </h2>
+      <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+        The company sees that you withdrew. The record stays for history.
+      </p>
+      <div class="mt-4 space-y-3">
+        <p class="max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+          Withdrawing closes this application. You cannot undo it. You can apply to another
+          posting.
         </p>
         <Button
           onclick={() => (withdrawDialogOpen = true)}
           size="lg"
           type="button"
-          variant="outline"
+          variant="ghost"
         >
           Withdraw the application
         </Button>
@@ -484,8 +487,8 @@
         >
           <input name="reason" type="hidden" value={withdrawValues.current.reason} />
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   {/if}
 </div>
 

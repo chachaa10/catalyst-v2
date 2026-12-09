@@ -7,16 +7,10 @@
   import {
     Banner,
     EmptyState,
-    PageHeader
+    FormActions
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -192,7 +186,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="Write the day in your own words. The adviser cannot read the journal, and it does not count as hours."
     title="Private journal"
   />
@@ -224,37 +218,42 @@
         tone="warning"
       />
     {:else}
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Add a note</CardTitle>
-          <CardDescription>
-            Copy a note into a weekly report when it is ready. The report keeps its own text.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            action="?/save"
-            {@attach rememberAddForm}
-            class="grid gap-4"
-            method="POST"
-            novalidate
-            onsubmit={(event) => {
-              event.preventDefault();
-              if (!addForm.state.isSubmitting) {
-                failure = null;
-                status = "";
-                void addForm.handleSubmit();
-              }
-            }}
-          >
-            <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+      <div class="w-full max-w-[40rem]">
+        <form
+          action="?/save"
+          {@attach rememberAddForm}
+          class="space-y-8"
+          method="POST"
+          novalidate
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (!addForm.state.isSubmitting) {
+              failure = null;
+              status = "";
+              void addForm.handleSubmit();
+            }
+          }}
+        >
+          <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+          <section aria-labelledby="add-note-heading" class="space-y-4">
+            <div class="space-y-1">
+              <h2
+                id="add-note-heading"
+                class="text-base font-semibold text-foreground"
+              >
+                Add a note
+              </h2>
+              <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
+                Copy a note into a weekly report when it is ready. The report keeps its own text.
+              </p>
+            </div>
             <addForm.Field name="entryDate">
               {#snippet children(field)}
                 {@const errors =
                   failure?.errors?.["entryDate"] ?? messages(field.state.meta.errors)}
                 <div class="grid gap-1.5 sm:max-w-56">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
-                    <Field.Label for="entry-date">Day</Field.Label>
+                    <Field.Label class="text-sm font-normal text-foreground" for="entry-date">Day</Field.Label>
                     <Input
                       aria-describedby={errors.length ? "entry-date-error" : undefined}
                       aria-invalid={errors.length ? true : undefined}
@@ -283,7 +282,7 @@
                   failure?.errors?.["body"] ?? messages(field.state.meta.errors)}
                 <div class="grid gap-1.5">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
-                    <Field.Label for="entry-body">What did you do?</Field.Label>
+                    <Field.Label class="text-sm font-normal text-foreground" for="entry-body">What did you do?</Field.Label>
                     <Textarea
                       aria-describedby={errors.length ? "entry-body-error" : undefined}
                       aria-invalid={errors.length ? true : undefined}
@@ -311,13 +310,13 @@
                 <input name={field.name} type="hidden" value={field.state.value} />
               {/snippet}
             </addForm.Field>
+          </section>
 
-            <div class="flex justify-end">
-              <Button type="submit">Save the note</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+          <FormActions>
+            <Button size="lg" type="submit">Save the note</Button>
+          </FormActions>
+        </form>
+      </div>
     {/if}
 
     {#if entries.length === 0}
@@ -326,16 +325,24 @@
         title="No note yet"
       />
     {:else}
-      <div class="grid gap-3">
-        {#each entries as entry (entry.id)}
-          <Card>
-            <CardHeader class="gap-1">
-              <CardTitle class="text-base font-semibold">
-                {formatDate(entry.entryDate)}
-              </CardTitle>
-              <CardDescription>Edited {formatDate(entry.updatedAt)}</CardDescription>
-            </CardHeader>
-            <CardContent>
+      <section
+        aria-labelledby="notes-heading"
+        class="rounded-2xl bg-card p-5 sm:p-6"
+      >
+        <h2 id="notes-heading" class="text-lg font-semibold text-foreground">
+          Your notes
+        </h2>
+        <div class="divide-y divide-border">
+          {#each entries as entry (entry.id)}
+            <div class="py-5 first:pt-5 last:pb-0">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 class="text-base font-semibold text-foreground">
+                  {formatDate(entry.entryDate)}
+                </h3>
+                <p class="text-sm font-normal text-muted-foreground">
+                  Edited {formatDate(entry.updatedAt)}
+                </p>
+              </div>
               <JournalEntryForm
                 assignment={data.scope.assignmentId}
                 {entry}
@@ -343,10 +350,10 @@
                 onDelete={deleteEntry}
                 onSave={saveEntry}
               />
-            </CardContent>
-          </Card>
-        {/each}
-      </div>
+            </div>
+          {/each}
+        </div>
+      </section>
     {/if}
   {/if}
 </div>

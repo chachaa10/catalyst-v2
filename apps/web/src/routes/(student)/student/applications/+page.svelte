@@ -1,22 +1,13 @@
 <script lang="ts">
-  import {
-    Banner,
-    EmptyState,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
+  import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+
+  import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
-  import SearchForm from "@/routes/(student)/student/search-form.svelte";
-  import { applicationGuidance } from "#lib/ojt/application-guidance.js";
-  import { applicationTone, offerTone, statusLabel } from "#lib/ojt/format.js";
+  import { applicationTone, statusLabel } from "#lib/ojt/format.js";
   import { formatManilaDate, formatManilaDateTime } from "#lib/ojt/manila.js";
+
+  import SearchForm from "@/routes/(student)/student/search-form.svelte";
 
   import type { PageProps } from "./$types";
 
@@ -37,25 +28,30 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="Each application keeps its own state. The company answers first. The adviser folder check still controls the start."
     title="My applications"
-  >
-    {#snippet actions()}
-      <Button href="/student/postings" size="lg">Find a company</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
-  <div class="flex flex-wrap items-end gap-3">
-    <SearchForm
-      id="application-search"
-      placeholder="Posting or company"
-      value={data.search}
-    />
-    {#if data.search.length > 0}
-      <Button href="/student/applications" size="lg" variant="ghost">Clear the search</Button>
-    {/if}
-  </div>
+  {#if data.applications.ok && (applications.length > 0 || data.search.length > 0)}
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="max-w-[30rem]">
+        <SearchForm
+          id="application-search"
+          placeholder="Posting or company"
+          value={data.search}
+        />
+      </div>
+      {#if data.search.length > 0}
+        <Button href="/student/applications" size="lg" variant="ghost">Clear the search</Button>
+      {/if}
+      {#if applications.length > 0}
+        <p class="text-sm font-normal text-muted-foreground tabular-nums">
+          {applications.length} application{#if applications.length === 1}{:else}s{/if}
+        </p>
+      {/if}
+    </div>
+  {/if}
 
   {#if !data.applications.ok}
     <Banner
@@ -69,7 +65,7 @@
       title="No application matches your search"
     >
       {#snippet action()}
-        <Button href="/student/applications" size="lg" variant="outline">Clear the search</Button>
+        <Button href="/student/applications" size="lg">Clear the search</Button>
       {/snippet}
     </EmptyState>
   {:else if applications.length === 0}
@@ -78,58 +74,56 @@
       title="No application yet"
     />
   {:else}
-    <div class="grid gap-3">
-      {#each applications as application (application.applicationId)}
-        {@const guidance = applicationGuidance({
-          offerStatus: application.offerStatus,
-          status: application.status
-        })}
-        <Card>
-          <CardHeader class="gap-1">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <CardTitle class="text-base font-semibold">
-                  {application.postingTitle}
-                </CardTitle>
-                <CardDescription>
-                  {application.companyName} · {application.programCode.toUpperCase()}
-                </CardDescription>
-              </div>
-              <StatusBadge
-                label={statusLabel(application.status)}
-                tone={applicationTone[application.status]}
-              />
-            </div>
-          </CardHeader>
-          <CardContent class="space-y-3">
-            <p class="text-[13px] text-muted-foreground">
-              Sent {formatManilaDateTime(application.submittedAt)}
-              {#if application.nextStepAt}
-                · next step {formatManilaDateTime(application.nextStepAt)}
-              {/if}
-            </p>
-            <p class="text-[13px] leading-5 text-foreground">
-              Next: {guidance.nextActorLabel}. {guidance.nextAction}
-            </p>
-            {#if application.offerStatus}
-              <div class="flex flex-wrap items-center gap-2">
-                <StatusBadge
-                  label={`Offer ${statusLabel(application.offerStatus)}`}
-                  tone={offerTone[application.offerStatus]}
-                />
-                {#if application.offerDeadline}
-                  <span class="text-[13px] text-muted-foreground">
-                    Answer by {formatManilaDate(application.offerDeadline)}
+    <div class="divide-y divide-border/70 overflow-hidden rounded-2xl bg-card">
+      <ul>
+        {#each applications as application (application.applicationId)}
+          <li>
+            <a
+              href={applicationHref(application.applicationId)}
+              class="flex items-start gap-4 p-4 transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none sm:p-5"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="space-y-1">
+                  <span
+                    class="block text-base font-semibold text-balance text-foreground"
+                  >{application.postingTitle}</span>
+                  <p class="text-sm font-normal break-words text-muted-foreground">
+                    {application.companyName} · {application.programCode.toUpperCase()}
+                  </p>
+                </div>
+                <div
+                  class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-normal text-muted-foreground"
+                >
+                  <span>
+                    Sent {formatManilaDateTime(application.submittedAt)}
                   </span>
-                {/if}
+                  {#if application.nextStepAt}
+                    <span>Next step {formatManilaDateTime(application.nextStepAt)}</span>
+                  {/if}
+                  {#if application.offerStatus}
+                    <span>
+                      Offer {statusLabel(application.offerStatus)}{#if application.offerDeadline}
+                        · Answer by {formatManilaDate(application.offerDeadline)}
+                      {/if}
+                    </span>
+                  {/if}
+                </div>
               </div>
-            {/if}
-            <Button href={applicationHref(application.applicationId)} size="lg" variant="outline">
-              Open the application
-            </Button>
-          </CardContent>
-        </Card>
-      {/each}
+              <div class="flex shrink-0 items-center gap-3">
+                <StatusBadge
+                  class="shrink-0"
+                  label={statusLabel(application.status)}
+                  tone={applicationTone[application.status]}
+                />
+                <ArrowRightIcon
+                  class="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
+            </a>
+          </li>
+        {/each}
+      </ul>
     </div>
   {/if}
 </div>

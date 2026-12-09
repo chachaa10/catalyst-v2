@@ -9,17 +9,10 @@
     Banner,
     EmptyState,
     FileUpload,
-    PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
@@ -141,7 +134,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="The PEF opens when your recorded hours reach the confirmed program target. Your adviser decides the finished report last."
     title="Finish OJT"
   />
@@ -183,16 +176,19 @@
       />
     {/if}
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Performance Evaluation Form</CardTitle>
-        <CardDescription>
+    <section
+      aria-labelledby="pef-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2 id="pef-heading" class="text-lg font-semibold text-foreground">
+        Performance Evaluation Form
+      </h2>
+      <div class="mt-4 space-y-4">
+        <p class="text-sm font-semibold text-foreground tabular-nums">
           Recorded {formatDuration(records.hours.recordedMinutes)}. Program target {formatHoursTarget(records.hours.targetMinutes)}.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-3">
+        </p>
         {#if records.pefOpen && records.pefTemplate}
-          <p class="text-sm text-muted-foreground">
+          <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
             The download is open because the recorded hours reach the confirmed target.
           </p>
           <Button href={records.pefTemplate.file.href} size="lg" variant="outline">
@@ -206,26 +202,29 @@
             tone="warning"
           />
         {/if}
-        <p class="text-[13px] leading-5 text-muted-foreground">
+        <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
           The adviser signs first. Then the supervisor evaluates and signs the same form.
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Send the finished Narrative Report</CardTitle>
-        <CardDescription>
-          One PDF with the initial documents, the Ledger, the signed WARs, and the signed PEF. Catalyst does not merge the files.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <section
+      aria-labelledby="send-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2 id="send-heading" class="text-lg font-semibold text-foreground">
+        Send the finished Narrative Report
+      </h2>
+      <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+        One PDF with the initial documents, the Ledger, the signed WARs, and the signed PEF. Catalyst does not merge the files.
+      </p>
+      <div class="mt-4">
         {#if accepted}
-          <p class="text-sm text-muted-foreground">
+          <p class="text-sm font-normal text-muted-foreground">
             The report is accepted. No further upload is needed.
           </p>
         {:else if waiting}
-          <p class="text-sm text-muted-foreground">
+          <p class="text-sm font-normal text-muted-foreground">
             A report waits for the adviser. A new send opens after the adviser returns it.
           </p>
         {:else if !records.pefOpen}
@@ -240,7 +239,7 @@
               <form
                 action="?/upload"
                 {@attach rememberForm}
-                class="grid gap-4"
+                class="grid max-w-[40rem] gap-4"
                 enctype="multipart/form-data"
                 method="POST"
                 novalidate
@@ -268,12 +267,12 @@
                       checked={field.state.value}
                       onCheckedChange={(checked) => field.handleChange(checked === true)}
                     />
-                    <Label class="text-[13px] font-normal" for="narrative-ack">
+                    <Label class="text-sm font-normal text-foreground" for="narrative-ack">
                       The report holds the initial documents, the Ledger, the signed WARs, and the signed PEF.
                     </Label>
                   </div>
                   {#if acknowledgeErrors.length > 0}
-                    <p class="text-[13px] font-medium text-danger" role="alert">
+                    <p class="text-sm font-normal text-danger" role="alert">
                       {String(acknowledgeErrors[0]?.message ?? acknowledgeErrors[0])}
                     </p>
                   {/if}
@@ -287,46 +286,50 @@
             {/snippet}
           </editor.Field>
         {/if}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
 
     {#if history.length > 0}
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Report history</CardTitle>
-          <CardDescription>
-            Every revision stays. The target of each decision stays with its revision.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="grid gap-3">
+      <section
+        aria-labelledby="history-heading"
+        class="rounded-2xl bg-card p-5 sm:p-6"
+      >
+        <h2 id="history-heading" class="text-lg font-semibold text-foreground">
+          Report history
+        </h2>
+        <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
+          Every revision stays. The target of each decision stays with its revision.
+        </p>
+        <div class="divide-y divide-border">
           {#each history as row (row.id)}
-            <div class="rounded-lg border border-border bg-card p-3">
+            <div class="py-4 first:pt-4 last:pb-0">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold text-foreground">
                   Revision {row.revision}
                 </p>
                 <StatusBadge label={statusLabel(row.status)} tone={narrativeTone[row.status]} />
               </div>
-              <p class="mt-1 text-[13px] text-muted-foreground">
-                Sent {formatDate(row.submittedAt)}
-                {#if row.decidedAt}
-                  · decided {formatDate(row.decidedAt)}
-                {/if}
-              </p>
-              {#if row.targetMinutes !== null}
-                <p class="mt-1 text-[13px] text-muted-foreground">
-                  {row.recordedMinutes === null
-                    ? `The program target was ${formatHoursTarget(row.targetMinutes)} at the decision.`
-                    : `Recorded ${formatDuration(row.recordedMinutes)} against the target ${formatHoursTarget(row.targetMinutes)} at the decision.`}
+              <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <p class="text-sm font-normal text-muted-foreground tabular-nums">
+                  Sent {formatDate(row.submittedAt)}{#if row.decidedAt}
+                    · decided {formatDate(row.decidedAt)}
+                  {/if}
                 </p>
-                {#if records.hours.targetMinutes !== null && row.targetMinutes !== records.hours.targetMinutes}
-                  <p class="mt-1 text-[13px] leading-5 text-foreground">
-                    The program target is now {formatHoursTarget(records.hours.targetMinutes)}. This revision keeps the target of its decision.
+                {#if row.targetMinutes !== null}
+                  <p class="text-sm font-normal text-muted-foreground tabular-nums sm:ml-auto sm:text-right">
+                    {row.recordedMinutes === null
+                      ? `The program target was ${formatHoursTarget(row.targetMinutes)} at the decision.`
+                      : `Recorded ${formatDuration(row.recordedMinutes)} against the target ${formatHoursTarget(row.targetMinutes)} at the decision.`}
                   </p>
                 {/if}
+              </div>
+              {#if row.targetMinutes !== null && records.hours.targetMinutes !== null && row.targetMinutes !== records.hours.targetMinutes}
+                <p class="mt-1 max-w-[65ch] text-sm font-normal text-foreground tabular-nums">
+                  The program target is now {formatHoursTarget(records.hours.targetMinutes)}. This revision keeps the target of its decision.
+                </p>
               {/if}
               {#if row.returnReason}
-                <p class="mt-1 text-[13px] leading-5 text-foreground">
+                <p class="mt-1 max-w-[65ch] text-sm font-normal text-foreground">
                   Reason: {row.returnReason}
                 </p>
               {/if}
@@ -335,8 +338,8 @@
               </Button>
             </div>
           {/each}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     {:else}
       <EmptyState
         description="The history shows each upload and the adviser decision."

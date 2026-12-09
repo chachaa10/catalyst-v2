@@ -3,7 +3,6 @@
 
   import { Button } from "#lib/components/ui/button/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { formatDate } from "#lib/ojt/format.js";
   import type { JournalEntry } from "#lib/ojt/views.js";
 
   import type { JournalFailure } from "./journal-data.js";
@@ -41,10 +40,10 @@
   );
 </script>
 
-<div class="grid gap-2">
+<div class="mt-3 grid gap-3">
   <form
     action="?/save"
-    class="grid gap-2"
+    class="grid gap-3"
     method="POST"
     onsubmit={(event) => {
       event.preventDefault();
@@ -68,7 +67,7 @@
       {/snippet}
     </edit.Field>
     {#if ownFailure?.errors?.["body"]}
-      <p class="text-[13px] font-medium text-danger" role="alert">
+      <p class="text-sm font-normal text-danger" role="alert">
         {ownFailure.errors["body"][0]}
       </p>
     {/if}
@@ -110,7 +109,4 @@
     {/snippet}
   </remove.Field>
 
-  <p class="text-[13px] text-muted-foreground">
-    Written for {formatDate(entry.entryDate)}. Only you can read this note.
-  </p>
 </div>

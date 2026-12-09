@@ -32,8 +32,8 @@
     </a>
   {/if}
 
-  <div class="flex items-start justify-between gap-6">
-    <div class="min-w-0">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+    <div class="min-w-0 flex-1">
       <h1
         class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance"
       >

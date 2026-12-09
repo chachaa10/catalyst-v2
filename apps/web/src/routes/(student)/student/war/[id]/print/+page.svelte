@@ -64,34 +64,34 @@
     <CardContent class="space-y-6">
       <dl class="grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt class="text-[13px] text-muted-foreground">Trainee</dt>
-          <dd class="font-medium text-foreground">{detail.studentName}</dd>
+          <dt class="text-sm font-normal text-muted-foreground">Trainee</dt>
+          <dd class="font-semibold text-foreground">{detail.studentName}</dd>
         </div>
         <div>
-          <dt class="text-[13px] text-muted-foreground">Host company</dt>
-          <dd class="font-medium text-foreground">{detail.hostName}</dd>
+          <dt class="text-sm font-normal text-muted-foreground">Host company</dt>
+          <dd class="font-semibold text-foreground">{detail.hostName}</dd>
         </div>
         <div>
-          <dt class="text-[13px] text-muted-foreground">Department</dt>
-          <dd class="font-medium text-foreground">
+          <dt class="text-sm font-normal text-muted-foreground">Department</dt>
+          <dd class="font-semibold text-foreground">
             {detail.department ?? "Not stated"}
           </dd>
         </div>
         <div>
-          <dt class="text-[13px] text-muted-foreground">Reporting week</dt>
-          <dd class="font-medium text-foreground">
+          <dt class="text-sm font-normal text-muted-foreground">Reporting week</dt>
+          <dd class="font-semibold tabular-nums text-foreground">
             Week {detail.weekNumber} · {formatDateRange(detail.weekStart, detail.weekEnd)}
           </dd>
         </div>
         <div>
-          <dt class="text-[13px] text-muted-foreground">Supervisor</dt>
-          <dd class="font-medium text-foreground">
+          <dt class="text-sm font-normal text-muted-foreground">Supervisor</dt>
+          <dd class="font-semibold text-foreground">
             {detail.supervisorName ?? "Not stated"}
           </dd>
         </div>
         <div>
-          <dt class="text-[13px] text-muted-foreground">Supervisor contact</dt>
-          <dd class="font-medium text-foreground">
+          <dt class="text-sm font-normal text-muted-foreground">Supervisor contact</dt>
+          <dd class="font-semibold text-foreground">
             {detail.supervisorContact ?? "Not stated"}
           </dd>
         </div>
@@ -111,8 +111,8 @@
             {@const day = detail.days[index]}
             <TableRow>
               <TableCell class="whitespace-nowrap">
-                <span class="font-medium text-foreground">{row.label}</span>
-                <span class="block text-[13px] text-muted-foreground">
+                <span class="font-semibold text-foreground">{row.label}</span>
+                <span class="block text-sm font-normal tabular-nums text-muted-foreground">
                   {formatDate(row.date)}
                 </span>
               </TableCell>
@@ -122,14 +122,14 @@
                 {:else}
                   <ul class="grid gap-0.5">
                     {#each dayRanges(index) as range, rangeIndex (`${index}-${rangeIndex}`)}
-                      <li class="whitespace-nowrap text-[13px]">
+                      <li class="text-sm font-normal whitespace-nowrap tabular-nums">
                         Range {rangeIndex + 1}: {formatRange(range)}
                       </li>
                     {/each}
                   </ul>
                 {/if}
               </TableCell>
-              <TableCell class="text-foreground">
+              <TableCell class="text-sm font-normal leading-6 text-foreground">
                 {day?.accomplishments || "—"}
               </TableCell>
               <TableCell class="whitespace-nowrap text-right tabular-nums text-foreground">
@@ -149,12 +149,12 @@
 
       <div class="grid gap-8 pt-6 sm:grid-cols-2">
         <div>
-          <p class="border-t border-border pt-2 text-[13px] text-muted-foreground">
+          <p class="max-w-[65ch] border-t border-border pt-2 text-sm font-normal text-muted-foreground">
             Supervisor signature
           </p>
         </div>
         <div>
-          <p class="border-t border-border pt-2 text-[13px] text-muted-foreground">
+          <p class="max-w-[65ch] border-t border-border pt-2 text-sm font-normal text-muted-foreground">
             Date signed
           </p>
         </div>

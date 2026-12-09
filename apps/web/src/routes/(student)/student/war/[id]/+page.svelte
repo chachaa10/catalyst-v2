@@ -9,17 +9,10 @@
     Banner,
     FileUpload,
     LiveRegion,
-    PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import {
     formatDate,
     formatDateRange,
@@ -127,7 +120,9 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
+    {...(detail.status === "draft" ? {} : { backHref: "/student/war" })}
+    backLabel="Back to the weeks"
     description={`${formatDateRange(detail.weekStart, detail.weekEnd)} · ${detail.hostName}`}
     title={`Week ${detail.weekNumber}`}
   >
@@ -136,9 +131,8 @@
         label={statusLabel(detail.status)}
         tone={warToneFor(detail.status) ?? "neutral"}
       />
-      <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
     {/snippet}
-  </PageHeader>
+  </StudentPageHeader>
 
   {#if notice}
     <LiveRegion message={notice} />
@@ -160,164 +154,192 @@
       </Button>
     </div>
 
-    <WarEditor
-      action="?/saveDraft"
-      form={data.form}
-      journalNotes={data.journal}
-      scope={data.scope}
-      showDelete
-    />
+    <div class="w-full max-w-[40rem]">
+      <WarEditor
+        action="?/saveDraft"
+        form={data.form}
+        journalNotes={data.journal}
+        scope={data.scope}
+        showDelete
+      />
+    </div>
   {:else}
-    <div class="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">The signed report</CardTitle>
-          <CardDescription>
+    <div class="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div class="grid gap-4">
+        <section
+          aria-labelledby="signed-report-heading"
+          class="rounded-2xl bg-card p-5 sm:p-6"
+        >
+          <h2
+            id="signed-report-heading"
+            class="text-lg font-semibold text-foreground"
+          >
+            The signed report
+          </h2>
+          <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
             The adviser records the hours on the signed copy. This page never edits the file.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="grid gap-2 text-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Status</span>
-              <StatusBadge
-                label={statusLabel(detail.status)}
-                tone={warToneFor(detail.status) ?? "neutral"}
-              />
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Revision</span>
-              <span class="font-medium text-foreground">Revision {detail.revision}</span>
+          </p>
+
+          <dl class="mt-4 grid gap-3 text-sm">
+            <div class="flex flex-wrap items-baseline justify-between gap-4">
+              <dt class="font-normal text-muted-foreground">Revision</dt>
+              <dd class="font-semibold text-foreground">Revision {detail.revision}</dd>
             </div>
             {#if detail.submittedAt}
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-muted-foreground">Signed file sent</span>
-                <span class="text-foreground">{formatDate(detail.submittedAt)}</span>
+              <div class="flex flex-wrap items-baseline justify-between gap-4">
+                <dt class="font-normal text-muted-foreground">Signed file sent</dt>
+                <dd class="font-normal text-foreground">{formatDate(detail.submittedAt)}</dd>
               </div>
             {/if}
             {#if detail.status === "hours_recorded" && detail.totalMinutes !== null}
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-muted-foreground">Recorded hours</span>
-                <span class="font-semibold text-foreground">
+              <div class="flex flex-wrap items-baseline justify-between gap-4">
+                <dt class="font-normal text-muted-foreground">Recorded hours</dt>
+                <dd class="font-semibold tabular-nums text-foreground">
                   {formatDuration(detail.totalMinutes)}
-                </span>
+                </dd>
               </div>
             {/if}
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Supervisor</span>
-              <span class="text-foreground">
+            <div class="flex flex-wrap items-baseline justify-between gap-4">
+              <dt class="font-normal text-muted-foreground">Supervisor</dt>
+              <dd class="font-normal text-foreground">
                 {detail.supervisorName ?? "Not recorded"}
-              </span>
+              </dd>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-muted-foreground">Department</span>
-              <span class="text-foreground">{detail.department ?? "Not recorded"}</span>
+            <div class="flex flex-wrap items-baseline justify-between gap-4">
+              <dt class="font-normal text-muted-foreground">Department</dt>
+              <dd class="font-normal text-foreground">{detail.department ?? "Not recorded"}</dd>
             </div>
-          </div>
-
-          {#if detail.returnReason}
-            <Banner
-              description={detail.returnReason}
-              title="The adviser returned this week"
-              tone="error"
-            />
-          {/if}
+          </dl>
 
           {#if detail.signedFile}
-            <Button href={detail.signedFile.href} size="lg" variant="outline">
-              Download the signed report
-            </Button>
+            <div class="mt-4">
+              <Button href={detail.signedFile.href} size="lg" variant="outline">
+                Download the signed report
+              </Button>
+            </div>
           {/if}
-        </CardContent>
-      </Card>
+        </section>
+
+        {#if detail.returnReason}
+          <section
+            aria-labelledby="return-reason-heading"
+            class="rounded-2xl bg-card p-5 sm:p-6"
+          >
+            <h2
+              id="return-reason-heading"
+              class="text-base font-semibold text-danger-ink"
+            >
+              The adviser returned this week
+            </h2>
+            <p class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+              {detail.returnReason}
+            </p>
+          </section>
+        {/if}
+      </div>
 
       {#if history.length === 0}
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-lg font-semibold">Signed revisions</CardTitle>
-            <CardDescription>
-              A signed report shows here with its revision and the adviser decision.
-              Print the draft for the supervisor signature, then upload the signed copy.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <section
+          aria-labelledby="signed-revisions-heading"
+          class="rounded-2xl bg-card p-5 sm:p-6"
+        >
+          <h2
+            id="signed-revisions-heading"
+            class="text-lg font-semibold text-foreground"
+          >
+            Signed revisions
+          </h2>
+          <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+            A signed report shows here with its revision and the adviser decision.
+            Print the draft for the supervisor signature, then upload the signed copy.
+          </p>
+        </section>
       {:else}
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-lg font-semibold">History</CardTitle>
-            <CardDescription>
-              A returned week does not count. The hours count once after the adviser records them.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ol class="grid gap-3">
-              {#each history as entry (entry.id)}
-                <li class="rounded-lg border border-border bg-card p-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <p class="text-sm font-semibold text-foreground">
-                      Revision {entry.revision}
-                    </p>
-                    <StatusBadge
-                      label={statusLabel(entry.decision)}
-                      tone={warToneFor(
-                        entry.decision === "recorded"
-                          ? "hours_recorded"
-                          : entry.decision
-                      ) ?? "neutral"}
-                    />
-                  </div>
-                  <p class="mt-1 text-[13px] text-muted-foreground">
-                    Sent {formatDate(entry.submittedAt)}
-                    {#if entry.decidedAt}
-                      · decided {formatDate(entry.decidedAt)}
-                    {/if}
+        <section
+          aria-labelledby="history-heading"
+          class="rounded-2xl bg-card p-5 sm:p-6"
+        >
+          <h2 id="history-heading" class="text-lg font-semibold text-foreground">
+            History
+          </h2>
+          <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+            A returned week does not count. The hours count once after the adviser records them.
+          </p>
+
+          <ol class="mt-2 divide-y divide-border">
+            {#each history as entry (entry.id)}
+              <li class="py-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-sm font-semibold text-foreground">
+                    Revision {entry.revision}
                   </p>
-                  {#if entry.recordedMinutes !== null}
-                    <p class="text-[13px] font-medium text-foreground">
-                      {formatDuration(entry.recordedMinutes)} recorded
-                    </p>
+                  <StatusBadge
+                    label={statusLabel(entry.decision)}
+                    tone={warToneFor(
+                      entry.decision === "recorded"
+                        ? "hours_recorded"
+                        : entry.decision
+                    ) ?? "neutral"}
+                  />
+                </div>
+                <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">
+                  Sent {formatDate(entry.submittedAt)}
+                  {#if entry.decidedAt}
+                    · decided {formatDate(entry.decidedAt)}
                   {/if}
-                  {#if entry.returnReason}
-                    <p class="text-[13px] leading-5 text-foreground">
-                      Reason: {entry.returnReason}
-                    </p>
-                  {/if}
-                  {#if entry.signedFile}
-                    <Button class="mt-2" href={entry.signedFile.href} size="lg" variant="ghost">
-                      Download the file
-                    </Button>
-                  {/if}
-                </li>
-              {/each}
-            </ol>
-          </CardContent>
-        </Card>
+                </p>
+                {#if entry.recordedMinutes !== null}
+                  <p class="mt-1 text-sm font-semibold tabular-nums text-foreground">
+                    {formatDuration(entry.recordedMinutes)} recorded
+                  </p>
+                {/if}
+                {#if entry.returnReason}
+                  <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-foreground">
+                    Reason: {entry.returnReason}
+                  </p>
+                {/if}
+                {#if entry.signedFile}
+                  <Button class="mt-2" href={entry.signedFile.href} size="lg" variant="ghost">
+                    Download the file
+                  </Button>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+        </section>
       {/if}
     </div>
 
     {#if detail.status === "returned"}
-      <Card>
-        <CardHeader>
-          <CardTitle class="text-lg font-semibold">Send the corrected week</CardTitle>
-          <CardDescription>
-            A corrected total needs a new supervisor signature. Upload the new signed PDF.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <signed.Field name="file">
-            {#snippet children(field)}
-              <form
-                action="?/uploadSigned"
-                enctype="multipart/form-data"
-                method="POST"
-                class="grid gap-4"
-                onsubmit={(event) => {
-                  event.preventDefault();
-                  if (!signed.state.isSubmitting) {
-                    void signed.handleSubmit();
-                  }
-                }}
-              >
+      <section
+        aria-labelledby="corrected-week-heading"
+        class="rounded-2xl bg-card p-5 sm:p-6"
+      >
+        <h2
+          id="corrected-week-heading"
+          class="text-lg font-semibold text-foreground"
+        >
+          Send the corrected week
+        </h2>
+        <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+          A corrected total needs a new supervisor signature. Upload the new signed PDF.
+        </p>
+
+        <signed.Field name="file">
+          {#snippet children(field)}
+            <form
+              action="?/uploadSigned"
+              enctype="multipart/form-data"
+              method="POST"
+              class="mt-6 w-full max-w-[40rem] space-y-8"
+              onsubmit={(event) => {
+                event.preventDefault();
+                if (!signed.state.isSubmitting) {
+                  void signed.handleSubmit();
+                }
+              }}
+            >
+              <div class="flex min-h-44 w-full flex-col justify-start">
                 <FileUpload
                   description="One PDF, up to 10 MB. The file must carry the supervisor signature."
                   id="corrected-file"
@@ -325,16 +347,16 @@
                   name="file"
                   onSelect={(file) => field.handleChange(file)}
                 />
-                <div class="flex justify-end">
-                  <Button disabled={signed.state.isSubmitting} size="lg" type="submit">
-                    Submit the corrected week
-                  </Button>
-                </div>
-              </form>
-            {/snippet}
-          </signed.Field>
-        </CardContent>
-      </Card>
+              </div>
+              <div class="flex justify-end">
+                <Button disabled={signed.state.isSubmitting} size="lg" type="submit">
+                  Submit the corrected week
+                </Button>
+              </div>
+            </form>
+          {/snippet}
+        </signed.Field>
+      </section>
     {:else if detail.status === "in_review"}
       <Banner
         description="No action is needed while the adviser checks the signed report. You can prepare the next week."

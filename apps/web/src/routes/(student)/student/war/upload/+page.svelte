@@ -6,17 +6,10 @@
   import {
     Banner,
     FileUpload,
-    PageHeader,
     StatusBadge
   } from "#lib/components/app/index.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { z } from "zod";
@@ -209,14 +202,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
+    backHref="/student/war"
+    backLabel="Back to the weeks"
     description="A report that you filled outside Catalyst needs the covered week and one signed PDF. You do not enter the daily rows again."
     title="Upload a signed WAR"
-  >
-    {#snippet actions()}
-      <Button href="/student/war" size="lg" variant="outline">Back to the weeks</Button>
-    {/snippet}
-  </PageHeader>
+  />
 
   {#if failure}
     <Banner description={failure.error} title="The report was not sent" tone="error" />
@@ -236,36 +227,40 @@
     />
     <Button href="/student/placement" size="lg">Open the initial folder</Button>
   {:else}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">The covered week</CardTitle>
-        <CardDescription>
-          Choose the week that the signed report covers. One report covers one week.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          action="?/submit"
-          {@attach rememberForm}
-          class="grid gap-4"
-          enctype="multipart/form-data"
-          method="POST"
-          novalidate
-          onsubmit={(event) => {
-            event.preventDefault();
-            if (!editor.state.isSubmitting) {
-              failure = null;
-              void editor.handleSubmit();
-            }
-          }}
-        >
-          <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+    <section
+      aria-labelledby="covered-week-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2 id="covered-week-heading" class="text-lg font-semibold text-foreground">
+        The covered week
+      </h2>
+      <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+        Choose the week that the signed report covers. One report covers one week.
+      </p>
+
+      <form
+        action="?/submit"
+        {@attach rememberForm}
+        class="mt-6 w-full max-w-[40rem] space-y-8"
+        enctype="multipart/form-data"
+        method="POST"
+        novalidate
+        onsubmit={(event) => {
+          event.preventDefault();
+          if (!editor.state.isSubmitting) {
+            failure = null;
+            void editor.handleSubmit();
+          }
+        }}
+      >
+        <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+        <div class="space-y-4">
           <editor.Field name="weekNumber">
             {#snippet children(field)}
               {@const errors = failure?.errors?.["weekNumber"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="week-number">Week number</Field.Label>
+                  <Field.Label class="text-sm font-normal text-foreground" for="week-number">Week number</Field.Label>
                   <Input
                     aria-describedby={errors.length ? "week-number-error" : undefined}
                     aria-invalid={errors.length ? true : undefined}
@@ -292,7 +287,7 @@
               {@const errors = failure?.errors?.["weekStart"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="week-start">Week start</Field.Label>
+                  <Field.Label class="text-sm font-normal text-foreground" for="week-start">Week start</Field.Label>
                   <Input
                     aria-invalid={errors.length ? true : undefined}
                     id="week-start"
@@ -315,7 +310,7 @@
               {@const errors = failure?.errors?.["weekEnd"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="week-end">Week end</Field.Label>
+                  <Field.Label class="text-sm font-normal text-foreground" for="week-end">Week end</Field.Label>
                   <Input
                     aria-invalid={errors.length ? true : undefined}
                     id="week-end"
@@ -333,27 +328,30 @@
             {/snippet}
           </editor.Field>
 
+          </div>
+
           <editor.Field name="reportId">
             {#snippet children(field)}
               <input name={field.name} type="hidden" value={field.state.value} />
             {/snippet}
           </editor.Field>
 
-          <FileUpload
-            description="One PDF, up to 10 MB. The report must carry the supervisor signature."
-            id="signed-war"
-            label="Signed weekly report"
-            name="file"
-          />
+          <div class="flex min-h-44 w-full flex-col justify-start">
+            <FileUpload
+              description="One PDF, up to 10 MB. The report must carry the supervisor signature."
+              id="signed-war"
+              label="Signed weekly report"
+              name="file"
+            />
+          </div>
 
           <div class="flex justify-end">
             <Button disabled={editor.state.isSubmitting} size="lg" type="submit">
               Submit signed WAR
             </Button>
           </div>
-        </form>
-      </CardContent>
-    </Card>
+      </form>
+    </section>
 
     <Banner
       description="If Catalyst already holds the week, the upload opens the same week. The hours never count twice."
@@ -362,37 +360,44 @@
   {/if}
 
   {#if weeks.length > 0}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Weeks on record</CardTitle>
-        <CardDescription>
-          A returned week needs a corrected, signed file. A week in review needs no action.
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-2">
+    <section
+      aria-labelledby="weeks-on-record-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2
+        id="weeks-on-record-heading"
+        class="text-lg font-semibold text-foreground"
+      >
+        Weeks on record
+      </h2>
+      <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+        A returned week needs a corrected, signed file. A week in review needs no action.
+      </p>
+
+      <ul class="mt-2 divide-y divide-border">
         {#each weeks as week (week.id)}
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
+          <li class="flex flex-wrap items-center justify-between gap-2 py-3">
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-foreground">Week {week.weekNumber}</p>
-              <p class="text-[13px] text-muted-foreground">
+              <p class="text-base font-semibold text-foreground">Week {week.weekNumber}</p>
+              <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">
                 {formatDateRange(week.weekStart, week.weekEnd)}
                 {#if week.status === "hours_recorded" && week.totalMinutes !== null}
                   · {formatDuration(week.totalMinutes)} recorded
                 {/if}
               </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <StatusBadge
                 label={statusLabel(week.status)}
                 tone={warToneOf(week.status) ?? "neutral"}
               />
-              <span class="text-[12px] text-muted-foreground">
+              <span class="text-sm font-normal tabular-nums text-muted-foreground">
                 Sent {formatDate(week.submittedAt)}
               </span>
             </div>
-          </div>
+          </li>
         {/each}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   {/if}
 </div>

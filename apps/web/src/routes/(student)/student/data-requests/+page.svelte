@@ -3,22 +3,21 @@
   import { z } from "zod";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
+  import CircleXIcon from "@lucide/svelte/icons/circle-x";
+  import Clock3Icon from "@lucide/svelte/icons/clock-3";
+  import InfoIcon from "@lucide/svelte/icons/info";
+  import SendIcon from "@lucide/svelte/icons/send";
 
   import {
     Banner,
     EmptyState,
-    PageHeader,
+    FormActions,
     StatusBadge
   } from "#lib/components/app/index.js";
-  import type { StatusTone } from "#lib/components/app/types.js";
+  import type { IconComponent, StatusTone } from "#lib/components/app/types.js";
+  import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle
-  } from "#lib/components/ui/card/index.js";
   import * as Field from "#lib/components/ui/field/index.js";
   import {
     NativeSelect,
@@ -86,6 +85,21 @@
     const parsed = requestStatusSchema.safeParse(status);
 
     return parsed.success ? requestTones[parsed.data] ?? "neutral" : "neutral";
+  };
+
+  const requestIcons = {
+    approved: CircleCheckIcon,
+    pending: Clock3Icon,
+    rejected: CircleXIcon,
+    submitted: SendIcon,
+  } satisfies Partial<
+    Record<z.infer<typeof requestStatusSchema>, IconComponent>
+  >;
+
+  const iconFor = (status: string) => {
+    const parsed = requestStatusSchema.safeParse(status);
+
+    return parsed.success ? requestIcons[parsed.data] ?? InfoIcon : InfoIcon;
   };
 
   let { data, form: actionForm }: PageProps = $props();
@@ -160,7 +174,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <PageHeader
+  <StudentPageHeader
     description="Ask the school to show, correct, or delete a record. The school answers each request with the action it took."
     title="Data requests"
   />
@@ -178,32 +192,39 @@
     />
   {/if}
 
-  <Card>
-    <CardHeader>
-      <CardTitle class="text-lg font-semibold">Send a request</CardTitle>
-      <CardDescription>
-        State the record and the change you need. Do not add another person’s data.
-      </CardDescription>
-    </CardHeader>
-    <CardContent>
-      <form
-        action="?/submit"
-        class="grid gap-4"
-        method="POST"
-        novalidate
-        onsubmit={(event) => {
-          event.preventDefault();
-          if (!form.state.isSubmitting) {
-            void form.handleSubmit();
-          }
-        }}
-      >
-        <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+  <div class="w-full max-w-[40rem]">
+    <form
+      action="?/submit"
+      class="space-y-8"
+      method="POST"
+      novalidate
+      onsubmit={(event) => {
+        event.preventDefault();
+        if (!form.state.isSubmitting) {
+          void form.handleSubmit();
+        }
+      }}
+    >
+      <input name="assignment" type="hidden" value={data.scope.assignmentId} />
+      <section aria-labelledby="send-request-heading" class="space-y-4">
+        <div class="space-y-1">
+          <h2
+            id="send-request-heading"
+            class="text-lg font-semibold text-balance text-foreground"
+          >
+            Send a request
+          </h2>
+          <p class="max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
+            State the record and the change you need. Do not add another person’s data.
+          </p>
+        </div>
         <form.Field name="type">
           {#snippet children(field)}
             {@const errors = failure?.errors?.["type"] ?? messages(field.state.meta.errors)}
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="request-type">Request type</Field.Label>
+              <Field.Label class="text-sm font-normal text-foreground" for="request-type">
+                Request type
+              </Field.Label>
               <NativeSelect
                 class="w-full sm:w-64"
                 id="request-type"
@@ -229,7 +250,9 @@
           {#snippet children(field)}
             {@const errors = failure?.errors?.["details"] ?? messages(field.state.meta.errors)}
             <Field.Field data-invalid={errors.length ? true : undefined}>
-              <Field.Label for="request-details">Details</Field.Label>
+              <Field.Label class="text-sm font-normal text-foreground" for="request-details">
+                Details
+              </Field.Label>
               <Textarea
                 aria-invalid={errors.length ? true : undefined}
                 id="request-details"
@@ -249,13 +272,20 @@
             </Field.Field>
           {/snippet}
         </form.Field>
+      </section>
 
-        <div class="flex justify-end">
-          <Button disabled={form.state.isSubmitting} type="submit">Send the request</Button>
-        </div>
-      </form>
-    </CardContent>
-  </Card>
+      <FormActions>
+        <Button
+          class="w-full sm:w-auto"
+          disabled={form.state.isSubmitting}
+          size="lg"
+          type="submit"
+        >
+          Send the request
+        </Button>
+      </FormActions>
+    </form>
+  </div>
 
   {#if requests.length === 0}
     <EmptyState
@@ -263,33 +293,47 @@
       title="No request yet"
     />
   {:else}
-    <Card>
-      <CardHeader>
-        <CardTitle class="text-lg font-semibold">Your requests</CardTitle>
-      </CardHeader>
-      <CardContent class="grid gap-3">
+    <section
+      aria-labelledby="your-requests-heading"
+      class="rounded-2xl bg-card p-5 sm:p-6"
+    >
+      <h2
+        id="your-requests-heading"
+        class="text-lg font-semibold text-foreground"
+      >
+        Your requests
+      </h2>
+      <ul class="mt-2 divide-y divide-border/70">
         {#each requests as request (request.id)}
-          <div class="rounded-lg border border-border bg-card p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-sm font-semibold capitalize text-foreground">
+          <li class="py-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <p class="text-base font-semibold capitalize text-foreground">
                 {request.type}
               </p>
-              <StatusBadge label={request.status} tone={toneFor(request.status)} />
+              <StatusBadge
+                icon={iconFor(request.status)}
+                label={request.status}
+                tone={toneFor(request.status)}
+              />
             </div>
-            <p class="mt-1 text-[13px] leading-5 text-muted-foreground">
+            <p
+              class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground"
+            >
               {request.details}
             </p>
-            <p class="mt-1 text-[12px] text-muted-foreground">
+            <p class="mt-1 text-sm font-normal text-muted-foreground">
               Sent {formatDate(String(request.createdAt))}
             </p>
             {#if request.actionTaken}
-              <p class="mt-1 text-[13px] text-foreground">
+              <p
+                class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-foreground"
+              >
                 Action taken: {request.actionTaken}
               </p>
             {/if}
-          </div>
+          </li>
         {/each}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   {/if}
 </div>
