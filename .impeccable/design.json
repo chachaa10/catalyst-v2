@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-15T21:20:00Z",
+  "generatedAt": "2026-12-09T00:00:00Z",
   "title": "Design System: Catalyst Internship Portal",
   "extensions": {
     "colorMeta": {
@@ -258,6 +258,186 @@
           "#cbd5e1",
           "#f8fafc"
         ]
+      },
+      "wallet-deep": {
+        "role": "primary",
+        "displayName": "Wallet Deep",
+        "canonical": "#0b3d91",
+        "tonalRamp": [
+          "#041533",
+          "#072557",
+          "#093277",
+          "#0b3d91",
+          "#486eac",
+          "#859ec8",
+          "#c2cee4",
+          "#e2e8f2"
+        ]
+      },
+      "wallet-accent": {
+        "role": "primary",
+        "displayName": "Wallet Accent",
+        "canonical": "#2f7bff",
+        "tonalRamp": [
+          "#102b59",
+          "#1c4a99",
+          "#2765d1",
+          "#2f7bff",
+          "#639cff",
+          "#97bdff",
+          "#cbdeff",
+          "#e6efff"
+        ]
+      },
+      "dark-wallet-deep": {
+        "role": "primary",
+        "displayName": "Dark Wallet Deep",
+        "canonical": "#8fb8ff",
+        "tonalRamp": [
+          "#324059",
+          "#566e99",
+          "#7597d1",
+          "#8fb8ff",
+          "#abcaff",
+          "#c7dcff",
+          "#e3edff",
+          "#f2f6ff"
+        ]
+      },
+      "dark-wallet-accent": {
+        "role": "primary",
+        "displayName": "Dark Wallet Accent",
+        "canonical": "#5ea2ff",
+        "tonalRamp": [
+          "#213959",
+          "#386199",
+          "#4d85d1",
+          "#5ea2ff",
+          "#86b9ff",
+          "#aed0ff",
+          "#d7e8ff",
+          "#ecf4ff"
+        ]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Primary Soft",
+        "canonical": "#e0f0fd",
+        "tonalRamp": [
+          "#4e5459",
+          "#869098",
+          "#b8c5cf",
+          "#e0f0fd",
+          "#e8f4fe",
+          "#f0f8fe",
+          "#f7fbfe",
+          "#fbfdff"
+        ]
+      },
+      "primary-ink": {
+        "role": "primary",
+        "displayName": "Primary Ink",
+        "canonical": "#005a9e",
+        "tonalRamp": [
+          "#002037",
+          "#00365f",
+          "#004a82",
+          "#005a9e",
+          "#4083b6",
+          "#80acce",
+          "#bfd6e7",
+          "#e0ebf3"
+        ]
+      },
+      "dark-primary-soft": {
+        "role": "primary",
+        "displayName": "Dark Primary Soft",
+        "canonical": "#16304d",
+        "tonalRamp": [
+          "#08111b",
+          "#0d1d2e",
+          "#12273f",
+          "#16304d",
+          "#50647a",
+          "#8a98a6",
+          "#c5cbd2",
+          "#e3e6ea"
+        ]
+      },
+      "dark-primary-ink": {
+        "role": "primary",
+        "displayName": "Dark Primary Ink",
+        "canonical": "#8fc7f5",
+        "tonalRamp": [
+          "#324656",
+          "#567793",
+          "#75a3c9",
+          "#8fc7f5",
+          "#abd5f8",
+          "#c7e3fa",
+          "#e3f1fc",
+          "#f2f8fe"
+        ]
+      },
+      "success-soft": {
+        "role": "tertiary",
+        "displayName": "Success Soft",
+        "canonical": "#e6f2ec",
+        "tonalRamp": [
+          "#505553",
+          "#8a918e",
+          "#bdc6c2",
+          "#e6f2ec",
+          "#ecf5f1",
+          "#f2f8f6",
+          "#f9fcfa",
+          "#fcfdfd"
+        ]
+      },
+      "success-ink": {
+        "role": "tertiary",
+        "displayName": "Success Ink",
+        "canonical": "#2f6b4f",
+        "tonalRamp": [
+          "#10251c",
+          "#1c402f",
+          "#275841",
+          "#2f6b4f",
+          "#63907b",
+          "#97b5a7",
+          "#cbdad3",
+          "#e6edea"
+        ]
+      },
+      "dark-success-soft": {
+        "role": "tertiary",
+        "displayName": "Dark Success Soft",
+        "canonical": "#10301f",
+        "tonalRamp": [
+          "#06110b",
+          "#0a1d13",
+          "#0d2719",
+          "#10301f",
+          "#4c6457",
+          "#88988f",
+          "#c3cbc7",
+          "#e2e6e4"
+        ]
+      },
+      "dark-success-ink": {
+        "role": "tertiary",
+        "displayName": "Dark Success Ink",
+        "canonical": "#6ee7a8",
+        "tonalRamp": [
+          "#26513b",
+          "#428b65",
+          "#5abd8a",
+          "#6ee7a8",
+          "#92edbe",
+          "#b6f3d4",
+          "#dbf9e9",
+          "#eefcf5"
+        ]
       }
     },
     "typographyMeta": {
@@ -387,6 +567,14 @@
       "description": "The content surface. One border, no shadow at rest, and no nested panels.",
       "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">Weekly report</h2><p class=\"ds-panel-text\">Week 4 of 12. The adviser has not reviewed this report.</p></section>",
       "css": ".ds-panel { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 16px; padding: 24px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-panel-title { margin: 0 0 6px; color: #1E293B; font-size: 20px; font-weight: 600; line-height: 1.35; } .ds-panel-text { margin: 0; color: #64748B; font-size: 16px; line-height: 1.6; }"
+    },
+    {
+      "name": "Wallet Balance Hero",
+      "kind": "custom",
+      "refersTo": "wallet-balance",
+      "description": "Student dashboard only. Hours remaining as a wallet balance with a thick progress bar and scale endpoints.",
+      "html": "<section class=\"ds-wallet\"><p class=\"ds-wallet-line\"><span class=\"ds-wallet-balance\">350</span> <span class=\"ds-wallet-unit\">h left</span></p><p class=\"ds-wallet-recorded\">135 h recorded · target 485 h</p><div class=\"ds-wallet-track\"><div class=\"ds-wallet-fill\"></div></div><div class=\"ds-wallet-scale\"><span>0 h</span><span>485 h target</span></div></section>",
+      "css": ".ds-wallet { background: var(--card, #FFFFFF); border-radius: 16px; padding: 24px; font-family: 'Libre Franklin', ui-sans-serif, system-ui, sans-serif; } .ds-wallet-line { margin: 0; display: flex; align-items: baseline; gap: 12px; } .ds-wallet-balance { color: var(--wallet-deep, #0B3D91); font-size: 72px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .ds-wallet-unit { color: var(--wallet-accent, #2F7BFF); font-size: 30px; font-weight: 600; } .ds-wallet-recorded { margin: 8px 0 0; color: #64748B; font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; } .ds-wallet-track { margin-top: 16px; height: 12px; border-radius: 999px; background: var(--primary-soft, #E0F0FD); } .ds-wallet-fill { height: 100%; width: 28%; border-radius: inherit; background: var(--wallet-accent, #2F7BFF); } .ds-wallet-scale { margin-top: 8px; display: flex; justify-content: space-between; color: #64748B; font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }"
     }
   ],
   "narrative": {
@@ -433,6 +621,11 @@
       {
         "name": "The Where It Happened Rule",
         "body": "Feedback appears next to the control that caused it. A toast reports the result of a save. A toast never replaces a field error.",
+        "section": "components"
+      },
+      {
+        "name": "The Wallet Balance Rule",
+        "body": "On the student dashboard only, hours remaining act as a wallet balance checked first each morning. Show one solid primary action. Show each status once with a marker and text. Separate panels by surface and spacing, not by panel borders.",
         "section": "components"
       }
     ],
