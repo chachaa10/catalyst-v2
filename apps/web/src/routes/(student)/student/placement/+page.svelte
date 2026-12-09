@@ -630,6 +630,7 @@
   <StudentPageHeader
     description="Send the company acceptance form, the MOA, and the SCR in one folder. Your adviser checks the folder. Receipt is not permission to start."
     title="Initial folder"
+    titleClass="text-wallet-deep"
   >
     {#snippet actions()}
       <Button href="/student/templates" variant="outline">Read the forms</Button>
@@ -647,54 +648,69 @@
   />
 
   {#if clearance?.state === "cleared"}
-    <div
-      class="flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-success-ink"
-    >
-      <CircleCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div class="grid gap-0.5">
-        <p class="text-sm font-semibold">Cleared to start</p>
-        <p class="text-sm">
+    <div class="flex items-start gap-3 rounded-2xl bg-primary-soft p-5 sm:p-6">
+      <CircleCheckIcon
+        class="mt-1 size-5 shrink-0 text-wallet-deep"
+        aria-hidden="true"
+      />
+      <div class="grid gap-1">
+        <h2 class="text-xl font-semibold text-wallet-deep sm:text-2xl">
+          Cleared to start
+        </h2>
+        <p class="text-sm leading-6 text-foreground">
           The adviser cleared the folder. You can start OJT and keep the
           original signed papers.
         </p>
       </div>
     </div>
   {:else if clearance?.state === "returned"}
-    <div
-      class="flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2.5 text-danger-ink"
-    >
-      <CircleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <p class="text-sm font-semibold">The adviser returned the folder</p>
-        <p class="text-sm">
+    <div class="flex items-start gap-3 rounded-2xl bg-primary-soft p-5 sm:p-6">
+      <CircleAlertIcon
+        class="mt-1 size-5 shrink-0 text-wallet-deep"
+        aria-hidden="true"
+      />
+      <div class="grid gap-1">
+        <h2 class="text-xl font-semibold text-wallet-deep sm:text-2xl">
+          The adviser returned the folder
+        </h2>
+        <p class="text-sm leading-6 text-foreground">
           Read the reason beside the checklist. Then send the full corrected
           set. Earlier versions stay in the folder history.
         </p>
-        <p class="text-sm">{latest?.returnReason ?? "The adviser named an item to correct."}</p>
+        <p
+          class="mt-2 max-w-[65ch] text-sm leading-6 font-semibold text-foreground"
+        >
+          {latest?.returnReason ?? "The adviser named an item to correct."}
+        </p>
       </div>
     </div>
   {:else if clearance?.state === "needs_review"}
-    <div
-      class="flex items-start gap-2 rounded-xl bg-primary-soft px-3 py-2.5 text-primary-ink"
-    >
-      <InfoIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div class="grid gap-0.5">
-        <p class="text-sm font-semibold">The folder is with your adviser</p>
-        <p class="text-sm">
+    <div class="flex items-start gap-3 rounded-2xl bg-primary-soft p-5 sm:p-6">
+      <InfoIcon
+        class="mt-1 size-5 shrink-0 text-wallet-deep"
+        aria-hidden="true"
+      />
+      <div class="grid gap-1">
+        <h2 class="text-xl font-semibold text-wallet-deep sm:text-2xl">
+          The folder is with your adviser
+        </h2>
+        <p class="text-sm leading-6 text-foreground">
           No action is needed while the adviser checks the folder. OJT has not
           begun.
         </p>
       </div>
     </div>
   {:else if clearance}
-    <div class="flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5">
+    <div class="flex items-start gap-3 rounded-2xl bg-primary-soft p-5 sm:p-6">
       <InfoIcon
-        class="mt-0.5 size-4 shrink-0 text-muted-foreground"
+        class="mt-1 size-5 shrink-0 text-wallet-deep"
         aria-hidden="true"
       />
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <p class="text-sm font-semibold">{statusLabel(clearance.state)}</p>
-        <p class="text-sm text-muted-foreground">
+      <div class="grid gap-1">
+        <h2 class="text-xl font-semibold text-wallet-deep sm:text-2xl">
+          {statusLabel(clearance.state)}
+        </h2>
+        <p class="text-sm leading-6 text-foreground">
           OJT has not begun. Receipt is not permission to start.
         </p>
       </div>
@@ -808,7 +824,9 @@
         </p>
       </div>
 
-      <p class="text-sm text-muted-foreground">Revision {receipt.revision}</p>
+      <p class="text-sm font-semibold text-wallet-deep tabular-nums">
+        Revision {receipt.revision}
+      </p>
 
       <dl class="grid gap-2 text-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -881,7 +899,11 @@
         {#each [...clearance.submissions].reverse() as copy (copy.id)}
           <li class="space-y-1">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-sm font-semibold text-foreground">Revision {copy.revision}</p>
+              <p
+                class="text-sm font-semibold text-wallet-deep tabular-nums"
+              >
+                Revision {copy.revision}
+              </p>
               <StatusBadge
                 label={statusLabel(copy.decision)}
                 tone={submissionTone(copy.decision)}
@@ -961,7 +983,12 @@
                     <span class="text-sm font-semibold text-foreground">
                       Catalyst offer
                     </span>
-                    <span class="text-sm leading-6 text-muted-foreground">
+                    <span
+                      class={cn(
+                        "text-sm leading-6 text-muted-foreground",
+                        field.state.value === "portal" && "text-primary-ink"
+                      )}
+                    >
                       {#if acceptedOffer}
                         {acceptedOffer.companyName} · {acceptedOffer.postingTitle}
                       {:else}
@@ -988,7 +1015,12 @@
                     <span class="text-sm font-semibold text-foreground">
                       Outside company
                     </span>
-                    <span class="text-sm leading-6 text-muted-foreground">
+                    <span
+                      class={cn(
+                        "text-sm leading-6 text-muted-foreground",
+                        field.state.value === "outside" && "text-primary-ink"
+                      )}
+                    >
                       The company needs no Catalyst account. Enter its name and
                       address.
                     </span>
