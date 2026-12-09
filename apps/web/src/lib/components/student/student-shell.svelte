@@ -198,7 +198,7 @@
         class="border-b border-border"
       >
         <div
-          class="mx-auto flex w-full max-w-[55rem] overflow-x-auto px-4 sm:px-6"
+          class="mx-auto flex w-full max-w-[55rem] overflow-x-auto px-4 sm:px-6 lg:max-w-[64rem] xl:max-w-[80rem] 2xl:max-w-[88rem]"
         >
           {#each currentSection.pages as item (item.href)}
             {@const active = isCurrentPage(pathname, item.href)}
@@ -219,7 +219,9 @@
       </nav>
     {/if}
 
-    <div class="mx-auto w-full max-w-[55rem] px-4 py-6 sm:px-6">
+    <div
+      class="mx-auto w-full max-w-[55rem] px-4 py-6 sm:px-6 lg:max-w-[64rem] xl:max-w-[80rem] 2xl:max-w-[88rem]"
+    >
       {@render children()}
     </div>
   </main>

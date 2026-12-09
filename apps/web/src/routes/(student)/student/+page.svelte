@@ -290,10 +290,19 @@
     title="Your OJT record"
   />
 
-  <section
-    aria-label="Next action"
-    class="rounded-2xl bg-card p-5 sm:p-6"
-  >
+  {#if hoursFailure !== null && hoursFailure.code !== "NOT_FOUND"}
+    <Banner
+      description={hoursFailure.message}
+      title="Hours are not available"
+      tone="warning"
+    />
+  {/if}
+
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <section
+      aria-label="Next action"
+      class="h-full rounded-2xl bg-card p-5 sm:p-6 md:col-span-2 lg:col-span-4"
+    >
     <div class="flex flex-wrap items-center gap-2">
       <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
       <span class="text-sm font-normal text-muted-foreground">Next action</span>
@@ -329,18 +338,10 @@
     </div>
   </section>
 
-  {#if hoursFailure !== null && hoursFailure.code !== "NOT_FOUND"}
-    <Banner
-      description={hoursFailure.message}
-      title="Hours are not available"
-      tone="warning"
-    />
-  {/if}
-
-  <section
-    aria-labelledby="hours-heading"
-    class="rounded-2xl bg-card p-5 sm:p-6"
-  >
+    <section
+      aria-labelledby="hours-heading"
+      class="h-full rounded-2xl bg-card p-5 sm:p-6 md:col-span-1 lg:col-span-2"
+    >
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <h2 id="hours-heading" class="text-lg font-semibold text-foreground">
         Hours
@@ -389,10 +390,10 @@
     </div>
   </section>
 
-  <section
-    aria-labelledby="placement-heading"
-    class="rounded-2xl bg-card p-5 sm:p-6"
-  >
+    <section
+      aria-labelledby="placement-heading"
+      class="h-full rounded-2xl bg-card p-5 sm:p-6 md:col-span-1 lg:col-span-2"
+    >
     <h2 id="placement-heading" class="text-lg font-semibold text-foreground">
       Placement and folder
     </h2>
@@ -462,10 +463,10 @@
     {/if}
   </section>
 
-  <section
-    aria-labelledby="weekly-reports-heading"
-    class="rounded-2xl bg-card p-5 sm:p-6"
-  >
+    <section
+      aria-labelledby="weekly-reports-heading"
+      class="h-full rounded-2xl bg-card p-5 sm:p-6 md:col-span-1 lg:col-span-2 lg:row-span-2"
+    >
     <h2
       id="weekly-reports-heading"
       class="text-lg font-semibold text-foreground"
@@ -511,23 +512,25 @@
     </Button>
   </section>
 
-  <StudentNotices
-    action="?/markRead"
-    board={{ counts: data.counts, notices: data.notices }}
-    {form}
-    links={{
-      "clearance_submission": { href: "/student/placement", label: "Open the initial folder" },
-      "narrative_report": { href: "/student/records", label: "Open OJT records" },
-      "war_submission": { href: "/student/war", label: "Open weekly reports" },
-    }}
-    scope={data.scope}
-    title="Notices"
-  />
+    <div class="flex h-full flex-col md:col-span-1 lg:col-span-2 *:flex-1">
+      <StudentNotices
+        action="?/markRead"
+        board={{ counts: data.counts, notices: data.notices }}
+        {form}
+        links={{
+          "clearance_submission": { href: "/student/placement", label: "Open the initial folder" },
+          "narrative_report": { href: "/student/records", label: "Open OJT records" },
+          "war_submission": { href: "/student/war", label: "Open weekly reports" },
+        }}
+        scope={data.scope}
+        title="Notices"
+      />
+    </div>
 
-  <section
-    aria-labelledby="announcements-heading"
-    class="rounded-2xl bg-card p-5 sm:p-6"
-  >
+    <section
+      aria-labelledby="announcements-heading"
+      class="h-full rounded-2xl bg-card p-5 sm:p-6 md:col-span-1 lg:col-span-2"
+    >
     <h2
       id="announcements-heading"
       class="text-base font-semibold text-muted-foreground"
@@ -570,5 +573,6 @@
         {/each}
       </ul>
     {/if}
-  </section>
+    </section>
+  </div>
 </div>
