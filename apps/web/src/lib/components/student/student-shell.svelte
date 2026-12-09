@@ -71,7 +71,7 @@
 
 <div class="flex h-svh flex-col bg-background text-foreground">
   <header
-    class="sticky top-0 z-40 flex h-15 shrink-0 items-center gap-4 border-b border-border bg-card px-4 sm:px-6"
+    class="sticky top-0 z-40 grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-card px-4 sm:px-6"
   >
     <a
       href="/"
@@ -92,27 +92,28 @@
       </span>
     </a>
 
-    <nav aria-label="Student" class="hidden items-center gap-1 lg:flex">
+    <nav
+      aria-label="Student"
+      class="hidden items-center justify-self-center gap-1 lg:flex"
+    >
       {#each sections as section (section.href)}
-        {@const Icon = icons[section.icon]}
         {@const active = currentSection?.href === section.href}
         <a
           href={section.href}
           aria-current={active ? "page" : undefined}
           class={cn(
-            "inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            "inline-flex min-h-11 items-center rounded-lg px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             active
               ? "bg-primary-soft font-semibold text-primary-ink"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              : "font-normal text-muted-foreground hover:text-foreground"
           )}
         >
-          <Icon class="size-5 shrink-0" aria-hidden="true" />
           <span>{section.label}</span>
         </a>
       {/each}
     </nav>
 
-    <div class="ml-auto shrink-0">
+    <div class="shrink-0 justify-self-end">
       <DropdownMenu>
         <DropdownMenuTrigger>
           {#snippet child({ props })}
