@@ -4,7 +4,6 @@ import { dataRequestTypes, studentIdPattern } from "./domain/students";
 
 export {
   csvColumns,
-  studentFieldNames,
   studentIdPattern,
   studentYearLevels,
 } from "./domain/students";

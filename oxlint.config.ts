@@ -20,10 +20,7 @@ export default defineConfig({
     landmines,
     antiSlop,
   ],
-  ignorePatterns: [
-    ...(core.ignorePatterns ?? []),
-    "apps/web/src/lib/components/ui/**/*.svelte",
-  ],
+  ignorePatterns: [...(core.ignorePatterns ?? [])],
   jsPlugins: [
     { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
     ...shadcn.jsPlugins,
@@ -33,6 +30,19 @@ export default defineConfig({
   options: { typeAware: true },
   plugins: ["typescript"],
   rules: {
+    "no-unused-vars": [
+      "error",
+      {
+        args: "all",
+        argsIgnorePattern: "^$",
+        caughtErrors: "all",
+        caughtErrorsIgnorePattern: "^$",
+        destructuredArrayIgnorePattern: "^$",
+        ignoreRestSiblings: false,
+        ignoreUsingDeclarations: false,
+        varsIgnorePattern: "^$",
+      },
+    ],
     "catalyst/no-comments": "error",
     "landmines-style/no-comments": "off",
     "typescript/consistent-type-assertions": [
@@ -55,7 +65,7 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ["**/*.test.ts", "**/generated/**"],
+      files: ["**/generated/**"],
       rules: {
         "typescript/consistent-type-assertions": "off",
         "typescript/no-explicit-any": "off",

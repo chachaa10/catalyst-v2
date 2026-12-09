@@ -21,6 +21,9 @@ export interface PermissionScope {
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const permissionCellSchema = z.object({
   action: z.string(),
   allowed: z.boolean(),
@@ -262,9 +265,11 @@ const commitResult = async (
     return;
   }
 
-  client.setQueryData(queryKey, reconcile(confirmed, outcome.allowed), {
-    updatedAt: outcome.status === "changed" ? undefined : updatedAt,
-  });
+  client.setQueryData(
+    queryKey,
+    reconcile(confirmed, outcome.allowed),
+    setDataOptions(outcome.status === "changed" ? undefined : updatedAt)
+  );
 
   if (outcome.status === "changed") {
     await client.invalidateQueries({ exact: true, queryKey });

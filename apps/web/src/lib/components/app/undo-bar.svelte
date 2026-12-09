@@ -9,7 +9,6 @@
   let {
     open = $bindable(false),
     message,
-    undoLabel = "Undo",
     onUndo,
     onDismiss,
     seconds = 10,
@@ -18,7 +17,6 @@
   }: {
     open?: boolean;
     message: string;
-    undoLabel?: string;
     onUndo?: () => void | Promise<void>;
     onDismiss?: () => void;
     seconds?: number;
@@ -73,7 +71,7 @@
       class={inline ? "min-h-11" : undefined}
       onclick={() => void onUndo?.()}
     >
-      {undoLabel}
+      Undo
     </Button>
     <Button
       variant="ghost"

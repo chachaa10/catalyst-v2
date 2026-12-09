@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -16,6 +15,7 @@ import type { EmployerOpeningRows } from "./employer-rows";
 import { repositoryRoot } from "./env";
 import { expectAnnouncement, expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
+import { expect, test } from "./test";
 
 const otherCompanyEmail = "e2e.employer2@horizonlabs.test";
 
@@ -46,11 +46,7 @@ const openPage = async (page: Page, route: string) => {
   await page.waitForLoadState("networkidle");
 };
 
-const clickUntilDialog = async (
-  page: Page,
-  control: Locator,
-  dialog: Locator
-) => {
+const clickUntilDialog = async (control: Locator, dialog: Locator) => {
   await expect(async () => {
     await control.click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
@@ -420,10 +416,10 @@ test.describe("the employer screens on a phone and a keyboard", () => {
     const light = await colorsOf(page, "In review");
     expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
 
-    await page.addInitScript(() => {
+    await page.reload();
+    await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await page.reload();
     await expect(nextAction(page).getByText("In review")).toBeVisible();
     const dark = await colorsOf(page, "In review");
     expect(contrastRatio(dark.text, dark.fill)).toBeGreaterThanOrEqual(4.5);
@@ -459,7 +455,6 @@ test.describe("the employer application actions", () => {
     );
     await page.getByLabel("Answer deadline").fill(offerDeadline);
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Send the offer" }),
       page.getByRole("alertdialog")
     );
@@ -485,7 +480,6 @@ test.describe("the employer application actions", () => {
 
     const dialog = page.getByRole("alertdialog");
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Send the offer" }),
       dialog
     );
@@ -518,7 +512,6 @@ test.describe("the employer application actions", () => {
     await expect(nextAction(page).getByText("New")).toBeVisible();
     const dialog = page.getByRole("alertdialog");
     await clickUntilDialog(
-      page,
       page.getByRole("button", { name: "Reject the application", exact: true }),
       dialog
     );
@@ -558,7 +551,7 @@ const shotOf = async (page: Page, name: string, width: number) => {
     fullPage: true,
     path: path.join(
       evidenceDir,
-      `${process.env.ISSUE40_PHASE ?? "after"}-${name}.png`
+      `${process.env["ISSUE40_PHASE"] ?? "after"}-${name}.png`
     ),
   });
 };
@@ -613,8 +606,8 @@ const captureStates = (device: { name: string; width: number }) => {
 
 test.describe("the before and after states for the pull request", () => {
   test.skip(
-    process.env.ISSUE40_SHOTS === undefined ||
-      process.env.ISSUE40_SHOTS.length === 0,
+    process.env["ISSUE40_SHOTS"] === undefined ||
+      process.env["ISSUE40_SHOTS"].length === 0,
     "Set ISSUE40_SHOTS=1 to write the screenshots."
   );
 

@@ -102,7 +102,7 @@
               <div class="flex items-center gap-2">
                 <StatusBadge
                   label={statusLabel(folder.state)}
-                  tone={toneFor(folder.state)}
+                  tone={toneFor(folder.state) ?? "neutral"}
                 />
                 <Button href={`/adviser/folders/${folder.id}`} size="sm" variant="outline">
                   Open the folder
@@ -143,7 +143,7 @@
             <div class="flex items-center gap-2">
               <StatusBadge
                 label={statusLabel(placement.clearanceState)}
-                tone={toneFor(placement.clearanceState)}
+                tone={toneFor(placement.clearanceState) ?? "neutral"}
               />
               <Button href={`/adviser/placements/${placement.id}`} size="sm" variant="outline">
                 Open the record

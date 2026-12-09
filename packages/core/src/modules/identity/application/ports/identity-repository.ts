@@ -16,7 +16,7 @@ import type { Role } from "@core/shared/roles";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-export interface SetAccountActiveInput {
+interface SetAccountActiveInput {
   active: boolean;
   actorId: string;
   actorRole: string;

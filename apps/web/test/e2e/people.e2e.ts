@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { expectAnnouncement, expectHeading, expectShell } from "./journeys";
+import { expect, test } from "./test";
 
 test.describe("people screens", () => {
   test("the student list reveals the bulk action and asks for confirmation", async ({

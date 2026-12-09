@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { roleLabels, workSections } from "@/lib/navigation/work-nav";
@@ -13,6 +12,7 @@ import {
   employerEmail,
   studentEmail,
 } from "./session";
+import { expect, test } from "./test";
 
 interface RoleFacts {
   email: string;

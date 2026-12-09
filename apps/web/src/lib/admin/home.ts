@@ -1,6 +1,6 @@
 import type { StatusTone } from "#lib/components/app/types.js";
 
-export type ReadResult<T> = { ok: false } | { ok: true; value: T };
+type ReadResult<T> = { ok: false } | { ok: true; value: T };
 
 export interface AdminTermFact {
   code: string;
@@ -32,7 +32,7 @@ export interface AdminSetupInput {
   term: AdminTermFact | null;
 }
 
-export type AdminActionState =
+type AdminActionState =
   | "access"
   | "courses"
   | "ready"
@@ -53,7 +53,7 @@ export interface AdminNextAction {
   tone: StatusTone;
 }
 
-export type AdminCheckState = "blocked" | "done" | "open";
+type AdminCheckState = "blocked" | "done" | "open";
 
 export interface AdminSetupCheck {
   href: string;

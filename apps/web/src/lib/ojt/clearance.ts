@@ -40,7 +40,7 @@ export const clearanceDocumentRules: ClearanceDocumentRule[] = [
   },
 ];
 
-export const maxFolderFileBytes = 10 * 1024 * 1024;
+const maxFolderFileBytes = 10 * 1024 * 1024;
 
 export const folderSlotMarkers = [
   { field: "companyAcceptance", marker: "savedCompanyAcceptance" },
@@ -57,7 +57,7 @@ export const folderSlotKinds: Record<FolderSlotKey, ClearanceDocKind> = {
   statementOfCoResponsibility: "statement_of_co_responsibility",
 };
 
-export interface FolderValues {
+interface FolderValues {
   outsideCompanyAddress: string;
   outsideCompanyName: string;
   route: FolderRoute | "";
@@ -68,11 +68,11 @@ export type FolderSlotKey =
   | "memorandum"
   | "statementOfCoResponsibility";
 
-export type FolderFiles = Record<FolderSlotKey, File | null>;
+type FolderFiles = Record<FolderSlotKey, File | null>;
 
-export type FolderFieldErrors = Record<string, string>;
+type FolderFieldErrors = Record<string, string>;
 
-export interface FolderCheck {
+interface FolderCheck {
   fieldErrors: FolderFieldErrors;
 
   files: FolderFiles;
@@ -139,17 +139,18 @@ export const checkFolderInput = (
   const outsideCompanyAddress = textOf(input.outsideCompanyAddress);
 
   if (route === "") {
-    fieldErrors.route = "Choose the Catalyst offer or the outside company.";
+    fieldErrors["route"] = "Choose the Catalyst offer or the outside company.";
   } else if (route === "portal" && !options.hasAcceptedOffer) {
-    fieldErrors.route =
+    fieldErrors["route"] =
       "Accept a Catalyst offer before you send this folder, or choose an outside company.";
   } else if (route === "outside") {
     if (outsideCompanyName.length === 0) {
-      fieldErrors.outsideCompanyName = "Enter the outside company name.";
+      fieldErrors["outsideCompanyName"] = "Enter the outside company name.";
     }
 
     if (outsideCompanyAddress.length === 0) {
-      fieldErrors.outsideCompanyAddress = "Enter the outside company address.";
+      fieldErrors["outsideCompanyAddress"] =
+        "Enter the outside company address.";
     }
   }
 

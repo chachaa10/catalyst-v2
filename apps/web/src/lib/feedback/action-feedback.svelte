@@ -67,18 +67,6 @@
   let shown = "";
   let shownSubmission = 0;
 
-  const countSubmission = () => {
-    submissions += 1;
-  };
-
-  $effect(() => {
-    document.addEventListener("submit", countSubmission, true);
-
-    return () => {
-      document.removeEventListener("submit", countSubmission, true);
-    };
-  });
-
   $effect(() => {
     const seq = submissions;
     const result = outcome;
@@ -95,7 +83,21 @@
 
     shown = key;
     shownSubmission = seq;
-    actionToast({ link, text: result.text, title, tone: result.tone });
+
+    const feedback: ActionFeedback = {
+      text: result.text,
+      tone: result.tone,
+    };
+
+    if (link !== undefined) {
+      feedback.link = link;
+    }
+
+    if (title !== undefined) {
+      feedback.title = title;
+    }
+
+    actionToast(feedback);
 
     
     
@@ -106,3 +108,9 @@
     }
   });
 </script>
+
+<svelte:document
+  onsubmitcapture={() => {
+    submissions += 1;
+  }}
+/>

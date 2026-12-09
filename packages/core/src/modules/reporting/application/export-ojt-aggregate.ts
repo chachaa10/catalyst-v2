@@ -57,11 +57,16 @@ export const exportOjtAggregate = Effect.fn("reporting.exportOjtAggregate")(
   }) {
     const now = input.now ?? (yield* DateTime.nowAsDate);
 
-    const aggregate = yield* loadOjtAggregate({
+    const query: Parameters<typeof loadOjtAggregate>[0] = {
       action: "export",
       actor: input.actor,
-      filter: input.filter,
-    });
+    };
+
+    if (input.filter !== undefined) {
+      query.filter = input.filter;
+    }
+
+    const aggregate = yield* loadOjtAggregate(query);
 
     const csv = ojtAggregateCsv(aggregate, now, {
       status: input.filter?.status ?? null,

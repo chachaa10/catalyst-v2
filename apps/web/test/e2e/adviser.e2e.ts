@@ -1,8 +1,7 @@
-import { expect, request, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { adminCredentials, baseURL } from "./env";
 import { expectHeading } from "./journeys";
+import { expect, request, test } from "./test";
 
 const adviserEmail = "e2e.adviser@lcc.edu.ph";
 

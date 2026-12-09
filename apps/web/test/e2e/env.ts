@@ -11,7 +11,7 @@ import { LOCAL_DATABASE_URL } from "@catalyst-v2/db";
 /** The repository root, four levels above this file. */
 export const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
-export const appRoot = path.join(repositoryRoot, "apps/web");
+const appRoot = path.join(repositoryRoot, "apps/web");
 
 /** Load one environment file without overwriting a set value. */
 const loadEnvFile = (file: string) => {
@@ -21,8 +21,8 @@ const loadEnvFile = (file: string) => {
 
   for (const line of readFileSync(file, "utf-8").split("\n")) {
     const match = /^(?<key>[A-Z_]+)=(?<value>.*)$/u.exec(line.trim());
-    const key = match?.groups?.key;
-    const value = match?.groups?.value;
+    const key = match?.groups?.["key"];
+    const value = match?.groups?.["value"];
 
     if (
       key === undefined ||
@@ -42,16 +42,16 @@ loadEnvFile(path.join(appRoot, ".env.local"));
 loadEnvFile(path.join(repositoryRoot, ".env"));
 
 /** The preview server. `localhost` is a trusted origin, so the cookie sticks. */
-export const e2ePort = Number(process.env.E2E_PORT ?? "4173");
+export const e2ePort = Number(process.env["E2E_PORT"] ?? "4173");
 export const baseURL = `http://localhost:${e2ePort}`;
 
 /** Every e2e database name starts here. The guard below trusts only this prefix. */
-export const e2eDatabasePrefix = "catalyst_e2e_";
+const e2eDatabasePrefix = "catalyst_e2e_";
 
 const checkoutKey = createHash("sha1").update(repositoryRoot).digest("hex");
 
 export const e2eDatabaseName =
-  process.env.E2E_DATABASE_NAME ??
+  process.env["E2E_DATABASE_NAME"] ??
   `${e2eDatabasePrefix}${checkoutKey.slice(0, 8)}`;
 
 /**
@@ -59,7 +59,7 @@ export const e2eDatabaseName =
  * The suite uses the local Docker Postgres unless a caller names another server.
  */
 export const baseDatabaseUrl = () =>
-  process.env.E2E_DATABASE_URL ?? LOCAL_DATABASE_URL;
+  process.env["E2E_DATABASE_URL"] ?? LOCAL_DATABASE_URL;
 
 export const databaseNameOf = (url: string) =>
   decodeURIComponent(new URL(url).pathname.replace(/^\//u, ""));
@@ -78,7 +78,7 @@ const developmentDatabaseName = () => {
   if (existsSync(file)) {
     for (const line of readFileSync(file, "utf-8").split("\n")) {
       const match = /^DATABASE_URL="?(?<value>[^"]+)"?$/u.exec(line.trim());
-      const value = match?.groups?.value;
+      const value = match?.groups?.["value"];
 
       if (value !== undefined && value !== "") {
         return databaseNameOf(value);
@@ -129,5 +129,5 @@ export const adminCredentials = {
  * the local build output only, and the output folder is git ignored.
  */
 export const varlockKey =
-  process.env.E2E_VARLOCK_KEY ??
+  process.env["E2E_VARLOCK_KEY"] ??
   "00000000000000000000000000000000000000000000000000000000e2e0c0de";

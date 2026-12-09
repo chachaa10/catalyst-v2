@@ -63,8 +63,8 @@ describe("the initial folder check", () => {
       outsideCompanyName: "Mabini Trading",
       route: "outside",
     });
-    expect(result.fieldErrors.outsideCompanyName).toBeUndefined();
-    expect(result.fieldErrors.outsideCompanyAddress).toBe(
+    expect(result.fieldErrors["outsideCompanyName"]).toBeUndefined();
+    expect(result.fieldErrors["outsideCompanyAddress"]).toBe(
       "Enter the outside company address."
     );
   });
@@ -83,11 +83,11 @@ describe("the initial folder check", () => {
     );
 
     expect(result.ok).toBeFalsy();
-    expect(result.fieldErrors.companyAcceptance).toBe(
+    expect(result.fieldErrors["companyAcceptance"]).toBe(
       "Choose the signed company acceptance form."
     );
-    expect(result.fieldErrors.memorandum).toBe("Choose a PDF file.");
-    expect(result.fieldErrors.statementOfCoResponsibility).toBe(
+    expect(result.fieldErrors["memorandum"]).toBe("Choose a PDF file.");
+    expect(result.fieldErrors["statementOfCoResponsibility"]).toBe(
       "The file is larger than 10 MB."
     );
   });
@@ -96,7 +96,7 @@ describe("the initial folder check", () => {
     const result = checkFolderInput(complete(), { hasAcceptedOffer: false });
 
     expect(result.ok).toBeFalsy();
-    expect(result.fieldErrors.route).toBe(
+    expect(result.fieldErrors["route"]).toBe(
       "Accept a Catalyst offer before you send this folder, or choose an outside company."
     );
   });
@@ -167,9 +167,9 @@ describe("the initial folder check", () => {
     );
 
     expect(result.ok).toBeFalsy();
-    expect(result.fieldErrors.companyAcceptance).toBeUndefined();
-    expect(result.fieldErrors.memorandum).toBe("Choose the sealed MOA.");
-    expect(result.fieldErrors.statementOfCoResponsibility).toBe(
+    expect(result.fieldErrors["companyAcceptance"]).toBeUndefined();
+    expect(result.fieldErrors["memorandum"]).toBe("Choose the sealed MOA.");
+    expect(result.fieldErrors["statementOfCoResponsibility"]).toBe(
       "Choose the sealed SCR."
     );
   });

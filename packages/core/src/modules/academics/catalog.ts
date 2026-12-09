@@ -11,9 +11,9 @@ export interface CatalogCourse {
   defaultHours: number;
 }
 
-export const DEFAULT_OJT_HOURS = 300;
-export const OJT_COURSE_CODE = "OJT";
-export const OJT_COURSE_NAME = "On-the-Job Training";
+const DEFAULT_OJT_HOURS = 300;
+const OJT_COURSE_CODE = "OJT";
+const OJT_COURSE_NAME = "On-the-Job Training";
 
 export const PROGRAMS: readonly CatalogProgram[] = [
   { code: "bsa", name: "BS Accountancy", ojtStartYear: 4 },
@@ -49,12 +49,4 @@ export const findProgram = (code: string) => {
   const normalized = code.trim().toLowerCase();
 
   return PROGRAMS.find((program) => program.code === normalized) ?? null;
-};
-
-export const coursesForProgram = (programCode: string) => {
-  const normalized = programCode.trim().toLowerCase();
-
-  return PRACTICUM_COURSES.filter(
-    (course) => course.programCode === normalized
-  );
 };

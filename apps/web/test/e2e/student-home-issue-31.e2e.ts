@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
@@ -16,6 +15,7 @@ import {
   returnedReason,
 } from "./student-home-rows";
 import type { HomeFolder } from "./student-home-rows";
+import { expect, test } from "./test";
 
 const students = new Map<HomeFolder, string>();
 
@@ -284,10 +284,10 @@ test.describe("the student next action", () => {
     const light = await colorsOf(page, "Due");
     expect(contrastRatio(light.text, light.fill)).toBeGreaterThanOrEqual(4.5);
 
-    await page.addInitScript(() => {
+    await page.reload();
+    await page.evaluate(() => {
       document.documentElement.classList.add("dark");
     });
-    await page.reload();
     await expect(
       nextAction(page).getByText("Due", { exact: true })
     ).toBeVisible();
@@ -308,7 +308,7 @@ test.describe("the student next action", () => {
 
 test.describe("the Home states for the pull request", () => {
   test.skip(
-    process.env.HOME_SHOTS === undefined || process.env.HOME_SHOTS === "",
+    process.env["HOME_SHOTS"] === undefined || process.env["HOME_SHOTS"] === "",
     "Set HOME_SHOTS=1 to write the screenshots."
   );
 

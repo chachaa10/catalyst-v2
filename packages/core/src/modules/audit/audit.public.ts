@@ -1,16 +1,8 @@
-import type { Context } from "effect";
-
 import type { AuditRepository as AuditRepositoryKey } from "./application/ports/audit-repository";
 
 export { AuditRepository } from "./application/ports/audit-repository";
 
-export type AuditRepositoryPort =
-  typeof AuditRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+export type AuditRepositoryPort = typeof AuditRepositoryKey.Service;
 
 export {
   archiveOldAuditRows,

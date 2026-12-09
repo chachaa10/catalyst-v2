@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, employerEmail } from "./session";
+import { expect, test } from "./test";
 
 const query = (sql: string) => {
   const output = execFileSync(
@@ -143,14 +142,14 @@ test.describe("the employer workspace", () => {
     if (
       !isJsonRecord(body) ||
       !("placements" in body) ||
-      !isJsonRecord(body.placements) ||
-      !("value" in body.placements) ||
-      !Array.isArray(body.placements.value)
+      !isJsonRecord(body["placements"]) ||
+      !("value" in body["placements"]) ||
+      !Array.isArray(body["placements"]["value"])
     ) {
       throw new Error("The placement response has no rows.");
     }
 
-    const rows: unknown[] = body.placements.value;
+    const rows: unknown[] = body["placements"]["value"];
     expect(rows.length).toBeGreaterThan(0);
 
     for (const row of rows) {

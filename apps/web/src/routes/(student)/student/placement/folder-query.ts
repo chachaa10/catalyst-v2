@@ -38,10 +38,12 @@ const isRecord = (value: unknown): value is JsonRecord =>
   jsonRecordSchema.safeParse(value).success;
 
 const isOjtResult = (value: unknown): value is OjtResult<unknown> =>
-  isRecord(value) && typeof value.ok === "boolean";
+  isRecord(value) && typeof value["ok"] === "boolean";
 
 const isFolderRecord = (value: unknown): value is FolderRecord =>
-  isRecord(value) && isOjtResult(value.clearance) && isOjtResult(value.draft);
+  isRecord(value) &&
+  isOjtResult(value["clearance"]) &&
+  isOjtResult(value["draft"]);
 
 const folderDraftSchema = z.object({
   files: z.array(
@@ -111,7 +113,7 @@ type Options = ReturnType<typeof folderOptions>;
 type FolderAction = "submit" | "saveDraft" | "removeDraft";
 
 interface PreviousState {
-  data?: FolderRecord;
+  data?: FolderRecord | undefined;
   dataUpdatedAt: number;
 }
 
@@ -266,7 +268,7 @@ const failureMessage = (result: {
     return "The folder was not changed. Check the connection and try again.";
   }
 
-  const message = z.string().safeParse(result.data?.message);
+  const message = z.string().safeParse(result.data?.["message"]);
 
   return message.success
     ? message.data
@@ -287,12 +289,26 @@ const toFolderSuccess = (value: ActionData | null) => {
     return null;
   }
 
-  return {
-    draftRemoved: parsed.data.draftRemoved === true,
-    draftSaved: parsed.data.draftSaved,
-    notice: parsed.data.notice,
-    unchanged: parsed.data.unchanged === true,
-  };
+  const { draftRemoved, draftSaved, notice, unchanged } = parsed.data;
+  const result: FolderSuccess = {};
+
+  if (draftRemoved === true) {
+    result.draftRemoved = true;
+  }
+
+  if (draftSaved !== undefined) {
+    result.draftSaved = draftSaved;
+  }
+
+  if (notice !== undefined) {
+    result.notice = notice;
+  }
+
+  if (unchanged === true) {
+    result.unchanged = true;
+  }
+
+  return result;
 };
 
 export const writeFolder: (

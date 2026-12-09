@@ -35,10 +35,10 @@ describe("the review decision check", () => {
     const check = checkReviewDecision({ ...returned(), reason: "short" });
 
     expect(check.ok).toBeFalsy();
-    expect(check.fieldErrors.reason).toBe(
+    expect(check.fieldErrors["reason"]).toBe(
       `Name the item to correct in ${reviewReasonMinLength} characters or more.`
     );
-    expect(check.message).toBe(check.fieldErrors.reason);
+    expect(check.message).toBe(check.fieldErrors["reason"]);
   });
 
   it("reads an unknown answer as a return, so a broken form never approves", () => {
@@ -60,7 +60,7 @@ describe("the review decision check", () => {
       });
 
       expect(check.ok, `revision ${String(expectedRevision)}`).toBeFalsy();
-      expect(check.fieldErrors.expectedRevision).toBe(
+      expect(check.fieldErrors["expectedRevision"]).toBe(
         missingReviewRevisionMessage
       );
     }
@@ -74,7 +74,7 @@ describe("the review decision check", () => {
     });
 
     expect(check.message).toBe(missingReviewRevisionMessage);
-    expect(check.fieldErrors.reason).toBe(
+    expect(check.fieldErrors["reason"]).toBe(
       `Name the item to correct in ${reviewReasonMinLength} characters or more.`
     );
   });

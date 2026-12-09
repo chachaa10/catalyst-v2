@@ -156,7 +156,7 @@ export const startOfWeek = (date: Date) => {
 export const endOfWeek = (weekStart: Date) =>
   new Date(weekStart.getTime() + 6 * 86_400_000);
 
-export const warDecision = ["record", "return"] as const;
+const warDecision = ["record", "return"] as const;
 
 export type WarDecision = (typeof warDecision)[number];
 
@@ -174,7 +174,7 @@ export const narrativeStatuses = ["in_review", "returned", "accepted"] as const;
 
 export type NarrativeStatus = (typeof narrativeStatuses)[number];
 
-export const narrativeDecisions = ["accept", "return"] as const;
+const narrativeDecisions = ["accept", "return"] as const;
 
 export type NarrativeDecision = (typeof narrativeDecisions)[number];
 

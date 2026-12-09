@@ -1,4 +1,4 @@
-export const manilaTimeZone = "Asia/Manila";
+const manilaTimeZone = "Asia/Manila";
 
 const offsetMs = 8 * 60 * 60 * 1000;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/u;
@@ -66,7 +66,7 @@ export const todayManilaDate = (now: Date = new Date()) =>
   new Date(now.getTime() + offsetMs).toISOString().slice(0, 10);
 
 const isCalendarDate = (value: string) => {
-  const [year, month, day] = value.split("-").map(Number);
+  const [year = 0, month = 0, day = 0] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
 
   return (
@@ -95,7 +95,13 @@ export const manilaDateTimeToIso = (value: string) => {
 
   const [datePart, timePart] = clean.split("T");
 
-  if (!datePart || !timePart || !isCalendarDate(datePart)) {
+  if (
+    datePart === undefined ||
+    datePart === "" ||
+    timePart === undefined ||
+    timePart === "" ||
+    !isCalendarDate(datePart)
+  ) {
     return null;
   }
 

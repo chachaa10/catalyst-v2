@@ -20,12 +20,17 @@ export const listSections = Effect.fn("academics.listSections")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.listSections({
-      archive: input.archive,
+    const filter: Parameters<typeof repository.listSections>[0] = {
       programCode: input.programCode.trim(),
       search: input.search.trim(),
       termCode: input.termCode.trim(),
-    });
+    };
+
+    if (input.archive !== undefined) {
+      filter.archive = input.archive;
+    }
+
+    return yield* repository.listSections(filter);
   }
 );
 

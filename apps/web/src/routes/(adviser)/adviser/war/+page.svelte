@@ -156,7 +156,7 @@
                   Arrived {formatDate(row.submittedAt)} · revision {row.revision}
                 </p>
               </div>
-              <StatusBadge label={statusLabel(row.status)} tone={toneFor(row.status)} />
+              <StatusBadge label={statusLabel(row.status)} tone={toneFor(row.status) ?? "neutral"} />
             </div>
             {#if row.returnReason}
               <p class="mt-2 text-[13px] leading-5 text-foreground">

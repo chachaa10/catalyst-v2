@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
 import { expectHeading } from "./journeys";
 import { actAs } from "./session";
+import { expect, test } from "./test";
 
 const isSaveDraftRequest = (url: URL) =>
   url.pathname === "/student/placement" && url.search === "?/saveDraft";
@@ -98,7 +98,7 @@ test("the draft saves partial work on a phone and offers Undo", async ({
       button.scrollIntoView({ block: "end" });
     });
     await expect(undoNotice).toBeInViewport();
-    const capture = process.env.E2E_FOLDER_UNDO_CAPTURE;
+    const capture = process.env["E2E_FOLDER_UNDO_CAPTURE"];
 
     if (capture !== undefined && capture !== "") {
       await page.screenshot({ path: `${capture}-${viewport.width}.png` });

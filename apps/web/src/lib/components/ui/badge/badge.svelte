@@ -3,8 +3,10 @@
 </script>
 
 <script lang="ts">
-	import { cn, type WithElementRef } from "#lib/utils.js";
-	import { badgeVariants, type BadgeVariant } from "./variants.js";
+	import { cn } from '#lib/utils.js';
+import type { WithElementRef } from '#lib/utils.js';
+	import { badgeVariants } from './variants.js';
+import type { BadgeVariant } from './variants.js';
 	import type { HTMLAnchorAttributes } from "svelte/elements";
 
 	let {

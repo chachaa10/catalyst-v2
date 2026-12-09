@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
 import type { Browser } from "@playwright/test";
 
 import { fixtures } from "./e2e.fixture";
@@ -13,6 +12,7 @@ import {
 } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, auditorEmail } from "./session";
+import { expect, test } from "./test";
 
 const detailPath = (id: string) => `/auditor/queue/${id}`;
 const detailReadPath = (id: string) => `${detailPath(id)}/detail`;

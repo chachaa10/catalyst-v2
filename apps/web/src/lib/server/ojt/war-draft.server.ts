@@ -18,7 +18,7 @@ export const draftFormFrom = (detail: WarWeekDetail) => {
 
   return {
     department: detail.department ?? "",
-    days: dated.map((row, index) => {
+    days: Array.from(dated.keys(), (index) => {
       const day = detail.days[index];
 
       return {

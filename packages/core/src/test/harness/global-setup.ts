@@ -62,7 +62,7 @@ export default async function setup(vitest: Vitest) {
 
   const workers = Array.from(
     { length: vitest.config.maxWorkers },
-    (_, index) => `${prefix}_w${index + 1}`
+    (...[, index]) => `${prefix}_w${index + 1}`
   );
 
   const created: string[] = [];

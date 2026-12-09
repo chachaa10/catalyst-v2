@@ -5,10 +5,10 @@ import { listPlacements } from "@catalyst-v2/core/placements";
 import { listReviewRequests } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
-import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.js";
+import type { AdminTermFact } from "#lib/admin/home.js";
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
 
-export interface BlockedStaffRow {
+interface BlockedStaffRow {
   courseIds: string[];
   email: string;
   name: string;
@@ -18,23 +18,8 @@ export interface BlockedStaffRow {
   userId: string;
 }
 
-export interface AdminSetupRead {
-  blocked: BlockedStaffRow[];
-  facts: AdminSetupFacts;
-}
-
 const sum = (values: number[]) =>
   values.reduce((total, value) => total + value, 0);
-
-export const emptySetupFacts = () => ({
-  blockedAuditors: 0,
-  blockedCourses: 0,
-  blockedPlacements: 0,
-  blockedReviews: 0,
-  blockedStaff: 0,
-  rosterCount: 0,
-  sectionCourses: 0,
-});
 
 const readSources = async (actor: Actor) =>
   await runServerEffect(

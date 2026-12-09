@@ -15,10 +15,10 @@ export interface SectionCourseScope {
 
 export interface BulkOutcome {
   status: "changed" | "unchanged";
-  adviserId?: string;
-  adviserName?: string;
-  failed?: { id: string; message: string }[];
-  succeeded?: string[];
+  adviserId?: string | undefined;
+  adviserName?: string | undefined;
+  failed?: { id: string; message: string }[] | undefined;
+  succeeded?: string[] | undefined;
 }
 
 const sectionCourseListRowSchema = z.object({
@@ -85,6 +85,9 @@ interface CacheWrite {
 }
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
+
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
 
 const postBulkAssign = async (values: BulkValues) => {
   const body = new URLSearchParams({
@@ -181,9 +184,11 @@ const settleCache = async (
   }
 
   if (next === null) {
-    client.setQueryData(plan.queryKey, snapshot, {
-      updatedAt: previous?.dataUpdatedAt,
-    });
+    client.setQueryData(
+      plan.queryKey,
+      snapshot,
+      setDataOptions(previous?.dataUpdatedAt)
+    );
 
     return;
   }
@@ -220,9 +225,11 @@ const writeCached = async (
     const next = plan.optimistic(snapshot);
 
     if (next !== snapshot) {
-      client.setQueryData(plan.queryKey, next, {
-        updatedAt: previous?.dataUpdatedAt,
-      });
+      client.setQueryData(
+        plan.queryKey,
+        next,
+        setDataOptions(previous?.dataUpdatedAt)
+      );
     }
   }
 

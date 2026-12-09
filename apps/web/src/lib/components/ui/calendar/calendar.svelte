@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { isEqualMonth, type DateValue } from "@internationalized/date";
+	import { isEqualMonth } from '@internationalized/date';
+import type { DateValue } from '@internationalized/date';
 	import { Calendar as CalendarPrimitive } from "bits-ui";
-	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import { cn } from '#lib/utils.js';
+import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	import CalendarCaption from "./calendar-caption.svelte";
 	import CalendarCell from "./calendar-cell.svelte";
 	import CalendarDay from "./calendar-day.svelte";
@@ -19,10 +21,28 @@
 	import type { ButtonVariant } from "@/lib/components/ui/button/variants.js";
 	import type { Snippet } from "svelte";
 
+	type Defined<T> = {
+		[K in keyof T]: Exclude<T[K], undefined>;
+	};
+
+	function defined<T extends object>(value: T): Defined<T>;
+	function defined<T extends object>(value: T) {
+		const result: Partial<T> = {};
+
+		for (const key in value) {
+			if (Object.hasOwn(value, key) && value[key] !== undefined) {
+				result[key] = value[key];
+			}
+		}
+
+		return result;
+	}
+
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		placeholder = $bindable(),
+		onPlaceholderChange,
 		class: className,
 		weekdayFormat = "short",
 		buttonVariant = "ghost",
@@ -46,9 +66,30 @@
 	} = $props();
 
 	const monthFormat = $derived.by(() => {
-		if (monthFormatProp) return monthFormatProp;
-		if (captionLayout.startsWith("dropdown")) return "short";
+		if (monthFormatProp) {return monthFormatProp;}
+
+		if (captionLayout.startsWith("dropdown")) {return "short";}
+
 		return "long";
+	});
+
+	const forwardedProps = $derived.by(() => {
+		const props: typeof restProps & {
+			placeholder?: DateValue;
+			onPlaceholderChange: (next: DateValue) => void;
+		} = {
+			...restProps,
+			onPlaceholderChange: (next: DateValue) => {
+				placeholder = next;
+				onPlaceholderChange?.(next);
+			},
+		};
+
+		if (placeholder !== undefined) {
+			props.placeholder = placeholder;
+		}
+
+		return defined(props);
 	});
 </script>
 
@@ -56,7 +97,6 @@
 <CalendarPrimitive.Root
 	bind:value={value as never}
 	bind:ref
-	bind:placeholder
 	{weekdayFormat}
 	{disableDaysOutsideMonth}
 	class={cn(
@@ -66,7 +106,7 @@
 	{locale}
 	{monthFormat}
 	{yearFormat}
-	{...restProps}
+	{...forwardedProps}
 >
 	{#snippet children({ months, weekdays })}
 		<CalendarMonths>

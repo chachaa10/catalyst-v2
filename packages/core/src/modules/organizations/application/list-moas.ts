@@ -19,9 +19,14 @@ export const listMoas = Effect.fn("organizations.listMoas")(
     });
     const repository = yield* OrganizationsRepository;
 
-    return yield* repository.listMoas({
+    const query: Parameters<typeof repository.listMoas>[0] = {
       search: input.search,
-      status: input.status,
-    });
+    };
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listMoas(query);
   }
 );

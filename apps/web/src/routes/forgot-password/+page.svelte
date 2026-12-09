@@ -22,7 +22,7 @@
 
   const forgotForm = createForm(() => ({
     defaultValues: {
-      email: initial?.values?.email ?? forgotDefaults.email,
+      email: initial?.values?.["email"] ?? forgotDefaults.email,
     },
     onSubmit: async ({ value }) => {
       failure = null;
@@ -84,7 +84,7 @@
         <forgotForm.Field name="email">
           {#snippet children(field)}
             {@const errors =
-              failure?.errors?.email ??
+              failure?.errors?.["email"] ??
               unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label for="forgot-email">Email</Field.Label>

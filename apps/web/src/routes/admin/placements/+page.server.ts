@@ -25,7 +25,9 @@ export const load = (async ({ request, url }) => {
       : undefined;
 
   const placements = await runtime.runPromise(
-    listPlacements({ actor, search, status })
+    status === undefined
+      ? listPlacements({ actor, search })
+      : listPlacements({ actor, search, status })
   );
 
   return {

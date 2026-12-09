@@ -1,8 +1,8 @@
 import type { ApplicationStatus, OfferStatus } from "./views.js";
 
-export type ApplicationNextActor = "adviser" | "company" | "none" | "student";
+type ApplicationNextActor = "adviser" | "company" | "none" | "student";
 
-export interface ApplicationGuidance {
+interface ApplicationGuidance {
   nextAction: string;
   nextActor: ApplicationNextActor;
   nextActorLabel: string;

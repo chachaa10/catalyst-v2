@@ -1,5 +1,4 @@
 {
-  "apps/web/src/lib/components/app/banner.svelte": ["button"],
   "apps/web/src/lib/components/app/confirm-dialog.svelte": ["label"],
   "apps/web/src/lib/components/app/data-table/data-table-pagination.svelte": [
     "label",

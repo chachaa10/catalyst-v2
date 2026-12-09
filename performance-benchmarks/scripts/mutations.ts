@@ -187,12 +187,13 @@ await concurrent(
   "8 concurrent holiday adds",
   Array.from(
     { length: 8 },
-    (_, index) => async () =>
-      await postForm("/admin/holidays?/add", admin, {
-        date: `2026-10-${String(10 + index).padStart(2, "0")}`,
-        name: `Bench concurrent ${index}`,
-        termId: concurrentTermId,
-      })
+    (...[, index]) =>
+      async () =>
+        await postForm("/admin/holidays?/add", admin, {
+          date: `2026-10-${String(10 + index).padStart(2, "0")}`,
+          name: `Bench concurrent ${index}`,
+          termId: concurrentTermId,
+        })
   )
 );
 

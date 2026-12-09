@@ -63,7 +63,7 @@
     </p>
   </div>
 
-  {#each values.days as day, index (index)}
+  {#each values.days.keys() as index (index)}
     <Card>
       <CardHeader class="gap-1">
         <CardTitle class="text-base font-semibold">
@@ -247,7 +247,7 @@
     </Card>
   {/each}
 
-  {#if failure?.errors?.days}
-    <Field.Error errors={failure.errors.days.map((message) => ({ message }))} />
+  {#if failure?.errors?.["days"]}
+    <Field.Error errors={failure.errors["days"].map((message) => ({ message }))} />
   {/if}
 </div>

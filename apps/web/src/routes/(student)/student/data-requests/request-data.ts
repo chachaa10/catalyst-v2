@@ -39,10 +39,6 @@ type RequestActionData = RequestActionDataFields &
     string | string[] | RequestOutcome | RequestFailure | undefined
   >;
 
-export type RequestWrite =
-  | { ok: true; outcome: RequestOutcome }
-  | { ok: false; failure: RequestFailure };
-
 const isRequestFailure = (value: unknown): value is RequestFailure => {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -69,7 +65,7 @@ const isOwnRequest = (value: unknown): value is OwnRequest => {
   );
 };
 
-export const requestQueryKey = (scope: StudentScope) =>
+const requestQueryKey = (scope: StudentScope) =>
   [
     "student-data-requests",
     scope.userId,
@@ -111,7 +107,7 @@ export const requestOptions = (
   });
 };
 
-export const sendRequest = async (
+const sendRequest = async (
   values: { details: string; type: string },
   scope: StudentScope
 ) => {
@@ -166,7 +162,7 @@ export const sendRequest = async (
   };
 };
 
-export const optimisticRequest = (
+const optimisticRequest = (
   rows: OwnRequest[],
   values: { details: string; type: string }
 ) => [

@@ -307,9 +307,4 @@ export const withdrawCompanyOffer = async (input: {
     result.ok ? { ok: true, value: null } : result
   );
 
-export type {
-  ApplicationDetail,
-  ApplicationRow,
-} from "@catalyst-v2/core/applications";
-
-export type { PostingDetail, PostingRow } from "@catalyst-v2/core/internships";
+export type { PostingDetail } from "@catalyst-v2/core/internships";

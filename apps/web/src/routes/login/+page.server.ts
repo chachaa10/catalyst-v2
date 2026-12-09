@@ -153,7 +153,13 @@ export const actions = {
     const parsed = signUpSchema.safeParse(values);
 
     if (!parsed.success) {
-      const { acceptTerms: _accepted, password: _password, ...safe } = values;
+      const safe = {
+        address: values.address,
+        companyName: values.companyName,
+        contactName: values.contactName,
+        email: values.email,
+        industry: values.industry,
+      };
 
       return fail(400, {
         errors: fieldErrors(parsed.error),
@@ -161,7 +167,15 @@ export const actions = {
       } satisfies AuthFormState);
     }
 
-    const { acceptTerms: _accepted, ...payload } = parsed.data;
+    const payload = {
+      address: parsed.data.address,
+      companyName: parsed.data.companyName,
+      contactName: parsed.data.contactName,
+      email: parsed.data.email,
+      industry: parsed.data.industry,
+      password: parsed.data.password,
+    };
+
     const sent = await send(event, "/api/signup/employer", payload);
 
     if (!sent.ok) {

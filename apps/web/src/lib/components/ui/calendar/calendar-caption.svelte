@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { DateFormatter, getLocalTimeZone, type DateValue } from "@internationalized/date";
+	import { DateFormatter, getLocalTimeZone } from '@internationalized/date';
+import type { DateValue } from '@internationalized/date';
+	import { isFormatFunction } from "#lib/components/ui/date-format.js";
 	import CalendarMonthSelect from "./calendar-month-select.svelte";
 	import CalendarYearSelect from "./calendar-year-select.svelte";
 	import type Calendar from "./calendar.svelte";
@@ -27,24 +29,64 @@
 		monthIndex: number;
 	} = $props();
 
-	function formatYear(date: DateValue) {
+	const formatYear = (date: DateValue) => {
 		const dateObj = date.toDate(getLocalTimeZone());
-		if (typeof yearFormat === "function") return yearFormat(dateObj.getFullYear());
-		return new DateFormatter(locale, { year: yearFormat }).format(dateObj);
-	}
 
-	function formatMonth(date: DateValue) {
+		if (isFormatFunction(yearFormat)) {
+			return yearFormat(dateObj.getFullYear());
+		}
+
+		return new DateFormatter(locale, { year: yearFormat }).format(dateObj);
+	};
+
+	const formatMonth = (date: DateValue) => {
 		const dateObj = date.toDate(getLocalTimeZone());
-		if (typeof monthFormat === "function") return monthFormat(dateObj.getMonth() + 1);
+
+		if (isFormatFunction(monthFormat)) {
+			return monthFormat(dateObj.getMonth() + 1);
+		}
+
 		return new DateFormatter(locale, { month: monthFormat }).format(dateObj);
-	}
+	};
+
+	const monthSelectProps = $derived.by(() => {
+		const props: Pick<
+			ComponentProps<typeof CalendarMonthSelect>,
+			"locale" | "months" | "monthFormat"
+		> = { locale };
+
+		if (months !== undefined) {
+			props.months = months;
+		}
+
+		if (monthFormat !== undefined) {
+			props.monthFormat = monthFormat;
+		}
+
+		return props;
+	});
+
+	const yearSelectProps = $derived.by(() => {
+		const props: Pick<
+			ComponentProps<typeof CalendarYearSelect>,
+			"years" | "yearFormat"
+		> = {};
+
+		if (years !== undefined) {
+			props.years = years;
+		}
+
+		if (yearFormat !== undefined) {
+			props.yearFormat = yearFormat;
+		}
+
+		return props;
+	});
 </script>
 
 {#snippet MonthSelect()}
 	<CalendarMonthSelect
-		{locale}
-		{months}
-		{monthFormat}
+		{...monthSelectProps}
 		value={month.month}
 		onchange={(next) => {
 			if (!placeholder) return;
@@ -55,8 +97,7 @@
 
 {#snippet YearSelect()}
 	<CalendarYearSelect
-		{years}
-		{yearFormat}
+		{...yearSelectProps}
 		value={month.year}
 		onchange={(next) => {
 			if (!placeholder) return;

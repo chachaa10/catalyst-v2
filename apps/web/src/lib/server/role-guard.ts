@@ -29,7 +29,7 @@ export const guardRole = <User extends GuardUser>(
   return { actor: data.actor, user: data.user };
 };
 
-export const roleHome = {
+const roleHome = {
   admin: "/admin",
   adviser: "/adviser",
   auditor: "/auditor",

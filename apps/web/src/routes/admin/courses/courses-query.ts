@@ -47,6 +47,9 @@ const courseFailureDataSchema = z.object({
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const isCourseRow = (value: unknown): value is CourseRow =>
   Schema.is(
     Schema.Struct({
@@ -103,9 +106,11 @@ const settleCache = async (
   }
 
   if (next === null) {
-    client.setQueryData(plan.queryKey, snapshot, {
-      updatedAt: previous?.dataUpdatedAt,
-    });
+    client.setQueryData(
+      plan.queryKey,
+      snapshot,
+      setDataOptions(previous?.dataUpdatedAt)
+    );
 
     return;
   }
@@ -143,9 +148,11 @@ const writeCourseHours = async (
     const next = plan.optimistic(snapshot);
 
     if (next !== snapshot) {
-      client.setQueryData(plan.queryKey, next, {
-        updatedAt: previous?.dataUpdatedAt,
-      });
+      client.setQueryData(
+        plan.queryKey,
+        next,
+        setDataOptions(previous?.dataUpdatedAt)
+      );
     }
   }
 

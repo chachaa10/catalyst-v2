@@ -1,6 +1,5 @@
 <script lang="ts">
   import { iconPaths } from "./icons.ts"
-  import type { IconName } from "./icons.ts"
 
   import type { IconProps } from "./models.js"
 
@@ -30,7 +29,7 @@
     <title>{label}</title>
   {/if}
 
-  {#each paths as path}
+  {#each paths as path, index (index)}
     <path d={path} />
   {/each}
 </svg>

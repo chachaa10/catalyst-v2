@@ -1,28 +1,6 @@
-import type { StatusTone } from "#lib/components/app/types.js";
-
 import type { ClearanceView, WarWeekRow } from "./views.js";
 
 export type ReadResult<T> = { ok: false } | { ok: true; value: T };
-
-export type NextActionState =
-  | "cleared"
-  | "complete"
-  | "due"
-  | "returned"
-  | "unavailable"
-  | "with_adviser";
-
-export interface NextAction {
-  action: { href: string; label: string } | null;
-  description: string;
-
-  label: string;
-
-  retry: boolean;
-  state: NextActionState;
-  title: string;
-  tone: StatusTone;
-}
 
 export interface StudentHomeInput {
   clearance: ReadResult<ClearanceView | null>;
@@ -46,7 +24,7 @@ const WAR_HREF = "/student/war";
 const latestSubmission = (clearance: ClearanceView) =>
   clearance.submissions.at(-1) ?? null;
 
-export const returnReasonOf = (clearance: ClearanceView | null) => {
+const returnReasonOf = (clearance: ClearanceView | null) => {
   if (!clearance) {
     return null;
   }

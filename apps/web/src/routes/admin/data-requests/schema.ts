@@ -15,6 +15,4 @@ export const dataRequestDecisionSchema = z.object({
     .max(500, "Keep the reason to 500 characters."),
 });
 
-export type DataRequestDecisionForm = typeof dataRequestDecisionSchema;
-
 export type DataRequestChoice = "approved" | "rejected";

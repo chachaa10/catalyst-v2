@@ -8,16 +8,6 @@ import { uniqueSlug } from "./minimum.fixture";
 const unique = (prefix: string) =>
   `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 
-export interface ReportingSeed extends MinimumSeed {
-  readonly applicationId: string;
-  readonly companyId: string;
-  readonly documentId: string;
-  readonly placementId: string;
-  readonly profileId: string;
-  readonly secondPlacementId: string;
-  readonly studentActor: Actor;
-}
-
 const createDocument = async (
   db: Database,
   input: {

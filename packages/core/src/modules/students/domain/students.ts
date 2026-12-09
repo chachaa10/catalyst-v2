@@ -1,4 +1,4 @@
-export const studentFieldNames = [
+export const csvColumns = [
   "studentId",
   "firstName",
   "middleName",
@@ -9,8 +9,6 @@ export const studentFieldNames = [
   "sectionCourse",
   "email",
 ] as const;
-
-export const csvColumns = studentFieldNames;
 
 export const maxCsvBytes = 5 * 1024 * 1024;
 

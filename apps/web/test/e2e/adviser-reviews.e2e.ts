@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { expectHeading } from "./journeys";
 import { actAs, studentEmail } from "./session";
+import { expect, test } from "./test";
 
 const adviser = "e2e.adviser@lcc.edu.ph";
 

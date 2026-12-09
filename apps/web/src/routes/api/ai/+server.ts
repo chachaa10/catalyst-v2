@@ -36,9 +36,9 @@ const isRecord = (value: unknown): value is JsonRecord =>
 
 const isUIMessage = (value: unknown): value is UIMessage =>
   isRecord(value) &&
-  typeof value.id === "string" &&
-  Array.isArray(value.parts) &&
-  messageRoles.some((role) => role === value.role);
+  typeof value["id"] === "string" &&
+  Array.isArray(value["parts"]) &&
+  messageRoles.some((role) => role === value["role"]);
 
 const isUIMessageArray = (value: unknown): value is UIMessage[] =>
   Array.isArray(value) && value.every(isUIMessage);
@@ -85,7 +85,7 @@ const readMessages = async (request: Request) => {
     return null;
   }
 
-  return isUIMessageArray(body.messages) ? body.messages : null;
+  return isUIMessageArray(body["messages"]) ? body["messages"] : null;
 };
 
 const streamModel = (

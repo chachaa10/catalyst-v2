@@ -6,7 +6,7 @@ import { NoticeMailer } from "./application/ports/notice-mailer";
 import { NotificationsRepository } from "./application/ports/notifications-repository";
 import { createPrismaNotificationsRepository } from "./persistence/prisma-notifications-repository";
 
-export const NotificationsRepositoryLive = Layer.effect(
+const NotificationsRepositoryLive = Layer.effect(
   NotificationsRepository,
   Effect.gen(function* NotificationsRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -15,7 +15,7 @@ export const NotificationsRepositoryLive = Layer.effect(
   })
 );
 
-export const NoticeMailerDisabled = Layer.succeed(
+const NoticeMailerDisabled = Layer.succeed(
   NoticeMailer,
   NoticeMailer.of({
     send: () =>

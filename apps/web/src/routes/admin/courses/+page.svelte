@@ -43,11 +43,23 @@
   const isText = (value: unknown): value is string =>
     Schema.is(Schema.String)(value);
 
-  const failure = $derived(
-    form && "error" in form && isText(form.error)
-      ? (form satisfies CourseFailure)
-      : null
-  );
+  const failure = $derived.by(() => {
+    if (!(form && "error" in form && isText(form.error))) {
+      return null;
+    }
+
+    const value: CourseFailure = { error: form.error };
+
+    if ("errors" in form && form.errors !== undefined) {
+      value.errors = form.errors;
+    }
+
+    if ("values" in form && form.values !== undefined) {
+      value.values = form.values;
+    }
+
+    return value;
+  });
 
   const initial = $derived(failure?.values?.id ? failure : null);
 

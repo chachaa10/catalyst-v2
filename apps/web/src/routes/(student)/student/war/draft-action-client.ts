@@ -3,10 +3,6 @@ import { z } from "zod";
 
 import { settle } from "#lib/settle.ts";
 
-export type DraftWrite =
-  | { ok: true; outcome: DraftOutcome }
-  | { ok: false; failure: DraftFailure };
-
 const draftOutcomeSchema = z.discriminatedUnion("status", [
   z.object({
     kind: z.enum(["saved", "deleted", "signed"]),
@@ -47,8 +43,6 @@ const draftFailureSchema = z.object({
 
 type DraftFailure = z.infer<typeof draftFailureSchema>;
 
-type DraftOutcome = z.infer<typeof draftOutcomeSchema>;
-
 const serializedActionSchema = z.discriminatedUnion("type", [
   z.object({
     data: z.object({ outcome: draftOutcomeSchema }),
@@ -88,7 +82,7 @@ interface DraftValue {
   weekStart: string;
 }
 
-export const draftBody = (value: DraftValue, assignmentId: string) => {
+const draftBody = (value: DraftValue, assignmentId: string) => {
   const body = new URLSearchParams({ assignment: assignmentId });
 
   for (const [key, field] of Object.entries(value)) {

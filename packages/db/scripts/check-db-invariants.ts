@@ -163,7 +163,7 @@ const countRows = async (db: Pick<Database, "$queryRawUnsafe">) => {
   return Number(rows[0]?.guard_rows ?? 0);
 };
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env["DATABASE_URL"];
 
 if (connectionString === undefined || connectionString === "") {
   throw new Error("DATABASE_URL is not set");

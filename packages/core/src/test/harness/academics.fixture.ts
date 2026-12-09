@@ -5,12 +5,6 @@ const unique = (prefix: string) =>
 
 const INSTITUTION_NAME = "La Concepcion College";
 
-export interface AcademicsSeed {
-  readonly institutionId: string;
-  readonly termCode: string;
-  readonly termId: string;
-}
-
 export const seedAcademics = async (db: Database) => {
   const existing = await db.institution.findFirst({
     where: { name: INSTITUTION_NAME },

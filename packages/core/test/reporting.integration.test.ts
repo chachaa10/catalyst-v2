@@ -231,16 +231,16 @@ describe("reporting module", () => {
       }
 
       const summary = report.rows.find(
-        (row) => row.label === "Completion rate (%)"
+        (row) => row["label"] === "Completion rate (%)"
       );
 
-      expect(summary?.value).toBe(50);
+      expect(summary?.["value"]).toBe(50);
 
       const overrides = report.rows.find(
-        (row) => row.label === "Open overrides"
+        (row) => row["label"] === "Open overrides"
       );
 
-      expect(overrides?.value).toBe(1);
+      expect(overrides?.["value"]).toBe(1);
       expect(report.rowCount).toBe(2);
     });
   });

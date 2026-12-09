@@ -4,9 +4,27 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { varlockVitePlugin } from "@varlock/vite-integration";
 import evlog from "evlog/vite";
+import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 
 import { aliases } from "../../vite-aliases.js";
+
+const isVitePlugin = (value: unknown): value is Plugin =>
+  typeof value === "object" &&
+  value !== null &&
+  "name" in value &&
+  typeof value.name === "string";
+
+const isVitePluginList = (value: unknown): value is Plugin[] =>
+  Array.isArray(value) && value.every(isVitePlugin);
+
+const varlockPlugins: unknown = varlockVitePlugin({
+  ssrInjectMode: "resolved-env",
+});
+
+if (!isVitePluginList(varlockPlugins)) {
+  throw new Error("The varlock Vite plugins have an unexpected shape.");
+}
 
 export default defineConfig({
   resolve: { alias: aliases },
@@ -14,7 +32,7 @@ export default defineConfig({
     noExternal: ["@tanstack/svelte-table"],
   },
   plugins: [
-    varlockVitePlugin({ ssrInjectMode: "resolved-env" }),
+    ...varlockPlugins,
     tailwindcss(),
     sveltekit({
       adapter: adapter({ runtime: "nodejs24.x" }),

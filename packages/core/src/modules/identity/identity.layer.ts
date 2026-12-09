@@ -11,7 +11,7 @@ import { createPrismaTermsRepository } from "./persistence/prisma-terms-reposito
 
 const staffAccountStates = ["active", "deactivated", "invited"] as const;
 
-export const IdentityRepositoryLive = Layer.effect(
+const IdentityRepositoryLive = Layer.effect(
   IdentityRepository,
   Effect.gen(function* IdentityRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -41,7 +41,7 @@ export const IdentityRepositoryLive = Layer.effect(
   })
 );
 
-export const DenialAuditWriterLive = Layer.effect(
+const DenialAuditWriterLive = Layer.effect(
   DenialAuditWriter,
   Effect.gen(function* DenialAuditWriterLive() {
     const { db } = yield* DatabaseService;

@@ -25,11 +25,16 @@ export const listTerms = Effect.fn("academics.listTerms")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.listTerms({
-      archive: input.archive,
+    const filter: Parameters<typeof repository.listTerms>[0] = {
       search: input.search.trim(),
       state: input.state,
-    });
+    };
+
+    if (input.archive !== undefined) {
+      filter.archive = input.archive;
+    }
+
+    return yield* repository.listTerms(filter);
   }
 );
 

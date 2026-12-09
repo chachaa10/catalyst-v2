@@ -36,6 +36,9 @@ export type EmployerResult =
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const isSameJsonType = <T>(value: unknown, sample: T): value is T => {
   if (value === null || sample === null) {
     return value === sample;
@@ -157,7 +160,7 @@ const settleWrites = async <T>(input: {
   filter: { readonly exact: true; readonly queryKey: QueryKey };
   previous: number;
   queryKey: QueryKey;
-  reconcile?: (snapshot: T, outcome: EmployerOutcome) => T;
+  reconcile?: ((snapshot: T, outcome: EmployerOutcome) => T) | undefined;
   result: Settled<EmployerResult>;
   snapshot: T;
 }) => {
@@ -181,9 +184,11 @@ const settleWrites = async <T>(input: {
   const { outcome } = result.value;
   const changed = outcome.status === "changed";
   const next = changed && reconcile ? reconcile(snapshot, outcome) : snapshot;
-  client.setQueryData(queryKey, next, {
-    updatedAt: changed ? undefined : previous,
-  });
+  client.setQueryData(
+    queryKey,
+    next,
+    setDataOptions(changed ? undefined : previous)
+  );
 
   if (changed) {
     await Promise.all([

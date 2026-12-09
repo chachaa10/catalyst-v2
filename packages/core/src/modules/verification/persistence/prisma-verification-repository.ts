@@ -18,16 +18,9 @@ import {
   databaseError,
   notFoundError,
 } from "@core/shared/errors";
-import type { Context } from "effect";
 import { DateTime, Effect } from "effect";
 
-type VerificationRepositoryPort =
-  typeof VerificationRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
 const statusOf = (value: string) => {
   if (

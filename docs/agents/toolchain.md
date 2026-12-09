@@ -17,4 +17,8 @@ TypeScript 7 does not ship the compiler API that SvelteKit 3.4.1 and `svelte-che
 
 `bun check` runs an existing `check` script instead of the built-in checker. The web package has a `check` script for Svelte diagnostics, so its type-check script passes `--no-script`.
 
-When you change a TypeScript version or a web check script, update both aliases and the scripts together. Run `bun install`, then `bun run check-types`. The web task needs 0 errors and 0 warnings.
+`apps/web/tsconfig.json` extends `tsconfig.base.json` and `$app/tsconfig`. The base config enables all strict compiler flags, including `exactOptionalPropertyTypes`, `noUnusedLocals`, and `noUnusedParameters`. The web check scripts run `svelte-check` with the `svelte,js,css` diagnostic sources and `--fail-on-warnings`. TypeScript diagnostics in Svelte scripts therefore fail the check.
+
+`bun run check` also runs `knip` through `check:deadcode`. Knip fails on unused files, unused exports, unused types, unused subpaths, unused dependencies, unlisted binaries, unresolved imports, and duplicate exports. Its workspace patterns live in `knip.json`. Do not add ignore patterns to hide new dead code. Fix the code or the entry configuration instead.
+
+When you change a TypeScript version or a web check script, update both aliases and the scripts together. Run `bun install`, then `bun run check` and `bun run check-types`. The web task needs 0 errors and 0 warnings.

@@ -344,11 +344,16 @@ export const listApplications = Effect.fn("applications.listApplications")(
     });
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.listApplications({
+    const query: Parameters<typeof repository.listApplications>[0] = {
       actor: input.actor,
       search: input.search.trim(),
-      status: input.status,
-    });
+    };
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listApplications(query);
   }
 );
 

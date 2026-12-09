@@ -295,7 +295,7 @@
     <Card>
       <CardHeader class="gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <StatusBadge label={nextAction.label} tone={nextTone} />
+          <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
           <span class="text-[12px] font-medium text-muted-foreground">Next action</span>
         </div>
         <h2 class="text-xl font-semibold tracking-[-0.01em] text-foreground text-balance">
@@ -400,7 +400,7 @@
           <div class="grid gap-2 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Status</span>
-              <StatusBadge label={nextAction.label} tone={nextTone} />
+              <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-muted-foreground">Host</span>
@@ -468,7 +468,7 @@
                 </div>
                 <StatusBadge
                   label={statusLabel(week.status)}
-                  tone={warToneOf(week.status)}
+                  tone={warToneOf(week.status) ?? "neutral"}
                 />
               </li>
             {/each}

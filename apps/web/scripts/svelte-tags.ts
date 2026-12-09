@@ -1,6 +1,6 @@
 import { parse } from "svelte/compiler";
 
-export interface Rule {
+interface Rule {
   readonly name: string;
   readonly reason: string;
 }
@@ -59,7 +59,7 @@ const isAstValueList = (value: AstValue): value is readonly AstValue[] =>
   Array.isArray(value);
 
 const isAstNode = (value: AstObject): value is AstNode & AstObject =>
-  "type" in value && isString(value.type);
+  "type" in value && isString(value["type"]);
 
 export const suppressionMarker = "ste-svelte-tag-ok:";
 
@@ -198,14 +198,14 @@ const toPosition = (starts: readonly number[], offset: number) => {
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
 
-    if (starts[middle] <= offset) {
+    if ((starts[middle] ?? 0) <= offset) {
       low = middle;
     } else {
       high = middle - 1;
     }
   }
 
-  return { column: offset - starts[low] + 1, line: low + 1 };
+  return { column: offset - (starts[low] ?? 0) + 1, line: low + 1 };
 };
 
 const isSuppressed = (lines: readonly string[], line: number) => {
@@ -216,12 +216,10 @@ const isSuppressed = (lines: readonly string[], line: number) => {
     return false;
   }
 
-  const reason = block
-    .slice(markerIndex + suppressionMarker.length)
-    .split("\n")[0]
-    .replace("-->", "")
-    .replace("*/", "")
-    .trim();
+  const firstLine =
+    block.slice(markerIndex + suppressionMarker.length).split("\n")[0] ?? "";
+
+  const reason = firstLine.replace("-->", "").replace("*/", "").trim();
 
   return reason.length > 0;
 };

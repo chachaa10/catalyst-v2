@@ -64,7 +64,6 @@
       const result = await writeNoticeBoard(
         queryClient,
         options,
-        scope,
         formElement,
         action
       );

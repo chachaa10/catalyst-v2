@@ -108,23 +108,26 @@ export const appendAuditRow = async (
   client: AuditClient,
   input: AuditInput
 ) => {
-  await client.auditEvent.create({
-    data: {
-      action: input.action,
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: jsonMetadata(
-        Schema.is(AuditMetadataSchema)(input.metadata)
-          ? input.metadata
-          : undefined
-      ),
-      outcome: input.outcome,
-      reason: trimReason(input.reason),
-      requestId: input.requestId ?? null,
-      targetId: input.targetId ?? null,
-      targetType: input.targetType,
-    },
-  });
+  const metadata = jsonMetadata(
+    Schema.is(AuditMetadataSchema)(input.metadata) ? input.metadata : undefined
+  );
+
+  const data: Prisma.AuditEventUncheckedCreateInput = {
+    action: input.action,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    outcome: input.outcome,
+    reason: trimReason(input.reason),
+    requestId: input.requestId ?? null,
+    targetId: input.targetId ?? null,
+    targetType: input.targetType,
+  };
+
+  if (metadata !== undefined) {
+    data.metadata = metadata;
+  }
+
+  await client.auditEvent.create({ data });
 };
 
 const actorNameFor = async (
@@ -214,23 +217,28 @@ export const createPrismaAuditRepository = (db: Database) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not write the audit row."),
         try: async () => {
-          const row = await db.auditEvent.create({
-            data: {
-              action: input.action,
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: jsonMetadata(
-                Schema.is(AuditMetadataSchema)(input.metadata)
-                  ? input.metadata
-                  : undefined
-              ),
-              outcome: input.outcome,
-              reason: trimReason(input.reason),
-              requestId: input.requestId ?? null,
-              targetId: input.targetId ?? null,
-              targetType: input.targetType,
-            },
-          });
+          const metadata = jsonMetadata(
+            Schema.is(AuditMetadataSchema)(input.metadata)
+              ? input.metadata
+              : undefined
+          );
+
+          const data: Prisma.AuditEventUncheckedCreateInput = {
+            action: input.action,
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: input.outcome,
+            reason: trimReason(input.reason),
+            requestId: input.requestId ?? null,
+            targetId: input.targetId ?? null,
+            targetType: input.targetType,
+          };
+
+          if (metadata !== undefined) {
+            data.metadata = metadata;
+          }
+
+          const row = await db.auditEvent.create({ data });
 
           return toAuditRow(row, await actorNameFor(db, row.actorId));
         },

@@ -31,11 +31,19 @@ export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
     });
     const repository = yield* NotificationsRepository;
 
-    return yield* repository.listNotifications({
-      limit: input.limit,
-      unreadOnly: input.unreadOnly,
+    const query: Parameters<typeof repository.listNotifications>[0] = {
       userId: input.actor.userId,
-    });
+    };
+
+    if (input.limit !== undefined) {
+      query.limit = input.limit;
+    }
+
+    if (input.unreadOnly !== undefined) {
+      query.unreadOnly = input.unreadOnly;
+    }
+
+    return yield* repository.listNotifications(query);
   }
 );
 
@@ -48,10 +56,15 @@ export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
     });
     const repository = yield* NotificationsRepository;
 
-    return yield* repository.listNotifications({
-      limit: input.limit,
+    const query: Parameters<typeof repository.listNotifications>[0] = {
       status: "failed",
-    });
+    };
+
+    if (input.limit !== undefined) {
+      query.limit = input.limit;
+    }
+
+    return yield* repository.listNotifications(query);
   }
 );
 

@@ -40,12 +40,12 @@
   const signUpForm = createForm(() => ({
     defaultValues: {
       ...signUpDefaults,
-      acceptTerms: initial?.values?.acceptTerms === "true",
-      address: initial?.values?.address ?? signUpDefaults.address,
-      companyName: initial?.values?.companyName ?? signUpDefaults.companyName,
-      contactName: initial?.values?.contactName ?? signUpDefaults.contactName,
-      email: initial?.values?.email ?? signUpDefaults.email,
-      industry: initial?.values?.industry ?? signUpDefaults.industry,
+      acceptTerms: initial?.values?.["acceptTerms"] === "true",
+      address: initial?.values?.["address"] ?? signUpDefaults.address,
+      companyName: initial?.values?.["companyName"] ?? signUpDefaults.companyName,
+      contactName: initial?.values?.["contactName"] ?? signUpDefaults.contactName,
+      email: initial?.values?.["email"] ?? signUpDefaults.email,
+      industry: initial?.values?.["industry"] ?? signUpDefaults.industry,
     },
     onSubmit: async ({ value }) => {
       failure = null;
@@ -107,7 +107,7 @@
     <signUpForm.Field name="companyName">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.companyName ??
+          failure?.errors?.["companyName"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-company">Company name</Field.Label>
@@ -133,7 +133,7 @@
     <signUpForm.Field name="contactName">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.contactName ??
+          failure?.errors?.["contactName"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-contact">Contact person</Field.Label>
@@ -158,7 +158,7 @@
     <signUpForm.Field name="email">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.email ??
+          failure?.errors?.["email"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-email">Work email</Field.Label>
@@ -183,7 +183,7 @@
     <signUpForm.Field name="password">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.password ??
+          failure?.errors?.["password"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-password">Password</Field.Label>
@@ -209,7 +209,7 @@
     <signUpForm.Field name="industry">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.industry ??
+          failure?.errors?.["industry"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-industry">Industry</Field.Label>
@@ -234,7 +234,7 @@
     <signUpForm.Field name="address">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.address ??
+          failure?.errors?.["address"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-up-address">Office address</Field.Label>
@@ -259,7 +259,7 @@
     <signUpForm.Field name="acceptTerms">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.acceptTerms ??
+          failure?.errors?.["acceptTerms"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field
           data-invalid={errors.length ? true : undefined}

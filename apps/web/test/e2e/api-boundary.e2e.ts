@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 
-import { expect, request, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
 import {
@@ -9,6 +8,7 @@ import {
   e2eDatabaseUrl,
   guardE2eDatabase,
 } from "./env";
+import { expect, request, test } from "./test";
 
 const apiRequestBudget = 100;
 
@@ -199,7 +199,7 @@ test("the Terms gate still guards a retained HTTP read", async () => {
     });
 
     expect(workspace.status(), "pending Terms stop the byte route").toBe(303);
-    expect(workspace.headers().location).toBe("/terms-and-conditions");
+    expect(workspace.headers()["location"]).toBe("/terms-and-conditions");
 
     const action = await pending.post("/student/journal?/save", {
       form: {},

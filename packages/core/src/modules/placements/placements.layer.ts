@@ -83,7 +83,7 @@ const withWarStatus = <T extends { status: string }>(row: T) => ({
   status: warStatusViewOf(row.status),
 });
 
-export const PlacementsRepositoryLive = Layer.effect(
+const PlacementsRepositoryLive = Layer.effect(
   PlacementsRepository,
   Effect.gen(function* PlacementsRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -92,7 +92,7 @@ export const PlacementsRepositoryLive = Layer.effect(
   })
 );
 
-export const PlacementWorkflowRepositoryLive = Layer.effect(
+const PlacementWorkflowRepositoryLive = Layer.effect(
   PlacementWorkflowRepository,
   Effect.gen(function* PlacementWorkflowRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -117,7 +117,7 @@ export const PlacementWorkflowRepositoryLive = Layer.effect(
   })
 );
 
-export const PlacementReadsRepositoryLive = Layer.effect(
+const PlacementReadsRepositoryLive = Layer.effect(
   PlacementReadsRepository,
   Effect.gen(function* PlacementReadsRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -191,7 +191,7 @@ export const PlacementReadsRepositoryLive = Layer.effect(
   })
 );
 
-export const OjtTemplateRepositoryLive = Layer.effect(
+const OjtTemplateRepositoryLive = Layer.effect(
   OjtTemplateRepository,
   Effect.gen(function* OjtTemplateRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -200,7 +200,7 @@ export const OjtTemplateRepositoryLive = Layer.effect(
   })
 );
 
-export const AnnouncementRepositoryLive = Layer.effect(
+const AnnouncementRepositoryLive = Layer.effect(
   AnnouncementRepository,
   Effect.gen(function* AnnouncementRepositoryLive() {
     const { db } = yield* DatabaseService;

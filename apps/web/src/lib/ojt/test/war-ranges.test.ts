@@ -277,10 +277,13 @@ describe("the draft schema with split shifts", () => {
   });
 
   it("fails a day with more ranges than the screen allows", () => {
-    const ranges = Array.from({ length: maxRangesPerDay + 1 }, (_, index) => ({
-      end: `${String(10 + index).padStart(2, "0")}:00`,
-      start: `${String(9 + index).padStart(2, "0")}:00`,
-    }));
+    const ranges = Array.from(
+      Array.from({ length: maxRangesPerDay + 1 }).keys(),
+      (index) => ({
+        end: `${String(10 + index).padStart(2, "0")}:00`,
+        start: `${String(9 + index).padStart(2, "0")}:00`,
+      })
+    );
 
     const result = warDraftSchema.safeParse(draft({ days: [day(ranges)] }));
 

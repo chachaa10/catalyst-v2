@@ -37,41 +37,6 @@ export const formatStatus = (status: string) => {
   );
 };
 
-export const statusTone = (status: string) => {
-  switch (status) {
-    case "active":
-    case "approved":
-    case "completed":
-    case "success":
-    case "verified": {
-      return "active";
-    }
-
-    case "pending":
-    case "submitted":
-    case "open":
-    case "planned":
-    case "draft": {
-      return "pending";
-    }
-
-    case "denied":
-    case "failure":
-    case "rejected":
-    case "suspended":
-    case "revoked":
-    case "ended":
-    case "expired":
-    case "returned": {
-      return "suspended";
-    }
-
-    default: {
-      return "closed";
-    }
-  }
-};
-
 const isDateOnly = (value: string | Date | null | undefined) =>
   /^\d{4}-\d{2}-\d{2}$/u.test(String(value));
 
@@ -112,26 +77,6 @@ export const formatDateTime = (value: string | Date | null | undefined) => {
     month: "short",
     year: "numeric",
   }).format(date);
-};
-
-export const formatMinutes = (minutes: number | null | undefined) => {
-  if (minutes === null || minutes === undefined) {
-    return "Not recorded";
-  }
-
-  const hours = Math.round((minutes / 60) * 10) / 10;
-
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
-};
-
-export const formatHours = (minutes: number | null | undefined) => {
-  if (minutes === null || minutes === undefined) {
-    return "Not set";
-  }
-
-  const hours = Math.round(minutes / 60);
-
-  return `${hours} h`;
 };
 
 export const formatCount = (

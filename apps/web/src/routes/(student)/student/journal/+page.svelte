@@ -20,7 +20,6 @@
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { fieldErrors } from "#lib/form-errors.js";
   import { journalEntrySchema } from "#lib/ojt/journal-schema.js";
   import { formatDate } from "#lib/ojt/format.js";
 
@@ -88,13 +87,26 @@
     journalActionSchema.safeParse(actionForm)
   );
 
-  const initialFailure =
-    initialActionForm.success && initialActionForm.data.error !== undefined
-      ? ({
-          ...initialActionForm.data,
-          error: initialActionForm.data.error,
-        } satisfies JournalFailure)
-      : null;
+  const initialFailure = (() => {
+    if (
+      !initialActionForm.success ||
+      initialActionForm.data.error === undefined
+    ) {
+      return null;
+    }
+
+    const failure: JournalFailure = { error: initialActionForm.data.error };
+
+    if (initialActionForm.data.errors !== undefined) {
+      failure.errors = initialActionForm.data.errors;
+    }
+
+    if (initialActionForm.data.values !== undefined) {
+      failure.values = initialActionForm.data.values;
+    }
+
+    return failure;
+  })();
 
   const initialNotice = initialActionForm.success
     ? (initialActionForm.data.notice ?? "")
@@ -239,7 +251,7 @@
             <addForm.Field name="entryDate">
               {#snippet children(field)}
                 {@const errors =
-                  failure?.errors?.entryDate ?? messages(field.state.meta.errors)}
+                  failure?.errors?.["entryDate"] ?? messages(field.state.meta.errors)}
                 <div class="grid gap-1.5 sm:max-w-56">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
                     <Field.Label for="entry-date">Day</Field.Label>
@@ -268,7 +280,7 @@
             <addForm.Field name="body">
               {#snippet children(field)}
                 {@const errors =
-                  failure?.errors?.body ?? messages(field.state.meta.errors)}
+                  failure?.errors?.["body"] ?? messages(field.state.meta.errors)}
                 <div class="grid gap-1.5">
                   <Field.Field data-invalid={errors.length ? true : undefined}>
                     <Field.Label for="entry-body">What did you do?</Field.Label>

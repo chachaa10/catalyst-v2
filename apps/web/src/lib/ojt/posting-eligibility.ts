@@ -4,7 +4,7 @@ export type PostingEligibilityState =
   | "open"
   | "unknown";
 
-export interface PostingEligibilityNote {
+interface PostingEligibilityNote {
   detail: string;
   label: string;
   state: PostingEligibilityState;

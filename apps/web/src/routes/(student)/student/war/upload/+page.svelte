@@ -262,7 +262,7 @@
           <input name="assignment" type="hidden" value={data.scope.assignmentId} />
           <editor.Field name="weekNumber">
             {#snippet children(field)}
-              {@const errors = failure?.errors?.weekNumber ?? messages(field.state.meta.errors)}
+              {@const errors = failure?.errors?.["weekNumber"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="week-number">Week number</Field.Label>
@@ -289,7 +289,7 @@
 
           <editor.Field name="weekStart">
             {#snippet children(field)}
-              {@const errors = failure?.errors?.weekStart ?? messages(field.state.meta.errors)}
+              {@const errors = failure?.errors?.["weekStart"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="week-start">Week start</Field.Label>
@@ -312,7 +312,7 @@
 
           <editor.Field name="weekEnd">
             {#snippet children(field)}
-              {@const errors = failure?.errors?.weekEnd ?? messages(field.state.meta.errors)}
+              {@const errors = failure?.errors?.["weekEnd"] ?? messages(field.state.meta.errors)}
               <div class="grid gap-1.5">
                 <Field.Field data-invalid={errors.length ? true : undefined}>
                   <Field.Label for="week-end">Week end</Field.Label>
@@ -382,7 +382,10 @@
               </p>
             </div>
             <div class="flex items-center gap-2">
-              <StatusBadge label={statusLabel(week.status)} tone={warToneOf(week.status)} />
+              <StatusBadge
+                label={statusLabel(week.status)}
+                tone={warToneOf(week.status) ?? "neutral"}
+              />
               <span class="text-[12px] text-muted-foreground">
                 Sent {formatDate(week.submittedAt)}
               </span>

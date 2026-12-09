@@ -6,12 +6,17 @@
     getLocalTimeZone,
     today,
   } from "@internationalized/date";
-  import type { DateValue } from "@internationalized/date";
 
   import { Button } from "#lib/components/ui/button/index.js";
   import { Calendar } from "#lib/components/ui/calendar/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { cn } from "#lib/utils.js";
+
+  interface CalendarForwardedProps {
+    maxValue?: CalendarDate;
+    minValue?: CalendarDate;
+    value?: CalendarDate;
+  }
 
   let {
     value = $bindable(""),
@@ -49,6 +54,11 @@
     }
 
     const [year, month, day] = text.split("-").map(Number);
+
+    if (year === undefined || month === undefined || day === undefined) {
+      return;
+    }
+
     const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
     if (month < 1 || month > 12 || day < 1 || day > lastDay) {
@@ -85,6 +95,24 @@
     return current;
   });
 
+  const calendarProps = $derived.by(() => {
+    const props: CalendarForwardedProps = {};
+
+    if (maxDay !== undefined) {
+      props.maxValue = maxDay;
+    }
+
+    if (minDay !== undefined) {
+      props.minValue = minDay;
+    }
+
+    if (selected !== undefined) {
+      props.value = selected;
+    }
+
+    return props;
+  });
+
   let open = $state(false);
 </script>
 
@@ -115,8 +143,7 @@
   <Popover.Content align="start" class="w-auto overflow-hidden p-0">
     <Calendar
       {captionLayout}
-      minValue={minDay}
-      maxValue={maxDay}
+      {...calendarProps}
       onValueChange={(next) => {
         value = next ? next.toString().slice(0, 10) : "";
         onValueChange?.(value);
@@ -124,7 +151,6 @@
       }}
       placeholder={firstView}
       type="single"
-      value={selected}
     />
   </Popover.Content>
 </Popover.Root>

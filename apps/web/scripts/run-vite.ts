@@ -8,9 +8,9 @@ const keyText = existsSync(keyPath) ? readFileSync(keyPath, "utf-8") : "";
 
 const fileKey = /^_VARLOCK_ENV_KEY=(?<key>.+)$/mu
   .exec(keyText)
-  ?.groups?.key?.trim();
+  ?.groups?.["key"]?.trim();
 
-const key = process.env._VARLOCK_ENV_KEY ?? fileKey;
+const key = process.env["_VARLOCK_ENV_KEY"] ?? fileKey;
 
 if (key === undefined || key === "") {
   console.error(
@@ -19,7 +19,7 @@ if (key === undefined || key === "") {
   process.exit(1);
 }
 
-process.env._VARLOCK_ENV_KEY = key;
+process.env["_VARLOCK_ENV_KEY"] = key;
 
 const child = spawn("bunx", ["vite", ...process.argv.slice(2)], {
   cwd: appRoot,

@@ -3,17 +3,9 @@ import { z } from "zod";
 
 import { settle } from "#lib/settle.ts";
 
-export type ActionValue = string | number | boolean | bigint | null | undefined;
+type ActionValue = string | number | boolean | bigint | null | undefined;
 
 export type ActionValues = Record<string, ActionValue | ActionValue[]>;
-
-export interface ActionData {
-  readonly batch?: unknown;
-  readonly error?: string;
-  readonly message?: string;
-  readonly outcome?: unknown;
-  readonly unchanged?: boolean;
-}
 
 type RuntimeValue = z.input<typeof runtimeValueSchema>;
 

@@ -70,8 +70,8 @@
   const isFormError = (value: unknown): value is FormError<Values> =>
     Schema.is(Schema.Record(Schema.String, Schema.Unknown))(value) &&
     "values" in value &&
-    isTextRecord(value.values) &&
-    (!("error" in value) || value.error === null || isText(value.error));
+    isTextRecord(value["values"]) &&
+    (!("error" in value) || value["error"] === null || isText(value["error"]));
 
   const initial = untrack(() =>
     form && isFormError(form) ? form : null

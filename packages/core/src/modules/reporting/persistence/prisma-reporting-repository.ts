@@ -1,6 +1,7 @@
 import type { Database } from "@catalyst-v2/db";
 import type {
   CompletionStatus,
+  Prisma,
   VerificationStatus,
 } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
@@ -31,6 +32,7 @@ import type {
   PlacementStatus,
 } from "@core/modules/reporting/domain/ojt-aggregate";
 import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
+import type { ReportFilter } from "@core/modules/reporting/domain/reports";
 import {
   AppError,
   conflictError,
@@ -44,11 +46,6 @@ type Db = Database;
 interface DateRange {
   readonly gte?: Date;
   readonly lte?: Date;
-}
-
-interface SectionWhere {
-  readonly programId?: string;
-  readonly termId?: string;
 }
 
 type ReportingRepositoryContract = Parameters<
@@ -273,13 +270,16 @@ const sectionWhere = (
   termId: string | null,
   programId: string | null | undefined
 ) => {
-  let where: SectionWhere | undefined;
+  const where: Prisma.SectionWhereInput = {};
+  const sectionProgramId = optionalText(programId);
+  const sectionTermId = optionalText(termId);
 
-  if (hasText(termId) || hasText(programId)) {
-    where = {
-      programId: optionalText(programId),
-      termId: optionalText(termId),
-    };
+  if (sectionProgramId !== undefined) {
+    where.programId = sectionProgramId;
+  }
+
+  if (sectionTermId !== undefined) {
+    where.termId = sectionTermId;
   }
 
   return where;
@@ -486,6 +486,23 @@ const readOjtAggregate = async (
     termId: string | null;
   }
 ) => {
+  const where: Prisma.PlacementWhereInput = {};
+  const programId = optionalText(filter.programId);
+  const status = optionalText(filter.status);
+  const termId = optionalText(filter.termId);
+
+  if (programId !== undefined) {
+    where.programId = programId;
+  }
+
+  if (status !== undefined) {
+    where.status = status;
+  }
+
+  if (termId !== undefined) {
+    where.termId = termId;
+  }
+
   const placements = await db.placement.findMany({
     select: {
       program: { select: { code: true, id: true, ojtTargetMinutes: true } },
@@ -500,11 +517,7 @@ const readOjtAggregate = async (
         },
       },
     },
-    where: {
-      programId: optionalText(filter.programId),
-      status: optionalText(filter.status),
-      termId: optionalText(filter.termId),
-    },
+    where,
   });
 
   const add = (totals: OjtStatusTotals, row: (typeof placements)[number]) => {
@@ -564,6 +577,75 @@ const readOjtAggregate = async (
     ),
     totals,
   };
+};
+
+const verificationCaseWhere = (filter: ReportFilter, termId: string | null) => {
+  const where: Prisma.VerificationCaseWhereInput = {};
+  const auditorId = optionalText(filter.auditorId);
+  const companyId = optionalText(filter.companyId);
+  const caseProgramId = optionalText(filter.programId);
+  const caseStatus = optionalVerificationStatus(filter.status);
+  const caseTermId = optionalText(termId);
+
+  if (auditorId !== undefined) {
+    where.auditorId = auditorId;
+  }
+
+  if (companyId !== undefined) {
+    where.companyId = companyId;
+  }
+
+  if (caseProgramId !== undefined) {
+    where.programId = caseProgramId;
+  }
+
+  if (caseStatus !== undefined) {
+    where.status = caseStatus;
+  }
+
+  if (caseTermId !== undefined) {
+    where.termId = caseTermId;
+  }
+
+  return where;
+};
+
+const studentProgressWhere = (
+  filter: ReportFilter,
+  termId: string | null,
+  range: DateRange | undefined
+) => {
+  const where: Prisma.PlacementWhereInput = {};
+  const studentCompanyId = optionalText(filter.companyId);
+  const studentProgramId = optionalText(filter.programId);
+  const studentSectionCourseId = optionalText(filter.sectionCourseId);
+  const studentTermId = optionalText(termId);
+
+  if (studentCompanyId !== undefined) {
+    where.companyId = studentCompanyId;
+  }
+
+  if (isCompletionStatus(filter.status)) {
+    where.completion = { is: { status: filter.status } };
+  }
+
+  if (range !== undefined) {
+    where.endsAt = range;
+  }
+
+  if (studentProgramId !== undefined) {
+    where.programId = studentProgramId;
+  }
+
+  if (studentSectionCourseId !== undefined) {
+    where.sectionCourseId = studentSectionCourseId;
+  }
+
+  if (studentTermId !== undefined) {
+    where.termId = studentTermId;
+  }
+
+  return where;
 };
 
 export const createPrismaReportingRepository = (db: Db) => {
@@ -703,6 +785,8 @@ export const createPrismaReportingRepository = (db: Db) => {
         try: async () => {
           const termId = await termIdFor(db, filter);
 
+          const where = verificationCaseWhere(filter, termId);
+
           const cases = await db.verificationCase.findMany({
             include: {
               accreditation: { select: { endsAt: true } },
@@ -717,13 +801,7 @@ export const createPrismaReportingRepository = (db: Db) => {
               term: { select: { code: true } },
             },
             orderBy: { createdAt: "desc" },
-            where: {
-              auditorId: optionalText(filter.auditorId),
-              companyId: optionalText(filter.companyId),
-              programId: optionalText(filter.programId),
-              status: optionalVerificationStatus(filter.status),
-              termId: optionalText(termId),
-            },
+            where,
           });
 
           const auditorIds = cases
@@ -783,6 +861,27 @@ export const createPrismaReportingRepository = (db: Db) => {
         try: async () => {
           const termId = await termIdFor(db, filter);
 
+          const placementWhere: Prisma.PlacementWhereInput = {};
+          const placementTermId = optionalText(termId);
+
+          if (placementTermId !== undefined) {
+            placementWhere.termId = placementTermId;
+          }
+
+          const where: Prisma.SectionCourseWhereInput = {};
+          const adviserId = optionalText(filter.adviserId);
+          const sectionCourseId = optionalText(filter.sectionCourseId);
+
+          if (adviserId !== undefined) {
+            where.adviserId = adviserId;
+          }
+
+          if (sectionCourseId !== undefined) {
+            where.id = sectionCourseId;
+          }
+
+          where.section = sectionWhere(termId, filter.programId);
+
           const sectionCourses = await db.sectionCourse.findMany({
             include: {
               enrollments: {
@@ -797,18 +896,12 @@ export const createPrismaReportingRepository = (db: Db) => {
                     select: { status: true, weekEnd: true },
                   },
                 },
-                where: {
-                  termId: optionalText(termId),
-                },
+                where: placementWhere,
               },
               practicumCourse: { select: { code: true } },
               section: { select: { code: true } },
             },
-            where: {
-              adviserId: optionalText(filter.adviserId),
-              id: optionalText(filter.sectionCourseId),
-              section: sectionWhere(termId, filter.programId),
-            },
+            where,
           });
 
           const adviserIds = sectionCourses.map((course) => course.adviserId);
@@ -1001,6 +1094,29 @@ export const createPrismaReportingRepository = (db: Db) => {
         try: async () => {
           const termId = await termIdFor(db, filter);
 
+          const engagementProgramId = optionalText(filter.programId);
+          const engagementTermId = optionalText(termId);
+
+          const placementWhere: Prisma.PlacementWhereInput = {};
+          const postingWhere: Prisma.PostingWhereInput = {};
+
+          if (engagementProgramId !== undefined) {
+            placementWhere.programId = engagementProgramId;
+            postingWhere.programId = engagementProgramId;
+          }
+
+          if (engagementTermId !== undefined) {
+            placementWhere.termId = engagementTermId;
+            postingWhere.termId = engagementTermId;
+          }
+
+          const where: Prisma.CompanyWhereInput = {};
+          const companyId = optionalText(filter.companyId);
+
+          if (companyId !== undefined) {
+            where.id = companyId;
+          }
+
           const companies = await db.company.findMany({
             include: {
               moas: {
@@ -1010,10 +1126,7 @@ export const createPrismaReportingRepository = (db: Db) => {
               },
               placements: {
                 select: { status: true },
-                where: {
-                  programId: optionalText(filter.programId),
-                  termId: optionalText(termId),
-                },
+                where: placementWhere,
               },
               postings: {
                 select: {
@@ -1022,10 +1135,7 @@ export const createPrismaReportingRepository = (db: Db) => {
                   },
                   status: true,
                 },
-                where: {
-                  programId: optionalText(filter.programId),
-                  termId: optionalText(termId),
-                },
+                where: postingWhere,
               },
               verificationCases: {
                 orderBy: { createdAt: "desc" },
@@ -1034,9 +1144,7 @@ export const createPrismaReportingRepository = (db: Db) => {
               },
             },
             orderBy: { name: "asc" },
-            where: {
-              id: optionalText(filter.companyId),
-            },
+            where,
           });
 
           const toLimit = endOfDay(filter.to);
@@ -1101,10 +1209,16 @@ export const createPrismaReportingRepository = (db: Db) => {
         try: async () => {
           const holidays = await holidayKeys(db);
 
+          const where: Prisma.DataSubjectRequestWhereInput = {};
+
+          if (input.status !== null && input.status !== undefined) {
+            where.status = input.status;
+          }
+
           const requests = await db.dataSubjectRequest.findMany({
             include: { profile: true },
             orderBy: { createdAt: "asc" },
-            where: { status: input.status ?? undefined },
+            where,
           });
 
           const deciders = await db.user.findMany({
@@ -1214,16 +1328,7 @@ export const createPrismaReportingRepository = (db: Db) => {
           const termId = await termIdFor(db, filter);
           const range = dateRange(filter.from, filter.to);
 
-          const where = {
-            companyId: optionalText(filter.companyId),
-            completion: isCompletionStatus(filter.status)
-              ? { is: { status: filter.status } }
-              : undefined,
-            endsAt: range,
-            programId: optionalText(filter.programId),
-            sectionCourseId: optionalText(filter.sectionCourseId),
-            termId: optionalText(termId),
-          };
+          const where = studentProgressWhere(filter, termId, range);
 
           const placements = await db.placement.findMany({
             include: {
@@ -1305,10 +1410,17 @@ export const createPrismaReportingRepository = (db: Db) => {
         try: async () => {
           const termId = await termIdFor(db, filter);
 
-          const placementWhere = {
-            programId: optionalText(filter.programId),
-            termId: optionalText(termId),
-          };
+          const placementWhere: Prisma.PlacementWhereInput = {};
+          const globalProgramId = optionalText(filter.programId);
+          const globalTermId = optionalText(termId);
+
+          if (globalProgramId !== undefined) {
+            placementWhere.programId = globalProgramId;
+          }
+
+          if (globalTermId !== undefined) {
+            placementWhere.termId = globalTermId;
+          }
 
           const [byProgram, byTerm, byCompanyStatus, byPlacementStatus] =
             await Promise.all([
@@ -1555,5 +1667,3 @@ export const createPrismaReportingRepository = (db: Db) => {
 
   return repository;
 };
-
-export { ReportingRepository } from "@core/modules/reporting/application/ports/reporting-repository";

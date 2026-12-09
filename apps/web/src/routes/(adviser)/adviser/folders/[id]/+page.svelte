@@ -20,7 +20,6 @@
   import * as Field from "#lib/components/ui/field/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
-    checkClearanceDecision,
     clearanceDecisionEffect,
   } from "#lib/ojt/clearance-decision.js";
   import {

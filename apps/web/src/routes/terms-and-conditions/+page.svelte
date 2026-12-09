@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createForm } from "@tanstack/svelte-form";
+  import type { Snippet } from "svelte";
   import { untrack } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.js";
@@ -15,6 +16,12 @@
   const published = $derived(data.terms);
   
   const publishedIsComplete = $derived(isCompleteCopy(published?.body));
+
+  const bodyProps = (body: Snippet | undefined) => {
+    const props = body === undefined ? {} : { body };
+
+    return props satisfies { body?: Snippet };
+  };
 
   interface TermsFormState {
     error?: string;
@@ -115,6 +122,7 @@
 {/snippet}
 
 <DocumentShell
+  {...bodyProps(publishedIsComplete ? publishedBody : undefined)}
   heading="Terms and Conditions"
   lead={schoolTerms.summary}
   updated={schoolTerms.updated}
@@ -122,7 +130,6 @@
   sections={publishedIsComplete ? [] : schoolTerms.sections}
   siblingHref="/privacy"
   siblingLabel="Read the Privacy Notice"
-  body={publishedIsComplete ? publishedBody : undefined}
   footerExtra={acceptance}
 >
   {#snippet railExtra()}

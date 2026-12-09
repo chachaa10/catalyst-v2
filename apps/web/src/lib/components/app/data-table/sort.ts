@@ -1,6 +1,6 @@
 import type { RowData } from "@tanstack/svelte-table";
 
-export type SortableValue = boolean | Date | number | string | null | undefined;
+type SortableValue = boolean | Date | number | string | null | undefined;
 
 export interface SortableRow {
   readonly [key: string]: SortableValue;

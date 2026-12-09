@@ -6,7 +6,7 @@ import { VerificationRepository } from "./application/ports/verification-reposit
 import { createPrismaRecruitmentReviewRepository } from "./persistence/prisma-recruitment-review-repository";
 import { createPrismaVerificationRepository } from "./persistence/prisma-verification-repository";
 
-export const VerificationRepositoryLive = Layer.effect(
+const VerificationRepositoryLive = Layer.effect(
   VerificationRepository,
   Effect.gen(function* VerificationRepositoryLive() {
     const { db } = yield* DatabaseService;
@@ -15,7 +15,7 @@ export const VerificationRepositoryLive = Layer.effect(
   })
 );
 
-export const RecruitmentReviewRepositoryLive = Layer.effect(
+const RecruitmentReviewRepositoryLive = Layer.effect(
   RecruitmentReviewRepository,
   Effect.gen(function* RecruitmentReviewRepositoryLive() {
     const { db } = yield* DatabaseService;

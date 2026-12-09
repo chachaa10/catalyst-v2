@@ -5,7 +5,7 @@ import {
   returnReasonMinLength,
 } from "#lib/ojt/clearance-decision.js";
 
-export const returnReasonMessage =
+const returnReasonMessage =
   "Name the problem in 10 characters or more. The student reads it.";
 
 const wholeNumber = (message: string) => z.string().regex(/^\d+$/u, message);

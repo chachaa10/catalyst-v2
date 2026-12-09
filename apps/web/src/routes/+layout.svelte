@@ -14,10 +14,10 @@
     
     
     onMount(() => {
-        document.documentElement.dataset.hydrated = 'true';
+        document.documentElement.dataset['hydrated'] = 'true';
     });
 
-    const actor = $derived(page.data.actor);
+    const actor = $derived(page.data['actor']);
     const queryScope = $derived(actor ? JSON.stringify([actor.userId, actor.role, actor.assignmentId]) : 'anonymous');
 
     const isAuth = $derived(

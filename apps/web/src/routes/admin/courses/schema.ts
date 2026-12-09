@@ -5,8 +5,6 @@ export const courseHoursSchema = updateCourseHoursSchema.extend({
   id: z.string().trim().min(1, "Select a course."),
 });
 
-export type CourseHoursForm = z.infer<typeof courseHoursSchema>;
-
 export const courseHoursDraftSchema = z.object({
   hours: z
     .string()

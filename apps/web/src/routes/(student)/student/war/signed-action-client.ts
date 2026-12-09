@@ -16,10 +16,6 @@ interface SignedActionDataFields {
 type SignedActionData = SignedActionDataFields &
   Record<string, string | string[] | DraftOutcome | DraftFailure | undefined>;
 
-export type SignedWrite =
-  | { ok: true; outcome: DraftOutcome }
-  | { ok: false; failure: DraftFailure };
-
 type FailureField =
   | string
   | string[]
@@ -30,11 +26,17 @@ type FailureField =
 const isRecord = (value: unknown): value is Record<string, FailureField> =>
   typeof value === "object" && value !== null;
 
-const isDraftFailure = (value: unknown): value is DraftFailure =>
-  isRecord(value) &&
-  typeof value.error === "string" &&
-  (value.errors === undefined || isRecord(value.errors)) &&
-  (value.values === undefined || isRecord(value.values));
+const isDraftFailure = (value: unknown): value is DraftFailure => {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value["error"] === "string" &&
+    (value["errors"] === undefined || isRecord(value["errors"])) &&
+    (value["values"] === undefined || isRecord(value["values"]))
+  );
+};
 
 export const sendSignedAction = async (
   body: FormData,

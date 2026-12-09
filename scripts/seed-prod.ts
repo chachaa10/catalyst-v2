@@ -4,6 +4,7 @@ import path from "node:path";
 import { resolveProdDatabaseUrl } from "./prod-database";
 
 const dbDir = path.join(import.meta.dirname, "..", "packages", "db");
+const seedScript = path.join("prisma", "seed.ts");
 const command = "db:seed:prod";
 
 const { host, url } = resolveProdDatabaseUrl(command, [
@@ -15,7 +16,7 @@ console.log(`Seeding production on ${host}.`);
 
 const result = spawnSync(
   "bun",
-  ["prisma/seed.ts", "--prod", ...process.argv.slice(2)],
+  [seedScript, "--prod", ...process.argv.slice(2)],
   {
     cwd: dbDir,
     env: {

@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { adminCredentials } from "./env";
 import { expectHeading, expectShell } from "./journeys";
+import { expect, test } from "./test";
 
 test.describe("setup screens", () => {
   test("the term list shows its count and the term screen hides Set active", async ({

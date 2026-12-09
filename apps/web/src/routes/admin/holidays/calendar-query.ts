@@ -13,6 +13,9 @@ import type {
   HolidayOutcome,
 } from "./calendar.js";
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const isHolidayCalendar = (value: unknown): value is HolidayCalendar =>
   typeof value === "object" &&
   value !== null &&
@@ -260,7 +263,7 @@ const applyResult = async (
   client.setQueryData(
     queryKey,
     outcome ? reconcile(view.confirmed, outcome) : view.confirmed,
-    { updatedAt: changed ? undefined : view.previous.dataUpdatedAt }
+    setDataOptions(changed ? undefined : view.previous.dataUpdatedAt)
   );
 
   if (changed) {

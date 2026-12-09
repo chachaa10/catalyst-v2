@@ -23,12 +23,6 @@ export interface SeedStudentInput {
   readonly yearLevel?: number;
 }
 
-export interface SeededStudent {
-  readonly email: string | null;
-  readonly id: string;
-  readonly studentId: string;
-}
-
 export const seedStudent = async (
   db: Database,
   seed: MinimumSeed,

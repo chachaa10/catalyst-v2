@@ -114,7 +114,7 @@ export const offerIsExpired = (
 ) =>
   offer.status === "open" && offer.responseDeadline.getTime() < now.getTime();
 
-export interface ExpirableOffer {
+interface ExpirableOffer {
   applicationStatus: ApplicationStatus;
   offerId: string;
   offerStatus: OfferStatus;

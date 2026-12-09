@@ -1,16 +1,16 @@
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { adminCredentials, repositoryRoot } from "./env";
 import { actAs, studentEmail } from "./session";
+import { expect, test } from "./test";
 
 const shotsDir =
-  process.env.NAV_SHOTS_DIR ??
+  process.env["NAV_SHOTS_DIR"] ??
   path.join(repositoryRoot, "tmp", "issue-42-evidence");
 
-const shotsPrefix = process.env.NAV_SHOTS_PREFIX ?? "state";
+const shotsPrefix = process.env["NAV_SHOTS_PREFIX"] ?? "state";
 
 const desktop = { height: 900, width: 1280 };
 const phone = { height: 720, width: 320 };
@@ -24,7 +24,7 @@ const shot = async (page: Page, name: string) => {
 
 test.describe("the role navigation for the pull request", () => {
   test.skip(
-    process.env.NAV_SHOTS === undefined || process.env.NAV_SHOTS === "",
+    process.env["NAV_SHOTS"] === undefined || process.env["NAV_SHOTS"] === "",
     "Set NAV_SHOTS=1 to write the screenshots."
   );
 

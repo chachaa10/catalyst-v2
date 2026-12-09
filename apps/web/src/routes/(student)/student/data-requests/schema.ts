@@ -11,8 +11,6 @@ export const dataRequestSchema = z.object({
   type: z.enum(typeValues, "Choose a request type."),
 });
 
-export type DataRequestForm = typeof dataRequestSchema;
-
 export const dataRequestOptions = [
   { label: "Read the record I hold", value: "access" },
   { label: "Correct a record", value: "correction" },

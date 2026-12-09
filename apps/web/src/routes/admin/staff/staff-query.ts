@@ -13,6 +13,9 @@ import type { StaffScope } from "./staff-view.js";
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const blockedStaffViewSchema = z.object({
   courseIds: z.array(z.string()),
   email: z.string(),
@@ -115,16 +118,6 @@ type StaffPostResult =
   | { type: "error" }
   | { type: "redirect" };
 
-export type StaffFailure = StaffActionData & {
-  error?: string;
-  message?: string;
-  ok: false;
-};
-
-export type StaffResult =
-  | { announce?: string; message?: string; ok: true; outcome: StaffOutcome }
-  | StaffFailure;
-
 const post = async (
   action: StaffAction,
   values: Record<string, string>,
@@ -169,7 +162,7 @@ const post = async (
   }
 
   if (result.type === "success" && result.data !== undefined) {
-    const parsed = staffOutcomeSchema.safeParse(result.data.outcome);
+    const parsed = staffOutcomeSchema.safeParse(result.data["outcome"]);
 
     if (!parsed.success) {
       return { type: "error" } satisfies StaffPostResult;
@@ -259,7 +252,7 @@ export const writeStaff = async (
         ...confirmed,
         rows: reconcileRows(confirmed.rows, outcome),
       },
-      { updatedAt: updatedAtOf(outcome, previous.dataUpdatedAt) }
+      setDataOptions(updatedAtOf(outcome, previous.dataUpdatedAt))
     );
 
     if (outcome?.status === "changed") {

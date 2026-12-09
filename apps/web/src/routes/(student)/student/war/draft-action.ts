@@ -61,19 +61,19 @@ const parseRange = (
     return false;
   }
 
-  const row = days[Number(matched.day)];
-  const index = Number(matched.range);
+  const row = days[Number(matched["day"])];
+  const index = Number(matched["range"]);
   const current = row?.timeRanges[index];
 
   if (
     row === undefined ||
     current === undefined ||
-    (matched.key !== "start" && matched.key !== "end")
+    (matched["key"] !== "start" && matched["key"] !== "end")
   ) {
     return true;
   }
 
-  row.timeRanges[index] = { ...current, [matched.key]: entry };
+  row.timeRanges[index] = { ...current, [matched["key"]]: entry };
 
   return true;
 };
@@ -89,8 +89,8 @@ const parseDay = (
     return false;
   }
 
-  const { key } = matched;
-  const row = days[Number(matched.day)];
+  const key = matched["key"] ?? "";
+  const row = days[Number(matched["day"])];
 
   if (row === undefined) {
     return true;
@@ -132,14 +132,14 @@ export const draftFromForm = (form: FormData) => {
       : Number(values[name]);
 
   return {
-    department: values.department ?? "",
+    department: values["department"] ?? "",
     days,
-    reportId: values.reportId ?? "",
-    supervisorContact: values.supervisorContact ?? "",
-    supervisorName: values.supervisorName ?? "",
-    weekEnd: values.weekEnd ?? "",
+    reportId: values["reportId"] ?? "",
+    supervisorContact: values["supervisorContact"] ?? "",
+    supervisorName: values["supervisorName"] ?? "",
+    weekEnd: values["weekEnd"] ?? "",
     weekNumber: number("weekNumber"),
-    weekStart: values.weekStart ?? "",
+    weekStart: values["weekStart"] ?? "",
   } satisfies WarDraftInput;
 };
 

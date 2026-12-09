@@ -3,7 +3,7 @@ import type { WorkSection } from "#lib/navigation/work-nav.ts";
 
 import { isOpaqueId } from "./identifiers.ts";
 
-export interface AdminCrumb {
+interface AdminCrumb {
   href?: string;
   label: string;
 }

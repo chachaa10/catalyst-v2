@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { alertVariants, type AlertVariant } from "./variants.js";
+	import { alertVariants } from './variants.js';
+import type { AlertVariant } from './variants.js';
 
-	import { cn, type WithElementRef } from "#lib/utils.js";
+	import { cn } from '#lib/utils.js';
+import type { WithElementRef } from '#lib/utils.js';
 	import type { HTMLAttributes } from "svelte/elements";
 
 	let {

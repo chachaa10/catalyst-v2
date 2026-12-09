@@ -1,7 +1,6 @@
-import { test } from "@playwright/test";
-
 import { fixtures } from "./e2e.fixture";
 import { expectHeading, expectNavGroups, expectShell } from "./journeys";
+import { test } from "./test";
 
 interface RouteCheck {
   heading: () => string;

@@ -14,7 +14,7 @@ bun run db:seed
 bun run dev
 ```
 
-Check the development database settings before running database commands. Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema), and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when loading dev fixtures. Read the URL from the server output and use the [local sign-in guide](docs/agents/dev-login.md).
+Check the development database settings before running database commands. Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema), and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when loading dev fixtures. Read the URL from the server output and use the [local sign-in guide](docs/agents/dev-login.md). `bun run dev` starts the full stack and writes its output to `.pi/logs/dev.log`. Use `bun run dev:web:logged` for a web-only server with logs at `.pi/logs/dev-web.log`.
 
 `bun run db:down` stops the local database without removing the data volume. Do not pass `--volumes` unless you intend to delete local data.
 

@@ -1,6 +1,6 @@
 import { expectedRevisionOf } from "./clearance-decision.js";
 
-export const reviewAnswers = ["approved", "returned", "rejected"] as const;
+const reviewAnswers = ["approved", "returned", "rejected"] as const;
 
 export type ReviewAnswer = (typeof reviewAnswers)[number];
 
@@ -8,21 +8,6 @@ export const reviewReasonMinLength = 10;
 
 export const missingReviewRevisionMessage =
   "Reload the request. The decision needs the copy that waits for a check.";
-
-export interface ReviewDecisionValues {
-  answer: ReviewAnswer;
-
-  expectedRevision: number | null;
-  reason: string;
-}
-
-export interface ReviewDecisionCheck {
-  fieldErrors: Record<string, string>;
-
-  message: string | null;
-  ok: boolean;
-  values: ReviewDecisionValues;
-}
 
 export interface ReviewDecisionInput {
   answer: unknown;
@@ -44,16 +29,17 @@ export const checkReviewDecision = (input: ReviewDecisionInput) => {
   const reason = isString(input.reason) ? textOf(input.reason) : "";
 
   if (expectedRevision === null) {
-    fieldErrors.expectedRevision = missingReviewRevisionMessage;
+    fieldErrors["expectedRevision"] = missingReviewRevisionMessage;
   }
 
   if (answer !== "approved" && reason.length < reviewReasonMinLength) {
-    fieldErrors.reason = `Name the item to correct in ${reviewReasonMinLength} characters or more.`;
+    fieldErrors["reason"] =
+      `Name the item to correct in ${reviewReasonMinLength} characters or more.`;
   }
 
   return {
     fieldErrors,
-    message: fieldErrors.expectedRevision ?? fieldErrors.reason ?? null,
+    message: fieldErrors["expectedRevision"] ?? fieldErrors["reason"] ?? null,
     ok: Object.keys(fieldErrors).length === 0,
     values: { answer, expectedRevision, reason },
   };

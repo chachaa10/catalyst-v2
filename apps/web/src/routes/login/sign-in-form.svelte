@@ -33,7 +33,7 @@
 
   const signInForm = createForm(() => ({
     defaultValues: {
-      identifier: initial?.values?.identifier ?? signInDefaults.identifier,
+      identifier: initial?.values?.["identifier"] ?? signInDefaults.identifier,
       password: signInDefaults.password,
     },
     onSubmit: async ({ formApi, value }) => {
@@ -129,7 +129,7 @@
     <signInForm.Field name="identifier">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.identifier ??
+          failure?.errors?.["identifier"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-in-identifier">Email or Student Number</Field.Label>
@@ -158,7 +158,7 @@
     <signInForm.Field name="password">
       {#snippet children(field)}
         {@const errors =
-          failure?.errors?.password ??
+          failure?.errors?.["password"] ??
           unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
         <Field.Field data-invalid={errors.length ? true : undefined}>
           <Field.Label for="sign-in-password">Password</Field.Label>

@@ -27,7 +27,7 @@ export interface ActionFeedback {
 export interface ActionToastMessage {
   readonly description: string;
   readonly duration: number;
-  readonly link?: { href: string; label: string };
+  readonly link?: { href: string; label: string } | undefined;
   readonly title: string;
   readonly tone: ActionTone;
 }

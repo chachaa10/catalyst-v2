@@ -79,15 +79,15 @@
   const updateForm = createForm(() => ({
     defaultValues: {
       applicationDeadline:
-        kept?.applicationDeadline ?? data.values.applicationDeadline,
-      conditions: kept?.conditions ?? data.values.conditions,
-      description: kept?.description ?? data.values.description,
-      endsAt: kept?.endsAt ?? data.values.endsAt,
-      location: kept?.location ?? data.values.location,
+        kept?.["applicationDeadline"] ?? data.values.applicationDeadline,
+      conditions: kept?.["conditions"] ?? data.values.conditions,
+      description: kept?.["description"] ?? data.values.description,
+      endsAt: kept?.["endsAt"] ?? data.values.endsAt,
+      location: kept?.["location"] ?? data.values.location,
       programId: posting.programId,
-      slots: String(kept?.slots ?? data.values.slots),
-      startsAt: kept?.startsAt ?? data.values.startsAt,
-      title: kept?.title ?? data.values.title,
+      slots: String(kept?.["slots"] ?? data.values.slots),
+      startsAt: kept?.["startsAt"] ?? data.values.startsAt,
+      title: kept?.["title"] ?? data.values.title,
       workMode: posting.workMode,
     },
     onSubmit: async ({ value }) => {

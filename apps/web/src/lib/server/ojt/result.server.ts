@@ -12,7 +12,7 @@ export interface ActorInput {
   actor: Actor;
 }
 
-export type OjtFailureCode =
+type OjtFailureCode =
   | "UNAVAILABLE"
   | "VALIDATION"
   | "UNAUTHORIZED"
@@ -30,12 +30,6 @@ export interface OjtFailure {
 export type OjtResult<T> =
   | { readonly failure: OjtFailure; readonly ok: false }
   | { readonly ok: true; readonly value: T };
-
-export interface DownloadedFile {
-  bytes: Uint8Array;
-  contentType: string;
-  fileName: string;
-}
 
 export interface UploadedFile {
   bytes: Uint8Array;
@@ -93,22 +87,6 @@ export const runOjt = async <A, E>(
 
   return ojtResult;
 };
-
-export const unwired: <T>(operation: string) => Promise<OjtResult<T>> = async (
-  operation
-) =>
-  await Promise.resolve({
-    failure: {
-      code: "UNAVAILABLE",
-      message: `The ${operation} step is not connected to the server yet. Nothing was saved. Ask the school to finish the server setup, then try again.`,
-    },
-    ok: false,
-  });
-
-export const unavailableMessage = (failure: OjtFailure) => failure.message;
-
-export const isUnavailable = (failure: OjtFailure) =>
-  failure.code === "UNAVAILABLE";
 
 const statusByCode: Record<OjtFailureCode, number> = {
   CONFLICT: 409,

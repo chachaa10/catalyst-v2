@@ -1,15 +1,5 @@
 export { default as Root, default as Select } from "./select.svelte";
 
-export {
-  default as Group,
-  default as SelectGroup,
-} from "./select-group.svelte";
-
-export {
-  default as Label,
-  default as SelectLabel,
-} from "./select-label.svelte";
-
 export { default as Item, default as SelectItem } from "./select-item.svelte";
 
 export {
@@ -23,11 +13,6 @@ export {
 } from "./select-trigger.svelte";
 
 export {
-  default as Separator,
-  default as SelectSeparator,
-} from "./select-separator.svelte";
-
-export {
   default as ScrollDownButton,
   default as SelectScrollDownButton,
 } from "./select-scroll-down-button.svelte";
@@ -36,11 +21,6 @@ export {
   default as ScrollUpButton,
   default as SelectScrollUpButton,
 } from "./select-scroll-up-button.svelte";
-
-export {
-  default as GroupHeading,
-  default as SelectGroupHeading,
-} from "./select-group-heading.svelte";
 
 export {
   default as Portal,

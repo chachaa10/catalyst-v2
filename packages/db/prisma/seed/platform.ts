@@ -141,7 +141,7 @@ const studentSkillRows = (students: StudentView[], now: Date) =>
   students.flatMap((student, studentIndex) => {
     const start = studentIndex % (SKILLS.length - 1);
 
-    return SKILLS.slice(start, start + 2).map((_skill, skillIndex) => ({
+    return SKILLS.slice(start, start + 2).map((...[, skillIndex]) => ({
       addedAt: addDays(now, -(studentIndex % 20) - skillIndex),
       id: newId(),
       profileId: student.profileId,
@@ -153,7 +153,7 @@ const postingSkillRows = (postings: readonly PostingView[], now: Date) =>
   postings.flatMap((posting, postingIndex) => {
     const start = postingIndex % (SKILLS.length - 2);
 
-    return SKILLS.slice(start, start + 2).map((_skill, skillIndex) => ({
+    return SKILLS.slice(start, start + 2).map((...[, skillIndex]) => ({
       addedAt: addDays(now, -(postingIndex % 15) - skillIndex),
       id: newId(),
       postingId: posting.id,

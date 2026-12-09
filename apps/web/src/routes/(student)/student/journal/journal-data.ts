@@ -30,10 +30,6 @@ export type JournalOutcome =
     }
   | { status: "unchanged"; kind: "saved"; id: string };
 
-export type JournalWrite =
-  | { ok: true; outcome: JournalOutcome }
-  | { ok: false; failure: JournalFailure };
-
 interface JsonObject {
   readonly [key: string]: JsonValue;
 }
@@ -74,23 +70,32 @@ const isOjtRead = (value: unknown): value is OjtRead<JournalEntry[]> => {
     return false;
   }
 
-  if (value.ok === true) {
-    return isArrayOf(value.value, isJournalEntry);
+  if (value["ok"] === true) {
+    return isArrayOf(value["value"], isJournalEntry);
+  }
+
+  if (value["ok"] !== false) {
+    return false;
   }
 
   return (
-    value.ok === false &&
-    isRecord(value.failure) &&
-    hasStrings(value.failure, ["code", "message"])
+    isRecord(value["failure"]) &&
+    hasStrings(value["failure"], ["code", "message"])
   );
 };
 
-const isJournalFailure = (value: unknown): value is JournalFailure =>
-  isRecord(value) &&
-  typeof value.error === "string" &&
-  (value.errors === undefined || isRecord(value.errors)) &&
-  (value.values === undefined ||
-    hasStrings(value.values, ["body", "entryDate", "entryId"]));
+const isJournalFailure = (value: unknown): value is JournalFailure => {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value["error"] === "string" &&
+    (value["errors"] === undefined || isRecord(value["errors"])) &&
+    (value["values"] === undefined ||
+      hasStrings(value["values"], ["body", "entryDate", "entryId"]))
+  );
+};
 
 export const journalOptions = (
   scope: StudentScope,
@@ -126,7 +131,7 @@ export const journalOptions = (
   });
 };
 
-export const sendJournalAction = async (
+const sendJournalAction = async (
   action: "save" | "delete",
   values: Record<string, string>,
   scope: StudentScope
@@ -174,7 +179,7 @@ export const sendJournalAction = async (
 const sortNotes = (rows: JournalEntry[]) =>
   rows.toSorted((left, right) => right.entryDate.localeCompare(left.entryDate));
 
-export const optimisticJournal = (
+const optimisticJournal = (
   data: OjtRead<JournalEntry[]>,
   write: { action: "save" | "delete"; values: Record<string, string> }
 ) => {
@@ -182,7 +187,7 @@ export const optimisticJournal = (
     return data;
   }
 
-  const { entryId, body, entryDate } = write.values;
+  const { entryId = "", body = "", entryDate = "" } = write.values;
 
   if (write.action === "delete") {
     const read: OjtRead<JournalEntry[]> = {
@@ -210,7 +215,7 @@ export const optimisticJournal = (
   return read;
 };
 
-export const reconcileJournal = (
+const reconcileJournal = (
   data: OjtRead<JournalEntry[]>,
   outcome: JournalOutcome
 ) => {
@@ -249,6 +254,9 @@ interface QueryTimestamp {
   dataUpdatedAt: number;
 }
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 type JournalQueryOptions = ReturnType<typeof journalOptions>;
 
 const applyOptimisticWrite = (
@@ -280,7 +288,7 @@ const applyConfirmedOutcome = (
   client.setQueryData(
     options.queryKey,
     outcome ? reconcileJournal(confirmed, outcome) : confirmed,
-    { updatedAt: changed ? undefined : previous.dataUpdatedAt }
+    setDataOptions(changed ? undefined : previous.dataUpdatedAt)
   );
 
   if (changed) {

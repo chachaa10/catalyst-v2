@@ -49,7 +49,10 @@
     class?: string;
   } = $props();
 
-  type ConfirmOutcome = boolean | { ok: boolean; error?: string } | undefined;
+  type ConfirmOutcome =
+    | boolean
+    | { ok: boolean; error?: string | undefined }
+    | undefined;
 
   const confirmOutcomeSchema = z.union([
     z.boolean(),

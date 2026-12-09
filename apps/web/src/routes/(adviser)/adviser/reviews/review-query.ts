@@ -33,6 +33,9 @@ export interface ReviewScope {
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 export const reviewQueueOptions = (
   client: QueryClient,
   scope: ReviewScope,
@@ -91,12 +94,6 @@ export interface CaseWrite {
   values: Record<string, string>;
 }
 
-export interface CaseOutcome {
-  changed: boolean;
-  error?: string;
-  notice?: string;
-}
-
 const actionDataSchema = z.looseObject({
   changed: z.boolean().optional(),
   message: z.string().optional(),
@@ -107,7 +104,7 @@ type CaseSendResult =
   | { readonly error: string; readonly ok: false }
   | {
       readonly ok: true;
-      readonly outcome: { changed: boolean; notice?: string };
+      readonly outcome: { changed: boolean; notice?: string | undefined };
     };
 
 const sendCaseAction = async (write: CaseWrite) => {
@@ -258,9 +255,11 @@ const applyPending = (
   const next = pending(view.confirmed, change);
 
   if (next !== view.confirmed) {
-    client.setQueryData(queryKey, next, {
-      updatedAt: view.previous.dataUpdatedAt,
-    });
+    client.setQueryData(
+      queryKey,
+      next,
+      setDataOptions(view.previous.dataUpdatedAt)
+    );
   }
 };
 
@@ -278,9 +277,11 @@ const applyResult = async (
   if (result.ok && result.value.ok) {
     const { changed } = result.value.outcome;
 
-    client.setQueryData(queryKey, reconcile(view.confirmed, change, changed), {
-      updatedAt: changed ? undefined : view.previous.dataUpdatedAt,
-    });
+    client.setQueryData(
+      queryKey,
+      reconcile(view.confirmed, change, changed),
+      setDataOptions(changed ? undefined : view.previous.dataUpdatedAt)
+    );
 
     if (changed) {
       await client.invalidateQueries(view.filter);
@@ -289,9 +290,11 @@ const applyResult = async (
     return;
   }
 
-  client.setQueryData(queryKey, view.confirmed, {
-    updatedAt: view.previous.dataUpdatedAt,
-  });
+  client.setQueryData(
+    queryKey,
+    view.confirmed,
+    setDataOptions(view.previous.dataUpdatedAt)
+  );
 };
 
 export const writeReviewCase = async (

@@ -37,20 +37,6 @@ const actorScopeTypes: Record<
   SECTION: "section",
 };
 
-export interface EmployerSeed {
-  readonly actor: Actor;
-}
-
-export interface CompanySeed {
-  readonly address: string;
-  readonly companyId: string;
-  readonly name: string;
-}
-
-export interface CaseSeed {
-  readonly caseId: string;
-}
-
 const createUser = async (
   db: Database,
   input: {

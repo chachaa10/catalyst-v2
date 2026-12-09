@@ -79,7 +79,7 @@ export const makeMemoryReads = (input: {
   };
 };
 
-export const memoryLayer = (memory: MemoryReads) =>
+const memoryLayer = (memory: MemoryReads) =>
   Layer.mergeAll(
     Layer.succeed(
       PlacementReadsRepository,
@@ -123,14 +123,9 @@ export const memoryLayer = (memory: MemoryReads) =>
     )
   );
 
-export interface MemoryRun {
-  readonly denials: AuditInput[];
-  readonly run: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>;
-}
-
 const isRuntimeReady = <A, E, R>(
-  _effect: Effect.Effect<A, E, R>
-): _effect is Effect.Effect<A, E> => true;
+  effect: Effect.Effect<A, E, R>
+): effect is Effect.Effect<A, E> => Effect.isEffect(effect);
 
 export const runWithMemory = async <A, E, R>(
   memory: MemoryReads,

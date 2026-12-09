@@ -11,6 +11,9 @@ import type { DataScope } from "./decision-view.js";
 
 const activeWrites = new WeakMap<QueryClient, Set<string>>();
 
+const setDataOptions = (updatedAt: number | undefined) =>
+  updatedAt === undefined ? undefined : { updatedAt };
+
 const isDataRequestRow = (value: unknown): value is DataRequestRow =>
   typeof value === "object" &&
   value !== null &&
@@ -68,19 +71,15 @@ export const dataRequestOptions = (
   });
 };
 
-export interface DecisionOutcome extends Record<string, unknown> {
+interface DecisionOutcome extends Record<string, unknown> {
   row: DataRequestRow;
   status: "changed" | "unchanged";
 }
 
-export interface DecisionFailure extends Record<string, unknown> {
-  error?: string;
-  notice?: { text: string };
+interface DecisionFailure extends Record<string, unknown> {
+  error?: string | undefined;
+  notice?: { text: string } | undefined;
 }
-
-export type DecisionResult =
-  | { announce?: string; notice?: { text: string }; outcome: DecisionOutcome }
-  | DecisionFailure;
 
 const noticeSchema = z.object({ text: z.string() });
 
@@ -195,10 +194,9 @@ interface AppliedDecision {
 
 const applyDecisionResult: (
   confirmed: DataRequestRow[],
-  id: string,
   result: Awaited<ReturnType<typeof sendDecision>>,
   updatedAt: number
-) => AppliedDecision = (confirmed, id, result, updatedAt) => {
+) => AppliedDecision = (confirmed, result, updatedAt) => {
   const success = result.type === "success" ? result.data : null;
 
   const possible =
@@ -247,7 +245,7 @@ export const writeDecision = async (
   if (confirmed && stillCurrent()) {
     client.setQueryData(
       queryKey,
-      optimistic(confirmed, id, values.decision ?? "approved"),
+      optimistic(confirmed, id, values["decision"] ?? "approved"),
       { updatedAt: previous.dataUpdatedAt }
     );
   }
@@ -257,14 +255,15 @@ export const writeDecision = async (
   if (confirmed && stillCurrent()) {
     const applied = applyDecisionResult(
       confirmed,
-      id,
       result,
       previous.dataUpdatedAt
     );
 
-    client.setQueryData(queryKey, applied.rows, {
-      updatedAt: applied.updatedAt,
-    });
+    client.setQueryData(
+      queryKey,
+      applied.rows,
+      setDataOptions(applied.updatedAt)
+    );
 
     if (applied.changed) {
       await client.invalidateQueries(filter);

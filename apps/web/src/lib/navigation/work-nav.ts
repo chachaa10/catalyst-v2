@@ -28,7 +28,7 @@ export type WorkNavIcon =
   | "layout-dashboard"
   | "users";
 
-export interface WorkPage {
+interface WorkPage {
   href: string;
   label: string;
 }

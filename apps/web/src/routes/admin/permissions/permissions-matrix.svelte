@@ -6,7 +6,16 @@
   import ActionFeedback from "#lib/feedback/action-feedback.svelte";
   import { feedback } from "#lib/feedback/register.ts";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+  } from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { cn } from "#lib/utils.js";
   import {
     Table,
     TableBody,
@@ -115,6 +124,7 @@
   let wanted = $state<string[]>(untrack(() => initialFailure?.values ?? pending));
   let search = $state("");
   let hydrated = $state(false);
+  let confirmOpen = $state(false);
 
   onMount(() => {
     hydrated = true;
@@ -189,6 +199,31 @@
       [...confirmedSet].filter((key) => !wanted.includes(key)).length
   );
 
+  const cellLabel = (key: string) => {
+    const cell = confirmed.cells.find((entry) => entry.key === key);
+
+    if (!cell) {
+      return key;
+    }
+
+    return `${title(cell.resource)} · ${title(cell.action)} · ${title(cell.role)}`;
+  };
+
+  const preview = $derived.by(() => {
+    const next = new Set(wanted);
+
+    return {
+      added: [...next]
+        .filter((key) => !confirmedSet.has(key))
+        .toSorted()
+        .map(cellLabel),
+      removed: [...confirmedSet]
+        .filter((key) => !next.has(key))
+        .toSorted()
+        .map(cellLabel),
+    };
+  });
+
   const toggle = (key: string) => {
     const next = wanted.includes(key)
       ? wanted.filter((value) => value !== key)
@@ -219,6 +254,11 @@
       return;
     }
 
+    confirmOpen = true;
+  };
+
+  const confirmSave = () => {
+    confirmOpen = false;
     void matrixForm.handleSubmit();
   };
 
@@ -232,11 +272,64 @@
   });
 
   const roleLabel = (role: string) => title(role);
+
+  let viewport = $state<HTMLDivElement | null>(null);
+  let panning = $state(false);
+  let panStart: { x: number; top: number; left: number; y: number } | null = null;
+
+  const isControl = (target: EventTarget | null) =>
+    target instanceof Element &&
+    target.closest("input, button, select, textarea, a, label") !== null;
+
+  const startPan = (event: PointerEvent) => {
+    if (
+      event.button !== 0 ||
+      event.pointerType === "touch" ||
+      viewport === null ||
+      isControl(event.target)
+    ) {
+      return;
+    }
+
+    panStart = {
+      x: event.clientX,
+      y: event.clientY,
+      left: viewport.scrollLeft,
+      top: viewport.scrollTop,
+    };
+    panning = true;
+    event.preventDefault();
+
+    viewport.setPointerCapture(event.pointerId);
+  };
+
+  const movePan = (event: PointerEvent) => {
+    if (panStart === null || viewport === null) {
+      return;
+    }
+
+    viewport.scrollLeft = panStart.left - (event.clientX - panStart.x);
+    viewport.scrollTop = panStart.top - (event.clientY - panStart.y);
+  };
+
+  const endPan = (event: PointerEvent) => {
+    if (panStart === null || viewport === null) {
+      return;
+    }
+
+    panStart = null;
+    panning = false;
+
+    if (viewport.hasPointerCapture(event.pointerId)) {
+      viewport.releasePointerCapture(event.pointerId);
+    }
+  };
+
 </script>
 
 <section
   aria-labelledby="matrix-group-title"
-  class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
+  class="grid grid-cols-1 min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
 >
   <header class="grid gap-1">
     <h2 class="text-xl leading-snug font-semibold" id="matrix-group-title">
@@ -278,14 +371,36 @@
     <input name="group" type="hidden" value={view.param} />
     <input name="assignment" type="hidden" value={scope.assignmentId} />
 
-    <div class="overflow-x-auto overflow-y-hidden rounded-lg border border-border">
-      <Table class="w-max min-w-full table-fixed">
+    <div
+      aria-label="Permission matrix table"
+      class={cn("min-w-0 w-full cursor-grab", panning && "cursor-grabbing select-none") }
+      role="region"
+      onpointerdown={startPan}
+      onpointermove={movePan}
+      onpointerup={endPan}
+      onpointercancel={endPan}
+    >
+      <Table
+        bind:containerRef={viewport}
+        class="w-max min-w-full table-fixed"
+        containerClass="max-h-[min(65svh,40rem)] overflow-auto rounded-lg border border-border"
+      >
         <TableCaption class="sr-only">Permissions in {view.label}</TableCaption>
-        <TableHeader>
+        <TableHeader class="sticky top-0 z-20">
           <TableRow>
-            <TableHead class="min-w-40 px-4" scope="col">Permission</TableHead>
+            <TableHead
+              class="sticky left-0 z-30 w-[180px] border-e border-border bg-table-head px-4"
+              scope="col"
+            >
+              Permission
+            </TableHead>
             {#each columns as column (column.key)}
-              <TableHead class="w-24 text-center whitespace-normal" scope="col">
+              <TableHead
+                class={view.group.kind === "resource"
+                  ? "text-center whitespace-normal"
+                  : "w-24 text-center whitespace-normal"}
+                scope="col"
+              >
                 {column.label}
               </TableHead>
             {/each}
@@ -294,7 +409,10 @@
         <TableBody>
           {#each filteredRows as row (row.key)}
             <TableRow>
-              <TableHead class="px-4 py-2 font-medium" scope="row">
+              <TableHead
+                class="sticky left-0 z-10 border-e border-border bg-card px-4 py-2 font-medium"
+                scope="row"
+              >
                 {row.label}
               </TableHead>
               {#each columns as column (column.key)}
@@ -349,6 +467,47 @@
       </div>
     {/if}
   </form>
+
+  <Dialog bind:open={confirmOpen}>
+    <DialogContent class="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>Confirm permission changes</DialogTitle>
+        <DialogDescription>
+          Review the grants before saving. Nothing changes until you confirm.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div class="grid max-h-72 gap-3 overflow-y-auto">
+        <div>
+          <h3 class="text-sm font-semibold">Allow ({preview.added.length})</h3>
+          <ul class="mt-1 grid gap-1 text-sm text-muted-foreground">
+            {#each preview.added as label (label)}
+              <li>{label}</li>
+            {:else}
+              <li>No new grants.</li>
+            {/each}
+          </ul>
+        </div>
+        <div>
+          <h3 class="text-sm font-semibold">Remove ({preview.removed.length})</h3>
+          <ul class="mt-1 grid gap-1 text-sm text-muted-foreground">
+            {#each preview.removed as label (label)}
+              <li>{label}</li>
+            {:else}
+              <li>No grants removed.</li>
+            {/each}
+          </ul>
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button onclick={() => (confirmOpen = false)} type="button" variant="outline">
+          Cancel
+        </Button>
+        <Button onclick={confirmSave} type="button">Save changes</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </section>
 
 <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">

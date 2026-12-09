@@ -22,8 +22,8 @@ const loadEnvFile = (file: string) => {
 
   for (const line of readFileSync(file, "utf-8").split("\n")) {
     const match = /^(?<key>[A-Z_]+)=(?<value>.*)$/u.exec(line.trim());
-    const key = match?.groups?.key;
-    const value = match?.groups?.value;
+    const key = match?.groups?.["key"];
+    const value = match?.groups?.["value"];
 
     if (
       key === undefined ||
@@ -42,10 +42,10 @@ loadEnvFile(path.resolve(repositoryRoot, "apps/web/.env.local"));
 loadEnvFile(path.resolve(repositoryRoot, ".env"));
 
 export const databaseUrl = () =>
-  process.env.TEST_DATABASE_URL ?? LOCAL_DATABASE_URL;
+  process.env["TEST_DATABASE_URL"] ?? LOCAL_DATABASE_URL;
 
 export const testDatabaseUrl = () => {
-  const worker = Number(process.env.VITEST_POOL_ID);
+  const worker = Number(process.env["VITEST_POOL_ID"]);
   const url = inject("testDatabaseUrls")?.[worker - 1];
 
   if (url === undefined) {

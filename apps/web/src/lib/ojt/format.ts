@@ -7,7 +7,6 @@ import type {
   MembershipStatus,
   NarrativeStatus,
   OfferStatus,
-  PlacementStatus,
   PostingStatus,
   ReviewRequestStatus,
   WarStatus,
@@ -36,15 +35,6 @@ export const formatDuration = (minutes: number | null | undefined) => {
 export const formatHoursTarget = (minutes: number | null) =>
   minutes === null ? "Not confirmed" : formatDuration(minutes);
 
-export const toMinutes = (hours: string, minutes: string) => {
-  const h = Math.trunc(Number(hours));
-  const m = Math.trunc(Number(minutes));
-  const safeHours = Number.isFinite(h) && h > 0 ? h : 0;
-  const safeMinutes = Number.isFinite(m) && m > 0 ? m : 0;
-
-  return safeHours * 60 + safeMinutes;
-};
-
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
   day: "numeric",
   month: "short",
@@ -65,7 +55,10 @@ export const formatDate = (value: string | null | undefined) => {
   }
 
   if (isDateOnly(value)) {
-    const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+    const [year = 0, month = 0, day = 0] = value
+      .slice(0, 10)
+      .split("-")
+      .map(Number);
 
     return dateFormat.format(new Date(Date.UTC(year, month - 1, day)));
   }
@@ -142,12 +135,6 @@ export const clearanceTone: Record<ClearanceState, StatusTone> = {
   needs_review: "warning",
   none: "neutral",
   returned: "danger",
-};
-
-export const placementTone: Record<PlacementStatus, StatusTone> = {
-  active: "success",
-  completed: "success",
-  ended: "neutral",
 };
 
 export const applicationTone: Record<ApplicationStatus, StatusTone> = {

@@ -24,11 +24,21 @@ export const parseGroup = (raw: string | null | undefined) => {
 
   const [kind, value] = raw.split(":");
 
-  if (kind === "role" && value && roleValues.has(value)) {
+  if (
+    kind === "role" &&
+    value !== undefined &&
+    value !== "" &&
+    roleValues.has(value)
+  ) {
     return { kind, value } satisfies Group;
   }
 
-  if (kind === "resource" && value && resourceValues.has(value)) {
+  if (
+    kind === "resource" &&
+    value !== undefined &&
+    value !== "" &&
+    resourceValues.has(value)
+  ) {
     return { kind, value } satisfies Group;
   }
 

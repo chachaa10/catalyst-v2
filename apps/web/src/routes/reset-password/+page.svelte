@@ -86,7 +86,7 @@
         <resetForm.Field name="password">
           {#snippet children(field)}
             {@const errors =
-              failure?.errors?.password ??
+              failure?.errors?.["password"] ??
               unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label for="reset-password">New password</Field.Label>
@@ -111,7 +111,7 @@
         <resetForm.Field name="confirmPassword">
           {#snippet children(field)}
             {@const errors =
-              failure?.errors?.confirmPassword ??
+              failure?.errors?.["confirmPassword"] ??
               unique(field.state.meta.errors.map((entry) => entry?.message ?? ""))}
             <Field.Field data-invalid={errors.length ? true : undefined}>
               <Field.Label for="reset-confirm">Confirm password</Field.Label>

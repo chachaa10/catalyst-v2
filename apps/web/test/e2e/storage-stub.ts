@@ -2,9 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-export const storageEndpointPort = Number(
-  process.env.E2E_STORAGE_PORT ?? "9000"
-);
+const storageEndpointPort = Number(process.env["E2E_STORAGE_PORT"] ?? "9000");
 
 export const storageEndpoint = `http://127.0.0.1:${storageEndpointPort}`;
 

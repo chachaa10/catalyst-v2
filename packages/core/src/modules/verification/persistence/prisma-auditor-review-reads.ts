@@ -5,16 +5,10 @@ import type {
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { databaseError } from "@core/shared/errors";
-import type { Context } from "effect";
 import { Effect } from "effect";
 
 type RecruitmentReviewRepositoryPort =
-  typeof RecruitmentReviewRepositoryKey extends Context.Key<
-    infer _Identifier,
-    infer Service
-  >
-    ? Service
-    : never;
+  typeof RecruitmentReviewRepositoryKey.Service;
 
 const visibleToAuditor = (auditorId: string, id: string) => ({
   conflicts: { none: { auditorId } },

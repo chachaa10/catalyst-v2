@@ -2,7 +2,6 @@
   import { PageHeader } from "#lib/components/app/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
 
-  import type { GroupView } from "./groups.js";
   import { allowedKeys } from "./groups.js";
   import GroupSelector from "./group-selector.svelte";
   import MatrixView from "./permissions-matrix.svelte";
@@ -52,7 +51,7 @@
   <title>Permission matrix · Catalyst</title>
 </svelte:head>
 
-<div class="grid min-w-0 gap-6">
+<div class="grid grid-cols-1 min-w-0 gap-6">
   <PageHeader
     description="Review one role or resource group at a time. Keep the admin grants needed to manage accounts and permissions."
     title="Permission matrix"

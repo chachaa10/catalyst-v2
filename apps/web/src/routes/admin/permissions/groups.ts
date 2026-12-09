@@ -17,7 +17,7 @@ export interface MatrixRow {
   label: string;
 }
 
-export interface MatrixColumn {
+interface MatrixColumn {
   key: string;
   label: string;
 }
@@ -46,7 +46,7 @@ export interface MatrixFailure {
   values: string[];
 }
 
-export interface GroupOption {
+interface GroupOption {
   label: string;
   value: string;
 }

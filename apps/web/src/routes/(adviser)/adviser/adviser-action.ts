@@ -3,15 +3,6 @@ import { invalidate } from "$app/navigation";
 
 import { settle } from "#lib/settle.ts";
 
-export interface ActionOutcome {
-  changed: boolean;
-  notice?: string;
-}
-
-export type ActionResult =
-  | { ok: true; outcome: ActionOutcome }
-  | { ok: false; message: string };
-
 type ActionData = Record<string, boolean | number | string | null | undefined>;
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -56,14 +47,14 @@ const submit = async (action: string, body: BodyInit) => {
 
   if (result.type === "failure") {
     return {
-      message: isString(data.message)
-        ? data.message
+      message: isString(data["message"])
+        ? data["message"]
         : "Check the marked fields. Nothing was saved.",
       ok: false,
     };
   }
 
-  const changed = data.changed !== false;
+  const changed = data["changed"] !== false;
 
   if (changed) {
     await invalidate("app:adviser");
@@ -73,7 +64,7 @@ const submit = async (action: string, body: BodyInit) => {
     ok: true,
     outcome: {
       changed,
-      notice: isString(data.notice) ? data.notice : undefined,
+      notice: isString(data["notice"]) ? data["notice"] : undefined,
     },
   };
 };

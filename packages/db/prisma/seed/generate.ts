@@ -312,7 +312,7 @@ const middleName = (index: number) =>
 
 const companyNumber = (index: number) => String(index).padStart(2, "0");
 
-export interface GeneratedFixtures {
+interface GeneratedFixtures {
   advisers: AdviserFixture[];
   applications: ApplicationFixture[];
   companies: CompanyFixture[];

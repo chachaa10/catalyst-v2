@@ -20,8 +20,6 @@ export const companyDecisionFormSchema = z
     }
   });
 
-export type CompanyDecisionForm = typeof companyDecisionFormSchema;
-
 export interface DecisionOption {
   action: PermissionAction;
   decision: CompanyDecision;

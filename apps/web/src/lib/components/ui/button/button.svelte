@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { cn } from "#lib/utils.js";
-	import { buttonVariants, type ButtonProps } from "./variants.js";
+	import { buttonVariants } from './variants.js';
+import type { ButtonProps } from './variants.js';
 
 	let {
 		class: className,
 		variant = "default",
 		size = "default",
 		ref = $bindable(null),
-		href = undefined,
+		href,
 		type = "button",
 		disabled,
 		children,

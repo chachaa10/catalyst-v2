@@ -20,15 +20,20 @@ export const listPlacements = Effect.fn("placements.listPlacements")(
     });
     const repository = yield* PlacementsRepository;
 
-    return yield* repository.listPlacements({
+    const query: Parameters<typeof repository.listPlacements>[0] = {
       search: input.search,
-      status: input.status,
       viewer: {
         companyId:
           input.actor.scopeType === "company" ? input.actor.scopeId : null,
         role: input.actor.role,
         userId: input.actor.userId,
       },
-    });
+    };
+
+    if (input.status !== undefined) {
+      query.status = input.status;
+    }
+
+    return yield* repository.listPlacements(query);
   }
 );

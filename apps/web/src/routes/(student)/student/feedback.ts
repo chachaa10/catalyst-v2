@@ -53,5 +53,3 @@ export const studentFeedback = {
       "The folder is with your OJT Adviser. Do not start OJT yet. The adviser must clear the folder first.",
   },
 } as const satisfies Record<string, FeedbackEntry>;
-
-export type StudentFeedbackKey = keyof typeof studentFeedback;

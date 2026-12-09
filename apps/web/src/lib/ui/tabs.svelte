@@ -12,7 +12,7 @@
 
   let { label, tabs }: TabsProps = $props()
 
-  let value = $state(untrack(() => tabs[0].id))
+  let value = $state(untrack(() => tabs[0]?.id ?? ""))
 </script>
 
 <Root aria-label={label} bind:value>

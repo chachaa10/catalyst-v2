@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-export const reviewReasonMinLength = 10;
-export const reviewReasonMaxLength = 2000;
+const reviewReasonMinLength = 10;
+const reviewReasonMaxLength = 2000;
 
 const bound = {
   assignment: z.string().min(1, "Reopen the request."),
@@ -56,7 +56,5 @@ export type ClaimValues = z.infer<typeof claimSchema>;
 export type ConflictValues = z.infer<typeof conflictSchema>;
 
 export type DecideValues = z.infer<typeof decideSchema>;
-
-export type ReviewFormValues = ClaimValues | DecideValues;
 
 export type ReviewFieldErrors = Partial<Record<keyof DecideValues, string[]>>;

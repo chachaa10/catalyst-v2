@@ -42,7 +42,7 @@ export type ReviewResult =
   | { readonly ok: true; readonly outcome: ReviewOutcome }
   | { readonly ok: false; readonly failure: ReviewFailure };
 
-export const unchangedMessages = [
+const unchangedMessages = [
   "The request already holds an auditor.",
   "The request holds another copy. Reload the request before you decide.",
   "This request holds a decision or another owner. Reload the request to read the check.",
@@ -54,7 +54,7 @@ const unchangedMessageList: readonly string[] = unchangedMessages;
 export const isUnchangedMessage = (message: string) =>
   unchangedMessageList.includes(message);
 
-export const statusForAnswer = (answer: ReviewAnswer) => {
+const statusForAnswer = (answer: ReviewAnswer) => {
   if (answer === "approved") {
     return "approved";
   }

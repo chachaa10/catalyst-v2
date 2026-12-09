@@ -1,10 +1,10 @@
-export interface FileRef {
+interface FileRef {
   fileName: string;
   href: string;
   sizeBytes: number;
 }
 
-export type PlacementRoute = "outside" | "portal";
+type PlacementRoute = "outside" | "portal";
 
 export type PlacementStatus = "active" | "completed" | "ended";
 
@@ -41,11 +41,7 @@ export type OfferStatus =
   | "expired"
   | "withdrawn";
 
-export type InterviewMode = "onsite" | "phone" | "video";
-
 export type PostingStatus = "closed" | "draft" | "published";
-
-export type WorkMode = "hybrid" | "onsite" | "remote";
 
 export type ReviewRequestStatus =
   | "draft"
@@ -54,12 +50,12 @@ export type ReviewRequestStatus =
   | "rejected"
   | "returned";
 
-export interface WarTimeRange {
+interface WarTimeRange {
   startMinute: number;
   endMinute: number;
 }
 
-export interface WarDay {
+interface WarDay {
   accomplishments: string;
   netMinutes: number;
   timeRanges: WarTimeRange[];
@@ -71,19 +67,6 @@ export interface HoursProgress {
   recordedMinutes: number;
 }
 
-export interface PlacementSummary {
-  adviserName: string;
-  companyName: string;
-  department: string | null;
-  id: string;
-  programCode: string;
-  route: PlacementRoute;
-  sectionCourseCode: string;
-  startedAt: string;
-  status: PlacementStatus;
-  supervisorName: string | null;
-}
-
 export interface JournalEntry {
   body: string;
   entryDate: string;
@@ -91,7 +74,7 @@ export interface JournalEntry {
   updatedAt: string;
 }
 
-export interface WarHistoryRow {
+interface WarHistoryRow {
   decidedAt: string | null;
   decision: "in_review" | "recorded" | "returned";
   id: string;
@@ -128,7 +111,7 @@ export interface WarWeekDetail extends WarWeekRow {
   supervisorName: string | null;
 }
 
-export interface ClearanceEvidenceRow {
+interface ClearanceEvidenceRow {
   file: FileRef;
   kind: ClearanceDocKind;
 }
@@ -167,7 +150,7 @@ export interface FolderDraftView {
   savedAt: string;
 }
 
-export type FolderDraftHeldReason = "cleared" | "in_review";
+type FolderDraftHeldReason = "cleared" | "in_review";
 
 export interface FolderDraftRead {
   draft: FolderDraftView | null;
@@ -176,15 +159,6 @@ export interface FolderDraftRead {
   open: boolean;
 
   restore: boolean;
-}
-
-export interface TemplateView {
-  file: FileRef;
-  instructions: string;
-  kind: string;
-  label: string;
-  publishedAt: string;
-  version: number;
 }
 
 export interface AnnouncementView {
@@ -199,86 +173,6 @@ export interface AnnouncementView {
   sectionCourseId: string;
   status: "posted" | "removed" | "expired";
   title: string;
-}
-
-export interface NarrativeRow {
-  decidedAt: string | null;
-  file: FileRef;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  status: NarrativeStatus;
-  submittedAt: string;
-
-  targetMinutes: number | null;
-}
-
-export interface RecordsView {
-  hours: HoursProgress;
-  narrative: NarrativeRow[];
-  ojtComplete: boolean;
-
-  pefOpen: boolean;
-  pefTemplate: TemplateView | null;
-  pefBlockedReason: string | null;
-}
-
-export interface PostingRow {
-  applicationDeadline: string;
-  companyName: string;
-  endsAt: string;
-  filledSlots: number;
-  id: string;
-  location: string;
-  slots: number;
-  startsAt: string;
-  status: PostingStatus;
-  title: string;
-  workMode: WorkMode;
-}
-
-export interface PostingDetail extends PostingRow {
-  applyBlockedReason: string | null;
-  canApply: boolean;
-  closeReason: string | null;
-  conditions: string | null;
-  description: string;
-  myApplicationId: string | null;
-  programCode: string;
-}
-
-export interface InterviewView {
-  location: string | null;
-  mode: InterviewMode;
-  scheduledAt: string;
-}
-
-export interface ApplicationRow {
-  companyName: string;
-  id: string;
-  interview: InterviewView | null;
-  nextStepAt: string | null;
-  nextStepNote: string | null;
-  offerDeadline: string | null;
-  offerStatus: OfferStatus | null;
-  postingId: string;
-  postingTitle: string;
-  programCode: string;
-  rejectionReason: string | null;
-  status: ApplicationStatus;
-  studentName: string;
-  submittedAt: string;
-  yearLevel: number;
-}
-
-export interface ApplicationDetail extends ApplicationRow {
-  files: {
-    endorsement: FileRef | null;
-    resume: FileRef;
-  };
-  offerId: string | null;
-  postingDescription: string;
 }
 
 export type CompanyStatus =
@@ -322,18 +216,6 @@ export interface NoticeView {
   status: "queued" | "sent" | "failed";
   subject: string;
   template: string;
-}
-
-export interface CompanyPlacementView {
-  companyName: string;
-  endsAt: string;
-  id: string;
-  programCode: string;
-  startedAt: string;
-  status: string;
-  studentName: string;
-  supervisorName: string | null;
-  yearLevel: number;
 }
 
 export interface OwnMembershipView {
@@ -400,11 +282,6 @@ export interface AdviserClearanceRow {
   submittedAt: string;
 }
 
-export interface AdviserClearanceDetail extends AdviserClearanceRow {
-  clearance: ClearanceView;
-  programCode: string | null;
-}
-
 export interface AdviserNarrativeRow {
   companyName: string;
   decidedAt: string | null;
@@ -420,28 +297,6 @@ export interface AdviserNarrativeRow {
   targetMinutes: number | null;
 }
 
-export interface AdviserPlacementRow {
-  clearanceState: ClearanceState;
-  companyName: string;
-  id: string;
-  narrativeStatus: NarrativeStatus;
-  programCode: string;
-  recordedMinutes: number;
-  startedAt: string | null;
-  status: "cleared" | "folder_open" | "not_started";
-  studentName: string;
-  targetMinutes: number | null;
-}
-
-export interface AdviserPlacementDetail extends AdviserPlacementRow {
-  clearance: ClearanceView | null;
-
-  narrativeGate: { open: boolean; reason: string | null };
-  narratives: AdviserNarrativeRow[];
-  supervisorName: string | null;
-  warWeeks: WarWeekRow[];
-}
-
 export interface AdviserDashboardView {
   clearances: AdviserClearanceRow[];
   counts: {
@@ -451,15 +306,6 @@ export interface AdviserDashboardView {
   };
   narratives: AdviserNarrativeRow[];
   warQueue: WarWeekRow[];
-}
-
-export interface SectionCourseRow {
-  adviserName: string | null;
-  code: string;
-  id: string;
-  programCode: string;
-  studentCount: number;
-  termCode: string;
 }
 
 export interface ProgramTargetRow {

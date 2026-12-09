@@ -51,7 +51,7 @@ export interface FolderDraftFiles {
   statementOfCoResponsibility: string | null;
 }
 
-export interface ClearanceEvidenceRow {
+interface ClearanceEvidenceRow {
   documentId: string;
   fileName: string;
   kind: ClearanceEvidenceKind;
@@ -77,7 +77,7 @@ export interface ClearanceRow {
   submittedAt: string | null;
 }
 
-export interface ClearanceRevisionRow {
+interface ClearanceRevisionRow {
   decidedAt: string | null;
   decision: ClearanceSubmissionDecision;
   evidence: ClearanceEvidenceRow[];

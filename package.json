@@ -16,10 +16,11 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "bun run db:up && turbo run dev",
+    "dev": "mkdir -p .pi/logs && set -o pipefail && (bun run db:up && turbo run dev) 2>&1 | tee .pi/logs/dev.log",
     "build": "turbo run build",
     "check-types": "turbo run check-types",
     "dev:web": "turbo run dev -F web --",
+    "dev:web:logged": "mkdir -p .pi/logs && bun run dev:web 2>&1 | tee .pi/logs/dev-web.log",
     "durable": "bun scripts/pi-durable.ts",
     "db:studio": "turbo run db:studio -F @catalyst-v2/db --",
     "db:generate": "turbo run db:generate -F @catalyst-v2/db --",
@@ -39,8 +40,10 @@
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "auth:generate": "cd apps/web && bun run auth:generate",
-    "check": "ultracite check --type-aware && bun run check:svelte-tags",
+    "check": "ultracite check --type-aware && bun run check:svelte-tags && bun run check:ui-barrels && bun run check:deadcode",
     "check:svelte-tags": "bun run --cwd apps/web check:svelte-tags",
+    "check:ui-barrels": "bun run --cwd apps/web check:ui-barrels",
+    "check:deadcode": "knip --no-progress",
     "fix": "ultracite fix",
     "hooks:install": "bun scripts/install-git-hooks.ts",
     "prepare:worktree": "bun scripts/prepare-worktree.ts",
@@ -55,7 +58,6 @@
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-durable": "1.8.0",
     "@neon/config": "^1.14.16",
-    "@neon/env": "^2.1.19",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -67,6 +69,7 @@
     "@types/node": "^26.6.11",
     "@vitest/browser-playwright": "^5.1.2",
     "effect": "^4.2.0",
+    "knip": "^6.53.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-plugin-complexity": "^4.2.0",
@@ -76,8 +79,7 @@
     "turbo": "^2.11.13",
     "ultracite": "8.3.2",
     "varlock": "catalog:",
-    "vitest": "^5.1.2",
-    "vitest-browser-svelte": "^3.1.0"
+    "vitest": "^5.1.2"
   },
   "packageManager": "bun@1.4.5"
 }
