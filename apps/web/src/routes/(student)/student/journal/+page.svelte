@@ -189,6 +189,7 @@
   <StudentPageHeader
     description="Write the day in your own words. The adviser cannot read the journal, and it does not count as hours."
     title="Private journal"
+    titleClass="text-wallet-deep"
   />
 
   {#if status}
@@ -239,7 +240,7 @@
             <div class="space-y-1">
               <h2
                 id="add-note-heading"
-                class="text-base font-semibold text-foreground"
+                class="text-base font-semibold text-wallet-deep"
               >
                 Add a note
               </h2>
@@ -329,17 +330,19 @@
         aria-labelledby="notes-heading"
         class="rounded-2xl bg-card p-5 sm:p-6"
       >
-        <h2 id="notes-heading" class="text-lg font-semibold text-foreground">
+        <h2 id="notes-heading" class="text-lg font-semibold text-wallet-deep">
           Your notes
         </h2>
         <div class="divide-y divide-border">
           {#each entries as entry (entry.id)}
             <div class="py-5 first:pt-5 last:pb-0">
               <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h3 class="text-base font-semibold text-foreground">
+                <h3
+                  class="text-base font-semibold tabular-nums text-wallet-deep"
+                >
                   {formatDate(entry.entryDate)}
                 </h3>
-                <p class="text-sm font-normal text-muted-foreground">
+                <p class="text-sm font-normal tabular-nums text-muted-foreground">
                   Edited {formatDate(entry.updatedAt)}
                 </p>
               </div>

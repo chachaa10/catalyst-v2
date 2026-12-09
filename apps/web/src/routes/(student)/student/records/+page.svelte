@@ -75,6 +75,33 @@
     records !== null && records.pefOpen && !accepted && !waiting
   );
 
+  const recordedHeadline = $derived.by(() => {
+    const minutes = records?.hours.recordedMinutes ?? 0;
+
+    if (minutes >= 60) {
+      return { unit: "h", value: Math.floor(minutes / 60) };
+    }
+
+    return { unit: "min", value: minutes };
+  });
+
+  const hoursPercent = $derived.by(() => {
+    if (records === null || records.hours.targetMinutes === null) {
+      return null;
+    }
+
+    if (records.hours.targetMinutes === 0) {
+      return 100;
+    }
+
+    return Math.min(
+      100,
+      Math.round(
+        (records.hours.recordedMinutes / records.hours.targetMinutes) * 100
+      )
+    );
+  });
+
   const initialFailure = untrack(() =>
     isRecordsFailure(actionForm) ? actionForm : null
   );
@@ -137,6 +164,7 @@
   <StudentPageHeader
     description="The PEF opens when your recorded hours reach the confirmed program target. Your adviser decides the finished report last."
     title="Finish OJT"
+    titleClass="text-wallet-deep"
   />
 
   {#if failure}
@@ -180,13 +208,52 @@
       aria-labelledby="pef-heading"
       class="rounded-2xl bg-card p-5 sm:p-6"
     >
-      <h2 id="pef-heading" class="text-lg font-semibold text-foreground">
+      <h2 id="pef-heading" class="text-lg font-semibold text-wallet-deep">
         Performance Evaluation Form
       </h2>
-      <div class="mt-4 space-y-4">
-        <p class="text-sm font-semibold text-foreground tabular-nums">
-          Recorded {formatDuration(records.hours.recordedMinutes)}. Program target {formatHoursTarget(records.hours.targetMinutes)}.
-        </p>
+      <div class="mt-5 space-y-4">
+        <div>
+          <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span
+              class="text-4xl font-semibold tabular-nums tracking-[-0.02em] text-wallet-deep sm:text-5xl"
+            >
+              {recordedHeadline.value}
+            </span>
+            <span class="text-xl font-semibold text-wallet-accent">
+              {recordedHeadline.unit} recorded
+            </span>
+          </p>
+          <p
+            class="mt-2 text-sm font-normal tabular-nums text-muted-foreground"
+          >
+            Recorded {formatDuration(records.hours.recordedMinutes)}. Program target {formatHoursTarget(records.hours.targetMinutes)}.
+          </p>
+          {#if records.hours.targetMinutes !== null && hoursPercent !== null}
+            <div
+              class="mt-4 h-3 rounded-full bg-primary-soft"
+              role="progressbar"
+              aria-label={`Hours progress: ${formatDuration(records.hours.recordedMinutes)} recorded of ${formatHoursTarget(records.hours.targetMinutes)} target`}
+              aria-valuemin={0}
+              aria-valuemax={records.hours.targetMinutes}
+              aria-valuenow={Math.min(
+                records.hours.recordedMinutes,
+                records.hours.targetMinutes
+              )}
+              aria-valuetext={`${formatDuration(records.hours.recordedMinutes)} recorded of ${formatHoursTarget(records.hours.targetMinutes)} target`}
+            >
+              <div
+                class="h-full rounded-full bg-wallet-accent"
+                style:width={`${hoursPercent}%`}
+              ></div>
+            </div>
+            <div
+              class="mt-2 flex justify-between text-meta font-normal tabular-nums text-muted-foreground"
+            >
+              <span>0 h</span>
+              <span>{formatHoursTarget(records.hours.targetMinutes)} target</span>
+            </div>
+          {/if}
+        </div>
         {#if records.pefOpen && records.pefTemplate}
           <p class="max-w-[65ch] text-sm font-normal text-muted-foreground">
             The download is open because the recorded hours reach the confirmed target.
@@ -212,7 +279,7 @@
       aria-labelledby="send-heading"
       class="rounded-2xl bg-card p-5 sm:p-6"
     >
-      <h2 id="send-heading" class="text-lg font-semibold text-foreground">
+      <h2 id="send-heading" class="text-lg font-semibold text-wallet-deep">
         Send the finished Narrative Report
       </h2>
       <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
@@ -294,7 +361,7 @@
         aria-labelledby="history-heading"
         class="rounded-2xl bg-card p-5 sm:p-6"
       >
-        <h2 id="history-heading" class="text-lg font-semibold text-foreground">
+        <h2 id="history-heading" class="text-lg font-semibold text-wallet-deep">
           Report history
         </h2>
         <p class="mt-1 max-w-[65ch] text-sm font-normal text-muted-foreground">
@@ -304,10 +371,19 @@
           {#each history as row (row.id)}
             <div class="py-4 first:pt-4 last:pb-0">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm font-semibold text-foreground">
+                <p class="text-sm font-semibold tabular-nums text-wallet-deep">
                   Revision {row.revision}
                 </p>
-                <StatusBadge label={statusLabel(row.status)} tone={narrativeTone[row.status]} />
+                <div class="flex items-center gap-3">
+                  {#if row.recordedMinutes !== null}
+                    <span
+                      class="text-sm font-semibold tabular-nums text-success-ink"
+                    >
+                      +{formatDuration(row.recordedMinutes)}
+                    </span>
+                  {/if}
+                  <StatusBadge label={statusLabel(row.status)} tone={narrativeTone[row.status]} />
+                </div>
               </div>
               <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <p class="text-sm font-normal text-muted-foreground tabular-nums">
