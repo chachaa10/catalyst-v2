@@ -125,6 +125,7 @@
     backLabel="Back to the weeks"
     description={`${formatDateRange(detail.weekStart, detail.weekEnd)} · ${detail.hostName}`}
     title={`Week ${detail.weekNumber}`}
+    titleClass="text-2xl text-wallet-deep sm:text-3xl"
   >
     {#snippet actions()}
       <StatusBadge
@@ -172,7 +173,7 @@
         >
           <h2
             id="signed-report-heading"
-            class="text-lg font-semibold text-foreground"
+            class="text-lg font-semibold text-wallet-deep"
           >
             The signed report
           </h2>
@@ -245,7 +246,7 @@
         >
           <h2
             id="signed-revisions-heading"
-            class="text-lg font-semibold text-foreground"
+            class="text-lg font-semibold text-wallet-deep"
           >
             Signed revisions
           </h2>
@@ -259,7 +260,7 @@
           aria-labelledby="history-heading"
           class="rounded-2xl bg-card p-5 sm:p-6"
         >
-          <h2 id="history-heading" class="text-lg font-semibold text-foreground">
+          <h2 id="history-heading" class="text-lg font-semibold text-wallet-deep">
             History
           </h2>
           <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
@@ -317,7 +318,7 @@
       >
         <h2
           id="corrected-week-heading"
-          class="text-lg font-semibold text-foreground"
+          class="text-lg font-semibold text-wallet-deep"
         >
           Send the corrected week
         </h2>

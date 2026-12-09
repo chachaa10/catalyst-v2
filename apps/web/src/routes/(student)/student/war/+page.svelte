@@ -11,7 +11,6 @@
   } from "#lib/components/app/index.js";
   import { StudentPageHeader } from "#lib/components/student/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Progress } from "#lib/components/ui/progress/index.js";
   import {
     formatDate,
     formatDateRange,
@@ -117,6 +116,22 @@
       : null
   );
 
+  const balanceMinutes = $derived(
+    remainingMinutes ?? hours?.recordedMinutes ?? null
+  );
+
+  const balanceHeadline = $derived.by(() => {
+    if (balanceMinutes === null) {
+      return null;
+    }
+
+    if (balanceMinutes >= 60) {
+      return { unit: "h", value: Math.floor(balanceMinutes / 60) };
+    }
+
+    return { unit: "min", value: balanceMinutes };
+  });
+
   const isEmpty = $derived(current.weeks.ok && weeks.length === 0);
 </script>
 
@@ -132,6 +147,7 @@
   <StudentPageHeader
     description="One report for each reporting week. Only the signed report that the adviser records counts toward the target."
     title="Weekly reports"
+    titleClass="text-wallet-deep"
   >
     {#snippet actions()}
       {#if !isEmpty}
@@ -176,37 +192,64 @@
           tone="warning"
         />
       {:else if hours}
-        <div class="flex flex-wrap items-baseline gap-2">
-          <span class="text-3xl font-semibold tabular-nums text-foreground">
-            {formatDuration(hours.recordedMinutes)}
-          </span>
-          <span class="text-sm font-normal tabular-nums text-muted-foreground">
-            of {formatHoursTarget(hours.targetMinutes)}
-          </span>
-        </div>
+        {#if balanceHeadline !== null}
+          <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span
+              class="text-4xl font-semibold tabular-nums tracking-[-0.02em] text-wallet-deep"
+            >
+              {balanceHeadline.value}
+            </span>
+            <span class="text-2xl font-semibold text-wallet-accent">
+              {balanceHeadline.unit}
+              {remainingMinutes !== null ? "left" : "recorded"}
+            </span>
+          </p>
+          <p
+            class="mt-1 text-sm font-normal tabular-nums text-muted-foreground"
+          >
+            {formatDuration(hours.recordedMinutes)} of {formatHoursTarget(
+              hours.targetMinutes
+            )}
+          </p>
+        {/if}
         {#if hours.targetMinutes === null}
           <Banner
             description="The school has not confirmed the target for your program. The PEF download and the final report stay closed until it is set."
             tone="info"
           />
         {:else}
-          <Progress
+          <div
+            class="mt-4 h-3 rounded-full bg-primary-soft"
+            role="progressbar"
             aria-label="Recorded hours against the program target"
-            class="h-2"
-            value={percent}
-          />
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            aria-valuemin={0}
+            aria-valuemax={hours.targetMinutes}
+            aria-valuenow={Math.min(
+              hours.recordedMinutes,
+              hours.targetMinutes
+            )}
+            aria-valuetext={`${formatDuration(hours.recordedMinutes)} recorded of ${formatHoursTarget(hours.targetMinutes)} target`}
+          >
+            <div
+              class="h-full rounded-full bg-wallet-accent"
+              style:width={`${percent}%`}
+            ></div>
+          </div>
+          <div
+            class="mt-2 flex justify-between text-meta font-normal tabular-nums text-muted-foreground"
+          >
+            <span>0 h</span>
+            <span>{formatHoursTarget(hours.targetMinutes)} target</span>
+          </div>
+          <div
+            class="mt-3 flex flex-wrap items-baseline justify-between gap-2"
+          >
             <p class="text-sm font-normal tabular-nums text-muted-foreground">
               {percent}% of the program target
               {#if targetReached}
                 · the PEF download is open in OJT records
               {/if}
             </p>
-            {#if remainingMinutes !== null}
-              <p class="text-sm font-normal tabular-nums text-muted-foreground">
-                {formatDuration(remainingMinutes)} left
-              </p>
-            {/if}
           </div>
         {/if}
       {/if}
@@ -264,7 +307,9 @@
           <li class="py-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-base font-semibold text-foreground">
+                <p
+                  class="text-base font-semibold tabular-nums text-foreground"
+                >
                   Week {week.weekNumber}
                 </p>
                 <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">

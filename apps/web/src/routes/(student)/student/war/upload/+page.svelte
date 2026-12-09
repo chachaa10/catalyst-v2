@@ -207,6 +207,7 @@
     backLabel="Back to the weeks"
     description="A report that you filled outside Catalyst needs the covered week and one signed PDF. You do not enter the daily rows again."
     title="Upload a signed WAR"
+    titleClass="text-wallet-deep"
   />
 
   {#if failure}
@@ -231,7 +232,7 @@
       aria-labelledby="covered-week-heading"
       class="rounded-2xl bg-card p-5 sm:p-6"
     >
-      <h2 id="covered-week-heading" class="text-lg font-semibold text-foreground">
+      <h2 id="covered-week-heading" class="text-lg font-semibold text-wallet-deep">
         The covered week
       </h2>
       <p class="mt-1 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground">
@@ -366,7 +367,7 @@
     >
       <h2
         id="weeks-on-record-heading"
-        class="text-lg font-semibold text-foreground"
+        class="text-lg font-semibold text-wallet-deep"
       >
         Weeks on record
       </h2>
@@ -378,7 +379,7 @@
         {#each weeks as week (week.id)}
           <li class="flex flex-wrap items-center justify-between gap-2 py-3">
             <div class="min-w-0">
-              <p class="text-base font-semibold text-foreground">Week {week.weekNumber}</p>
+              <p class="text-base font-semibold tabular-nums text-foreground">Week {week.weekNumber}</p>
               <p class="mt-1 text-sm font-normal tabular-nums text-muted-foreground">
                 {formatDateRange(week.weekStart, week.weekEnd)}
                 {#if week.status === "hours_recorded" && week.totalMinutes !== null}

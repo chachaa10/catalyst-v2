@@ -609,3 +609,15 @@ html:has(.app-shell) {
     border: 2px solid CanvasText;
   }
 }
+
+@media print {
+  :root,
+  .dark {
+    --background: #f1f4f9;
+    --foreground: #1e293b;
+    --card: #ffffff;
+    --card-foreground: #1e293b;
+    --muted-foreground: #5e6e84;
+    --wallet-deep: #0b3d91;
+  }
+}

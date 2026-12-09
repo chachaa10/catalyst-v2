@@ -57,7 +57,7 @@
 
   <Card>
     <CardHeader>
-      <CardTitle class="text-lg font-semibold">
+      <CardTitle class="text-lg font-semibold text-wallet-deep">
         Weekly Accomplishment Report
       </CardTitle>
     </CardHeader>
@@ -100,10 +100,10 @@
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Day</TableHead>
-            <TableHead>Time worked</TableHead>
-            <TableHead>Accomplishments</TableHead>
-            <TableHead class="text-right">Hours</TableHead>
+            <TableHead class="text-wallet-deep">Day</TableHead>
+            <TableHead class="text-wallet-deep">Time worked</TableHead>
+            <TableHead class="text-wallet-deep">Accomplishments</TableHead>
+            <TableHead class="text-right text-wallet-deep">Hours</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

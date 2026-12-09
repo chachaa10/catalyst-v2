@@ -50,9 +50,9 @@
 
 <div class="space-y-8">
   <div class="flex flex-wrap items-baseline justify-between gap-2">
-    <h2 class="text-base font-semibold text-foreground">Daily work</h2>
+    <h2 class="text-base font-semibold text-wallet-deep">Daily work</h2>
     <p class="text-sm text-muted-foreground">
-      Weekly total: <span class="font-semibold text-foreground">{formatDuration(totalMinutes)}</span>
+      Weekly total: <span class="font-semibold tabular-nums text-foreground">{formatDuration(totalMinutes)}</span>
     </p>
   </div>
 
@@ -61,7 +61,7 @@
       <div class="space-y-1">
         <h3
           id={`day-heading-${index}`}
-          class="text-base font-semibold text-foreground"
+          class="text-base font-semibold text-wallet-deep"
         >
           {days[index]?.label ?? "Day"} · {formatDate(days[index]?.date ?? "")}
         </h3>

@@ -19,6 +19,7 @@
     backLabel="Back to the weeks"
     description="Write the week, copy a private note if it helps, then print it for the supervisor signature."
     title="Create a weekly report"
+    titleClass="text-wallet-deep"
   />
 
   {#if data.placementFailure}

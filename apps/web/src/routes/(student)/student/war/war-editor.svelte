@@ -244,7 +244,7 @@ import WarDailyWork from "./war-daily-work.svelte";
     <div class="space-y-1">
       <h2
         id="week-heading"
-        class="text-base font-semibold text-foreground"
+        class="text-base font-semibold text-wallet-deep"
       >
         The week
       </h2>
