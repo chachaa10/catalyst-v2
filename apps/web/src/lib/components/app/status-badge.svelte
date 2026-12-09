@@ -37,7 +37,7 @@
 <Badge
   variant="secondary"
   class={cn(
-    "h-6 gap-1.5 px-2 text-[13px] font-medium ring-1 ring-inset",
+    "h-6 gap-1.5 px-2 text-meta font-semibold ring-1 ring-inset",
     tones[tone],
     className
   )}

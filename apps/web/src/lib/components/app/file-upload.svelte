@@ -148,7 +148,7 @@
   <span class="text-sm font-semibold text-foreground">{label}</span>
 
   {#if description}
-    <p id={`${id}-description`} class="text-[13px] leading-5 text-muted-foreground">
+    <p id={`${id}-description`} class="text-meta leading-5 font-normal text-muted-foreground">
       {description}
     </p>
   {/if}
@@ -168,13 +168,13 @@
 
   {#if value}
     <div
-      class="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3"
+      class="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-3"
     >
       <div class="flex min-w-0 items-center gap-2">
         <CircleCheckIcon class="size-4 shrink-0 text-success" aria-hidden="true" />
         <div class="min-w-0">
-          <p class="truncate text-sm font-medium text-foreground">{fileName}</p>
-          <p class="text-[13px] text-muted-foreground">{formatSize(value.size)}</p>
+          <p class="truncate text-sm font-semibold text-foreground">{fileName}</p>
+          <p class="text-meta font-normal text-muted-foreground">{formatSize(value.size)}</p>
         </div>
       </div>
 
@@ -199,7 +199,7 @@
     {#if busy}
       <div class="grid gap-1.5">
         <Progress value={progress} aria-label="Upload progress" />
-        <p class="text-[13px] text-muted-foreground">Keep this page open.</p>
+        <p class="text-meta font-normal text-muted-foreground">Keep this page open.</p>
       </div>
     {/if}
   {:else}
@@ -223,10 +223,10 @@
     >
       <FileUpIcon class="size-5 text-muted-foreground" aria-hidden="true" />
       <div class="grid gap-0.5">
-        <p class="text-sm font-medium text-foreground">
+        <p class="text-sm font-semibold text-foreground">
           Drop the file here, or choose a file.
         </p>
-        <p class="text-[13px] text-muted-foreground">
+        <p class="text-meta font-normal text-muted-foreground">
           {acceptLabel}, up to {maxSizeMb} MB.
         </p>
       </div>
@@ -237,6 +237,6 @@
   {/if}
 
   {#if errorText}
-    <p id={`${id}-error`} class="text-[13px] font-medium text-danger" role="alert">{errorText}</p>
+    <p id={`${id}-error`} class="text-meta font-semibold text-danger" role="alert">{errorText}</p>
   {/if}
 </div>

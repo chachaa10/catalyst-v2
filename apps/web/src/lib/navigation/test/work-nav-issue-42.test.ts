@@ -17,7 +17,7 @@ const specLabels: Record<RoleKey, string[]> = {
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
   auditor: ["Home", "Reviews"],
   employer: ["Home", "Company", "Openings", "Applications", "Hosted students"],
-  student: ["Home", "Internships", "My internship", "School forms"],
+  student: ["Home", "Find a company", "My OJT", "Forms"],
 };
 
 const navLinks: Record<RoleKey, string[]> = {
