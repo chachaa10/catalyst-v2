@@ -1,184 +1,227 @@
-enum TermState {
-  planned
-  active
-  closed
-}
-
-enum EnrollmentStatus {
-  active
-  completed
-  withdrawn
-}
+// academics_skills — tables from catalyst.dbml TableGroup "academics_skills".
+// Every model maps to its finalized DBML table; every column maps via @map.
 
 model Institution {
-  id        String   @id @default(cuid())
-  name      String
-  timeZone  String   @default("Asia/Manila")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            BigInt    @id @default(autoincrement()) @map("id")
+  slug          String    @unique @map("slug") @db.VarChar(160)
+  name          String    @map("name") @db.VarChar(200)
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(6)
+  archivedById  BigInt?   @map("archived_by_id")
+  archiveReason String?   @map("archive_reason") @db.Text
+  createdById   BigInt?   @map("created_by_id")
+  updatedById   BigInt?   @map("updated_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  programs Program[]
-  terms    Term[]
+  archivedBy User?     @relation("Institution_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdBy  User?     @relation("Institution_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy  User?     @relation("Institution_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  programs   Program[] @relation("Program_institution_id")
 
-  @@map("institution")
+  @@index([archivedById], map: "idx_institutions_archived_by_id")
+  @@index([createdById], map: "idx_institutions_created_by_id")
+  @@index([updatedById], map: "idx_institutions_updated_by_id")
+  @@map("institutions")
+}
+
+model AcademicTerm {
+  id            BigInt     @id @default(autoincrement()) @map("id")
+  slug          String     @unique @map("slug") @db.VarChar(160)
+  academicYear  String     @map("academic_year") @db.VarChar(20)
+  semester      Semester   @map("semester")
+  startDate     DateTime   @map("start_date") @db.Date
+  endDate       DateTime   @map("end_date") @db.Date
+  status        TermStatus @default(upcoming) @map("status")
+  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(6)
+  archivedById  BigInt?    @map("archived_by_id")
+  archiveReason String?    @map("archive_reason") @db.Text
+  createdById   BigInt?    @map("created_by_id")
+  updatedById   BigInt?    @map("updated_by_id")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  archivedBy         User?               @relation("AcademicTerm_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdBy          User?               @relation("AcademicTerm_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?               @relation("AcademicTerm_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  sections           Section[]           @relation("Section_term_id")
+  enrollments        Enrollment[]        @relation("Enrollment_term_id")
+  adviserAssignments AdviserAssignment[] @relation("AdviserAssignment_term_id")
+  requirements       Requirement[]       @relation("Requirement_scope_term_id")
+  announcements      Announcement[]      @relation("Announcement_term_id")
+
+  @@unique([academicYear, semester], map: "uq_academic_term_year_semester")
+  @@index([archivedById], map: "idx_academic_terms_archived_by_id")
+  @@index([createdById], map: "idx_academic_terms_created_by_id")
+  @@index([updatedById], map: "idx_academic_terms_updated_by_id")
+  @@map("academic_terms")
 }
 
 model Program {
-  id               String   @id @default(cuid())
-  institutionId    String
-  code             String
-  name             String
-  ojtStartYear     Int      @default(4)
-  /// The school target. An empty value means the school did not confirm it.
-  ojtTargetMinutes Int?
-  ojtCourseId      String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                   BigInt        @id @default(autoincrement()) @map("id")
+  slug                 String        @unique @map("slug") @db.VarChar(160)
+  institutionId        BigInt        @map("institution_id")
+  name                 String        @map("name") @db.VarChar(200)
+  abbreviation         String        @unique @map("abbreviation") @db.VarChar(20)
+  major                String?       @map("major") @db.VarChar(100)
+  totalYearLevels      Int           @map("total_year_levels")
+  ojtStartYear         Int           @map("ojt_start_year")
+  requiredHoursDefault Int           @default(300) @map("required_hours_default")
+  status               ProgramStatus @default(active) @map("status")
+  archivedAt           DateTime?     @map("archived_at") @db.Timestamptz(6)
+  archivedById         BigInt?       @map("archived_by_id")
+  archiveReason        String?       @map("archive_reason") @db.Text
+  createdById          BigInt?       @map("created_by_id")
+  updatedById          BigInt?       @map("updated_by_id")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  institution       Institution        @relation(fields: [institutionId], references: [id])
-  courses           PracticumCourse[]
-  ojtCourse         PracticumCourse?   @relation("ProgramOjtCourse", fields: [ojtCourseId, id], references: [id, programId], onDelete: Restrict, onUpdate: Restrict)
-  sections          Section[]
-  students          StudentProfile[]
-  postings          Posting[]
-  verificationCases VerificationCase[]
-  placements        Placement[]
+  archivedBy         User?               @relation("Program_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdBy          User?               @relation("Program_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?               @relation("Program_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  institution        Institution         @relation("Program_institution_id", fields: [institutionId], references: [id], onDelete: Restrict)
+  sections           Section[]           @relation("Section_program_id")
+  enrollments        Enrollment[]        @relation("Enrollment_program_id")
+  adviserAssignments AdviserAssignment[] @relation("AdviserAssignment_program_id")
+  postingPrograms    PostingProgram[]    @relation("PostingProgram_program_id")
+  placements         Placement[]         @relation("Placement_program_id")
+  requirements       Requirement[]       @relation("Requirement_scope_program_id")
+  announcements      Announcement[]      @relation("Announcement_program_id")
 
-  @@unique([institutionId, code])
-  @@unique([ojtCourseId, id])
-  @@index([institutionId])
-  @@map("program")
+  @@index([archivedById], map: "idx_programs_archived_by_id")
+  @@index([createdById], map: "idx_programs_created_by_id")
+  @@index([updatedById], map: "idx_programs_updated_by_id")
+  @@index([institutionId], map: "idx_programs_institution_id")
+  @@map("programs")
 }
 
-model PracticumCourse {
-  id             String   @id @default(cuid())
-  programId      String
-  code           String
-  name           String
-  /// The OJT requirement in whole hours. The admin edits it on ADM-SC-025.
-  defaultHours   Int      @default(300)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  program        Program         @relation(fields: [programId], references: [id])
-  selectedForOjt Program?        @relation("ProgramOjtCourse")
-  sectionCourses SectionCourse[]
-
-  @@unique([programId, code])
-  @@unique([id, programId])
-  @@index([programId])
-  @@map("practicum_course")
-}
-
-model Term {
-  id            String    @id @default(cuid())
-  institutionId String
-  code          String
-  name          String
-  startsAt      DateTime
-  endsAt        DateTime
-  state         TermState @default(planned)
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  institution       Institution        @relation(fields: [institutionId], references: [id])
-  sections          Section[]
-  postings          Posting[]
-  verificationCases VerificationCase[]
-  placements        Placement[]
-  enrollments       CourseEnrollment[]
-  holidays          Holiday[]
-
-  @@unique([institutionId, code])
-  @@index([institutionId, state])
-  @@index([startsAt, endsAt])
-  @@map("term")
-}
-
-/// A class group for one program and one term. A section holds many section courses.
 model Section {
-  id         String    @id @default(cuid())
-  programId  String
-  termId     String
-  code       String
-  yearLevel  Int
-  archivedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                BigInt        @id @default(autoincrement()) @map("id")
+  slug              String        @unique @map("slug") @db.VarChar(160)
+  termId            BigInt        @map("term_id")
+  programId         BigInt        @map("program_id")
+  yearLevel         Int           @map("year_level")
+  sectionIdentifier String        @map("section_identifier") @db.VarChar(20)
+  generatedName     String        @map("generated_name") @db.VarChar(30)
+  status            SectionStatus @default(active) @map("status")
+  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
+  archivedById      BigInt?       @map("archived_by_id")
+  archiveReason     String?       @map("archive_reason") @db.Text
+  createdById       BigInt?       @map("created_by_id")
+  updatedById       BigInt?       @map("updated_by_id")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  program        Program         @relation(fields: [programId], references: [id])
-  term           Term            @relation(fields: [termId], references: [id])
-  sectionCourses SectionCourse[]
+  term               AcademicTerm        @relation("Section_term_id", fields: [termId], references: [id], onDelete: Restrict)
+  program            Program             @relation("Section_program_id", fields: [programId], references: [id], onDelete: Restrict)
+  archivedBy         User?               @relation("Section_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdBy          User?               @relation("Section_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?               @relation("Section_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  enrollments        Enrollment[]        @relation("Enrollment_section_id")
+  adviserAssignments AdviserAssignment[] @relation("AdviserAssignment_section_id")
+  placements         Placement[]         @relation("Placement_section_id")
+  requirements       Requirement[]       @relation("Requirement_scope_section_id")
+  announcements      Announcement[]      @relation("Announcement_section_id")
 
-  @@unique([termId, code])
-  @@index([programId, termId])
-  @@map("section")
+  @@unique([termId, programId, yearLevel, sectionIdentifier], map: "uq_section_per_term_program_year")
+  @@index([archivedById], map: "idx_sections_archived_by_id")
+  @@index([createdById], map: "idx_sections_created_by_id")
+  @@index([updatedById], map: "idx_sections_updated_by_id")
+  @@index([programId], map: "idx_sections_program_id")
+  @@map("sections")
 }
 
-/// A course inside a section. It holds one practicum course and one adviser.
-model SectionCourse {
-  id                String    @id @default(cuid())
-  sectionId         String
-  practicumCourseId String
-  adviserId         String
-  archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+model Enrollment {
+  id         BigInt           @id @default(autoincrement()) @map("id")
+  slug       String           @unique @map("slug") @db.VarChar(160)
+  studentId  BigInt           @map("student_id")
+  termId     BigInt           @map("term_id")
+  programId  BigInt           @map("program_id")
+  sectionId  BigInt?          @map("section_id")
+  yearLevel  Int              @map("year_level")
+  status     EnrollmentStatus @default(enrolled) @map("status")
+  enrolledAt DateTime         @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  endedAt    DateTime?        @map("ended_at") @db.Timestamptz(6)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  section         Section            @relation(fields: [sectionId], references: [id])
-  practicumCourse PracticumCourse    @relation(fields: [practicumCourseId], references: [id])
-  enrollments     CourseEnrollment[]
-  placements      Placement[]
-  announcements   Announcement[]
-  ojtTemplates    OjtTemplate[]
+  student                   User                       @relation("Enrollment_student_id", fields: [studentId], references: [id], onDelete: Restrict)
+  term                      AcademicTerm               @relation("Enrollment_term_id", fields: [termId], references: [id], onDelete: Restrict)
+  program                   Program                    @relation("Enrollment_program_id", fields: [programId], references: [id], onDelete: Restrict)
+  section                   Section?                   @relation("Enrollment_section_id", fields: [sectionId], references: [id], onDelete: Restrict)
+  applications              Application[]              @relation("Application_enrollment_id")
+  externalPlacementRequests ExternalPlacementRequest[] @relation("ExternalPlacementRequest_enrollment_id")
+  placements                Placement[]                @relation("Placement_enrollment_id")
 
-  @@unique([sectionId, practicumCourseId])
-  @@index([adviserId, sectionId])
-  @@index([practicumCourseId])
-  @@map("section_course")
+  @@unique([studentId, termId], map: "uq_one_enrollment_per_student_term")
+  @@index([programId, yearLevel, sectionId, status], map: "enrollments_program_id_year_level_section_id_status_idx")
+  @@index([sectionId], map: "idx_enrollments_section_id")
+  @@index([termId], map: "idx_enrollments_term_id")
+  @@map("enrollments")
 }
 
-/// One enrollment of one student in one section course.
-model CourseEnrollment {
-  id              String           @id @default(cuid())
-  profileId       String
-  sectionCourseId String
-  termId          String
-  status          EnrollmentStatus @default(active)
-  startedAt       DateTime         @default(now())
-  endedAt         DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+model AdviserAssignment {
+  id           BigInt                  @id @default(autoincrement()) @map("id")
+  slug         String                  @unique @map("slug") @db.VarChar(160)
+  adviserId    BigInt                  @map("adviser_id")
+  termId       BigInt                  @map("term_id")
+  programId    BigInt?                 @map("program_id")
+  yearLevel    Int?                    @map("year_level")
+  sectionId    BigInt?                 @map("section_id")
+  status       AdviserAssignmentStatus @default(active) @map("status")
+  assignedById BigInt                  @map("assigned_by_id")
+  revokedAt    DateTime?               @map("revoked_at") @db.Timestamptz(6)
+  revokeReason String?                 @map("revoke_reason") @db.Text
+  createdAt    DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  /// The student profile.
-  profile       StudentProfile @relation(fields: [profileId], references: [id])
-  /// The section course.
-  sectionCourse SectionCourse  @relation(fields: [sectionCourseId], references: [id])
-  /// The term of the section course.
-  term          Term           @relation(fields: [termId], references: [id])
+  adviser    User         @relation("AdviserAssignment_adviser_id", fields: [adviserId], references: [id], onDelete: Restrict)
+  term       AcademicTerm @relation("AdviserAssignment_term_id", fields: [termId], references: [id], onDelete: Restrict)
+  program    Program?     @relation("AdviserAssignment_program_id", fields: [programId], references: [id], onDelete: Restrict)
+  section    Section?     @relation("AdviserAssignment_section_id", fields: [sectionId], references: [id], onDelete: Restrict)
+  assignedBy User         @relation("AdviserAssignment_assigned_by_id", fields: [assignedById], references: [id], onDelete: Restrict)
 
-  placementClearances PlacementClearance[]
-
-  /// One enrollment per student and section course.
-  @@unique([profileId, sectionCourseId])
-  @@index([profileId, termId, status])
-  @@index([sectionCourseId, status])
-  @@map("course_enrollment")
+  @@index([adviserId, termId, status], map: "adviser_assignments_adviser_id_term_id_status_idx")
+  @@index([assignedById], map: "idx_adviser_assignments_assigned_by_id")
+  @@index([programId], map: "idx_adviser_assignments_program_id")
+  @@index([sectionId], map: "idx_adviser_assignments_section_id")
+  @@index([termId], map: "idx_adviser_assignments_term_id")
+  @@map("adviser_assignments")
 }
 
-/// One school day off inside one term.
-model Holiday {
-  id     String   @id @default(cuid())
-  termId String
-  date   DateTime @db.Date
-  name   String
+model Skill {
+  id            BigInt    @id @default(autoincrement()) @map("id")
+  slug          String    @unique @map("slug") @db.VarChar(160)
+  name          String    @unique @map("name") @db.VarChar(100)
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(6)
+  archivedById  BigInt?   @map("archived_by_id")
+  archiveReason String?   @map("archive_reason") @db.Text
+  createdById   BigInt?   @map("created_by_id")
+  updatedById   BigInt?   @map("updated_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  archivedBy    User?          @relation("Skill_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdBy     User?          @relation("Skill_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy     User?          @relation("Skill_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  studentSkills StudentSkill[] @relation("StudentSkill_skill_id")
+  postingSkills PostingSkill[] @relation("PostingSkill_skill_id")
 
-  term Term @relation(fields: [termId], references: [id], onDelete: Cascade)
+  @@index([archivedById], map: "idx_skills_archived_by_id")
+  @@index([createdById], map: "idx_skills_created_by_id")
+  @@index([updatedById], map: "idx_skills_updated_by_id")
+  @@map("skills")
+}
 
-  @@unique([termId, date])
-  @@map("holiday")
+model StudentSkill {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  studentId BigInt   @map("student_id")
+  skillId   BigInt   @map("skill_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student User  @relation("StudentSkill_student_id", fields: [studentId], references: [id], onDelete: Cascade)
+  skill   Skill @relation("StudentSkill_skill_id", fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, skillId], map: "uq_student_skill")
+  @@index([skillId], map: "idx_student_skills_skill_id")
+  @@map("student_skills")
 }

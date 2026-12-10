@@ -7,12 +7,3 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
-
-/// Application-owned table used to exercise Neon Realtime end to end.
-model RealtimePing {
-  id        String   @id @default(cuid())
-  message   String
-  createdAt DateTime @default(now())
-
-  @@map("realtime_ping")
-}

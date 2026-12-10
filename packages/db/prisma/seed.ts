@@ -1,162 +1,11 @@
 import { createPrismaClient, pointsToLocalDatabase } from "@db/index";
 import { Cause, Data, Effect, Exit } from "effect";
 
-import { seedAcademics } from "./seed/academics";
-import {
-  seedAccounts,
-  seedRoleAssignments,
-  seedStudentProfiles,
-} from "./seed/accounts";
-import { seedCompanies } from "./seed/companies";
-import { seedEngagement } from "./seed/engagement";
-import { seedOjt } from "./seed/ojt";
-import { seedOrganizations } from "./seed/organizations";
-import { seedPlacements } from "./seed/placements";
-import { seedPlatform } from "./seed/platform";
-import {
-  ADMIN,
-  ADVISERS,
-  AUDITORS,
-  EMPLOYERS,
-  STUDENTS,
-} from "./seed/seed.fixture";
-import { quoteIdentifier } from "./seed/utils";
+import type { Prisma } from "./generated/client";
 
 class SeedFailed extends Data.TaggedError("SeedFailed")<{
   cause: unknown;
 }> {}
-
-const TRUNCATE_SQL = `
-  TRUNCATE TABLE
-    "accreditation",
-    "account",
-    "announcement",
-    "application",
-    "audit_event",
-    "clearance_evidence",
-    "clearance_submission",
-    "company",
-    "company_document",
-    "company_membership",
-    "completion",
-    "course_enrollment",
-    "data_subject_request",
-    "document",
-    "evaluation",
-    "evaluation_score",
-    "holiday",
-    "institution",
-    "interview",
-    "invitation",
-    "journal_entry",
-    "match_feedback",
-    "match_setting",
-    "moa",
-    "narrative_submission",
-    "notification",
-    "offer",
-    "ojt_template",
-    "outbox_event",
-    "permission",
-    "placement",
-    "placement_clearance",
-    "posting",
-    "posting_skill",
-    "practicum_course",
-    "program",
-    "rate_limit",
-    "realtime_ping",
-    "recruitment_evidence",
-    "recruitment_review_conflict",
-    "recruitment_review_request",
-    "recruitment_submission",
-    "role_permission",
-    "section",
-    "section_course",
-    "session",
-    "skill",
-    "student_profile",
-    "student_skill",
-    "term",
-    "terms_acceptance",
-    "terms_version",
-    "time_entry",
-    "user",
-    "user_role_assignment",
-    "verification",
-    "verification_case",
-    "verification_case_document",
-    "war_draft",
-    "war_draft_day",
-    "war_draft_time_range",
-    "war_submission",
-    "weekly_accomplishment_report",
-    "weekly_report"
-  RESTART IDENTITY CASCADE
-`;
-
-const COUNT_TABLES = [
-  "user",
-  "student_profile",
-  "course_enrollment",
-  "user_role_assignment",
-  "company",
-  "company_membership",
-  "section",
-  "section_course",
-  "posting",
-  "application",
-  "interview",
-  "offer",
-  "placement_clearance",
-  "placement",
-  "time_entry",
-  "weekly_report",
-  "evaluation",
-  "evaluation_score",
-  "journal_entry",
-  "war_submission",
-  "narrative_submission",
-  "skill",
-  "student_skill",
-  "posting_skill",
-  "match_feedback",
-  "recruitment_review_request",
-  "recruitment_submission",
-  "ojt_template",
-] as const;
-
-const COUNT_SQL = `${COUNT_TABLES.map(
-  (table) =>
-    `SELECT '${table}' AS table_name, count(*)::text AS row_count FROM ${quoteIdentifier(table)}`
-).join("\nUNION ALL\n")}\nORDER BY table_name`;
-
-const log = (message: string) => process.stdout.write(`${message}\n`);
-
-const sampleLine = (label: string, email: string, name: string) =>
-  `  ${label.padEnd(12)} ${email.padEnd(34)} ${name}`;
-
-const printSampleAccounts = () => {
-  log("Sample accounts:");
-
-  for (const [index, student] of STUDENTS.slice(0, 5).entries()) {
-    log(sampleLine(`student${index + 1}`, student.email, student.name));
-  }
-
-  for (const [index, employer] of EMPLOYERS.slice(0, 5).entries()) {
-    log(sampleLine(`employer${index + 1}`, employer.email, employer.name));
-  }
-
-  for (const [index, adviser] of ADVISERS.slice(0, 5).entries()) {
-    log(sampleLine(`adviser${index + 1}`, adviser.email, adviser.name));
-  }
-
-  for (const [index, auditor] of AUDITORS.slice(0, 2).entries()) {
-    log(sampleLine(`auditor${index + 1}`, auditor.email, auditor.name));
-  }
-
-  log(sampleLine("admin", ADMIN.email, ADMIN.name));
-};
 
 const args = new Set(process.argv.slice(2));
 const isProduction = args.has("--prod");
@@ -189,132 +38,385 @@ if (args.has("--check-target")) {
 }
 
 const db = createPrismaClient({ DATABASE_URL: connectionString });
-const now = new Date();
 
-const emptyDatabase = async () => {
-  await db.$executeRawUnsafe(TRUNCATE_SQL);
-};
+const log = (message: string) => process.stdout.write(`${message}\n`);
 
-const printTableCounts = async () => {
-  const rows =
-    await db.$queryRawUnsafe<{ row_count: string; table_name: string }[]>(
-      COUNT_SQL
-    );
+const SYSTEM_ADVISER = {
+  slug: "seed-adviser",
+  email: "adviser@catalyst.seed",
+  name: "Seed Adviser",
+} as const;
 
-  log("Table counts:");
+interface ProgramSeed {
+  slug: string;
+  abbreviation: string;
+  name: string;
+  major: string | null;
+  totalYearLevels: number;
+  ojtStartYear: number;
+  requiredHoursDefault: number;
+}
 
-  for (const row of rows) {
-    log(`  ${row.table_name.padEnd(28)} ${row.row_count}`);
-  }
-};
+const PROGRAMS: readonly ProgramSeed[] = [
+  {
+    slug: "bsa",
+    abbreviation: "BSA",
+    name: "Bachelor of Science in Accountancy",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsais",
+    abbreviation: "BSAIS",
+    name: "Bachelor of Science in Accounting Information System",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsat",
+    abbreviation: "BSAT",
+    name: "Bachelor of Science in Accounting Technology",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsba",
+    abbreviation: "BSBA",
+    name: "Bachelor of Science in Business Administration",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsce",
+    abbreviation: "BSCE",
+    name: "Bachelor of Science in Civil Engineering",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bscrim",
+    abbreviation: "BSCRIM",
+    name: "Bachelor of Science in Criminology",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bael",
+    abbreviation: "BAEL",
+    name: "Bachelor of Arts in English Language",
+    major: "Mass Communication",
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bshm",
+    abbreviation: "BSHM",
+    name: "Bachelor of Science in Hospitality Management",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsis",
+    abbreviation: "BSIS",
+    name: "Bachelor of Science in Information Systems",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 486,
+  },
+  {
+    slug: "bspsych",
+    abbreviation: "BSPSYCH",
+    name: "Bachelor of Science in Psychology",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "beed",
+    abbreviation: "BEEd",
+    name: "Bachelor of Elementary Education",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bsed",
+    abbreviation: "BSEd",
+    name: "Bachelor of Secondary Education",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+  {
+    slug: "bped",
+    abbreviation: "BPEd",
+    name: "Bachelor of Physical Education",
+    major: null,
+    totalYearLevels: 4,
+    ojtStartYear: 4,
+    requiredHoursDefault: 300,
+  },
+];
+
+interface RequirementSeed {
+  slug: string;
+  name: string;
+  stage: "pre_deployment" | "during" | "completion";
+  frequency: "once" | "daily" | "weekly";
+  isRequired: boolean;
+  instructions: string;
+}
+
+const REQUIREMENTS: readonly RequirementSeed[] = [
+  {
+    slug: "resume",
+    name: "Resume",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Student resume (PDF or DOCX).",
+  },
+  {
+    slug: "moa",
+    name: "Memorandum of Agreement (MOA)",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Signed MOA between the school and the host company.",
+  },
+  {
+    slug: "scr",
+    name: "Statement of Co-Responsibility (SCR)",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Signed statement of co-responsibility.",
+  },
+  {
+    slug: "endorsement-letter",
+    name: "Endorsement Letter",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions: "School endorsement letter for the deployment.",
+  },
+  {
+    slug: "company-acceptance-form",
+    name: "Company Acceptance Form",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Company proof of acceptance of the student.",
+  },
+  {
+    slug: "ledger",
+    name: "Ledger",
+    stage: "during",
+    frequency: "daily",
+    isRequired: true,
+    instructions: "Ledger supporting rendered hours.",
+  },
+  {
+    slug: "weekly-accomplishment-report",
+    name: "Weekly Accomplishment Report",
+    stage: "during",
+    frequency: "weekly",
+    isRequired: true,
+    instructions: "Compiled weekly report PDF.",
+  },
+  {
+    slug: "certificate-of-completion",
+    name: "Certificate of Completion",
+    stage: "completion",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Certificate issued after completion.",
+  },
+  {
+    slug: "performance-evaluation-form",
+    name: "Performance Evaluation Form",
+    stage: "completion",
+    frequency: "once",
+    isRequired: true,
+    instructions: "Company performance evaluation of the student.",
+  },
+  {
+    slug: "narrative-report",
+    name: "Narrative Report",
+    stage: "completion",
+    frequency: "once",
+    isRequired: false,
+    instructions:
+      "Narrative report PDF (required only if the program requires it).",
+  },
+];
+
+const SYSTEM_SETTINGS: readonly (readonly [string, Prisma.InputJsonValue])[] = [
+  ["auth.rate_limit.max_requests", 100],
+  ["auth.rate_limit.window_seconds", 60],
+  ["auth.signin_max_requests", 30],
+  ["auth.signin_window_seconds", 60],
+  ["email.enabled", true],
+  ["email.resend_cooldown_seconds", 60],
+  ["email.resend_max_per_hour", 5],
+  ["files.max_size_bytes.compilation", 26_214_400],
+  ["files.max_size_bytes.document", 10_485_760],
+  ["files.max_size_bytes.image", 2_097_152],
+  ["files.max_size_bytes.resume", 5_242_880],
+  ["hours.daily_limit", 480],
+  ["notification.retention_days", 90],
+  ["pagination.default_page_size", 20],
+  ["pagination.max_page_size", 100],
+  ["provider.timeout_seconds", 10],
+  ["uploads.enabled", true],
+  ["uploads.per_user_quota_bytes", 104_857_600],
+  ["worker.backoff_base_seconds", 30],
+  ["worker.batch_size", 50],
+  ["worker.max_attempts", 5],
+];
 
 const main = async () => {
   const startedAt = performance.now();
+  log(`Seeding ${target} database (reference data, idempotent)`);
 
-  log(`Seeding ${target} database`);
-  await emptyDatabase();
-  log("Cleared existing seed tables");
-
-  const people = await seedAccounts(db);
-
-  const accountCount =
-    1 +
-    people.advisers.length +
-    people.auditors.length +
-    people.employers.length +
-    people.students.length;
-
-  log(`Accounts: ${accountCount} users`);
-  printSampleAccounts();
-
-  const academics = await seedAcademics(db, people, now, {
-    syntheticTargets: !isProduction,
+  const institution = await db.institution.upsert({
+    where: { slug: "main" },
+    create: { slug: "main", name: "Catalyst Main Institution" },
+    update: { name: "Catalyst Main Institution" },
   });
 
-  log(
-    `Academics: ${academics.programs.size} programs, ${academics.sections.size} sections, ${academics.sectionCourses.size} section courses`
+  log(`Institution: ${institution.slug} (${institution.name})`);
+
+  const systemAdviser = await db.user.upsert({
+    where: { slug: SYSTEM_ADVISER.slug },
+    create: {
+      slug: SYSTEM_ADVISER.slug,
+      email: SYSTEM_ADVISER.email,
+      name: SYSTEM_ADVISER.name,
+      givenName: "Seed",
+      surname: "Adviser",
+      role: "adviser",
+      status: "active",
+    },
+    update: {
+      email: SYSTEM_ADVISER.email,
+      name: SYSTEM_ADVISER.name,
+      givenName: "Seed",
+      surname: "Adviser",
+      role: "adviser",
+      status: "active",
+    },
+  });
+
+  log(`System adviser (no credential): ${systemAdviser.slug}`);
+
+  await Promise.all(
+    PROGRAMS.map(async (program) => {
+      const data = {
+        abbreviation: program.abbreviation,
+        institutionId: institution.id,
+        major: program.major,
+        name: program.name,
+        ojtStartYear: program.ojtStartYear,
+        requiredHoursDefault: program.requiredHoursDefault,
+        status: "active" as const,
+        totalYearLevels: program.totalYearLevels,
+      };
+
+      return await db.program.upsert({
+        where: { slug: program.slug },
+        create: { slug: program.slug, ...data },
+        update: data,
+      });
+    })
   );
+  log(`Programs: ${PROGRAMS.length} upserted`);
 
-  const students = await seedStudentProfiles(db, people, academics);
+  await Promise.all(
+    REQUIREMENTS.map(async (requirement) => {
+      const data = {
+        allowedFileFormats: "pdf,docx",
+        createdById: systemAdviser.id,
+        frequency: requirement.frequency,
+        instructions: requirement.instructions,
+        isCurrent: true,
+        isRequired: requirement.isRequired,
+        name: requirement.name,
+        stage: requirement.stage,
+        status: "active" as const,
+        versionNo: 1,
+      };
 
-  log(`Students: ${students.length} profiles and enrollments`);
-
-  const { companies, employers } = await seedCompanies(db, people, now);
-
-  log(`Companies: ${companies.size} companies, ${employers.length} employers`);
-
-  await seedRoleAssignments(db, people, students, employers, academics, now);
-  log("Role assignments: complete");
-
-  await seedOrganizations(db, people, academics, companies, now);
-  log("Organization records: complete");
-
-  const engagement = await seedEngagement(
-    db,
-    academics,
-    companies,
-    students,
-    now
+      return await db.requirement.upsert({
+        where: { slug: requirement.slug },
+        create: { slug: requirement.slug, ...data },
+        update: data,
+      });
+    })
   );
+  log(`Requirements: ${REQUIREMENTS.length} upserted`);
 
-  log(
-    `Engagement: ${engagement.postings.size} postings, ${engagement.applications.size} applications`
+  await Promise.all(
+    SYSTEM_SETTINGS.map(
+      async ([settingKey, settingValue]) =>
+        await db.systemSetting.upsert({
+          where: { settingKey },
+          create: { settingKey, settingValue },
+          update: { settingValue },
+        })
+    )
   );
-
-  const placements = await seedPlacements(
-    db,
-    engagement.applications,
-    companies,
-    students,
-    now
-  );
-
-  log(`Placements: ${placements.size} records`);
-
-  if (!isProduction) {
-    await seedOjt(
-      db,
-      { academics, companies, employers, people, placements },
-      now
-    );
-    log("Development OJT data: complete");
-  }
-
-  await seedPlatform(
-    db,
-    people,
-    students,
-    engagement.applications,
-    [...engagement.postings.values()],
-    now
-  );
-
-  log("Platform data: complete");
-  await printTableCounts();
+  log(`System settings: ${SYSTEM_SETTINGS.length} upserted`);
 
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
-
   log(`Seed data is ready in ${seconds}s`);
 };
 
 const exit = await Effect.runPromiseExit(
   Effect.tryPromise({
     catch: (cause) => new SeedFailed({ cause }),
-    try: main,
-  })
+    try: async () => {
+      await main();
+    },
+  }).pipe(
+    Effect.ensuring(
+      Effect.promise(async () => {
+        await db.$disconnect();
+      })
+    )
+  )
 );
 
-if (!Exit.isSuccess(exit)) {
-  const raw: unknown = Cause.squash(exit.cause);
+if (Exit.isFailure(exit)) {
+  const failure = Cause.squash(exit.cause);
+  let message = Cause.pretty(exit.cause);
 
-  const failure =
-    raw instanceof SeedFailed ? raw : new SeedFailed({ cause: raw });
-
-  const cause: unknown = failure.cause;
-  const message = cause instanceof Error ? cause.message : String(cause);
+  if (failure instanceof SeedFailed) {
+    message =
+      failure.cause instanceof Error
+        ? failure.cause.message
+        : String(failure.cause);
+  }
 
   process.stderr.write(`Seed failed: ${message}\n`);
   process.exitCode = 1;
 }
-
-await db.$disconnect();

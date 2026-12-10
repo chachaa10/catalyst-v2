@@ -1,99 +1,272 @@
-enum UserRole {
-  STUDENT
-  EMPLOYER
-  AUDITOR
-  ADVISER
-  ADMIN
+// identity_auth — tables from catalyst.dbml TableGroup "identity_auth".
+// Every model maps to its finalized DBML table; every column maps via @map.
+
+model User {
+  id                 BigInt     @id @default(autoincrement()) @map("id")
+  slug               String     @unique @map("slug") @db.VarChar(160)
+  name               String     @map("name") @db.VarChar(255)
+  email              String     @unique @map("email") @db.VarChar(254)
+  emailVerified      Boolean    @default(false) @map("email_verified")
+  image              String?    @map("image") @db.Text
+  role               UserRole   @default(student) @map("role")
+  banned             Boolean    @default(false) @map("banned")
+  banReason          String?    @map("ban_reason") @db.Text
+  banExpires         DateTime?  @map("ban_expires") @db.Timestamptz(6)
+  twoFactorEnabled   Boolean    @default(false) @map("two_factor_enabled")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  givenName          String     @map("given_name") @db.VarChar(100)
+  middleName         String?    @map("middle_name") @db.VarChar(100)
+  surname            String     @map("surname") @db.VarChar(100)
+  extensionName      String?    @map("extension_name") @db.VarChar(30)
+  birthday           DateTime?  @map("birthday") @db.Date
+  gender             String?    @map("gender") @db.VarChar(30)
+  phoneNumber        String?    @map("phone_number") @db.VarChar(30)
+  address            String?    @map("address") @db.Text
+  postalCode         String?    @map("postal_code") @db.VarChar(10)
+  termsPolicyId      BigInt?    @map("terms_policy_id")
+  status             UserStatus @default(pending_activation) @map("status")
+  archivedAt         DateTime?  @map("archived_at") @db.Timestamptz(6)
+  archivedById       BigInt?    @map("archived_by_id")
+  archiveReason      String?    @map("archive_reason") @db.Text
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  termsPolicy                                PolicyDocument?             @relation("User_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: SetNull)
+  archivedBy                                 User?                       @relation("User_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  usersArchivedBy                            User[]                      @relation("User_archived_by_id")
+  studentProfile                             StudentProfile?             @relation("StudentProfile_user_id")
+  staffProfile                               StaffProfile?               @relation("StaffProfile_user_id")
+  sessionsUser                               Session[]                   @relation("Session_user_id")
+  accounts                                   Account[]                   @relation("Account_user_id")
+  twoFactors                                 TwoFactor[]                 @relation("TwoFactor_user_id")
+  sessionsImpersonatedBy                     Session[]                   @relation("Session_impersonated_by")
+  files                                      File[]                      @relation("File_uploaded_by_id")
+  sectionsArchivedBy                         Section[]                   @relation("Section_archived_by_id")
+  sectionsCreatedBy                          Section[]                   @relation("Section_created_by_id")
+  sectionsUpdatedBy                          Section[]                   @relation("Section_updated_by_id")
+  academicTermsArchivedBy                    AcademicTerm[]              @relation("AcademicTerm_archived_by_id")
+  academicTermsCreatedBy                     AcademicTerm[]              @relation("AcademicTerm_created_by_id")
+  academicTermsUpdatedBy                     AcademicTerm[]              @relation("AcademicTerm_updated_by_id")
+  programsArchivedBy                         Program[]                   @relation("Program_archived_by_id")
+  programsCreatedBy                          Program[]                   @relation("Program_created_by_id")
+  programsUpdatedBy                          Program[]                   @relation("Program_updated_by_id")
+  institutionsArchivedBy                     Institution[]               @relation("Institution_archived_by_id")
+  institutionsCreatedBy                      Institution[]               @relation("Institution_created_by_id")
+  institutionsUpdatedBy                      Institution[]               @relation("Institution_updated_by_id")
+  skillsArchivedBy                           Skill[]                     @relation("Skill_archived_by_id")
+  skillsCreatedBy                            Skill[]                     @relation("Skill_created_by_id")
+  skillsUpdatedBy                            Skill[]                     @relation("Skill_updated_by_id")
+  enrollments                                Enrollment[]                @relation("Enrollment_student_id")
+  adviserAssignmentsAdviser                  AdviserAssignment[]         @relation("AdviserAssignment_adviser_id")
+  adviserAssignmentsAssignedBy               AdviserAssignment[]         @relation("AdviserAssignment_assigned_by_id")
+  studentSkills                              StudentSkill[]              @relation("StudentSkill_student_id")
+  studentBookmarks                           StudentBookmark[]           @relation("StudentBookmark_student_id")
+  studentSavedSearchs                        StudentSavedSearch[]        @relation("StudentSavedSearch_student_id")
+  companyEmployerUser                        Company?                    @relation("Company_employer_user_id")
+  companiesSubmittedBy                       Company[]                   @relation("Company_submitted_by_id")
+  companiesVerifiedBy                        Company[]                   @relation("Company_verified_by_id")
+  companiesArchivedBy                        Company[]                   @relation("Company_archived_by_id")
+  companyRepresentatives                     CompanyRepresentative[]     @relation("CompanyRepresentative_user_id")
+  companyVerificationReviews                 CompanyVerificationReview[] @relation("CompanyVerificationReview_reviewer_id")
+  employerClaimsClaimant                     EmployerClaim[]             @relation("EmployerClaim_claimant_id")
+  employerClaimsReviewer                     EmployerClaim[]             @relation("EmployerClaim_reviewer_id")
+  companyChangeRequestsRequester             CompanyChangeRequest[]      @relation("CompanyChangeRequest_requester_id")
+  companyChangeRequestsReviewer              CompanyChangeRequest[]      @relation("CompanyChangeRequest_reviewer_id")
+  postingsCreatedBy                          Posting[]                   @relation("Posting_created_by_id")
+  postingsReviewer                           Posting[]                   @relation("Posting_reviewer_id")
+  postingsArchivedBy                         Posting[]                   @relation("Posting_archived_by_id")
+  applicationsStudent                        Application[]               @relation("Application_student_id")
+  applicationsDecidedBy                      Application[]               @relation("Application_decided_by_id")
+  offers                                     Offer[]                     @relation("Offer_offered_by_id")
+  externalPlacementRequestsStudent           ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_student_id")
+  externalPlacementRequestsReviewedByAdviser ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_reviewed_by_adviser_id")
+  externalPlacementRequestsReviewedByManager ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_reviewed_by_manager_id")
+  placementsStudent                          Placement[]                 @relation("Placement_student_id")
+  placementsAdviser                          Placement[]                 @relation("Placement_adviser_id")
+  placementChangeRequestsRequestedBy         PlacementChangeRequest[]    @relation("PlacementChangeRequest_requested_by_id")
+  placementChangeRequestsReviewer            PlacementChangeRequest[]    @relation("PlacementChangeRequest_reviewer_id")
+  companyComplaintsComplainant               CompanyComplaint[]          @relation("CompanyComplaint_complainant_id")
+  companyComplaintsAssignedManager           CompanyComplaint[]          @relation("CompanyComplaint_assigned_manager_id")
+  requirementsCreatedBy                      Requirement[]               @relation("Requirement_created_by_id")
+  requirementsUpdatedBy                      Requirement[]               @relation("Requirement_updated_by_id")
+  requirementsArchivedBy                     Requirement[]               @relation("Requirement_archived_by_id")
+  requirementTemplates                       RequirementTemplate[]       @relation("RequirementTemplate_uploaded_by_id")
+  documentSubmissionsStudent                 DocumentSubmission[]        @relation("DocumentSubmission_student_id")
+  documentSubmissionsReviewedBy              DocumentSubmission[]        @relation("DocumentSubmission_reviewed_by_id")
+  documentSubmissionVersions                 DocumentSubmissionVersion[] @relation("DocumentSubmissionVersion_uploaded_by_id")
+  dailyJournalsStudent                       DailyJournal[]              @relation("DailyJournal_student_id")
+  dailyJournalsDeletedBy                     DailyJournal[]              @relation("DailyJournal_deleted_by_id")
+  timeRecordsStudent                         TimeRecord[]                @relation("TimeRecord_student_id")
+  timeRecordsReviewedBy                      TimeRecord[]                @relation("TimeRecord_reviewed_by_id")
+  weeklyReportsStudent                       WeeklyReport[]              @relation("WeeklyReport_student_id")
+  weeklyReportsReviewedBy                    WeeklyReport[]              @relation("WeeklyReport_reviewed_by_id")
+  announcementsAuthor                        Announcement[]              @relation("Announcement_author_id")
+  announcementsArchivedBy                    Announcement[]              @relation("Announcement_archived_by_id")
+  accountCorrectionRequestsRequester         AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_requester_id")
+  accountCorrectionRequestsTargetUser        AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_target_user_id")
+  accountCorrectionRequestsReviewer          AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_reviewer_id")
+  privacyRequestsRequester                   PrivacyRequest[]            @relation("PrivacyRequest_requester_id")
+  privacyRequestsHandler                     PrivacyRequest[]            @relation("PrivacyRequest_handler_id")
+  communicationThreads                       CommunicationThread[]       @relation("CommunicationThread_created_by_id")
+  threadParticipants                         ThreadParticipant[]         @relation("ThreadParticipant_user_id")
+  threadMessages                             ThreadMessage[]             @relation("ThreadMessage_sender_id")
+  notifications                              Notification[]              @relation("Notification_recipient_id")
+  policyAcceptances                          PolicyAcceptance[]          @relation("PolicyAcceptance_user_id")
+  policyDocumentsArchivedBy                  PolicyDocument[]            @relation("PolicyDocument_archived_by_id")
+  policyDocumentsCreatedBy                   PolicyDocument[]            @relation("PolicyDocument_created_by_id")
+  policyDocumentsUpdatedBy                   PolicyDocument[]            @relation("PolicyDocument_updated_by_id")
+  auditLogs                                  AuditLog[]                  @relation("AuditLog_actor_id")
+  systemSettings                             SystemSetting[]             @relation("SystemSetting_updated_by_id")
+  featureFlags                               FeatureFlag[]               @relation("FeatureFlag_updated_by_id")
+
+  @@index([role, status], map: "users_role_status_idx")
+  @@index([archivedById], map: "idx_users_archived_by_id")
+  @@index([termsPolicyId], map: "idx_users_terms_policy_id")
+  @@map("users")
 }
 
-/// The account states in the security design (authentication-and-sessions §6).
-enum UserState {
-  invited
-  pending_approval
-  active
-  deactivated
+model StudentProfile {
+  id                       BigInt           @id @default(autoincrement()) @map("id")
+  userId                   BigInt           @unique @map("user_id")
+  studentId                String           @unique @map("student_id") @db.VarChar(8)
+  resumeFileId             BigInt?          @map("resume_file_id")
+  preferredLocations       String?          @map("preferred_locations") @db.Text
+  preferredWorkArrangement WorkArrangement? @map("preferred_work_arrangement")
+  bio                      String?          @map("bio") @db.Text
+  createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User  @relation("StudentProfile_user_id", fields: [userId], references: [id], onDelete: Restrict)
+  resumeFile File? @relation("StudentProfile_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull)
+
+  @@index([resumeFileId], map: "idx_student_profiles_resume_file_id")
+  @@map("student_profiles")
 }
 
-enum RoleScope {
-  PROGRAM
-  COMPANY
-  COHORT // Deprecated. Use SECTION.
-  SECTION
-  INSTITUTION
-  GLOBAL
+model StaffProfile {
+  id         BigInt   @id @default(autoincrement()) @map("id")
+  slug       String   @unique @map("slug") @db.VarChar(160)
+  userId     BigInt   @unique @map("user_id")
+  employeeId String   @unique @map("employee_id") @db.VarChar(50)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("StaffProfile_user_id", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("staff_profiles")
 }
 
-enum RoleAssignmentStatus {
-  ACTIVE
-  REVOKED
+model Session {
+  id               BigInt   @id @default(autoincrement()) @map("id")
+  expiresAt        DateTime @map("expires_at") @db.Timestamptz(6)
+  token            String   @unique @map("token") @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ipAddress        String?  @map("ip_address") @db.VarChar(45)
+  userAgent        String?  @map("user_agent") @db.Text
+  userId           BigInt   @map("user_id")
+  impersonatedById BigInt?  @map("impersonated_by")
+
+  user           User  @relation("Session_user_id", fields: [userId], references: [id], onDelete: Cascade)
+  impersonatedBy User? @relation("Session_impersonated_by", fields: [impersonatedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt], map: "sessions_user_id_expires_at_idx")
+  @@index([impersonatedById], map: "idx_sessions_impersonated_by")
+  @@map("sessions")
 }
 
-/// One one-time link for a staff or student account.
-model Invitation {
-  id        String    @id @default(cuid())
-  email     String
-  name      String?
-  username  String?
-  role      UserRole
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
+model Account {
+  id                    BigInt    @id @default(autoincrement()) @map("id")
+  accountId             String    @map("account_id") @db.VarChar(255)
+  providerId            String    @map("provider_id") @db.VarChar(100)
+  userId                BigInt    @map("user_id")
+  accessToken           String?   @map("access_token") @db.Text
+  refreshToken          String?   @map("refresh_token") @db.Text
+  idToken               String?   @map("id_token") @db.Text
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
+  scope                 String?   @map("scope") @db.Text
+  password              String?   @map("password") @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  invitedById String
-  invitedBy   User   @relation("InvitationSender", fields: [invitedById], references: [id])
+  user User @relation("Account_user_id", fields: [userId], references: [id], onDelete: Cascade)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([email])
-  @@index([expiresAt])
-  @@map("invitation")
+  @@unique([providerId, accountId], map: "uq_account_provider_identity")
+  @@index([userId], map: "accounts_user_id_idx")
+  @@map("accounts")
 }
 
-model UserRoleAssignment {
-  id               String               @id @default(cuid())
-  userId           String
-  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  role             UserRole
-  scopeType        RoleScope
-  scopeId          String?
-  status           RoleAssignmentStatus @default(ACTIVE)
-  grantedBy        String
-  grantedAt        DateTime             @default(now())
-  revokedAt        DateTime?
-  revocationReason String?
+model Verification {
+  id         BigInt   @id @default(autoincrement()) @map("id")
+  identifier String   @map("identifier") @db.VarChar(255)
+  value      String   @map("value") @db.Text
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@index([userId, revokedAt])
-  @@index([userId, status])
-  @@index([role, scopeType, scopeId])
-  @@map("user_role_assignment")
+  @@index([identifier, expiresAt], map: "verifications_identifier_expires_at_idx")
+  @@map("verifications")
 }
 
-model Permission {
-  id          String   @id @default(cuid())
-  resource    String
-  action      String
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+model TwoFactor {
+  id                      BigInt    @id @default(autoincrement()) @map("id")
+  secret                  String    @map("secret") @db.Text
+  backupCodes             String    @map("backup_codes") @db.Text
+  userId                  BigInt    @map("user_id")
+  verified                Boolean   @default(true) @map("verified")
+  failedVerificationCount Int       @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  rolePermissions RolePermission[]
+  user User @relation("TwoFactor_user_id", fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([resource, action])
-  @@map("permission")
+  @@index([userId], map: "two_factors_user_id_idx")
+  @@index([secret], map: "two_factors_secret_idx")
+  @@map("two_factors")
 }
 
-model RolePermission {
-  id           String   @id @default(cuid())
-  role         UserRole
-  permissionId String
-  allowed      Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+model RateLimit {
+  id          BigInt @id @default(autoincrement()) @map("id")
+  rateKey     String @unique @map("rate_key") @db.VarChar(255)
+  count       Int    @default(0) @map("count")
+  lastRequest BigInt @map("last_request")
 
-  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  @@index([lastRequest], map: "idx_rate_limits_last_request")
+  @@map("rate_limits")
+}
 
-  @@unique([role, permissionId])
-  @@index([role, allowed])
-  @@map("role_permission")
+model File {
+  id                 BigInt         @id @default(autoincrement()) @map("id")
+  slug               String         @unique @map("slug") @db.VarChar(160)
+  storageKey         String         @unique @map("storage_key") @db.Text
+  originalFilename   String         @map("original_filename") @db.VarChar(255)
+  mimeType           String         @map("mime_type") @db.VarChar(100)
+  sizeBytes          BigInt         @map("size_bytes")
+  checksumSha256     String?        @map("checksum_sha256") @db.VarChar(64)
+  uploadedById       BigInt         @map("uploaded_by_id")
+  visibility         FileVisibility @default(private) @map("visibility")
+  scanStatus         ScanStatus     @default(pending) @map("scan_status")
+  retentionExpiresAt DateTime?      @map("retention_expires_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploadedBy                 User                        @relation("File_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict)
+  studentProfiles            StudentProfile[]            @relation("StudentProfile_resume_file_id")
+  companies                  Company[]                   @relation("Company_logo_file_id")
+  companyDocuments           CompanyDocument[]           @relation("CompanyDocument_file_id")
+  employerClaims             EmployerClaim[]             @relation("EmployerClaim_proof_file_id")
+  companyChangeRequests      CompanyChangeRequest[]      @relation("CompanyChangeRequest_evidence_file_id")
+  externalPlacementRequests  ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_proof_of_acceptance_file_id")
+  requirementTemplates       RequirementTemplate[]       @relation("RequirementTemplate_file_id")
+  documentSubmissionVersions DocumentSubmissionVersion[] @relation("DocumentSubmissionVersion_file_id")
+  timeRecords                TimeRecord[]                @relation("TimeRecord_supporting_evidence_file_id")
+  weeklyReports              WeeklyReport[]              @relation("WeeklyReport_supporting_file_id")
+  announcementFiles          AnnouncementFile[]          @relation("AnnouncementFile_file_id")
+  accountCorrectionRequests  AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_evidence_file_id")
+  threadMessageFiles         ThreadMessageFile[]         @relation("ThreadMessageFile_file_id")
+
+  @@index([uploadedById, createdAt], map: "files_uploaded_by_id_created_at_idx")
+  @@map("files")
 }
