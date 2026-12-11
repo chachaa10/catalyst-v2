@@ -9,7 +9,9 @@ import {
 } from "@db/index";
 import { Cause, Data, Effect, Exit } from "effect";
 
-import type { Prisma } from "./generated/client";
+import { seedAcademics } from "./seed-parts/seed-academics";
+import { seedGovernance } from "./seed-parts/seed-governance";
+import { seedScenario } from "./seed-parts/seed-scenario";
 
 class SeedFailed extends Data.TaggedError("SeedFailed")<{
   cause: unknown;
@@ -67,146 +69,11 @@ const hashPassword = async (password: string) => {
 };
 
 const SEED_PASSWORD = "SeedPass1234!";
-const SEED_TERM_START = new Date("2026-06-01T00:00:00.000Z");
-const SEED_TERM_END = new Date("2026-11-30T00:00:00.000Z");
-const SEED_DEADLINE = new Date("2027-01-31T00:00:00.000Z");
-const SEED_DUE_DATE = new Date("2027-01-15T00:00:00.000Z");
-const SEED_EXPIRED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 const SYSTEM_ADVISER = {
   slug: "seed-adviser",
   email: "adviser@catalyst.seed",
 } as const;
-
-interface ProgramSeed {
-  slug: string;
-  abbreviation: string;
-  name: string;
-  major: string | null;
-  totalYearLevels: number;
-  ojtStartYear: number;
-  requiredHoursDefault: number;
-}
-
-const PROGRAMS: readonly ProgramSeed[] = [
-  {
-    slug: "bsa",
-    abbreviation: "BSA",
-    name: "Bachelor of Science in Accountancy",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsais",
-    abbreviation: "BSAIS",
-    name: "Bachelor of Science in Accounting Information System",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsat",
-    abbreviation: "BSAT",
-    name: "Bachelor of Science in Accounting Technology",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsba",
-    abbreviation: "BSBA",
-    name: "Bachelor of Science in Business Administration",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsce",
-    abbreviation: "BSCE",
-    name: "Bachelor of Science in Civil Engineering",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 3,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bscrim",
-    abbreviation: "BSCRIM",
-    name: "Bachelor of Science in Criminology",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bael",
-    abbreviation: "BAEL",
-    name: "Bachelor of Arts in English Language",
-    major: "Mass Communication",
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bshm",
-    abbreviation: "BSHM",
-    name: "Bachelor of Science in Hospitality Management",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsis",
-    abbreviation: "BSIS",
-    name: "Bachelor of Science in Information Systems",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 486,
-  },
-  {
-    slug: "bspsych",
-    abbreviation: "BSPSYCH",
-    name: "Bachelor of Science in Psychology",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "beed",
-    abbreviation: "BEEd",
-    name: "Bachelor of Elementary Education",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bsed",
-    abbreviation: "BSEd",
-    name: "Bachelor of Secondary Education",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-  {
-    slug: "bped",
-    abbreviation: "BPEd",
-    name: "Bachelor of Physical Education",
-    major: null,
-    totalYearLevels: 4,
-    ojtStartYear: 4,
-    requiredHoursDefault: 300,
-  },
-];
 
 interface RequirementSeed {
   slug: string;
@@ -301,30 +168,6 @@ const REQUIREMENTS: readonly RequirementSeed[] = [
   },
 ];
 
-const SYSTEM_SETTINGS: readonly (readonly [string, Prisma.InputJsonValue])[] = [
-  ["auth.rate_limit.max_requests", 100],
-  ["auth.rate_limit.window_seconds", 60],
-  ["auth.signin_max_requests", 30],
-  ["auth.signin_window_seconds", 60],
-  ["email.enabled", true],
-  ["email.resend_cooldown_seconds", 60],
-  ["email.resend_max_per_hour", 5],
-  ["files.max_size_bytes.compilation", 26_214_400],
-  ["files.max_size_bytes.document", 10_485_760],
-  ["files.max_size_bytes.image", 2_097_152],
-  ["files.max_size_bytes.resume", 5_242_880],
-  ["hours.daily_limit", 480],
-  ["notification.retention_days", 90],
-  ["pagination.default_page_size", 20],
-  ["pagination.max_page_size", 100],
-  ["provider.timeout_seconds", 10],
-  ["uploads.enabled", true],
-  ["uploads.per_user_quota_bytes", 104_857_600],
-  ["worker.backoff_base_seconds", 30],
-  ["worker.batch_size", 50],
-  ["worker.max_attempts", 5],
-];
-
 const SEED_SKILLS: readonly (readonly [string, string])[] = [
   ["data-analysis", "Data analysis"],
   ["reporting", "Reporting"],
@@ -340,470 +183,52 @@ const SEED_SKILLS: readonly (readonly [string, string])[] = [
   ["team-coordination", "Team coordination"],
 ];
 
-const seedDevelopmentDemo = async (adviser: { id: bigint }) => {
-  const password = await hashPassword(SEED_PASSWORD);
-
-  const bsis = await db.program.findUniqueOrThrow({
-    where: { slug: "bsis" },
-  });
-
-  const resumeRequirement = await db.requirement.findUniqueOrThrow({
-    where: { slug: "resume" },
-  });
-
-  const createUser = async (data: {
-    email: string;
-    extensionName?: string;
-    givenName: string;
-    middleName?: string;
-    role: "adviser" | "employer" | "student";
-    slug: string;
-    surname: string;
-  }) => {
-    const name = deriveDisplayName({
-      extensionName: data.extensionName,
-      givenName: data.givenName,
-      middleName: data.middleName,
-      surname: data.surname,
-    });
-
-    return await db.user.upsert({
-      where: { slug: data.slug },
-      create: {
-        email: data.email,
-        emailVerified: true,
-        ...(data.extensionName && { extensionName: data.extensionName }),
-        givenName: data.givenName,
-        ...(data.middleName && { middleName: data.middleName }),
-        name,
-        role: data.role,
-        slug: data.slug,
-        status: "active",
-        surname: data.surname,
-      },
-      update: {
-        email: data.email,
-        emailVerified: true,
-        ...(data.extensionName && { extensionName: data.extensionName }),
-        givenName: data.givenName,
-        ...(data.middleName && { middleName: data.middleName }),
-        name,
-        role: data.role,
-        status: "active",
-        surname: data.surname,
-      },
-    });
-  };
-
-  const student = await createUser({
-    email: "student@catalyst.seed",
-    givenName: "Seed",
-    role: "student",
-    slug: "seed-student",
-    surname: "Student",
-  });
-
-  const student2 = await createUser({
-    email: "student2@catalyst.seed",
-    givenName: "Second",
-    role: "student",
-    slug: "seed-student-2",
-    surname: "Student",
-  });
-
-  const employer = await createUser({
-    email: "employer@catalyst.seed",
-    givenName: "Seed",
-    role: "employer",
-    slug: "seed-employer",
-    surname: "Employer",
-  });
-
-  await Promise.all(
-    [adviser, employer, student, student2].map(
-      async (user) =>
-        await db.account.upsert({
-          where: {
-            providerId_accountId: {
-              accountId: String(user.id),
-              providerId: "credential",
-            },
-          },
-          create: {
-            accountId: String(user.id),
-            password,
-            providerId: "credential",
-            userId: user.id,
-          },
-          update: { password },
-        })
-    )
-  );
-
-  const createFile = async (data: {
-    originalFilename: string;
-    slug: string;
-    storageKey: string;
-    uploadedById: bigint;
-  }) =>
-    await db.file.upsert({
-      where: { slug: data.slug },
-      create: {
-        mimeType: "application/pdf",
-        originalFilename: data.originalFilename,
-        sizeBytes: 1024,
-        slug: data.slug,
-        storageKey: data.storageKey,
-        uploadedById: data.uploadedById,
-      },
-      update: {
-        originalFilename: data.originalFilename,
-        uploadedById: data.uploadedById,
-      },
-    });
-
-  const resumeFile = await createFile({
-    originalFilename: "seed-resume.pdf",
-    slug: "seed-resume",
-    storageKey: "seed/resume.pdf",
-    uploadedById: student.id,
-  });
-
-  const proofFile = await createFile({
-    originalFilename: "seed-proof-of-acceptance.pdf",
-    slug: "seed-proof-of-acceptance",
-    storageKey: "seed/proof-of-acceptance.pdf",
-    uploadedById: student2.id,
-  });
-
-  const submissionFile = await createFile({
-    originalFilename: "seed-submission.pdf",
-    slug: "seed-submission-file",
-    storageKey: "seed/submission.pdf",
-    uploadedById: student.id,
-  });
-
-  await db.studentProfile.upsert({
-    where: { userId: student.id },
-    create: {
-      resumeFileId: resumeFile.id,
-      studentId: "20260001",
-      userId: student.id,
-    },
-    update: { resumeFileId: resumeFile.id },
-  });
-  await db.studentProfile.upsert({
-    where: { userId: student2.id },
-    create: { studentId: "20260002", userId: student2.id },
-    update: {},
-  });
-  await db.staffProfile.upsert({
-    where: { userId: adviser.id },
-    create: {
-      employeeId: "EMP-SEED-001",
-      slug: "seed-adviser-staff",
-      userId: adviser.id,
-    },
-    update: { employeeId: "EMP-SEED-001" },
-  });
-
-  const term = await db.academicTerm.upsert({
-    where: { slug: "seed-term" },
-    create: {
-      academicYear: "2026-2027",
-      endDate: SEED_TERM_END,
-      semester: "first",
-      slug: "seed-term",
-      startDate: SEED_TERM_START,
-      status: "active",
-    },
-    update: {
-      academicYear: "2026-2027",
-      endDate: SEED_TERM_END,
-      semester: "first",
-      startDate: SEED_TERM_START,
-      status: "active",
-    },
-  });
-
-  const section = await db.section.upsert({
-    where: { slug: "seed-section" },
-    create: {
-      generatedName: "BSIS4A",
-      programId: bsis.id,
-      sectionIdentifier: "A",
-      slug: "seed-section",
-      termId: term.id,
-      yearLevel: 4,
-    },
-    update: {
-      generatedName: "BSIS4A",
-      programId: bsis.id,
-      sectionIdentifier: "A",
-      termId: term.id,
-      yearLevel: 4,
-    },
-  });
-
-  const enrollment = await db.enrollment.upsert({
-    where: {
-      studentId_termId: { studentId: student.id, termId: term.id },
-    },
-    create: {
-      programId: bsis.id,
-      sectionId: section.id,
-      slug: "seed-enrollment",
-      status: "enrolled",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 4,
-    },
-    update: {
-      programId: bsis.id,
-      sectionId: section.id,
-      status: "enrolled",
-      yearLevel: 4,
-    },
-  });
-
-  await db.adviserAssignment.upsert({
-    where: { slug: "seed-adviser-assignment" },
-    create: {
-      adviserId: adviser.id,
-      assignedById: adviser.id,
-      programId: bsis.id,
-      sectionId: section.id,
-      slug: "seed-adviser-assignment",
-      status: "active",
-      termId: term.id,
-      yearLevel: 4,
-    },
-    update: { status: "active" },
-  });
-
-  const company = await db.company.upsert({
-    where: { slug: "seed-company" },
-    create: {
-      address: "Seed Address 1, Bocaue, Bulacan",
-      contactEmail: "contact@seed-company.example",
-      contactPhone: "09000000000",
-      employerUserId: employer.id,
-      industry: "Information Technology",
-      registeredName: "Seed Company LLC",
-      slug: "seed-company",
-      source: "employer_registered",
-      status: "verified",
-    },
-    update: {
-      address: "Seed Address 1, Bocaue, Bulacan",
-      contactEmail: "contact@seed-company.example",
-      contactPhone: "09000000000",
-      employerUserId: employer.id,
-      industry: "Information Technology",
-      registeredName: "Seed Company LLC",
-      source: "employer_registered",
-      status: "verified",
-    },
-  });
-
-  const posting = await db.posting.upsert({
-    where: { slug: "seed-posting" },
-    create: {
-      availableSlots: 5,
-      companyId: company.id,
-      createdById: employer.id,
-      deadline: SEED_DEADLINE,
-      description: "Seed OJT internship posting for development data.",
-      eligibleAllPrograms: true,
-      location: "Bocaue, Bulacan",
-      positionTitle: "Seed OJT Intern",
-      publishedAt: SEED_TERM_START,
-      slug: "seed-posting",
-      status: "published",
-      workArrangement: "onsite",
-    },
-    update: {
-      availableSlots: 5,
-      deadline: SEED_DEADLINE,
-      description: "Seed OJT internship posting for development data.",
-      eligibleAllPrograms: true,
-      location: "Bocaue, Bulacan",
-      positionTitle: "Seed OJT Intern",
-      status: "published",
-      workArrangement: "onsite",
-    },
-  });
-
-  const application = await db.application.upsert({
-    where: { slug: "seed-application" },
-    create: {
-      enrollmentId: enrollment.id,
-      postingId: posting.id,
-      resumeFileId: resumeFile.id,
-      slug: "seed-application",
-      status: "offered",
-      studentId: student.id,
-    },
-    update: {
-      enrollmentId: enrollment.id,
-      resumeFileId: resumeFile.id,
-      status: "offered",
-    },
-  });
-
-  await db.offer.upsert({
-    where: { slug: "seed-offer-expired" },
-    create: {
-      applicationId: application.id,
-      expiresAt: SEED_EXPIRED_AT,
-      offeredById: employer.id,
-      respondedAt: SEED_EXPIRED_AT,
-      slug: "seed-offer-expired",
-      status: "expired",
-    },
-    update: { status: "expired" },
-  });
-  await db.offer.upsert({
-    where: { slug: "seed-offer" },
-    create: {
-      applicationId: application.id,
-      expiresAt: SEED_DEADLINE,
-      offeredById: employer.id,
-      slug: "seed-offer",
-      status: "pending",
-    },
-    update: { expiresAt: SEED_DEADLINE, status: "pending" },
-  });
-
-  const externalRequest = await db.externalPlacementRequest.upsert({
-    where: { slug: "seed-external-request" },
-    create: {
-      companyId: company.id,
-      positionTitle: "Seed External Intern",
-      proofOfAcceptanceFileId: proofFile.id,
-      slug: "seed-external-request",
-      status: "approved",
-      studentId: student2.id,
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-    },
-    update: {
-      proofOfAcceptanceFileId: proofFile.id,
-      status: "approved",
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-    },
-  });
-
-  const internalPlacement = await db.placement.upsert({
-    where: { slug: "seed-placement-internal" },
-    create: {
-      adviserId: adviser.id,
-      applicationId: application.id,
-      companyId: company.id,
-      enrollmentId: enrollment.id,
-      officialStartDate: SEED_TERM_START,
-      positionTitle: "Seed OJT Intern",
-      postingId: posting.id,
-      programId: bsis.id,
-      requiredHoursSnapshot: 486,
-      sectionId: section.id,
-      slug: "seed-placement-internal",
-      source: "internal",
-      status: "active",
-      studentId: student.id,
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-      workLocation: "Bocaue, Bulacan",
-      workArrangement: "onsite",
-    },
-    update: {
-      status: "active",
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-    },
-  });
-
-  await db.placement.upsert({
-    where: { slug: "seed-placement-external" },
-    create: {
-      companyId: company.id,
-      externalRequestId: externalRequest.id,
-      positionTitle: "Seed External Intern",
-      programId: bsis.id,
-      requiredHoursSnapshot: 486,
-      slug: "seed-placement-external",
-      source: "external",
-      status: "active",
-      studentId: student2.id,
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-      workLocation: "Bocaue, Bulacan",
-      workArrangement: "onsite",
-    },
-    update: {
-      status: "active",
-      supervisorContact: "supervisor@seed-company.example",
-      supervisorName: "Seed Supervisor",
-    },
-  });
-
-  const submission = await db.documentSubmission.upsert({
-    where: { slug: "seed-submission" },
-    create: {
-      dueDate: SEED_DUE_DATE,
-      placementId: internalPlacement.id,
-      requirementId: resumeRequirement.id,
-      reviewedAt: SEED_TERM_START,
-      reviewedById: adviser.id,
-      slug: "seed-submission",
-      status: "approved",
-      studentId: student.id,
-      submittedAt: SEED_TERM_START,
-    },
-    update: {
-      dueDate: SEED_DUE_DATE,
-      reviewedById: adviser.id,
-      status: "approved",
-    },
-  });
-
-  const version = await db.documentSubmissionVersion.upsert({
-    where: { slug: "seed-submission-v1" },
-    create: {
-      fileId: submissionFile.id,
-      isCurrent: true,
-      slug: "seed-submission-v1",
-      submissionId: submission.id,
-      submissionNotes: "Seed submission version.",
-      uploadedById: student.id,
-      versionNo: 1,
-    },
-    update: { fileId: submissionFile.id },
-  });
-
-  await db.documentSubmission.update({
-    where: { slug: "seed-submission" },
-    data: { approvedVersionId: version.id },
-  });
-
-  log(
-    "Development demo: 2 students, 1 employer, 1 adviser credential, 1 company, 1 posting, 1 application, 2 offers, 2 placements, 1 approved submission"
-  );
-};
-
 const main = async () => {
   const startedAt = performance.now();
   log(`Seeding ${target} database (reference data, idempotent)`);
 
-  const institution = await db.institution.upsert({
-    where: { slug: "main" },
-    create: { slug: "main", name: "Catalyst Main Institution" },
-    update: { name: "Catalyst Main Institution" },
-  });
+  // 1. Governance/admin bootstrap: default Admin, v1.0 policy documents,
+  //    disabled AI feature flags, and the canonical system_settings
+  //    inventory (which now owns the upload-tier keys and the corrected
+  //    200 MB per-user quota previously seeded inline here). In
+  //    production the Admin credential is only created when the operator
+  //    supplies SEED_ADMIN_PASSWORD_HASH (a scrypt hash in the same
+  //    format as hashPassword above); in development the known seed
+  //    password is hashed so the Admin can sign in locally. No production
+  //    password is ever hardcoded.
+  const envAdminPasswordHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+  const adminPasswordHash =
+    envAdminPasswordHash !== undefined && envAdminPasswordHash.length > 0
+      ? envAdminPasswordHash
+      : isProduction
+        ? undefined
+        : await hashPassword(SEED_PASSWORD);
+  const admin = await seedGovernance(
+    db,
+    adminPasswordHash !== undefined ? { adminPasswordHash } : {}
+  );
+  log(
+    `Admin: ${admin.slug} (${admin.email}, credential ${
+      adminPasswordHash !== undefined ? "seeded" : "not seeded"
+    })`
+  );
+  log("Policies: terms_and_conditions + data_privacy_notice v1.0 (current)");
+  log("Feature flags: AI flags seeded disabled");
+  log("System settings: canonical inventory upserted");
 
+  // 2. Academics: the La Concepcion College institution, all 13 programs,
+  //    the demo term, and one demo section per program at its OJT start
+  //    year.
+  const { institution, programs, term, sections } = await seedAcademics(db);
   log(`Institution: ${institution.slug} (${institution.name})`);
+  log(`Programs: ${programs.length} upserted`);
+  log(
+    `Term: ${term.slug} (${term.academicYear} ${term.semester}); sections: ${sections.length} upserted`
+  );
 
+  // Core reference data not owned by any seed-parts module: the
+  // credential-less system adviser (requirements author), the document
+  // requirements, and the skill catalog the scenario links against.
   const systemAdviser = await db.user.upsert({
     where: { slug: SYSTEM_ADVISER.slug },
     create: {
@@ -826,28 +251,6 @@ const main = async () => {
   });
 
   log(`System adviser (no credential): ${systemAdviser.slug}`);
-
-  await Promise.all(
-    PROGRAMS.map(async (program) => {
-      const data = {
-        abbreviation: program.abbreviation,
-        institutionId: institution.id,
-        major: program.major,
-        name: program.name,
-        ojtStartYear: program.ojtStartYear,
-        requiredHoursDefault: program.requiredHoursDefault,
-        status: "active" as const,
-        totalYearLevels: program.totalYearLevels,
-      };
-
-      return await db.program.upsert({
-        where: { slug: program.slug },
-        create: { slug: program.slug, ...data },
-        update: data,
-      });
-    })
-  );
-  log(`Programs: ${PROGRAMS.length} upserted`);
 
   await Promise.all(
     REQUIREMENTS.map(async (requirement) => {
@@ -885,20 +288,14 @@ const main = async () => {
   );
   log(`Skills: ${SEED_SKILLS.length} upserted`);
 
-  await Promise.all(
-    SYSTEM_SETTINGS.map(
-      async ([settingKey, settingValue]) =>
-        await db.systemSetting.upsert({
-          where: { settingKey },
-          create: { settingKey, settingValue },
-          update: { settingValue },
-        })
-    )
-  );
-  log(`System settings: ${SYSTEM_SETTINGS.length} upserted`);
-
+  // 3. Development demo scenario (replaces the former inline demo):
+  //    scenario adviser/employer/students, verified company, posting,
+  //    enrollments. Development/local only, as before — never in prod.
   if (!isProduction) {
-    await seedDevelopmentDemo(systemAdviser);
+    const scenario = await seedScenario(db);
+    log(
+      `Development scenario: adviser ${scenario.adviser.slug}, employer ${scenario.employer.slug}, students ${scenario.student.slug} + ${scenario.student2.slug}, company ${scenario.company.slug}, posting ${scenario.posting.slug}`
+    );
   }
 
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
