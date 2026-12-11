@@ -2030,7 +2030,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 													<Button
 														variant="ghost"
 														size="sm"
-														class="h-8 flex-1 cursor-grab justify-start px-1 text-left transition-colors hover:bg-transparent hover:font-bold hover:text-muted-foreground active:cursor-grabbing dark:hover:bg-transparent focus-visible:font-bold focus-visible:text-muted-foreground focus-visible:ring-0 focus-visible:border-transparent"
+														class="h-8 flex-1 cursor-grab justify-start px-1 text-left text-muted-foreground transition-colors hover:bg-transparent hover:font-bold hover:text-foreground active:cursor-grabbing dark:hover:bg-transparent focus-visible:font-bold focus-visible:text-foreground focus-visible:ring-0 focus-visible:border-transparent"
 														onclick={() => header.column.toggleSorting()}
 													>
 														<span class="flex-1 text-left"><FlexRender {header} /></span>
