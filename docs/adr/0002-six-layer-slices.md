@@ -1,0 +1,114 @@
+# ADR 0002: Six layers inside vertical slices, Effect throughout
+
+- **Status:** Accepted (architecture grilling, 2026-12-11)
+- **Context:** The UI was removed from this branch (`refactor/web` services-only
+  state: `packages/core` slices, `apps/web/src/lib/server` bridge, surviving
+  `routes/api` endpoints). The rebuild needs a presentation architecture, and
+  the repo's `AGENTS.md` now mandates Effect TS throughout. This ADR settles
+  how the six-layer model composes with the existing slice structure before
+  any rebuild code is written.
+
+## Decision
+
+The six layers are the **internal structure of each vertical slice**, not a
+repo-wide horizontal tree. All server-side code — Domain, Application,
+Infrastructure, Transport — is Effect TS without exception; the browser is
+the only non-Effect zone. Slices in `packages/core` keep their
+`domain/` + `application/` + `persistence/` shape; the web rebuild gets
+per-feature Passive View and Presentation Model folders. From outside in:
+
+1. **Passive View** — dumb `.svelte` components: HTML, CSS, props, callbacks.
+   No store imports, no Effect, no fetching. Ephemeral UI state (open/closed,
+   focus, in-progress typing) may live in the component; anything derived,
+   shared, fetched, or business-meaningful lives in the Presentation Model.
+   A component needing logic beyond display is a smell — the logic moves out.
+2. **Presentation Model** — per-feature reactive state and interaction logic:
+   Svelte runes classes (`.svelte.ts`) under `lib/features/<name>/`, alongside
+   `components/` (Passive View) and optional `providers.ts`. Routes stay thin
+   composition only. State management is runes classes — no external store
+   library. Root providers (Effect runtime/Layers, session actor, feature
+   flags) are composed once at the app root via Svelte context; a feature may
+   add its own provider only when it owns scoped services.
+3. **Transport Boundary** — SvelteKit remote functions are the single
+   in-process UI transport for the rebuild. `+server.ts` endpoints survive
+   only for external/machine consumers (webhooks, Neon functions, health).
+   Form actions retire. Transport does exactly three things: resolve the
+   session actor, decode input against the slice contract (Effect Schema),
+   call the use case, and map the result. It makes no access decisions and
+   holds no policy. Authorization (role + record scope, via domain policy)
+   happens in the use case — a use case never trusts that its caller checked.
+4. **Application Use Cases** — per-slice `application/` layers orchestrate
+   commands and queries through ports, compose services in
+   `packages/core/src/layers.ts`, and **own the transaction boundary**: a
+   top-level command and its audit row commit together; side effects
+   (email, notifications) go through the `jobs` table after commit.
+   Cross-module writes participate via the owning module's port/facade
+   inside the same transaction — no adapter-level cross-module exceptions
+   (the applications-adapter exception is named debt for the Phase 5 rewrite).
+   Transactions propagate as an Effect service (a scoped `Tx` Layer holding
+   the transaction client), never as handles threaded through port signatures.
+5. **Domain** — business rules and invariants, Effect throughout: domain
+   functions return `Effect<Out, DomainError>` with errors as
+   `Data.TaggedError` unions, and synchronous computation stays synchronous
+   inside `Effect.gen` — no gratuitous `Effect.sync` wrapping, no async
+   without a port. Domain imports no Prisma, SvelteKit, or other-module
+   internals. Tests run domain code via `runSync`/`runPromise`.
+6. **Infrastructure** — concrete implementations behind ports, staying in
+   each slice's `persistence/` folder (Prisma adapters map rows to domain
+   values or read models). `packages/db` remains schema, migrations, and
+   generated client only — never a home for business adapters. Generated
+   Prisma types never escape into public results.
+
+Contracts (`*.contract.ts` per slice) are the wire DTOs: Effect Schema
+defines `Encoded` (wire) and `Type` (decoded); transport decodes, use cases
+consume the decoded type, and Presentation Models share only contract types —
+never domain entities or persistence rows.
+
+The browser seam: Presentation Models call remote functions with plain
+async/await and map typed errors into display state (the existing `settle`
+bridge). Effect programs execute server-side only; browser code may carry
+Effect *types* as plain data but never imports the server runtime.
+
+Enforcement is mechanical, not review-only: package export maps
+(`*.public.ts` facades) plus oxlint import restrictions per layer (Domain →
+no Prisma/SvelteKit/internals; Application → no concrete adapters;
+components → no stores/Effect/`lib/server`). New `catalyst/*` lint rules are
+added only where stock config cannot express a boundary.
+
+Testing mirrors the layers: domain unit tests (`runSync`), use-case
+integration tests against fake ports (the existing in-memory harness),
+Presentation Model tests against a fake transport, Passive View covered by
+e2e/visual checks only — a view needing a logic test means logic leaked in.
+
+## Considered options
+
+- **Horizontal layers repo-wide** — rejected: recreates the cross-slice
+  coupling the vertical slices removed; roles sharing use cases is the point
+  of the current structure.
+- **Effect-free Domain** (pure sync functions, `Result` values, Effect only
+  from Application up) — rejected in favour of one error model everywhere:
+  `Effect<Out, DomainError>` signatures from Domain outward. The cost is
+  `runSync` ceremony in domain tests; the gain is a single typed-error
+  vocabulary across all layers and no lift/translate step at the application
+  boundary.
+- **Effect Atom for presentation state** — rejected for the rebuild: runes
+  classes do the same job with no new dependency and no Effect runtime in the
+  browser.
+- **Explicit transaction handles through port calls** — rejected: signature
+  pollution in every port and a forgettable obligation; a scoped `Tx`
+  service makes joining the transaction the default.
+- **Form actions as canonical transport** — rejected for remote functions:
+  typed, schema-validated calls from Presentation Models with no HTTP
+  surface, matching the services-only branch.
+
+## Consequences
+
+- The Phase 5 `packages/core` rewrite and the web rebuild both build *inside*
+  this shape: new code follows it, rewritten code converges to it. Existing
+  deviations are debt (applications cross-module adapter write; Zod contracts
+  pending the Effect Schema migration; surviving `+server.ts` endpoints are
+  external-only going forward).
+- `refs/effect.md` now reads Effect-everywhere, superseding its earlier
+  "do not wrap working async code without a reason" caution.
+- `docs/architecture.md` carries the layer model for day-to-day reference;
+  this ADR carries the why and the rejected alternatives.

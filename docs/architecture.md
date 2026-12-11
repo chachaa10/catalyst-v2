@@ -2,9 +2,13 @@
 
 Catalyst is one deployable application for one school. Use vertical slices in the core so roles can share a use case without sharing route or persistence code. One database lets a state change and its audit record commit together.
 
+## Layers
+
+Six layers live inside each vertical slice (see ADR 0002). Outside in: Passive View (dumb `.svelte` components: HTML, CSS, props, callbacks), Presentation Model (per-feature runes classes under `apps/web/src/lib/features/<name>/` with `components/` and a model file; routes stay thin composition), Transport Boundary (remote functions decode input, resolve the actor, call a use case, map the result; `+server.ts` is for external consumers only), Application Use Cases (orchestration through ports; owns the transaction), Domain (rules and invariants; Effect signatures throughout), Infrastructure (slice `persistence/` adapters behind ports; `packages/db` holds schema and client only). Providers (runtime, actor, feature flags) compose once at the app root via Svelte context. All server-side code is Effect TS; the browser is the only non-Effect zone.
+
 ## Module boundaries
 
-- The web [routes](../apps/web/src/routes) own presentation. Loads return serializable data. Named actions validate input, resolve the actor, call a use case, and map the result. They do not query Prisma or set business policy.
+- The web [routes](../apps/web/src/routes) compose features; they hold no logic beyond wiring. Loads return serializable data. Remote functions validate input, resolve the actor, call a use case, and map the result. They do not query Prisma or set business policy.
 - A module's `domain/` owns its rules and transitions. It does not depend on Prisma, SvelteKit, or another module. The `application/` layer coordinates commands and queries through ports. Use typed Effect errors for expected failures.
 - A module's `persistence/` implements the ports and maps rows to domain values or read models. Keep table details and generated Prisma types out of public results.
 - Cross-module callers use the owning module's public facade or an explicit bridge, not its internals. Check the [core package exports](../packages/core/package.json). The [identity slice](../packages/core/src/modules/identity/README.md) is the reference.
@@ -21,3 +25,4 @@ Use durable constraints for invariants that must survive concurrent requests. Ch
 ## Related guidance
 
 - [Database changes](../packages/db/prisma/README.md)
+- [ADR 0002](adr/0002-six-layer-slices.md) — why the layers sit inside slices
