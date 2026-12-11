@@ -78,10 +78,15 @@ no Prisma/SvelteKit/internals; Application → no concrete adapters;
 components → no stores/Effect/`lib/server`). New `catalyst/*` lint rules are
 added only where stock config cannot express a boundary.
 
-Testing mirrors the layers: domain unit tests (`runSync`), use-case
-integration tests against fake ports (the existing in-memory harness),
-Presentation Model tests against a fake transport, Passive View covered by
-e2e/visual checks only — a view needing a logic test means logic leaked in.
+Testing is integration-first. Integration tests (use cases against fake
+ports via the existing in-memory harness, persistence adapters against a
+test database) and e2e tests through the real transport (remote functions,
+HTTP endpoints) are a must for slice behaviour. Unit tests are the
+exception, written only when necessary: pure domain logic whose cases are
+impractical to reach through integration, or a regression pin for a subtle
+invariant. Presentation Models are covered through e2e flows, with a fake
+transport only where a flow cannot run e2e. A Passive View needing a logic
+test still means logic leaked into the view.
 
 ## Considered options
 
@@ -100,6 +105,9 @@ e2e/visual checks only — a view needing a logic test means logic leaked in.
 - **Explicit transaction handles through port calls** — rejected: signature
   pollution in every port and a forgettable obligation; a scoped `Tx`
   service makes joining the transaction the default.
+- **Unit-heavy test pyramid** — rejected: integration and e2e coverage is
+  a must because the risk lives at the seams (ports, transactions,
+  transport). Unit tests remain available by exception, not by default.
 - **Form actions as canonical transport** — rejected for remote functions:
   typed, schema-validated calls from Presentation Models with no HTTP
   surface, matching the services-only branch.

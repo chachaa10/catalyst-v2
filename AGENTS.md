@@ -57,6 +57,10 @@ Treat source code as the source of truth when you read a document. Check the cod
 - Read `docs/agents/toolchain.md` before you change TypeScript versions or web check scripts.
 - Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
 
+## Testing
+
+Integration tests and e2e tests are a must. Write unit tests only when necessary, for pure logic that integration cannot reach well or for a subtle invariant pin. Prefer the existing in-memory harness for use case integration tests. Prefer the real transport for e2e tests.
+
 ## Browser checks
 
 Drive the app with the `agent-browser` CLI or its MCP tools when you check the app yourself. Do not use `playwright-cli` for an agent check.
