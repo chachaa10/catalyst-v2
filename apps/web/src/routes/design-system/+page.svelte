@@ -2025,12 +2025,12 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 												<span class="group flex items-center gap-1">
 													<HugeiconsIcon
 														icon={flexColumnIcons[header.column.id] ?? FormIcon}
-														class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+														class="size-4 shrink-0 text-muted-foreground"
 													/>
 													<Button
 														variant="ghost"
 														size="sm"
-														class="h-8 flex-1 justify-start px-1 text-left transition-colors hover:bg-transparent hover:text-primary focus-visible:text-primary focus-visible:ring-0 focus-visible:border-transparent"
+														class="h-8 flex-1 justify-start px-1 text-left transition-colors hover:bg-transparent hover:text-primary dark:hover:bg-transparent focus-visible:text-primary focus-visible:ring-0 focus-visible:border-transparent"
 														onclick={() => header.column.toggleSorting()}
 													>
 														<span class="flex-1 text-left"><FlexRender {header} /></span>
@@ -2041,7 +2041,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 																<Button
 																	variant="ghost"
 																	size="icon"
-																	class="size-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:ring-0 focus-visible:border-transparent data-[state=open]:opacity-100"
+																	class="size-6 shrink-0 focus-visible:ring-0 focus-visible:border-transparent"
 																	aria-label={"Column options for " + header.column.id}
 																	{...props}
 																>
