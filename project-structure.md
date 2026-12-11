@@ -61,6 +61,7 @@ The six layers from ADR 0002 map to folders like this:
 | --- | --- |
 | Passive View | `.svelte` components in a feature `components/` folder (rebuild target, not yet created) |
 | Presentation Model | runes classes at `apps/web/src/lib/features/<name>/model.svelte.ts` (rebuild target) |
+| Design system primitives | `apps/web/src/lib/components/ui/` (shadcn-svelte preset b1FQgLzTM, ADR 0003); catalog at the dev-only `/design-system` route |
 | Transport Boundary | remote functions in routes, `+server.ts` for external consumers, bridge in `apps/web/src/lib/server/` |
 | Application Use Cases | `<slice>/application/` in `packages/core` |
 | Domain | `<slice>/domain/` in `packages/core` |
