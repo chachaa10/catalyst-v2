@@ -11,7 +11,7 @@
 <Button
 	variant="ghost"
 	size="icon"
-	class="sidebar-toggle relative size-8 shrink-0 overflow-hidden p-0"
+	class="sidebar-toggle relative size-8 shrink-0 cursor-pointer overflow-hidden p-0"
 	onclick={() => sidebar.toggle()}
 	aria-label="Toggle Sidebar"
 >
