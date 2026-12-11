@@ -26,7 +26,9 @@ per-feature Passive View and Presentation Model folders. From outside in:
    Svelte runes classes (`.svelte.ts`) under `lib/features/<name>/`, alongside
    `components/` (Passive View) and optional `providers.ts`. Routes stay thin
    composition only. State management is runes classes — no external store
-   library. Root providers (Effect runtime/Layers, session actor, feature
+   library. Every transport call is consumed as a Result (`settle`'s
+   `Settled<T>`): the model branches on ok/error, maps errors into display
+   state, and never lets a throw cross into the view. Root providers (Effect runtime/Layers, session actor, feature
    flags) are composed once at the app root via Svelte context; a feature may
    add its own provider only when it owns scoped services.
 3. **Transport Boundary** — SvelteKit remote functions are the single
@@ -65,8 +67,9 @@ consume the decoded type, and Presentation Models share only contract types —
 never domain entities or persistence rows.
 
 The browser seam: Presentation Models call remote functions with plain
-async/await and map typed errors into display state (the existing `settle`
-bridge). Effect programs execute server-side only; browser code may carry
+async/await through the existing `settle` bridge and treat every outcome as
+a `Settled<T>` Result — typed errors become display state, never exceptions
+in browser code. Effect programs execute server-side only; browser code may carry
 Effect *types* as plain data but never imports the server runtime.
 
 Enforcement is mechanical, not review-only: package export maps
