@@ -319,6 +319,10 @@
 			</div>
 
 			<div class="mt-4">
+				{@render demo("Font scale", RenderFontScale)}
+			</div>
+
+			<div class="mt-4">
 				{@render demo("Enum state tokens", RenderStateTokens)}
 			</div>
 
@@ -449,6 +453,36 @@
 			<p class="mt-3 text-sm text-muted-foreground">
 				Rule of thumb — prose → Sans, display and long-form → Serif, data and code → Mono.
 			</p>
+		{/snippet}
+
+		{#snippet RenderFontScale()}
+			<div>
+				{#each [
+					["text-xs", "0.75rem", "12px", "1rem"],
+					["text-sm", "0.875rem", "14px", "1.25rem"],
+					["text-base", "1rem", "16px", "1.5rem"],
+					["text-lg", "1.125rem", "18px", "1.75rem"],
+					["text-xl", "1.25rem", "20px", "1.75rem"],
+					["text-2xl", "1.5rem", "24px", "2rem"],
+					["text-3xl", "1.875rem", "30px", "2.25rem"],
+					["text-4xl", "2.25rem", "36px", "2.5rem"],
+					["text-5xl", "3rem", "48px", "1"],
+					["text-6xl", "3.75rem", "60px", "1"],
+					["text-7xl", "4.5rem", "72px", "1"],
+					["text-8xl", "6rem", "96px", "1"],
+					["text-9xl", "8rem", "128px", "1"],
+				] as [token, rem, px, lh] (token)}
+					<div class="flex items-baseline gap-4 border-b py-2 last:border-b-0">
+						<span class="w-40 shrink-0 font-mono text-[11px] leading-relaxed text-muted-foreground">
+							{token}<br />{rem} · {px} · lh {lh}
+						</span>
+						<p class="min-w-0 flex-1 truncate {token}">Catalyst OJT</p>
+					</div>
+				{/each}
+				<p class="mt-3 text-xs text-muted-foreground">
+					Tailwind default scale at a 16px root; each step sets font-size and line-height together. The scale applies to Sans, Serif, and Mono alike.
+				</p>
+			</div>
 		{/snippet}
 
 		{#snippet RenderStateTokens()}
