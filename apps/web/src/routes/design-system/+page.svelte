@@ -2,7 +2,6 @@
 	import { getLocalTimeZone, today, type DateValue } from "@internationalized/date";
 	import { Moon01Icon, Sun01Icon } from "@hugeicons/core-free-icons";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
 	import { toast } from "svelte-sonner";
 
@@ -43,7 +42,6 @@
 	import * as Menubar from "#lib/components/ui/menubar/index.js";
 	import * as Message from "#lib/components/ui/message/index.js";
 	import * as MessageScroller from "#lib/components/ui/message-scroller/index.js";
-	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import * as NavigationMenu from "#lib/components/ui/navigation-menu/index.js";
 	import * as Pagination from "#lib/components/ui/pagination/index.js";
 	import * as Popover from "#lib/components/ui/popover/index.js";
@@ -81,7 +79,6 @@
 	let switchChecked = $state(false);
 	let radioValue = $state("card");
 	let selectValue = $state("apple");
-	let nativeSelectValue = $state("apple");
 	let sliderValue = $state(40);
 	let otpValue = $state("");
 	let togglePressed = $state(false);
@@ -136,6 +133,136 @@
 		["sidebar", "--sidebar"],
 	];
 
+	const stateTones = [
+		{
+			name: "success",
+			classes: "bg-state-success-soft text-state-success-ink",
+			tokens: "--state-success-soft / --state-success-ink",
+			values: ["Verified", "Approved", "Accepted", "Offer accepted", "Active", "Completed", "Published"],
+		},
+		{
+			name: "info",
+			classes: "bg-state-info-soft text-state-info-ink",
+			tokens: "--state-info-soft / --state-info-ink",
+			values: [
+				"Under review",
+				"Pending review",
+				"Pending requirements",
+				"Pending deployment",
+				"Pending completion review",
+				"Offered",
+				"Shortlisted",
+			],
+		},
+		{
+			name: "warning",
+			classes: "bg-state-warning-soft text-state-warning-ink",
+			tokens: "--state-warning-soft / --state-warning-ink",
+			values: ["Needs revision"],
+		},
+		{
+			name: "danger",
+			classes: "bg-state-danger-soft text-state-danger-ink",
+			tokens: "--state-danger-soft / --state-danger-ink",
+			values: ["Rejected", "Declined", "Suspended", "Terminated"],
+		},
+		{
+			name: "neutral",
+			classes: "bg-state-neutral-soft text-state-neutral-ink",
+			tokens: "--state-neutral-soft / --state-neutral-ink",
+			values: ["Draft", "Submitted", "Pending", "Withdrawn", "Expired", "Closed", "Inactive", "Archived"],
+		},
+	];
+
+	const toneClasses = {
+		success: "bg-state-success-soft text-state-success-ink",
+		info: "bg-state-info-soft text-state-info-ink",
+		warning: "bg-state-warning-soft text-state-warning-ink",
+		danger: "bg-state-danger-soft text-state-danger-ink",
+		neutral: "bg-state-neutral-soft text-state-neutral-ink",
+	} as const;
+
+	type ToneName = keyof typeof toneClasses;
+
+	const statusEnumMap: Array<{
+		name: string;
+		values: Array<{ value: string; tone: ToneName }>;
+	}> = [
+		{ name: "UserStatus", values: [{ value: "pending_activation", tone: "info" }, { value: "active", tone: "success" }, { value: "deactivated", tone: "warning" }, { value: "archived", tone: "neutral" }] },
+		{ name: "TermStatus", values: [{ value: "upcoming", tone: "info" }, { value: "active", tone: "success" }, { value: "closed", tone: "neutral" }, { value: "archived", tone: "neutral" }] },
+		{ name: "ProgramStatus", values: [{ value: "active", tone: "success" }, { value: "inactive", tone: "neutral" }, { value: "archived", tone: "neutral" }] },
+		{ name: "SectionStatus", values: [{ value: "active", tone: "success" }, { value: "archived", tone: "neutral" }] },
+		{ name: "EnrollmentStatus", values: [{ value: "enrolled", tone: "success" }, { value: "inactive", tone: "neutral" }, { value: "graduated", tone: "success" }, { value: "withdrawn", tone: "neutral" }] },
+		{ name: "AdviserAssignmentStatus", values: [{ value: "active", tone: "success" }, { value: "revoked", tone: "warning" }, { value: "superseded", tone: "neutral" }] },
+		{ name: "RepresentativeStatus", values: [{ value: "active", tone: "success" }, { value: "replaced", tone: "neutral" }] },
+		{ name: "CompanyStatus", values: [{ value: "draft", tone: "neutral" }, { value: "pending_verification", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "verified", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "suspended", tone: "danger" }, { value: "inactive", tone: "neutral" }, { value: "archived", tone: "neutral" }] },
+		{ name: "CompanyDocumentStatus", values: [{ value: "submitted", tone: "info" }, { value: "accepted", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "superseded", tone: "neutral" }] },
+		{ name: "EmployerClaimStatus", values: [{ value: "pending", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "cancelled", tone: "neutral" }] },
+		{ name: "ProtectedChangeStatus", values: [{ value: "pending", tone: "info" }, { value: "under_review", tone: "info" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "cancelled", tone: "neutral" }, { value: "superseded", tone: "neutral" }] },
+		{ name: "PostingStatus", values: [{ value: "draft", tone: "neutral" }, { value: "pending_review", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "published", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "closed", tone: "neutral" }, { value: "inactive", tone: "neutral" }, { value: "archived", tone: "neutral" }] },
+		{ name: "ApplicationStatus", values: [{ value: "submitted", tone: "info" }, { value: "under_review", tone: "info" }, { value: "shortlisted", tone: "info" }, { value: "offered", tone: "info" }, { value: "offer_accepted", tone: "success" }, { value: "offer_declined", tone: "danger" }, { value: "rejected", tone: "danger" }, { value: "withdrawn", tone: "neutral" }, { value: "closed", tone: "neutral" }, { value: "expired", tone: "neutral" }] },
+		{ name: "OfferStatus", values: [{ value: "pending", tone: "info" }, { value: "accepted", tone: "success" }, { value: "declined", tone: "danger" }, { value: "expired", tone: "neutral" }, { value: "withdrawn", tone: "neutral" }] },
+		{ name: "ExternalPlacementStatus", values: [{ value: "draft", tone: "neutral" }, { value: "submitted", tone: "info" }, { value: "under_review", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "withdrawn", tone: "neutral" }, { value: "confirmed", tone: "success" }] },
+		{ name: "ExternalCompanyReviewStatus", values: [{ value: "pending", tone: "info" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "revision_requested", tone: "warning" }, { value: "not_required", tone: "neutral" }] },
+		{ name: "PlacementStatus", values: [{ value: "pending_requirements", tone: "info" }, { value: "pending_deployment", tone: "info" }, { value: "active", tone: "success" }, { value: "inactive", tone: "warning" }, { value: "pending_completion_review", tone: "info" }, { value: "completed", tone: "success" }, { value: "cancelled", tone: "neutral" }, { value: "terminated", tone: "danger" }] },
+		{ name: "PlacementRequestStatus", values: [{ value: "pending", tone: "info" }, { value: "under_review", tone: "info" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "cancelled", tone: "neutral" }] },
+		{ name: "ComplaintStatus", values: [{ value: "submitted", tone: "info" }, { value: "under_investigation", tone: "warning" }, { value: "resolved", tone: "success" }, { value: "dismissed", tone: "neutral" }] },
+		{ name: "DocumentSubmissionStatus", values: [{ value: "pending_submission", tone: "neutral" }, { value: "submitted", tone: "info" }, { value: "under_review", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }] },
+		{ name: "JournalStatus", values: [{ value: "draft", tone: "neutral" }, { value: "saved", tone: "success" }] },
+		{ name: "TimeRecordStatus", values: [{ value: "draft", tone: "neutral" }, { value: "submitted", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "voided", tone: "neutral" }] },
+		{ name: "WeeklyReportStatus", values: [{ value: "draft", tone: "neutral" }, { value: "submitted", tone: "info" }, { value: "needs_revision", tone: "warning" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }] },
+		{ name: "AnnouncementStatus", values: [{ value: "draft", tone: "neutral" }, { value: "published", tone: "success" }, { value: "archived", tone: "neutral" }] },
+		{ name: "ThreadStatus", values: [{ value: "open", tone: "info" }, { value: "closed", tone: "neutral" }, { value: "archived", tone: "neutral" }] },
+		{ name: "PrivacyRequestStatus", values: [{ value: "pending", tone: "info" }, { value: "under_review", tone: "info" }, { value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "fulfilled", tone: "success" }] },
+		{ name: "ScanStatus", values: [{ value: "pending", tone: "warning" }, { value: "clean", tone: "success" }, { value: "infected", tone: "danger" }] },
+		{ name: "JobStatus", values: [{ value: "pending", tone: "neutral" }, { value: "processing", tone: "info" }, { value: "retry", tone: "warning" }, { value: "completed", tone: "success" }, { value: "failed", tone: "danger" }] },
+		{ name: "RequirementStatus", values: [{ value: "active", tone: "success" }, { value: "archived", tone: "neutral" }] },
+		{ name: "PlacementRequestType", values: [{ value: "cancellation", tone: "danger" }, { value: "termination", tone: "danger" }, { value: "transfer", tone: "info" }, { value: "detail_correction", tone: "warning" }] },
+		{ name: "VerificationDecision", values: [{ value: "approved", tone: "success" }, { value: "rejected", tone: "danger" }, { value: "revision_requested", tone: "warning" }, { value: "suspended", tone: "danger" }, { value: "reactivated", tone: "success" }] },
+		{ name: "FileVisibility", values: [{ value: "private", tone: "warning" }, { value: "public", tone: "info" }] },
+		{ name: "PlacementSource", values: [{ value: "internal", tone: "info" }, { value: "external", tone: "warning" }] },
+		{ name: "CompanySource", values: [{ value: "employer_registered", tone: "info" }, { value: "student_submitted", tone: "warning" }] },
+		{ name: "PostingSkillType", values: [{ value: "required", tone: "info" }, { value: "preferred", tone: "neutral" }] },
+	];
+
+	const programs = [
+		{ code: "BSA", name: "Accountancy" },
+		{ code: "BSAIS", name: "Accounting Information System" },
+		{ code: "BSAT", name: "Accounting Technology" },
+		{ code: "BSBA", name: "Business Administration" },
+		{ code: "BSCE", name: "Civil Engineering" },
+		{ code: "BSCRIM", name: "Criminology" },
+		{ code: "BAEL", name: "English Language — Mass Communication" },
+		{ code: "BSHM", name: "Hospitality Management" },
+		{ code: "BSIS", name: "Information Systems" },
+		{ code: "BSPSYCH", name: "Psychology" },
+		{ code: "BEEd", name: "Elementary Education" },
+		{ code: "BSEd", name: "Secondary Education" },
+		{ code: "BPEd", name: "Physical Education" },
+	];
+
+	const roles = [
+		{ label: "Admin", slug: "admin" },
+		{ label: "Company Manager", slug: "company-manager" },
+		{ label: "Employer", slug: "employer" },
+		{ label: "Student", slug: "student" },
+		{ label: "Adviser", slug: "adviser" },
+	];
+
+	const requirementStages = [
+		{ label: "Pre-deployment", slug: "pre-deployment" },
+		{ label: "During", slug: "during" },
+		{ label: "Completion", slug: "completion" },
+	];
+
+	const announcementScopes = [
+		{ label: "Section", slug: "section" },
+		{ label: "Year level", slug: "year-level" },
+		{ label: "Program", slug: "program" },
+		{ label: "Term", slug: "term" },
+		{ label: "System-wide", slug: "system-wide" },
+	];
+
 	const chartConfig = {
 		value: { label: "Applications", color: "var(--chart-1)" },
 	};
@@ -148,17 +275,6 @@
 		{ month: "Jun", value: 110 },
 	];
 
-	const navLinks: Array<[string, string]> = [
-		["foundations", "Foundations"],
-		["actions", "Actions"],
-		["forms", "Forms"],
-		["navigation", "Navigation"],
-		["overlays", "Overlays"],
-		["feedback", "Feedback"],
-		["data", "Data"],
-		["layout", "Layout"],
-		["chat", "Chat and utility"],
-	];
 
 	const tableRows = [
 		["INV001", "Paid", "$250.00"],
@@ -184,38 +300,11 @@
 
 <Toaster />
 
-<div class="mx-auto w-full max-w-6xl px-4 pb-24">
-	<header class="sticky top-0 z-40 -mx-4 border-b bg-background/95 px-4 backdrop-blur">
-		<div class="flex items-center justify-between gap-4 py-3">
-			<div>
-				<h1 class="text-lg font-semibold tracking-tight">Catalyst Design System</h1>
-				<p class="font-mono text-xs text-muted-foreground">
-					shadcn-svelte · preset b1FQgLzTM · nova · neutral · hugeicons
-				</p>
-			</div>
-			<Button variant="outline" size="icon" onclick={toggleMode} aria-label="Toggle theme">
-				{#if mode.current === "dark"}
-					<HugeiconsIcon icon={Sun01Icon} />
-				{:else}
-					<HugeiconsIcon icon={Moon01Icon} />
-				{/if}
-			</Button>
-		</div>
-		<nav class="flex gap-1 overflow-x-auto pb-3" aria-label="Design system sections">
-			{#each navLinks as [id, label] (id)}
-				<a
-					href="#{id}"
-					class="shrink-0 rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-				>
-					{label}
-				</a>
-			{/each}
-		</nav>
-	</header>
+<div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-2">
 
 	<main class="space-y-16 pt-8">
 		<section>
-			{@render head("foundations", "Foundations", "Color tokens, radius, and typography from the b1FQgLzTM preset. IBM Plex Sans and IBM Plex Mono are self-hosted.")}
+			{@render head("foundations", "Foundations", "Color tokens, radius, and typography from the b1FQgLzTM preset. IBM Plex Sans and IBM Plex Mono are self-hosted. Enum state tones map Catalyst status values to badge colors. Each program carries its own distinctive color pair.")}
 
 			<div class="grid gap-4 lg:grid-cols-2">
 				{@render demo(
@@ -223,6 +312,26 @@
 					RenderTokens
 				)}
 				{@render demo("Radius and typography", RenderType)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Enum state tokens", RenderStateTokens)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Program tokens", RenderProgramTokens)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Status enum mapping", RenderStatusEnums)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Role tokens", RenderRoles)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Requirement stage and announcement scope tokens", RenderStageScope)}
 			</div>
 		</section>
 
@@ -255,6 +364,135 @@
 					<p class="text-base">Body text used across Catalyst screens and forms.</p>
 					<p class="text-sm text-muted-foreground">Small muted text for descriptions.</p>
 					<p class="font-mono text-sm">font-mono sample — slugs, IDs, and code.</p>
+				</div>
+			</div>
+		{/snippet}
+
+		{#snippet RenderStateTokens()}
+			<div class="grid gap-3">
+				{#each stateTones as tone (tone.name)}
+					<div class="rounded-md p-3 {tone.classes}">
+						<div class="flex flex-wrap items-baseline justify-between gap-2">
+							<p class="text-sm font-semibold capitalize">{tone.name}</p>
+							<p class="font-mono text-[11px] opacity-80">{tone.tokens}</p>
+						</div>
+						<div class="mt-2 flex flex-wrap gap-1.5">
+							{#each tone.values as value (value)}
+								<span class="rounded-full bg-background/60 px-2 py-0.5 text-xs font-medium">
+									{value}
+								</span>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/snippet}
+
+		{#snippet RenderProgramTokens()}
+			<div class="grid gap-3">
+				<div class="flex flex-wrap gap-2">
+					{#each programs as program (program.code)}
+						<span
+							class="rounded-full px-3 py-1 text-sm font-semibold"
+							style="background: var(--program-{program.code.toLowerCase()}-soft); color: var(--program-{program.code.toLowerCase()}-ink)"
+						>
+							{program.code}
+						</span>
+					{/each}
+				</div>
+				<ul class="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+					{#each programs as program (program.code)}
+						<li class="flex items-center gap-2 text-sm">
+							<span
+								class="h-3 w-3 shrink-0 rounded-full border"
+								style="background: var(--program-{program.code.toLowerCase()}-soft)"
+							></span>
+							<span class="font-mono text-xs">{program.code}</span>
+							<span class="text-muted-foreground">{program.name}</span>
+							<span class="ml-auto font-mono text-[11px] text-muted-foreground opacity-70">
+								--program-{program.code.toLowerCase()}-soft
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/snippet}
+
+		{#snippet RenderStatusEnums()}
+			<div class="grid gap-4 sm:grid-cols-2">
+				{#each statusEnumMap as group (group.name)}
+					<div>
+						<p class="font-mono text-xs text-muted-foreground">{group.name}</p>
+						<div class="mt-1.5 flex flex-wrap gap-1.5">
+							{#each group.values as entry (entry.value)}
+								<span
+									class="rounded-full px-2 py-0.5 text-xs font-medium {toneClasses[entry.tone]}"
+								>
+									{entry.value.replaceAll("_", " ")}
+								</span>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/snippet}
+
+		{#snippet RenderRoles()}
+			<div class="grid gap-3">
+				<div class="flex flex-wrap gap-2">
+					{#each roles as role (role.slug)}
+						<span
+							class="rounded-full px-3 py-1 text-sm font-semibold"
+							style="background: var(--role-{role.slug}-soft); color: var(--role-{role.slug}-ink)"
+						>
+							{role.label}
+						</span>
+					{/each}
+				</div>
+				<ul class="grid gap-1.5 sm:grid-cols-2">
+					{#each roles as role (role.slug)}
+						<li class="flex items-center gap-2 text-sm">
+							<span
+								class="h-3 w-3 shrink-0 rounded-full border"
+								style="background: var(--role-{role.slug}-soft)"
+							></span>
+							<span>{role.label}</span>
+							<span class="ml-auto font-mono text-[11px] text-muted-foreground opacity-70">
+								--role-{role.slug}-soft / --role-{role.slug}-ink
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/snippet}
+
+		{#snippet RenderStageScope()}
+			<div class="grid gap-5">
+				<div>
+					<p class="font-mono text-xs text-muted-foreground">RequirementStage</p>
+					<div class="mt-2 flex flex-wrap items-center gap-2">
+						{#each requirementStages as stage (stage.slug)}
+							<span
+								class="rounded-full px-3 py-1 text-sm font-semibold"
+								style="background: var(--stage-{stage.slug}-soft); color: var(--stage-{stage.slug}-ink)"
+							>
+								{stage.label}
+							</span>
+						{/each}
+					</div>
+				</div>
+				<div>
+					<p class="font-mono text-xs text-muted-foreground">AnnouncementScopeType</p>
+					<div class="mt-2 flex flex-wrap items-center gap-2">
+						{#each announcementScopes as scope (scope.slug)}
+							<span
+								class="rounded-full px-3 py-1 text-sm font-semibold"
+								style="background: var(--scope-{scope.slug}-soft); color: var(--scope-{scope.slug}-ink)"
+							>
+								{scope.label}
+							</span>
+						{/each}
+					</div>
 				</div>
 			</div>
 		{/snippet}
@@ -323,7 +561,7 @@
 
 			<div class="grid gap-4 lg:grid-cols-2">
 				{@render demo("input / textarea / label", RenderInputs)}
-				{@render demo("select / native-select", RenderSelects)}
+				{@render demo("select", RenderSelects)}
 				{@render demo("checkbox / radio-group / switch", RenderChecks)}
 				{@render demo("slider / input-otp", RenderSliderOtp)}
 				{@render demo("input-group", RenderInputGroup)}
@@ -361,11 +599,6 @@
 						</Select.Group>
 					</Select.Content>
 				</Select.Root>
-				<NativeSelect.Root bind:value={nativeSelectValue} class="w-full">
-					<NativeSelect.Option value="apple">Apple</NativeSelect.Option>
-					<NativeSelect.Option value="banana">Banana</NativeSelect.Option>
-					<NativeSelect.Option value="cherry">Cherry</NativeSelect.Option>
-				</NativeSelect.Root>
 			</div>
 		{/snippet}
 
