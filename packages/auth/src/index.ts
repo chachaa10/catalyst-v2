@@ -1,4 +1,8 @@
-import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
+import {
+  consumeRateLimit,
+  parseFullName,
+  RATE_LIMITS,
+} from "@catalyst-v2/db";
 import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -50,10 +54,38 @@ export const createAuth = (env: AuthConfig, database: Database) => {
   const { renderEmail, sendEmail } = env;
 
   return betterAuth({
+    advanced: {
+      database: {
+        generateId: "serial",
+      },
+    },
     baseURL: env.BETTER_AUTH_URL,
     database: prismaAdapter(database, {
       provider: "postgresql",
     }),
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const parsed = parseFullName(user.name);
+
+            if (!parsed) {
+              throw new APIError("BAD_REQUEST", {
+                message: "Name is required",
+              });
+            }
+
+            return {
+              data: {
+                ...user,
+                ...parsed,
+                slug: globalThis.crypto.randomUUID(),
+              },
+            };
+          },
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       maxPasswordLength: 128,
@@ -77,6 +109,14 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/update-user") {
+          if (ctx.body !== null && typeof ctx.body === "object") {
+            delete (ctx.body as { name?: unknown }).name;
+          }
+
+          return;
+        }
+
         if (
           ctx.path !== "/sign-up/email" &&
           ctx.path !== "/reset-password" &&
@@ -152,6 +192,92 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     },
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.BETTER_AUTH_URL],
+    user: {
+      additionalFields: {
+        address: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        archivedAt: {
+          input: false,
+          required: false,
+          type: "date",
+        },
+        archivedById: {
+          input: false,
+          required: false,
+          type: "number",
+        },
+        archiveReason: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        birthday: {
+          input: false,
+          required: false,
+          type: "date",
+        },
+        extensionName: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        gender: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        givenName: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        middleName: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        mustChangePassword: {
+          defaultValue: false,
+          input: false,
+          required: true,
+          type: "boolean",
+        },
+        phoneNumber: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        postalCode: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        slug: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        status: {
+          defaultValue: "pending_activation",
+          input: false,
+          required: true,
+          type: "string",
+        },
+        surname: {
+          input: false,
+          required: false,
+          type: "string",
+        },
+        termsPolicyId: {
+          input: false,
+          required: false,
+          type: "number",
+        },
+      },
+    },
   });
 };
 
