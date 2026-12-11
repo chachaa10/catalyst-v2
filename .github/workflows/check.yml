@@ -78,8 +78,8 @@ jobs:
           POSTGRES_USER: postgres
         ports:
           - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        options: "--health-cmd \"pg_isready -U postgres\" --health-interval 5s \
+          --health-timeout 5s --health-retries 10"
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -101,7 +101,8 @@ jobs:
       - name: Run the unit and integration tests
         env:
           NODE_ENV: test
-          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          TEST_DATABASE_URL: >-
+            postgresql://postgres:postgres@localhost:5432/postgres
         run: bun run test:unit -- --run
 
   e2e-shard:
@@ -123,8 +124,8 @@ jobs:
           POSTGRES_USER: postgres
         ports:
           - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+        options: "--health-cmd \"pg_isready -U postgres\" --health-interval 5s \
+          --health-timeout 5s --health-retries 10"
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -151,7 +152,8 @@ jobs:
       - name: Run the browser journeys
         env:
           E2E_DATABASE_NAME: catalyst_e2e_ci_${{ matrix.shard }}
-          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          E2E_DATABASE_URL: >-
+            postgresql://postgres:postgres@localhost:5432/postgres
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bunx playwright test --shard="$PLAYWRIGHT_SHARD"
 
