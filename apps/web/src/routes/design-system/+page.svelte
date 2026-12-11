@@ -435,8 +435,7 @@
 			e.dataTransfer.effectAllowed = "move";
 			const ghost = document.createElement("div");
 			ghost.textContent = id.charAt(0).toUpperCase() + id.slice(1);
-			ghost.style.cssText =
-				"position:fixed;top:-1000px;left:0;padding:.375rem .75rem;border-radius:.5rem;background:var(--background);color:var(--foreground);border:1px solid var(--border);box-shadow:0 12px 32px rgb(0 0 0 / 0.22);font:500 14px 'IBM Plex Sans', sans-serif;transform:rotate(2deg)";
+			ghost.className = "ds-drag-ghost";
 			document.body.appendChild(ghost);
 			e.dataTransfer.setDragImage(ghost, 24, 18);
 			window.setTimeout(() => ghost.remove(), 0);
@@ -491,8 +490,8 @@
 		const flipToken = flexFlipToken;
 		if (flexFlipTimer) window.clearTimeout(flexFlipTimer);
 		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
-			el.style.transition = "";
-			el.style.transform = "";
+			el.classList.remove("ds-flip-setup", "ds-flip-animate");
+			el.style.removeProperty("--ds-flip-x");
 		});
 		const before = new Map<string, number>();
 		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
@@ -509,20 +508,21 @@
 			if (!id || prev === undefined) return;
 			const delta = prev - el.getBoundingClientRect().left;
 			if (!delta) return;
-			el.style.transition = "none";
-			el.style.transform = `translateX(${delta}px)`;
+			el.classList.add("ds-flip-setup");
+			el.style.setProperty("--ds-flip-x", `${delta}px`);
 			moved.push(el);
 		});
 		if (moved.length === 0) return;
 		requestAnimationFrame(() => {
 			moved.forEach((el) => {
-				el.style.transition = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
-				el.style.transform = "";
+				el.classList.remove("ds-flip-setup");
+				el.classList.add("ds-flip-animate");
 			});
 			flexFlipTimer = window.setTimeout(() => {
 				if (flipToken !== flexFlipToken) return;
 				moved.forEach((el) => {
-					el.style.transition = "";
+					el.classList.remove("ds-flip-animate");
+					el.style.removeProperty("--ds-flip-x");
 				});
 			}, 320);
 		});
@@ -676,8 +676,8 @@
 				{#each colorTokens as [label, token] (token)}
 					<div>
 						<div
-							class="h-10 rounded-md border"
-							style="background: var({token})"
+							class="ds-color-swatch h-10 rounded-md border"
+							style="--ds-color: var({token})"
 						></div>
 						<p class="mt-1.5 font-mono text-[11px] text-muted-foreground">{label}</p>
 					</div>
@@ -829,7 +829,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 						<span class="w-36 shrink-0 font-mono text-[11px] leading-relaxed text-muted-foreground">
 							{token}<br />{rem} · {px}
 						</span>
-						<span class="h-2.5 shrink-0 rounded-sm bg-primary" style="width: {rem}"></span>
+						<span class="ds-spacing-bar h-2.5 shrink-0 rounded-sm bg-primary" style="--ds-width: {rem}"></span>
 						<span class="text-sm text-muted-foreground">{use}</span>
 					</div>
 				{/each}
@@ -880,8 +880,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 							</span>
 							<span class="relative h-8 flex-1 overflow-hidden rounded-md bg-muted">
 								<span
-									class="absolute top-1 left-1 size-6 rounded bg-primary"
-									style="transform: translateX({motionOn ? '10rem' : '0'}); transition: transform {dur} {ease}"
+									class="ds-motion-dot absolute top-1 left-1 size-6 rounded bg-primary"
+									style="--ds-transform: translateX({motionOn ? '10rem' : '0'}); --ds-duration: {dur}; --ds-ease: {ease}"
 								></span>
 							</span>
 							<span class="hidden w-48 shrink-0 text-sm text-muted-foreground md:block">{use}</span>
@@ -949,8 +949,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 								<img
 									src="/catalyst-logo.png"
 									alt="Catalyst logo"
-									style="width: {size}px; height: {size}px"
-									class="object-contain"
+									style="--ds-size: {size}px"
+									class="ds-brand-mark object-contain"
 								/>
 								<figcaption class="mt-1 text-center font-mono text-[11px] text-muted-foreground">
 									{size}px
@@ -1104,7 +1104,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 			<div>
 				<div class="flex h-28 items-end gap-2">
 					{#each [[64, "var(--chart-1)"], [96, "var(--chart-2)"], [48, "var(--chart-3)"], [80, "var(--chart-4)"], [56, "var(--chart-5)"]] as [h, c] (c)}
-						<span class="flex-1 rounded-t-md" style="height: {h}px; background: {c}"></span>
+						<span class="ds-chart-bar flex-1 rounded-t-md" style="--ds-height: {h}px; --ds-bg: {c}"></span>
 					{/each}
 				</div>
 				<div class="mt-2 grid grid-cols-5 gap-2">
@@ -1146,8 +1146,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 				<div class="flex flex-wrap gap-2">
 					{#each programs as program (program.code)}
 						<span
-							class="rounded-full px-3 py-1 font-mono text-sm font-semibold"
-							style="background: var(--program-{program.code.toLowerCase()}-soft); color: var(--program-{program.code.toLowerCase()}-ink)"
+							class="ds-token-chip rounded-full px-3 py-1 font-mono text-sm font-semibold"
+							style="--ds-bg: var(--program-{program.code.toLowerCase()}-soft); --ds-fg: var(--program-{program.code.toLowerCase()}-ink)"
 						>
 							{program.code}
 						</span>
@@ -1157,8 +1157,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					{#each programs as program (program.code)}
 						<li class="flex items-center gap-2 text-sm">
 							<span
-								class="h-3 w-3 shrink-0 rounded-full border"
-								style="background: var(--program-{program.code.toLowerCase()}-soft)"
+								class="ds-token-dot h-3 w-3 shrink-0 rounded-full border"
+								style="--ds-bg: var(--program-{program.code.toLowerCase()}-soft)"
 							></span>
 							<span class="font-mono text-xs">{program.code}</span>
 							<span class="text-muted-foreground">{program.name}</span>
@@ -1195,8 +1195,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 				<div class="flex flex-wrap gap-2">
 					{#each roles as role (role.slug)}
 						<span
-							class="rounded-full px-3 py-1 text-sm font-semibold"
-							style="background: var(--role-{role.slug}-soft); color: var(--role-{role.slug}-ink)"
+							class="ds-token-chip rounded-full px-3 py-1 text-sm font-semibold"
+							style="--ds-bg: var(--role-{role.slug}-soft); --ds-fg: var(--role-{role.slug}-ink)"
 						>
 							{role.label}
 						</span>
@@ -1206,8 +1206,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					{#each roles as role (role.slug)}
 						<li class="flex items-center gap-2 text-sm">
 							<span
-								class="h-3 w-3 shrink-0 rounded-full border"
-								style="background: var(--role-{role.slug}-soft)"
+								class="ds-token-dot h-3 w-3 shrink-0 rounded-full border"
+								style="--ds-bg: var(--role-{role.slug}-soft)"
 							></span>
 							<span>{role.label}</span>
 							<span class="ml-auto font-mono text-[11px] text-muted-foreground opacity-70">
@@ -1226,8 +1226,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					<div class="mt-2 flex flex-wrap items-center gap-2">
 						{#each requirementStages as stage (stage.slug)}
 							<span
-								class="rounded-full px-3 py-1 text-sm font-semibold"
-								style="background: var(--stage-{stage.slug}-soft); color: var(--stage-{stage.slug}-ink)"
+								class="ds-token-chip rounded-full px-3 py-1 text-sm font-semibold"
+								style="--ds-bg: var(--stage-{stage.slug}-soft); --ds-fg: var(--stage-{stage.slug}-ink)"
 							>
 								{stage.label}
 							</span>
@@ -1239,8 +1239,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					<div class="mt-2 flex flex-wrap items-center gap-2">
 						{#each announcementScopes as scope (scope.slug)}
 							<span
-								class="rounded-full px-3 py-1 text-sm font-semibold"
-								style="background: var(--scope-{scope.slug}-soft); color: var(--scope-{scope.slug}-ink)"
+								class="ds-token-chip rounded-full px-3 py-1 text-sm font-semibold"
+								style="--ds-bg: var(--scope-{scope.slug}-soft); --ds-fg: var(--scope-{scope.slug}-ink)"
 							>
 								{scope.label}
 							</span>
@@ -2205,8 +2205,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 													</span>
 												{:else if cell.column.id === "program"}
 													<span
-														class="rounded-full px-2 py-0.5 font-mono text-xs font-medium"
-														style="background: var(--program-{String(cell.getValue()).toLowerCase()}-soft); color: var(--program-{String(cell.getValue()).toLowerCase()}-ink)"
+														class="ds-token-chip rounded-full px-2 py-0.5 font-mono text-xs font-medium"
+														style="--ds-bg: var(--program-{String(cell.getValue()).toLowerCase()}-soft); --ds-fg: var(--program-{String(cell.getValue()).toLowerCase()}-ink)"
 													>
 														{cell.getValue()}
 													</span>
@@ -2294,8 +2294,8 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					{#each chartData as item (item.month)}
 						<div class="grid flex-1 justify-items-center gap-1.5">
 							<div
-								class="w-full rounded-t-md"
-								style="height: {item.value * 1.4}px; background: var(--chart-1)"
+								class="ds-chart-bar w-full rounded-t-md"
+								style="--ds-height: {item.value * 1.4}px"
 							></div>
 							<span class="font-mono text-[11px] text-muted-foreground">{item.month}</span>
 						</div>

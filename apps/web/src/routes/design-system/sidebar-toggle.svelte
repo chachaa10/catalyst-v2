@@ -26,32 +26,3 @@
 		<HugeiconsIcon icon={SidebarLeftIcon} class="size-5" />
 	</span>
 </Button>
-
-<style>
-	.toggle-logo {
-		opacity: 0;
-		transform: scale(0.7);
-	}
-	.toggle-chevron {
-		opacity: 0.45;
-	}
-	:global([data-state="collapsed"]) .toggle-logo {
-		opacity: 1;
-		transform: none;
-	}
-	:global([data-state="collapsed"]) .toggle-chevron {
-		opacity: 0;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.toggle-logo {
-			transition:
-				opacity 200ms ease,
-				transform 200ms ease;
-		}
-		.toggle-chevron {
-			transition:
-				opacity 200ms ease,
-				transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
-		}
-	}
-</style>
