@@ -4,6 +4,7 @@
 model Company {
   id                 BigInt        @id @default(autoincrement()) @map("id")
   slug               String        @unique @map("slug") @db.VarChar(160)
+  institutionId      BigInt        @map("institution_id")
   registeredName     String        @map("registered_name") @db.VarChar(255)
   industry           String        @map("industry") @db.VarChar(100)
   description        String?       @map("description") @db.Text
@@ -13,7 +14,7 @@ model Company {
   website            String?       @map("website") @db.VarChar(255)
   registrationNumber String?       @map("registration_number") @db.VarChar(100)
   logoFileId         BigInt?       @map("logo_file_id")
-  employerUserId     BigInt?       @unique @map("employer_user_id")
+  employerUserId     BigInt?       @map("employer_user_id")
   mergedIntoId       BigInt?       @map("merged_into_id")
   source             CompanySource @map("source")
   submittedById      BigInt?       @map("submitted_by_id")
@@ -29,6 +30,7 @@ model Company {
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  institution                Institution                 @relation("Company_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   logoFile                   File?                       @relation("Company_logo_file_id", fields: [logoFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   employerUser               User?                       @relation("Company_employer_user_id", fields: [employerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   submittedBy                User?                       @relation("Company_submitted_by_id", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -46,6 +48,7 @@ model Company {
   companyComplaints          CompanyComplaint[]          @relation("CompanyComplaint_company_id")
   mergedCompanies            Company[]                   @relation("Company_merged_into_id")
 
+  @@unique([institutionId, employerUserId], map: "uq_company_employer_per_institution")
   @@index([status], map: "companies_status_idx")
   @@index([registeredName], map: "companies_registered_name_idx")
   @@index([archivedById], map: "idx_companies_archived_by_id")
@@ -53,6 +56,7 @@ model Company {
   @@index([submittedById], map: "idx_companies_submitted_by_id")
   @@index([verifiedById], map: "idx_companies_verified_by_id")
   @@index([mergedIntoId], map: "idx_companies_merged_into_id")
+  @@index([employerUserId], map: "idx_companies_employer_user_id")
   @@map("companies")
 }
 

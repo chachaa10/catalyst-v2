@@ -129,6 +129,7 @@ model Offer {
 
   @@index([status, expiresAt], map: "offers_status_expires_at_idx")
   @@index([offeredById], map: "idx_offers_offered_by_id")
+  @@index([applicationId], map: "idx_offers_application_id")
   @@map("offers")
 }
 

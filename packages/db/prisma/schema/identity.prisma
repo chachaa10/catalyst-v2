@@ -24,6 +24,7 @@ model User {
   address            String?    @map("address") @db.Text
   postalCode         String?    @map("postal_code") @db.VarChar(10)
   termsPolicyId      BigInt?    @map("terms_policy_id")
+  institutionId      BigInt?    @map("institution_id")
   status             UserStatus @default(pending_activation) @map("status")
   archivedAt         DateTime?  @map("archived_at") @db.Timestamptz(6)
   archivedById       BigInt?    @map("archived_by_id")
@@ -32,6 +33,7 @@ model User {
   updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   termsPolicy                                PolicyDocument?             @relation("User_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  institution                                Institution?                @relation("User_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   archivedBy                                 User?                       @relation("User_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   usersArchivedBy                            User[]                      @relation("User_archived_by_id")
   studentProfile                             StudentProfile?             @relation("StudentProfile_user_id")
@@ -62,7 +64,7 @@ model User {
   studentSkills                              StudentSkill[]              @relation("StudentSkill_student_id")
   studentBookmarks                           StudentBookmark[]           @relation("StudentBookmark_student_id")
   studentSavedSearchs                        StudentSavedSearch[]        @relation("StudentSavedSearch_student_id")
-  companyEmployerUser                        Company?                    @relation("Company_employer_user_id")
+  companyEmployerUser                        Company[]                   @relation("Company_employer_user_id")
   companiesSubmittedBy                       Company[]                   @relation("Company_submitted_by_id")
   companiesVerifiedBy                        Company[]                   @relation("Company_verified_by_id")
   companiesArchivedBy                        Company[]                   @relation("Company_archived_by_id")
@@ -122,19 +124,19 @@ model User {
   @@index([role, status], map: "users_role_status_idx")
   @@index([archivedById], map: "idx_users_archived_by_id")
   @@index([termsPolicyId], map: "idx_users_terms_policy_id")
+  @@index([institutionId], map: "idx_users_institution_id")
   @@map("users")
 }
 
 model StudentProfile {
-  id                       BigInt           @id @default(autoincrement()) @map("id")
-  userId                   BigInt           @unique @map("user_id")
-  studentId                String           @unique @map("student_id") @db.VarChar(8)
-  resumeFileId             BigInt?          @map("resume_file_id")
-  preferredLocations       String?          @map("preferred_locations") @db.Text
-  preferredWorkArrangement WorkArrangement? @map("preferred_work_arrangement")
-  bio                      String?          @map("bio") @db.Text
-  createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 BigInt   @id @default(autoincrement()) @map("id")
+  userId             BigInt   @unique @map("user_id")
+  studentId          String   @unique @map("student_id") @db.VarChar(8)
+  resumeFileId       BigInt?  @map("resume_file_id")
+  preferredLocations String?  @map("preferred_locations") @db.Text
+  bio                String?  @map("bio") @db.Text
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user       User  @relation("StudentProfile_user_id", fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   resumeFile File? @relation("StudentProfile_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -147,7 +149,7 @@ model StaffProfile {
   id         BigInt   @id @default(autoincrement()) @map("id")
   slug       String   @unique @map("slug") @db.VarChar(160)
   userId     BigInt   @unique @map("user_id")
-  employeeId String   @unique @map("employee_id") @db.VarChar(50)
+  employeeId String?  @unique @map("employee_id") @db.VarChar(50)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

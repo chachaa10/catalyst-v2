@@ -1,5 +1,21 @@
 // documents_journals_hours — tables from catalyst.dbml TableGroup "documents_journals_hours".
 // Every model maps to its finalized DBML table; every column maps via @map.
+//
+// NOT expressible in Prisma — migration must carry as raw SQL (pattern:
+// packages/db/prisma/migrations/20261210120000_finalized_catalyst_schema):
+//   - CREATE UNIQUE INDEX uq_current_requirement NULLS NOT DISTINCT
+//       ON requirements(name, scope_term_id, scope_program_id, scope_year_level,
+//                        scope_section_id, stage)
+//       WHERE is_current AND status = 'active';
+//     (RequirementStatus is now active/archived only; predicate unchanged.)
+//   - ALTER TABLE time_records ADD CONSTRAINT no_overlap_approved
+//       EXCLUDE USING gist (student_id WITH =, tstzrange(time_in, time_out) WITH &&)
+//       WHERE (status = 'approved');  -- requires btree_gist extension.
+//     Guard the ALTER with a pg_constraint DO-block (no IF NOT EXISTS form),
+//     as in the prior finalized-schema migration.
+//   - document_submission_versions.is_current ("exactly one current version per
+//     submission" in DBML) has no partial index in the DBML header; enforced
+//     app-side in the same transaction that appends a new version.
 
 model Requirement {
   id                 BigInt               @id @default(autoincrement()) @map("id")

@@ -173,30 +173,47 @@ model ThreadMessageFile {
 }
 
 model Notification {
-  id                  BigInt           @id @default(autoincrement()) @map("id")
-  slug                String           @unique @map("slug") @db.VarChar(160)
-  recipientId         BigInt           @map("recipient_id")
-  notificationType    NotificationType @map("notification_type")
-  title               String           @map("title") @db.VarChar(200)
-  body                String?          @map("body") @db.Text
-  subjectType         String?          @map("subject_type") @db.VarChar(40)
-  subjectId           BigInt?          @map("subject_id")
-  subjectSlug         String?          @map("subject_slug") @db.VarChar(160)
-  isRead              Boolean          @default(false) @map("is_read")
-  readAt              DateTime?        @map("read_at") @db.Timestamptz(6)
-  emailStatus         EmailStatus      @default(pending) @map("email_status")
-  emailSentAt         DateTime?        @map("email_sent_at") @db.Timestamptz(6)
-  emailAttempts       Int              @default(0) @map("email_attempts")
-  emailNextAttemptAt  DateTime?        @map("email_next_attempt_at") @db.Timestamptz(6)
-  emailLeaseExpiresAt DateTime?        @map("email_lease_expires_at") @db.Timestamptz(6)
-  lastEmailError      String?          @map("last_email_error") @db.Text
-  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               BigInt           @id @default(autoincrement()) @map("id")
+  slug             String           @unique @map("slug") @db.VarChar(160)
+  recipientId      BigInt           @map("recipient_id")
+  notificationType NotificationType @map("notification_type")
+  title            String           @map("title") @db.VarChar(200)
+  body             String?          @map("body") @db.Text
+  subjectType      String?          @map("subject_type") @db.VarChar(40)
+  subjectId        BigInt?          @map("subject_id")
+  subjectSlug      String?          @map("subject_slug") @db.VarChar(160)
+  isRead           Boolean          @default(false) @map("is_read")
+  readAt           DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   recipient User @relation("Notification_recipient_id", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([recipientId, isRead, createdAt], map: "notifications_recipient_id_is_read_created_at_idx")
   @@map("notifications")
+}
+
+model Job {
+  id             BigInt    @id @default(autoincrement()) @map("id")
+  jobType        JobType   @map("job_type")
+  status         JobStatus @default(pending) @map("status")
+  idempotencyKey String?   @unique @map("idempotency_key") @db.VarChar(160)
+  subjectType    String    @map("subject_type") @db.VarChar(40)
+  subjectId      BigInt    @map("subject_id")
+  subjectSlug    String?   @map("subject_slug") @db.VarChar(160)
+  payload        Json?     @map("payload") @db.JsonB
+  attempts       Int       @default(0) @map("attempts")
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.Text
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([jobType, status, nextAttemptAt], map: "jobs_type_status_next_attempt_idx")
+  @@index([status, leaseExpiresAt], map: "jobs_status_lease_idx")
+  @@index([subjectType, subjectId], map: "jobs_subject_type_subject_id_idx")
+  @@map("jobs")
 }
 
 model PolicyDocument {

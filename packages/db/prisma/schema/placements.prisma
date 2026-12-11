@@ -1,5 +1,24 @@
 // placements — tables from catalyst.dbml TableGroup "placements".
 // Every model maps to its finalized DBML table; every column maps via @map.
+//
+// NOT expressible in Prisma — migration must carry as raw SQL (pattern:
+// packages/db/prisma/migrations/20261210120000_finalized_catalyst_schema):
+//   - CREATE UNIQUE INDEX uq_one_ongoing_placement ON placements(student_id)
+//       WHERE status IN ('pending_requirements','pending_deployment','active',
+//                        'inactive','pending_completion_review');
+//     PlacementStatus keeps `inactive` (paused); a paused placement still
+//     blocks a new ongoing placement. (Prior migration omitted 'inactive'.)
+//   - CREATE UNIQUE INDEX uq_one_ongoing_external
+//       ON external_placement_requests(student_id)
+//       WHERE status IN ('draft','submitted','under_review','needs_revision','approved');
+//   - CHECK on placements: exactly one of application_id / external_request_id
+//     is set (per DBML relationships note).
+//   - time_records (model in documents.prisma):
+//       ALTER TABLE time_records ADD CONSTRAINT no_overlap_approved
+//         EXCLUDE USING gist (student_id WITH =, tstzrange(time_in, time_out) WITH &&)
+//         WHERE (status = 'approved');  -- requires btree_gist extension.
+//     Guard the ALTER with a pg_constraint DO-block (no IF NOT EXISTS form),
+//     as in the prior finalized-schema migration.
 
 model ExternalPlacementRequest {
   id                      BigInt                       @id @default(autoincrement()) @map("id")
