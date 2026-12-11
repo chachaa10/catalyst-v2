@@ -46,11 +46,16 @@
 	<Sidebar.Root collapsible="icon">
 		<Sidebar.Header>
 			<div class="sidebar-head-row flex items-center gap-2 px-2 py-1">
-				<SidebarToggle />
+				<img
+					src="/catalyst-logo.png"
+					alt="Catalyst"
+					class="brand-logo size-9 shrink-0 object-contain"
+				/>
 				<div class="sidebar-brand-text min-w-0 flex-1">
 					<p class="truncate text-sm font-semibold">Catalyst</p>
 					<p class="truncate text-xs text-muted-foreground">Design system</p>
 				</div>
+				<SidebarToggle />
 			</div>
 		</Sidebar.Header>
 		<Sidebar.Content>
@@ -141,6 +146,7 @@
 			transform: scale(0.92);
 		}
 		.sidebar-brand-text,
+		.brand-logo,
 		.sidebar-foot-text {
 			transition:
 				opacity 180ms ease 60ms,
@@ -152,12 +158,23 @@
 			transform: translateX(-6px);
 			transition-delay: 0ms;
 		}
-		:global([data-state="collapsed"]) .sidebar-brand-text {
+		:global([data-state="collapsed"]) .sidebar-brand-text,
+		:global([data-state="collapsed"]) .brand-logo {
 			position: absolute;
 			visibility: hidden;
 		}
 		:global([data-state="collapsed"]) .sidebar-head-row {
 			flex-direction: column;
+		}
+		/* Brand toggle hover swap — global because .sidebar-toggle is the Button root */
+		:global(.sidebar-toggle:hover .toggle-chevron),
+		:global(.sidebar-toggle:focus-visible .toggle-chevron) {
+			opacity: 1;
+		}
+		:global([data-state="collapsed"] .sidebar-toggle:hover .toggle-logo),
+		:global([data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-logo) {
+			opacity: 0;
+			transform: scale(0.7);
 		}
 	}
 </style>
