@@ -1,7 +1,18 @@
 <script lang="ts">
 	import { getLocalTimeZone, today, type DateValue } from "@internationalized/date";
 	import {
+		ArrowDown01Icon,
+		ArrowUp01Icon,
+		Building02Icon,
+		Calendar01Icon,
 		Chat01Icon,
+		ChevronDownIcon,
+		CircleDashedIcon,
+		EyeOffIcon,
+		FunnelIcon,
+		GraduationCapIcon,
+		PinIcon,
+		UsersIcon,
 		Compass01Icon,
 		DatabaseIcon,
 		FormIcon,
@@ -11,9 +22,29 @@
 		MousePointer01Icon,
 		SidebarLeftIcon,
 		Sun01Icon,
+		Tick02Icon,
 		SwatchIcon,
 	} from "@hugeicons/core-free-icons";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import {
+		columnFacetingFeature,
+		columnFilteringFeature,
+		columnOrderingFeature,
+		columnPinningFeature,
+		columnVisibilityFeature,
+		createCoreRowModel,
+		createFilteredRowModel,
+		createPaginatedRowModel,
+		createSortedRowModel,
+		createTable,
+		FlexRender,
+		globalFilteringFeature,
+		rowPaginationFeature,
+		rowSelectionFeature,
+		rowSortingFeature,
+		tableFeatures,
+	} from "@tanstack/svelte-table";
+	import { tick } from "svelte";
 	import type { Snippet } from "svelte";
 	import { toast } from "svelte-sonner";
 
@@ -254,6 +285,208 @@
 		{ code: "BSEd", name: "Secondary Education" },
 		{ code: "BPEd", name: "Physical Education" },
 	];
+
+	type PostingRow = {
+		id: string;
+		title: string;
+		company: string;
+		program: string;
+		status: string;
+		applicants: number;
+		posted: string;
+	};
+
+	const flexPostings: PostingRow[] = [
+		{ id: "POST-0142", title: "Frontend intern", company: "TechShift Solutions", program: "BSIS", status: "Published", applicants: 42, posted: "2026-07-01" },
+		{ id: "POST-0143", title: "Data analyst intern", company: "Metro Analytics", program: "BSAIS", status: "Pending review", applicants: 0, posted: "2026-07-03" },
+		{ id: "POST-0144", title: "QA intern", company: "BrightLab QA", program: "BSIS", status: "Draft", applicants: 0, posted: "2026-07-05" },
+		{ id: "POST-0145", title: "Network support intern", company: "CebuNet", program: "BSAT", status: "Published", applicants: 18, posted: "2026-06-28" },
+		{ id: "POST-0146", title: "Marketing assistant", company: "Northwind Retail", program: "BSBA", status: "Needs revision", applicants: 3, posted: "2026-07-02" },
+		{ id: "POST-0147", title: "Civil site trainee", company: "BuildRight Constructors", program: "BSCE", status: "Published", applicants: 25, posted: "2026-06-20" },
+		{ id: "POST-0148", title: "Payroll clerk", company: "PrimeLedger", program: "BSA", status: "Closed", applicants: 31, posted: "2026-05-15" },
+		{ id: "POST-0149", title: "Hotel operations trainee", company: "Palm Bay Resorts", program: "BSHM", status: "Pending review", applicants: 0, posted: "2026-07-06" },
+		{ id: "POST-0150", title: "UX research assistant", company: "Studio North", program: "BSPSYCH", status: "Published", applicants: 12, posted: "2026-06-25" },
+		{ id: "POST-0151", title: "DevOps intern", company: "CloudForge", program: "BSIS", status: "Published", applicants: 57, posted: "2026-07-04" },
+		{ id: "POST-0152", title: "Teacher aide", company: "Lincoln Learning Center", program: "BEEd", status: "Draft", applicants: 0, posted: "2026-07-07" },
+		{ id: "POST-0153", title: "Security liaison", company: "HarborWatch", program: "BSCRIM", status: "Needs revision", applicants: 5, posted: "2026-07-05" },
+	];
+
+	const flexStatusTone: Record<string, ToneName> = {
+		Published: "success",
+		"Pending review": "info",
+		"Needs revision": "warning",
+		Draft: "neutral",
+		Closed: "neutral",
+	};
+
+	const flexTable = createTable({
+		features: tableFeatures({
+			rowSortingFeature,
+			rowPaginationFeature,
+			globalFilteringFeature,
+			columnFilteringFeature,
+			columnFacetingFeature,
+			rowSelectionFeature,
+			columnVisibilityFeature,
+			columnOrderingFeature,
+			columnPinningFeature,
+			coreRowModel: createCoreRowModel(),
+			filteredRowModel: createFilteredRowModel(),
+			sortedRowModel: createSortedRowModel(),
+			paginatedRowModel: createPaginatedRowModel(),
+		}),
+		columns: [
+			{ id: "select", enableSorting: false, enableHiding: false },
+			{ accessorKey: "title", header: "Title" },
+			{ accessorKey: "company", header: "Company" },
+			{ accessorKey: "program", header: "Program" },
+			{
+				accessorKey: "status",
+				header: "Status",
+				filterFn: (row, columnId, value: string[]) =>
+					value.length === 0 || value.includes(row.getValue<string>(columnId)),
+			},
+			{ accessorKey: "applicants", header: "Applicants", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
+			{ accessorKey: "posted", header: "Posted" },
+		],
+		get data() {
+			return flexPostings;
+		},
+	});
+	flexTable.setPageSize(5);
+
+	const flexSetSearch = (e: Event) =>
+		flexTable.setGlobalFilter((e.currentTarget as HTMLInputElement).value);
+
+	const flexToggleStatus = (status: string, checked: boolean) => {
+		const column = flexTable.getColumn("status");
+		const current = (column?.getFilterValue() as string[] | undefined) ?? [];
+		column?.setFilterValue(
+			checked ? [...current, status] : current.filter((s) => s !== status),
+		);
+	};
+
+	const flexResetFilters = () => {
+		flexTable.setGlobalFilter("");
+		flexTable.getColumn("status")?.setFilterValue(undefined);
+	};
+
+	const flexColumnIcons: Record<string, typeof FormIcon> = {
+		title: FormIcon,
+		company: Building02Icon,
+		program: GraduationCapIcon,
+		status: CircleDashedIcon,
+		applicants: UsersIcon,
+		posted: Calendar01Icon,
+	};
+
+	const flexColumnTextFilter = (columnId: string, value: string) => {
+		flexTable.getColumn(columnId)?.setFilterValue(value === "" ? undefined : value);
+	};
+
+	const flexPinRank = (id: string) => {
+		const pinning = flexTable.atoms.columnPinning.get();
+		const li = (pinning.start ?? []).indexOf(id);
+		if (li >= 0) return li - 100;
+		const ri = (pinning.end ?? []).indexOf(id);
+		if (ri >= 0) return 100 + ri;
+		return 0;
+	};
+
+	const flexOrderedHeaders = () => {
+		const headers = flexTable
+			.getHeaderGroups()
+			.flatMap((g) => g.headers.filter((h) => h.column.getIsVisible()));
+		const pinning = flexTable.atoms.columnPinning.get();
+		const byId = new Map(headers.map((h) => [h.column.id, h]));
+		const pick = (ids: string[] | undefined) =>
+			(ids ?? []).flatMap((id) => {
+				const h = byId.get(id);
+				return h ? [h] : [];
+			});
+		const pinned = new Set([...(pinning.start ?? []), ...(pinning.end ?? [])]);
+		return [...pick(pinning.start), ...headers.filter((h) => !pinned.has(h.column.id)), ...pick(pinning.end)];
+	};
+
+	let flexDragId = $state<string | null>(null);
+	let flexOverId = $state<string | null>(null);
+
+	const flexDragStart = (e: DragEvent, id: string) => {
+		flexDragId = id;
+		if (e.dataTransfer) {
+			e.dataTransfer.setData("text/plain", id);
+			e.dataTransfer.effectAllowed = "move";
+			const ghost = document.createElement("div");
+			ghost.textContent = id.charAt(0).toUpperCase() + id.slice(1);
+			ghost.style.cssText =
+				"position:fixed;top:-1000px;left:0;padding:.375rem .75rem;border-radius:.5rem;background:var(--background);color:var(--foreground);border:1px solid var(--border);box-shadow:0 12px 32px rgb(0 0 0 / 0.22);font:500 14px 'IBM Plex Sans', sans-serif;transform:rotate(2deg)";
+			document.body.appendChild(ghost);
+			e.dataTransfer.setDragImage(ghost, 24, 18);
+			window.setTimeout(() => ghost.remove(), 0);
+		}
+	};
+
+	const flexDragOver = (e: Event, id: string) => {
+		e.preventDefault();
+		flexOverId = id;
+	};
+
+	const flexDrop = async (e: Event, targetId: string) => {
+		e.preventDefault();
+		const dragged = flexDragId;
+		flexOverId = null;
+		if (!dragged || dragged === targetId) return;
+		const ids = flexTable.getAllColumns().map((c) => c.id);
+		const from = ids.indexOf(dragged);
+		const to = ids.indexOf(targetId);
+		if (from < 0 || to < 0) return;
+		ids.splice(from, 1);
+		ids.splice(to, 0, dragged);
+		const apply = () => flexTable.setColumnOrder(ids);
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			apply();
+			flexDragId = null;
+			return;
+		}
+		const before = new Map<string, number>();
+		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
+			const id = el.dataset["flexCol"];
+			if (id && !before.has(id)) before.set(id, el.getBoundingClientRect().left);
+		});
+		apply();
+		flexDragId = null;
+		await tick();
+		const moved: HTMLElement[] = [];
+		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
+			const id = el.dataset["flexCol"];
+			const prev = id ? before.get(id) : undefined;
+			if (!id || prev === undefined) return;
+			const delta = prev - el.getBoundingClientRect().left;
+			if (!delta) return;
+			el.style.transition = "none";
+			el.style.transform = `translateX(${delta}px)`;
+			moved.push(el);
+		});
+		if (moved.length === 0) return;
+		requestAnimationFrame(() => {
+			moved.forEach((el) => {
+				el.style.transition = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
+				el.style.transform = "";
+			});
+			window.setTimeout(
+				() =>
+					moved.forEach((el) => {
+						el.style.transition = "";
+					}),
+				320,
+			);
+		});
+	};
+
+	const flexDragEnd = () => {
+		flexDragId = null;
+		flexOverId = null;
+	};
 
 	const roles = [
 		{ label: "Admin", slug: "admin" },
@@ -1662,7 +1895,11 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 		<section>
 			{@render head("data", "Data display", "Tables, calendars, carousel, and the chart container. The chart bars are placeholder children inside ChartContainer; layerchart renders real charts in feature code.")}
 
-			<div class="grid gap-4 lg:grid-cols-2">
+			<div class="mt-4">
+				{@render demo("flexible table — TanStack", RenderFlexibleTable)}
+			</div>
+
+			<div class="mt-4 grid gap-4 lg:grid-cols-2">
 				{@render demo("table", RenderTable)}
 				{@render demo("calendar / range-calendar", RenderCalendars)}
 				{@render demo("carousel", RenderCarousel)}
@@ -1696,6 +1933,274 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					</Table.Row>
 				</Table.Footer>
 			</Table.Root>
+		{/snippet}
+
+		{#snippet RenderFlexibleTable()}
+			<div class="grid gap-4">
+				<div class="flex flex-wrap items-center gap-2">
+					<Input
+						placeholder="Filter all columns…"
+						value={flexTable.atoms.globalFilter.get() ?? ""}
+						oninput={flexSetSearch}
+						class="max-w-sm flex-1"
+					/>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button variant="outline" size="sm" {...props}>
+									Status
+									{#if ((flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length > 0}
+										<span class="ml-1 rounded-full bg-state-info-soft px-1.5 py-0.5 font-mono text-[10px] text-state-info-ink">
+											{((flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length}
+										</span>
+									{/if}
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="start" class="w-52">
+							<DropdownMenu.Label>Filter by status</DropdownMenu.Label>
+							<DropdownMenu.Separator />
+							{#each ["Published", "Pending review", "Needs revision", "Draft", "Closed"] as status (status)}
+								<DropdownMenu.CheckboxItem
+									checked={((flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).includes(status)}
+									onCheckedChange={(checked) => flexToggleStatus(status, checked === true)}
+								>
+									<span class="flex flex-1 items-center justify-between gap-4">
+										<span>{status}</span>
+										<span class="font-mono text-[11px] text-muted-foreground">{flexTable.getColumn("status")?.getFacetedUniqueValues().get(status) ?? 0}</span>
+									</span>
+								</DropdownMenu.CheckboxItem>
+							{/each}
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+					{#if (flexTable.atoms.globalFilter.get() ?? "") !== "" || ((flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length > 0}
+						<Button variant="ghost" size="sm" onclick={flexResetFilters}>Reset</Button>
+					{/if}
+					<div class="ml-auto">
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button variant="outline" size="sm" {...props}>View</Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="end">
+								<DropdownMenu.Label>Toggle columns</DropdownMenu.Label>
+								<DropdownMenu.Separator />
+								{#each flexTable.getAllColumns().filter((c) => c.getCanHide()) as column (column.id)}
+									<DropdownMenu.CheckboxItem
+										checked={column.getIsVisible()}
+										onCheckedChange={(checked) => column.toggleVisibility(checked === true)}
+										class="capitalize"
+									>
+										{column.id}
+									</DropdownMenu.CheckboxItem>
+								{/each}
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</div>
+				</div>
+
+				<div class="overflow-hidden rounded-md border">
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+{#each flexOrderedHeaders() as header (header.id)}
+<Table.Head
+									draggable={header.column.id !== "select"} ondragstart={(e) => flexDragStart(e, header.column.id)} ondragend={flexDragEnd} data-flex-col={header.column.id} ondragover={(e) => flexDragOver(e, header.column.id)}
+									ondrop={(e) => flexDrop(e, header.column.id)}
+									class={flexDragId === header.column.id ? "cursor-grabbing shadow-[inset_0_0_0_2px_var(--ring)]" : flexOverId === header.column.id ? "cursor-grab outline-2 outline-dashed outline-ring outline-offset-[-2px]" : header.column.id !== "select" ? "cursor-grab" : undefined}
+									aria-sort={header.column.getIsSorted() === "asc"
+									? "ascending"
+									: header.column.getIsSorted() === "desc"
+									? "descending"
+									: "none"}
+								>
+									{#if header.column.id === "select"}
+												<Checkbox.Root
+													checked={flexTable.getIsAllRowsSelected()}
+													onCheckedChange={(checked) => flexTable.toggleAllRowsSelected(checked === true)}
+													aria-label="Select all"
+												/>
+											{:else if header.column.getCanSort()}
+												<span class="group flex items-center gap-1">
+													<HugeiconsIcon
+														icon={flexColumnIcons[header.column.id] ?? FormIcon}
+														class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+													/>
+													<Button
+														variant="ghost"
+														size="sm"
+														class="h-8 flex-1 justify-start px-1 text-left transition-colors hover:bg-transparent hover:text-primary focus-visible:text-primary focus-visible:ring-0 focus-visible:border-transparent"
+														onclick={() => header.column.toggleSorting()}
+													>
+														<span class="flex-1 text-left"><FlexRender {header} /></span>
+													</Button>
+													<DropdownMenu.Root>
+														<DropdownMenu.Trigger>
+															{#snippet child({ props })}
+																<Button
+																	variant="ghost"
+																	size="icon"
+																	class="size-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:ring-0 focus-visible:border-transparent data-[state=open]:opacity-100"
+																	aria-label={"Column options for " + header.column.id}
+																	{...props}
+																>
+																	<HugeiconsIcon icon={ChevronDownIcon} class="size-4" />
+																</Button>
+															{/snippet}
+														</DropdownMenu.Trigger>
+														<DropdownMenu.Content align="end" class="w-48">
+															<DropdownMenu.Item onSelect={() => header.column.toggleSorting(false)}>
+																<HugeiconsIcon icon={ArrowUp01Icon} class="size-4" /> Sort ascending {#if header.column.getIsSorted() === "asc"}<HugeiconsIcon icon={Tick02Icon} class="ml-auto size-4" />{/if}
+															</DropdownMenu.Item>
+															<DropdownMenu.Item onSelect={() => header.column.toggleSorting(true)}>
+																<HugeiconsIcon icon={ArrowDown01Icon} class="size-4" /> Sort descending {#if header.column.getIsSorted() === "desc"}<HugeiconsIcon icon={Tick02Icon} class="ml-auto size-4" />{/if}
+															</DropdownMenu.Item>
+															<DropdownMenu.Separator />
+															<DropdownMenu.Sub>
+																<DropdownMenu.SubTrigger>
+																	<HugeiconsIcon icon={FunnelIcon} class="size-4" /> Filter
+																</DropdownMenu.SubTrigger>
+																<DropdownMenu.SubContent class="w-48">
+																	{#if header.column.id === "status"}
+																		<DropdownMenu.Label>Filter by status</DropdownMenu.Label>
+																		<DropdownMenu.Separator />
+																		{#each ["Published", "Pending review", "Needs revision", "Draft", "Closed"] as status (status)}
+																			<DropdownMenu.CheckboxItem
+																				checked={((flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).includes(status)}
+																				onCheckedChange={(checked) => flexToggleStatus(status, checked === true)}
+																			>
+																				<span class="flex flex-1 items-center justify-between gap-4">
+																					<span>{status}</span>
+																					<span class="font-mono text-[11px] text-muted-foreground">{header.column.getFacetedUniqueValues().get(status) ?? 0}</span>
+																				</span>
+																			</DropdownMenu.CheckboxItem>
+																		{/each}
+																	{:else}
+																		<div class="p-2" role="presentation" onkeydown={(e) => e.stopPropagation()}>
+																			<Input
+																				placeholder={"Filter " + header.column.id + "…"}
+																				value={(header.column.getFilterValue() as string | undefined) ?? ""}
+																				oninput={(e) => flexColumnTextFilter(header.column.id, (e.currentTarget as HTMLInputElement).value)}
+																				autofocus
+																			/>
+																		</div>
+																	{/if}
+																</DropdownMenu.SubContent>
+															</DropdownMenu.Sub>
+															<DropdownMenu.Separator />
+															<DropdownMenu.CheckboxItem
+																checked={header.column.getIsPinned() === "start"}
+																onCheckedChange={(checked) => header.column.pin(checked === true ? "start" : false)}
+															>
+																<HugeiconsIcon icon={PinIcon} class="size-4" /> Pin to start
+															</DropdownMenu.CheckboxItem>
+															<DropdownMenu.CheckboxItem
+																checked={header.column.getIsPinned() === "end"}
+																onCheckedChange={(checked) => header.column.pin(checked === true ? "end" : false)}
+															>
+																<HugeiconsIcon icon={PinIcon} class="size-4 rotate-90" /> Pin to end
+															</DropdownMenu.CheckboxItem>
+															<DropdownMenu.Separator />
+															<DropdownMenu.Item
+																disabled={flexTable.getAllColumns().filter((c) => c.getIsVisible()).length <= 1}
+																onSelect={() => header.column.toggleVisibility(false)}
+															>
+																<HugeiconsIcon icon={EyeOffIcon} class="size-4" /> Hide
+															</DropdownMenu.Item>
+														</DropdownMenu.Content>
+													</DropdownMenu.Root>
+												</span>
+											{:else}
+												<FlexRender {header} />
+											{/if}
+										</Table.Head>
+									{/each}
+</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#if flexTable.getPaginatedRowModel().rows.length === 0}
+								<Table.Row>
+									<Table.Cell
+										colspan={flexTable.getAllColumns().filter((c) => c.getIsVisible()).length}
+										class="h-24 text-center"
+									>
+										No results.
+									</Table.Cell>
+								</Table.Row>
+							{:else}
+								{#each flexTable.getPaginatedRowModel().rows as row (row.id)}
+									<Table.Row
+										data-state={row.getIsSelected() ? "selected" : undefined}
+										class={row.getIsSelected() ? "bg-muted/50" : ""}
+									>
+										{#each row.getVisibleCells().slice().sort((a, b) => flexPinRank(a.column.id) - flexPinRank(b.column.id)) as cell (cell.id)}
+											<Table.Cell data-flex-col={cell.column.id}>
+												{#if cell.column.id === "select"}
+													<Checkbox.Root
+														checked={row.getIsSelected()}
+														onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+														aria-label="Select row"
+													/>
+												{:else if cell.column.id === "status"}
+													<span class="rounded-full px-2 py-0.5 font-mono text-xs font-medium {toneClasses[flexStatusTone[String(cell.getValue())] ?? "neutral"]}">
+														{cell.getValue()}
+													</span>
+												{:else if cell.column.id === "program"}
+													<span class="font-mono text-xs">{cell.getValue()}</span>
+												{:else if cell.column.id === "applicants"}
+													<span class="block text-right">{cell.getValue()}</span>
+												{:else}
+													{cell.getValue()}
+												{/if}
+											</Table.Cell>
+										{/each}
+									</Table.Row>
+								{/each}
+							{/if}
+						</Table.Body>
+					</Table.Root>
+				</div>
+
+				<div class="flex flex-wrap items-center gap-3">
+					<p class="font-mono text-[11px] text-muted-foreground">
+						{Object.keys(flexTable.atoms.rowSelection.get()).length} of {flexTable.getFilteredRowModel().rows.length} row(s) selected.
+					</p>
+					<div class="ml-auto flex flex-wrap items-center gap-2">
+						<span class="text-sm text-muted-foreground">Rows per page</span>
+						<Select.Root
+							type="single"
+							value={String(flexTable.atoms.pagination.get().pageSize)}
+							onValueChange={(v) => v && flexTable.setPageSize(Number(v))}
+						>
+							<Select.Trigger size="sm" class="w-16">
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									<Select.Item value="5">5</Select.Item>
+									<Select.Item value="10">10</Select.Item>
+									<Select.Item value="20">20</Select.Item>
+								</Select.Group>
+						</Select.Content>
+						</Select.Root>
+						<span class="font-mono text-[11px] text-muted-foreground">
+							Page {flexTable.atoms.pagination.get().pageIndex + 1} of {Math.max(
+								1,
+								Math.ceil(flexTable.getFilteredRowModel().rows.length / flexTable.atoms.pagination.get().pageSize),
+							)}
+					</span>
+						<Button variant="outline" size="sm" disabled={!flexTable.getCanPreviousPage()} onclick={() => flexTable.setPageIndex(0)}>First</Button>
+						<Button variant="outline" size="sm" disabled={!flexTable.getCanPreviousPage()} onclick={() => flexTable.previousPage()}>Prev</Button>
+						<Button variant="outline" size="sm" disabled={!flexTable.getCanNextPage()} onclick={() => flexTable.nextPage()}>Next</Button>
+						<Button variant="outline" size="sm" disabled={!flexTable.getCanNextPage()} onclick={() => flexTable.setPageIndex(Math.max(0, Math.ceil(flexTable.getFilteredRowModel().rows.length / flexTable.atoms.pagination.get().pageSize) - 1))}>Last</Button>
+					</div>
+				</div>
+
+				<p class="text-xs text-muted-foreground">
+					Composable pattern — define columns once (accessor, header, per-column sorting/filtering), create the table with the features you need, and compose toolbar, head, body, and pagination from the instance. Swap datasets by changing only the data getter.
+				</p>
+			</div>
 		{/snippet}
 
 		{#snippet RenderCalendars()}
