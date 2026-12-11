@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeftIcon } from "@hugeicons/core-free-icons";
+	import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -21,12 +21,9 @@
 		class="toggle-logo absolute inset-0 m-auto size-7 object-contain"
 	/>
 	<span
-		class="toggle-chevron absolute inset-0 grid place-items-center {sidebar.state ===
-		'collapsed'
-			? 'is-collapsed'
-			: ''}"
+		class="toggle-chevron absolute inset-0 grid place-items-center"
 	>
-		<HugeiconsIcon icon={ChevronLeftIcon} />
+		<HugeiconsIcon icon={SidebarLeftIcon} class="size-5" />
 	</span>
 </Button>
 
@@ -37,9 +34,6 @@
 	}
 	.toggle-chevron {
 		opacity: 0.45;
-	}
-	.toggle-chevron.is-collapsed {
-		transform: rotate(180deg);
 	}
 	:global([data-state="collapsed"]) .toggle-logo {
 		opacity: 1;

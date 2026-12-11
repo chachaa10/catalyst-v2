@@ -176,5 +176,9 @@
 			opacity: 0;
 			transform: scale(0.7);
 		}
+		:global([data-state="collapsed"] .sidebar-toggle:hover .toggle-chevron),
+		:global([data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-chevron) {
+			opacity: 1;
+		}
 	}
 </style>
