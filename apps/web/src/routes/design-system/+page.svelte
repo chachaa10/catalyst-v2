@@ -2097,7 +2097,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 																	side={flexIsRightEdgeColumn(header.column.id) ? "top" : "bottom"}
 																	align={flexIsRightEdgeColumn(header.column.id) ? "end" : "start"}
 																	customAnchor={flexIsRightEdgeColumn(header.column.id)
-																		? undefined
+																		? null
 																		: `th[data-flex-col="${header.column.id}"]`}
 																	alignOffset={flexIsRightEdgeColumn(header.column.id)
 																		? undefined
