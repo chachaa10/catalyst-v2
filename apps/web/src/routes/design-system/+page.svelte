@@ -2186,10 +2186,10 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 									</Table.Cell>
 								</Table.Row>
 							{:else}
-								{#each flexTable.getPaginatedRowModel().rows as row (row.id)}
+								{#each flexTable.getPaginatedRowModel().rows as row, rowIndex (row.id)}
 									<Table.Row
 										data-state={row.getIsSelected() ? "selected" : undefined}
-										class={row.getIsSelected() ? "bg-muted/50" : ""}
+										class={row.getIsSelected() ? "bg-muted/50" : rowIndex % 2 === 1 ? "bg-muted/40" : undefined}
 									>
 										{#each row.getVisibleCells().slice().sort((a, b) => flexPinRank(a.column.id) - flexPinRank(b.column.id)) as cell (cell.id)}
 											<Table.Cell data-flex-col={cell.column.id}>

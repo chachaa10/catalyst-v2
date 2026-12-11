@@ -347,3 +347,13 @@ test("pinning Company to start keeps the select column first", async ({ page }) 
 	]);
 	await expect(table.locator('th[data-flex-col="select"]').getByRole("checkbox")).toBeVisible();
 });
+
+test("body rows alternate background colors", async ({ page }) => {
+	const table = await gotoTable(page);
+	const backgrounds = await table.locator("tbody tr").evaluateAll((rows) =>
+		rows.map((row) => getComputedStyle(row).backgroundColor),
+	);
+	expect(backgrounds.length).toBeGreaterThanOrEqual(3);
+	expect(backgrounds[1]).not.toBe(backgrounds[0]);
+	expect(backgrounds[2]).toBe(backgrounds[0]);
+});
