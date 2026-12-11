@@ -4,8 +4,8 @@
 - **Target repo (worktree):** `/home/chalex/projects/fix-database-schema-migrations`
 - **Frozen spec:** [`docs/requirements/`](../requirements/) — copied byte-identically from
   `/home/chalex/projects/catalyst-design` (see §Context); line counts verified at freeze.
-- **Delta manifest:** [`docs/phase0-delta-manifest.md`](../phase0-delta-manifest.md) §3 lists the
-  gaps this migration must close; §7 recommends this strategy.
+- **Delta manifest:** the Phase 0 delta manifest §3 lists the gaps this migration must
+  close; §7 recommends this strategy. The manifest file was later removed; see git history.
 
 ## Context
 

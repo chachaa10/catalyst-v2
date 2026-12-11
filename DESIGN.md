@@ -44,4 +44,4 @@ This section applies only to the student dashboard route. It does not change oth
 
 **Hierarchy.** Use one solid primary action in the hero. Keep quick actions as rows, not solid buttons. Show each status once, with an icon or dot marker and text together. Do not repeat a status in a second badge or with color alone. Avoid borders around panels. Separate panels by surface and spacing. Keep row dividers quiet and inside one panel only.
 
-The [UI system](docs/ui-system.md) covers interaction and accessibility rules. [App styles](apps/web/src/app.css) define tokens, typography, and the light and dark palettes.
+[App styles](apps/web/src/app.css) define tokens, typography, and the light and dark palettes.

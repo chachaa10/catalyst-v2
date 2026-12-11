@@ -54,7 +54,6 @@ Keep `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**` in place. De
 
 Treat source code as the source of truth when you read a document. Check the code before you rely on a description that may be stale.
 
-- Read `docs/ui-system.md` before you change a component, a form, a route action, or `apps/web/src/app.css`.
 - Read `docs/agents/toolchain.md` before you change TypeScript versions or web check scripts.
 - Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
 

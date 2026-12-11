@@ -10,7 +10,6 @@ When a rule becomes a fixed syntactic pattern, move it to `oxlint.config.ts`, a 
 - Check names against the glossary and the surrounding module.
 - Check module boundaries against `docs/architecture.md`.
 - Check edge cases and failure paths, not only the happy path.
-- Check accessibility and UX against `docs/ui-system.md`.
 - Prefer self-documenting code. Generated files may keep comments.
 
 ## Tests
