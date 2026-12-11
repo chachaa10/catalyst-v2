@@ -286,7 +286,7 @@
 
 {#snippet head(id: string, title: string, description: string)}
 	<div class="mb-4">
-		<h2 {id} class="scroll-mt-36 text-2xl font-semibold tracking-tight">{title}</h2>
+		<h2 {id} class="scroll-mt-36 font-serif text-2xl font-semibold tracking-tight">{title}</h2>
 		<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>
 	</div>
 {/snippet}
@@ -304,7 +304,7 @@
 
 	<main class="space-y-16 pt-8">
 		<section>
-			{@render head("foundations", "Foundations", "Color tokens, radius, and typography from the b1FQgLzTM preset. IBM Plex Sans and IBM Plex Mono are self-hosted. Enum state tones map Catalyst status values to badge colors. Each program carries its own distinctive color pair.")}
+			{@render head("foundations", "Foundations", "Color tokens, radius, and typography from the b1FQgLzTM preset. IBM Plex Sans, Serif, and Mono are self-hosted. Enum state tones map Catalyst status values to badge colors. Each program carries its own distinctive color pair.")}
 
 			<div class="grid gap-4 lg:grid-cols-2">
 				{@render demo(
@@ -312,6 +312,10 @@
 					RenderTokens
 				)}
 				{@render demo("Radius and typography", RenderType)}
+			</div>
+
+			<div class="mt-4">
+				{@render demo("Font families", RenderFonts)}
 			</div>
 
 			<div class="mt-4">
@@ -360,11 +364,32 @@
 				<Separator />
 				<div class="space-y-1">
 					<p class="text-4xl font-bold tracking-tight">IBM Plex Sans — heading</p>
+					<p class="font-serif text-2xl">IBM Plex Serif — display and long-form reading.</p>
 					<p class="text-lg">Large text sample for page titles and hero lines.</p>
 					<p class="text-base">Body text used across Catalyst screens and forms.</p>
 					<p class="text-sm text-muted-foreground">Small muted text for descriptions.</p>
 					<p class="font-mono text-sm">font-mono sample — slugs, IDs, and code.</p>
 				</div>
+			</div>
+		{/snippet}
+
+		{#snippet RenderFonts()}
+			<div class="grid gap-4 sm:grid-cols-3">
+				{#each [["--font-sans", "IBM Plex Sans", "font-sans"], ["--font-serif", "IBM Plex Serif", "font-serif"], ["--font-mono", "IBM Plex Mono", "font-mono"]] as [token, name, cls] (token)}
+					<div class="rounded-md border p-3">
+						<p class="font-mono text-[11px] text-muted-foreground">{token}</p>
+						<p class="mt-2 text-lg {cls}">{name}</p>
+						<p class="mt-1 text-sm text-muted-foreground {cls}">
+							The quick brown fox jumps over the lazy dog.
+						</p>
+						<div class="mt-2 flex gap-3 text-base {cls}">
+							<span class="font-normal">Ag</span>
+							<span class="font-medium">Ag</span>
+							<span class="font-semibold">Ag</span>
+							<span class="font-bold">Ag</span>
+						</div>
+					</div>
+				{/each}
 			</div>
 		{/snippet}
 
