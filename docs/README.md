@@ -5,16 +5,11 @@ Source and tests define what Catalyst does today. These documents explain why, r
 ## Product and pilot
 
 - [Product brief](../PRODUCT.md) and [design direction](../DESIGN.md)
-- [LCC OJT workflow](shared/lcc-ojt-workflow.md) and [glossary](shared/glossary.md)
-- [Recruitment decisions](shared/recruitment.md) and [school operations](shared/school-operations.md)
-- [Pilot readiness](shared/pilot-readiness.md), [official form review](shared/lcc-ojt-template-review.md), and [privacy release gate](shared/privacy-and-terms.md)
-- [Internship matching proposal](design/shared/matching.md) — not implemented
 
 ## Engineering
 
-- [Architecture](architecture.md), [design decisions](design/shared/design-decisions.md), and [coding standards](../CODING_STANDARDS.md)
+- [Architecture](architecture.md) and [coding standards](../CODING_STANDARDS.md)
 - [Frozen schema spec](requirements/catalyst.dbml) ([`views.sql`](requirements/views.sql)) and [ADR 0001](adr/0001-incremental-schema-sync.md) — incremental migration strategy
-- [Data path policies](data-path-policies.md)
 - [Local setup and deployment](../README.md), [database changes](../packages/db/prisma/README.md), and [reference module](../packages/core/src/modules/identity/README.md)
 - [Domain docs](agents/domain.md), [local sign-in](agents/dev-login.md), [toolchain](agents/toolchain.md), [issue tracker](agents/issue-tracker.md), and [triage labels](agents/triage-labels.md)
 

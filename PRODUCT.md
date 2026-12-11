@@ -8,7 +8,7 @@ Web
 
 ## Users
 
-La Concepcion College uses Catalyst for five roles: Student, Employer, Company Auditor, OJT Adviser, and Admin. Give each role a complete workflow on mobile and desktop. See the [school workflow](docs/shared/lcc-ojt-workflow.md) for responsibilities.
+La Concepcion College uses Catalyst for five roles: Student, Employer, Company Auditor, OJT Adviser, and Admin. Give each role a complete workflow on mobile and desktop.
 
 ## Product purpose
 
@@ -23,6 +23,6 @@ Give each person one place to find their next OJT task and see the evidence behi
 
 ## Scope and principles
 
-Use the [LCC OJT workflow](docs/shared/lcc-ojt-workflow.md) as the first-release baseline and [pilot readiness](docs/shared/pilot-readiness.md) for what still needs school confirmation. Do not add chat, a native app, AI features, payroll, or an LMS to this release.
+Use the school workflow as the first-release baseline and confirm pilot items with the school. Do not add chat, a native app, AI features, payroll, or an LMS to this release.
 
-Keep one owner for each decision. Show the next step, keep its evidence and history, and deny access by default. Use the [glossary](docs/shared/glossary.md) for school terms. See [design direction](DESIGN.md) for the brand and visual intent.
+Keep one owner for each decision. Show the next step, keep its evidence and history, and deny access by default. See [design direction](DESIGN.md) for the brand and visual intent.

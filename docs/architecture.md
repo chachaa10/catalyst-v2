@@ -20,6 +20,4 @@ Use durable constraints for invariants that must survive concurrent requests. Ch
 
 ## Related guidance
 
-- [Cross-module rationale](design/shared/design-decisions.md)
-- [Data ownership and freshness](data-path-policies.md)
 - [Database changes](../packages/db/prisma/README.md)
