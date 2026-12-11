@@ -410,6 +410,8 @@
 
 	let flexDragId = $state<string | null>(null);
 	let flexOverId = $state<string | null>(null);
+	let flexFlipTimer: number | undefined;
+	let flexFlipToken = 0;
 
 	const flexDragStart = (e: DragEvent, id: string) => {
 		flexDragId = id;
@@ -440,7 +442,13 @@
 		e.preventDefault();
 		const dragged = flexDragId;
 		flexOverId = null;
-		if (!dragged || dragged === targetId || targetId === "select") return;
+		// On a fast flick the drop event can be delivered to a stale header;
+		// trust the pointer position instead.
+		const pointerEl = document
+			.elementFromPoint(e.clientX, e.clientY)
+			?.closest<HTMLElement>("th[data-flex-col]");
+		const effectiveTargetId = pointerEl?.dataset["flexCol"] ?? targetId;
+		if (!dragged || dragged === effectiveTargetId || effectiveTargetId === "select") return;
 		// Start from the CURRENT display order (visible, pin-aware), not the
 		// column definition order — otherwise a second drag corrupts the first.
 		const displayIds = flexOrderedHeaders().map((h) => h.column.id);
@@ -451,10 +459,10 @@
 		const from = ids.indexOf(dragged);
 		if (from < 0) return;
 		ids.splice(from, 1);
-		let insertAt = ids.indexOf(targetId);
+		let insertAt = ids.indexOf(effectiveTargetId);
 		if (insertAt < 0) return;
 		// Dropping on the right half of the target inserts after it, left half before.
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const rect = (pointerEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
 		if (e.clientX - rect.left > rect.width / 2) insertAt += 1;
 		ids.splice(insertAt, 0, dragged);
 		const apply = () => flexTable.setColumnOrder(ids);
@@ -463,6 +471,15 @@
 			flexDragId = null;
 			return;
 		}
+		// Cancel any FLIP still in flight from a rapid previous drop so rects
+		// below are measured at natural positions, not mid-transform ones.
+		flexFlipToken += 1;
+		const flipToken = flexFlipToken;
+		if (flexFlipTimer) window.clearTimeout(flexFlipTimer);
+		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
+			el.style.transition = "";
+			el.style.transform = "";
+		});
 		const before = new Map<string, number>();
 		document.querySelectorAll<HTMLElement>("[data-flex-col]").forEach((el) => {
 			const id = el.dataset["flexCol"];
@@ -488,13 +505,12 @@
 				el.style.transition = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)";
 				el.style.transform = "";
 			});
-			window.setTimeout(
-				() =>
-					moved.forEach((el) => {
-						el.style.transition = "";
-					}),
-				320,
-			);
+			flexFlipTimer = window.setTimeout(() => {
+				if (flipToken !== flexFlipToken) return;
+				moved.forEach((el) => {
+					el.style.transition = "";
+				});
+			}, 320);
 		});
 	};
 
@@ -2021,7 +2037,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 							<Table.Row>
 {#each flexOrderedHeaders() as header (header.id)}
 <Table.Head
-									draggable={header.column.id !== "select"} ondragstart={(e) => flexDragStart(e, header.column.id)} ondragend={flexDragEnd} data-flex-col={header.column.id} ondragover={(e) => flexDragOver(e, header.column.id)}
+									draggable={header.column.id !== "select"} ondragstart={(e) => flexDragStart(e, header.column.id)} ondragend={flexDragEnd} data-flex-col={header.column.id} ondragenter={(e) => flexDragOver(e, header.column.id)} ondragover={(e) => flexDragOver(e, header.column.id)}
 									ondrop={(e) => flexDrop(e, header.column.id)}
 									class={flexDragId === header.column.id ? "cursor-grabbing shadow-[inset_0_0_0_2px_var(--ring)]" : flexOverId === header.column.id ? "cursor-grab outline-2 outline-dashed outline-ring outline-offset-[-2px]" : header.column.id !== "select" ? "cursor-grab" : undefined}
 									aria-sort={header.column.getIsSorted() === "asc"

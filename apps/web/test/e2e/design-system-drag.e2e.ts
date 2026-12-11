@@ -44,6 +44,20 @@ async function realDrag(page: Page, scope: Locator, fromId: string, toId: string
 	await page.waitForTimeout(500);
 }
 
+/** Fast flick: one-jump move and immediate release, like a hurried user drag. */
+async function jumpDrag(page: Page, scope: Locator, fromId: string, toId: string, toFraction = 0.75, settleMs = 600) {
+	const fromBox = await scope.locator(`th[data-flex-col="${fromId}"]`).boundingBox();
+	const toBox = await scope.locator(`th[data-flex-col="${toId}"]`).boundingBox();
+	if (!fromBox || !toBox) throw new Error("header box not found");
+	const from = { x: fromBox.x + fromBox.width / 2, y: fromBox.y + fromBox.height / 2 };
+	const to = { x: toBox.x + toBox.width * toFraction, y: toBox.y + toBox.height / 2 };
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(to.x, to.y);
+	await page.mouse.up();
+	await page.waitForTimeout(settleMs);
+}
+
 test("dragging to the right half of a header inserts after it", async ({ page }) => {
 	const table = await gotoTable(page);
 	await realDrag(page, table, "title", "company", 0.75);
@@ -138,4 +152,64 @@ test("dragging out of the table cancels cleanly", async ({ page }) => {
 	await page.waitForTimeout(500);
 	expect(await columnOrder(table)).toEqual(INITIAL_ORDER);
 	await expect(table.locator("th.outline-dashed")).toHaveCount(0);
+});
+
+test("single-jump fast drag lands where the pointer is released", async ({ page }) => {
+	const table = await gotoTable(page);
+	await jumpDrag(page, table, "title", "company", 0.75);
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Company",
+		"Title",
+		"Program",
+		"Status",
+		"Applicants",
+		"Posted",
+	]);
+});
+
+test("drop highlight tracks a fast-moving pointer", async ({ page }) => {
+	const table = await gotoTable(page);
+	const fromBox = await table.locator('th[data-flex-col="title"]').boundingBox();
+	const toBox = await table.locator('th[data-flex-col="applicants"]').boundingBox();
+	if (!fromBox || !toBox) throw new Error("header box not found");
+	await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(toBox.x + toBox.width * 0.75, toBox.y + toBox.height / 2);
+	await expect
+		.poll(async () =>
+			table.locator("th.outline-dashed").evaluateAll((els) => els[0]?.getAttribute("data-flex-col") ?? null),
+		)
+		.toBe("applicants");
+	await page.mouse.up();
+	await page.waitForTimeout(600);
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Company",
+		"Program",
+		"Status",
+		"Applicants",
+		"Title",
+		"Posted",
+	]);
+});
+
+test("rapid sequential fast drags accumulate with no leftover transforms", async ({ page }) => {
+	const table = await gotoTable(page);
+	await jumpDrag(page, table, "title", "company", 0.75, 0);
+	await jumpDrag(page, table, "program", "applicants", 0.25, 0);
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Company",
+		"Title",
+		"Status",
+		"Program",
+		"Applicants",
+		"Posted",
+	]);
+	await page.waitForTimeout(600);
+	const transforms = await table.locator("th[data-flex-col]").evaluateAll((els) =>
+		els.map((el) => (el instanceof HTMLElement ? el.style.transform : "")),
+	);
+	expect(transforms.every((t) => !t)).toBe(true);
 });
