@@ -32,10 +32,10 @@ model Posting {
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company          Company           @relation("Posting_company_id", fields: [companyId], references: [id], onDelete: Restrict)
-  createdBy        User              @relation("Posting_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewer         User?             @relation("Posting_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull)
-  archivedBy       User?             @relation("Posting_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  company          Company           @relation("Posting_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy        User              @relation("Posting_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer         User?             @relation("Posting_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy       User?             @relation("Posting_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   studentBookmarks StudentBookmark[] @relation("StudentBookmark_posting_id")
   postingPrograms  PostingProgram[]  @relation("PostingProgram_posting_id")
   postingSkills    PostingSkill[]    @relation("PostingSkill_posting_id")
@@ -56,8 +56,8 @@ model PostingProgram {
   programId BigInt   @map("program_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  posting Posting @relation("PostingProgram_posting_id", fields: [postingId], references: [id], onDelete: Cascade)
-  program Program @relation("PostingProgram_program_id", fields: [programId], references: [id], onDelete: Cascade)
+  posting Posting @relation("PostingProgram_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  program Program @relation("PostingProgram_program_id", fields: [programId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([postingId, programId], map: "uq_posting_program")
   @@index([programId], map: "idx_posting_programs_program_id")
@@ -71,8 +71,8 @@ model PostingSkill {
   skillType PostingSkillType @map("skill_type")
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  posting Posting @relation("PostingSkill_posting_id", fields: [postingId], references: [id], onDelete: Cascade)
-  skill   Skill   @relation("PostingSkill_skill_id", fields: [skillId], references: [id], onDelete: Cascade)
+  posting Posting @relation("PostingSkill_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill   Skill   @relation("PostingSkill_skill_id", fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([postingId, skillId], map: "uq_posting_skill")
   @@index([skillId], map: "idx_posting_skills_skill_id")
@@ -85,6 +85,7 @@ model Application {
   studentId       BigInt            @map("student_id")
   postingId       BigInt            @map("posting_id")
   enrollmentId    BigInt?           @map("enrollment_id")
+  resumeFileId    BigInt?           @map("resume_file_id")
   status          ApplicationStatus @default(submitted) @map("status")
   coverNote       String?           @map("cover_note") @db.Text
   rejectionReason String?           @map("rejection_reason") @db.Text
@@ -95,24 +96,26 @@ model Application {
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  student    User        @relation("Application_student_id", fields: [studentId], references: [id], onDelete: Restrict)
-  posting    Posting     @relation("Application_posting_id", fields: [postingId], references: [id], onDelete: Restrict)
-  enrollment Enrollment? @relation("Application_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull)
-  decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull)
-  offer      Offer?      @relation("Offer_application_id")
+  student    User        @relation("Application_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  posting    Posting     @relation("Application_posting_id", fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollment Enrollment? @relation("Application_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  resumeFile File?       @relation("Application_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  offers     Offer[]     @relation("Offer_application_id")
   placement  Placement?  @relation("Placement_application_id")
 
   @@index([studentId, status], map: "applications_student_id_status_idx")
   @@index([postingId, status], map: "applications_posting_id_status_idx")
   @@index([decidedById], map: "idx_applications_decided_by_id")
   @@index([enrollmentId], map: "idx_applications_enrollment_id")
+  @@index([resumeFileId], map: "idx_applications_resume_file_id")
   @@map("applications")
 }
 
 model Offer {
   id            BigInt      @id @default(autoincrement()) @map("id")
   slug          String      @unique @map("slug") @db.VarChar(160)
-  applicationId BigInt      @unique @map("application_id")
+  applicationId BigInt      @map("application_id")
   offeredById   BigInt      @map("offered_by_id")
   senderNote    String?     @map("sender_note") @db.Text
   status        OfferStatus @default(pending) @map("status")
@@ -121,8 +124,8 @@ model Offer {
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  application Application @relation("Offer_application_id", fields: [applicationId], references: [id], onDelete: Cascade)
-  offeredBy   User        @relation("Offer_offered_by_id", fields: [offeredById], references: [id], onDelete: Restrict)
+  application Application @relation("Offer_application_id", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  offeredBy   User        @relation("Offer_offered_by_id", fields: [offeredById], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([status, expiresAt], map: "offers_status_expires_at_idx")
   @@index([offeredById], map: "idx_offers_offered_by_id")
@@ -135,8 +138,8 @@ model StudentBookmark {
   postingId BigInt   @map("posting_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  student User    @relation("StudentBookmark_student_id", fields: [studentId], references: [id], onDelete: Cascade)
-  posting Posting @relation("StudentBookmark_posting_id", fields: [postingId], references: [id], onDelete: Cascade)
+  student User    @relation("StudentBookmark_student_id", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  posting Posting @relation("StudentBookmark_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([studentId, postingId], map: "uq_student_bookmark")
   @@index([postingId], map: "idx_student_bookmarks_posting_id")
@@ -151,7 +154,7 @@ model StudentSavedSearch {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  student User @relation("StudentSavedSearch_student_id", fields: [studentId], references: [id], onDelete: Cascade)
+  student User @relation("StudentSavedSearch_student_id", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([studentId, createdAt], map: "idx_student_saved_searches_student_id_created_at")
   @@map("student_saved_searches")

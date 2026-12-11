@@ -21,11 +21,11 @@ model Announcement {
   createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  author            User               @relation("Announcement_author_id", fields: [authorId], references: [id], onDelete: Restrict)
-  term              AcademicTerm?      @relation("Announcement_term_id", fields: [termId], references: [id], onDelete: SetNull)
-  program           Program?           @relation("Announcement_program_id", fields: [programId], references: [id], onDelete: SetNull)
-  archivedBy        User?              @relation("Announcement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
-  section           Section?           @relation("Announcement_section_id", fields: [sectionId], references: [id], onDelete: SetNull)
+  author            User               @relation("Announcement_author_id", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  term              AcademicTerm?      @relation("Announcement_term_id", fields: [termId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  program           Program?           @relation("Announcement_program_id", fields: [programId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy        User?              @relation("Announcement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  section           Section?           @relation("Announcement_section_id", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   announcementFiles AnnouncementFile[] @relation("AnnouncementFile_announcement_id")
 
   @@index([status, publishAt, expiresAt], map: "announcements_status_publish_at_expires_at_idx")
@@ -43,8 +43,8 @@ model AnnouncementFile {
   fileId         BigInt   @map("file_id")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  announcement Announcement @relation("AnnouncementFile_announcement_id", fields: [announcementId], references: [id], onDelete: Cascade)
-  file         File         @relation("AnnouncementFile_file_id", fields: [fileId], references: [id], onDelete: Restrict)
+  announcement Announcement @relation("AnnouncementFile_announcement_id", fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file         File         @relation("AnnouncementFile_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([announcementId, fileId], map: "uq_announcement_file")
   @@index([fileId], map: "idx_announcement_files_file_id")
@@ -70,10 +70,10 @@ model AccountCorrectionRequest {
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  requester    User  @relation("AccountCorrectionRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict)
-  targetUser   User  @relation("AccountCorrectionRequest_target_user_id", fields: [targetUserId], references: [id], onDelete: Restrict)
-  evidenceFile File? @relation("AccountCorrectionRequest_evidence_file_id", fields: [evidenceFileId], references: [id], onDelete: SetNull)
-  reviewer     User? @relation("AccountCorrectionRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull)
+  requester    User  @relation("AccountCorrectionRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  targetUser   User  @relation("AccountCorrectionRequest_target_user_id", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  evidenceFile File? @relation("AccountCorrectionRequest_evidence_file_id", fields: [evidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewer     User? @relation("AccountCorrectionRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([targetUserId, status], map: "account_correction_requests_target_user_id_status_idx")
   @@index([reviewerId, status], map: "account_correction_requests_reviewer_id_status_idx")
@@ -95,8 +95,8 @@ model PrivacyRequest {
   createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  requester User  @relation("PrivacyRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict)
-  handler   User? @relation("PrivacyRequest_handler_id", fields: [handlerId], references: [id], onDelete: SetNull)
+  requester User  @relation("PrivacyRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  handler   User? @relation("PrivacyRequest_handler_id", fields: [handlerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([handlerId], map: "idx_privacy_requests_handler_id")
   @@index([requesterId], map: "idx_privacy_requests_requester_id")
@@ -115,7 +115,7 @@ model CommunicationThread {
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy          User                @relation("CommunicationThread_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("CommunicationThread_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   threadParticipants ThreadParticipant[] @relation("ThreadParticipant_thread_id")
   threadMessages     ThreadMessage[]     @relation("ThreadMessage_thread_id")
 
@@ -133,8 +133,8 @@ model ThreadParticipant {
   joinedAt        DateTime         @default(now()) @map("joined_at") @db.Timestamptz(6)
   updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  thread CommunicationThread @relation("ThreadParticipant_thread_id", fields: [threadId], references: [id], onDelete: Cascade)
-  user   User                @relation("ThreadParticipant_user_id", fields: [userId], references: [id], onDelete: Cascade)
+  thread CommunicationThread @relation("ThreadParticipant_thread_id", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User                @relation("ThreadParticipant_user_id", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([threadId, userId], map: "uq_thread_participant")
   @@index([userId, threadId], map: "thread_participants_user_id_thread_id_idx")
@@ -149,8 +149,8 @@ model ThreadMessage {
   body      String   @map("body") @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  thread             CommunicationThread @relation("ThreadMessage_thread_id", fields: [threadId], references: [id], onDelete: Cascade)
-  sender             User                @relation("ThreadMessage_sender_id", fields: [senderId], references: [id], onDelete: Restrict)
+  thread             CommunicationThread @relation("ThreadMessage_thread_id", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender             User                @relation("ThreadMessage_sender_id", fields: [senderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   threadMessageFiles ThreadMessageFile[] @relation("ThreadMessageFile_message_id")
 
   @@index([threadId, createdAt], map: "thread_messages_thread_id_created_at_idx")
@@ -164,8 +164,8 @@ model ThreadMessageFile {
   fileId    BigInt   @map("file_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  message ThreadMessage @relation("ThreadMessageFile_message_id", fields: [messageId], references: [id], onDelete: Cascade)
-  file    File          @relation("ThreadMessageFile_file_id", fields: [fileId], references: [id], onDelete: Restrict)
+  message ThreadMessage @relation("ThreadMessageFile_message_id", fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file    File          @relation("ThreadMessageFile_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([messageId, fileId], map: "uq_thread_message_file")
   @@index([fileId], map: "idx_thread_message_files_file_id")
@@ -193,7 +193,7 @@ model Notification {
   createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  recipient User @relation("Notification_recipient_id", fields: [recipientId], references: [id], onDelete: Cascade)
+  recipient User @relation("Notification_recipient_id", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([recipientId, isRead, createdAt], map: "notifications_recipient_id_is_read_created_at_idx")
   @@map("notifications")
@@ -217,9 +217,9 @@ model PolicyDocument {
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  archivedBy                     User?              @relation("PolicyDocument_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
-  createdBy                      User?              @relation("PolicyDocument_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
-  updatedBy                      User?              @relation("PolicyDocument_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  archivedBy                     User?              @relation("PolicyDocument_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy                      User?              @relation("PolicyDocument_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy                      User?              @relation("PolicyDocument_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   users                          User[]             @relation("User_terms_policy_id")
   policyAcceptancesTermsPolicy   PolicyAcceptance[] @relation("PolicyAcceptance_terms_policy_id")
   policyAcceptancesPrivacyPolicy PolicyAcceptance[] @relation("PolicyAcceptance_privacy_policy_id")
@@ -241,9 +241,9 @@ model PolicyAcceptance {
   userAgent       String?  @map("user_agent") @db.Text
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user          User           @relation("PolicyAcceptance_user_id", fields: [userId], references: [id], onDelete: Restrict)
-  termsPolicy   PolicyDocument @relation("PolicyAcceptance_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: Restrict)
-  privacyPolicy PolicyDocument @relation("PolicyAcceptance_privacy_policy_id", fields: [privacyPolicyId], references: [id], onDelete: Restrict)
+  user          User           @relation("PolicyAcceptance_user_id", fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  termsPolicy   PolicyDocument @relation("PolicyAcceptance_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  privacyPolicy PolicyDocument @relation("PolicyAcceptance_privacy_policy_id", fields: [privacyPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([userId, termsPolicyId, privacyPolicyId], map: "uq_policy_acceptance_once")
   @@index([privacyPolicyId], map: "idx_policy_acceptances_privacy_policy_id")
@@ -266,7 +266,7 @@ model AuditLog {
   ipAddress      String?  @map("ip_address") @db.VarChar(45)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  actor User? @relation("AuditLog_actor_id", fields: [actorId], references: [id], onDelete: SetNull)
+  actor User? @relation("AuditLog_actor_id", fields: [actorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([entityType, entityId, createdAt], map: "audit_logs_entity_type_entity_id_created_at_idx")
   @@index([actorId, createdAt], map: "audit_logs_actor_id_created_at_idx")
@@ -282,7 +282,7 @@ model SystemSetting {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  updatedBy User? @relation("SystemSetting_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("SystemSetting_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([updatedById], map: "idx_system_settings_updated_by_id")
   @@map("system_settings")
@@ -297,7 +297,7 @@ model FeatureFlag {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  updatedBy User? @relation("FeatureFlag_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("FeatureFlag_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([updatedById], map: "idx_feature_flags_updated_by_id")
   @@map("feature_flags")

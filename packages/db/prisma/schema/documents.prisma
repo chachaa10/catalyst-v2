@@ -26,12 +26,12 @@ model Requirement {
   createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  scopeTerm            AcademicTerm?         @relation("Requirement_scope_term_id", fields: [scopeTermId], references: [id], onDelete: SetNull)
-  scopeProgram         Program?              @relation("Requirement_scope_program_id", fields: [scopeProgramId], references: [id], onDelete: SetNull)
-  scopeSection         Section?              @relation("Requirement_scope_section_id", fields: [scopeSectionId], references: [id], onDelete: SetNull)
-  createdBy            User                  @relation("Requirement_created_by_id", fields: [createdById], references: [id], onDelete: Restrict)
-  updatedBy            User?                 @relation("Requirement_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull)
-  archivedBy           User?                 @relation("Requirement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  scopeTerm            AcademicTerm?         @relation("Requirement_scope_term_id", fields: [scopeTermId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  scopeProgram         Program?              @relation("Requirement_scope_program_id", fields: [scopeProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  scopeSection         Section?              @relation("Requirement_scope_section_id", fields: [scopeSectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdBy            User                  @relation("Requirement_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy            User?                 @relation("Requirement_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy           User?                 @relation("Requirement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   requirementTemplates RequirementTemplate[] @relation("RequirementTemplate_requirement_id")
   documentSubmissions  DocumentSubmission[]  @relation("DocumentSubmission_requirement_id")
 
@@ -54,9 +54,9 @@ model RequirementTemplate {
   uploadedById  BigInt   @map("uploaded_by_id")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  requirement Requirement @relation("RequirementTemplate_requirement_id", fields: [requirementId], references: [id], onDelete: Cascade)
-  file        File        @relation("RequirementTemplate_file_id", fields: [fileId], references: [id], onDelete: Restrict)
-  uploadedBy  User        @relation("RequirementTemplate_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict)
+  requirement Requirement @relation("RequirementTemplate_requirement_id", fields: [requirementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file        File        @relation("RequirementTemplate_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  uploadedBy  User        @relation("RequirementTemplate_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([requirementId, versionNo], map: "uq_requirement_template_version")
   @@index([fileId], map: "idx_requirement_templates_file_id")
@@ -65,29 +65,34 @@ model RequirementTemplate {
 }
 
 model DocumentSubmission {
-  id             BigInt                   @id @default(autoincrement()) @map("id")
-  slug           String                   @unique @map("slug") @db.VarChar(160)
-  placementId    BigInt                   @map("placement_id")
-  requirementId  BigInt                   @map("requirement_id")
-  studentId      BigInt                   @map("student_id")
-  status         DocumentSubmissionStatus @default(pending_submission) @map("status")
-  reviewedById   BigInt?                  @map("reviewed_by_id")
-  reviewFeedback String?                  @map("review_feedback") @db.Text
-  submittedAt    DateTime?                @map("submitted_at") @db.Timestamptz(6)
-  reviewedAt     DateTime?                @map("reviewed_at") @db.Timestamptz(6)
-  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                BigInt                   @id @default(autoincrement()) @map("id")
+  slug              String                   @unique @map("slug") @db.VarChar(160)
+  placementId       BigInt                   @map("placement_id")
+  requirementId     BigInt                   @map("requirement_id")
+  approvedVersionId BigInt?                  @map("approved_version_id")
+  dueDate           DateTime?                @map("due_date") @db.Date
+  studentId         BigInt                   @map("student_id")
+  status            DocumentSubmissionStatus @default(pending_submission) @map("status")
+  reviewedById      BigInt?                  @map("reviewed_by_id")
+  reviewFeedback    String?                  @map("review_feedback") @db.Text
+  submittedAt       DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt        DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement                  Placement                   @relation("DocumentSubmission_placement_id", fields: [placementId], references: [id], onDelete: Restrict)
-  requirement                Requirement                 @relation("DocumentSubmission_requirement_id", fields: [requirementId], references: [id], onDelete: Restrict)
-  student                    User                        @relation("DocumentSubmission_student_id", fields: [studentId], references: [id], onDelete: Restrict)
-  reviewedBy                 User?                       @relation("DocumentSubmission_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull)
+  placement                  Placement                   @relation("DocumentSubmission_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirement                Requirement                 @relation("DocumentSubmission_requirement_id", fields: [requirementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approvedVersion            DocumentSubmissionVersion?  @relation("DocumentSubmission_approved_version_id", fields: [approvedVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  student                    User                        @relation("DocumentSubmission_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewedBy                 User?                       @relation("DocumentSubmission_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   documentSubmissionVersions DocumentSubmissionVersion[] @relation("DocumentSubmissionVersion_submission_id")
 
   @@index([placementId, status], map: "document_submissions_placement_id_status_idx")
   @@index([studentId, status], map: "document_submissions_student_id_status_idx")
   @@index([requirementId], map: "idx_document_submissions_requirement_id")
   @@index([reviewedById], map: "idx_document_submissions_reviewed_by_id")
+  @@index([approvedVersionId], map: "idx_document_submissions_approved_version_id")
+  @@index([dueDate], map: "idx_document_submissions_due_date")
   @@map("document_submissions")
 }
 
@@ -102,9 +107,10 @@ model DocumentSubmissionVersion {
   isCurrent       Boolean  @default(true) @map("is_current")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  submission DocumentSubmission @relation("DocumentSubmissionVersion_submission_id", fields: [submissionId], references: [id], onDelete: Cascade)
-  file       File               @relation("DocumentSubmissionVersion_file_id", fields: [fileId], references: [id], onDelete: Restrict)
-  uploadedBy User               @relation("DocumentSubmissionVersion_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict)
+  submission          DocumentSubmission   @relation("DocumentSubmissionVersion_submission_id", fields: [submissionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file                File                 @relation("DocumentSubmissionVersion_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  uploadedBy          User                 @relation("DocumentSubmissionVersion_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approvedSubmissions DocumentSubmission[] @relation("DocumentSubmission_approved_version_id")
 
   @@unique([submissionId, versionNo], map: "uq_document_submission_version")
   @@index([fileId], map: "idx_document_submission_versions_file_id")
@@ -127,9 +133,9 @@ model DailyJournal {
   deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
   deletedById     BigInt?       @map("deleted_by_id")
 
-  placement   Placement    @relation("DailyJournal_placement_id", fields: [placementId], references: [id], onDelete: Restrict)
-  student     User         @relation("DailyJournal_student_id", fields: [studentId], references: [id], onDelete: Restrict)
-  deletedBy   User?        @relation("DailyJournal_deleted_by_id", fields: [deletedById], references: [id], onDelete: SetNull)
+  placement   Placement    @relation("DailyJournal_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student     User         @relation("DailyJournal_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  deletedBy   User?        @relation("DailyJournal_deleted_by_id", fields: [deletedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   timeRecords TimeRecord[] @relation("TimeRecord_journal_id")
 
   @@unique([placementId, journalDate], map: "uq_one_journal_per_day")
@@ -159,12 +165,12 @@ model TimeRecord {
   createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement              Placement     @relation("TimeRecord_placement_id", fields: [placementId], references: [id], onDelete: Restrict)
-  student                User          @relation("TimeRecord_student_id", fields: [studentId], references: [id], onDelete: Restrict)
-  journal                DailyJournal? @relation("TimeRecord_journal_id", fields: [journalId], references: [id], onDelete: SetNull)
-  supportingEvidenceFile File?         @relation("TimeRecord_supporting_evidence_file_id", fields: [supportingEvidenceFileId], references: [id], onDelete: SetNull)
-  reviewedBy             User?         @relation("TimeRecord_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull)
-  revisionOf             TimeRecord?   @relation("TimeRecord_revision_of_id", fields: [revisionOfId], references: [id], onDelete: Restrict)
+  placement              Placement     @relation("TimeRecord_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student                User          @relation("TimeRecord_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  journal                DailyJournal? @relation("TimeRecord_journal_id", fields: [journalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  supportingEvidenceFile File?         @relation("TimeRecord_supporting_evidence_file_id", fields: [supportingEvidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy             User?         @relation("TimeRecord_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  revisionOf             TimeRecord?   @relation("TimeRecord_revision_of_id", fields: [revisionOfId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   timeRecordsRevisionOf  TimeRecord[]  @relation("TimeRecord_revision_of_id")
 
   @@index([placementId, workDate, status], map: "time_records_placement_id_work_date_status_idx")
@@ -194,10 +200,10 @@ model WeeklyReport {
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement      Placement @relation("WeeklyReport_placement_id", fields: [placementId], references: [id], onDelete: Restrict)
-  student        User      @relation("WeeklyReport_student_id", fields: [studentId], references: [id], onDelete: Restrict)
-  supportingFile File?     @relation("WeeklyReport_supporting_file_id", fields: [supportingFileId], references: [id], onDelete: SetNull)
-  reviewedBy     User?     @relation("WeeklyReport_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull)
+  placement      Placement @relation("WeeklyReport_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student        User      @relation("WeeklyReport_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  supportingFile File?     @relation("WeeklyReport_supporting_file_id", fields: [supportingFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy     User?     @relation("WeeklyReport_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([placementId, weekStartDate], map: "uq_one_weekly_report_per_week")
   @@index([reviewedById], map: "idx_weekly_reports_reviewed_by_id")

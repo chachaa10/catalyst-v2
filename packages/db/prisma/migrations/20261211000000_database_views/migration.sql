@@ -32,10 +32,11 @@ FROM companies c
 LEFT JOIN users u_sub ON u_sub.id = c.submitted_by_id
 LEFT JOIN users u_emp ON u_emp.id = c.employer_user_id
 WHERE c.status = 'pending_verification'
+  AND c.merged_into_id IS NULL
 ORDER BY c.created_at ASC;
 
 COMMENT ON VIEW vw_company_verification_queue IS
-  'Companies awaiting Company Manager verification (oldest first), with submitter/employer names and document counts.';
+  'Companies awaiting Company Manager verification (oldest first), with submitter/employer names and document counts. Merged duplicate companies (merged_into_id set) are excluded.';
 
 -- purpose: Postings awaiting Company Manager review (initial review or revision).
 -- sources: postings, companies, users
@@ -86,7 +87,8 @@ SELECT
   (SELECT max(v.version_no) FROM document_submission_versions v
     WHERE v.submission_id = ds.id) AS current_version_no,
   (SELECT count(*) FROM document_submission_versions v
-    WHERE v.submission_id = ds.id) AS version_count
+    WHERE v.submission_id = ds.id) AS version_count,
+  ds.due_date
 FROM document_submissions ds
 JOIN users u_st ON u_st.id = ds.student_id
 LEFT JOIN student_profiles sp ON sp.user_id = ds.student_id
@@ -231,7 +233,9 @@ SELECT
   COALESCE(ds.status::text, 'missing') AS submission_status,
   ds.submitted_at,
   ds.reviewed_at,
-  ds.review_feedback
+  ds.review_feedback,
+  ds.due_date AS submission_due_date,
+  COALESCE(ds.due_date, r.deadline) AS effective_deadline
 FROM placements pl
 JOIN users u_st ON u_st.id = pl.student_id
 LEFT JOIN student_profiles sp ON sp.user_id = pl.student_id
@@ -244,7 +248,7 @@ WHERE r.is_current
 ORDER BY u_st.name ASC, r.stage ASC, r.name ASC;
 
 COMMENT ON VIEW vw_placement_compliance IS
-  'Compliance matrix: every placement x every current active requirement, with submission status or ''missing''. Requirement scope resolution (term/program/year/section NULL-matching) is applied app-side; this view intentionally does not filter by scope.';
+  'Compliance matrix: every placement x every current active requirement, with submission status or ''missing''. Requirement scope resolution (term/program/year/section NULL-matching) is applied app-side; this view intentionally does not filter by scope. effective_deadline = the submission due_date snapshot when set, falling back to the requirement deadline.';
 
 -- purpose: Official hours per placement = approved carry-over + approved time records (derived, never stored).
 -- sources: placements, users, student_profiles, companies, time_records, weekly_reports
@@ -314,7 +318,9 @@ SELECT
   pl.official_start_date,
   pl.official_completion_date,
   pl.required_hours_snapshot,
-  pl.confirmed_at
+  pl.confirmed_at,
+  pl.supervisor_name,
+  pl.supervisor_contact
 FROM placements pl
 JOIN users u_st ON u_st.id = pl.student_id
 LEFT JOIN student_profiles sp ON sp.user_id = pl.student_id
@@ -459,10 +465,11 @@ SELECT
 FROM companies c
 WHERE c.status = 'verified'
   AND c.archived_at IS NULL
+  AND c.merged_into_id IS NULL
 ORDER BY c.registered_name ASC;
 
 COMMENT ON VIEW vw_verified_company_directory IS
-  'Student-facing directory of verified, non-archived companies. Excludes registration_number (protected), employer/submitter user ids, and internal review fields.';
+  'Student-facing directory of verified, non-archived companies. Excludes registration_number (protected), employer/submitter user ids, internal review fields, and merged duplicate companies (merged_into_id set).';
 
 -- purpose: Employer claims awaiting Company Manager decision (pending/needs_revision) with proof-of-authority file slug.
 -- sources: employer_claims, companies, users, files
@@ -635,16 +642,18 @@ SELECT
   is_required,
   requirement_deadline,
   submission_status,
-  submitted_at
+  submitted_at,
+  effective_deadline,
+  submission_due_date
 FROM vw_placement_compliance
-WHERE requirement_deadline IS NOT NULL
-  AND requirement_deadline < CURRENT_DATE
+WHERE effective_deadline IS NOT NULL
+  AND effective_deadline < CURRENT_DATE
   AND submission_status <> 'approved'
   AND placement_status IN ('pending_requirements', 'pending_deployment', 'active', 'pending_completion_review')
-ORDER BY requirement_deadline ASC, student_name ASC;
+ORDER BY effective_deadline ASC, student_name ASC;
 
 COMMENT ON VIEW vw_overdue_requirements IS
-  'Overdue compliance on ongoing placements: current requirement deadline passed and submission is not approved (missing/submitted/rejected/needs_revision). Depends on vw_placement_compliance.';
+  'Overdue compliance on ongoing placements: effective deadline (submission due_date snapshot, falling back to the requirement deadline) passed and submission is not approved (missing/submitted/rejected/needs_revision). Depends on vw_placement_compliance.';
 
 -- purpose: Per-posting application funnel (counts by status) plus offer outcomes.
 -- sources: postings, companies, applications, offers

@@ -14,6 +14,7 @@ model Company {
   registrationNumber String?       @map("registration_number") @db.VarChar(100)
   logoFileId         BigInt?       @map("logo_file_id")
   employerUserId     BigInt?       @unique @map("employer_user_id")
+  mergedIntoId       BigInt?       @map("merged_into_id")
   source             CompanySource @map("source")
   submittedById      BigInt?       @map("submitted_by_id")
   status             CompanyStatus @default(draft) @map("status")
@@ -28,11 +29,12 @@ model Company {
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  logoFile                   File?                       @relation("Company_logo_file_id", fields: [logoFileId], references: [id], onDelete: SetNull)
-  employerUser               User?                       @relation("Company_employer_user_id", fields: [employerUserId], references: [id], onDelete: Restrict)
-  submittedBy                User?                       @relation("Company_submitted_by_id", fields: [submittedById], references: [id], onDelete: Restrict)
-  verifiedBy                 User?                       @relation("Company_verified_by_id", fields: [verifiedById], references: [id], onDelete: Restrict)
-  archivedBy                 User?                       @relation("Company_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict)
+  logoFile                   File?                       @relation("Company_logo_file_id", fields: [logoFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  employerUser               User?                       @relation("Company_employer_user_id", fields: [employerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  submittedBy                User?                       @relation("Company_submitted_by_id", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  verifiedBy                 User?                       @relation("Company_verified_by_id", fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  archivedBy                 User?                       @relation("Company_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  mergedInto                 Company?                    @relation("Company_merged_into_id", fields: [mergedIntoId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   companyRepresentatives     CompanyRepresentative[]     @relation("CompanyRepresentative_company_id")
   companyDocuments           CompanyDocument[]           @relation("CompanyDocument_company_id")
   companyVerificationReviews CompanyVerificationReview[] @relation("CompanyVerificationReview_company_id")
@@ -42,6 +44,7 @@ model Company {
   externalPlacementRequests  ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_company_id")
   placements                 Placement[]                 @relation("Placement_company_id")
   companyComplaints          CompanyComplaint[]          @relation("CompanyComplaint_company_id")
+  mergedCompanies            Company[]                   @relation("Company_merged_into_id")
 
   @@index([status], map: "companies_status_idx")
   @@index([registeredName], map: "companies_registered_name_idx")
@@ -49,6 +52,7 @@ model Company {
   @@index([logoFileId], map: "idx_companies_logo_file_id")
   @@index([submittedById], map: "idx_companies_submitted_by_id")
   @@index([verifiedById], map: "idx_companies_verified_by_id")
+  @@index([mergedIntoId], map: "idx_companies_merged_into_id")
   @@map("companies")
 }
 
@@ -68,8 +72,8 @@ model CompanyRepresentative {
   createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company Company @relation("CompanyRepresentative_company_id", fields: [companyId], references: [id], onDelete: Cascade)
-  user    User?   @relation("CompanyRepresentative_user_id", fields: [userId], references: [id], onDelete: SetNull)
+  company Company @relation("CompanyRepresentative_company_id", fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user    User?   @relation("CompanyRepresentative_user_id", fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([companyId], map: "idx_company_representatives_company_id")
   @@index([userId], map: "idx_company_representatives_user_id")
@@ -88,8 +92,8 @@ model CompanyDocument {
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company Company @relation("CompanyDocument_company_id", fields: [companyId], references: [id], onDelete: Cascade)
-  file    File    @relation("CompanyDocument_file_id", fields: [fileId], references: [id], onDelete: Restrict)
+  company Company @relation("CompanyDocument_company_id", fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file    File    @relation("CompanyDocument_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([companyId, documentType, versionNo], map: "company_documents_company_id_document_type_version_no_idx")
   @@index([fileId], map: "idx_company_documents_file_id")
@@ -107,8 +111,8 @@ model CompanyVerificationReview {
   newStatus      String               @map("new_status") @db.VarChar(30)
   createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  company  Company @relation("CompanyVerificationReview_company_id", fields: [companyId], references: [id], onDelete: Restrict)
-  reviewer User    @relation("CompanyVerificationReview_reviewer_id", fields: [reviewerId], references: [id], onDelete: Restrict)
+  company  Company @relation("CompanyVerificationReview_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer User    @relation("CompanyVerificationReview_reviewer_id", fields: [reviewerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([companyId], map: "idx_company_verification_reviews_company_id")
   @@index([reviewerId], map: "idx_company_verification_reviews_reviewer_id")
@@ -129,10 +133,10 @@ model EmployerClaim {
   createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company   Company @relation("EmployerClaim_company_id", fields: [companyId], references: [id], onDelete: Restrict)
-  claimant  User    @relation("EmployerClaim_claimant_id", fields: [claimantId], references: [id], onDelete: Restrict)
-  proofFile File    @relation("EmployerClaim_proof_file_id", fields: [proofFileId], references: [id], onDelete: Restrict)
-  reviewer  User?   @relation("EmployerClaim_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull)
+  company   Company @relation("EmployerClaim_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  claimant  User    @relation("EmployerClaim_claimant_id", fields: [claimantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  proofFile File    @relation("EmployerClaim_proof_file_id", fields: [proofFileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer  User?   @relation("EmployerClaim_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([companyId, status], map: "employer_claims_company_id_status_idx")
   @@index([claimantId, status], map: "employer_claims_claimant_id_status_idx")
@@ -160,10 +164,10 @@ model CompanyChangeRequest {
   createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company      Company @relation("CompanyChangeRequest_company_id", fields: [companyId], references: [id], onDelete: Cascade)
-  requester    User    @relation("CompanyChangeRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict)
-  evidenceFile File?   @relation("CompanyChangeRequest_evidence_file_id", fields: [evidenceFileId], references: [id], onDelete: SetNull)
-  reviewer     User?   @relation("CompanyChangeRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull)
+  company      Company @relation("CompanyChangeRequest_company_id", fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  requester    User    @relation("CompanyChangeRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  evidenceFile File?   @relation("CompanyChangeRequest_evidence_file_id", fields: [evidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewer     User?   @relation("CompanyChangeRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([companyId], map: "idx_company_change_requests_company_id")
   @@index([evidenceFileId], map: "idx_company_change_requests_evidence_file_id")

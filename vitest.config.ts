@@ -13,6 +13,7 @@ const aliases = {
 const roots = [
   "apps/web/src",
   "apps/web/test",
+  "packages/auth/src",
   "packages/core/src",
   "packages/core/test",
   "packages/db/src",
