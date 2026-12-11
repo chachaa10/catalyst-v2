@@ -386,4 +386,34 @@
 	html {
 		@apply font-sans;
 	}
+	:root {
+		color-scheme: light;
+		--scrollbar-thumb: color-mix(in oklch, var(--foreground) 50%, transparent);
+		--scrollbar-track: transparent;
+		scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+	}
+	.dark {
+		color-scheme: dark;
+	}
+	@media (prefers-contrast: more) {
+		:root {
+			--scrollbar-thumb: var(--foreground);
+			--scrollbar-track: var(--background);
+		}
+	}
+	@supports not (scrollbar-color: auto) {
+		::-webkit-scrollbar {
+			width: 12px;
+			height: 12px;
+		}
+		::-webkit-scrollbar-track {
+			background: var(--scrollbar-track);
+		}
+		::-webkit-scrollbar-thumb {
+			background: var(--scrollbar-thumb);
+			border: 3px solid transparent;
+			background-clip: content-box;
+			border-radius: 9999px;
+		}
+	}
 }
