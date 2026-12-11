@@ -1,5 +1,17 @@
 <script lang="ts">
-	import { Moon01Icon, Sun01Icon } from "@hugeicons/core-free-icons";
+	import {
+		Chat01Icon,
+		Compass01Icon,
+		DatabaseIcon,
+		FormIcon,
+		LayoutDashboardIcon,
+		Layers01Icon,
+		Message01Icon,
+		Moon01Icon,
+		MousePointer01Icon,
+		Sun01Icon,
+		SwatchIcon,
+	} from "@hugeicons/core-free-icons";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
@@ -8,30 +20,42 @@
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 
+	import SidebarToggle from "./sidebar-toggle.svelte";
+
 	import "../../app.css";
 
 	let { children }: { children: Snippet } = $props();
 
-	const navLinks: Array<[string, string]> = [
-		["foundations", "Foundations"],
-		["actions", "Actions"],
-		["forms", "Forms"],
-		["navigation", "Navigation"],
-		["overlays", "Overlays"],
-		["feedback", "Feedback"],
-		["data", "Data"],
-		["layout", "Layout"],
-		["chat", "Chat and utility"],
+	type NavIcon = typeof SwatchIcon;
+
+	const navLinks: Array<[string, string, NavIcon]> = [
+		["foundations", "Foundations", SwatchIcon],
+		["actions", "Actions", MousePointer01Icon],
+		["forms", "Forms", FormIcon],
+		["navigation", "Navigation", Compass01Icon],
+		["overlays", "Overlays", Layers01Icon],
+		["feedback", "Feedback", Message01Icon],
+		["data", "Data", DatabaseIcon],
+		["layout", "Layout", LayoutDashboardIcon],
+		["chat", "Chat and utility", Chat01Icon],
 	];
 </script>
 
 <ModeWatcher />
 <Sidebar.Provider>
-	<Sidebar.Root>
+	<Sidebar.Root collapsible="icon">
 		<Sidebar.Header>
-			<div class="px-2 py-1">
-				<p class="text-sm font-semibold">Catalyst</p>
-				<p class="text-xs text-muted-foreground">Design system</p>
+			<div class="sidebar-head-row flex items-center gap-2 px-2 py-1">
+				<div
+					class="grid size-8 shrink-0 place-items-center rounded-md bg-primary font-serif text-base font-bold text-primary-foreground"
+				>
+					C
+				</div>
+				<div class="sidebar-brand-text min-w-0 flex-1">
+					<p class="truncate text-sm font-semibold">Catalyst</p>
+					<p class="truncate text-xs text-muted-foreground">Design system</p>
+				</div>
+				<SidebarToggle />
 			</div>
 		</Sidebar.Header>
 		<Sidebar.Content>
@@ -39,11 +63,11 @@
 				<Sidebar.GroupLabel>Catalog</Sidebar.GroupLabel>
 				<Sidebar.GroupContent>
 					<Sidebar.Menu>
-						{#each navLinks as [id, label] (id)}
+						{#each navLinks as [id, label, icon] (id)}
 							<Sidebar.MenuItem>
-								<Sidebar.MenuButton>
+								<Sidebar.MenuButton tooltipContent={label}>
 									{#snippet child({ props })}
-										<a href="#{id}" {...props}>{label}</a>
+										<a href="#{id}" {...props}><HugeiconsIcon icon={icon} /><span>{label}</span></a>
 									{/snippet}
 								</Sidebar.MenuButton>
 							</Sidebar.MenuItem>
@@ -53,7 +77,7 @@
 			</Sidebar.Group>
 		</Sidebar.Content>
 		<Sidebar.Footer>
-			<p class="px-2 font-mono text-[11px] text-muted-foreground">preset b1FQgLzTM</p>
+			<p class="sidebar-foot-text px-2 font-mono text-[11px] text-muted-foreground">preset b1FQgLzTM</p>
 		</Sidebar.Footer>
 		<Sidebar.Rail />
 	</Sidebar.Root>
@@ -62,8 +86,8 @@
 		<header
 			class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur"
 		>
-			<Sidebar.Trigger class="-ml-1" />
-			<Separator orientation="vertical" class="mr-2 h-4" />
+			<Sidebar.Trigger class="-ml-1 md:hidden" />
+			<Separator orientation="vertical" class="mr-2 h-4 md:hidden" />
 			<h1 class="text-base font-semibold tracking-tight">Design system</h1>
 			<p class="hidden font-mono text-xs text-muted-foreground md:block">
 				shadcn-svelte · nova · neutral · hugeicons
@@ -88,6 +112,57 @@
 	@media (prefers-reduced-motion: no-preference) {
 		:global(html) {
 			scroll-behavior: smooth;
+		}
+		/* Sidebar open/close: eased width, icon/label crossfade */
+		:global([data-slot="sidebar-gap"]),
+		:global([data-slot="sidebar-container"]) {
+			transition-duration: 350ms;
+			transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		:global([data-sidebar="menu-button"]) {
+			transition:
+				width 350ms cubic-bezier(0.22, 1, 0.36, 1),
+				height 250ms ease,
+				padding 250ms ease,
+				background-color 200ms ease,
+				color 200ms ease;
+		}
+		:global([data-sidebar="menu-button"] svg) {
+			transition:
+				transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+				opacity 200ms ease;
+		}
+		:global([data-sidebar="menu-button"] > span:last-child) {
+			transition:
+				opacity 200ms ease 80ms,
+				transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+		}
+		:global([data-state="collapsed"] [data-sidebar="menu-button"] > span:last-child) {
+			opacity: 0;
+			transform: translateX(-6px);
+			transition-delay: 0ms;
+		}
+		:global([data-state="collapsed"] [data-sidebar="menu-button"] svg) {
+			transform: scale(0.92);
+		}
+		.sidebar-brand-text,
+		.sidebar-foot-text {
+			transition:
+				opacity 180ms ease 60ms,
+				transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+		}
+		:global([data-state="collapsed"]) .sidebar-brand-text,
+		:global([data-state="collapsed"]) .sidebar-foot-text {
+			opacity: 0;
+			transform: translateX(-6px);
+			transition-delay: 0ms;
+		}
+		:global([data-state="collapsed"]) .sidebar-brand-text {
+			position: absolute;
+			visibility: hidden;
+		}
+		:global([data-state="collapsed"]) .sidebar-head-row {
+			flex-direction: column;
 		}
 	}
 </style>
