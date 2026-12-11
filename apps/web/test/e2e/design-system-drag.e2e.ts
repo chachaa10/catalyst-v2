@@ -245,3 +245,105 @@ test("dragging Status onto Company lands Status in Company's slot", async ({ pag
 		"Posted",
 	]);
 });
+
+test("column menu opens above the header so no column data is covered", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.waitForTimeout(500);
+	const thBox = await table.locator('th[data-flex-col="posted"]').boundingBox();
+	if (!thBox) throw new Error("posted header box not found");
+	await table.getByRole("button", { name: "Column options for posted" }).click();
+	const menu = page.getByRole("menu").first();
+	await expect(menu).toBeVisible();
+	await page.waitForTimeout(300);
+	const menuBox = await menu.boundingBox();
+	if (!menuBox) throw new Error("menu box not found");
+	expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(thBox.y + 8);
+	await page.keyboard.press("Escape");
+});
+
+test("Posted filter submenu stays above the data and filters rows", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.waitForTimeout(500);
+	const thBox = await table.locator('th[data-flex-col="posted"]').boundingBox();
+	if (!thBox) throw new Error("posted header box not found");
+	await table.getByRole("button", { name: "Column options for posted" }).click();
+	await page.getByRole("menuitem", { name: /^Filter/ }).hover();
+	const input = page.getByPlaceholder("Filter posted…");
+	await expect(input).toBeVisible();
+	const subBox = await input.boundingBox();
+	if (!subBox) throw new Error("submenu box not found");
+	expect(subBox.y + subBox.height).toBeLessThanOrEqual(thBox.y + 8);
+	await input.fill("2026-07-01");
+	await page.waitForTimeout(400);
+	await expect(table.locator("tbody tr")).toHaveCount(1);
+	await expect(table.locator("tbody")).toContainText("Frontend intern");
+	await page.keyboard.press("Escape");
+});
+
+test("Status filter submenu filters by facet", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.getByRole("button", { name: "Column options for status" }).click();
+	await page.getByRole("menuitem", { name: /^Filter/ }).hover();
+	const draft = page.getByRole("menuitemcheckbox", { name: /Draft/ });
+	await expect(draft).toBeVisible();
+	await draft.click();
+	await page.waitForTimeout(400);
+	await expect(table.locator("tbody tr")).toHaveCount(2);
+	await expect(table.locator("tbody")).not.toContainText("Published");
+	await page.keyboard.press("Escape");
+});
+
+test("left column menu opens to the right, not covering the targeted column", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.waitForTimeout(500);
+	const thBox = await table.locator('th[data-flex-col="title"]').boundingBox();
+	if (!thBox) throw new Error("title header box not found");
+	await table.getByRole("button", { name: "Column options for title" }).click();
+	const menu = page.getByRole("menu").first();
+	await expect(menu).toBeVisible();
+	await page.waitForTimeout(300);
+	const menuBox = await menu.boundingBox();
+	if (!menuBox) throw new Error("menu box not found");
+	// Pushed fully right of the targeted column and below its header, so
+	// the Title header and its left-aligned values stay visible.
+	expect(menuBox.x).toBeGreaterThanOrEqual(thBox.x + thBox.width - 2);
+	expect(menuBox.y).toBeGreaterThanOrEqual(thBox.y + thBox.height - 8);
+	await page.keyboard.press("Escape");
+});
+
+test("second-to-last column menu opens on top", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.waitForTimeout(500);
+	const thBox = await table.locator('th[data-flex-col="applicants"]').boundingBox();
+	if (!thBox) throw new Error("applicants header box not found");
+	await table.getByRole("button", { name: "Column options for applicants" }).click();
+	const menu = page.getByRole("menu").first();
+	await expect(menu).toBeVisible();
+	await page.waitForTimeout(300);
+	const menuBox = await menu.boundingBox();
+	if (!menuBox) throw new Error("menu box not found");
+	expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(thBox.y + 8);
+	await page.keyboard.press("Escape");
+});
+
+test("pinning Company to start keeps the select column first", async ({ page }) => {
+	const table = await gotoTable(page);
+	await table.getByRole("button", { name: "Column options for company" }).click();
+	await page.getByRole("menuitemcheckbox", { name: /Pin to start/ }).click();
+	await page.waitForTimeout(400);
+	await page.keyboard.press("Escape");
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Company",
+		"Title",
+		"Program",
+		"Status",
+		"Applicants",
+		"Posted",
+	]);
+	await expect(table.locator('th[data-flex-col="select"]').getByRole("checkbox")).toBeVisible();
+});

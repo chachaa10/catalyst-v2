@@ -337,9 +337,9 @@
 		}),
 		columns: [
 			{ id: "select", enableSorting: false, enableHiding: false },
-			{ accessorKey: "title", header: "Title" },
-			{ accessorKey: "company", header: "Company" },
-			{ accessorKey: "program", header: "Program" },
+			{ accessorKey: "title", header: "Title", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
+			{ accessorKey: "company", header: "Company", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
+			{ accessorKey: "program", header: "Program", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
 			{
 				accessorKey: "status",
 				header: "Status",
@@ -347,7 +347,7 @@
 					value.length === 0 || value.includes(row.getValue<string>(columnId)),
 			},
 			{ accessorKey: "applicants", header: "Applicants", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
-			{ accessorKey: "posted", header: "Posted" },
+			{ accessorKey: "posted", header: "Posted", filterFn: (row, columnId, value: string) => String(row.getValue(columnId) ?? "").toLowerCase().includes(value.toLowerCase()) },
 		],
 		get data() {
 			return flexPostings;
@@ -384,7 +384,9 @@
 		flexTable.getColumn(columnId)?.setFilterValue(value === "" ? undefined : value);
 	};
 
+
 	const flexPinRank = (id: string) => {
+		if (id === "select") return -1000;
 		const pinning = flexTable.atoms.columnPinning.get();
 		const li = (pinning.start ?? []).indexOf(id);
 		if (li >= 0) return li - 100;
@@ -405,7 +407,20 @@
 				return h ? [h] : [];
 			});
 		const pinned = new Set([...(pinning.start ?? []), ...(pinning.end ?? [])]);
-		return [...pick(pinning.start), ...headers.filter((h) => !pinned.has(h.column.id)), ...pick(pinning.end)];
+		const ordered = [...pick(pinning.start), ...headers.filter((h) => !pinned.has(h.column.id)), ...pick(pinning.end)];
+		// The select checkbox column always stays first, even when another
+		// column is pinned to start.
+		const sel = ordered.find((h) => h.column.id === "select");
+		return sel ? [sel, ...ordered.filter((h) => h !== sel)] : ordered;
+	};
+
+	// The last two visible columns sit at the table's right edge, so their
+	// menu opens on top; every other column gets the menu to its right.
+	const flexIsRightEdgeColumn = (id: string) => {
+		const visible = flexOrderedHeaders()
+			.map((h) => h.column.id)
+			.filter((columnId) => columnId !== "select");
+		return visible.indexOf(id) >= visible.length - 2;
 	};
 
 	let flexDragId = $state<string | null>(null);
@@ -1495,7 +1510,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 
 		{#snippet RenderMenus()}
 			<div class="flex flex-wrap items-start gap-4">
-				<DropdownMenu.Root>
+<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
 							<Button variant="outline" {...props}>Open menu</Button>
@@ -2071,12 +2086,27 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 																	class="size-6 shrink-0 focus-visible:ring-0 focus-visible:border-transparent"
 																	aria-label={"Column options for " + header.column.id}
 																	{...props}
+																	draggable={false}
+																	onmousedown={(e) => e.preventDefault()}
 																>
 																	<HugeiconsIcon icon={ChevronDownIcon} class="size-4" />
 																</Button>
 															{/snippet}
 														</DropdownMenu.Trigger>
-														<DropdownMenu.Content align="end" class="w-48">
+														<DropdownMenu.Content
+																	side={flexIsRightEdgeColumn(header.column.id) ? "top" : "bottom"}
+																	align={flexIsRightEdgeColumn(header.column.id) ? "end" : "start"}
+																	customAnchor={flexIsRightEdgeColumn(header.column.id)
+																		? undefined
+																		: `th[data-flex-col="${header.column.id}"]`}
+																	alignOffset={flexIsRightEdgeColumn(header.column.id)
+																		? undefined
+																		: (typeof document === "undefined"
+																			? 0
+																			: ((document.querySelector(`th[data-flex-col="${header.column.id}"]`) as HTMLElement | null)
+																				?.offsetWidth ?? 0) + 4)}
+																	class="w-48"
+																		>
 															<DropdownMenu.Item onSelect={() => header.column.toggleSorting(false)}>
 																<HugeiconsIcon icon={ArrowUp01Icon} class="size-4" /> Sort ascending {#if header.column.getIsSorted() === "asc"}<HugeiconsIcon icon={Tick02Icon} class="ml-auto size-4" />{/if}
 															</DropdownMenu.Item>
