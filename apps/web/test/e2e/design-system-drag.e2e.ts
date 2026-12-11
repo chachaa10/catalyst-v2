@@ -104,8 +104,8 @@ test("sequential drags accumulate instead of resetting the order", async ({ page
 		"Company",
 		"Title",
 		"Status",
-		"Program",
 		"Applicants",
+		"Program",
 		"Posted",
 	]);
 });
@@ -221,8 +221,8 @@ test("rapid sequential fast drags accumulate with no leftover transforms", async
 		"Company",
 		"Title",
 		"Status",
-		"Program",
 		"Applicants",
+		"Program",
 		"Posted",
 	]);
 	await page.waitForTimeout(600);
@@ -230,4 +230,18 @@ test("rapid sequential fast drags accumulate with no leftover transforms", async
 		els.map((el) => (el instanceof HTMLElement ? el.style.transform : "")),
 	);
 	expect(transforms.every((t) => !t)).toBe(true);
+});
+
+test("dragging Status onto Company lands Status in Company's slot", async ({ page }) => {
+	const table = await gotoTable(page);
+	await realDrag(page, table, "status", "company", 0.25);
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Title",
+		"Status",
+		"Company",
+		"Program",
+		"Applicants",
+		"Posted",
+	]);
 });

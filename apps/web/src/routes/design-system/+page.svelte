@@ -457,14 +457,13 @@
 			...flexTable.getAllColumns().map((c) => c.id).filter((id) => !displayIds.includes(id)),
 		];
 		const from = ids.indexOf(dragged);
-		if (from < 0) return;
+		const to = ids.indexOf(effectiveTargetId);
+		if (from < 0 || to < 0) return;
+		// The dragged column takes the target's slot; the target shifts one
+		// step toward where the dragged column came from (dropping Status on
+		// Company lands Status at Company's index, Company moves right).
 		ids.splice(from, 1);
-		let insertAt = ids.indexOf(effectiveTargetId);
-		if (insertAt < 0) return;
-		// Dropping on the right half of the target inserts after it, left half before.
-		const rect = (pointerEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
-		if (e.clientX - rect.left > rect.width / 2) insertAt += 1;
-		ids.splice(insertAt, 0, dragged);
+		ids.splice(to, 0, dragged);
 		const apply = () => flexTable.setColumnOrder(ids);
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			apply();
