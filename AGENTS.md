@@ -16,6 +16,16 @@ The app uses a modular monolith with vertical slices. Each module has a domain l
 
 The identity module is the reference slice. Read `packages/core/src/modules/identity/README.md`.
 
+## Effect first
+
+Always use Effect TS. Do not write plain TypeScript when Effect can do the job.
+
+- Use Effect services, Layers, and `Effect.gen` for business logic.
+- Use Effect Schema for validation and decoding. Do not add Zod.
+- Use `Effect`, `Result`, and `Option` for fallible or absent values. Do not throw.
+- Use Effect for concurrency, retries, scheduling, and resource handling.
+- Use plain TypeScript only for small pure helpers or framework signatures where Effect adds no value.
+
 ## Error handling
 
 Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `runServerEffect` when the handler must branch on failure. Browser code uses `settle`. Oxlint enforces this rule as `catalyst/no-try`.
