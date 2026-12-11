@@ -1,9 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
-import {
-  RoleScope,
-  UserRole as DatabaseUserRole,
-  UserState,
-} from "@catalyst-v2/db/generated";
+import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type {
   UserRole,
   UserRoleAssignment as UserRoleAssignmentRow,
@@ -46,7 +42,13 @@ const roleToDomain: Record<UserRole, Role> = {
   STUDENT: "student",
 };
 
-const SECTION_SCOPE: RoleScope = RoleScope.SECTION;
+type RoleScope =
+  | "COHORT"
+  | "COMPANY"
+  | "GLOBAL"
+  | "INSTITUTION"
+  | "PROGRAM"
+  | "SECTION";
 
 const scopeToDomain: Record<RoleScope, ScopeType> = {
   COHORT: "cohort",
@@ -66,12 +68,12 @@ const roleToDatabase: Record<Role, UserRole> = {
 };
 
 const scopeToDatabase: Record<ScopeType, RoleScope> = {
-  cohort: RoleScope.COHORT,
-  company: RoleScope.COMPANY,
-  global: RoleScope.GLOBAL,
-  institution: RoleScope.INSTITUTION,
-  program: RoleScope.PROGRAM,
-  section: SECTION_SCOPE,
+  cohort: "COHORT",
+  company: "COMPANY",
+  global: "GLOBAL",
+  institution: "INSTITUTION",
+  program: "PROGRAM",
+  section: "SECTION",
 };
 
 const toDomain = (row: UserRoleAssignmentRow) => ({
@@ -826,9 +828,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
                 await tx.user.update({
                   data: {
                     deactivatedAt: input.active ? null : now,
-                    state: input.active
-                      ? UserState.active
-                      : UserState.deactivated,
+                    state: input.active ? "active" : "deactivated",
                   },
                   where: { id: input.userId },
                 });
