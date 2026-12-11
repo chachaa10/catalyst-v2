@@ -315,7 +315,7 @@
 			</div>
 
 			<div class="mt-4">
-				{@render demo("Font families", RenderFonts)}
+				{@render demo("Font families — usage guide", RenderFonts)}
 			</div>
 
 			<div class="mt-4">
@@ -375,22 +375,80 @@
 
 		{#snippet RenderFonts()}
 			<div class="grid gap-4 sm:grid-cols-3">
-				{#each [["--font-sans", "IBM Plex Sans", "font-sans"], ["--font-serif", "IBM Plex Serif", "font-serif"], ["--font-mono", "IBM Plex Mono", "font-mono"]] as [token, name, cls] (token)}
-					<div class="rounded-md border p-3">
-						<p class="font-mono text-[11px] text-muted-foreground">{token}</p>
-						<p class="mt-2 text-lg {cls}">{name}</p>
-						<p class="mt-1 text-sm text-muted-foreground {cls}">
-							The quick brown fox jumps over the lazy dog.
-						</p>
-						<div class="mt-2 flex gap-3 text-base {cls}">
-							<span class="font-normal">Ag</span>
-							<span class="font-medium">Ag</span>
-							<span class="font-semibold">Ag</span>
-							<span class="font-bold">Ag</span>
-						</div>
+				<div class="rounded-md border p-3">
+					<p class="font-mono text-[11px] text-muted-foreground">--font-sans</p>
+					<p class="mt-2 font-sans text-lg">IBM Plex Sans</p>
+					<p class="mt-1 font-sans text-sm text-muted-foreground">
+						The quick brown fox jumps over the lazy dog.
+					</p>
+					<div class="mt-2 flex gap-3 font-sans text-base">
+						<span class="font-normal">Ag</span>
+						<span class="font-medium">Ag</span>
+						<span class="font-semibold">Ag</span>
+						<span class="font-bold">Ag</span>
 					</div>
-				{/each}
+					<Separator class="my-3" />
+					<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Use for</p>
+					<ul class="mt-1.5 list-disc space-y-1 pl-4 text-sm">
+						<li>Default UI text: body copy, form labels and inputs</li>
+						<li>Buttons, navigation, menus, and badges</li>
+						<li>Table cells and descriptions written as prose</li>
+					</ul>
+					<p class="mt-2 text-xs text-muted-foreground">
+						<span class="font-semibold">Avoid:</span> identifiers and code — use Mono.
+					</p>
+				</div>
+				<div class="rounded-md border p-3">
+					<p class="font-mono text-[11px] text-muted-foreground">--font-serif</p>
+					<p class="mt-2 font-serif text-lg">IBM Plex Serif</p>
+					<p class="mt-1 font-serif text-sm text-muted-foreground">
+						The quick brown fox jumps over the lazy dog.
+					</p>
+					<div class="mt-2 flex gap-3 font-serif text-base">
+						<span class="font-normal">Ag</span>
+						<span class="font-medium">Ag</span>
+						<span class="font-semibold">Ag</span>
+						<span class="font-bold">Ag</span>
+					</div>
+					<Separator class="my-3" />
+					<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Use for</p>
+					<ul class="mt-1.5 list-disc space-y-1 pl-4 text-sm">
+						<li>Section and page headings</li>
+						<li>Long-form reading: announcements, narratives, descriptions</li>
+						<li>Editorial emphasis and pull quotes</li>
+					</ul>
+					<p class="mt-2 text-xs text-muted-foreground">
+						<span class="font-semibold">Avoid:</span> buttons, controls, and dense small text.
+					</p>
+				</div>
+				<div class="rounded-md border p-3">
+					<p class="font-mono text-[11px] text-muted-foreground">--font-mono</p>
+					<p class="mt-2 font-mono text-lg">IBM Plex Mono</p>
+					<p class="mt-1 font-mono text-sm text-muted-foreground">
+						The quick brown fox jumps over the lazy dog.
+					</p>
+					<div class="mt-2 flex gap-3 font-mono text-base">
+						<span class="font-normal">Ag</span>
+						<span class="font-medium">Ag</span>
+						<span class="font-semibold">Ag</span>
+						<span class="font-bold">Ag</span>
+					</div>
+					<Separator class="my-3" />
+					<p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Use for</p>
+					<ul class="mt-1.5 list-disc space-y-1 pl-4 text-sm">
+						<li>IDs and codes: student/employee IDs, program codes, slugs</li>
+						<li>Status values, settings and flag keys in admin/audit views</li>
+						<li>Standalone numbers: hours, quotas, timestamps, file sizes</li>
+						<li>Token names and labels in this catalog</li>
+					</ul>
+					<p class="mt-2 text-xs text-muted-foreground">
+						<span class="font-semibold">Avoid:</span> paragraphs, headings, and buttons meant to be read as prose.
+					</p>
+				</div>
 			</div>
+			<p class="mt-3 text-sm text-muted-foreground">
+				Rule of thumb — prose → Sans, display and long-form → Serif, data and code → Mono.
+			</p>
 		{/snippet}
 
 		{#snippet RenderStateTokens()}
@@ -418,7 +476,7 @@
 				<div class="flex flex-wrap gap-2">
 					{#each programs as program (program.code)}
 						<span
-							class="rounded-full px-3 py-1 text-sm font-semibold"
+							class="rounded-full px-3 py-1 font-mono text-sm font-semibold"
 							style="background: var(--program-{program.code.toLowerCase()}-soft); color: var(--program-{program.code.toLowerCase()}-ink)"
 						>
 							{program.code}
@@ -451,7 +509,7 @@
 						<div class="mt-1.5 flex flex-wrap gap-1.5">
 							{#each group.values as entry (entry.value)}
 								<span
-									class="rounded-full px-2 py-0.5 text-xs font-medium {toneClasses[entry.tone]}"
+									class="rounded-full px-2 py-0.5 font-mono text-xs font-medium {toneClasses[entry.tone]}"
 								>
 									{entry.value.replaceAll("_", " ")}
 								</span>
