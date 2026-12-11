@@ -2058,14 +2058,11 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 														icon={flexColumnIcons[header.column.id] ?? FormIcon}
 														class="size-4 shrink-0 text-muted-foreground"
 													/>
-													<Button
-														variant="ghost"
-														size="sm"
-														class="h-8 flex-1 cursor-grab justify-start px-1 text-left text-muted-foreground transition-colors hover:bg-transparent hover:font-bold hover:text-foreground active:cursor-grabbing dark:hover:bg-transparent focus-visible:font-bold focus-visible:text-foreground focus-visible:ring-0 focus-visible:border-transparent"
-														onclick={() => header.column.toggleSorting()}
+													<span
+														class="inline-flex h-8 flex-1 cursor-grab items-center justify-start gap-1 px-1 text-left text-sm font-medium text-muted-foreground transition-colors hover:font-bold hover:text-foreground active:cursor-grabbing"
 													>
 														<span class="flex-1 text-left"><FlexRender {header} /></span>
-													</Button>
+													</span>
 													<DropdownMenu.Root>
 														<DropdownMenu.Trigger>
 															{#snippet child({ props })}

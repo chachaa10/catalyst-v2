@@ -110,11 +110,29 @@ test("sequential drags accumulate instead of resetting the order", async ({ page
 	]);
 });
 
-test("plain click still sorts without reordering", async ({ page }) => {
+test("clicking the title does not sort or reorder", async ({ page }) => {
 	const table = await gotoTable(page);
-	await table.locator('th[data-flex-col="title"] button', { hasText: "Title" }).first().click();
+	await table.locator('th[data-flex-col="title"] span', { hasText: "Title" }).first().click();
 	await page.waitForTimeout(500);
 	expect(await columnOrder(table)).toEqual(INITIAL_ORDER);
+	await expect(table.locator('th[data-flex-col="title"]')).toHaveAttribute("aria-sort", "none");
+	await expect(table.locator("tbody tr").first()).toContainText("Frontend intern");
+});
+
+test("dragging a column does not sort it", async ({ page }) => {
+	const table = await gotoTable(page);
+	await jumpDrag(page, table, "title", "company", 0.75);
+	await expect.poll(() => columnOrder(table)).toEqual([
+		"",
+		"Company",
+		"Title",
+		"Program",
+		"Status",
+		"Applicants",
+		"Posted",
+	]);
+	await expect(table.locator('th[data-flex-col="title"]')).toHaveAttribute("aria-sort", "none");
+	await expect(table.locator('th[data-flex-col="company"]')).toHaveAttribute("aria-sort", "none");
 });
 
 test("chevron menu still opens without reordering", async ({ page }) => {
