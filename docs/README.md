@@ -13,6 +13,7 @@ Source and tests define what Catalyst does today. These documents explain why, r
 ## Engineering
 
 - [Architecture](architecture.md), [design decisions](design/shared/design-decisions.md), and [coding standards](../CODING_STANDARDS.md)
+- [Frozen schema spec](requirements/catalyst.dbml) ([`views.sql`](requirements/views.sql)), [Phase 0 delta manifest](phase0-delta-manifest.md), and [ADR 0001](adr/0001-incremental-schema-sync.md) — incremental migration strategy
 - [UI system](ui-system.md) and [data path policies](data-path-policies.md)
 - [Local setup and deployment](../README.md), [database changes](../packages/db/prisma/README.md), and [reference module](../packages/core/src/modules/identity/README.md)
 - [Domain docs](agents/domain.md), [local sign-in](agents/dev-login.md), [toolchain](agents/toolchain.md), [issue tracker](agents/issue-tracker.md), and [triage labels](agents/triage-labels.md)
