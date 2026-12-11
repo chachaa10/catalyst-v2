@@ -357,3 +357,16 @@ test("body rows alternate background colors", async ({ page }) => {
 	expect(backgrounds[1]).not.toBe(backgrounds[0]);
 	expect(backgrounds[2]).toBe(backgrounds[0]);
 });
+
+test("program cells use their foundation soft/ink colors", async ({ page }) => {
+	const table = await gotoTable(page);
+	const cells = table.locator('td[data-flex-col="program"] span');
+	const total = await cells.count();
+	expect(total).toBeGreaterThanOrEqual(3);
+	const backgrounds = await cells.evaluateAll((els) =>
+		els.map((el) => getComputedStyle(el).backgroundColor),
+	);
+	for (const bg of backgrounds) expect(bg).not.toBe("rgba(0, 0, 0, 0)");
+	// Distinct programs get distinct foundation hues.
+	expect(new Set(backgrounds).size).toBeGreaterThanOrEqual(2);
+});

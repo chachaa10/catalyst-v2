@@ -2204,7 +2204,12 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 														{cell.getValue()}
 													</span>
 												{:else if cell.column.id === "program"}
-													<span class="font-mono text-xs">{cell.getValue()}</span>
+													<span
+														class="rounded-full px-2 py-0.5 font-mono text-xs font-medium"
+														style="background: var(--program-{String(cell.getValue()).toLowerCase()}-soft); color: var(--program-{String(cell.getValue()).toLowerCase()}-ink)"
+													>
+														{cell.getValue()}
+													</span>
 												{:else if cell.column.id === "applicants"}
 													<span class="block text-right">{cell.getValue()}</span>
 												{:else}
