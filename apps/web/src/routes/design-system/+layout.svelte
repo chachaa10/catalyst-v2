@@ -5,6 +5,7 @@
 		DatabaseIcon,
 		FormIcon,
 		LayoutDashboardIcon,
+		LayoutTemplateIcon,
 		Layers01Icon,
 		Message01Icon,
 		Moon01Icon,
@@ -37,6 +38,7 @@
 		["feedback", "Feedback", Message01Icon],
 		["data", "Data", DatabaseIcon],
 		["layout", "Layout", LayoutDashboardIcon],
+		["patterns", "Patterns", LayoutTemplateIcon],
 		["chat", "Chat and utility", Chat01Icon],
 	];
 </script>

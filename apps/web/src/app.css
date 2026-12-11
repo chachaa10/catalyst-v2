@@ -421,6 +421,14 @@
 		--scrollbar-thumb: color-mix(in oklch, var(--foreground) 50%, transparent);
 		--scrollbar-track: transparent;
 		scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+		--ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+		--ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+		--duration-fast: 150ms;
+		--duration-base: 250ms;
+		--duration-slow: 350ms;
+		--z-sidebar: 10;
+		--z-topbar: 40;
+		--z-overlay: 50;
 	}
 	.dark {
 		color-scheme: dark;
