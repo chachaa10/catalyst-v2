@@ -426,22 +426,37 @@
 		}
 	};
 
-	const flexDragOver = (e: Event, id: string) => {
+	const flexDragOver = (e: DragEvent, id: string) => {
+		if (id === "select") {
+			flexOverId = null;
+			return;
+		}
 		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
 		flexOverId = id;
 	};
 
-	const flexDrop = async (e: Event, targetId: string) => {
+	const flexDrop = async (e: DragEvent, targetId: string) => {
 		e.preventDefault();
 		const dragged = flexDragId;
 		flexOverId = null;
-		if (!dragged || dragged === targetId) return;
-		const ids = flexTable.getAllColumns().map((c) => c.id);
+		if (!dragged || dragged === targetId || targetId === "select") return;
+		// Start from the CURRENT display order (visible, pin-aware), not the
+		// column definition order — otherwise a second drag corrupts the first.
+		const displayIds = flexOrderedHeaders().map((h) => h.column.id);
+		const ids = [
+			...displayIds,
+			...flexTable.getAllColumns().map((c) => c.id).filter((id) => !displayIds.includes(id)),
+		];
 		const from = ids.indexOf(dragged);
-		const to = ids.indexOf(targetId);
-		if (from < 0 || to < 0) return;
+		if (from < 0) return;
 		ids.splice(from, 1);
-		ids.splice(to, 0, dragged);
+		let insertAt = ids.indexOf(targetId);
+		if (insertAt < 0) return;
+		// Dropping on the right half of the target inserts after it, left half before.
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		if (e.clientX - rect.left > rect.width / 2) insertAt += 1;
+		ids.splice(insertAt, 0, dragged);
 		const apply = () => flexTable.setColumnOrder(ids);
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			apply();
