@@ -11,15 +11,21 @@
 <Button
 	variant="ghost"
 	size="icon"
-	class="sidebar-toggle size-8 shrink-0"
+	class="sidebar-toggle group relative size-9 shrink-0 overflow-hidden p-0"
 	onclick={() => sidebar.toggle()}
 	aria-label="Toggle Sidebar"
 >
-	<HugeiconsIcon
-		icon={ChevronLeftIcon}
-		class="transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] {sidebar.state ===
+	<img
+		src="/catalyst-logo.png"
+		alt="Catalyst"
+		class="absolute inset-0 m-auto size-8 object-contain transition duration-200 group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0"
+	/>
+	<span
+		class="absolute inset-0 grid place-items-center opacity-0 transition duration-300 group-hover:opacity-100 group-focus-visible:opacity-100 {sidebar.state ===
 		'collapsed'
 			? 'rotate-180'
 			: ''}"
-	/>
+	>
+		<HugeiconsIcon icon={ChevronLeftIcon} />
+	</span>
 </Button>

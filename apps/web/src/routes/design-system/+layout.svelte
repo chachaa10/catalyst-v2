@@ -46,16 +46,11 @@
 	<Sidebar.Root collapsible="icon">
 		<Sidebar.Header>
 			<div class="sidebar-head-row flex items-center gap-2 px-2 py-1">
-				<div
-					class="grid size-8 shrink-0 place-items-center rounded-md bg-primary font-serif text-base font-bold text-primary-foreground"
-				>
-					C
-				</div>
+				<SidebarToggle />
 				<div class="sidebar-brand-text min-w-0 flex-1">
 					<p class="truncate text-sm font-semibold">Catalyst</p>
 					<p class="truncate text-xs text-muted-foreground">Design system</p>
 				</div>
-				<SidebarToggle />
 			</div>
 		</Sidebar.Header>
 		<Sidebar.Content>
