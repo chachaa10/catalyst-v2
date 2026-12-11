@@ -26,3 +26,5 @@ vite.config.ts.timestamp-*
 !.env.schema
 /src/env.generated.ts
 .devtools
+
+.pi/
