@@ -1,623 +1,188 @@
+@layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
-@custom-variant data-open {
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-closed {
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-checked {
-  &:where([data-state="checked"]),
-  &:where([data-checked]:not([data-checked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-unchecked {
-  &:where([data-state="unchecked"]),
-  &:where([data-unchecked]:not([data-unchecked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-selected {
-  &:where([data-selected="true"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-disabled {
-  &:where([data-disabled="true"]),
-  &:where([data-disabled]:not([data-disabled="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-active {
-  &:where([data-state="active"]),
-  &:where([data-active]:not([data-active="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-horizontal {
-  &:where([data-orientation="horizontal"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-vertical {
-  &:where([data-orientation="vertical"]) {
-    @slot;
-  }
-}
-
 @font-face {
-  font-family: "Libre Franklin";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("/fonts/libre-franklin-latin.woff2") format("woff2");
+	font-family: "IBM Plex Sans";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-sans-400.woff2") format("woff2");
 }
+@font-face {
+	font-family: "IBM Plex Sans";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-sans-500.woff2") format("woff2");
+}
+@font-face {
+	font-family: "IBM Plex Sans";
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-sans-600.woff2") format("woff2");
+}
+@font-face {
+	font-family: "IBM Plex Sans";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-sans-700.woff2") format("woff2");
+}
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-mono-400.ttf") format("truetype");
+}
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-mono-500.ttf") format("truetype");
+}
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-mono-600.ttf") format("truetype");
+}
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url("/fonts/ibm-plex-mono-700.ttf") format("truetype");
+}
+
 
 :root {
-  --radius: 0.625rem;
-  --background: #f1f4f9;
-  --foreground: #1e293b;
-  --card: #ffffff;
-  --card-foreground: #1e293b;
-  --popover: #ffffff;
-  --popover-foreground: #1e293b;
-  --primary: #0070c0;
-  --primary-foreground: #ffffff;
-  --secondary: #eef2f8;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5fa;
-  --muted-foreground: #5e6e84;
-  --accent: #e7f2fb;
-  --accent-foreground: #005a9e;
-  --destructive: #a33a2b;
-  --destructive-foreground: #ffffff;
-  --border: #cbd5e1;
-  --input: #cbd5e1;
-  --ring: #0070c0;
-  --wallet-deep: #0b3d91;
-  --wallet-accent: #2f7bff;
-  --sidebar: var(--card);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-
-  /* Table header and quiet inset surfaces. */
-  --table-head: #e6ecf5;
-  --table-head-ink: #55647a;
-
-  /* Semantic roles. Each role has a mark, an ink for text on the soft fill,
-     and the soft fill itself. The pairs pass 4.5:1. */
-  --primary-soft: #e0f0fd;
-  --primary-ink: #005a9e;
-  --link: #0070c0;
-  --attention: #ff6600;
-  --attention-soft: #ffede0;
-  --attention-ink: #b34700;
-  --success: #2f6b4f;
-  --success-soft: #e6f2ec;
-  --success-ink: #2f6b4f;
-  --warning: #8a5a12;
-  --warning-soft: #fbf0da;
-  --warning-ink: #8a5a12;
-  --danger: #a33a2b;
-  --danger-soft: #f8e6e1;
-  --danger-ink: #a33a2b;
-  --category-plum: #5b4277;
-  --category-plum-soft: #eee8f6;
-
-  /* Wayfinding hues. One hue for each admin group. The hue marks the
-     place, never the action. Action stays primary blue. */
-  --group-home: #0070c0;
-  --group-home-soft: #e7f2fb;
-  --group-home-ink: #005a9e;
-  --group-setup: #0f766e;
-  --group-setup-soft: #e4f2f0;
-  --group-setup-ink: #0b5c56;
-  --group-people: #6d28d9;
-  --group-people-soft: #eeeafe;
-  --group-people-ink: #5b21b6;
-  --group-companies: #15803d;
-  --group-companies-soft: #e9f5ee;
-  --group-companies-ink: #116232;
-  --group-records: #a16207;
-  --group-records-soft: #fbf4e4;
-  --group-records-ink: #7c4a03;
-  --group-output: #be123c;
-  --group-output-soft: #fde9ef;
-  --group-output-ink: #9f1239;
-
-  --group: var(--group-home);
-  --group-soft: var(--group-home-soft);
-  --group-ink: var(--group-home-ink);
-}
-
-/* A group sets the three variables below on its own container. Every child
-   reads them, so one attribute carries the section hue. */
-[data-group="home"] {
-  --group: var(--group-home);
-  --group-soft: var(--group-home-soft);
-  --group-ink: var(--group-home-ink);
-}
-
-[data-group="setup"] {
-  --group: var(--group-setup);
-  --group-soft: var(--group-setup-soft);
-  --group-ink: var(--group-setup-ink);
-}
-
-[data-group="people"] {
-  --group: var(--group-people);
-  --group-soft: var(--group-people-soft);
-  --group-ink: var(--group-people-ink);
-}
-
-[data-group="companies"] {
-  --group: var(--group-companies);
-  --group-soft: var(--group-companies-soft);
-  --group-ink: var(--group-companies-ink);
-}
-
-[data-group="records"] {
-  --group: var(--group-records);
-  --group-soft: var(--group-records-soft);
-  --group-ink: var(--group-records-ink);
-}
-
-[data-group="output"] {
-  --group: var(--group-output);
-  --group-soft: var(--group-output-soft);
-  --group-ink: var(--group-output-ink);
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.145 0 0);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.145 0 0);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.145 0 0);
+	--primary: oklch(0.488 0.243 264.376);
+	--primary-foreground: oklch(0.97 0.014 254.604);
+	--secondary: oklch(0.967 0.001 286.375);
+	--secondary-foreground: oklch(0.21 0.006 285.885);
+	--muted: oklch(0.97 0 0);
+	--muted-foreground: oklch(0.556 0 0);
+	--accent: oklch(0.488 0.243 264.376);
+	--accent-foreground: oklch(0.97 0.014 254.604);
+	--destructive: oklch(0.577 0.245 27.325);
+	--border: oklch(0.922 0 0);
+	--input: oklch(0.922 0 0);
+	--ring: oklch(0.708 0 0);
+	--chart-1: oklch(0.809 0.105 251.813);
+	--chart-2: oklch(0.623 0.214 259.815);
+	--chart-3: oklch(0.546 0.245 262.881);
+	--chart-4: oklch(0.488 0.243 264.376);
+	--chart-5: oklch(0.424 0.199 265.638);
+	--radius: 0.625rem;
+	--sidebar: oklch(0.985 0 0);
+	--sidebar-foreground: oklch(0.145 0 0);
+	--sidebar-primary: oklch(0.546 0.245 262.881);
+	--sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+	--sidebar-accent: oklch(0.97 0 0);
+	--sidebar-accent-foreground: oklch(0.205 0 0);
+	--sidebar-border: oklch(0.922 0 0);
+	--sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
-  --background: #0b1220;
-  --foreground: #f1f5f9;
-  --card: #151f2e;
-  --card-foreground: #f1f5f9;
-  --popover: #1b2536;
-  --popover-foreground: #f1f5f9;
-  --primary: #0070c0;
-  --primary-foreground: #ffffff;
-  --secondary: #1e293b;
-  --secondary-foreground: #f1f5f9;
-  --muted: #1b2536;
-  --muted-foreground: #9fb0c6;
-  --accent: #16304d;
-  --accent-foreground: #e7f2fb;
-  --destructive: #d16a55;
-  --destructive-foreground: #ffffff;
-  --border: #334155;
-  --input: #334155;
-  --ring: #4aa8f0;
-  --wallet-deep: #8fb8ff;
-  --wallet-accent: #5ea2ff;
-
-  --table-head: #1b2536;
-  --table-head-ink: #b4c2d4;
-  --primary-soft: #16304d;
-  --primary-ink: #8fc7f5;
-  --link: #5fb6f5;
-  --attention: #ff9350;
-  --attention-soft: #3a2110;
-  --attention-ink: #ffb27a;
-  --success: #6ee7a8;
-  --success-soft: #10301f;
-  --success-ink: #6ee7a8;
-  --warning: #f3c969;
-  --warning-soft: #33280f;
-  --warning-ink: #f3c969;
-  --danger: #f28b74;
-  --danger-soft: #3a1a16;
-  --danger-ink: #f28b74;
-  --category-plum: #c4b5fd;
-  --category-plum-soft: #2e2141;
-
-  --group-home: #4aa8f0;
-  --group-home-soft: #12304a;
-  --group-home-ink: #cfe6fb;
-  --group-setup: #35b9ae;
-  --group-setup-soft: #10322f;
-  --group-setup-ink: #b8ede7;
-  --group-people: #a78bfa;
-  --group-people-soft: #241c43;
-  --group-people-ink: #ded3fd;
-  --group-companies: #34c77b;
-  --group-companies-soft: #10301f;
-  --group-companies-ink: #bff0d3;
-  --group-records: #e0a93c;
-  --group-records-soft: #33280f;
-  --group-records-ink: #f6e3bd;
-  --group-output: #f06392;
-  --group-output-soft: #3a1526;
-  --group-output-ink: #fbd0de;
-}
-
-@theme {
-  --font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
-  --text-meta: 0.8125rem;
-
-  /* Front Desk tokens. */
-  --color-primary-hover: #005a9e;
-  --color-attention-hover: #e65c00;
-  --color-ink: #1e293b;
-  --color-ink-muted: #64748b;
-  --color-line: #cbd5e1;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
-
-  --radius-control: 0.625rem;
-  --radius-panel: 1rem;
-  --shadow-lcc-panel: 0 16px 40px -12px rgb(15 23 42 / 24%);
-  --ease-lcc: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--background: oklch(0.145 0 0);
+	--foreground: oklch(0.985 0 0);
+	--card: oklch(0.205 0 0);
+	--card-foreground: oklch(0.985 0 0);
+	--popover: oklch(0.205 0 0);
+	--popover-foreground: oklch(0.985 0 0);
+	--primary: oklch(0.424 0.199 265.638);
+	--primary-foreground: oklch(0.97 0.014 254.604);
+	--secondary: oklch(0.274 0.006 286.033);
+	--secondary-foreground: oklch(0.985 0 0);
+	--muted: oklch(0.269 0 0);
+	--muted-foreground: oklch(0.708 0 0);
+	--accent: oklch(0.424 0.199 265.638);
+	--accent-foreground: oklch(0.97 0.014 254.604);
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.556 0 0);
+	--chart-1: oklch(0.809 0.105 251.813);
+	--chart-2: oklch(0.623 0.214 259.815);
+	--chart-3: oklch(0.546 0.245 262.881);
+	--chart-4: oklch(0.488 0.243 264.376);
+	--chart-5: oklch(0.424 0.199 265.638);
+	--sidebar: oklch(0.205 0 0);
+	--sidebar-foreground: oklch(0.985 0 0);
+	--sidebar-primary: oklch(0.623 0.214 259.815);
+	--sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+	--sidebar-accent: oklch(0.269 0 0);
+	--sidebar-accent-foreground: oklch(0.985 0 0);
+	--sidebar-border: oklch(1 0 0 / 10%);
+	--sidebar-ring: oklch(0.556 0 0);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-wallet-deep: var(--wallet-deep);
-  --color-wallet-accent: var(--wallet-accent);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-table-head: var(--table-head);
-  --color-table-head-ink: var(--table-head-ink);
-  --color-group: var(--group);
-  --color-group-soft: var(--group-soft);
-  --color-group-ink: var(--group-ink);
-  --color-primary-soft: var(--primary-soft);
-  --color-primary-ink: var(--primary-ink);
-  --color-link: var(--link);
-  --color-attention: var(--attention);
-  --color-attention-soft: var(--attention-soft);
-  --color-attention-ink: var(--attention-ink);
-  --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
-  --color-success-ink: var(--success-ink);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-warning-ink: var(--warning-ink);
-  --color-danger: var(--danger);
-  --color-danger-soft: var(--danger-soft);
-  --color-danger-ink: var(--danger-ink);
-  --color-category-plum: var(--category-plum);
-  --color-category-plum-soft: var(--category-plum-soft);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+	--font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar: var(--sidebar);
+	--color-chart-5: var(--chart-5);
+	--color-chart-4: var(--chart-4);
+	--color-chart-3: var(--chart-3);
+	--color-chart-2: var(--chart-2);
+	--color-chart-1: var(--chart-1);
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--color-foreground: var(--foreground);
+	--color-background: var(--background);
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-
-  h1,
-  h2,
-  h3 {
-    text-wrap: balance;
-  }
-
-  p {
-    text-wrap: pretty;
-  }
-
-  html {
-    accent-color: var(--primary);
-    caret-color: var(--primary);
-    scrollbar-color: #b9c4d4 transparent;
-    scrollbar-width: thin;
-  }
-
-  ::selection {
-    background-color: #cfe4fa;
-    color: #0b3a5e;
-  }
-
-  html.dark {
-    scrollbar-color: #3a4658 transparent;
-  }
-
-  .dark ::selection {
-    background-color: #1d4f7a;
-    color: #f1f5f9;
-  }
-}
-
-body {
-  @apply bg-background text-foreground;
-}
-
-html:has(.workspace-shell),
-html:has(.app-shell) {
-  overflow: hidden;
-}
-
-/* The group band. A soft section tint sits behind the page header and fades
-   into the canvas, so the page still reads as one surface. */
-.admin-band {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--group-soft) 85%, var(--background)) 0,
-    var(--background) 220px
-  );
-  background-repeat: no-repeat;
-}
-
-.select-chevron {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 0.75rem center;
-  background-repeat: no-repeat;
-  background-size: 1rem;
-  padding-right: 2.25rem;
-}
-
-.auth-shell {
-  @apply bg-background text-foreground min-h-svh;
-}
-
-.app-shell {
-  @apply grid h-svh grid-rows-[auto_1fr];
-}
-
-.workspace-shell {
-  @apply h-svh overflow-hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .auth-panel {
-    animation: auth-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-}
-
-@keyframes auth-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/*
- * DESIGN.md asks for a 44px touch target and a 48px form control.
- * A coarse pointer is a phone or a tablet, where the whole control must carry
- * the target. A mouse keeps the compact control, so no desktop surface moves.
- */
-@media (pointer: coarse) {
-  button,
-  [data-slot="button"],
-  [role="button"],
-  [role="tab"],
-  summary {
-    min-height: 2.75rem;
-  }
-
-  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
-  select,
-  textarea {
-    min-height: 3rem;
-  }
-}
-
-/*
- * The action toast. A toast reports what an action just did. It sits above the
- * page, keeps a neutral surface, and pairs every tone with its own icon shape,
- * so the meaning survives color blindness and a grayscale screen.
- */
-[data-sonner-toaster] {
-  font-family: var(--font-sans);
-  width: min(27rem, calc(100vw - 2rem));
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast {
-  align-items: start;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  box-shadow: var(--shadow-lcc-panel);
-  color: var(--popover-foreground);
-  column-gap: 0.75rem;
-  display: grid;
-  font-size: 1rem;
-  grid-template-columns: auto minmax(0, 1fr);
-  padding: 0.875rem 1rem;
-  row-gap: 0.625rem;
-  width: min(22.5rem, calc(100vw - 2rem));
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-content] {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button],
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-cancel] {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: start;
-  margin: 0;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-title] {
-  color: var(--popover-foreground);
-  font-size: 1rem;
-  font-weight: 650;
-  line-height: 1.5;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-description] {
-  color: var(--muted-foreground);
-  font-size: 1rem;
-  line-height: 1.5;
-  opacity: 1;
-  text-wrap: pretty;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] {
-  align-items: center;
-  border-radius: 0.5rem;
-  display: grid;
-  flex-shrink: 0;
-  height: 2rem;
-  justify-content: center;
-  margin: 0;
-  place-items: center;
-  width: 2rem;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-icon] svg {
-  height: 1.125rem;
-  margin: 0;
-  width: 1.125rem;
-}
-
-[data-sonner-toaster]
-  [data-sonner-toast].cn-toast[data-type="success"]
-  [data-icon] {
-  background: var(--success-soft);
-  color: var(--success-ink);
-}
-
-[data-sonner-toaster]
-  [data-sonner-toast].cn-toast[data-type="error"]
-  [data-icon] {
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-}
-
-[data-sonner-toaster]
-  [data-sonner-toast].cn-toast[data-type="warning"]
-  [data-icon] {
-  background: var(--warning-soft);
-  color: var(--warning-ink);
-}
-
-[data-sonner-toaster]
-  [data-sonner-toast].cn-toast[data-type="info"]
-  [data-icon] {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button] {
-  background: var(--primary);
-  border-radius: 0.5rem;
-  color: var(--primary-foreground);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  height: 2.25rem;
-  padding-inline: 0.875rem;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button]:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
-}
-
-[data-sonner-toaster] [data-sonner-toast].cn-toast [data-close-button] {
-  background: var(--popover);
-  border: 1px solid var(--border);
-  color: var(--popover-foreground);
-  height: 1.75rem;
-  inset-inline-end: -0.375rem;
-  inset-inline-start: auto;
-  top: -0.375rem;
-  width: 1.75rem;
-}
-
-[data-sonner-toaster]
-  [data-sonner-toast].cn-toast
-  [data-close-button]:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
-}
-
-@media (pointer: coarse) {
-  [data-sonner-toaster] [data-sonner-toast].cn-toast [data-close-button] {
-    height: 2.75rem;
-    width: 2.75rem;
-  }
-
-  [data-sonner-toaster] [data-sonner-toast].cn-toast [data-button] {
-    height: 2.75rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-sonner-toaster] [data-sonner-toast].cn-toast {
-    animation-duration: 0.01ms;
-    transition-duration: 0.01ms;
-  }
-}
-
-@media (forced-colors: active) {
-  [data-sonner-toaster] [data-sonner-toast].cn-toast {
-    border: 2px solid CanvasText;
-  }
-}
-
-@media print {
-  :root,
-  .dark {
-    --background: #f1f4f9;
-    --foreground: #1e293b;
-    --card: #ffffff;
-    --card-foreground: #1e293b;
-    --muted-foreground: #5e6e84;
-    --wallet-deep: #0b3d91;
-  }
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+	html {
+		@apply font-sans;
+	}
 }
