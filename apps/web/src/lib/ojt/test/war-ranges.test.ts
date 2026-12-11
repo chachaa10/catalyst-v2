@@ -1,3 +1,4 @@
+import { Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +9,13 @@ import {
   parseDayRanges,
   toRangeFields,
 } from "@/lib/ojt/war-ranges";
-import { warDraftSchema } from "@/lib/ojt/war-schema";
+import {
+  schemaIssues,
+  warDraftSchema,
+} from "@/lib/ojt/war-schema";
+
+const parseDraft = (input: (typeof warDraftSchema)["Encoded"]) =>
+  Schema.decodeResult(warDraftSchema)(input);
 
 interface DraftDay {
   accomplishments: string;
@@ -215,7 +222,7 @@ describe("the range fields of a saved day", () => {
 
 describe("the draft schema with split shifts", () => {
   it("accepts a day with two ranges", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           day([
@@ -226,15 +233,15 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeTruthy();
-    expect(result.data?.days[0]?.timeRanges).toStrictEqual([
+    expect(Result.isSuccess(result)).toBeTruthy();
+    expect(result._tag === "Success" ? result.success.days[0]?.timeRanges : undefined).toStrictEqual([
       { end: "12:00", start: "08:00" },
       { end: "21:00", start: "13:00" },
     ]);
   });
 
   it("reports an overlapping range on the day that holds it", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           day([{ end: "17:00", start: "08:00" }]),
@@ -246,19 +253,19 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeFalsy();
-    expect(result.error?.issues[0]?.path).toStrictEqual([
-      "days",
-      1,
-      "timeRanges",
-    ]);
-    expect(result.error?.issues[0]?.message).toBe(
+    expect(Result.isFailure(result)).toBeTruthy();
+    const issues = result._tag === "Failure" ? schemaIssues(result.failure) : [];
+    const overlap = issues.find((entry) =>
+      entry.message.includes("overlaps another range")
+    );
+    expect(overlap?.path).toStrictEqual(["days", 1, "timeRanges"]);
+    expect(overlap?.message).toBe(
       "This range overlaps another range on the same day."
     );
   });
 
   it("keeps the net time separate from the ranges", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           {
@@ -271,9 +278,9 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeTruthy();
-    expect(result.data?.days[0]?.hours).toBe(15);
-    expect(result.data?.days[0]?.minutes).toBe(30);
+    expect(Result.isSuccess(result)).toBeTruthy();
+    expect(result._tag === "Success" ? result.success.days[0]?.hours : undefined).toBe(15);
+    expect(result._tag === "Success" ? result.success.days[0]?.minutes : undefined).toBe(30);
   });
 
   it("fails a day with more ranges than the screen allows", () => {
@@ -285,8 +292,8 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    const result = warDraftSchema.safeParse(draft({ days: [day(ranges)] }));
+    const result = parseDraft(draft({ days: [day(ranges)] }));
 
-    expect(result.success).toBeFalsy();
+    expect(Result.isFailure(result)).toBeTruthy();
   });
 });
