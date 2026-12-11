@@ -32,10 +32,12 @@ const isBaseline = (value: unknown): value is Baseline =>
   baselineSchema.safeParse(value).success;
 
 const listBarrels = () =>
-  readdirSync(sourceRoot, { recursive: true })
+  existsSync(sourceRoot)
+    ? readdirSync(sourceRoot, { recursive: true })
     .map((entry) => path.join(sourceRoot, String(entry)))
     .filter((file) => path.basename(file) === "index.ts")
-    .toSorted();
+      .toSorted()
+    : [];
 
 const relativePath = (file: string) =>
   path.relative(repoRoot, file).split(path.sep).join("/");

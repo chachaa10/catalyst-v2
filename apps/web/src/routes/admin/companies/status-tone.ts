@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { StatusTone } from "#lib/components/app/index.js";
+import type { StatusTone } from "#lib/components/app/types.js";
 
 const companyStatusSchema = z.enum([
   "approved",

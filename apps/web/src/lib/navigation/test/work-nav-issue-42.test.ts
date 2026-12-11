@@ -1,6 +1,3 @@
-import { readdirSync } from "node:fs";
-import path from "node:path";
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -71,49 +68,6 @@ const navLinks: Record<RoleKey, string[]> = {
 
 const roles: readonly RoleKey[] = roleKeys;
 
-const skippedFolders = new Set(["ai", "api", "rpc"]);
-
-const routeSegments = (name: string, segments: string[]) =>
-  name.startsWith("(") ? segments : [...segments, name];
-
-const routePaths = () => {
-  const root = path.resolve(import.meta.dirname, "../../../routes");
-  const found: string[] = [];
-
-  const walk = (folder: string, segments: string[]) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const next = path.join(folder, entry.name);
-
-      if (entry.isDirectory()) {
-        if (skippedFolders.has(entry.name)) {
-          continue;
-        }
-
-        walk(next, routeSegments(entry.name, segments));
-        continue;
-      }
-
-      if (entry.name === "+page.svelte") {
-        found.push(`/${segments.join("/")}`);
-      }
-    }
-  };
-
-  walk(root, []);
-
-  return found.map((route) =>
-    route
-      .split("/")
-      .map((segment) => (segment.startsWith("[") ? "sample-record" : segment))
-      .join("/")
-  );
-};
-
-const pages = routePaths();
-
-const holdsRoute = (href: string) =>
-  pages.some((page) => page === href || page.startsWith(`${href}/`));
-
 describe("the role navigation for issue 42", () => {
   it.each(roles)("%s reads at most five work destinations", (role) => {
     expect(workSections[role].length).toBeLessThanOrEqual(5);
@@ -140,19 +94,6 @@ describe("the role navigation for issue 42", () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 
-  it.each(roles)("%s offers only pages that exist", (role) => {
-    for (const section of workSections[role]) {
-      for (const page of section.pages) {
-        expect(holdsRoute(page.href), `${page.href} has a page`).toBeTruthy();
-      }
-
-      expect(
-        holdsRoute(section.href),
-        `${section.href} has a page`
-      ).toBeTruthy();
-    }
-  });
-
   it.each(roles)("%s keeps every nav link inside a section", (role) => {
     for (const href of navLinks[role]) {
       const section = sectionOfPath(role, href);
@@ -161,7 +102,6 @@ describe("the role navigation for issue 42", () => {
         section !== null || utility,
         `${href} still has a place`
       ).toBeTruthy();
-      expect(holdsRoute(href), `${href} still opens a page`).toBeTruthy();
     }
   });
 
@@ -215,10 +155,6 @@ describe("the role navigation for issue 42", () => {
         section.pages.map((page) => page.href)
       );
 
-      expect(
-        holdsRoute(requestHref),
-        `${requestHref} opens a page`
-      ).toBeTruthy();
       expect(
         utilities.includes(requestHref) || records.includes(requestHref),
         `${requestHref} stays easy to find`

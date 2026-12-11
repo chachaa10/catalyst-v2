@@ -1,6 +1,6 @@
 import type { MembershipStatus } from "@catalyst-v2/core/organizations";
 
-import type { StatusTone } from "#lib/components/app/index.js";
+import type { StatusTone } from "#lib/components/app/types.js";
 
 const tones = {
   active: "active",
