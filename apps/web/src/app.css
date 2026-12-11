@@ -96,6 +96,78 @@
 	--sidebar-accent-foreground: oklch(0.205 0 0);
 	--sidebar-border: oklch(0.922 0 0);
 	--sidebar-ring: oklch(0.708 0 0);
+
+	/* Enum state tones. Soft fill plus ink, shaped for status badges. */
+	--state-neutral-soft: oklch(0.96 0.002 286.375);
+	--state-neutral-ink: oklch(0.42 0.008 286.375);
+	--state-info-soft: oklch(0.95 0.03 260.375);
+	--state-info-ink: oklch(0.42 0.12 260.375);
+	--state-success-soft: oklch(0.95 0.04 160);
+	--state-success-ink: oklch(0.38 0.09 160);
+	--state-warning-soft: oklch(0.96 0.05 85);
+	--state-warning-ink: oklch(0.45 0.09 75);
+	--state-danger-soft: oklch(0.96 0.03 25);
+	--state-danger-ink: oklch(0.45 0.16 25);
+
+	/* Program hues. One distinctive pair per seeded program. */
+	--program-bsa-soft: oklch(0.95 0.045 166);
+	--program-bsa-ink: oklch(0.38 0.12 166);
+	--program-bsais-soft: oklch(0.95 0.045 221);
+	--program-bsais-ink: oklch(0.38 0.12 221);
+	--program-bsat-soft: oklch(0.95 0.045 277);
+	--program-bsat-ink: oklch(0.38 0.12 277);
+	--program-bsba-soft: oklch(0.95 0.045 304);
+	--program-bsba-ink: oklch(0.38 0.12 304);
+	--program-bsce-soft: oklch(0.95 0.045 28);
+	--program-bsce-ink: oklch(0.38 0.12 28);
+	--program-bscrim-soft: oklch(0.95 0.045 0);
+	--program-bscrim-ink: oklch(0.38 0.12 0);
+	--program-bael-soft: oklch(0.95 0.045 332);
+	--program-bael-ink: oklch(0.38 0.12 332);
+	--program-bshm-soft: oklch(0.95 0.045 55);
+	--program-bshm-ink: oklch(0.38 0.12 55);
+	--program-bsis-soft: oklch(0.95 0.045 194);
+	--program-bsis-ink: oklch(0.38 0.12 194);
+	--program-bspsych-soft: oklch(0.95 0.045 249);
+	--program-bspsych-ink: oklch(0.38 0.12 249);
+	--program-beed-soft: oklch(0.95 0.045 83);
+	--program-beed-ink: oklch(0.38 0.12 83);
+	--program-bsed-soft: oklch(0.95 0.045 110);
+	--program-bsed-ink: oklch(0.38 0.12 110);
+	--program-bped-soft: oklch(0.95 0.045 138);
+	--program-bped-ink: oklch(0.38 0.12 138);
+
+	/* Role hues. One pair per user role. */
+	--role-admin-soft: oklch(0.95 0.045 350);
+	--role-admin-ink: oklch(0.38 0.12 350);
+	--role-company-manager-soft: oklch(0.95 0.045 28);
+	--role-company-manager-ink: oklch(0.38 0.12 28);
+	--role-employer-soft: oklch(0.95 0.045 210);
+	--role-employer-ink: oklch(0.38 0.12 210);
+	--role-student-soft: oklch(0.95 0.045 160);
+	--role-student-ink: oklch(0.38 0.12 160);
+	--role-adviser-soft: oklch(0.95 0.045 275);
+	--role-adviser-ink: oklch(0.38 0.12 275);
+
+	/* Requirement stage ramp: pre-deployment to completion. */
+	--stage-pre-deployment-soft: oklch(0.95 0.045 250);
+	--stage-pre-deployment-ink: oklch(0.38 0.12 250);
+	--stage-during-soft: oklch(0.95 0.045 205);
+	--stage-during-ink: oklch(0.38 0.12 205);
+	--stage-completion-soft: oklch(0.95 0.045 160);
+	--stage-completion-ink: oklch(0.38 0.12 160);
+
+	/* Announcement scope ramp: section to system-wide. */
+	--scope-section-soft: oklch(0.95 0.045 190);
+	--scope-section-ink: oklch(0.38 0.12 190);
+	--scope-year-level-soft: oklch(0.95 0.045 210);
+	--scope-year-level-ink: oklch(0.38 0.12 210);
+	--scope-program-soft: oklch(0.95 0.045 230);
+	--scope-program-ink: oklch(0.38 0.12 230);
+	--scope-term-soft: oklch(0.95 0.045 250);
+	--scope-term-ink: oklch(0.38 0.12 250);
+	--scope-system-wide-soft: oklch(0.95 0.045 270);
+	--scope-system-wide-ink: oklch(0.38 0.12 270);
 }
 
 .dark {
@@ -130,6 +202,73 @@
 	--sidebar-accent-foreground: oklch(0.985 0 0);
 	--sidebar-border: oklch(1 0 0 / 10%);
 	--sidebar-ring: oklch(0.556 0 0);
+
+	--state-neutral-soft: oklch(0.3 0.004 286.375);
+	--state-neutral-ink: oklch(0.82 0.004 286.375);
+	--state-info-soft: oklch(0.34 0.07 260.375);
+	--state-info-ink: oklch(0.8 0.09 260.375);
+	--state-success-soft: oklch(0.32 0.06 160);
+	--state-success-ink: oklch(0.82 0.12 160);
+	--state-warning-soft: oklch(0.35 0.06 80);
+	--state-warning-ink: oklch(0.85 0.11 85);
+	--state-danger-soft: oklch(0.35 0.08 25);
+	--state-danger-ink: oklch(0.8 0.13 25);
+
+	--program-bsa-soft: oklch(0.34 0.07 166);
+	--program-bsa-ink: oklch(0.82 0.11 166);
+	--program-bsais-soft: oklch(0.34 0.07 221);
+	--program-bsais-ink: oklch(0.82 0.11 221);
+	--program-bsat-soft: oklch(0.34 0.07 277);
+	--program-bsat-ink: oklch(0.82 0.11 277);
+	--program-bsba-soft: oklch(0.34 0.07 304);
+	--program-bsba-ink: oklch(0.82 0.11 304);
+	--program-bsce-soft: oklch(0.34 0.07 28);
+	--program-bsce-ink: oklch(0.82 0.11 28);
+	--program-bscrim-soft: oklch(0.34 0.07 0);
+	--program-bscrim-ink: oklch(0.82 0.11 0);
+	--program-bael-soft: oklch(0.34 0.07 332);
+	--program-bael-ink: oklch(0.82 0.11 332);
+	--program-bshm-soft: oklch(0.34 0.07 55);
+	--program-bshm-ink: oklch(0.82 0.11 55);
+	--program-bsis-soft: oklch(0.34 0.07 194);
+	--program-bsis-ink: oklch(0.82 0.11 194);
+	--program-bspsych-soft: oklch(0.34 0.07 249);
+	--program-bspsych-ink: oklch(0.82 0.11 249);
+	--program-beed-soft: oklch(0.34 0.07 83);
+	--program-beed-ink: oklch(0.82 0.11 83);
+	--program-bsed-soft: oklch(0.34 0.07 110);
+	--program-bsed-ink: oklch(0.82 0.11 110);
+	--program-bped-soft: oklch(0.34 0.07 138);
+	--program-bped-ink: oklch(0.82 0.11 138);
+
+	--role-admin-soft: oklch(0.34 0.07 350);
+	--role-admin-ink: oklch(0.82 0.11 350);
+	--role-company-manager-soft: oklch(0.34 0.07 28);
+	--role-company-manager-ink: oklch(0.82 0.11 28);
+	--role-employer-soft: oklch(0.34 0.07 210);
+	--role-employer-ink: oklch(0.82 0.11 210);
+	--role-student-soft: oklch(0.34 0.07 160);
+	--role-student-ink: oklch(0.82 0.11 160);
+	--role-adviser-soft: oklch(0.34 0.07 275);
+	--role-adviser-ink: oklch(0.82 0.11 275);
+
+	--stage-pre-deployment-soft: oklch(0.34 0.07 250);
+	--stage-pre-deployment-ink: oklch(0.82 0.11 250);
+	--stage-during-soft: oklch(0.34 0.07 205);
+	--stage-during-ink: oklch(0.82 0.11 205);
+	--stage-completion-soft: oklch(0.34 0.07 160);
+	--stage-completion-ink: oklch(0.82 0.11 160);
+
+	--scope-section-soft: oklch(0.34 0.07 190);
+	--scope-section-ink: oklch(0.82 0.11 190);
+	--scope-year-level-soft: oklch(0.34 0.07 210);
+	--scope-year-level-ink: oklch(0.82 0.11 210);
+	--scope-program-soft: oklch(0.34 0.07 230);
+	--scope-program-ink: oklch(0.82 0.11 230);
+	--scope-term-soft: oklch(0.34 0.07 250);
+	--scope-term-ink: oklch(0.82 0.11 250);
+	--scope-system-wide-soft: oklch(0.34 0.07 270);
+	--scope-system-wide-ink: oklch(0.82 0.11 270);
 }
 
 @theme inline {
@@ -144,6 +283,68 @@
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar: var(--sidebar);
 	--color-chart-5: var(--chart-5);
+	--color-state-neutral-soft: var(--state-neutral-soft);
+	--color-state-neutral-ink: var(--state-neutral-ink);
+	--color-state-info-soft: var(--state-info-soft);
+	--color-state-info-ink: var(--state-info-ink);
+	--color-state-success-soft: var(--state-success-soft);
+	--color-state-success-ink: var(--state-success-ink);
+	--color-state-warning-soft: var(--state-warning-soft);
+	--color-state-warning-ink: var(--state-warning-ink);
+	--color-state-danger-soft: var(--state-danger-soft);
+	--color-state-danger-ink: var(--state-danger-ink);
+	--color-program-bsa-soft: var(--program-bsa-soft);
+	--color-program-bsa-ink: var(--program-bsa-ink);
+	--color-program-bsais-soft: var(--program-bsais-soft);
+	--color-program-bsais-ink: var(--program-bsais-ink);
+	--color-program-bsat-soft: var(--program-bsat-soft);
+	--color-program-bsat-ink: var(--program-bsat-ink);
+	--color-program-bsba-soft: var(--program-bsba-soft);
+	--color-program-bsba-ink: var(--program-bsba-ink);
+	--color-program-bsce-soft: var(--program-bsce-soft);
+	--color-program-bsce-ink: var(--program-bsce-ink);
+	--color-program-bscrim-soft: var(--program-bscrim-soft);
+	--color-program-bscrim-ink: var(--program-bscrim-ink);
+	--color-program-bael-soft: var(--program-bael-soft);
+	--color-program-bael-ink: var(--program-bael-ink);
+	--color-program-bshm-soft: var(--program-bshm-soft);
+	--color-program-bshm-ink: var(--program-bshm-ink);
+	--color-program-bsis-soft: var(--program-bsis-soft);
+	--color-program-bsis-ink: var(--program-bsis-ink);
+	--color-program-bspsych-soft: var(--program-bspsych-soft);
+	--color-program-bspsych-ink: var(--program-bspsych-ink);
+	--color-program-beed-soft: var(--program-beed-soft);
+	--color-program-beed-ink: var(--program-beed-ink);
+	--color-program-bsed-soft: var(--program-bsed-soft);
+	--color-program-bsed-ink: var(--program-bsed-ink);
+	--color-program-bped-soft: var(--program-bped-soft);
+	--color-program-bped-ink: var(--program-bped-ink);
+	--color-role-admin-soft: var(--role-admin-soft);
+	--color-role-admin-ink: var(--role-admin-ink);
+	--color-role-company-manager-soft: var(--role-company-manager-soft);
+	--color-role-company-manager-ink: var(--role-company-manager-ink);
+	--color-role-employer-soft: var(--role-employer-soft);
+	--color-role-employer-ink: var(--role-employer-ink);
+	--color-role-student-soft: var(--role-student-soft);
+	--color-role-student-ink: var(--role-student-ink);
+	--color-role-adviser-soft: var(--role-adviser-soft);
+	--color-role-adviser-ink: var(--role-adviser-ink);
+	--color-stage-pre-deployment-soft: var(--stage-pre-deployment-soft);
+	--color-stage-pre-deployment-ink: var(--stage-pre-deployment-ink);
+	--color-stage-during-soft: var(--stage-during-soft);
+	--color-stage-during-ink: var(--stage-during-ink);
+	--color-stage-completion-soft: var(--stage-completion-soft);
+	--color-stage-completion-ink: var(--stage-completion-ink);
+	--color-scope-section-soft: var(--scope-section-soft);
+	--color-scope-section-ink: var(--scope-section-ink);
+	--color-scope-year-level-soft: var(--scope-year-level-soft);
+	--color-scope-year-level-ink: var(--scope-year-level-ink);
+	--color-scope-program-soft: var(--scope-program-soft);
+	--color-scope-program-ink: var(--scope-program-ink);
+	--color-scope-term-soft: var(--scope-term-soft);
+	--color-scope-term-ink: var(--scope-term-ink);
+	--color-scope-system-wide-soft: var(--scope-system-wide-soft);
+	--color-scope-system-wide-ink: var(--scope-system-wide-ink);
 	--color-chart-4: var(--chart-4);
 	--color-chart-3: var(--chart-3);
 	--color-chart-2: var(--chart-2);
