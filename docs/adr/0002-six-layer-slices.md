@@ -1,9 +1,14 @@
 # ADR 0002: Six layers inside vertical slices, Effect throughout
 
 - **Status:** Accepted (architecture grilling, 2026-12-11)
+- **Status note:** `refs/effect.md`, `docs/architecture.md`, the `routes/api`
+  endpoints, the in-memory test harness, and the Playwright e2e suite named
+  below have since been removed from this branch. The decisions stand. Read
+  current locations in `docs/project-structure.md`. A minimal integration
+  and e2e boilerplate now lives in `apps/web/test/`.
 - **Context:** The UI was removed from this branch (`refactor/web` services-only
   state: `packages/core` slices, `apps/web/src/lib/server` bridge, surviving
-  `routes/api` endpoints). The rebuild needs a presentation architecture, and
+  `routes/api` endpoints at acceptance). The rebuild needs a presentation architecture, and
   the repo's `AGENTS.md` now mandates Effect TS throughout. This ADR settles
   how the six-layer model composes with the existing slice structure before
   any rebuild code is written.
@@ -86,7 +91,9 @@ exception, written only when necessary: pure domain logic whose cases are
 impractical to reach through integration, or a regression pin for a subtle
 invariant. Presentation Models are covered through e2e flows, with a fake
 transport only where a flow cannot run e2e. A Passive View needing a logic
-test still means logic leaked into the view.
+test still means logic leaked into the view. The harness and suite named
+here were removed after acceptance. A minimal boilerplate now exists in
+`apps/web/test/` (integration global setup plus a smoke e2e spec).
 
 ## Considered options
 
@@ -117,9 +124,9 @@ test still means logic leaked into the view.
 - The Phase 5 `packages/core` rewrite and the web rebuild both build *inside*
   this shape: new code follows it, rewritten code converges to it. Existing
   deviations are debt (applications cross-module adapter write; Zod contracts
-  pending the Effect Schema migration; surviving `+server.ts` endpoints are
-  external-only going forward).
-- `refs/effect.md` now reads Effect-everywhere, superseding its earlier
-  "do not wrap working async code without a reason" caution.
-- `docs/architecture.md` carries the layer model for day-to-day reference;
+  pending the Effect Schema migration; the `+server.ts` endpoints that
+  survived at acceptance have since been removed).
+- Effect guidance now lives in the Effect first section of `AGENTS.md`. The
+  earlier `refs/effect.md` note was removed.
+- `docs/project-structure.md` carries the layer map for day-to-day reference;
   this ADR carries the why and the rejected alternatives.

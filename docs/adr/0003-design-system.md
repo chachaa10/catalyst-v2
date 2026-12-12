@@ -34,10 +34,11 @@ Adopt shadcn-svelte as the design system, hand-applying the preserved preset:
   its `+layout.server.ts` returns 404 when `dev` is false. No hooks changes
   were needed; the terms gate only covers workspace paths.
 - Verification (2026-12-11): `svelte-check` reports zero errors in the
-  design-system files; the e2e smoke spec
-  (`apps/web/test/e2e/design-system.e2e.ts`, self-skipping on production
+  design-system files; the e2e smoke spec (then at
+  `apps/web/test/e2e/design-system.e2e.ts`, self-skipping on production
   builds where the route 404s) passed against a standalone Vite harness
-  rendering the same page, with light/dark screenshots inspected. The full
+  rendering the same page, with light/dark screenshots inspected. The spec
+  was later removed with the rest of the e2e suite on this branch. The full
   app dev server and production build remain blocked by the pre-existing
   Phase 5 baseline (core imports Prisma enums dropped from the finalized
   schema), unrelated to this change — the production build fails only on
@@ -78,7 +79,7 @@ Adopt shadcn-svelte as the design system, hand-applying the preserved preset:
 - `src/app.css` replaces the old custom Catalyst theme (Libre Franklin,
   hand-rolled semantic tokens). It remains recoverable from git history if
   the rebuild revisits design tokens.
-- The e2e spec runs against the vite dev server. Once Phase 5 conformance
-  restores the app baseline and the main Playwright config serves dev
-  builds (or the route grows a production-safe gate), the spec's skip branch
-  simply stops triggering.
+- The e2e spec ran against the vite dev server at acceptance. It was later
+  removed with the rest of the e2e suite. A minimal smoke spec now lives in
+  `apps/web/test/e2e/smoke.e2e.spec.ts` and runs against the Vite dev server.
+  The route 404s in production by design, so e2e stays on the dev server.

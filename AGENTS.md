@@ -1,7 +1,5 @@
 # catalyst-v2
 
-Agent instructions for this repository. Read this file and `docs/README.md` before you change code.
-
 ## Repository map
 
 - `apps/web` - SvelteKit presentation, routes, form actions, and the server bridge.
@@ -12,9 +10,7 @@ Agent instructions for this repository. Read this file and `docs/README.md` befo
 
 ## Architecture
 
-The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/architecture.md` before you change a module boundary.
-
-The identity module is the reference slice. Read `packages/core/src/modules/identity/README.md`.
+The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/project-structure.md` and `docs/adr/0002-six-layer-slices.md` before you change a module boundary.
 
 ## Effect first
 
@@ -33,12 +29,13 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 ## Commands
 
 - `bun run dev` - start the app. It starts the local database first.
-- `bun run check` - run Oxlint, Oxfmt, and the native element check.
+- `bun run check` - run Ultracite, the native element check, and the ui-barrel check.
 - `bun run check:svelte-tags` - run the native element check alone.
-- `bun run check-types` - run Bun TypeScript checks and Svelte checks.
+- `bun run check-types` - run Turborepo TypeScript checks and Svelte checks.
 - `bun run prepare:worktree` - install dependencies and generate local files in a fresh worktree.
-- `bun run test:unit` - run the unit suite.
-- `bun run test:e2e` - run the full Playwright suite in CI only.
+- `bun run test:unit -- --run --project unit` - run the unit suite.
+- `bunx vitest run --project integration` - run integration tests against per-worker test databases.
+- `bun run test:e2e:local <spec>` - run one e2e spec locally against the Vite dev server.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:migrate` - create and apply a migration.
 - `bun run db:seed` - load the seed data into the local database.
@@ -50,28 +47,34 @@ Keep `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**` in place. De
 
 ## Documentation
 
-`docs/README.md` indexes every document.
+- `docs/project-structure.md` - the current tree, the core slices, and the layer map.
+- `docs/adr/` - architecture decision records. ADR 0002 covers the six layers. ADR 0001 covers schema sync. ADR 0003 covers the design system.
+- `docs/requirements/` - frozen finalized specs. Treat them as historical input, not as a description of this branch.
+- `README.md` - setup, checks, and environment notes.
 
 Treat source code as the source of truth when you read a document. Check the code before you rely on a description that may be stale.
 
-- Read `docs/agents/toolchain.md` before you change TypeScript versions or web check scripts.
-- Read `docs/agents/dev-login.md` for the seed account when you check the app in a browser.
+- Read `docs/agents/dev-login.md` for the seed accounts when you check the app in a browser.
 
 ## Testing
 
-Integration tests and e2e tests are a must. Write unit tests only when necessary, for pure logic that integration cannot reach well or for a subtle invariant pin. Prefer the existing in-memory harness for use case integration tests. Prefer the real transport for e2e tests.
+Test boilerplate lives in `apps/web/test/`. The integration setup in `apps/web/test/integration/global-setup.ts` creates one migrated template database and clones it per Vitest worker. Name integration tests `<name>.integration.test.ts`.
+
+The e2e setup in `apps/web/test/e2e/` creates a guarded `catalyst_e2e_` database, runs migrations, starts a storage stub, and serves the app with the Vite dev server. Name e2e tests `<name>.e2e.spec.ts`. The `catalyst-test-naming/test-file-naming` lint rule enforces both names on real test files. Support files stay exempt.
+
+Prefer integration tests for use case behaviour and the real transport for browser behaviour when you add tests. Write unit tests for pure logic or for a subtle invariant pin. Unit tests live next to the code as `*.test.ts` files.
 
 ## Browser checks
 
 Drive the app with the `agent-browser` CLI or its MCP tools when you check the app yourself. Do not use `playwright-cli` for an agent check.
 
-The Playwright suite in `apps/web/test/e2e` is the committed end-to-end test. It stays. CI runs the full suite with `bun run test:e2e`. Do not run the full suite for local changes. Run only the Playwright test that covers the change. Use a unique database in the local Docker Postgres container.
+The committed Playwright suite is the smoke spec in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
 ## ui-sdk
 
-Before you use ui-sdk, follow the `ui-sdk` skill if it is installed. Read `node_modules/@ui-sdk/svelte/docs/llms.txt`.
+Before you use ui-sdk, follow the `ui-sdk` skill if it is installed. Read `apps/web/node_modules/@ui-sdk/svelte/docs/llms.txt`.
 
-To build a new component, also search `node_modules/@ui-sdk/svelte/docs/core.md` by heading. Read `node_modules/@ui-sdk/svelte/docs/rendering.md`.
+To build a new component, also search `apps/web/node_modules/@ui-sdk/svelte/docs/core.md` by heading. Read `apps/web/node_modules/@ui-sdk/svelte/docs/rendering.md`.
 
 ## Commits
 
@@ -79,13 +82,9 @@ Several agents work in this repository at the same time. Stage the paths you cha
 
 The pre-commit hook runs `bun run check` and `bun run check-types`. Run `bun run hooks:install` to install it.
 
-## Contents
-
-- [Effect](refs/effect.md) — Effect v4 services, errors, layers, and runtime bridge.
-
 ## Writing
 
-Use simplified technical English. Keep sentences short. Use active voice. Do not use contractions or semicolons. Use `need` instead of `require`.
+Use simplified technical English. Keep sentences short. Use active voice. Do not use contractions or semicolons.
 
 ## Agent skills
 
@@ -99,10 +98,8 @@ The repo uses the default five-label vocabulary. See `docs/agents/triage-labels.
 
 ### Domain docs
 
-The repo uses a single-context layout. See `docs/agents/domain.md`.
+Domain terms live in `docs/requirements/GLOSSARY.md`. Treat source code as the source of truth when the glossary and the code differ.
 
-## Coding standards
-
-Read `CODING_STANDARDS.md` during review. Mechanical rules live in `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**`.
+### Comments
 
 Do not add comments to hand-written source. Generated files are exempt.
