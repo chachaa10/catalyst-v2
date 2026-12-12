@@ -70,11 +70,13 @@ Drive the app with the `agent-browser` CLI or its MCP tools when you check the a
 
 The committed Playwright suite is the smoke spec in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
-## ui-sdk
+## shadcn-svelte
 
-Before you use ui-sdk, follow the `ui-sdk` skill if it is installed. Read `apps/web/node_modules/@ui-sdk/svelte/docs/llms.txt`.
+This project uses Svelte and shadcn-svelte. Components live in
+`apps/web/src/lib/components/ui/<part>/`. Import parts from the part
+index file, for example `#lib/components/ui/button/index.js`.
 
-To build a new component, also search `apps/web/node_modules/@ui-sdk/svelte/docs/core.md` by heading. Read `apps/web/node_modules/@ui-sdk/svelte/docs/rendering.md`.
+Check the live catalog at `/design-system` before you build or fix UI.
 
 ## Commits
 

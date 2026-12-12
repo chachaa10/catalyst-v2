@@ -37,8 +37,6 @@
     "@prisma/client": "catalog:",
     "@tanstack/svelte-query": "^6.4.7",
     "@tanstack/svelte-table": "^9",
-    "@ui-sdk/core": "^0.1.0-beta.25",
-    "@ui-sdk/svelte": "^0.1.0-beta.25",
     "@varlock/vite-integration": "1.5.6",
     "ai": "^7.0.188",
     "better-auth": "catalog:",
