@@ -12,7 +12,7 @@ import type { RoleKey } from "@/lib/navigation/work-nav";
 const specLabels: Record<RoleKey, string[]> = {
   admin: ["Home", "School setup", "People", "Companies", "Records"],
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
-  auditor: ["Home", "Reviews"],
+  company_manager: ["Home", "Reviews"],
   employer: ["Home", "Company", "Openings", "Applications", "Hosted students"],
   student: ["Home", "Find a company", "My OJT", "Forms"],
 };
@@ -45,7 +45,7 @@ const navLinks: Record<RoleKey, string[]> = {
     "/adviser/announcements",
     "/adviser/programs",
   ],
-  auditor: ["/auditor", "/auditor/queue"],
+  company_manager: ["/company-manager", "/company-manager/queue"],
   employer: [
     "/employer",
     "/employer/company",
@@ -166,7 +166,7 @@ describe("the role navigation for issue 42", () => {
     expect(roleLabels).toStrictEqual({
       admin: "Admin",
       adviser: "OJT Adviser",
-      auditor: "Company Auditor",
+      company_manager: "Company Manager",
       employer: "Employer",
       student: "Student",
     });
