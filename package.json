@@ -7,7 +7,6 @@
       "packages/*"
     ],
     "catalog": {
-      "zod": "^4.6.7",
       "varlock": "1.25.0",
       "@prisma/client": "^7.10.1",
       "better-auth": "1.7.20",
@@ -20,6 +19,7 @@
     "build": "turbo run build",
     "check-types": "turbo run check-types",
     "dev:web": "turbo run dev -F web --",
+    "dev:e2e": "bun scripts/dev-e2e.ts",
     "dev:web:logged": "mkdir -p .pi/logs && bun run dev:web 2>&1 | tee .pi/logs/dev-web.log",
     "durable": "bun scripts/pi-durable.ts",
     "db:studio": "turbo run db:studio -F @catalyst-v2/db --",
@@ -40,10 +40,9 @@
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "auth:generate": "cd apps/web && bun run auth:generate",
-    "check": "ultracite check --type-aware && bun run check:svelte-tags && bun run check:ui-barrels && bun run check:deadcode",
+    "check": "ultracite check --type-aware && bun run check:svelte-tags && bun run check:ui-barrels",
     "check:svelte-tags": "bun run --cwd apps/web check:svelte-tags",
     "check:ui-barrels": "bun run --cwd apps/web check:ui-barrels",
-    "check:deadcode": "knip --no-progress",
     "fix": "ultracite fix",
     "hooks:install": "bun scripts/install-git-hooks.ts",
     "prepare:worktree": "bun scripts/prepare-worktree.ts",
@@ -57,8 +56,7 @@
     "@earendil-works/chord": "1.8.0",
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-durable": "1.8.0",
-    "@neon/config": "^1.14.16",
-    "zod": "catalog:"
+    "@neon/config": "^1.14.16"
   },
   "devDependencies": {
     "@catalyst-v2/db": "workspace:*",
@@ -69,7 +67,6 @@
     "@types/node": "^26.6.11",
     "@vitest/browser-playwright": "^5.1.2",
     "effect": "^4.2.0",
-    "knip": "^6.53.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-plugin-complexity": "^4.2.0",

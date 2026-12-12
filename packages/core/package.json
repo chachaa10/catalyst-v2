@@ -32,7 +32,6 @@
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
-    "effect": "catalog:",
-    "zod": "catalog:"
+    "effect": "catalog:"
   }
 }

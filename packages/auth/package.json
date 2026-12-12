@@ -11,7 +11,6 @@
   "dependencies": {
     "@catalyst-v2/db": "workspace:*",
     "better-auth": "catalog:",
-    "effect": "catalog:",
-    "zod": "catalog:"
+    "effect": "catalog:"
   }
 }
