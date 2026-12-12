@@ -1,5 +1,7 @@
+@import "@ui-sdk/core/layer.css";
 @layer theme, base, components, utilities;
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
 
@@ -107,6 +109,7 @@
 	--accent: oklch(0.488 0.243 264.376);
 	--accent-foreground: oklch(0.97 0.014 254.604);
 	--destructive: oklch(0.577 0.245 27.325);
+	--scrim: oklch(0 0 0 / 0.4);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
@@ -312,6 +315,7 @@
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar: var(--sidebar);
 	--color-chart-5: var(--chart-5);
+	--color-scrim: var(--scrim);
 	--color-state-neutral-soft: var(--state-neutral-soft);
 	--color-state-neutral-ink: var(--state-neutral-ink);
 	--color-state-info-soft: var(--state-info-soft);

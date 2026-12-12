@@ -1,0 +1,109 @@
+import { getActiveTerm } from "@catalyst-v2/core/academics";
+import type { TermDetail } from "@catalyst-v2/core/academics";
+import { expireOffers } from "@catalyst-v2/core/applications";
+import {
+  retryNotice,
+  sendQueuedNotices,
+} from "@catalyst-v2/core/notifications";
+import { readAdminHome } from "@catalyst-v2/core/reporting";
+import { fail, redirect } from "@sveltejs/kit";
+
+import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
+import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
+import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
+
+import type { Actions, PageServerLoad } from "./$types";
+
+const termFactOf = (term: TermDetail | null) => {
+  const fact: AdminTermFact | null =
+    term === null
+      ? null
+      : {
+          code: term.code,
+          endsAt: term.endsAt.toISOString(),
+          id: term.id,
+          name: term.name,
+          startsAt: term.startsAt.toISOString(),
+          state: term.state,
+        };
+
+  return fact;
+};
+
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
+
+  const [homeResult, termResult] = await Promise.all([
+    runServerEffect(readAdminHome({ actor, now: new Date() })),
+    runServerEffect(getActiveTerm({ actor })),
+  ]);
+
+  const term = termFactOf(termResult.ok ? termResult.value : null);
+  const setup = await readAdminSetup({ actor, term });
+
+  const facts: AdminSetupFacts | undefined = setup.ok
+    ? setup.value?.facts
+    : undefined;
+
+  const setupFacts: ReadResult<AdminSetupFacts> = facts
+    ? { ok: true, value: facts }
+    : { message: "The setup status did not load.", ok: false };
+
+  return {
+    home: readOf(homeResult),
+    setupFacts,
+    term,
+  };
+}) satisfies PageServerLoad;
+
+export const actions = {
+  resend: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+    const id = textOf(formData, "id");
+
+    if (!id) {
+      return fail(400, { error: "No notice was selected." });
+    }
+
+    const result = await runServerEffect(
+      retryNotice({ actor, id, now: new Date() })
+    );
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(cookies, "Notice sent.");
+
+    return redirect(307, "/admin#failed-notices");
+  },
+  runJobs: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+
+    const expired = await runServerEffect(expireOffers({ actor }));
+
+    if (!expired.ok) {
+      return failWith(expired.error);
+    }
+
+    const delivered = await runServerEffect(
+      sendQueuedNotices({ now: new Date() })
+    );
+
+    if (!delivered.ok) {
+      return failWith(delivered.error);
+    }
+
+    setFlash(
+      cookies,
+      "Daily jobs done. Expired offers were closed and queued notices were sent."
+    );
+
+    return redirect(307, "/admin");
+  },
+} satisfies Actions;
