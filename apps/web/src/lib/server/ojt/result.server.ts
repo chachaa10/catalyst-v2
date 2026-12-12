@@ -4,7 +4,7 @@ import { AppError, errorCodes } from "@catalyst-v2/core/shared/errors";
 import type { ErrorCode } from "@catalyst-v2/core/shared/errors";
 import { error } from "@sveltejs/kit";
 import type { Effect } from "effect";
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
 
@@ -38,8 +38,8 @@ export interface UploadedFile {
   sizeBytes: number;
 }
 
-const appErrorCode = z.enum(errorCodes);
-const appErrorMessage = z.string();
+const appErrorCode = Schema.Literals(errorCodes);
+const appErrorMessage = Schema.String;
 
 const codeByAppError = {
   CONFLICT: "CONFLICT",
@@ -55,13 +55,17 @@ const failureOf = (cause: unknown) => {
   if (cause instanceof AppError) {
     const rawCode: unknown = cause.code;
     const rawMessage: unknown = cause.message;
-    const parsedCode = appErrorCode.safeParse(rawCode);
-    const parsedMessage = appErrorMessage.safeParse(rawMessage);
+    const parsedCode = Schema.decodeUnknownResult(appErrorCode)(rawCode);
+
+    const parsedMessage =
+      Schema.decodeUnknownResult(appErrorMessage)(rawMessage);
 
     const failure: OjtFailure = {
-      code: parsedCode.success ? codeByAppError[parsedCode.data] : "INTERNAL",
-      message: parsedMessage.success
-        ? parsedMessage.data
+      code: Result.isSuccess(parsedCode)
+        ? codeByAppError[parsedCode.success]
+        : "INTERNAL",
+      message: Result.isSuccess(parsedMessage)
+        ? parsedMessage.success
         : "The request failed. Try again.",
     };
 

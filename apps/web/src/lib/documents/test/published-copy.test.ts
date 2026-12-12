@@ -1,5 +1,5 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import {
   completeCopyWordCount,
@@ -13,12 +13,17 @@ const words = (count: number) =>
     (index) => `word${index}`
   ).join(" ");
 
-const copyTextSchema = z.union([z.string(), z.null(), z.undefined()]);
+const copyTextSchema = Schema.Union([
+  Schema.String,
+  Schema.Null,
+  Schema.Undefined,
+]);
 
 const completeCopyCheck = (text: string | null | undefined) =>
-  isCompleteCopy(copyTextSchema.parse(text));
+  isCompleteCopy(Schema.decodeSync(copyTextSchema)(text));
 
-const wordCount = (text: string) => wordsIn(z.string().parse(text));
+const wordCount = (text: string) =>
+  wordsIn(Schema.decodeSync(Schema.String)(text));
 
 describe("the published Terms copy rule", () => {
   it("a placeholder copy does not replace the full document", () => {

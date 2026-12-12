@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Result, Schema, SchemaGetter } from "effect";
 
 import { formatDate } from "./format.js";
 
@@ -34,12 +34,17 @@ export interface ClearanceDecisionInput {
   supervisorName: unknown;
 }
 
-const trimmedText = z.string().trim();
+const trimmedText = Schema.String.pipe(
+  Schema.decode({
+    decode: SchemaGetter.transform((value: string) => value.trim()),
+    encode: SchemaGetter.transform((value: string) => value.trim()),
+  })
+);
 
 const textOf = (cause: unknown) => {
-  const parsed = trimmedText.safeParse(cause);
+  const parsed = Schema.decodeUnknownResult(trimmedText)(cause);
 
-  return parsed.success ? parsed.data : "";
+  return Result.isSuccess(parsed) ? parsed.success : "";
 };
 
 const calendarDay = (value: string) => {
@@ -130,10 +135,10 @@ export const checkClearanceDecision = (input: ClearanceDecisionInput) => {
 };
 
 export const expectedRevisionOf = (cause: unknown) => {
-  const parsedNumber = z.number().safeParse(cause);
+  const parsedNumber = Schema.decodeUnknownResult(Schema.Finite)(cause);
 
-  if (parsedNumber.success) {
-    return isCount(parsedNumber.data) ? parsedNumber.data : null;
+  if (Result.isSuccess(parsedNumber)) {
+    return isCount(parsedNumber.success) ? parsedNumber.success : null;
   }
 
   const raw = textOf(cause);

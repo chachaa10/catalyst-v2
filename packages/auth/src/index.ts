@@ -7,10 +7,9 @@ import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { Cause, Data, Effect } from "effect";
-import { z } from "zod";
+import { Cause, Data, Effect, Result, Schema } from "effect";
 
-import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy";
+import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy.js";
 
 export type AuthEmailKind = "password-reset" | "verification";
 
@@ -31,9 +30,9 @@ class RateLimitStorageFailure extends Data.TaggedError(
   "RateLimitStorageFailure"
 )<{ cause: unknown }> {}
 
-const passwordBodySchema = z.object({
-  newPassword: z.string().optional(),
-  password: z.string().optional(),
+const passwordBodySchema = Schema.Struct({
+  newPassword: Schema.optional(Schema.String),
+  password: Schema.optional(Schema.String),
 });
 
 export type SendEmail = (message: {
@@ -67,6 +66,8 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       user: {
         create: {
           before: async (user) => {
+            await Promise.resolve();
+
             const parsed = parseFullName(user.name);
 
             if (!parsed) {
@@ -109,9 +110,17 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const inputBody: unknown = ctx.body;
+
         if (ctx.path === "/update-user") {
-          if (ctx.body !== null && typeof ctx.body === "object") {
-            delete (ctx.body as { name?: unknown }).name;
+          const parsedBody = Schema.decodeUnknownResult(
+            Schema.Record(Schema.String, Schema.Unknown)
+          )(inputBody);
+
+          if (Result.isSuccess(parsedBody)) {
+            ctx.body = Object.fromEntries(
+              Object.entries(parsedBody.success).filter(([key]) => key !== "name")
+            );
           }
 
           return;
@@ -125,15 +134,15 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           return;
         }
 
-        const body = passwordBodySchema.safeParse(ctx.body);
+        const body = Schema.decodeUnknownResult(passwordBodySchema)(inputBody);
 
-        const password = body.success
-          ? (body.data.newPassword ?? body.data.password)
+        const password = Result.isSuccess(body)
+          ? (body.success.newPassword ?? body.success.password)
           : undefined;
 
-        const candidate = z.string().safeParse(password);
+        const candidate = Schema.decodeUnknownResult(Schema.String)(password);
 
-        if (candidate.success && !isPasswordValid(candidate.data)) {
+        if (Result.isSuccess(candidate) && !isPasswordValid(candidate.success)) {
           throw new APIError("BAD_REQUEST", {
             message: PASSWORD_POLICY_MESSAGE,
           });

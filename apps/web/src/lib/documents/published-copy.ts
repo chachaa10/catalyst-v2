@@ -1,14 +1,14 @@
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 export const completeCopyWordCount = 120;
 
-const copyTextSchema = z.string();
+const copyTextSchema = Schema.String;
 
 export const wordsIn = (text: string) =>
   text.trim().split(/\s+/u).filter(Boolean).length;
 
 export const isCompleteCopy = (text: string | null | undefined) => {
-  const parsed = copyTextSchema.safeParse(text);
+  const parsed = Schema.decodeUnknownResult(copyTextSchema)(text);
 
-  return parsed.success && wordsIn(parsed.data) >= completeCopyWordCount;
+  return Result.isSuccess(parsed) && wordsIn(parsed.success) >= completeCopyWordCount;
 };

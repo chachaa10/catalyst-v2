@@ -12,7 +12,7 @@ export interface AdminTermFact {
 }
 
 export interface AdminSetupFacts {
-  blockedAuditors: number;
+  blockedCompanyManagers: number;
 
   blockedCourses: number;
 

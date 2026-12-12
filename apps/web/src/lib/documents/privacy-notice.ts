@@ -12,7 +12,7 @@ export const privacyNotice: SchoolDocument = {
       title: "Purpose and scope",
       paragraphs: [
         "This Privacy Notice explains how La Concepcion College handles personal data in the Catalyst Internship Portal.",
-        "It applies to every person who uses Catalyst or reads a public page. This includes students, employers, company auditors, OJT advisers, and administrators.",
+        "It applies to every person who uses Catalyst or reads a public page. This includes students, employers, company managers, OJT advisers, and administrators.",
         "It does not cover a website that Catalyst links to. The operator of that website publishes its own privacy notice.",
       ],
     },
@@ -73,7 +73,7 @@ export const privacyNotice: SchoolDocument = {
         "The OJT office and School staff read the records that their assigned work needs.",
         "An employer reads your application files and the records of students hosted by that company.",
         "An employer does not read your clearance folder, your journal notes, or your Narrative Report.",
-        "A Company Auditor reads company evidence and review decisions, and does not read student internship records.",
+        "A Company Manager reads company evidence and review decisions, and does not read student internship records.",
         "Service providers process data under a written agreement, and only on School instructions.",
       ],
       note: "The School does not sell personal data.",
@@ -133,7 +133,7 @@ export const privacyNotice: SchoolDocument = {
       id: "decisions-about-you",
       title: "Decisions about you",
       paragraphs: [
-        "Your adviser, your supervisor, and the Company Auditor make the decisions that this process needs. Catalyst records each decision and the person who made it.",
+        "Your adviser, your supervisor, and the Company Manager make the decisions that this process needs. Catalyst records each decision and the person who made it.",
         "Catalyst does not make an automated decision that produces a legal effect for you. It only applies the rules that the School sets.",
         "Your grade stays outside Catalyst and follows School rules.",
       ],

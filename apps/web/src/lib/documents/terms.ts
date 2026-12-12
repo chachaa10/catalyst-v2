@@ -27,7 +27,7 @@ export const schoolTerms: SchoolDocument = {
         "Student: a User who completes an internship for a program of the School.",
         "Employer: a User who represents a company that offers an internship.",
         "OJT Adviser: the faculty User who reviews a Student placement and completion.",
-        "Company Auditor: the School User who decides a company Review Request.",
+        "Company Manager: the School User who decides a company Review Request.",
         "Administrator: the School User who manages terms, rosters, access, and assignments.",
         "Records: the files, decisions, and totals that Catalyst holds for an internship.",
         "Placement clearance: the written decision that permits a Student to start the internship.",
@@ -87,7 +87,7 @@ export const schoolTerms: SchoolDocument = {
       id: "school-decisions",
       title: "School decisions",
       paragraphs: [
-        "The Adviser decides clearance, counted hours, and completion for the assigned Student. The Company Auditor decides company and representative Review Requests.",
+        "The Adviser decides clearance, counted hours, and completion for the assigned Student. The Company Manager decides company and representative Review Requests.",
         "The School can correct a record that a mistake or a misuse affected. It keeps the earlier decision and the reason for the correction.",
         "For help with a decision, contact the OJT office. The School grievance process applies.",
       ],

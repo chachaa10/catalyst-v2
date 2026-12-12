@@ -1,5 +1,5 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import {
   countReviewKinds,
@@ -21,28 +21,32 @@ import type {
   WarWeekRow,
 } from "@/lib/ojt/views";
 
-const reviewItemSchema = z.object({
-  companyName: z.string().nullable(),
-  detail: z.string(),
-  focusId: z.string(),
-  href: z.string(),
-  id: z.string(),
-  kind: z.enum(["folders", "war", "narratives"]),
-  stateLabel: z.string(),
-  studentName: z.string(),
-  submittedAt: z.string().nullable(),
-  tone: z.enum([
-    "active",
-    "attention",
-    "danger",
-    "neutral",
-    "success",
-    "warning",
-  ]),
-}) satisfies z.ZodType<ReviewItem>;
+const reviewItemSchema = Schema.Struct({
+    companyName: Schema.NullOr(Schema.String),
+    detail: Schema.String,
+    focusId: Schema.String,
+    href: Schema.String,
+    id: Schema.String,
+    kind: Schema.Literals(["folders", "war", "narratives"]),
+    stateLabel: Schema.String,
+    studentName: Schema.String,
+    submittedAt: Schema.NullOr(Schema.String),
+    tone: Schema.Literals([
+      "active",
+      "attention",
+      "danger",
+      "neutral",
+      "success",
+      "warning",
+    ]),
+  }) satisfies Schema.Schema<ReviewItem>;
 
 const mergeReviewQueue = (input: Parameters<typeof mergeQueueRows>[0]) =>
-  reviewItemSchema.array().parse(mergeQueueRows(input)) satisfies ReviewItem[];
+  [
+    ...Schema.decodeUnknownSync(Schema.Array(reviewItemSchema))(
+      mergeQueueRows(input)
+    ),
+  ] satisfies ReviewItem[];
 
 const folder = (overrides: Partial<AdviserClearanceRow> = {}) =>
   ({

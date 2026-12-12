@@ -30,7 +30,7 @@ import {
   readRecruitmentClearance,
   recruitmentGateMessage,
 } from "@catalyst-v2/core/verification";
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 import { runOjt } from "./result.server.js";
 import type { OjtResult, UploadedFile } from "./result.server.js";
@@ -38,7 +38,7 @@ import { storePrivateUpload } from "./store-upload.server.js";
 
 export { ojtFailureStatus, requireOjt } from "./result.server.js";
 
-const recruitmentGateCodeSchema = z.enum([
+const recruitmentGateCodeSchema = Schema.Literals([
   "allowed",
   "company_review_missing",
   "company_review_open",
@@ -234,14 +234,17 @@ export const readPublishBlock = async (input: {
     }
 
     const gate = evaluateRecruitmentGate(result.value);
-    const code = recruitmentGateCodeSchema.safeParse(gate.code);
+
+    const code = Schema.decodeUnknownResult(recruitmentGateCodeSchema)(
+      gate.code
+    );
 
     return {
       ok: true,
       value: gate.allowed
         ? null
         : recruitmentGateMessage(
-            code.success ? code.data : "company_review_missing"
+            Result.isSuccess(code) ? code.success : "company_review_missing"
           ),
     };
   });

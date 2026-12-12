@@ -1,12 +1,19 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { isValidIsoDate } from "./week.js";
 
-export const journalEntrySchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, "Write the note.")
-    .max(4000, "Keep the note under 4000 characters."),
-  entryDate: z.string().trim().refine(isValidIsoDate, "Pick the day."),
+export const journalEntrySchema = Schema.Struct({
+  body: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(4000)
+    )
+  ),
+  entryDate: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.makeFilter((value: string) => isValidIsoDate(value))
+    )
+  ),
 });

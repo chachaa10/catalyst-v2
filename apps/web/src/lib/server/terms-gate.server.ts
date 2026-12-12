@@ -11,7 +11,7 @@ const workspacePaths = [
   "/admin",
   "/student",
   "/employer",
-  "/auditor",
+  "/company-manager",
   "/adviser",
 ];
 

@@ -32,7 +32,7 @@ export const guardRole = <User extends GuardUser>(
 const roleHome = {
   admin: "/admin",
   adviser: "/adviser",
-  auditor: "/auditor",
+  company_manager: "/company-manager",
   employer: "/employer",
   student: "/student",
 } as const satisfies Record<Role, string>;

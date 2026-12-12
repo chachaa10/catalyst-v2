@@ -1,9 +1,9 @@
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 const text = (body: FormData, name: string) => {
-  const value = z.string().safeParse(body.get(name));
+  const value = Schema.decodeUnknownResult(Schema.String)(body.get(name));
 
-  return value.success ? value.data : "";
+  return Result.isSuccess(value) ? value.success : "";
 };
 
 export const postingFormValuesOf = (body: FormData) => ({
