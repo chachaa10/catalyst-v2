@@ -37,6 +37,8 @@ export default defineConfig({
     sveltekit({
       adapter: adapter({ runtime: "nodejs24.x" }),
       preprocess: vitePreprocess(),
+      experimental: { remoteFunctions: true },
+      compilerOptions: { experimental: { async: true } },
     }),
     evlog(),
   ],

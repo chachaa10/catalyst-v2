@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy } from "svelte";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Tick02Icon } from '@hugeicons/core-free-icons';
-	import { Copy01Icon } from '@hugeicons/core-free-icons';
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
+	import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon';
 	import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 

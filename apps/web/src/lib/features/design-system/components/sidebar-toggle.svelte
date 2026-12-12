@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
+	import SidebarLeftIcon from "@hugeicons/core-free-icons/SidebarLeftIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
