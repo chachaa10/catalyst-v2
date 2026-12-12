@@ -20,9 +20,16 @@ export default defineConfig({
     landmines,
     antiSlop,
   ],
-  ignorePatterns: [...(core.ignorePatterns ?? [])],
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    "apps/web/src/lib/components/ui/**",
+  ],
   jsPlugins: [
     { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
+    {
+      name: "catalyst-test-naming",
+      specifier: "./oxlint/plugins/test-naming.js",
+    },
     ...shadcn.jsPlugins,
     ...landmines.jsPlugins,
     { name: "complexity", specifier: "oxlint-plugin-complexity" },
@@ -44,6 +51,7 @@ export default defineConfig({
       },
     ],
     "catalyst/no-comments": "error",
+    "catalyst-test-naming/test-file-naming": "error",
     "landmines-style/no-comments": "off",
     "typescript/consistent-type-assertions": [
       "error",
@@ -64,6 +72,17 @@ export default defineConfig({
     "anti-slop/require-safety-comment-for-type-assertion": "off",
   },
   overrides: [
+    {
+      files: ["oxlint/plugins/**"],
+      rules: {
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/strict-boolean-expressions": "off",
+      },
+    },
     {
       files: ["**/generated/**"],
       rules: {
@@ -98,12 +117,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["performance-benchmarks/**/*.ts"],
+      files: ["apps/web/test/e2e/**/*.e2e.spec.ts"],
+      plugins: ["vitest"],
       rules: {
-        "no-await-expression-member": "off",
-        "no-await-in-loop": "off",
-        "prefer-destructuring": "off",
-        "require-await": "off",
+        "vitest/consistent-test-filename": "off",
+        "landmines-structure/test-file-names": "off",
       },
     },
   ],

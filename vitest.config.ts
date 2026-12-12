@@ -42,7 +42,7 @@ export default defineConfig({
       },
       {
         test: {
-          globalSetup: ["packages/core/src/test/harness/global-setup.ts"],
+          globalSetup: ["apps/web/test/integration/global-setup.ts"],
           include: integrationTests,
           name: "integration",
         },
