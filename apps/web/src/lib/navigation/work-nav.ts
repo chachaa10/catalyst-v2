@@ -1,7 +1,7 @@
 export const roleKeys = [
   "admin",
   "adviser",
-  "auditor",
+  "company_manager",
   "employer",
   "student",
 ] as const;
@@ -11,7 +11,7 @@ export type RoleKey = (typeof roleKeys)[number];
 export const roleLabels: Record<RoleKey, string> = {
   admin: "Admin",
   adviser: "OJT Adviser",
-  auditor: "Company Auditor",
+  company_manager: "Company Manager",
   employer: "Employer",
   student: "Student",
 };
@@ -149,20 +149,20 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [page("/adviser/programs", "Program hours target")],
     },
   ],
-  auditor: [
+  company_manager: [
     {
-      href: "/auditor",
+      href: "/company-manager",
       icon: "layout-dashboard",
       id: "home",
       label: "Home",
-      pages: [page("/auditor", "Home")],
+      pages: [page("/company-manager", "Home")],
     },
     {
-      href: "/auditor/queue",
+      href: "/company-manager/queue",
       icon: "inbox",
       id: "reviews",
       label: "Reviews",
-      pages: [page("/auditor/queue", "Review requests")],
+      pages: [page("/company-manager/queue", "Review requests")],
     },
   ],
   employer: [
@@ -251,7 +251,7 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],
-  auditor: [
+  company_manager: [
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],

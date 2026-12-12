@@ -4,12 +4,12 @@ import {
   decideReviewRequest as decideRequest,
   declareReviewConflict,
   listReviewRequests,
-  readAuditorReviewDetail,
-  readAuditorReviewEvidence,
+  readCompanyManagerReviewDetail,
+  readCompanyManagerReviewEvidence,
   recruitmentReviewKindLabels,
 } from "@catalyst-v2/core/verification";
 import type {
-  AuditorReviewDetail,
+  CompanyManagerReviewDetail,
   RecruitmentDecision,
   RecruitmentReviewRow,
   RecruitmentSubmissionStatus,
@@ -26,8 +26,8 @@ interface ReviewInput {
 }
 
 const toQueueRow = (row: RecruitmentReviewRow, actor: Actor) => ({
-  auditorName: row.auditorName,
-  claimedByMe: row.auditorId === actor.userId,
+  company_managerName: row.company_managerName,
+  claimedByMe: row.company_managerId === actor.userId,
   companyName: row.companyName,
   id: row.id,
   kind: row.kind === "company_registration" ? "company" : "representative",
@@ -56,21 +56,21 @@ const decision: Record<
   returned: "return",
 };
 
-const toDetail = (detail: AuditorReviewDetail, actor: Actor) => {
+const toDetail = (detail: CompanyManagerReviewDetail, actor: Actor) => {
   const { row } = detail;
 
   return {
     ...toQueueRow(row, actor),
-    canClaim: row.auditorId === null && row.closedAt === null,
+    canClaim: row.company_managerId === null && row.closedAt === null,
     canDecide:
-      row.auditorId === actor.userId &&
+      row.company_managerId === actor.userId &&
       row.closedAt === null &&
       row.latestStatus === "in_review",
     canDeclareConflict: row.closedAt === null,
     evidence: detail.evidence.map((evidence) => ({
       file: {
         fileName: evidence.fileName,
-        href: `/auditor/queue/${encodeURIComponent(row.id)}/evidence/${encodeURIComponent(evidence.id)}`,
+        href: `/company-manager/queue/${encodeURIComponent(row.id)}/evidence/${encodeURIComponent(evidence.id)}`,
         sizeBytes: evidence.sizeBytes,
       },
       label: `Revision ${evidence.revision}`,
@@ -88,7 +88,7 @@ const toDetail = (detail: AuditorReviewDetail, actor: Actor) => {
   };
 };
 
-export const listAuditorQueue = async ({
+export const listCompanyManagerQueue = async ({
   actor,
   search,
 }: {
@@ -112,8 +112,10 @@ export const listAuditorQueue = async ({
 
 export const getReviewRequest = async ({ actor, caseId }: ReviewInput) =>
   await runOjt(
-    readAuditorReviewDetail({ actor, requestId: caseId }).pipe(
-      Effect.map((detail: AuditorReviewDetail) => toDetail(detail, actor))
+    readCompanyManagerReviewDetail({ actor, requestId: caseId }).pipe(
+      Effect.map((detail: CompanyManagerReviewDetail) =>
+        toDetail(detail, actor)
+      )
     )
   );
 
@@ -150,5 +152,5 @@ export const readEvidenceFile = async ({
   documentId,
 }: ReviewInput & { documentId: string }) =>
   await runOjt(
-    readAuditorReviewEvidence({ actor, documentId, requestId: caseId })
+    readCompanyManagerReviewEvidence({ actor, documentId, requestId: caseId })
   );
