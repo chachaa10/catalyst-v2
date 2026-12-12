@@ -41,7 +41,7 @@
 					});
 				}
 			},
-			{ rootMargin: "0px 0px -90% 0px" }
+			{ rootMargin: "0px 0px 200% 0px" }
 		);
 
 		observer.observe(node);
