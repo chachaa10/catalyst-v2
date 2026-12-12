@@ -67,6 +67,12 @@ Drive the app with the `agent-browser` CLI or its MCP tools when you check the a
 
 The Playwright suite in `apps/web/test/e2e` is the committed end-to-end test. It stays. CI runs the full suite with `bun run test:e2e`. Do not run the full suite for local changes. Run only the Playwright test that covers the change. Use a unique database in the local Docker Postgres container.
 
+## ui-sdk
+
+Before you use ui-sdk, follow the `ui-sdk` skill if it is installed. Read `node_modules/@ui-sdk/svelte/docs/llms.txt`.
+
+To build a new component, also search `node_modules/@ui-sdk/svelte/docs/core.md` by heading. Read `node_modules/@ui-sdk/svelte/docs/rendering.md`.
+
 ## Commits
 
 Several agents work in this repository at the same time. Stage the paths you changed. Do not commit the whole tree.
