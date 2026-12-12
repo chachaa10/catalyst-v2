@@ -21,100 +21,111 @@ interface GuardResult {
   rejected: boolean;
 }
 
-const warDocument = `(
-  SELECT d."id" FROM "document" d
-  WHERE d."id" NOT IN (SELECT "documentId" FROM "war_submission")
-  LIMIT 1
-)`;
+const student = `(SELECT "id" FROM "users" WHERE "role" = 'student' ORDER BY "id" LIMIT 1)`;
+const employer = `(SELECT "id" FROM "users" WHERE "role" = 'employer' ORDER BY "id" LIMIT 1)`;
+const company = `(SELECT "id" FROM "companies" ORDER BY "id" LIMIT 1)`;
+const program = `(SELECT "id" FROM "programs" ORDER BY "id" LIMIT 1)`;
+const proofFile = `(SELECT "id" FROM "files" ORDER BY "id" LIMIT 1)`;
 
-const narrativeDocument = `(
-  SELECT d."id" FROM "document" d
-  WHERE d."id" NOT IN (SELECT "documentId" FROM "narrative_submission")
-  LIMIT 1
-)`;
-
-const recordedWar = `(SELECT "id" FROM "war_submission" WHERE "status" = 'recorded' LIMIT 1)`;
-const recordedReport = `(SELECT "reportId" FROM "war_submission" WHERE "status" = 'recorded' LIMIT 1)`;
-const recordedPlacement = `(SELECT "placementId" FROM "war_submission" WHERE "status" = 'recorded' LIMIT 1)`;
+const placementInsert = (slug: string) => `
+  INSERT INTO "placements" ("slug", "student_id", "source", "company_id", "program_id", "position_title", "required_hours_snapshot", "status")
+  VALUES ('${slug}', ${student}, 'internal', ${company}, ${program}, 'Check placement', 300, 'active')
+  RETURNING "id"`;
 
 const GUARD_CASES: readonly GuardCase[] = [
   {
-    name: "one signed WAR file per placement",
-    sql: `INSERT INTO "war_submission" ("id", "reportId", "placementId", "revision", "documentId", "contentSha256", "submittedById", "status")
-      SELECT 'check-duplicate-signed-file', target."id", target."placementId", 1, ${warDocument}, signed."contentSha256", signed."submittedById", 'in_review'
-      FROM "war_submission" signed
-      JOIN "weekly_accomplishment_report" self ON self."id" = signed."reportId"
-      JOIN "weekly_accomplishment_report" target
-        ON target."placementId" = self."placementId" AND target."id" <> self."id"
-      WHERE signed."status" = 'recorded'
-        AND NOT EXISTS (
-          SELECT 1 FROM "war_submission" other WHERE other."reportId" = target."id"
-        )
-      LIMIT 1`,
+    name: "one active admin per institution",
+    sql: `WITH admin AS (
+        SELECT slug, name, given_name, surname FROM "users" WHERE "role" = 'admin' ORDER BY "id" LIMIT 1
+      ), institution AS (
+        SELECT "id" FROM "institutions" ORDER BY "id" LIMIT 1
+      ), first AS (
+        INSERT INTO "users" ("slug", "name", "email", "given_name", "surname", "role", "status", "institution_id")
+        SELECT slug || '-check', name, email || '-check', given_name, surname, 'admin', 'active', "id" FROM admin, institution
+        RETURNING "id"
+      )
+      INSERT INTO "users" ("slug", "name", "email", "given_name", "surname", "role", "status", "institution_id")
+      SELECT slug || '-check-2', name, email || '-check-2', given_name, surname, 'admin', 'active', "id" FROM admin, institution`,
   },
   {
-    name: "one recorded submission per week",
-    sql: `INSERT INTO "war_submission" ("id", "reportId", "placementId", "revision", "documentId", "contentSha256", "submittedById", "status", "recordedMinutes", "decidedById", "decidedAt")
-      VALUES ('check-second-recorded', ${recordedReport}, ${recordedPlacement}, 98, ${warDocument}, repeat('a', 64), 'check', 'recorded', 60, 'check', now())`,
+    name: "one active term per institution",
+    sql: `INSERT INTO "academic_terms" ("slug", "institution_id", "academic_year", "semester", "start_date", "end_date", "status")
+      SELECT slug || '-check', "institution_id", "academic_year",
+        CASE "semester" WHEN 'first' THEN 'second' ELSE 'first' END,
+        "start_date", "end_date", 'active'
+      FROM "academic_terms" WHERE "status" = 'active' ORDER BY "id" LIMIT 1`,
   },
   {
-    name: "WAR file matches the placement of its week",
-    sql: `INSERT INTO "war_submission" ("id", "reportId", "placementId", "revision", "documentId", "contentSha256", "submittedById", "status")
-      SELECT 'check-placement-mismatch', report."id", other."id", 97, ${warDocument}, repeat('b', 64), 'check', 'in_review'
-      FROM "weekly_accomplishment_report" report
-      JOIN "placement" other ON other."id" <> report."placementId"
-      LIMIT 1`,
+    name: "no duplicate active adviser assignment",
+    sql: `INSERT INTO "adviser_assignments" ("slug", "adviser_id", "term_id", "program_id", "year_level", "section_id", "status", "assigned_by_id")
+      SELECT slug || '-check', "adviser_id", "term_id", "program_id", "year_level", "section_id", 'active', "assigned_by_id"
+      FROM "adviser_assignments" WHERE "status" = 'active' ORDER BY "id" LIMIT 1`,
   },
   {
-    name: "recorded minutes fit inside one week",
-    sql: `UPDATE "war_submission" SET "recordedMinutes" = 10081 WHERE "id" = ${recordedWar}`,
+    name: "one current requirement per scope",
+    sql: `INSERT INTO "requirements" ("slug", "name", "scope_term_id", "scope_program_id", "scope_year_level", "scope_section_id", "stage", "frequency", "is_current", "status", "created_by_id")
+      SELECT slug || '-check', "name", "scope_term_id", "scope_program_id", "scope_year_level", "scope_section_id", "stage", "frequency", true, 'active', "created_by_id"
+      FROM "requirements" WHERE "is_current" AND "status" = 'active' ORDER BY "id" LIMIT 1`,
   },
   {
-    name: "clearance decision follows its submission",
-    sql: `UPDATE "clearance_submission"
-      SET "decidedAt" = "submittedAt" - interval '1 day'
-      WHERE "id" = (SELECT "id" FROM "clearance_submission" WHERE "decidedAt" IS NOT NULL LIMIT 1)`,
+    name: "one ongoing placement per student",
+    sql: `WITH first AS (${placementInsert("check-placement-first")})
+      ${placementInsert("check-placement-second")}`,
   },
   {
-    name: "WAR decision follows its submission",
-    sql: `UPDATE "war_submission"
-      SET "decidedAt" = "submittedAt" - interval '1 day'
-      WHERE "id" = ${recordedWar}`,
+    name: "one ongoing application per student and posting",
+    sql: `WITH posting AS (
+        INSERT INTO "postings" ("slug", "company_id", "created_by_id", "position_title", "description", "location", "work_arrangement", "available_slots", "deadline", "status")
+        VALUES ('check-posting', ${company}, ${employer}, 'Check posting', 'Check', 'Check', 'onsite', 1, CURRENT_DATE + 30, 'published')
+        RETURNING "id"
+      ), first AS (
+        INSERT INTO "applications" ("slug", "student_id", "posting_id", "status")
+        SELECT 'check-application-first', ${student}, "id", 'submitted' FROM posting
+        RETURNING "id"
+      )
+      INSERT INTO "applications" ("slug", "student_id", "posting_id", "status")
+      SELECT 'check-application-second', ${student}, "id", 'submitted' FROM posting`,
   },
   {
-    name: "draft shifts do not overlap",
-    sql: `INSERT INTO "war_draft_time_range" ("id", "dayId", "startMinute", "endMinute")
-      SELECT 'check-overlap-shift', "dayId", "startMinute" + 30, "endMinute" + 30
-      FROM "war_draft_time_range"
-      WHERE "endMinute" + 30 <= 1440
-      LIMIT 1`,
+    name: "one live offer per application",
+    sql: `WITH posting AS (
+        INSERT INTO "postings" ("slug", "company_id", "created_by_id", "position_title", "description", "location", "work_arrangement", "available_slots", "deadline", "status")
+        VALUES ('check-offer-posting', ${company}, ${employer}, 'Check posting', 'Check', 'Check', 'onsite', 1, CURRENT_DATE + 30, 'published')
+        RETURNING "id"
+      ), application AS (
+        INSERT INTO "applications" ("slug", "student_id", "posting_id", "status")
+        SELECT 'check-offer-application', ${student}, "id", 'offered' FROM posting
+        RETURNING "id"
+      ), first AS (
+        INSERT INTO "offers" ("slug", "application_id", "offered_by_id", "status")
+        SELECT 'check-offer-first', "id", ${employer}, 'pending' FROM application
+        RETURNING "id"
+      )
+      INSERT INTO "offers" ("slug", "application_id", "offered_by_id", "status")
+      SELECT 'check-offer-second', "id", ${employer}, 'pending' FROM application`,
   },
   {
-    name: "narrative acceptance meets the target",
-    sql: `UPDATE "narrative_submission"
-      SET "status" = 'accepted', "recordedMinutes" = 60, "targetMinutes" = 25800,
-          "decidedById" = 'check', "decidedAt" = now(), "returnReason" = NULL
-      WHERE "id" = (SELECT "id" FROM "narrative_submission" WHERE "status" = 'returned' LIMIT 1)`,
+    name: "one ongoing external request per student",
+    sql: `WITH first AS (
+        INSERT INTO "external_placement_requests" ("slug", "student_id", "company_id", "position_title", "proof_of_acceptance_file_id", "status")
+        VALUES ('check-external-first', ${student}, ${company}, 'Check external', ${proofFile}, 'submitted')
+        RETURNING "id"
+      )
+      INSERT INTO "external_placement_requests" ("slug", "student_id", "company_id", "position_title", "proof_of_acceptance_file_id", "status")
+      VALUES ('check-external-second', ${student}, ${company}, 'Check external', ${proofFile}, 'submitted')`,
   },
   {
-    name: "one open narrative report per placement",
-    sql: `INSERT INTO "narrative_submission" ("id", "placementId", "revision", "documentId", "submittedById", "status")
-      VALUES ('check-second-narrative', (SELECT "placementId" FROM "narrative_submission" WHERE "status" = 'in_review' LIMIT 1), 99, ${narrativeDocument}, 'check', 'in_review')`,
-  },
-  {
-    name: "one pending folder per enrollment",
-    sql: `INSERT INTO "placement_clearance" ("id", "enrollmentId", "adviserId", "applicationId", "companyId", "status", "updatedAt")
-      SELECT 'check-second-pending', folder."enrollmentId", folder."adviserId", NULL, folder."companyId", 'pending', now()
-      FROM "placement_clearance" folder
-      WHERE folder."status" = 'pending'
-      LIMIT 1`,
-  },
-  {
-    name: "WAR weeks do not overlap",
-    sql: `INSERT INTO "weekly_accomplishment_report" ("id", "placementId", "weekStart", "weekEnd", "weekNumber", "updatedAt")
-      SELECT 'check-overlap-week', report."placementId", report."weekStart" + 1, report."weekEnd" + 1, 999, now()
-      FROM "weekly_accomplishment_report" report
-      LIMIT 1`,
+    name: "approved time records do not overlap",
+    sql: `WITH placement AS (${placementInsert("check-time-placement")})
+      , first AS (
+        INSERT INTO "time_records" ("slug", "placement_id", "student_id", "work_date", "time_in", "time_out", "rendered_minutes", "status")
+        SELECT 'check-time-first', "id", ${student}, CURRENT_DATE, CURRENT_DATE + interval '1 hour', CURRENT_DATE + interval '3 hours', 120, 'approved'
+        FROM placement
+        RETURNING "id"
+      )
+      INSERT INTO "time_records" ("slug", "placement_id", "student_id", "work_date", "time_in", "time_out", "rendered_minutes", "status")
+      SELECT 'check-time-second', "id", ${student}, CURRENT_DATE, CURRENT_DATE + interval '2 hours', CURRENT_DATE + interval '4 hours', 120, 'approved'
+      FROM placement`,
   },
 ];
 
@@ -153,10 +164,11 @@ const runCase = async (
 const countRows = async (db: Pick<Database, "$queryRawUnsafe">) => {
   const rows = await db.$queryRawUnsafe<{ guard_rows: bigint | number }[]>(
     `SELECT (
-       (SELECT COUNT(*) FROM "war_submission") +
-       (SELECT COUNT(*) FROM "narrative_submission") +
-       (SELECT COUNT(*) FROM "placement_clearance") +
-       (SELECT COUNT(*) FROM "weekly_accomplishment_report")
+       (SELECT COUNT(*) FROM "placements") +
+       (SELECT COUNT(*) FROM "applications") +
+       (SELECT COUNT(*) FROM "offers") +
+       (SELECT COUNT(*) FROM "external_placement_requests") +
+       (SELECT COUNT(*) FROM "time_records")
      ) AS guard_rows`
   );
 
