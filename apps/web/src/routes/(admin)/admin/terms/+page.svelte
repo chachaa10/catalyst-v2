@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
@@ -8,7 +8,7 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount, formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -18,6 +18,8 @@
 	}
 
 	let { data }: Props = $props();
+
+	let selectedState = $state(data.state);
 
 	const archiveOptions = [
 		{ label: "Not archived", value: "" },
@@ -39,24 +41,20 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="Terms" description="School terms. Open a term to edit its dates, state, and holidays.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/terms/new">New term</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href="/admin/terms/new">New term</Button>
 	</PageHeader>
 
 	<FilterBar search={data.search} searchLabel="Search terms" status={data.archive} statuses={archiveOptions}>
-		<Select name="state" items={stateOptions} defaultValue={data.state}>
-			<SelectTrigger aria-label="Term state">
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
+		<Select.Root type="single" name="state" bind:value={selectedState}>
+			<Select.Trigger aria-label="Term state">
+				<Select.Value />
+			</Select.Trigger>
+			<Select.Content>
 				{#each stateOptions as option (option.value)}
-					<SelectItem value={option.value}>{option.label}</SelectItem>
+					<Select.Item value={option.value}>{option.label}</Select.Item>
 				{/each}
-			</SelectContent>
-		</Select>
+			</Select.Content>
+		</Select.Root>
 	</FilterBar>
 
 	{#if data.terms.ok}

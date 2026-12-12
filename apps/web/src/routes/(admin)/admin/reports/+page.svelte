@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { formatCount, formatDateTime } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 
@@ -15,6 +15,10 @@
 	}
 
 	let { data }: Props = $props();
+
+	let selectedTerm = $state(data.term);
+	let selectedProgram = $state(data.program);
+	let selectedStatus = $state(data.status);
 
 	const statusOptions = [
 		{ label: "All statuses", value: "" },
@@ -90,54 +94,50 @@
 		title="Reports"
 		description="OJT totals by term and program, with the standard report summaries below."
 	>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href={exportHref}>Export OJT totals CSV</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href={exportHref}>Export OJT totals CSV</Button>
 	</PageHeader>
 
 	<form method="GET" class="flex flex-wrap items-end gap-3">
-		<Field name="term">
-			<FieldLabel>Term</FieldLabel>
-			<Select name="term" items={termOptions} defaultValue={data.term}>
-				<SelectTrigger aria-label="Term">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="term">Term</FieldLabel>
+			<Select.Root type="single" name="term" bind:value={selectedTerm}>
+				<Select.Trigger id="term" aria-label="Term">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each termOptions as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
-		<Field name="program">
-			<FieldLabel>Program</FieldLabel>
-			<Select name="program" items={programOptions} defaultValue={data.program}>
-				<SelectTrigger aria-label="Program">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="program">Program</FieldLabel>
+			<Select.Root type="single" name="program" bind:value={selectedProgram}>
+				<Select.Trigger id="program" aria-label="Program">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each programOptions as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
-		<Field name="status">
-			<FieldLabel>Status</FieldLabel>
-			<Select name="status" items={statusOptions} defaultValue={data.status}>
-				<SelectTrigger aria-label="Status">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="status">Status</FieldLabel>
+			<Select.Root type="single" name="status" bind:value={selectedStatus}>
+				<Select.Trigger id="status" aria-label="Status">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each statusOptions as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
-		<Button type="submit">Filter</Button>
+		<Button type="submit" variant="outline">Filter</Button>
 	</form>
 
 	{#if data.aggregate.ok}

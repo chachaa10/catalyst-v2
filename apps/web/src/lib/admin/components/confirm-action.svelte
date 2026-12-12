@@ -1,18 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import {
-		Dialog,
-		DialogBackdrop,
-		DialogClose,
-		DialogContent,
-		DialogDescription,
-		DialogTitle,
-		DialogTrigger,
-		DialogViewport,
-	} from "@ui-sdk/svelte/dialog";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Dialog from "#lib/components/ui/dialog/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	interface Props {
 		action: string;
@@ -54,45 +45,45 @@
 	);
 </script>
 
-<Dialog bind:open>
-	<DialogTrigger class={triggerClass}>{label}</DialogTrigger>
-	<DialogBackdrop class="fixed inset-0 bg-scrim" />
-	<DialogViewport class="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
-		<DialogContent
-			class="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-lg"
-		>
-			<DialogTitle class="text-base font-semibold">{title}</DialogTitle>
-			<DialogDescription class="mt-1 text-sm text-muted-foreground">
-				{description}
-			</DialogDescription>
-			<form
-				method="POST"
-				{action}
-				class="mt-4 flex flex-col gap-4"
-				use:enhance={() =>
-					({ update }) => {
-						busy = false;
-						open = false;
-						return update();
-					}}
-				onsubmitcapture={() => {
-					busy = true;
+<Dialog.Root bind:open>
+	<Dialog.Trigger class={triggerClass}>{label}</Dialog.Trigger>
+	<Dialog.Content
+		showCloseButton={false}
+		class="w-full max-w-md rounded-xl border border-border bg-card p-5 text-card-foreground shadow-lg"
+	>
+		<Dialog.Title class="text-base font-semibold">{title}</Dialog.Title>
+		<Dialog.Description class="mt-1 text-sm text-muted-foreground">
+			{description}
+		</Dialog.Description>
+		<form
+			method="POST"
+			{action}
+			class="mt-4 flex flex-col gap-4"
+			use:enhance={() =>
+				({ update }) => {
+					busy = false;
+					open = false;
+					return update();
 				}}
-			>
-				{#each Object.entries(fields) as [name, value] (name)}
-					<input type="hidden" {name} {value} />
-				{/each}
-				{#if reasonLabel}
-					<Field name="reason">
-						<FieldLabel>{reasonLabel}</FieldLabel>
-						<Textarea name="reason" required={reasonRequired} rows={3} />
-					</Field>
-				{/if}
-				<div class="flex flex-wrap justify-end gap-2">
-					<DialogClose class={triggerClass}>Cancel</DialogClose>
-					<Button type="submit" class={submitClass} disabled={busy}>{submitLabel}</Button>
-				</div>
-			</form>
-		</DialogContent>
-	</DialogViewport>
-</Dialog>
+			onsubmitcapture={() => {
+				busy = true;
+			}}
+		>
+			{#each Object.entries(fields) as [name, value] (name)}
+				<input type="hidden" {name} {value} />
+			{/each}
+			{#if reasonLabel}
+				<Field>
+					<FieldLabel for="reason">{reasonLabel}</FieldLabel>
+					<Textarea id="reason" name="reason" required={reasonRequired} rows={3} />
+				</Field>
+			{/if}
+			<div class="flex flex-wrap justify-end gap-2">
+				<Dialog.Close class={triggerClass}>Cancel</Dialog.Close>
+				<Button type="submit" class={submitClass} disabled={busy}>
+					{submitLabel}
+				</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

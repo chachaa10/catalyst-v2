@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -22,6 +22,8 @@
 	let { data, form }: Props = $props();
 
 	const sectionId = $derived(data.sectionCourse.ok ? data.sectionCourse.value.sectionId : "");
+
+	let selectedAdviserId = $state(data.sectionCourse.ok ? data.sectionCourse.value.adviserId : "");
 
 	const submitClass =
 		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
@@ -38,17 +40,9 @@
 			? `${data.sectionCourse.value.courseName} (${data.sectionCourse.value.courseCode}) · ${data.sectionCourse.value.programCode} · ${data.sectionCourse.value.termCode}.`
 			: "Section course details did not load."}
 	>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/section-courses">All section courses</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/section-courses" variant="outline">All section courses</Button>
 		{#if data.sectionCourse.ok}
-			<Button>
-				{#snippet render({ props })}
-					<a {...props} href={`/admin/sections/${sectionId}`}>Section</a>
-				{/snippet}
-			</Button>
+			<Button href={`/admin/sections/${sectionId}`} variant="outline">Section</Button>
 		{/if}
 	</PageHeader>
 
@@ -74,23 +68,23 @@
 		<section class="rounded-xl border border-border bg-card p-5" aria-labelledby="reassign-title">
 			<h2 id="reassign-title" class="text-base font-semibold">Reassign adviser</h2>
 			<form method="POST" action="?/reassign" use:enhance class="mt-4 flex flex-col gap-4">
-				<Field name="adviserId">
-					<FieldLabel>Adviser</FieldLabel>
-					<Select name="adviserId" items={data.adviserOptions} defaultValue={course.adviserId}>
-						<SelectTrigger>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
+				<Field>
+					<FieldLabel for="adviserId">Adviser</FieldLabel>
+					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId}>
+						<Select.Trigger id="adviserId">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
 							{#each data.adviserOptions as option (option.value)}
-								<SelectItem value={option.value}>{option.label}</SelectItem>
+								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
-						</SelectContent>
-					</Select>
+						</Select.Content>
+					</Select.Root>
 				</Field>
 
-				<Field name="reason">
-					<FieldLabel>Reason</FieldLabel>
-					<Textarea name="reason" rows={2} placeholder="Optional reason for the audit log" />
+				<Field>
+					<FieldLabel for="reason">Reason</FieldLabel>
+					<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
 				</Field>
 
 				<div>

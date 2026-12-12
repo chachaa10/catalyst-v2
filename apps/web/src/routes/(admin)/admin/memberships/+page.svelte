@@ -5,7 +5,7 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 

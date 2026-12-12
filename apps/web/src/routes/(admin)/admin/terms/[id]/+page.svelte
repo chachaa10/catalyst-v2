@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -20,6 +20,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedState = $state(data.term.ok ? data.term.value.state : "");
 
 	const stateOptions = [
 		{ label: "Planned", value: "planned" },
@@ -40,16 +42,8 @@
 		title={data.term.ok ? data.term.value.name : "Term"}
 		description={data.term.ok ? `${data.term.value.code} · ${formatDate(data.term.value.startsAt)} to ${formatDate(data.term.value.endsAt)}.` : "Term details did not load."}
 	>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/terms">All terms</a>
-			{/snippet}
-		</Button>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/holidays">Holidays</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/terms" variant="outline">All terms</Button>
+		<Button href="/admin/holidays" variant="outline">Holidays</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -82,24 +76,24 @@
 		<section class="rounded-xl border border-border bg-card p-5" aria-labelledby="edit-term-title">
 			<h2 id="edit-term-title" class="text-base font-semibold">Edit term</h2>
 			<form method="POST" action="?/update" use:enhance class="mt-4 flex flex-col gap-4">
-				<Field name="name">
-					<FieldLabel>Name</FieldLabel>
-					<Input name="name" type="text" required value={term.name} />
+				<Field>
+					<FieldLabel for="name">Name</FieldLabel>
+					<Input id="name" name="name" type="text" required value={term.name} />
 				</Field>
 
-				<Field name="code">
-					<FieldLabel>Code</FieldLabel>
-					<Input name="code" type="text" required value={term.code} />
+				<Field>
+					<FieldLabel for="code">Code</FieldLabel>
+					<Input id="code" name="code" type="text" required value={term.code} />
 				</Field>
 
-				<Field name="startsAt">
-					<FieldLabel>Start date</FieldLabel>
-					<Input name="startsAt" type="date" required value={term.startsDate} />
+				<Field>
+					<FieldLabel for="startsAt">Start date</FieldLabel>
+					<Input id="startsAt" name="startsAt" type="date" required value={term.startsDate} />
 				</Field>
 
-				<Field name="endsAt">
-					<FieldLabel>End date</FieldLabel>
-					<Input name="endsAt" type="date" required value={term.endsDate} />
+				<Field>
+					<FieldLabel for="endsAt">End date</FieldLabel>
+					<Input id="endsAt" name="endsAt" type="date" required value={term.endsDate} />
 				</Field>
 
 				<div>
@@ -111,23 +105,23 @@
 		<section class="rounded-xl border border-border bg-card p-5" aria-labelledby="state-term-title">
 			<h2 id="state-term-title" class="text-base font-semibold">State</h2>
 			<form method="POST" action="?/state" use:enhance class="mt-4 flex flex-col gap-4">
-				<Field name="state">
-					<FieldLabel>State</FieldLabel>
-					<Select name="state" items={stateOptions} defaultValue={term.state}>
-						<SelectTrigger>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
+				<Field>
+					<FieldLabel for="state">State</FieldLabel>
+					<Select.Root type="single" name="state" bind:value={selectedState}>
+						<Select.Trigger id="state">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
 							{#each stateOptions as option (option.value)}
-								<SelectItem value={option.value}>{option.label}</SelectItem>
+								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
-						</SelectContent>
-					</Select>
+						</Select.Content>
+					</Select.Root>
 				</Field>
 
-				<Field name="note">
-					<FieldLabel>Note</FieldLabel>
-					<Textarea name="note" rows={2} placeholder="Optional note for the audit log" />
+				<Field>
+					<FieldLabel for="note">Note</FieldLabel>
+					<Textarea id="note" name="note" rows={2} placeholder="Optional note for the audit log" />
 				</Field>
 
 				<div>

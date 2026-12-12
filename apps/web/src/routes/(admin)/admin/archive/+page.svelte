@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 
@@ -17,6 +17,8 @@
 	}
 
 	let { data }: Props = $props();
+
+	let selectedType = $state(data.type);
 
 	const typeOptions = [
 		{ label: "All types", value: "all" },
@@ -78,30 +80,30 @@
 
 	<form method="GET" class="flex flex-col gap-4 rounded-xl border border-border bg-card px-4 py-4">
 		<div class="grid gap-4 sm:grid-cols-3">
-			<Field name="type">
-				<FieldLabel>Type</FieldLabel>
-				<Select name="type" items={typeOptions} defaultValue={data.type}>
-					<SelectTrigger aria-label="Type">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
+			<Field>
+				<FieldLabel for="type">Type</FieldLabel>
+				<Select.Root type="single" name="type" bind:value={selectedType}>
+					<Select.Trigger id="type" aria-label="Type">
+						<Select.Value />
+					</Select.Trigger>
+					<Select.Content>
 						{#each typeOptions as option (option.value)}
-							<SelectItem value={option.value}>{option.label}</SelectItem>
+							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
-					</SelectContent>
-				</Select>
+					</Select.Content>
+				</Select.Root>
 			</Field>
-			<Field name="from">
-				<FieldLabel>From</FieldLabel>
-				<Input name="from" type="date" value={data.from} />
+			<Field>
+				<FieldLabel for="from">From</FieldLabel>
+				<Input id="from" name="from" type="date" value={data.from} />
 			</Field>
-			<Field name="to">
-				<FieldLabel>To</FieldLabel>
-				<Input name="to" type="date" value={data.to} />
+			<Field>
+				<FieldLabel for="to">To</FieldLabel>
+				<Input id="to" name="to" type="date" value={data.to} />
 			</Field>
 		</div>
 		<div>
-			<Button type="submit">Filter</Button>
+			<Button type="submit" variant="outline">Filter</Button>
 		</div>
 	</form>
 
@@ -195,21 +197,13 @@
 		{#if data.page.pageCount > 1}
 			<div class="flex flex-wrap items-center gap-3">
 				{#if data.page.page > 1}
-					<Button>
-						{#snippet render({ props })}
-							<a {...props} href={hrefFor(data.page.page - 1)}>Previous</a>
-						{/snippet}
-					</Button>
+					<Button variant="outline" href={hrefFor(data.page.page - 1)}>Previous</Button>
 				{/if}
 				<span class="text-sm text-muted-foreground">
 					Page {data.page.page} of {data.page.pageCount}
 				</span>
 				{#if data.page.page < data.page.pageCount}
-					<Button>
-						{#snippet render({ props })}
-							<a {...props} href={hrefFor(data.page.page + 1)}>Next</a>
-						{/snippet}
-					</Button>
+					<Button variant="outline" href={hrefFor(data.page.page + 1)}>Next</Button>
 				{/if}
 			</div>
 		{/if}

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 
@@ -15,6 +15,10 @@
 
 	let { data, form }: Props = $props();
 
+	let selectedSectionId = $state(data.sections[0]?.value ?? "");
+	let selectedCourseCode = $state(data.courses[0]?.value ?? "");
+	let selectedAdviserId = $state(data.advisers[0]?.value ?? "");
+
 	const submitClass =
 		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
 </script>
@@ -25,11 +29,7 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="New section course" description="Assign an adviser to a practicum course for a section.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/section-courses">All section courses</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/section-courses" variant="outline">All section courses</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -42,46 +42,46 @@
 	{/if}
 
 	<form method="POST" use:enhance class="flex max-w-xl flex-col gap-4 rounded-xl border border-border bg-card p-5">
-		<Field name="sectionId">
-			<FieldLabel>Section</FieldLabel>
-			<Select name="sectionId" items={data.sections} defaultValue={data.sections[0]?.value ?? ""}>
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="sectionId">Section</FieldLabel>
+			<Select.Root type="single" name="sectionId" bind:value={selectedSectionId}>
+				<Select.Trigger id="sectionId">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.sections as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
-		<Field name="courseCode">
-			<FieldLabel>Course</FieldLabel>
-			<Select name="courseCode" items={data.courses} defaultValue={data.courses[0]?.value ?? ""}>
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="courseCode">Course</FieldLabel>
+			<Select.Root type="single" name="courseCode" bind:value={selectedCourseCode}>
+				<Select.Trigger id="courseCode">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.courses as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
-		<Field name="adviserId">
-			<FieldLabel>Adviser</FieldLabel>
-			<Select name="adviserId" items={data.advisers} defaultValue={data.advisers[0]?.value ?? ""}>
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="adviserId">Adviser</FieldLabel>
+			<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId}>
+				<Select.Trigger id="adviserId">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.advisers as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
 		<div>

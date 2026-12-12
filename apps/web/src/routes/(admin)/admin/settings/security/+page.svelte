@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/svelte/password-input";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -16,6 +16,10 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let showCurrentPassword = $state(false);
+	let showNewPassword = $state(false);
+	let showConfirmPassword = $state(false);
 </script>
 
 <svelte:head>
@@ -27,7 +31,7 @@
 
 	{#if form?.error}
 		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
+			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm leading-5 text-state-danger-ink"
 			role="alert"
 		>
 			{form.error}
@@ -56,28 +60,79 @@
 		<h2 id="password-title" class="text-base font-semibold">Change password</h2>
 
 		<form method="POST" class="mt-4 flex flex-col gap-4" use:enhance>
-			<Field name="currentPassword">
-				<FieldLabel>Current password</FieldLabel>
-				<PasswordInput name="currentPassword" required>
-					<PasswordInputControl autocomplete="current-password" placeholder="Current password" />
-					<PasswordInputToggle aria-label="Show current password">Show</PasswordInputToggle>
-				</PasswordInput>
+			<Field>
+				<FieldLabel for="currentPassword">Current password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="currentPassword"
+						name="currentPassword"
+						type={showCurrentPassword ? "text" : "password"}
+						required
+						autocomplete="current-password"
+						placeholder="Current password"
+						class="pr-16"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 -translate-y-1/2"
+						aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+						onclick={() => (showCurrentPassword = !showCurrentPassword)}
+					>
+						{showCurrentPassword ? "Hide" : "Show"}
+					</Button>
+				</div>
 			</Field>
 
-			<Field name="newPassword">
-				<FieldLabel>New password</FieldLabel>
-				<PasswordInput name="newPassword" required>
-					<PasswordInputControl autocomplete="new-password" placeholder="New password" />
-					<PasswordInputToggle aria-label="Show new password">Show</PasswordInputToggle>
-				</PasswordInput>
+			<Field>
+				<FieldLabel for="newPassword">New password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="newPassword"
+						name="newPassword"
+						type={showNewPassword ? "text" : "password"}
+						required
+						autocomplete="new-password"
+						placeholder="New password"
+						class="pr-16"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 -translate-y-1/2"
+						aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+						onclick={() => (showNewPassword = !showNewPassword)}
+					>
+						{showNewPassword ? "Hide" : "Show"}
+					</Button>
+				</div>
 			</Field>
 
-			<Field name="confirmPassword">
-				<FieldLabel>Confirm new password</FieldLabel>
-				<PasswordInput name="confirmPassword" required>
-					<PasswordInputControl autocomplete="new-password" placeholder="Confirm new password" />
-					<PasswordInputToggle aria-label="Show confirm password">Show</PasswordInputToggle>
-				</PasswordInput>
+			<Field>
+				<FieldLabel for="confirmPassword">Confirm new password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="confirmPassword"
+						name="confirmPassword"
+						type={showConfirmPassword ? "text" : "password"}
+						required
+						autocomplete="new-password"
+						placeholder="Confirm new password"
+						class="pr-16"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 -translate-y-1/2"
+						aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+						onclick={() => (showConfirmPassword = !showConfirmPassword)}
+					>
+						{showConfirmPassword ? "Hide" : "Show"}
+					</Button>
+				</div>
 			</Field>
 
 			<div>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import { nextAdminAction, adminSetupChecks } from "#lib/admin/home.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -81,12 +81,8 @@
 				<p class="mt-1 max-w-2xl text-sm">{action.description}</p>
 			</div>
 			{#if action.action}
-				<Button>
-					{#snippet render({ props })}
-						<a {...props} href={action.action?.href} class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-							{action.action?.label}
-						</a>
-					{/snippet}
+				<Button href={action.action?.href} class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+					{action.action?.label}
 				</Button>
 			{:else if action.retry}
 				<form method="GET">
@@ -176,7 +172,7 @@
 									<TableCell>
 										<form method="POST" action="?/resend" use:enhance>
 											<input type="hidden" name="id" value={notice.id} />
-											<Button type="submit">Resend</Button>
+											<Button type="submit" variant="outline">Resend</Button>
 										</form>
 									</TableCell>
 								</TableRow>

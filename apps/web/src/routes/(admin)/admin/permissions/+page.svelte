@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { CheckIcon } from "@lucide/svelte";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Checkbox, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
@@ -19,6 +18,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedGroup = $state(data.group);
 
 	const allowedFor = (role: string, action: string) =>
 		data.matrix.ok
@@ -46,20 +47,20 @@
 	{/if}
 
 	<form method="GET" class="flex flex-wrap items-end gap-3">
-		<Field name="group">
-			<FieldLabel>Resource group</FieldLabel>
-			<Select name="group" items={data.groups} defaultValue={data.group}>
-				<SelectTrigger aria-label="Resource group">
-					<SelectValue placeholder="Choose a resource group" />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="group">Resource group</FieldLabel>
+			<Select.Root type="single" name="group" bind:value={selectedGroup}>
+				<Select.Trigger id="group" aria-label="Resource group">
+					<Select.Value placeholder="Choose a resource group" />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.groups as group (group.value)}
-						<SelectItem value={group.value}>{group.label}</SelectItem>
+						<Select.Item value={group.value}>{group.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
-		<Button type="submit">Show group</Button>
+		<Button type="submit" variant="outline">Show group</Button>
 	</form>
 
 	{#if data.matrix.ok}
@@ -85,11 +86,9 @@
 										<Checkbox
 											name="cell"
 											value={`${role}:${data.group}:${action}`}
-											defaultChecked={allowedFor(role, action)}
+											checked={allowedFor(role, action)}
 											aria-label={`${formatStatus(role)} may ${formatStatus(action)} ${formatStatus(data.group)}`}
-										>
-											<CheckboxIndicator><CheckIcon aria-hidden="true" /></CheckboxIndicator>
-										</Checkbox>
+										/>
 									</TableCell>
 								{/each}
 							</TableRow>

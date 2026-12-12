@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	interface OptionItem {
 		value: string;
@@ -32,6 +32,10 @@
 
 	let { error, programs, sectionCourses, submitLabel, values }: Props = $props();
 
+	let selectedProgramId = $state(values.programId);
+	let selectedYearLevel = $state(values.yearLevel);
+	let selectedSectionCourseId = $state(values.sectionCourseId);
+
 	const yearItems = [
 		{ value: "1", label: "Year 1" },
 		{ value: "2", label: "Year 2" },
@@ -52,80 +56,80 @@
 {/if}
 
 <form method="POST" class="flex flex-col gap-4" use:enhance>
-	<Field name="studentId">
-		<FieldLabel>Student ID</FieldLabel>
-		<Input name="studentId" value={values.studentId} required placeholder="00000000" autocomplete="off" />
+	<Field>
+		<FieldLabel for="studentId">Student ID</FieldLabel>
+		<Input id="studentId" name="studentId" value={values.studentId} required placeholder="00000000" autocomplete="off" />
 	</Field>
 
 	<div class="grid gap-4 sm:grid-cols-2">
-		<Field name="firstName">
-			<FieldLabel>First name</FieldLabel>
-			<Input name="firstName" value={values.firstName} required autocomplete="off" />
+		<Field>
+			<FieldLabel for="firstName">First name</FieldLabel>
+			<Input id="firstName" name="firstName" value={values.firstName} required autocomplete="off" />
 		</Field>
 
-		<Field name="middleName">
-			<FieldLabel>Middle name</FieldLabel>
-			<Input name="middleName" value={values.middleName} autocomplete="off" />
+		<Field>
+			<FieldLabel for="middleName">Middle name</FieldLabel>
+			<Input id="middleName" name="middleName" value={values.middleName} autocomplete="off" />
 		</Field>
 
-		<Field name="surname">
-			<FieldLabel>Surname</FieldLabel>
-			<Input name="surname" value={values.surname} required autocomplete="off" />
+		<Field>
+			<FieldLabel for="surname">Surname</FieldLabel>
+			<Input id="surname" name="surname" value={values.surname} required autocomplete="off" />
 		</Field>
 
-		<Field name="extensionName">
-			<FieldLabel>Extension name</FieldLabel>
-			<Input name="extensionName" value={values.extensionName} placeholder="Jr., Sr., III" autocomplete="off" />
+		<Field>
+			<FieldLabel for="extensionName">Extension name</FieldLabel>
+			<Input id="extensionName" name="extensionName" value={values.extensionName} placeholder="Jr., Sr., III" autocomplete="off" />
 		</Field>
 	</div>
 
-	<Field name="email">
-		<FieldLabel>Email</FieldLabel>
-		<Input name="email" type="email" value={values.email} required autocomplete="off" />
+	<Field>
+		<FieldLabel for="email">Email</FieldLabel>
+		<Input id="email" name="email" type="email" value={values.email} required autocomplete="off" />
 	</Field>
 
 	<div class="grid gap-4 sm:grid-cols-2">
-		<Field name="programId">
-			<FieldLabel>Program</FieldLabel>
-			<Select name="programId" items={programs} defaultValue={values.programId}>
-				<SelectTrigger aria-label="Program">
-					<SelectValue placeholder="Choose a program" />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="programId">Program</FieldLabel>
+			<Select.Root type="single" name="programId" bind:value={selectedProgramId}>
+				<Select.Trigger id="programId" aria-label="Program">
+					<Select.Value placeholder="Choose a program" />
+				</Select.Trigger>
+				<Select.Content>
 					{#each programs as program (program.value)}
-						<SelectItem value={program.value}>{program.label}</SelectItem>
+						<Select.Item value={program.value}>{program.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
-		<Field name="yearLevel">
-			<FieldLabel>Year level</FieldLabel>
-			<Select name="yearLevel" items={yearItems} defaultValue={values.yearLevel}>
-				<SelectTrigger aria-label="Year level">
-					<SelectValue placeholder="Choose a year level" />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="yearLevel">Year level</FieldLabel>
+			<Select.Root type="single" name="yearLevel" bind:value={selectedYearLevel}>
+				<Select.Trigger id="yearLevel" aria-label="Year level">
+					<Select.Value placeholder="Choose a year level" />
+				</Select.Trigger>
+				<Select.Content>
 					{#each yearItems as year (year.value)}
-						<SelectItem value={year.value}>{year.label}</SelectItem>
+						<Select.Item value={year.value}>{year.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 	</div>
 
-	<Field name="sectionCourseId">
-		<FieldLabel>Section course</FieldLabel>
-		<Select name="sectionCourseId" items={sectionCourses} defaultValue={values.sectionCourseId}>
-			<SelectTrigger aria-label="Section course">
-				<SelectValue placeholder="Choose a section course" />
-			</SelectTrigger>
-			<SelectContent>
+	<Field>
+		<FieldLabel for="sectionCourseId">Section course</FieldLabel>
+		<Select.Root type="single" name="sectionCourseId" bind:value={selectedSectionCourseId}>
+			<Select.Trigger id="sectionCourseId" aria-label="Section course">
+				<Select.Value placeholder="Choose a section course" />
+			</Select.Trigger>
+			<Select.Content>
 				{#each sectionCourses as section (section.value)}
-					<SelectItem value={section.value}>{section.label}</SelectItem>
+					<Select.Item value={section.value}>{section.label}</Select.Item>
 				{/each}
-			</SelectContent>
-		</Select>
+			</Select.Content>
+		</Select.Root>
 	</Field>
 
 	<div>

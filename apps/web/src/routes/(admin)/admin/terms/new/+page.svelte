@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 
@@ -15,6 +15,8 @@
 	}
 
 	let { form }: Props = $props();
+
+	let selectedState = $state("planned");
 
 	const stateOptions = [
 		{ label: "Planned", value: "planned" },
@@ -29,11 +31,7 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="New term" description="Create a school term with its start and end dates.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/terms">All terms</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/terms" variant="outline">All terms</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -46,38 +44,38 @@
 	{/if}
 
 	<form method="POST" use:enhance class="flex max-w-xl flex-col gap-4 rounded-xl border border-border bg-card p-5">
-		<Field name="name">
-			<FieldLabel>Name</FieldLabel>
-			<Input name="name" type="text" required placeholder="2026-2027 First Semester" />
+		<Field>
+			<FieldLabel for="name">Name</FieldLabel>
+			<Input id="name" name="name" type="text" required placeholder="2026-2027 First Semester" />
 		</Field>
 
-		<Field name="code">
-			<FieldLabel>Code</FieldLabel>
-			<Input name="code" type="text" required placeholder="2026-1" />
+		<Field>
+			<FieldLabel for="code">Code</FieldLabel>
+			<Input id="code" name="code" type="text" required placeholder="2026-1" />
 		</Field>
 
-		<Field name="startsAt">
-			<FieldLabel>Start date</FieldLabel>
-			<Input name="startsAt" type="date" required />
+		<Field>
+			<FieldLabel for="startsAt">Start date</FieldLabel>
+			<Input id="startsAt" name="startsAt" type="date" required />
 		</Field>
 
-		<Field name="endsAt">
-			<FieldLabel>End date</FieldLabel>
-			<Input name="endsAt" type="date" required />
+		<Field>
+			<FieldLabel for="endsAt">End date</FieldLabel>
+			<Input id="endsAt" name="endsAt" type="date" required />
 		</Field>
 
-		<Field name="state">
-			<FieldLabel>State</FieldLabel>
-			<Select name="state" items={stateOptions} defaultValue="planned">
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="state">State</FieldLabel>
+			<Select.Root type="single" name="state" bind:value={selectedState}>
+				<Select.Trigger id="state">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each stateOptions as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
 		<div>

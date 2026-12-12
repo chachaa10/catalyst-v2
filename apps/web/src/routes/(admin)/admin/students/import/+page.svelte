@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { FileInput, FileInputTrigger } from "@ui-sdk/svelte/file-input";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -28,12 +28,11 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="Import students" description="Upload a CSV file to preview the rows. Save imports the valid rows.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/students" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
-					Back to students
-				</a>
-			{/snippet}
+		<Button
+			href="/admin/students"
+			class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
+		>
+			Back to students
 		</Button>
 	</PageHeader>
 
@@ -52,11 +51,9 @@
 		</p>
 
 		<form method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance>
-			<Field name="file">
-				<FieldLabel>Student CSV file</FieldLabel>
-				<FileInput name="file" accept=".csv,text/csv" required>
-					<FileInputTrigger>Choose CSV file</FileInputTrigger>
-				</FileInput>
+			<Field>
+				<FieldLabel for="file">Student CSV file</FieldLabel>
+				<Input id="file" name="file" type="file" accept=".csv,text/csv" required />
 			</Field>
 
 			<div class="flex flex-wrap gap-2">

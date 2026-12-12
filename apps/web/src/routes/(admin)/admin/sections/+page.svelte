@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
@@ -8,7 +8,7 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -18,6 +18,9 @@
 	}
 
 	let { data }: Props = $props();
+
+	let selectedTerm = $state(data.termCode);
+	let selectedProgram = $state(data.programCode);
 
 	const archiveOptions = [
 		{ label: "Not archived", value: "" },
@@ -35,34 +38,30 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="Sections" description="Class sections by program and term. Open a section to see its courses and students.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/sections/new">New section</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href="/admin/sections/new">New section</Button>
 	</PageHeader>
 
 	<FilterBar search={data.search} searchLabel="Search sections" status={data.archive} statuses={archiveOptions}>
-		<Select name="term" items={termFilterOptions} defaultValue={data.termCode}>
-			<SelectTrigger aria-label="Term">
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
+		<Select.Root type="single" name="term" bind:value={selectedTerm}>
+			<Select.Trigger aria-label="Term">
+				<Select.Value />
+			</Select.Trigger>
+			<Select.Content>
 				{#each termFilterOptions as option (option.value)}
-					<SelectItem value={option.value}>{option.label}</SelectItem>
+					<Select.Item value={option.value}>{option.label}</Select.Item>
 				{/each}
-			</SelectContent>
-		</Select>
-		<Select name="program" items={programFilterOptions} defaultValue={data.programCode}>
-			<SelectTrigger aria-label="Program">
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
+			</Select.Content>
+		</Select.Root>
+		<Select.Root type="single" name="program" bind:value={selectedProgram}>
+			<Select.Trigger aria-label="Program">
+				<Select.Value />
+			</Select.Trigger>
+			<Select.Content>
 				{#each programFilterOptions as option (option.value)}
-					<SelectItem value={option.value}>{option.label}</SelectItem>
+					<Select.Item value={option.value}>{option.label}</Select.Item>
 				{/each}
-			</SelectContent>
-		</Select>
+			</Select.Content>
+		</Select.Root>
 	</FilterBar>
 
 	{#if data.sections.ok}

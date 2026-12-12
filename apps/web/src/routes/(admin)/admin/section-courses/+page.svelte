@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { CheckIcon } from "@lucide/svelte";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Checkbox, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
@@ -13,7 +12,7 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -23,6 +22,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedAdviser = $state(data.adviserOptions[0]?.value ?? "");
 
 	const submitClass =
 		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
@@ -34,11 +35,7 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="Section courses" description="Practicum courses by section, with their advisers.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/section-courses/new">New section course</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href="/admin/section-courses/new">New section course</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -77,11 +74,9 @@
 							{#each data.page.rows as course (course.id)}
 								<TableRow>
 									<TableCell>
-										<Field name={`select-${course.id}`}>
-											<Checkbox name="sectionCourseId" value={course.id} aria-label={`Select ${course.sectionCode}`}>
-												<CheckboxIndicator><CheckIcon aria-hidden="true" /></CheckboxIndicator>
-											</Checkbox>
-											<FieldLabel class="sr-only">Select {course.sectionCode}</FieldLabel>
+										<Field>
+											<Checkbox id={`select-${course.id}`} name="sectionCourseId" value={course.id} aria-label={`Select ${course.sectionCode}`} />
+											<FieldLabel for={`select-${course.id}`} class="sr-only">Select {course.sectionCode}</FieldLabel>
 										</Field>
 									</TableCell>
 									<TableCell class="font-medium">
@@ -107,23 +102,23 @@
 					<h2 id="bulk-reassign-title" class="text-base font-semibold">Reassign selected</h2>
 					<p class="mt-1 text-sm text-muted-foreground">Choose a new adviser for the selected section courses.</p>
 					<div class="mt-4 flex flex-col gap-4">
-						<Field name="adviserId">
-							<FieldLabel>Adviser</FieldLabel>
-							<Select name="adviserId" items={data.adviserOptions} defaultValue={data.adviserOptions[0]?.value ?? ""}>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
+						<Field>
+							<FieldLabel for="adviserId">Adviser</FieldLabel>
+							<Select.Root type="single" name="adviserId" bind:value={selectedAdviser}>
+								<Select.Trigger id="adviserId">
+									<Select.Value />
+								</Select.Trigger>
+								<Select.Content>
 									{#each data.adviserOptions as option (option.value)}
-										<SelectItem value={option.value}>{option.label}</SelectItem>
+										<Select.Item value={option.value}>{option.label}</Select.Item>
 									{/each}
-								</SelectContent>
-							</Select>
+								</Select.Content>
+							</Select.Root>
 						</Field>
 
-						<Field name="reason">
-							<FieldLabel>Reason</FieldLabel>
-							<Textarea name="reason" rows={2} placeholder="Optional reason for the audit log" />
+						<Field>
+							<FieldLabel for="reason">Reason</FieldLabel>
+							<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
 						</Field>
 
 						<div>

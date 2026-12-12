@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { CheckIcon } from "@lucide/svelte";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Checkbox, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
@@ -34,19 +33,11 @@
 			? `${formatCount(data.students.value.total, "student")} in the roster.`
 			: "Student records."}
 	>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/students/import" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
-					Import students
-				</a>
-			{/snippet}
+		<Button href="/admin/students/import" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
+			Import students
 		</Button>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/students/new" class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-					New student
-				</a>
-			{/snippet}
+		<Button href="/admin/students/new" class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+			New student
 		</Button>
 	</PageHeader>
 
@@ -90,16 +81,15 @@
 							{#each data.students.value.rows as student (student.id)}
 								<TableRow>
 									<TableCell>
-										<Field name={`select-${student.id}`}>
+										<Field>
 											<Checkbox
+												id={`select-${student.id}`}
 												name="profileId"
 												value={student.id}
 												disabled={student.accountState !== "none"}
 												aria-label={`Select ${student.name}`}
-											>
-												<CheckboxIndicator><CheckIcon aria-hidden="true" /></CheckboxIndicator>
-											</Checkbox>
-											<FieldLabel class="sr-only">Select {student.name}</FieldLabel>
+											/>
+											<FieldLabel for={`select-${student.id}`} class="sr-only">Select {student.name}</FieldLabel>
 										</Field>
 									</TableCell>
 									<TableCell class="font-medium">{student.studentId}</TableCell>

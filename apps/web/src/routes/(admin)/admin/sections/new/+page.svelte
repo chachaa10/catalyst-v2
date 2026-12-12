@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 
@@ -16,6 +16,9 @@
 
 	let { data, form }: Props = $props();
 
+	let selectedProgramCode = $state(data.programs[0]?.value ?? "");
+	let selectedTermCode = $state(data.terms[0]?.value ?? "");
+
 	const submitClass =
 		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
 </script>
@@ -26,11 +29,7 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="New section" description="Create a class section under a program and term.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/sections">All sections</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/sections" variant="outline">All sections</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -43,37 +42,37 @@
 	{/if}
 
 	<form method="POST" use:enhance class="flex max-w-xl flex-col gap-4 rounded-xl border border-border bg-card p-5">
-		<Field name="code">
-			<FieldLabel>Section code</FieldLabel>
-			<Input name="code" type="text" required placeholder="BSIT3A" />
+		<Field>
+			<FieldLabel for="code">Section code</FieldLabel>
+			<Input id="code" name="code" type="text" required placeholder="BSIT3A" />
 		</Field>
 
-		<Field name="programCode">
-			<FieldLabel>Program</FieldLabel>
-			<Select name="programCode" items={data.programs} defaultValue={data.programs[0]?.value ?? ""}>
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="programCode">Program</FieldLabel>
+			<Select.Root type="single" name="programCode" bind:value={selectedProgramCode}>
+				<Select.Trigger id="programCode">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.programs as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
-		<Field name="termCode">
-			<FieldLabel>Term</FieldLabel>
-			<Select name="termCode" items={data.terms} defaultValue={data.terms[0]?.value ?? ""}>
-				<SelectTrigger>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
+		<Field>
+			<FieldLabel for="termCode">Term</FieldLabel>
+			<Select.Root type="single" name="termCode" bind:value={selectedTermCode}>
+				<Select.Trigger id="termCode">
+					<Select.Value />
+				</Select.Trigger>
+				<Select.Content>
 					{#each data.terms as option (option.value)}
-						<SelectItem value={option.value}>{option.label}</SelectItem>
+						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
-				</SelectContent>
-			</Select>
+				</Select.Content>
+			</Select.Root>
 		</Field>
 
 		<div>

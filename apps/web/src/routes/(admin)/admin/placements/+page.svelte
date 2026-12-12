@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 
@@ -115,21 +115,13 @@
 		{#if data.page.pageCount > 1}
 			<div class="flex flex-wrap items-center gap-3">
 				{#if data.page.page > 1}
-					<Button>
-						{#snippet render({ props })}
-							<a {...props} href={hrefFor(data.page.page - 1)}>Previous</a>
-						{/snippet}
-					</Button>
+					<Button variant="outline" href={hrefFor(data.page.page - 1)}>Previous</Button>
 				{/if}
 				<span class="text-sm text-muted-foreground">
 					Page {data.page.page} of {data.page.pageCount}
 				</span>
 				{#if data.page.page < data.page.pageCount}
-					<Button>
-						{#snippet render({ props })}
-							<a {...props} href={hrefFor(data.page.page + 1)}>Next</a>
-						{/snippet}
-					</Button>
+					<Button variant="outline" href={hrefFor(data.page.page + 1)}>Next</Button>
 				{/if}
 			</div>
 		{/if}

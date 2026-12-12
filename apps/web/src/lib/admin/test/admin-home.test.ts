@@ -20,6 +20,7 @@ const factsOf: (overrides?: Partial<AdminSetupFacts>) => AdminSetupFacts = (
   overrides = {}
 ) => ({
   blockedAuditors: 0,
+  blockedCompanyManagers: 0,
   blockedCourses: 0,
   blockedPlacements: 0,
   blockedReviews: 0,

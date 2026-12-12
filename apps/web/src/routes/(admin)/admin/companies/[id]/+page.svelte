@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount, formatDateTime, formatStatus } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 
@@ -26,11 +26,7 @@
 			title={data.company.value.name}
 			description="Company profile. The Admin reads this record. Company approval stays with the company manager."
 		>
-			<Button>
-				{#snippet render({ props })}
-					<a {...props} href="/admin/companies">All companies</a>
-				{/snippet}
-			</Button>
+			<Button variant="outline" href="/admin/companies">All companies</Button>
 		</PageHeader>
 
 		<section class="flex flex-col gap-4 rounded-xl border border-border bg-card px-4 py-4" aria-label="Company facts">

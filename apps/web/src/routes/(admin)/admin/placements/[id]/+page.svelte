@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -20,6 +20,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedAdviserId = $state("");
 
 </script>
 
@@ -33,11 +35,7 @@
 			title={data.placement.value.studentCode}
 			description="Placement record for one student at one host company."
 		>
-			<Button>
-				{#snippet render({ props })}
-					<a {...props} href="/admin/placements">All placements</a>
-				{/snippet}
-			</Button>
+			<Button href="/admin/placements" variant="outline">All placements</Button>
 		</PageHeader>
 
 		{#if form?.error}
@@ -123,16 +121,16 @@
 				<p class="text-sm text-muted-foreground">Ending closes this placement from the effective date.</p>
 				<form method="POST" action="?/end" use:enhance class="flex max-w-xl flex-col gap-4">
 					<input type="hidden" name="placementId" value={data.placement.value.id} />
-					<Field name="effectiveDate">
-						<FieldLabel>Effective date</FieldLabel>
-						<Input name="effectiveDate" type="date" required value={data.today} />
+					<Field>
+						<FieldLabel for="effectiveDate">Effective date</FieldLabel>
+						<Input id="effectiveDate" name="effectiveDate" type="date" required value={data.today} />
 					</Field>
-					<Field name="reason">
-						<FieldLabel>Reason</FieldLabel>
-						<Textarea name="reason" required rows={3} />
+					<Field>
+						<FieldLabel for="reason">Reason</FieldLabel>
+						<Textarea id="reason" name="reason" required rows={3} />
 					</Field>
 					<div>
-						<Button type="submit">End placement</Button>
+						<Button type="submit" variant="outline">End placement</Button>
 					</div>
 				</form>
 			</section>
@@ -146,25 +144,25 @@
 				{:else}
 					<form method="POST" action="?/reassign" use:enhance class="flex max-w-xl flex-col gap-4">
 						<input type="hidden" name="placementId" value={data.placement.value.id} />
-						<Field name="adviserId">
-							<FieldLabel>New adviser</FieldLabel>
-							<Select name="adviserId" items={data.adviserOptions} required>
-								<SelectTrigger aria-label="New adviser">
-									<SelectValue placeholder="Choose an adviser" />
-								</SelectTrigger>
-								<SelectContent>
+						<Field>
+							<FieldLabel for="adviserId">New adviser</FieldLabel>
+							<Select.Root type="single" name="adviserId" required bind:value={selectedAdviserId}>
+								<Select.Trigger id="adviserId" aria-label="New adviser">
+									<Select.Value placeholder="Choose an adviser" />
+								</Select.Trigger>
+								<Select.Content>
 									{#each data.adviserOptions as option (option.value)}
-										<SelectItem value={option.value}>{option.label}</SelectItem>
+										<Select.Item value={option.value}>{option.label}</Select.Item>
 									{/each}
-								</SelectContent>
-							</Select>
+								</Select.Content>
+							</Select.Root>
 						</Field>
-						<Field name="reason">
-							<FieldLabel>Reason</FieldLabel>
-							<Textarea name="reason" required rows={3} />
+						<Field>
+							<FieldLabel for="reassignReason">Reason</FieldLabel>
+							<Textarea id="reassignReason" name="reason" required rows={3} />
 						</Field>
 						<div>
-							<Button type="submit">Reassign adviser</Button>
+							<Button type="submit" variant="outline">Reassign adviser</Button>
 						</div>
 					</form>
 				{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 
 	interface Props {
 		kind: "empty" | "error";
@@ -24,10 +24,6 @@
 		<p class="max-w-xl text-sm text-muted-foreground">{description}</p>
 	{/if}
 	{#if href && actionLabel}
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} {href}>{actionLabel}</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" {href}>{actionLabel}</Button>
 	{/if}
 </div>

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
-	import { Textarea } from "@ui-sdk/svelte/textarea";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -20,6 +20,9 @@
 
 	let { data, form }: Props = $props();
 
+	let selectedCompanyManagerId = $state("");
+	let selectedNewCompanyManagerId = $state("");
+
 	const managerOptions = $derived(
 		data.managers.ok ? data.managers.value.map((manager) => ({ label: manager.name, value: manager.id })) : [],
 	);
@@ -35,11 +38,7 @@
 			title={data.verificationCase.value.companyName}
 			description="Verification case for one program and term."
 		>
-			<Button>
-				{#snippet render({ props })}
-					<a {...props} href="/admin/verification">All cases</a>
-				{/snippet}
-			</Button>
+			<Button href="/admin/verification" variant="outline">All cases</Button>
 		</PageHeader>
 
 		{#if form?.error}
@@ -104,43 +103,43 @@
 				{:else}
 					<form method="POST" action="?/assign" use:enhance class="flex flex-wrap items-end gap-3">
 						<input type="hidden" name="caseId" value={data.verificationCase.value.id} />
-						<Field name="company_managerId">
-							<FieldLabel>Company manager</FieldLabel>
-							<Select name="company_managerId" items={managerOptions} required>
-								<SelectTrigger aria-label="Company manager">
-									<SelectValue placeholder="Choose a company manager" />
-								</SelectTrigger>
-								<SelectContent>
+						<Field>
+							<FieldLabel for="companyManagerId">Company manager</FieldLabel>
+							<Select.Root type="single" name="company_managerId" required bind:value={selectedCompanyManagerId}>
+								<Select.Trigger id="companyManagerId" aria-label="Company manager">
+									<Select.Value placeholder="Choose a company manager" />
+								</Select.Trigger>
+								<Select.Content>
 									{#each managerOptions as option (option.value)}
-										<SelectItem value={option.value}>{option.label}</SelectItem>
+										<Select.Item value={option.value}>{option.label}</Select.Item>
 									{/each}
-								</SelectContent>
-							</Select>
+								</Select.Content>
+							</Select.Root>
 						</Field>
-						<Button type="submit">Assign case</Button>
+						<Button type="submit" variant="outline">Assign case</Button>
 					</form>
 
 					<form method="POST" action="?/reassign" use:enhance class="flex flex-col gap-3">
 						<input type="hidden" name="caseId" value={data.verificationCase.value.id} />
-						<Field name="company_managerId">
-							<FieldLabel>New company manager</FieldLabel>
-							<Select name="company_managerId" items={managerOptions} required>
-								<SelectTrigger aria-label="New company manager">
-									<SelectValue placeholder="Choose a company manager" />
-								</SelectTrigger>
-								<SelectContent>
+						<Field>
+							<FieldLabel for="newCompanyManagerId">New company manager</FieldLabel>
+							<Select.Root type="single" name="company_managerId" required bind:value={selectedNewCompanyManagerId}>
+								<Select.Trigger id="newCompanyManagerId" aria-label="New company manager">
+									<Select.Value placeholder="Choose a company manager" />
+								</Select.Trigger>
+								<Select.Content>
 									{#each managerOptions as option (option.value)}
-										<SelectItem value={option.value}>{option.label}</SelectItem>
+										<Select.Item value={option.value}>{option.label}</Select.Item>
 									{/each}
-								</SelectContent>
-							</Select>
+								</Select.Content>
+							</Select.Root>
 						</Field>
-						<Field name="reason">
-							<FieldLabel>Reason</FieldLabel>
-							<Textarea name="reason" required rows={3} />
+						<Field>
+							<FieldLabel for="reason">Reason</FieldLabel>
+							<Textarea id="reason" name="reason" required rows={3} />
 						</Field>
 						<div>
-							<Button type="submit">Reassign case</Button>
+							<Button type="submit" variant="outline">Reassign case</Button>
 						</div>
 					</form>
 				{/if}

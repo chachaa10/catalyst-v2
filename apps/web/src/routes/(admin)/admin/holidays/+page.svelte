@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { formatDate } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -20,6 +20,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedTerm = $state(data.termId);
 
 	const submitClass =
 		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
@@ -31,11 +33,7 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title="Holidays" description="Non-school days for a term. Add a holiday or remove one that no longer applies.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/terms">All terms</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href="/admin/terms">All terms</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -48,16 +46,16 @@
 	{/if}
 
 	<FilterBar search={data.search} searchLabel="Search holidays">
-		<Select name="term" items={data.termOptions} defaultValue={data.termId}>
-			<SelectTrigger aria-label="Term">
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
+		<Select.Root type="single" name="term" bind:value={selectedTerm}>
+			<Select.Trigger aria-label="Term">
+				<Select.Value />
+			</Select.Trigger>
+			<Select.Content>
 				{#each data.termOptions as option (option.value)}
-					<SelectItem value={option.value}>{option.label}</SelectItem>
+					<Select.Item value={option.value}>{option.label}</Select.Item>
 				{/each}
-			</SelectContent>
-		</Select>
+			</Select.Content>
+		</Select.Root>
 	</FilterBar>
 
 	{#if data.holidays.ok}
@@ -107,14 +105,14 @@
 			<form method="POST" action="?/add" use:enhance class="mt-4 flex max-w-xl flex-col gap-4">
 				<input type="hidden" name="termId" value={data.termId} />
 
-				<Field name="name">
-					<FieldLabel>Name</FieldLabel>
-					<Input name="name" type="text" required placeholder="Foundation Day" />
+				<Field>
+					<FieldLabel for="name">Name</FieldLabel>
+					<Input id="name" name="name" type="text" required placeholder="Foundation Day" />
 				</Field>
 
-				<Field name="date">
-					<FieldLabel>Date</FieldLabel>
-					<Input name="date" type="date" required />
+				<Field>
+					<FieldLabel for="date">Date</FieldLabel>
+					<Input id="date" name="date" type="date" required />
 				</Field>
 
 				<div>

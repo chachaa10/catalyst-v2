@@ -108,7 +108,10 @@ export const load: ServerLoad = async ({ locals, url }) => {
     }
   }
 
-  return { verify: url.searchParams.get("verify") === "1" };
+  return {
+    reset: url.searchParams.get("reset") === "1",
+    verify: url.searchParams.get("verify") === "1",
+  };
 };
 
 export const actions = {

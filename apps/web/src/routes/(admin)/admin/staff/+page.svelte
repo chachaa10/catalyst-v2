@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -31,16 +31,11 @@
 			? `${formatCount(data.staff.value.total, "staff account")} can be managed here.`
 			: "Staff accounts."}
 	>
-		<Button>
-			{#snippet render({ props })}
-				<a
-					{...props}
-					href="/admin/staff/invite"
-					class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-				>
-					Invite staff
-				</a>
-			{/snippet}
+		<Button
+			href="/admin/staff/invite"
+			class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+		>
+			Invite staff
 		</Button>
 	</PageHeader>
 

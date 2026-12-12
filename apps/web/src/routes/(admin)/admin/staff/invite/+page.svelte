@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
-	import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/svelte/select";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { formatDate, formatStatus } from "#lib/admin/format.ts";
@@ -16,6 +16,8 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let selectedRole = $state("");
 </script>
 
 <svelte:head>
@@ -24,17 +26,7 @@
 
 <div class="flex max-w-3xl flex-col gap-6">
 	<PageHeader title="Invite staff" description="Create an invitation for a new adviser, company manager, or admin.">
-		<Button>
-			{#snippet render({ props })}
-				<a
-					{...props}
-					href="/admin/staff"
-					class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
-				>
-					Back to staff accounts
-				</a>
-			{/snippet}
-		</Button>
+		<Button href="/admin/staff" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">Back to staff accounts</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -61,28 +53,28 @@
 
 	<section class="rounded-xl border border-border bg-card px-4 py-4 sm:px-5 sm:py-5">
 		<form method="POST" class="flex flex-col gap-4" use:enhance>
-			<Field name="name">
-				<FieldLabel>Name</FieldLabel>
-				<Input name="name" required autocomplete="off" placeholder="Full name" />
+			<Field>
+				<FieldLabel for="name">Name</FieldLabel>
+				<Input id="name" name="name" required autocomplete="off" placeholder="Full name" />
 			</Field>
 
-			<Field name="email">
-				<FieldLabel>Email</FieldLabel>
-				<Input name="email" type="email" required autocomplete="off" placeholder="name@example.com" />
+			<Field>
+				<FieldLabel for="email">Email</FieldLabel>
+				<Input id="email" name="email" type="email" required autocomplete="off" placeholder="name@example.com" />
 			</Field>
 
-			<Field name="role">
-				<FieldLabel>Role</FieldLabel>
-				<Select name="role" items={data.roles} required>
-					<SelectTrigger aria-label="Role">
-						<SelectValue placeholder="Choose a role" />
-					</SelectTrigger>
-					<SelectContent>
+			<Field>
+				<FieldLabel for="role">Role</FieldLabel>
+				<Select.Root type="single" name="role" required bind:value={selectedRole}>
+					<Select.Trigger id="role" aria-label="Role">
+						<Select.Value placeholder="Choose a role" />
+					</Select.Trigger>
+					<Select.Content>
 						{#each data.roles as role (role.value)}
-							<SelectItem value={role.value}>{role.label}</SelectItem>
+							<Select.Item value={role.value}>{role.label}</Select.Item>
 						{/each}
-					</SelectContent>
-				</Select>
+					</Select.Content>
+				</Select.Root>
 			</Field>
 
 			<div>

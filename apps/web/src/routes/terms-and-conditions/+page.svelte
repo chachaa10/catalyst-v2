@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Checkbox, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
-	import { CheckIcon } from "@lucide/svelte";
-	import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { Field, FieldDescription, FieldLabel } from "#lib/components/ui/field/index.js";
 
 	import DocumentArticle from "#lib/documents/document-article.svelte";
 	import { schoolTerms } from "#lib/documents/terms.ts";
@@ -36,14 +35,10 @@
 				</p>
 			{/if}
 			<form method="POST" class="flex flex-col gap-4" use:enhance>
-				<Field name="agree">
-					<Checkbox name="agree" value="on">
-						<CheckboxIndicator>
-							<CheckIcon aria-hidden="true" />
-						</CheckboxIndicator>
-					</Checkbox>
+				<Field>
+					<Checkbox id="agree" name="agree" value="on" />
 					<div class="flex flex-col">
-						<FieldLabel>
+						<FieldLabel for="agree">
 							I agree to the Terms and Conditions and acknowledge that I have read the Data
 							Privacy Notice
 						</FieldLabel>

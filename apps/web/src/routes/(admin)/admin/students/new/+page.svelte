@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
@@ -47,12 +47,8 @@
 
 <div class="flex max-w-3xl flex-col gap-6">
 	<PageHeader title="New student" description="Add one student to the roster.">
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/students" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
-					Back to students
-				</a>
-			{/snippet}
+		<Button href="/admin/students" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
+			Back to students
 		</Button>
 	</PageHeader>
 

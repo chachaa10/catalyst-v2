@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -38,16 +38,8 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={sectionCode} description={sectionDescription}>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/sections">All sections</a>
-			{/snippet}
-		</Button>
-		<Button>
-			{#snippet render({ props })}
-				<a {...props} href="/admin/section-courses/new">New section course</a>
-			{/snippet}
-		</Button>
+		<Button variant="outline" href="/admin/sections">All sections</Button>
+		<Button variant="outline" href="/admin/section-courses/new">New section course</Button>
 	</PageHeader>
 
 	{#if form?.error}
@@ -72,9 +64,9 @@
 		<section class="rounded-xl border border-border bg-card p-5" aria-labelledby="edit-section-title">
 			<h2 id="edit-section-title" class="text-base font-semibold">Edit section</h2>
 			<form method="POST" action="?/update" use:enhance class="mt-4 flex flex-col gap-4">
-				<Field name="code">
-					<FieldLabel>Section code</FieldLabel>
-					<Input name="code" type="text" required value={section.code} />
+				<Field>
+					<FieldLabel for="code">Section code</FieldLabel>
+					<Input id="code" name="code" type="text" required value={section.code} />
 				</Field>
 
 				<div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -27,11 +27,7 @@
 			title={data.membership.value.companyName}
 			description="Membership request from an employer account."
 		>
-			<Button>
-				{#snippet render({ props })}
-					<a {...props} href="/admin/memberships">All memberships</a>
-				{/snippet}
-			</Button>
+			<Button variant="outline" href="/admin/memberships">All memberships</Button>
 		</PageHeader>
 
 		{#if form?.error}

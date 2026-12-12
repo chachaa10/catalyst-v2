@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { formatCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.ts";
+	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -62,9 +62,9 @@
 									<TableCell>
 										<form method="POST" action="?/courseHours" use:enhance class="flex items-end gap-2">
 											<input type="hidden" name="id" value={course.id} />
-											<Field name={`hours-${course.id}`}>
-												<FieldLabel class="sr-only">Default hours for {course.programCode}</FieldLabel>
-												<Input name="hours" type="number" min="1" max="1000" step="1" required value={String(course.defaultHours)} />
+											<Field>
+												<FieldLabel for={`hours-${course.id}`} class="sr-only">Default hours for {course.programCode}</FieldLabel>
+												<Input id={`hours-${course.id}`} name="hours" type="number" min="1" max="1000" step="1" required value={String(course.defaultHours)} />
 											</Field>
 											<Button type="submit" class={submitClass}>Save</Button>
 										</form>
@@ -107,9 +107,9 @@
 									<TableCell>
 										<form method="POST" action="?/ojtStart" use:enhance class="flex items-end gap-2">
 											<input type="hidden" name="id" value={program.id} />
-											<Field name={`ojtStartYear-${program.id}`}>
-												<FieldLabel class="sr-only">OJT start year for {program.code}</FieldLabel>
-												<Input name="ojtStartYear" type="number" min="3" max="4" step="1" required value={String(program.ojtStartYear)} />
+											<Field>
+												<FieldLabel for={`ojtStartYear-${program.id}`} class="sr-only">OJT start year for {program.code}</FieldLabel>
+												<Input id={`ojtStartYear-${program.id}`} name="ojtStartYear" type="number" min="3" max="4" step="1" required value={String(program.ojtStartYear)} />
 											</Field>
 											<Button type="submit" class={submitClass}>Save</Button>
 										</form>
@@ -117,9 +117,9 @@
 									<TableCell>
 										<form method="POST" action="?/hoursTarget" use:enhance class="flex items-end gap-2">
 											<input type="hidden" name="id" value={program.id} />
-											<Field name={`minutes-${program.id}`}>
-												<FieldLabel class="sr-only">Hours target in minutes for {program.code}</FieldLabel>
-												<Input name="minutes" type="number" min="1" step="1" required value={String(program.ojtTargetMinutes ?? "")} />
+											<Field>
+												<FieldLabel for={`minutes-${program.id}`} class="sr-only">Hours target in minutes for {program.code}</FieldLabel>
+												<Input id={`minutes-${program.id}`} name="minutes" type="number" min="1" step="1" required value={String(program.ojtTargetMinutes ?? "")} />
 											</Field>
 											<Button type="submit" class={submitClass}>Save</Button>
 										</form>

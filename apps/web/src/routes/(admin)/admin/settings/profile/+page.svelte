@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Button } from "@ui-sdk/svelte/button";
-	import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-	import { Input } from "@ui-sdk/svelte/input";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -38,9 +38,9 @@
 		<h2 id="profile-details-title" class="text-base font-semibold">Account details</h2>
 
 		<form method="POST" class="mt-4 flex flex-col gap-4" use:enhance>
-			<Field name="name">
-				<FieldLabel>Display name</FieldLabel>
-				<Input name="name" value={data.user.name} required autocomplete="name" placeholder="Display name" />
+			<Field>
+				<FieldLabel for="name">Display name</FieldLabel>
+				<Input id="name" name="name" value={data.user.name} required autocomplete="name" placeholder="Display name" />
 			</Field>
 
 			<div class="flex flex-col gap-1">

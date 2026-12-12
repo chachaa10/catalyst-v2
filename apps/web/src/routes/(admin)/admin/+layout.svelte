@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { navigating, page } from "$app/state";
-	import { Button } from "@ui-sdk/svelte/button";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import Bell from "@lucide/svelte/icons/bell";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import LogOut from "@lucide/svelte/icons/log-out";
@@ -100,7 +100,7 @@
 			<p class="truncate text-sm font-medium">{displayName}</p>
 			<p class="truncate text-xs text-muted-foreground">{data.user.email}</p>
 			<form method="POST" action="/logout" use:enhance class="mt-2">
-				<Button type="submit" aria-label="Sign out">
+				<Button type="submit" variant="outline" aria-label="Sign out">
 					<LogOut class="size-4" aria-hidden="true" />
 					<span>Sign out</span>
 				</Button>
