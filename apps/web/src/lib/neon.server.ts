@@ -13,19 +13,25 @@ export interface RealtimePingRow {
 }
 
 export const realtimePingsQuery = rawSql<RealtimePingRow>(
-  'SELECT "id", "message", "createdAt" FROM "realtime_ping" ORDER BY "createdAt" DESC LIMIT 20'
+  'SELECT "id"::text AS "id", "action" AS "message", "created_at"::text AS "createdAt" FROM "audit_logs" WHERE "entity_type" = \'realtime_probe\' ORDER BY "createdAt" DESC LIMIT 20'
 );
 
-const parseUrl = (value: string, name: string) => {
-  if (!URL.canParse(value)) {
-    throw new Error(`${name} must be a valid absolute URL`);
+const databaseName = () => {
+  if (!URL.canParse(ENV.DATABASE_URL)) {
+    return "neondb";
   }
 
-  return new URL(value);
-};
+  const pathStart = ENV.DATABASE_URL.indexOf(
+    "/",
+    ENV.DATABASE_URL.indexOf("://") + 3
+  );
 
-const databaseName = () =>
-  parseUrl(ENV.DATABASE_URL, "DATABASE_URL").pathname.replace(/^\//u, "");
+  if (pathStart === -1) {
+    return "neondb";
+  }
+
+  return ENV.DATABASE_URL.slice(pathStart + 1).split(/[?#]/u)[0] ?? "neondb";
+};
 
 let realtimeServer: RealtimeDirectServer<RawSqlQuery<unknown>> | undefined;
 
