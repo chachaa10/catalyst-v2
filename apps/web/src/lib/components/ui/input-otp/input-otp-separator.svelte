@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { MinusSignIcon } from '@hugeicons/core-free-icons';
+	import MinusSignIcon from '@hugeicons/core-free-icons/MinusSignIcon';
 	import type { WithElementRef } from "#lib/utils.js";
 	import { cn } from "#lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";

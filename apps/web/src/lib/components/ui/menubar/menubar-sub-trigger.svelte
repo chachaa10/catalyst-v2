@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Menubar as MenubarPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+	import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { cn, type WithoutChild } from "#lib/utils.js";
 
 	let {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Collapsible from "#lib/components/ui/collapsible/index.js";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+	import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { cn, type WithoutChild } from "#lib/utils.js";
 	import TraceIcon from "./trace-icon.svelte";
 	import type { Collapsible as CollapsiblePrimitive } from "bits-ui";

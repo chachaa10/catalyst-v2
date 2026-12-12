@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { MessageScroller as MessageScrollerPrimitive } from "@shadcn-svelte/primitives/message-scroller";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowDown02Icon } from '@hugeicons/core-free-icons';
+	import ArrowDown02Icon from '@hugeicons/core-free-icons/ArrowDown02Icon';
 	import { Button } from "#lib/components/ui/button/index.js";
 	import type { ButtonSize, ButtonVariant } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";

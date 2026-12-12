@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Command as CommandPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Tick02Icon } from '@hugeicons/core-free-icons';
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
 	import { cn } from "#lib/utils.js";
 
 	let {

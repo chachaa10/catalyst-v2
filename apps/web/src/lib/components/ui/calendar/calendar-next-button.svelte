@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Calendar as CalendarPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRightIcon } from '@hugeicons/core-free-icons';
+	import ArrowRightIcon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { buttonVariants, type ButtonVariant } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 

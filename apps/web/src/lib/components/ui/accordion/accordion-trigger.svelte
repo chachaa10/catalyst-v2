@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Accordion as AccordionPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
-	import { ArrowUp01Icon } from '@hugeicons/core-free-icons';
+	import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+	import ArrowUp01Icon from '@hugeicons/core-free-icons/ArrowUp01Icon';
 	import { cn, type WithoutChild } from "#lib/utils.js";
 
 	let {

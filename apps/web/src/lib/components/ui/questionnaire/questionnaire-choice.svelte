@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Questionnaire as QuestionnairePrimitive } from "@shadcn-svelte/primitives/questionnaire";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Tick02Icon } from '@hugeicons/core-free-icons';
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
 	import { cn } from "#lib/utils.js";
 
 	let {

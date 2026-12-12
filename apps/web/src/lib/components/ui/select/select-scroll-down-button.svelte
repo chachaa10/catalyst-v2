@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Select as SelectPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+	import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
 	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {

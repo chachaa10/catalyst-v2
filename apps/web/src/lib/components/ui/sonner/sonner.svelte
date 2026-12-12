@@ -2,11 +2,11 @@
 	import { mode } from "mode-watcher";
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from "svelte-sonner";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Loading03Icon } from '@hugeicons/core-free-icons';
-	import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons';
-	import { MultiplicationSignCircleIcon } from '@hugeicons/core-free-icons';
-	import { InformationCircleIcon } from '@hugeicons/core-free-icons';
-	import { Alert02Icon } from '@hugeicons/core-free-icons';
+	import Loading03Icon from '@hugeicons/core-free-icons/Loading03Icon';
+	import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
+	import MultiplicationSignCircleIcon from '@hugeicons/core-free-icons/MultiplicationSignCircleIcon';
+	import InformationCircleIcon from '@hugeicons/core-free-icons/InformationCircleIcon';
+	import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
 
 	let { ...restProps }: SonnerProps = $props();
 </script>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+	import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { cn } from "#lib/utils.js";
 
 	let {

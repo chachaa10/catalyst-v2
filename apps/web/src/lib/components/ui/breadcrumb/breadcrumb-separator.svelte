@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+	import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLLiAttributes } from "svelte/elements";
 

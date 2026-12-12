@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { MoreHorizontalCircle01Icon } from '@hugeicons/core-free-icons';
+	import MoreHorizontalCircle01Icon from '@hugeicons/core-free-icons/MoreHorizontalCircle01Icon';
 	import { cn, type WithElementRef, type WithoutChildren } from "#lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 

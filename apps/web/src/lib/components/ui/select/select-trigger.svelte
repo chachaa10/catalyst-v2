@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Select as SelectPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { UnfoldMoreIcon } from '@hugeicons/core-free-icons';
+	import UnfoldMoreIcon from '@hugeicons/core-free-icons/UnfoldMoreIcon';
 	import { cn, type WithoutChild } from "#lib/utils.js";
 
 	let {

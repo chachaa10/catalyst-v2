@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Checkbox as CheckboxPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Tick02Icon } from '@hugeicons/core-free-icons';
-	import { MinusSignIcon } from '@hugeicons/core-free-icons';
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
+	import MinusSignIcon from '@hugeicons/core-free-icons/MinusSignIcon';
 	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {

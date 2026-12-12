@@ -2,7 +2,7 @@
 	import { Command as CommandPrimitive } from "bits-ui";
 	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { SearchIcon } from '@hugeicons/core-free-icons';
+	import SearchIcon from '@hugeicons/core-free-icons/Search01Icon';
 	import { cn } from "#lib/utils.js";
 
 	let {

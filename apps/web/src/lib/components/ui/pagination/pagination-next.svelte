@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Pagination as PaginationPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+	import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
 	import { buttonVariants } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 

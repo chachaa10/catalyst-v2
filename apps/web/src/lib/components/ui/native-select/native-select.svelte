@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { UnfoldMoreIcon } from '@hugeicons/core-free-icons';
+	import UnfoldMoreIcon from '@hugeicons/core-free-icons/UnfoldMoreIcon';
 	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLSelectAttributes } from "svelte/elements";
 

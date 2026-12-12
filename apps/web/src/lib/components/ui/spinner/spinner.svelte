@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { Loading03Icon } from '@hugeicons/core-free-icons';
+	import Loading03Icon from '@hugeicons/core-free-icons/Loading03Icon';
 	import { cn } from "#lib/utils.js";
 	import type { SVGAttributes } from "svelte/elements";
 

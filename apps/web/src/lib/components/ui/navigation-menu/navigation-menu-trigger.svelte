@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { NavigationMenu as NavigationMenuPrimitive } from "bits-ui";
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+	import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
 	let {
 		ref = $bindable(null),
 		class: className,

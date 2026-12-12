@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { HugeiconsIcon } from "@hugeicons/svelte"
-	import { SidebarLeftIcon } from '@hugeicons/core-free-icons';
+	import SidebarLeftIcon from '@hugeicons/core-free-icons/SidebarLeftIcon';
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 	import { useSidebar } from "./context.svelte.js";
