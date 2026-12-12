@@ -1,6 +1,6 @@
 import type { Role, ScopeType } from "@core/shared/roles";
 
-export const staffRoles = ["admin", "adviser", "auditor"] as const;
+export const staffRoles = ["admin", "adviser", "company_manager"] as const;
 
 export type StaffRole = (typeof staffRoles)[number];
 

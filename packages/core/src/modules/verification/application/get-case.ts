@@ -17,13 +17,13 @@ export const getCase = Effect.fn("verification.getCase")(
     });
     const repository = yield* VerificationRepository;
 
-    const auditorId =
-      input.actor.role === "auditor" ? input.actor.userId : undefined;
+    const company_managerId =
+      input.actor.role === "company_manager" ? input.actor.userId : undefined;
 
     const query: Parameters<typeof repository.getCase>[0] = {};
 
-    if (auditorId !== undefined) {
-      query.auditorId = auditorId;
+    if (company_managerId !== undefined) {
+      query.company_managerId = company_managerId;
     }
 
     const row = yield* repository.getCase(query, input.caseId);

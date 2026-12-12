@@ -1,61 +1,97 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
-import { dataRequestTypes, studentIdPattern } from "./domain/students";
+import { dataRequestTypes, studentIdPattern } from "./domain/students.js";
 
 export {
   csvColumns,
   studentIdPattern,
   studentYearLevels,
-} from "./domain/students";
+} from "./domain/students.js";
 
 export type {
   ImportPreview,
   ImportRowResult,
   ImportRowStatus,
-} from "./domain/students";
+} from "./domain/students.js";
 
-export const studentFormSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email.")),
-  extensionName: z.string().trim().max(32).default(""),
-  firstName: z.string().trim().min(1, "Enter the first name.").max(80),
-  middleName: z.string().trim().max(80).default(""),
-  programId: z
-    .string()
-    .trim()
-    .min(1, "Choose the program the student studies."),
-  sectionCourseId: z.string().trim().min(1, "Choose a section course."),
-  studentId: z
-    .string()
-    .trim()
-    .regex(studentIdPattern, "Enter 8 digits for the student ID."),
-  surname: z.string().trim().min(1, "Enter the surname.").max(80),
-  yearLevel: z.coerce.number().int().min(1).max(6),
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+const emailSchema = Schema.String.pipe(
+  Schema.check(Schema.isTrimmed(), Schema.isPattern(emailPattern))
+);
+
+export const studentFormSchema = Schema.Struct({
+  email: emailSchema,
+  extensionName: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(32)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  firstName: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(80)
+    )
+  ),
+  middleName: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  programId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  sectionCourseId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  studentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isPattern(studentIdPattern))
+  ),
+  surname: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(80)
+    )
+  ),
+  yearLevel: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(6)
+    )
+  ),
 });
 
-export const importCsvSchema = z.object({
-  csv: z.string().min(1, "Choose a CSV file."),
+export const importCsvSchema = Schema.Struct({
+  csv: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export const previewRowSchema = z.object({
-  errors: z.array(z.string()),
-  line: z.number(),
-  status: z.enum(["created", "updated", "failed", "skipped"]),
-  studentId: z.string(),
+export const previewRowSchema = Schema.Struct({
+  errors: Schema.Array(Schema.String),
+  line: Schema.Finite,
+  status: Schema.Literals(["created", "updated", "failed", "skipped"]),
+  studentId: Schema.String,
 });
 
-export const dataRequestSchema = z.object({
-  details: z
-    .string()
-    .trim()
-    .min(10, "Enter the details. Use 10 characters or more.")
-    .max(2000, "Keep the details to 2000 characters."),
-  type: z.enum(dataRequestTypes),
+export const dataRequestSchema = Schema.Struct({
+  details: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(10),
+      Schema.isMaxLength(2000)
+    )
+  ),
+  type: Schema.Literals(dataRequestTypes),
 });
 
-export type StudentFormPayload = z.infer<typeof studentFormSchema>;
+export type StudentFormPayload = Schema.Schema.Type<
+  typeof studentFormSchema
+>;
 
-export type ImportCsvPayload = z.infer<typeof importCsvSchema>;
+export type ImportCsvPayload = Schema.Schema.Type<typeof importCsvSchema>;
 
-export type PreviewRow = z.infer<typeof previewRowSchema>;
+export type PreviewRow = Schema.Schema.Type<typeof previewRowSchema>;
 
-export type DataRequestPayload = z.infer<typeof dataRequestSchema>;
+export type DataRequestPayload = Schema.Schema.Type<typeof dataRequestSchema>;

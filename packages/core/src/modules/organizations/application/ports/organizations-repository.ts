@@ -3,8 +3,6 @@ import type {
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
-  MoaDecision,
-  MoaStatus,
 } from "@core/modules/organizations/domain/company-policy";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
@@ -24,8 +22,6 @@ export interface CompanyRow {
   industry: string;
   members: number;
 
-  moaEndsAt: string | null;
-  moaStatus: MoaStatus | null;
   name: string;
   postings: number;
   status: CompanyStatus;
@@ -62,20 +58,6 @@ export interface CompanyPlacementRow {
   studentName: string;
   supervisorName: string | null;
   yearLevel: number;
-}
-
-export interface MoaRow {
-  companyName: string;
-  endsAt: string;
-  id: string;
-  startsAt: string;
-  status: MoaStatus;
-  uploadedBy: string;
-}
-
-export interface MoaDetail extends MoaRow {
-  companyId: string;
-  rejectionReason: string | null;
 }
 
 export interface CompanyProfileInput {
@@ -128,6 +110,7 @@ export interface OrganizationsRepositoryPort {
     actorRole: string;
     companyId: string;
     now: Date;
+    proofFileId: string;
   }) => Effect.Effect<MembershipRow, AppError>;
   readonly decideCompany: (input: {
     actorId: string;
@@ -143,18 +126,10 @@ export interface OrganizationsRepositoryPort {
     membershipId: string;
     reason: string;
   }) => Effect.Effect<MembershipRow, AppError>;
-  readonly decideMoa: (input: {
-    actorId: string;
-    actorRole: string;
-    decision: MoaDecision;
-    moaId: string;
-    reason: string;
-  }) => Effect.Effect<MoaDetail, AppError>;
   readonly getCompany: (
     id: string,
     viewer: CompanyViewer
   ) => Effect.Effect<CompanyDetail | null, AppError>;
-  readonly getMoa: (id: string) => Effect.Effect<MoaDetail | null, AppError>;
   readonly listCompanies: (query: {
     companyId?: string;
     search: string;
@@ -165,10 +140,6 @@ export interface OrganizationsRepositoryPort {
     search: string;
     status?: MembershipStatus;
   }) => Effect.Effect<MembershipRow[], AppError>;
-  readonly listMoas: (query: {
-    search: string;
-    status?: MoaStatus;
-  }) => Effect.Effect<MoaRow[], AppError>;
   readonly resubmitCompany: (input: {
     actorId: string;
     actorRole: string;

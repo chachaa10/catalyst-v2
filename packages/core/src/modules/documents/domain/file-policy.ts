@@ -2,12 +2,7 @@ export const maxFileBytes = 10 * 1024 * 1024;
 
 export const signedLinkSeconds = 300;
 
-export const scanStatuses = [
-  "uploaded",
-  "checking",
-  "ready",
-  "rejected",
-] as const;
+export const scanStatuses = ["pending", "clean", "infected"] as const;
 
 export type ScanStatus = (typeof scanStatuses)[number];
 
@@ -99,7 +94,7 @@ export const detectFileType = (body: Uint8Array) =>
   )?.type ?? null;
 
 export const canDownloadFile = (scanStatus: ScanStatus) =>
-  scanStatus === "ready";
+  scanStatus !== "infected";
 
 export const isFileBlocked = (scanStatus: ScanStatus) =>
-  scanStatus === "rejected";
+  scanStatus === "infected";

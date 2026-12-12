@@ -8,8 +8,8 @@ import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface RecruitmentReviewRow {
-  auditorId: string | null;
-  auditorName: string | null;
+  company_managerId: string | null;
+  company_managerName: string | null;
   closedAt: string | null;
   companyId: string;
   companyName: string;
@@ -34,7 +34,7 @@ interface RecruitmentEvidenceView {
   readonly status: RecruitmentSubmissionStatus;
 }
 
-export interface AuditorReviewDetail {
+export interface CompanyManagerReviewDetail {
   readonly row: RecruitmentReviewRow;
   readonly legalName: string;
   readonly representativeName: string | null;
@@ -86,7 +86,7 @@ export interface SubmitEvidenceResult {
 export interface DecideRequestInput {
   actorId: string;
   actorRole: string;
-  auditorId: string;
+  company_managerId: string;
   decision: RecruitmentDecision;
   decisionItem: string | null;
 
@@ -99,18 +99,18 @@ export interface RecruitmentReviewRepositoryContract {
   readonly assignRequest: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
   }) => Effect.Effect<RecruitmentReviewRow, AppError>;
   readonly claimRequest: (input: {
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
   }) => Effect.Effect<RecruitmentReviewRow, AppError>;
   readonly decideRequest: (
     input: DecideRequestInput
   ) => Effect.Effect<RecruitmentReviewRow, AppError>;
   readonly declareConflict: (input: {
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
   }) => Effect.Effect<RecruitmentReviewRow, AppError>;
   readonly getRequest: (
@@ -118,16 +118,16 @@ export interface RecruitmentReviewRepositoryContract {
   ) => Effect.Effect<RecruitmentReviewRow | null, AppError>;
   readonly listRequests: (query: {
     actorRole: string;
-    auditorId?: string | null;
+    company_managerId?: string | null;
     companyId?: string | null;
     openOnly: boolean;
   }) => Effect.Effect<RecruitmentReviewRow[], AppError>;
-  readonly readAuditorDetail: (input: {
-    auditorId: string;
+  readonly readCompanyManagerDetail: (input: {
+    company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<AuditorReviewDetail | null, AppError>;
-  readonly readAuditorEvidence: (input: {
-    auditorId: string;
+  }) => Effect.Effect<CompanyManagerReviewDetail | null, AppError>;
+  readonly readCompanyManagerEvidence: (input: {
+    company_managerId: string;
     documentId: string;
     requestId: string;
   }) => Effect.Effect<RecruitmentEvidenceDownload | null, AppError>;

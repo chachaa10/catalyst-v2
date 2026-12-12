@@ -19,15 +19,15 @@ export const listCases = Effect.fn("verification.listCases")(
     });
     const repository = yield* VerificationRepository;
 
-    const auditorId =
-      input.actor.role === "auditor" ? input.actor.userId : undefined;
+    const company_managerId =
+      input.actor.role === "company_manager" ? input.actor.userId : undefined;
 
     const query: Parameters<typeof repository.listCases>[0] = {
       search: input.search,
     };
 
-    if (auditorId !== undefined) {
-      query.auditorId = auditorId;
+    if (company_managerId !== undefined) {
+      query.company_managerId = company_managerId;
     }
 
     if (input.status !== undefined) {

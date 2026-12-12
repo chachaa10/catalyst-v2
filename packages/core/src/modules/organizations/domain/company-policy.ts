@@ -2,13 +2,9 @@ export type CompanyStatus = "pending" | "approved" | "rejected" | "suspended";
 
 export type MembershipStatus = "pending" | "active" | "revoked";
 
-export type MoaStatus = "pending" | "active" | "expired" | "rejected";
-
 export type CompanyDecision = "approve" | "reject" | "suspend" | "reinstate";
 
 export type MembershipDecision = "approve" | "reject" | "revoke";
-
-export type MoaDecision = "approve" | "reject";
 
 export const companyTransition = (
   from: CompanyStatus,
@@ -50,18 +46,6 @@ export const membershipTransition = (
 
   if (decision === "revoke" && from === "active") {
     return "revoked";
-  }
-
-  return null;
-};
-
-export const moaTransition = (from: MoaStatus, decision: MoaDecision) => {
-  if (decision === "approve" && from === "pending") {
-    return "active";
-  }
-
-  if (decision === "reject" && from === "pending") {
-    return "rejected";
   }
 
   return null;

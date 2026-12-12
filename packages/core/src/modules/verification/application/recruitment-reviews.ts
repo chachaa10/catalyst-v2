@@ -175,9 +175,9 @@ export const submitRepresentativeEvidence = Effect.fn(
 
 export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
   function* claimReviewRequest(input: { actor: Actor; requestId: string }) {
-    if (input.actor.role !== "auditor") {
+    if (input.actor.role !== "company_manager") {
       return yield* forbiddenError(
-        "Only a Company Auditor can claim a request."
+        "Only a Company Manager can claim a request."
       );
     }
 
@@ -191,7 +191,7 @@ export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
     const repository = yield* RecruitmentReviewRepository;
 
     return yield* repository.claimRequest({
-      auditorId: input.actor.userId,
+      company_managerId: input.actor.userId,
       requestId: input.requestId,
     });
   }
@@ -201,7 +201,7 @@ export const assignReviewRequest = Effect.fn(
   "verification.assignReviewRequest"
 )(function* assignReviewRequest(input: {
   actor: Actor;
-  auditorId: string;
+  company_managerId: string;
   requestId: string;
 }) {
   if (input.actor.role !== "admin") {
@@ -220,7 +220,7 @@ export const assignReviewRequest = Effect.fn(
   return yield* repository.assignRequest({
     actorId: input.actor.userId,
     actorRole: input.actor.role,
-    auditorId: input.auditorId,
+    company_managerId: input.company_managerId,
     requestId: input.requestId,
   });
 });
@@ -242,9 +242,9 @@ export const decideReviewRequest = Effect.fn(
   reason: string;
   requestId: string;
 }) {
-  if (input.actor.role !== "auditor") {
+  if (input.actor.role !== "company_manager") {
     return yield* forbiddenError(
-      "Only a Company Auditor can decide a request."
+      "Only a Company Manager can decide a request."
     );
   }
 
@@ -287,7 +287,7 @@ export const decideReviewRequest = Effect.fn(
   return yield* repository.decideRequest({
     actorId: input.actor.userId,
     actorRole: input.actor.role,
-    auditorId: input.actor.userId,
+    company_managerId: input.actor.userId,
     decision: input.decision,
     decisionItem,
     expectedRevision: input.expectedRevision,
@@ -299,9 +299,9 @@ export const decideReviewRequest = Effect.fn(
 export const declareReviewConflict = Effect.fn(
   "verification.declareReviewConflict"
 )(function* declareReviewConflict(input: { actor: Actor; requestId: string }) {
-  if (input.actor.role !== "auditor") {
+  if (input.actor.role !== "company_manager") {
     return yield* forbiddenError(
-      "Only a Company Auditor can declare a conflict."
+      "Only a Company Manager can declare a conflict."
     );
   }
 
@@ -315,7 +315,7 @@ export const declareReviewConflict = Effect.fn(
   const repository = yield* RecruitmentReviewRepository;
 
   return yield* repository.declareConflict({
-    auditorId: input.actor.userId,
+    company_managerId: input.actor.userId,
     requestId: input.requestId,
   });
 });
@@ -341,7 +341,8 @@ export const listReviewRequests = Effect.fn("verification.listReviewRequests")(
 
     return yield* repository.listRequests({
       actorRole: input.actor.role,
-      auditorId: input.actor.role === "auditor" ? input.actor.userId : null,
+      company_managerId:
+        input.actor.role === "company_manager" ? input.actor.userId : null,
       companyId,
       openOnly: input.openOnly ?? false,
     });

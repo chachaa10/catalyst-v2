@@ -1,13 +1,13 @@
 import { DatabaseService } from "@core/shared/database";
 import { Effect, Layer } from "effect";
 
-import { AnnouncementRepository } from "./application/ports/announcement-repository";
-import { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
-import type { AdviserQueueRead } from "./application/ports/placement-reads-repository";
-import { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
-import type { FolderDraftRoute } from "./application/ports/placement-workflow-repository";
-import { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
-import { PlacementsRepository } from "./application/ports/placements-repository";
+import { AnnouncementRepository } from "./application/ports/announcement-repository.js";
+import { OjtTemplateRepository } from "./application/ports/ojt-template-repository.js";
+import type { AdviserQueueRead } from "./application/ports/placement-reads-repository.js";
+import { PlacementReadsRepository } from "./application/ports/placement-reads-repository.js";
+import type { FolderDraftRoute } from "./application/ports/placement-workflow-repository.js";
+import { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository.js";
+import { PlacementsRepository } from "./application/ports/placements-repository.js";
 import type {
   AdviserPlacementRow,
   NarrativeHistoryRow,
@@ -16,12 +16,12 @@ import type {
   StudentPlacementView,
   WarStatusView,
   WarWeekView,
-} from "./domain/placement-views";
-import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository";
-import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository";
-import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository";
-import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-placement-workflow-repository";
-import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository";
+} from "./domain/placement-views.js";
+import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository.js";
+import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository.js";
+import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository.js";
+import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-placement-workflow-repository.js";
+import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository.js";
 
 type PlacementWorkflowRepositoryContract = Parameters<
   typeof PlacementWorkflowRepository.of
@@ -41,7 +41,7 @@ const placementRouteOf = (value: string) =>
     ? ("outside" satisfies PlacementRoute)
     : ("portal" satisfies PlacementRoute);
 
-const narrativeStatusViewOf = (value: string) => {
+const narrativeStatusViewOf = (value: string): NarrativeStatusView => {
   if (
     value === "none" ||
     value === "in_review" ||
@@ -54,7 +54,7 @@ const narrativeStatusViewOf = (value: string) => {
   return "none" satisfies NarrativeStatusView;
 };
 
-const warStatusViewOf = (value: string) => {
+const warStatusViewOf = (value: string): WarStatusView => {
   if (
     value === "none" ||
     value === "draft" ||

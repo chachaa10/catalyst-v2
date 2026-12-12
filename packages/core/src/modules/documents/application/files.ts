@@ -141,19 +141,11 @@ const sensitiveReadFor = (type: DocumentType) => {
     return "company_document";
   }
 
-  if (type === "moa") {
-    return "moa";
-  }
-
-  if (type === "narrative_report") {
-    return "narrative_report";
-  }
-
   if (type === "weekly_report") {
-    return "war_submission";
+    return "weekly_report";
   }
 
-  return "clearance_folder";
+  return "document_submission";
 };
 
 export interface PrivateFileGrant {

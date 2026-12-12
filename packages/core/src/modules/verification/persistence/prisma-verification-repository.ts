@@ -1,7 +1,11 @@
 import type { Database } from "@catalyst-v2/db";
+import type {
+  CompanyStatus as DbCompanyStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
-  AuditorOption,
+  CompanyManagerOption,
   VerificationCaseDetail,
   VerificationCaseRow,
   VerificationRepository as VerificationRepositoryKey,
@@ -17,187 +21,243 @@ import {
   conflictError,
   databaseError,
   notFoundError,
+  validationError,
 } from "@core/shared/errors";
+import { toBigIntId } from "@core/shared/keys";
 import { DateTime, Effect } from "effect";
+
+import {
+  companyFactsSelect,
+  findCompanyBySlug,
+  latestReviewerId,
+} from "./prisma-recruitment-review-guards.js";
+import type {
+  CompanyFacts,
+  ReviewClient,
+} from "./prisma-recruitment-review-guards.js";
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
-const statusOf = (value: string) => {
-  if (
-    value === "draft" ||
-    value === "submitted" ||
-    value === "approved" ||
-    value === "rejected" ||
-    value === "closed_unapproved"
-  ) {
-    return value;
+const asAppError = (cause: unknown, fallback: string) =>
+  cause instanceof AppError ? cause : databaseError(fallback);
+
+const statusOf = (company: CompanyFacts): VerificationStatus => {
+  if (company.status === "verified") {
+    return "approved";
   }
 
-  return "draft";
+  if (company.status === "rejected") {
+    return "rejected";
+  }
+
+  if (company.status === "suspended") {
+    return "rejected";
+  }
+
+  if (company.status === "pending_verification") {
+    return "submitted";
+  }
+
+  if (company.status === "needs_revision") {
+    return "submitted";
+  }
+
+  if (company.status === "draft") {
+    return "draft";
+  }
+
+  return "closed_unapproved";
 };
 
-const caseInclude = {
-  company: { select: { name: true } },
-  program: { select: { code: true } },
-  term: { select: { code: true } },
-} as const;
+const companyStatusesFor = (status: VerificationStatus): DbCompanyStatus[] => {
+  if (status === "approved") {
+    return ["verified"];
+  }
 
-interface CaseRecord {
-  auditorId: string | null;
-  company: { name: string };
-  companyId: string;
-  createdAt: Date;
-  decidedAt: Date | null;
-  decisionReason: string | null;
-  id: string;
-  program: { code: string };
-  programId: string;
-  reopenedAt: Date | null;
-  reopenedById: string | null;
-  status: string;
-  submittedAt: Date | null;
-  term: { code: string };
-  termId: string;
+  if (status === "rejected") {
+    return ["rejected", "suspended"];
+  }
+
+  if (status === "submitted") {
+    return ["pending_verification", "needs_revision"];
+  }
+
+  if (status === "draft") {
+    return ["draft"];
+  }
+
+  return ["inactive", "archived"];
+};
+
+const decisionDateOf = (company: CompanyFacts) => {
+  if (company.verifiedAt !== null) {
+    return company.verifiedAt;
+  }
+
+  if (company.suspendedAt !== null) {
+    return company.suspendedAt;
+  }
+
+  if (statusOf(company) === "rejected" || company.statusReason !== null) {
+    return company.updatedAt;
+  }
+
+  return null;
+};
+
+interface DerivedCase {
+  company: CompanyFacts;
+  reviewerId: bigint | null;
+  reviewerName: string | null;
 }
 
-const toRow = (
-  row: CaseRecord,
-  now: Date,
-  auditorNames: ReadonlyMap<string, string>
+const deriveCase = async (
+  db: ReviewClient,
+  company: CompanyFacts,
+  names: ReadonlyMap<string, string>
 ) => {
-  const { submittedAt } = row;
+  const reviewerId = await latestReviewerId(db, company.id);
 
   return {
-    ageDays: caseAgeDays(submittedAt ?? row.createdAt, now),
-    auditorId: row.auditorId,
-    auditorName:
-      row.auditorId === null || row.auditorId === ""
-        ? null
-        : (auditorNames.get(row.auditorId) ?? null),
-    companyId: row.companyId,
-    companyName: row.company.name,
-    decisionDate: row.decidedAt?.toISOString() ?? null,
-    id: row.id,
-    programCode: row.program.code,
-    status: statusOf(row.status),
-    submittedAt: submittedAt?.toISOString() ?? null,
-    termCode: row.term.code,
-  } satisfies VerificationCaseRow;
+    company,
+    reviewerId,
+    reviewerName:
+      reviewerId === null ? null : (names.get(String(reviewerId)) ?? null),
+  };
 };
 
-const toDetail = (
-  row: CaseRecord,
-  now: Date,
-  auditorNames: ReadonlyMap<string, string>
-) =>
-  ({
-    ...toRow(row, now, auditorNames),
-    decisionReason: row.decisionReason,
-    programId: row.programId,
-    reopenedAt: row.reopenedAt?.toISOString() ?? null,
-    reopenedById: row.reopenedById,
-    termId: row.termId,
-  }) satisfies VerificationCaseDetail;
-
-const readAuditorNames = async (
-  client: Pick<Database, "user">,
-  ids: readonly (string | null)[]
+const namesForReviewers = async (
+  db: ReviewClient,
+  companies: readonly CompanyFacts[]
 ) => {
-  const userIds = [...new Set(ids.filter((id): id is string => id !== null))];
+  const ids = new Set<bigint>();
 
-  if (userIds.length === 0) {
+  for (const company of companies) {
+    const reviewerId = await latestReviewerId(db, company.id);
+
+    if (reviewerId !== null) {
+      ids.add(reviewerId);
+    }
+  }
+
+  if (ids.size === 0) {
     return new Map<string, string>();
   }
 
-  const rows = await client.user.findMany({
+  const rows = await db.user.findMany({
     select: { id: true, name: true },
-    where: { id: { in: userIds } },
+    where: { id: { in: [...ids] } },
   });
 
-  return new Map(rows.map((row) => [row.id, row.name]));
+  return new Map(rows.map((row) => [String(row.id), row.name]));
 };
 
-class RepositoryFailureError extends Error {
-  readonly failure: AppError;
+const toRow = (derived: DerivedCase, now: Date): VerificationCaseRow => {
+  const { company } = derived;
+  const status = statusOf(company);
+  const decisionDate = decisionDateOf(company);
 
-  constructor(failure: AppError) {
-    super("Repository failure.");
-    this.name = "RepositoryFailureError";
-    this.failure = failure;
-  }
-}
-
-const failWith: (failure: AppError) => never = (failure) => {
-  throw new RepositoryFailureError(failure);
+  return {
+    ageDays: caseAgeDays(company.createdAt, now),
+    company_managerId:
+      derived.reviewerId === null ? null : String(derived.reviewerId),
+    company_managerName: derived.reviewerName,
+    companyId: company.slug,
+    companyName: company.registeredName,
+    decisionDate: decisionDate?.toISOString() ?? null,
+    id: company.slug,
+    programCode: "",
+    status,
+    submittedAt: status === "draft" ? null : company.createdAt.toISOString(),
+    termCode: "",
+  };
 };
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof RepositoryFailureError) {
-    return cause.failure;
+const toDetail = (
+  derived: DerivedCase,
+  now: Date,
+  extra?: { reopenedAt: string | null; reopenedById: string | null }
+): VerificationCaseDetail => ({
+  ...toRow(derived, now),
+  decisionReason: derived.company.statusReason,
+  programId: "",
+  reopenedAt: extra?.reopenedAt ?? null,
+  reopenedById: extra?.reopenedById ?? null,
+  termId: "",
+});
+
+const visibleToManager = (
+  derived: DerivedCase,
+  managerId: string | undefined
+) => {
+  if (managerId === undefined || managerId === "") {
+    return true;
   }
 
-  return cause instanceof AppError ? cause : databaseError(fallback);
+  const status = statusOf(derived.company);
+
+  if (derived.reviewerId !== null && String(derived.reviewerId) === managerId) {
+    return true;
+  }
+
+  return (
+    derived.reviewerId === null &&
+    (status === "submitted" || status === "draft")
+  );
 };
 
-const requireStatus = (allowed: boolean, message: string) => {
-  if (!allowed) {
-    failWith(conflictError(message));
+const requireCompany = async (db: ReviewClient, slug: string) => {
+  const company = await findCompanyBySlug(db, slug);
+
+  if (company === null) {
+    throw notFoundError("Case not found.");
   }
+
+  return company;
 };
 
-interface CaseWhere {
-  auditorId?: string;
-  id?: string;
-}
+const managerNameFor = async (
+  db: Pick<Database, "user">,
+  managerId: string
+) => {
+  const numericId = toBigIntId(managerId);
 
-interface CaseListQuery {
-  auditorId?: string;
-  search: string;
-  status?: VerificationStatus;
-}
-
-interface CaseListWhere {
-  auditorId?: string;
-  OR?: {
-    company?: { name?: { contains: string; mode: "insensitive" } };
-    program?: { code?: { contains: string; mode: "insensitive" } };
-    term?: { code?: { contains: string; mode: "insensitive" } };
-  }[];
-  status?: VerificationStatus;
-}
-
-const caseWhereFor = (input: { auditorId?: string }, id: string) => {
-  const where: CaseWhere = { id };
-
-  if (input.auditorId !== undefined && input.auditorId !== "") {
-    where.auditorId = input.auditorId;
+  if (numericId === null) {
+    return null;
   }
 
-  return where;
+  const manager = await db.user.findUnique({
+    select: { name: true },
+    where: { id: numericId },
+  });
+
+  return manager?.name ?? null;
 };
 
-const caseListWhereFor = (query: CaseListQuery) => {
-  const where: CaseListWhere = {};
+const transientDetail = async (
+  db: ReviewClient,
+  company: CompanyFacts,
+  managerId: string | null,
+  now: Date,
+  extra?: { reopenedAt: string | null; reopenedById: string | null }
+) => {
+  const reviewerId = await latestReviewerId(db, company.id);
 
-  if (query.auditorId !== undefined && query.auditorId !== "") {
-    where.auditorId = query.auditorId;
+  const detail = toDetail(
+    { company, reviewerId, reviewerName: null },
+    now,
+    extra
+  );
+
+  if (managerId === null) {
+    return detail;
   }
 
-  if (query.status) {
-    where.status = query.status;
-  }
-
-  const search = query.search.trim();
-
-  if (search !== "") {
-    where.OR = [
-      { company: { name: { contains: search, mode: "insensitive" } } },
-      { program: { code: { contains: search, mode: "insensitive" } } },
-      { term: { code: { contains: search, mode: "insensitive" } } },
-    ];
-  }
-
-  return where;
+  return {
+    ...detail,
+    company_managerId: managerId,
+    company_managerName: await managerNameFor(db, managerId),
+  };
 };
 
 export const createPrismaVerificationRepository = (db: Database) =>
@@ -205,150 +265,161 @@ export const createPrismaVerificationRepository = (db: Database) =>
     assignCase: (input: {
       actorId: string;
       actorRole: string;
-      auditorId: string;
+      company_managerId: string;
       caseId: string;
     }) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not assign the case."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.verificationCase.findUnique({
-              include: caseInclude,
-              where: { id: input.caseId },
-            });
+            const company = await requireCompany(tx, input.caseId);
 
-            if (!current) {
-              failWith(notFoundError("Case not found."));
+            if (!canAssignCase(statusOf(company))) {
+              throw conflictError("The case is not submitted.");
             }
-
-            requireStatus(
-              canAssignCase(current.status),
-              "The case is not submitted."
-            );
-
-            if (current.auditorId !== null && current.auditorId !== "") {
-              failWith(conflictError("The case already holds an auditor."));
-            }
-
-            const updated = await tx.verificationCase.update({
-              data: { auditorId: input.auditorId },
-              include: caseInclude,
-              where: { id: input.caseId },
-            });
 
             await appendAuditRow(tx, {
               action: "case.assign",
               actorId: input.actorId,
               actorRole: input.actorRole,
-              metadata: { auditorId: input.auditorId },
+              metadata: { company_managerId: input.company_managerId },
               outcome: "done",
-              targetId: updated.id,
-              targetType: "case",
+              targetId: company.slug,
+              targetType: "company",
             });
-            const names = await readAuditorNames(tx, [updated.auditorId]);
 
-            return toDetail(updated, new Date(), names);
+            return await transientDetail(
+              tx,
+              company,
+              input.company_managerId,
+              new Date()
+            );
           }),
       }),
 
-    closeCasesForTerm: (termId: string) =>
+    closeCasesForTerm: (_termId: string) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not close the cases."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const cases = await tx.verificationCase.findMany({
+            const companies = await tx.company.findMany({
               orderBy: { createdAt: "asc" },
-              select: { id: true },
+              select: companyFactsSelect,
               where: {
-                status: { in: ["draft", "submitted"] },
-                termId,
+                archivedAt: null,
+                status: {
+                  in: ["draft", "pending_verification", "needs_revision"],
+                },
               },
             });
 
-            if (cases.length === 0) {
-              return 0;
+            for (const company of companies) {
+              await appendAuditRow(tx, {
+                action: "case.close",
+                actorId: null,
+                actorRole: null,
+                outcome: "done",
+                reason: "The term ended before the decision.",
+                targetId: company.slug,
+                targetType: "company",
+              });
             }
 
-            await tx.verificationCase.updateMany({
-              data: { status: "closed_unapproved" },
-              where: { id: { in: cases.map((row) => row.id) } },
-            });
-            await Promise.all(
-              cases.map(async (row) => {
-                await appendAuditRow(tx, {
-                  action: "case.close",
-                  actorId: null,
-                  actorRole: null,
-                  outcome: "done",
-                  reason: "The term ended before the decision.",
-                  targetId: row.id,
-                  targetType: "case",
-                });
-              })
-            );
-
-            return cases.length;
+            return companies.length;
           }),
       }),
 
-    getCase: (input: { auditorId?: string }, id: string) =>
+    getCase: (input: { company_managerId?: string }, id: string) =>
       Effect.gen(function* getCaseEffect() {
         const now = yield* DateTime.nowAsDate;
 
         return yield* Effect.tryPromise({
           catch: () => databaseError("Could not read the case."),
           try: async () => {
-            const row = await db.verificationCase.findFirst({
-              include: caseInclude,
-              where: caseWhereFor(input, id),
-            });
+            const company = await findCompanyBySlug(db, id);
 
-            if (row === null) {
+            if (company === null) {
               return null;
             }
 
-            const names = await readAuditorNames(db, [row.auditorId]);
+            const names = await namesForReviewers(db, [company]);
+            const derived = await deriveCase(db, company, names);
 
-            return toDetail(row, now, names);
+            if (!visibleToManager(derived, input.company_managerId)) {
+              return null;
+            }
+
+            return toDetail(derived, now);
           },
         });
       }),
 
-    listAuditors: Effect.tryPromise({
-      catch: () => databaseError("Could not read the auditor accounts."),
-      try: async () =>
-        await db.user.findMany({
+    listCompanyManagers: Effect.tryPromise({
+      catch: () =>
+        databaseError("Could not read the company_manager accounts."),
+      try: async () => {
+        const rows = await db.user.findMany({
           orderBy: { name: "asc" },
           select: { id: true, name: true },
           where: {
-            roleAssignments: {
-              some: { revokedAt: null, role: "AUDITOR", status: "ACTIVE" },
-            },
-            state: "active",
+            archivedAt: null,
+            role: "company_manager",
+            status: "active",
           },
-        }),
-    }) satisfies Effect.Effect<AuditorOption[], AppError>,
+        });
 
-    listCases: (query: CaseListQuery) =>
+        return rows.map((row) => ({
+          id: String(row.id),
+          name: row.name,
+        })) satisfies CompanyManagerOption[];
+      },
+    }),
+
+    listCases: (query: {
+      company_managerId?: string;
+      search: string;
+      status?: VerificationStatus;
+    }) =>
       Effect.gen(function* listCasesEffect() {
         const now = yield* DateTime.nowAsDate;
 
         return yield* Effect.tryPromise({
           catch: () => databaseError("Could not read cases."),
           try: async () => {
-            const rows = await db.verificationCase.findMany({
-              include: caseInclude,
+            const search = query.search.trim();
+            const where: Prisma.CompanyWhereInput = {};
+
+            if (query.status !== undefined) {
+              where.status = { in: [...companyStatusesFor(query.status)] };
+            }
+
+            if (search !== "") {
+              where.registeredName = { contains: search, mode: "insensitive" };
+            }
+
+            const companies = await db.company.findMany({
               orderBy: { createdAt: "desc" },
+              select: companyFactsSelect,
               take: 100,
-              where: caseListWhereFor(query),
+              where,
             });
 
-            const names = await readAuditorNames(
-              db,
-              rows.map((row) => row.auditorId)
-            );
+            const names = await namesForReviewers(db, companies);
+            const derived: DerivedCase[] = [];
 
-            return rows.map((row) => toRow(row, now, names));
+            for (const company of companies) {
+              derived.push(await deriveCase(db, company, names));
+            }
+
+            const rows: VerificationCaseRow[] = [];
+
+            for (const entry of derived) {
+              if (visibleToManager(entry, query.company_managerId)) {
+                rows.push(toRow(entry, now));
+              }
+            }
+
+            return rows;
           },
         });
       }),
@@ -356,7 +427,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
     reassignCase: (input: {
       actorId: string;
       actorRole: string;
-      auditorId: string;
+      company_managerId: string;
       caseId: string;
       reason: string;
     }) =>
@@ -364,49 +435,43 @@ export const createPrismaVerificationRepository = (db: Database) =>
         catch: (cause) => asAppError(cause, "Could not reassign the case."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.verificationCase.findUnique({
-              include: caseInclude,
-              where: { id: input.caseId },
-            });
+            const company = await requireCompany(tx, input.caseId);
+            const reviewerId = await latestReviewerId(tx, company.id);
 
-            if (!current) {
-              failWith(notFoundError("Case not found."));
+            if (!canAssignCase(statusOf(company))) {
+              throw conflictError("The case is not submitted.");
             }
 
-            requireStatus(
-              canAssignCase(current.status),
-              "The case is not submitted."
-            );
-
-            if (current.auditorId === null || current.auditorId === "") {
-              failWith(conflictError("The case holds no auditor. Assign one."));
+            if (
+              reviewerId !== null &&
+              String(reviewerId) === input.company_managerId
+            ) {
+              throw validationError(
+                "The case already holds this company_manager."
+              );
             }
-
-            if (current.auditorId === input.auditorId) {
-              failWith(conflictError("The case already holds this auditor."));
-            }
-
-            const fromAuditorId = current.auditorId;
-
-            const updated = await tx.verificationCase.update({
-              data: { auditorId: input.auditorId },
-              include: caseInclude,
-              where: { id: input.caseId },
-            });
 
             await appendAuditRow(tx, {
               action: "case.reassign",
               actorId: input.actorId,
               actorRole: input.actorRole,
-              metadata: { fromAuditorId, toAuditorId: input.auditorId },
+              metadata: {
+                fromCompanyManagerId:
+                  reviewerId === null ? null : String(reviewerId),
+                toCompanyManagerId: input.company_managerId,
+              },
               outcome: "done",
               reason: input.reason,
-              targetId: updated.id,
-              targetType: "case",
+              targetId: company.slug,
+              targetType: "company",
             });
-            const names = await readAuditorNames(tx, [updated.auditorId]);
 
-            return toDetail(updated, new Date(), names);
+            return await transientDetail(
+              tx,
+              company,
+              input.company_managerId,
+              new Date()
+            );
           }),
       }),
 
@@ -420,42 +485,33 @@ export const createPrismaVerificationRepository = (db: Database) =>
         catch: (cause) => asAppError(cause, "Could not reopen the case."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.verificationCase.findUnique({
-              include: caseInclude,
-              where: { id: input.caseId },
-            });
+            const company = await requireCompany(tx, input.caseId);
 
-            if (!current) {
-              failWith(notFoundError("Case not found."));
+            if (!canReopenCase(statusOf(company))) {
+              throw conflictError("The case is not rejected.");
             }
 
-            requireStatus(
-              canReopenCase(current.status),
-              "The case is not rejected."
-            );
-
-            const updated = await tx.verificationCase.update({
-              data: {
-                reopenedAt: new Date(),
-                reopenedById: input.actorId,
-                status: "submitted",
-              },
-              include: caseInclude,
-              where: { id: input.caseId },
+            const updated = await tx.company.update({
+              data: { status: "pending_verification", statusReason: null },
+              select: companyFactsSelect,
+              where: { id: company.id },
             });
 
+            const now = new Date();
             await appendAuditRow(tx, {
               action: "case.reopen",
               actorId: input.actorId,
               actorRole: input.actorRole,
               outcome: "done",
               reason: input.reason,
-              targetId: updated.id,
-              targetType: "case",
+              targetId: company.slug,
+              targetType: "company",
             });
-            const names = await readAuditorNames(tx, [updated.auditorId]);
 
-            return toDetail(updated, new Date(), names);
+            return await transientDetail(tx, updated, null, now, {
+              reopenedAt: now.toISOString(),
+              reopenedById: input.actorId,
+            });
           }),
       }),
   }) satisfies VerificationRepositoryPort;

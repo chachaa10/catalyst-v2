@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
+
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { NotificationType, Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   NoticeOutboxEvent,
@@ -12,8 +14,6 @@ import type {
   NoticeOutboxPayload,
 } from "@core/modules/notifications/domain/notification";
 import {
-  notificationOutboxType,
-  notificationStatuses,
   renderNoticeBody,
   renderNoticeSubject,
 } from "@core/modules/notifications/domain/notification";
@@ -24,29 +24,71 @@ import {
   notFoundError,
   validationError,
 } from "@core/shared/errors";
-import { DateTime, Effect, Predicate } from "effect";
+import { toBigIntId } from "@core/shared/keys";
+import { Effect, Predicate } from "effect";
+
+import { appendNoticeOutbox } from "./prisma-notice-outbox.js";
 
 type NotificationsRepositoryContract = Parameters<
   typeof NotificationsRepositoryService.of
 >[0];
 
-interface NotificationRecord {
+type TxClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+
+const notificationSelect = {
+  body: true,
+  createdAt: true,
+  id: true,
+  isRead: true,
+  notificationType: true,
+  readAt: true,
+  recipient: { select: { email: true } },
+  recipientId: true,
+  slug: true,
+  subjectSlug: true,
+  subjectType: true,
+  title: true,
+} as const;
+
+type NotificationRecord = Prisma.NotificationGetPayload<{
+  select: typeof notificationSelect;
+}>;
+
+interface JobRecord {
   attempts: number;
-  createdAt: Date;
-  error: string | null;
-  id: string;
+  completedAt: Date | null;
+  id: bigint;
+  lastError: string | null;
   payload: Prisma.JsonValue;
-  readAt: Date | null;
-  recipientEmail: string;
-  relatedId: string | null;
-  relatedType: string | null;
-  sentAt: Date | null;
   status: string;
-  template: string;
-  userId: string;
 }
 
-const toIso = (value: Date | null) => (value ? value.toISOString() : null);
+const jobSelect = {
+  attempts: true,
+  completedAt: true,
+  id: true,
+  lastError: true,
+  payload: true,
+  status: true,
+} as const;
+
+const notificationTypes: Record<string, NotificationType> = {
+  admin_company_submission: "company_verification",
+  admin_data_request: "correction_request",
+  admin_expiry_warning: "deadline",
+  admin_membership_request: "employer_claim",
+  student_announcement: "announcement",
+  student_clearance_cleared: "document_review",
+  student_clearance_returned: "document_review",
+  student_narrative_accepted: "document_review",
+  student_narrative_returned: "document_review",
+  student_offer_expired: "offer",
+  student_war_recorded: "weekly_report_review",
+  student_war_returned: "weekly_report_review",
+};
+
+const typeForTemplate = (template: string) =>
+  notificationTypes[template] ?? "new_message";
 
 type JsonInput = Prisma.JsonValue | undefined;
 
@@ -55,9 +97,6 @@ const asRecord: (value: JsonInput) => Prisma.JsonObject = (value) =>
 
 const readString = (value: JsonInput) =>
   Predicate.isString(value) ? value : "";
-
-const readNullableString = (value: JsonInput) =>
-  Predicate.isString(value) ? value : null;
 
 const variablesOf = (payload: JsonInput) => {
   const variables = asRecord(asRecord(payload)["variables"]);
@@ -72,61 +111,223 @@ const variablesOf = (payload: JsonInput) => {
   return result;
 };
 
-const isNotificationStatus = (value: string): value is NotificationStatus =>
-  notificationStatuses.some((status) => status === value);
-
-const requireNotificationStatus = (value: string) => {
-  if (!isNotificationStatus(value)) {
-    throw validationError("The notice holds an unknown status.");
+const templateOf = (job: JobRecord | null, fallback: string) => {
+  if (job === null) {
+    return fallback;
   }
 
-  return value;
+  const template = readString(asRecord(job.payload)["template"]);
+
+  return template.length > 0 ? template : fallback;
 };
 
-const toRow = (row: NotificationRecord) =>
-  ({
-    attempts: row.attempts,
-    body: renderNoticeBody(row.template, variablesOf(row.payload)),
-    createdAt: row.createdAt.toISOString(),
-    error: row.error,
-    id: row.id,
-    readAt: toIso(row.readAt),
-    recipientEmail: row.recipientEmail,
-    relatedId: row.relatedId,
-    relatedType: row.relatedType,
-    sentAt: toIso(row.sentAt),
-    status: requireNotificationStatus(row.status),
-    subject: renderNoticeSubject(row.template, variablesOf(row.payload)),
-    template: row.template,
-    userId: row.userId,
-  }) satisfies NotificationRow;
+const statusOfJob = (jobStatus: string): NotificationRow["status"] => {
+  if (jobStatus === "completed") {
+    return "sent";
+  }
 
-const parsePayload = (value: Prisma.JsonValue) => {
-  const record = asRecord(value);
+  if (jobStatus === "failed") {
+    return "failed";
+  }
+
+  return "queued";
+};
+
+const toRow = (row: NotificationRecord, job: JobRecord | null) => {
+  const status = job === null ? "queued" : statusOfJob(job.status);
 
   return {
-    recipientEmail: readString(record["recipientEmail"]),
-    recipientUserId: readString(record["recipientUserId"]),
-    relatedId: readNullableString(record["relatedId"]),
-    relatedType: readNullableString(record["relatedType"]),
-    template: readString(record["template"]),
-    variables: variablesOf(value),
-  } satisfies NoticeOutboxPayload;
+    attempts: job?.attempts ?? 0,
+    body: row.body ?? "",
+    createdAt: row.createdAt.toISOString(),
+    error: status === "failed" ? (job?.lastError ?? null) : null,
+    id: row.slug,
+    readAt: row.readAt?.toISOString() ?? null,
+    recipientEmail: row.recipient.email,
+    relatedId: row.subjectSlug,
+    relatedType: row.subjectType,
+    sentAt:
+      status === "sent" ? (job?.completedAt?.toISOString() ?? null) : null,
+    status,
+    subject: row.title,
+    template: templateOf(job, row.notificationType),
+    userId: String(row.recipientId),
+  };
 };
 
-const notificationWhere = (input: {
-  readonly status?: NotificationStatus | null;
-  readonly unreadOnly?: boolean;
-  readonly userId?: string | null;
+const jobsByNotification = async (
+  client: Pick<Database, "job"> | TxClient,
+  notificationIds: readonly bigint[]
+) => {
+  if (notificationIds.length === 0) {
+    return new Map<string, JobRecord & { subjectId: bigint }>();
+  }
+
+  const jobs = await client.job.findMany({
+    orderBy: { createdAt: "desc" },
+    select: { ...jobSelect, subjectId: true },
+    where: {
+      jobType: "email_notification",
+      subjectId: { in: [...notificationIds] },
+      subjectType: "notification",
+    },
+  });
+
+  const byNotification = new Map<string, JobRecord & { subjectId: bigint }>();
+
+  for (const job of jobs) {
+    const key = String(job.subjectId);
+
+    if (!byNotification.has(key)) {
+      byNotification.set(key, job);
+    }
+  }
+
+  return byNotification;
+};
+
+const rowsFrom = (
+  records: readonly NotificationRecord[],
+  jobs: ReadonlyMap<string, JobRecord>
+) =>
+  records.map((record) => toRow(record, jobs.get(String(record.id)) ?? null));
+
+const findNotification = async (
+  client: Pick<Database, "notification"> | TxClient,
+  id: string
+) => {
+  const numericId = toBigIntId(id);
+
+  const where: Prisma.NotificationWhereInput =
+    numericId === null
+      ? { slug: id }
+      : { OR: [{ slug: id }, { id: numericId }] };
+
+  return await client.notification.findFirst({
+    select: notificationSelect,
+    where,
+  });
+};
+
+const readRow = async (
+  client: Pick<Database, "notification" | "job"> | TxClient,
+  id: string
+) => {
+  const record = await findNotification(client, id);
+
+  if (record === null) {
+    return null;
+  }
+
+  const jobs = await jobsByNotification(client, [record.id]);
+
+  return toRow(record, jobs.get(String(record.id)) ?? null);
+};
+
+const requireRow = async (
+  client: Pick<Database, "notification" | "job"> | TxClient,
+  id: string
+) => {
+  const row = await readRow(client, id);
+
+  if (row === null) {
+    throw notFoundError("Notice not found.");
+  }
+
+  return row;
+};
+
+const latestJobFor = async (client: TxClient, notificationId: bigint) => {
+  const jobs = await jobsByNotification(client, [notificationId]);
+
+  return jobs.get(String(notificationId)) ?? null;
+};
+
+const createJobFor = async (
+  client: TxClient,
+  notification: Pick<NotificationRecord, "id" | "slug">,
+  input: { template: string; variables: Record<string, string> }
+) =>
+  await client.job.create({
+    data: {
+      idempotencyKey: `notification:${notification.slug}:${randomUUID()}`,
+      jobType: "email_notification",
+      nextAttemptAt: new Date(),
+      payload: { template: input.template, variables: input.variables },
+      status: "pending",
+      subjectId: notification.id,
+      subjectSlug: notification.slug,
+      subjectType: "notification",
+    },
+    select: jobSelect,
+  });
+
+const createNotificationRow = async (
+  client: TxClient,
+  input: PendingNotification
+) => {
+  const recipientId = toBigIntId(input.userId);
+
+  if (recipientId === null) {
+    throw validationError("The notice recipient is invalid.");
+  }
+
+  const notification = await client.notification.create({
+    data: {
+      body: renderNoticeBody(input.template, input.variables),
+      notificationType: typeForTemplate(input.template),
+      recipientId,
+      slug: randomUUID(),
+      subjectSlug: input.relatedId,
+      subjectType: input.relatedType,
+      title: renderNoticeSubject(input.template, input.variables),
+    },
+    select: notificationSelect,
+  });
+
+  await createJobFor(client, notification, input);
+
+  return notification;
+};
+
+const payloadForJob = (
+  job: JobRecord & { subjectId: bigint },
+  notification: NotificationRecord | undefined
+) => {
+  if (notification === undefined) {
+    return null;
+  }
+
+  const payload = asRecord(job.payload);
+  const recipientEmail = readString(payload["recipientEmail"]);
+
+  return {
+    id: String(job.id),
+    payload: {
+      recipientEmail:
+        recipientEmail.length > 0
+          ? recipientEmail
+          : notification.recipient.email,
+      recipientUserId: String(notification.recipientId),
+      relatedId: notification.subjectSlug,
+      relatedType: notification.subjectType,
+      template: templateOf(job, notification.notificationType),
+      variables: variablesOf(job.payload),
+    },
+  };
+};
+
+const asDatabaseError = (cause: unknown, fallback: string) =>
+  cause instanceof AppError ? cause : databaseError(fallback);
+
+const notificationWhereFor = (input: {
+  unreadOnly?: boolean;
+  userId?: string | null;
 }) => {
   const where: Prisma.NotificationWhereInput = {};
 
   if (input.unreadOnly === true) {
-    where.readAt = null;
-  }
-
-  if (input.status !== null && input.status !== undefined) {
-    where.status = input.status;
+    where.isRead = false;
   }
 
   if (
@@ -134,219 +335,351 @@ const notificationWhere = (input: {
     input.userId !== undefined &&
     input.userId !== ""
   ) {
-    where.userId = input.userId;
+    where.recipientId = toBigIntId(input.userId) ?? -1n;
   }
 
   return where;
 };
 
-export const createPrismaNotificationsRepository = (db: Database) => {
-  const repository: NotificationsRepositoryContract = {
-    claimOutboxEvents: (input: { limit: number; now: Date }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the notice queue."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const events = await tx.outboxEvent.findMany({
-              orderBy: { createdAt: "asc" },
-              select: { id: true, payload: true },
-              take: input.limit,
-              where: {
-                availableAt: { lte: input.now },
-                status: "pending",
-                type: notificationOutboxType,
-              },
-            });
+const pageOf = (
+  rows: readonly NotificationRow[],
+  input: { limit?: number; status?: NotificationStatus | null }
+) => {
+  const filtered =
+    input.status === null || input.status === undefined
+      ? rows
+      : rows.filter((row) => row.status === input.status);
 
-            if (events.length === 0) {
-              return [] satisfies NoticeOutboxEvent[];
-            }
-
-            await tx.outboxEvent.updateMany({
-              data: { status: "processing" },
-              where: { id: { in: events.map((event) => event.id) } },
-            });
-
-            return events.map((event) => ({
-              id: event.id,
-              payload: parsePayload(event.payload),
-            }));
-          }),
-      }),
-
-    completeOutboxEvent: (id: string) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not close the notice event."),
-        try: async () =>
-          await db.outboxEvent.update({
-            data: {
-              attempts: { increment: 1 },
-              processedAt: DateTime.toDateUtc(DateTime.nowUnsafe()),
-              status: "done",
-            },
-            where: { id },
-          }),
-      }).pipe(Effect.asVoid),
-
-    createNotification: (input: PendingNotification) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not create the notice."),
-        try: async () => {
-          const row = await db.notification.create({
-            data: {
-              payload: { variables: input.variables },
-              recipientEmail: input.recipientEmail,
-              relatedId: input.relatedId,
-              relatedType: input.relatedType,
-              status: "queued",
-              template: input.template,
-              userId: input.userId,
-            },
-          });
-
-          return toRow(row);
-        },
-      }),
-
-    enqueueNotice: (input: {
-      availableAt: Date;
-      payload: NoticeOutboxPayload;
-    }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not queue the notice."),
-        try: async () =>
-          await db.outboxEvent.create({
-            data: {
-              availableAt: input.availableAt,
-              payload: { ...input.payload },
-              type: notificationOutboxType,
-            },
-            select: { id: true },
-          }),
-      }),
-
-    failedCount: Effect.tryPromise({
-      catch: () => databaseError("Could not count the failed notices."),
-      try: async () =>
-        await db.notification.count({ where: { status: "failed" } }),
-    }),
-
-    listNotifications: (input: {
-      limit?: number;
-      status?: NotificationRow["status"] | null;
-      unreadOnly?: boolean;
-      userId?: string | null;
-    }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the notices."),
-        try: async () => {
-          const rows = await db.notification.findMany({
-            orderBy: { createdAt: "desc" },
-            take: Math.min(Math.max(input.limit ?? 50, 1), 200),
-            where: notificationWhere(input),
-          });
-
-          return rows.map(toRow);
-        },
-      }),
-
-    markAllRead: (input: { userId: string; now: Date }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not mark the notices as read."),
-        try: async () => {
-          const result = await db.notification.updateMany({
-            data: { readAt: input.now },
-            where: { readAt: null, userId: input.userId },
-          });
-
-          return result.count;
-        },
-      }),
-
-    recordDelivery: (input: {
-      error?: string | null;
-      id: string;
-      now: Date;
-      status: "failed" | "sent";
-    }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not record the notice delivery."),
-        try: async () => {
-          const row = await db.notification.update({
-            data: {
-              attempts: { increment: 1 },
-              error:
-                input.status === "failed" ? (input.error ?? "unknown") : null,
-              sentAt: input.status === "sent" ? input.now : null,
-              status: input.status,
-            },
-            where: { id: input.id },
-          });
-
-          return toRow(row);
-        },
-      }),
-
-    retryNotification: (input: {
-      actorId: string;
-      actorRole: string;
-      id: string;
-      now: Date;
-    }) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not resend the notice."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await tx.notification.findUnique({
-              where: { id: input.id },
-            });
-
-            if (!current) {
-              throw notFoundError("Notice not found.");
-            }
-
-            if (current.status !== "failed") {
-              throw conflictError("Only a failed notice sends again.");
-            }
-
-            const row = await tx.notification.create({
-              data: {
-                payload: current.payload ?? {},
-                recipientEmail: current.recipientEmail,
-                relatedId: current.relatedId,
-                relatedType: current.relatedType,
-                status: "queued",
-                template: current.template,
-                userId: current.userId,
-              },
-            });
-
-            await appendAuditRow(tx, {
-              action: "notice.resend",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { noticeId: row.id, previousNoticeId: current.id },
-              outcome: "done",
-              targetId: current.userId,
-              targetType: "user",
-            });
-
-            return toRow(row);
-          }),
-      }),
-
-    unreadCount: (input: { userId: string }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not count the unread notices."),
-        try: async () =>
-          await db.notification.count({
-            where: { readAt: null, userId: input.userId },
-          }),
-      }),
-  };
-
-  return repository;
+  return filtered.slice(0, Math.min(Math.max(input.limit ?? 50, 1), 200));
 };
+
+const claimOutboxEventsImpl = (
+  db: Database,
+  input: { limit: number; now: Date }
+) =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      asDatabaseError(cause, "Could not read the notice queue."),
+    try: async () =>
+      await db.$transaction(async (tx) => {
+        const jobs = await tx.job.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { ...jobSelect, subjectId: true },
+          take: input.limit,
+          where: {
+            OR: [
+              { nextAttemptAt: null },
+              { nextAttemptAt: { lte: input.now } },
+            ],
+            jobType: "email_notification",
+            status: { in: ["pending", "retry"] },
+            subjectType: "notification",
+          },
+        });
+
+        if (jobs.length === 0) {
+          return [] satisfies NoticeOutboxEvent[];
+        }
+
+        const leaseExpiresAt = new Date(input.now.getTime() + 5 * 60_000);
+        await tx.job.updateMany({
+          data: { leaseExpiresAt, status: "processing" },
+          where: { id: { in: jobs.map((job) => job.id) } },
+        });
+
+        const notifications = await tx.notification.findMany({
+          select: notificationSelect,
+          where: { id: { in: jobs.map((job) => job.subjectId) } },
+        });
+
+        const byId = new Map(notifications.map((row) => [String(row.id), row]));
+
+        return jobs
+          .map((job) => payloadForJob(job, byId.get(String(job.subjectId))))
+          .filter((event) => event !== null);
+      }),
+  });
+
+const completeOutboxEventImpl = (db: Database, id: string) =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      asDatabaseError(cause, "Could not close the notice event."),
+    try: async () => {
+      const jobId = toBigIntId(id);
+
+      if (jobId === null) {
+        return;
+      }
+
+      await db.job.updateMany({
+        data: { leaseExpiresAt: null, status: "pending" },
+        where: { id: jobId, jobType: "email_notification" },
+      });
+    },
+  }).pipe(Effect.asVoid);
+
+const createNotificationImpl = (db: Database, input: PendingNotification) =>
+  Effect.tryPromise({
+    catch: (cause) => asDatabaseError(cause, "Could not create the notice."),
+    try: async () =>
+      await db.$transaction(async (tx) => {
+        const recipientId = toBigIntId(input.userId);
+
+        if (recipientId === null) {
+          throw validationError("The notice recipient is invalid.");
+        }
+
+        const existing = await tx.notification.findFirst({
+          orderBy: { createdAt: "desc" },
+          select: notificationSelect,
+          where: {
+            body: renderNoticeBody(input.template, input.variables),
+            recipientId,
+            subjectSlug: input.relatedId,
+            subjectType: input.relatedType,
+            title: renderNoticeSubject(input.template, input.variables),
+          },
+        });
+
+        if (existing !== null) {
+          const jobs = await jobsByNotification(tx, [existing.id]);
+
+          return toRow(existing, jobs.get(String(existing.id)) ?? null);
+        }
+
+        const notification = await createNotificationRow(tx, input);
+
+        return toRow(notification, null);
+      }),
+  });
+
+const enqueueNoticeImpl = (
+  db: Database,
+  input: {
+    availableAt: Date;
+    payload: NoticeOutboxPayload;
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) => asDatabaseError(cause, "Could not queue the notice."),
+    try: async () =>
+      await appendNoticeOutbox(db, {
+        availableAt: input.availableAt,
+        payload: input.payload,
+      }),
+  });
+
+const failedCountImpl = (db: Database) =>
+  Effect.tryPromise({
+    catch: () => databaseError("Could not count the failed notices."),
+    try: async () => {
+      const records = await db.notification.findMany({
+        select: notificationSelect,
+        take: 1000,
+      });
+
+      const jobs = await jobsByNotification(
+        db,
+        records.map((record) => record.id)
+      );
+
+      return rowsFrom(records, jobs).filter((row) => row.status === "failed")
+        .length;
+    },
+  });
+
+const listNotificationsImpl = (
+  db: Database,
+  input: {
+    limit?: number;
+    status?: NotificationRow["status"] | null;
+    unreadOnly?: boolean;
+    userId?: string | null;
+  }
+) =>
+  Effect.tryPromise({
+    catch: () => databaseError("Could not read the notices."),
+    try: async () => {
+      const records = await db.notification.findMany({
+        orderBy: { createdAt: "desc" },
+        select: notificationSelect,
+        take: 1000,
+        where: notificationWhereFor(input),
+      });
+
+      const jobs = await jobsByNotification(
+        db,
+        records.map((record) => record.id)
+      );
+
+      return pageOf(rowsFrom(records, jobs), input);
+    },
+  });
+
+const markAllReadImpl = (db: Database, input: { userId: string; now: Date }) =>
+  Effect.tryPromise({
+    catch: () => databaseError("Could not mark the notices as read."),
+    try: async () => {
+      const recipientId = toBigIntId(input.userId);
+
+      if (recipientId === null) {
+        return 0;
+      }
+
+      const result = await db.notification.updateMany({
+        data: { isRead: true, readAt: input.now },
+        where: { isRead: false, recipientId },
+      });
+
+      return result.count;
+    },
+  });
+
+const recordDeliveryImpl = (
+  db: Database,
+  input: {
+    error?: string | null;
+    id: string;
+    now: Date;
+    status: "failed" | "sent";
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      asDatabaseError(cause, "Could not record the notice delivery."),
+    try: async () =>
+      await db.$transaction(async (tx) => {
+        const current = await findNotification(tx, input.id);
+
+        if (current === null) {
+          throw notFoundError("Notice not found.");
+        }
+
+        const job = await latestJobFor(tx, current.id);
+        const failed = input.status === "failed";
+
+        if (job === null) {
+          await tx.job.create({
+            data: {
+              attempts: 1,
+              completedAt: failed ? null : input.now,
+              idempotencyKey: `notification:${current.slug}:delivery:${randomUUID()}`,
+              jobType: "email_notification",
+              lastError: failed ? (input.error ?? "unknown") : null,
+              payload: { template: current.notificationType },
+              status: failed ? "failed" : "completed",
+              subjectId: current.id,
+              subjectSlug: current.slug,
+              subjectType: "notification",
+            },
+          });
+        } else {
+          await tx.job.update({
+            data: {
+              attempts: { increment: 1 },
+              completedAt: failed ? null : input.now,
+              lastError: failed ? (input.error ?? "unknown") : null,
+              leaseExpiresAt: null,
+              status: failed ? "failed" : "completed",
+            },
+            where: { id: job.id },
+          });
+        }
+
+        return await requireRow(tx, current.slug);
+      }),
+  });
+
+const retryNotificationImpl = (
+  db: Database,
+  input: {
+    actorId: string;
+    actorRole: string;
+    id: string;
+    now: Date;
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      cause instanceof AppError
+        ? cause
+        : databaseError("Could not resend the notice."),
+    try: async () =>
+      await db.$transaction(async (tx) => {
+        const current = await findNotification(tx, input.id);
+
+        if (current === null) {
+          throw notFoundError("Notice not found.");
+        }
+
+        const jobs = await jobsByNotification(tx, [current.id]);
+        const job = jobs.get(String(current.id)) ?? null;
+        const status = job === null ? "queued" : statusOfJob(job.status);
+
+        if (status !== "failed") {
+          throw conflictError("Only a failed notice sends again.");
+        }
+
+        const template = templateOf(job, current.notificationType);
+
+        const copied = await tx.notification.create({
+          data: {
+            body: current.body,
+            notificationType: current.notificationType,
+            recipientId: current.recipientId,
+            slug: randomUUID(),
+            subjectSlug: current.subjectSlug,
+            subjectType: current.subjectType,
+            title: current.title,
+          },
+          select: notificationSelect,
+        });
+
+        await createJobFor(tx, copied, {
+          template,
+          variables: variablesOf(job?.payload),
+        });
+        await appendAuditRow(tx, {
+          action: "notice.resend",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          metadata: { noticeId: copied.slug, previousNoticeId: current.slug },
+          outcome: "done",
+          targetId: String(current.recipientId),
+          targetType: "user",
+        });
+        const refreshed = await jobsByNotification(tx, [copied.id]);
+
+        return toRow(copied, refreshed.get(String(copied.id)) ?? null);
+      }),
+  });
+
+const unreadCountImpl = (db: Database, input: { userId: string }) =>
+  Effect.tryPromise({
+    catch: () => databaseError("Could not count the unread notices."),
+    try: async () => {
+      const recipientId = toBigIntId(input.userId);
+
+      if (recipientId === null) {
+        return 0;
+      }
+
+      return await db.notification.count({
+        where: { isRead: false, recipientId },
+      });
+    },
+  });
+
+export const createPrismaNotificationsRepository = (db: Database) =>
+  ({
+    claimOutboxEvents: (input) => claimOutboxEventsImpl(db, input),
+    completeOutboxEvent: (id) => completeOutboxEventImpl(db, id),
+    createNotification: (input) => createNotificationImpl(db, input),
+    enqueueNotice: (input) => enqueueNoticeImpl(db, input),
+    failedCount: failedCountImpl(db),
+    listNotifications: (input) => listNotificationsImpl(db, input),
+    markAllRead: (input) => markAllReadImpl(db, input),
+    recordDelivery: (input) => recordDeliveryImpl(db, input),
+    retryNotification: (input) => retryNotificationImpl(db, input),
+    unreadCount: (input) => unreadCountImpl(db, input),
+  }) satisfies NotificationsRepositoryContract;

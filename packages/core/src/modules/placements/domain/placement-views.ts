@@ -191,7 +191,7 @@ export const redactWarWeeks = (weeks: readonly WarWeekView[], role: Role) =>
 export const warWeekStatus = (input: {
   draftExists: boolean;
   latestStatus: "in_review" | "recorded" | "returned" | null;
-}) => {
+}): WarStatusView => {
   if (input.latestStatus) {
     return input.latestStatus;
   }

@@ -1,173 +1,253 @@
-import { z } from "zod";
-
-import { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
+import { Effect, Schema } from "effect";
 
 export const termStates = ["planned", "active", "closed"] as const;
 
 export type TermState = (typeof termStates)[number];
 
-export const termStateSchema = z.enum(termStates);
+export const termStateSchema = Schema.Literals(termStates);
 
-export const createTermSchema = z.object({
-  code: z.string().trim().min(1, "Enter a term code.").max(32),
-  endsAt: z.string().min(1, "Enter an end date."),
-  name: z.string().trim().min(1, "Enter a term name.").max(120),
-  startsAt: z.string().min(1, "Enter a start date."),
-  state: termStateSchema.default("planned"),
+export const createTermSchema = Schema.Struct({
+  code: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(32)
+    )
+  ),
+  endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  name: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  state: termStateSchema.pipe(
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed("planned"))
+  ),
 });
 
-export type CreateTermPayload = z.infer<typeof createTermSchema>;
+export type CreateTermPayload = Schema.Schema.Type<typeof createTermSchema>;
 
-export const setTermStateSchema = z.object({
-  note: z.string().trim().max(500).default(""),
+export const setTermStateSchema = Schema.Struct({
+  note: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
   state: termStateSchema,
 });
 
-export type SetTermStatePayload = z.infer<typeof setTermStateSchema>;
+export type SetTermStatePayload = Schema.Schema.Type<
+  typeof setTermStateSchema
+>;
 
-export const updateTermSchema = z
-  .object({
-    code: z.string().trim().min(1, "Enter a term code.").max(32),
-    endsAt: z.string().min(1, "Enter an end date."),
-    name: z.string().trim().min(1, "Enter a term name.").max(120),
-    startsAt: z.string().min(1, "Enter a start date."),
-  })
-  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
-    message: "The end date must be after the start date.",
-    path: ["endsAt"],
-  });
+export const updateTermSchema = Schema.Struct({
+  code: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(32)
+    )
+  ),
+  endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  name: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+});
 
-export type UpdateTermPayload = z.infer<typeof updateTermSchema>;
+export type UpdateTermPayload = Schema.Schema.Type<typeof updateTermSchema>;
 
-const sectionCodeSchema = z
-  .string()
-  .trim()
-  .min(1, "Enter a section code.")
-  .max(32)
-  .transform(normalizeSectionCode)
-  .refine((code) => sectionYearLevel(code) !== null, {
-    message:
-      "Use the program code, year level, and section letter. Example: BSIS4A.",
-  });
+const sectionCodeSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(32),
+    Schema.isPattern(/^[A-Za-z]+\d[A-Za-z]$/u)
+  )
+);
 
-export const updateSectionSchema = z.object({
+export const updateSectionSchema = Schema.Struct({
   code: sectionCodeSchema,
 });
 
-export type UpdateSectionPayload = z.infer<typeof updateSectionSchema>;
+export type UpdateSectionPayload = Schema.Schema.Type<
+  typeof updateSectionSchema
+>;
 
-export const archiveRecordSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1, "Enter a reason for the change.")
-    .max(500, "Keep the reason under 500 characters."),
+export const archiveRecordSchema = Schema.Struct({
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(500)
+    )
+  ),
 });
 
-export const restoreRecordSchema = z.object({
-  reason: z.string().trim().max(500).default("Restored by an admin."),
+export const restoreRecordSchema = Schema.Struct({
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed("Restored by an admin."))
+  ),
 });
 
-export const createSectionSchema = z.object({
+export const createSectionSchema = Schema.Struct({
   code: sectionCodeSchema,
-  programCode: z.string().trim().min(1, "Select a program."),
-  termCode: z.string().trim().min(1, "Select a term."),
+  programCode: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  termCode: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type CreateSectionPayload = z.infer<typeof createSectionSchema>;
+export type CreateSectionPayload = Schema.Schema.Type<
+  typeof createSectionSchema
+>;
 
-export const createSectionCourseSchema = z.object({
-  adviserId: z.string().trim().min(1, "Choose an adviser."),
-  courseCode: z.string().trim().min(1, "Select a practicum course."),
-  sectionId: z.string().trim().min(1, "Select a section."),
+export const createSectionCourseSchema = Schema.Struct({
+  adviserId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  courseCode: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  sectionId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type CreateSectionCoursePayload = z.infer<
+export type CreateSectionCoursePayload = Schema.Schema.Type<
   typeof createSectionCourseSchema
 >;
 
-export const assignSectionCourseSchema = z.object({
-  sectionCourseId: z.string().trim().min(1, "Select a section course."),
+export const assignSectionCourseSchema = Schema.Struct({
+  sectionCourseId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type AssignSectionCoursePayload = z.infer<
+export type AssignSectionCoursePayload = Schema.Schema.Type<
   typeof assignSectionCourseSchema
 >;
 
-export const reassignAdviserSchema = z.object({
-  adviserId: z.string().trim().min(1, "Choose an adviser."),
-  reason: z.string().trim().max(500).default(""),
+export const reassignAdviserSchema = Schema.Struct({
+  adviserId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
 });
 
-export type ReassignAdviserPayload = z.infer<typeof reassignAdviserSchema>;
+export type ReassignAdviserPayload = Schema.Schema.Type<
+  typeof reassignAdviserSchema
+>;
 
-export const bulkReassignAdvisersSchema = z.object({
-  adviserId: z.string().trim().min(1, "Select an adviser."),
-  ids: z
-    .array(z.string().trim().min(1))
-    .min(1, "Select at least one section course.")
-    .max(200, "Select 200 section courses or fewer."),
-  reason: z.string().trim().max(500).default(""),
+export const bulkReassignAdvisersSchema = Schema.Struct({
+  adviserId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  ids: Schema.Array(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+    )
+  ).pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
 });
 
-export type BulkReassignAdvisersPayload = z.infer<
+export type BulkReassignAdvisersPayload = Schema.Schema.Type<
   typeof bulkReassignAdvisersSchema
 >;
 
-export const setProgramHoursTargetSchema = z.object({
-  id: z.string().trim().min(1),
-  minutes: z.coerce
-    .number()
-    .int()
-    .min(1, "Enter the target in whole minutes.")
-    .max(100_000),
+export const setProgramHoursTargetSchema = Schema.Struct({
+  id: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  minutes: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(100_000)
+    )
+  ),
 });
 
-export const setProgramOjtStartSchema = z.object({
-  ojtStartYear: z.coerce
-    .number()
-    .refine((value) => value === 3 || value === 4, {
-      message: "Select 3rd year or 4th year.",
-    }),
+export const setProgramOjtStartSchema = Schema.Struct({
+  ojtStartYear: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(3),
+      Schema.isLessThanOrEqualTo(4)
+    )
+  ),
 });
 
-export type SetProgramOjtStartPayload = z.infer<
+export type SetProgramOjtStartPayload = Schema.Schema.Type<
   typeof setProgramOjtStartSchema
 >;
 
-export type SetProgramHoursTargetPayload = z.infer<
+export type SetProgramHoursTargetPayload = Schema.Schema.Type<
   typeof setProgramHoursTargetSchema
 >;
 
-export const updateCourseHoursSchema = z.object({
-  hours: z.coerce
-    .number()
-    .min(1, "Enter the hours.")
-    .max(1000, "Keep the hours at 1000 or fewer.")
-    .refine((value) => Number.isInteger(value), {
-      message: "The hours must be a whole number.",
-    }),
+export const updateCourseHoursSchema = Schema.Struct({
+  hours: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(1000)
+    )
+  ),
 });
 
-export type UpdateCourseHoursPayload = z.infer<typeof updateCourseHoursSchema>;
+export type UpdateCourseHoursPayload = Schema.Schema.Type<
+  typeof updateCourseHoursSchema
+>;
 
-export const addHolidaySchema = z.object({
-  date: z
-    .string()
-    .min(1, "Enter a date.")
-    .pipe(z.iso.date("Enter a valid date.")),
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter the holiday name.")
-    .max(120, "Keep the name under 120 characters."),
-  termId: z.string().trim().min(1, "Select a term."),
+export const addHolidaySchema = Schema.Struct({
+  date: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
+  ),
+  name: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  termId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type AddHolidayPayload = z.infer<typeof addHolidaySchema>;
+export type AddHolidayPayload = Schema.Schema.Type<
+  typeof addHolidaySchema
+>;
 
-export const removeHolidaySchema = z.object({
-  id: z.string().trim().min(1, "Select a holiday."),
+export const removeHolidaySchema = Schema.Struct({
+  id: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type RemoveHolidayPayload = z.infer<typeof removeHolidaySchema>;
+export type RemoveHolidayPayload = Schema.Schema.Type<
+  typeof removeHolidaySchema
+>;

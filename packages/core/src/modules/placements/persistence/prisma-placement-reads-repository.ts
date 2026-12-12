@@ -1,20 +1,33 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import type { PlacementReadsRepository } from "@core/modules/placements/application/ports/placement-reads-repository";
-import { hoursGate } from "@core/modules/placements/domain/lcc-workflow";
+import {
+  hoursGate,
+  weekNumberFor,
+} from "@core/modules/placements/domain/lcc-workflow";
 import type {
-  NarrativeHistoryRow,
   NarrativeStatusView,
-  PlacementHours,
-  StudentPlacementView,
-  WarWeekView,
+  PlacementStatusView,
+  WarStatusView,
+  FileRef,
 } from "@core/modules/placements/domain/placement-views";
 import { warWeekStatus } from "@core/modules/placements/domain/placement-views";
 import { AppError, databaseError } from "@core/shared/errors";
+import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
-
 type PlacementReadsRepositoryContract = PlacementReadsRepository["Service"];
+
+type Client = Pick<
+  Database,
+  | "adviserAssignment"
+  | "dailyJournal"
+  | "documentSubmission"
+  | "enrollment"
+  | "placement"
+  | "timeRecord"
+  | "weeklyReport"
+>;
 
 const asAppError = (cause: unknown, fallback: string) => {
   if (cause instanceof AppError) {
@@ -26,277 +39,828 @@ const asAppError = (cause: unknown, fallback: string) => {
   return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
 };
 
-const adviserScopeOf = (adviserId: string | null | undefined) =>
-  adviserId === null || adviserId === undefined || adviserId === ""
-    ? {}
-    : { placement: { adviserId } };
+const placementStatusToDomain = (status: string): PlacementStatusView => {
+  if (status === "completed") {
+    return "completed";
+  }
 
-const fileSelect = { fileName: true, id: true, sizeBytes: true } as const;
+  if (status === "cancelled" || status === "terminated") {
+    return "ended";
+  }
+
+  return "active";
+};
+
+const narrativeStatusToDomain = (
+  status: string | null | undefined
+): NarrativeStatusView => {
+  if (status === "submitted" || status === "under_review") {
+    return "in_review";
+  }
+
+  if (status === "approved") {
+    return "accepted";
+  }
+
+  if (status === "needs_revision" || status === "rejected") {
+    return "returned";
+  }
+
+  return "none";
+};
+
+const warStatusToDomain = (status: string): WarStatusView => {
+  if (status === "submitted") {
+    return "in_review";
+  }
+
+  if (status === "approved") {
+    return "recorded";
+  }
+
+  if (status === "needs_revision" || status === "rejected") {
+    return "returned";
+  }
+
+  return "draft";
+};
+
+const warSubmissionStatusToDomain = (
+  status: string
+): "in_review" | "recorded" | "returned" => {
+  if (status === "approved") {
+    return "recorded" as const;
+  }
+
+  if (status === "needs_revision" || status === "rejected") {
+    return "returned" as const;
+  }
+
+  return "in_review" as const;
+};
 
 interface FileRecord {
-  fileName: string;
-  id: string;
-  sizeBytes: number;
+  originalFilename: string;
+  sizeBytes: bigint;
+  slug: string;
 }
 
-const fileOf = (record: FileRecord | null) =>
-  record
-    ? {
-        documentId: record.id,
-        fileName: record.fileName,
-        sizeBytes: record.sizeBytes,
-      }
-    : null;
-
-const warInclude = {
-  draft: {
-    select: {
-      days: {
-        orderBy: { workDate: "asc" },
-        select: {
-          accomplishments: true,
-          netMinutes: true,
-          timeRanges: { select: { endMinute: true, startMinute: true } },
-          workDate: true,
-        },
-      },
-      updatedAt: true,
-    },
-  },
-  submissions: {
-    orderBy: { revision: "desc" },
-    select: {
-      contentSha256: true,
-      decidedAt: true,
-      document: { select: fileSelect },
-      id: true,
-      recordedMinutes: true,
-      returnReason: true,
-      revision: true,
-      status: true,
-      submittedAt: true,
-    },
-  },
-} as const;
-
-interface WarReportRecord {
-  draft: {
-    days: {
-      accomplishments: string;
-      netMinutes: number;
-      timeRanges: { endMinute: number; startMinute: number }[];
-      workDate: Date;
-    }[];
-    updatedAt: Date;
-  } | null;
-  id: string;
-  placement: {
-    companyName: string;
-    id: string;
-    studentName: string;
-  };
-  submissions: {
-    contentSha256: string;
-    decidedAt: Date | null;
-    document: FileRecord;
-    id: string;
-    recordedMinutes: number | null;
-    returnReason: string | null;
-    revision: number;
-    status: string;
-    submittedAt: Date;
-  }[];
-  weekEnd: Date;
-  weekNumber: number;
-  weekStart: Date;
-}
-
-const days = (record: WarReportRecord) =>
-  (record.draft?.days ?? []).map((day) => ({
-    accomplishments: day.accomplishments,
-    netMinutes: day.netMinutes,
-    timeRanges: day.timeRanges,
-    workDate: day.workDate.toISOString(),
-  }));
-
-const weeklyMinutes = (record: WarReportRecord) =>
-  (record.draft?.days ?? []).reduce((sum, day) => sum + day.netMinutes, 0);
-
-const signedStatusOf = (value: string | undefined) =>
-  value === "in_review" || value === "recorded" || value === "returned"
-    ? value
-    : null;
-
-const draftOf = (record: WarReportRecord) => {
-  if (!record.draft) {
-    return { days: null, summary: null };
+const fileOf = (record: FileRecord | null | undefined) => {
+  if (!record) {
+    return null;
   }
 
   return {
-    days: days(record),
-    summary: {
-      dayCount: record.draft.days.length,
-      updatedAt: record.draft.updatedAt.toISOString(),
-      weeklyMinutes: weeklyMinutes(record),
-    },
+    documentId: record.slug,
+    fileName: record.originalFilename,
+    sizeBytes: Number(record.sizeBytes),
   };
 };
 
-const toWarWeek = (record: WarReportRecord) => {
-  const [latest] = record.submissions;
+const emptyFile: FileRef = { documentId: "", fileName: "", sizeBytes: 0 };
 
-  const status = warWeekStatus({
-    draftExists: record.draft !== null,
-    latestStatus: signedStatusOf(latest?.status),
+const fileSelect = {
+  originalFilename: true,
+  sizeBytes: true,
+  slug: true,
+} as const;
+
+const approvedSum = (rows: { renderedMinutes: number | null }[]) =>
+  rows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0);
+
+const ongoingStatuses = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+] as const;
+
+const narrativeWhere = {
+  requirement: { slug: { startsWith: "narrative-report" } },
+} as const;
+
+interface WeekAggregate {
+  approvedMinutes: number;
+  draftDayCount: number;
+  draftMinutes: number;
+}
+
+const inWeek = (date: Date, start: Date, end: Date) =>
+  date.getTime() >= start.getTime() && date.getTime() <= end.getTime();
+
+const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
+  if (placementIds.length === 0) {
+    return new Map();
+  }
+
+  const records = await client.timeRecord.findMany({
+    select: {
+      placementId: true,
+      renderedMinutes: true,
+      status: true,
+      workDate: true,
+    },
+    where: { placementId: { in: placementIds } },
   });
 
-  const draft = draftOf(record);
+  const journals = await client.dailyJournal.findMany({
+    select: { journalDate: true, placementId: true },
+    where: { placementId: { in: placementIds } },
+  });
+
+  const grouped = new Map<
+    bigint,
+    {
+      journals: Date[];
+      records: { approved: boolean; minutes: number; workDate: Date }[];
+    }
+  >();
+
+  for (const row of records) {
+    const entry = grouped.get(row.placementId) ?? { journals: [], records: [] };
+
+    entry.records.push({
+      approved: row.status === "approved",
+      minutes: row.renderedMinutes ?? 0,
+      workDate: row.workDate,
+    });
+    grouped.set(row.placementId, entry);
+  }
+
+  for (const row of journals) {
+    const entry = grouped.get(row.placementId) ?? { journals: [], records: [] };
+
+    entry.journals.push(row.journalDate);
+    grouped.set(row.placementId, entry);
+  }
+
+  return grouped;
+};
+
+const weekAggregateOf = (
+  grouped:
+    | {
+        journals: Date[];
+        records: { approved: boolean; minutes: number; workDate: Date }[];
+      }
+    | undefined,
+  start: Date,
+  end: Date
+) => {
+  if (grouped === undefined) {
+    return { approvedMinutes: 0, draftDayCount: 0, draftMinutes: 0 };
+  }
 
   return {
-    canEditDraft:
-      status === "none" || status === "draft" || status === "returned",
-    decidedAt: latest?.decidedAt?.toISOString() ?? null,
-    draft: draft.summary,
-    draftDays: draft.days,
-    id: record.id,
-    placementId: record.placement.id,
-    returnReason: latest?.returnReason ?? null,
-    revision: latest?.revision ?? 0,
-    signedFile: latest ? fileOf(latest.document) : null,
-    status,
-    studentName: record.placement.studentName,
-    submittedAt: latest?.submittedAt.toISOString() ?? null,
-    totalMinutes: latest?.recordedMinutes ?? weeklyMinutes(record),
-    weekEnd: record.weekEnd.toISOString(),
-    weekNumber: record.weekNumber,
-    weekStart: record.weekStart.toISOString(),
-  } satisfies WarWeekView;
+    approvedMinutes: grouped.records
+      .filter((row) => row.approved && inWeek(row.workDate, start, end))
+      .reduce((total, row) => total + row.minutes, 0),
+    draftDayCount: grouped.journals.filter((date) => inWeek(date, start, end))
+      .length,
+    draftMinutes: grouped.records
+      .filter((row) => inWeek(row.workDate, start, end))
+      .reduce((total, row) => total + row.minutes, 0),
+  };
+};
+
+const weeklySelect = {
+  createdAt: true,
+  placement: {
+    select: {
+      confirmedAt: true,
+      company: { select: { registeredName: true } },
+      id: true,
+      slug: true,
+      student: { select: { name: true } },
+    },
+  },
+  reviewFeedback: true,
+  reviewedAt: true,
+  slug: true,
+  status: true,
+  submittedAt: true,
+  supportingFile: {
+    select: { ...fileSelect, checksumSha256: true },
+  },
+  updatedAt: true,
+  weekEndDate: true,
+  weekStartDate: true,
+} as const;
+
+type WeeklyRecord = Prisma.WeeklyReportGetPayload<{
+  select: typeof weeklySelect;
+}>;
+
+const toWarWeek = (record: WeeklyRecord, aggregate: WeekAggregate) => {
+  const status = warStatusToDomain(record.status);
+
+  const draft =
+    status === "draft"
+      ? {
+          dayCount: aggregate.draftDayCount,
+          updatedAt: record.updatedAt.toISOString(),
+          weeklyMinutes: aggregate.draftMinutes,
+        }
+      : null;
+
+  const returned = status === "returned";
+
+  return {
+    canEditDraft: status === "draft" || returned,
+    decidedAt: record.reviewedAt?.toISOString() ?? null,
+    draft,
+    draftDays: null,
+    id: record.slug,
+    placementId: record.placement.slug,
+    returnReason: returned ? record.reviewFeedback : null,
+    revision: record.submittedAt === null ? 0 : 1,
+    signedFile: fileOf(record.supportingFile),
+    status: warWeekStatus({
+      draftExists: status === "draft",
+      latestStatus:
+        status === "in_review" || status === "recorded" || status === "returned"
+          ? status
+          : null,
+    }),
+    studentName: record.placement.student.name,
+    submittedAt: record.submittedAt?.toISOString() ?? null,
+    totalMinutes: aggregate.approvedMinutes,
+    weekEnd: record.weekEndDate.toISOString(),
+    weekNumber: weekNumberFor(
+      record.placement.confirmedAt,
+      record.weekStartDate
+    ),
+    weekStart: record.weekStartDate.toISOString(),
+  };
+};
+
+const toWarWeeks = async (client: Client, records: WeeklyRecord[]) => {
+  const placementIds = [...new Set(records.map((row) => row.placement.id))];
+  const grouped = await aggregatesFor(client, placementIds);
+
+  return records.map((record) =>
+    toWarWeek(
+      record,
+      weekAggregateOf(
+        grouped.get(record.placement.id),
+        record.weekStartDate,
+        record.weekEndDate
+      )
+    )
+  );
 };
 
 const narrativeSelect = {
-  decidedAt: true,
-  document: { select: fileSelect },
-  id: true,
-  recordedMinutes: true,
-  revision: true,
-  returnReason: true,
+  placement: {
+    select: {
+      carryOverMinutes: true,
+      company: { select: { registeredName: true } },
+      id: true,
+      requiredHoursSnapshot: true,
+      slug: true,
+      student: { select: { name: true } },
+    },
+  },
+  reviewFeedback: true,
+  reviewedAt: true,
+  slug: true,
   status: true,
   submittedAt: true,
-  targetMinutes: true,
+  createdAt: true,
+  documentSubmissionVersions: {
+    orderBy: { versionNo: "desc" as const },
+    select: { file: { select: fileSelect }, versionNo: true },
+    take: 1,
+  },
 } as const;
 
-interface NarrativeRecord {
-  decidedAt: Date | null;
-  document: FileRecord;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  status: string;
-  submittedAt: Date;
-  targetMinutes: number | null;
-}
+type NarrativeRecord = Prisma.DocumentSubmissionGetPayload<{
+  select: typeof narrativeSelect;
+}>;
 
-const narrativeStatusViewOf = (value: string | null | undefined) => {
-  const view: NarrativeStatusView =
-    value === "none" ||
-    value === "in_review" ||
-    value === "returned" ||
-    value === "accepted"
-      ? value
-      : "none";
+const toNarrative = (record: NarrativeRecord, recordedMinutes: number) => {
+  const [latest] = record.documentSubmissionVersions;
 
-  return view;
+  return {
+    decidedAt: record.reviewedAt?.toISOString() ?? null,
+    id: record.slug,
+    recordedMinutes,
+    returnReason: record.reviewFeedback,
+    revision: latest?.versionNo ?? 0,
+    signedFile: fileOf(latest?.file) ?? emptyFile,
+    status: narrativeStatusToDomain(record.status),
+    submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+    targetMinutes: record.placement.requiredHoursSnapshot * 60,
+  };
 };
 
-const toNarrative = (record: NarrativeRecord) =>
-  ({
-    decidedAt: record.decidedAt?.toISOString() ?? null,
-    id: record.id,
-    recordedMinutes: record.recordedMinutes,
-    returnReason: record.returnReason,
-    revision: record.revision,
-    signedFile: fileOf(record.document) ?? {
-      documentId: "",
-      fileName: "",
-      sizeBytes: 0,
-    },
-    status: narrativeStatusViewOf(record.status),
-    submittedAt: record.submittedAt.toISOString(),
-    targetMinutes: record.targetMinutes,
-  }) satisfies NarrativeHistoryRow;
-
-const recordedMinutesOf = (
-  wars: { submissions: { recordedMinutes: number | null }[] }[]
-) =>
-  wars.reduce(
-    (total, report) =>
-      total +
-      report.submissions.reduce(
-        (inner, submission) => inner + (submission.recordedMinutes ?? 0),
-        0
-      ),
-    0
-  );
-
-const adviserNameOf = async (
-  client: Pick<Database, "user">,
-  adviserId: string
+const approvedMinutesForPlacement = async (
+  client: Client,
+  placementId: bigint,
+  carryOverMinutes: number
 ) => {
-  const row = await client.user.findUnique({
-    select: { name: true },
-    where: { id: adviserId },
+  const rows = await client.timeRecord.findMany({
+    select: { renderedMinutes: true },
+    where: { placementId, status: "approved" },
   });
 
-  return row?.name ?? "";
+  return carryOverMinutes + approvedSum(rows);
 };
 
-const sectionContextOf = async (
-  client: TransactionClient,
-  sectionCourseIds: readonly string[]
-) => {
-  if (sectionCourseIds.length === 0) {
+const adviserWhere = (adviserId: string | null) => {
+  if (adviserId === null || adviserId === "") {
+    return {};
+  }
+
+  const parsed = toBigIntId(adviserId);
+
+  return parsed === null ? { id: -1n } : { adviserId: parsed };
+};
+
+const listAdviserPlacementsFor = async (db: Database, adviserId: string) => {
+  const parsed = toBigIntId(adviserId);
+
+  if (parsed === null) {
     return [];
   }
 
-  const rows = await client.sectionCourse.findMany({
-    orderBy: { section: { code: "asc" } },
+  const rows = await db.placement.findMany({
+    orderBy: [{ status: "asc" }, { confirmedAt: "desc" }],
     select: {
-      _count: { select: { enrollments: { where: { status: "active" } } } },
-      adviserId: true,
-      id: true,
-      section: {
-        select: {
-          code: true,
-          program: {
-            select: { code: true, name: true, ojtTargetMinutes: true },
-          },
-          term: { select: { code: true } },
-        },
+      _count: { select: { weeklyReports: { where: { status: "submitted" } } } },
+      carryOverMinutes: true,
+      company: { select: { registeredName: true } },
+      confirmedAt: true,
+      documentSubmissions: {
+        orderBy: { createdAt: "desc" },
+        select: { status: true },
+        take: 1,
+        where: narrativeWhere,
+      },
+      officialStartDate: true,
+      program: { select: { abbreviation: true } },
+      requiredHoursSnapshot: true,
+      section: { select: { generatedName: true } },
+      slug: true,
+      status: true,
+      student: { select: { name: true } },
+      timeRecords: {
+        select: { renderedMinutes: true },
+        where: { status: "approved" },
       },
     },
-    where: { id: { in: [...sectionCourseIds] } },
+    where: { adviserId: parsed },
   });
-
-  const adviserIds = [...new Set(rows.map((row) => row.adviserId))];
-
-  const accounts = await client.user.findMany({
-    select: { id: true, name: true },
-    where: { id: { in: adviserIds } },
-  });
-
-  const names = new Map(accounts.map((account) => [account.id, account.name]));
 
   return rows.map((row) => ({
-    adviserName: names.get(row.adviserId) ?? null,
-    code: row.section.code,
-    id: row.id,
-    ojtTargetMinutes: row.section.program.ojtTargetMinutes,
-    programCode: row.section.program.code,
-    programName: row.section.program.name,
-    studentCount: row._count.enrollments,
-    termCode: row.section.term.code,
+    companyName: row.company.registeredName,
+    hours: {
+      recordedMinutes: row.carryOverMinutes + approvedSum(row.timeRecords),
+      targetMinutes: row.requiredHoursSnapshot * 60,
+    },
+    id: row.slug,
+    narrativeStatus: narrativeStatusToDomain(
+      row.documentSubmissions[0]?.status
+    ),
+    programCode: row.program.abbreviation,
+    sectionCourseCode: row.section?.generatedName ?? "",
+    startedAt: (row.officialStartDate ?? row.confirmedAt).toISOString(),
+    status: placementStatusToDomain(row.status),
+    studentName: row.student.name,
+    warInReview: row._count.weeklyReports,
   }));
+};
+
+const sectionContextSelect = {
+  section: {
+    select: {
+      _count: {
+        select: { enrollments: { where: { status: "enrolled" as const } } },
+      },
+      generatedName: true,
+      program: {
+        select: {
+          abbreviation: true,
+          name: true,
+          requiredHoursDefault: true,
+        },
+      },
+      slug: true,
+      term: { select: { slug: true } },
+    },
+  },
+} as const;
+
+const listAdviserSectionContextsFor = async (db: Database, userId: string) => {
+  const parsed = toBigIntId(userId);
+
+  if (parsed === null) {
+    return [];
+  }
+
+  const rows = await db.adviserAssignment.findMany({
+    orderBy: { section: { generatedName: "asc" } },
+    select: {
+      adviser: { select: { name: true } },
+      slug: true,
+      ...sectionContextSelect,
+    },
+    where: {
+      adviserId: parsed,
+      sectionId: { not: null },
+      status: "active",
+    },
+  });
+
+  return rows.flatMap((row) =>
+    row.section === null
+      ? []
+      : [
+          {
+            adviserName: row.adviser.name,
+            code: row.section.generatedName,
+            id: row.slug,
+            ojtTargetMinutes: row.section.program.requiredHoursDefault * 60,
+            programCode: row.section.program.abbreviation,
+            programName: row.section.program.name,
+            studentCount: row.section._count.enrollments,
+            termCode: row.section.term.slug,
+          },
+        ]
+  );
+};
+
+const assignmentsForSections = async (db: Database, sectionIds: bigint[]) => {
+  if (sectionIds.length === 0) {
+    return [];
+  }
+
+  return await db.adviserAssignment.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      adviser: { select: { name: true } },
+      sectionId: true,
+      slug: true,
+    },
+    where: { sectionId: { in: sectionIds }, status: "active" },
+  });
+};
+
+type SectionAssignment = Awaited<
+  ReturnType<typeof assignmentsForSections>
+>[number];
+
+const firstAssignmentBySection = (assignments: SectionAssignment[]) => {
+  const bySection = new Map<bigint, { name: string; slug: string }>();
+
+  for (const assignment of assignments) {
+    if (assignment.sectionId !== null && !bySection.has(assignment.sectionId)) {
+      bySection.set(assignment.sectionId, {
+        name: assignment.adviser.name,
+        slug: assignment.slug,
+      });
+    }
+  }
+
+  return bySection;
+};
+
+const listStudentSectionContextsFor = async (db: Database, userId: string) => {
+  const parsed = toBigIntId(userId);
+
+  if (parsed === null) {
+    return [];
+  }
+
+  const enrollments = await db.enrollment.findMany({
+    orderBy: { section: { generatedName: "asc" } },
+    select: studentEnrollmentSelect,
+    where: {
+      sectionId: { not: null },
+      status: "enrolled",
+      studentId: parsed,
+    },
+  });
+
+  const sectionIds = [
+    ...new Set(
+      enrollments.flatMap((row) =>
+        row.sectionId === null ? [] : [row.sectionId]
+      )
+    ),
+  ];
+
+  const assignments = await assignmentsForSections(db, sectionIds);
+  const bySection = firstAssignmentBySection(assignments);
+
+  return enrollments.flatMap((row) => studentContextRow(row, bySection));
+};
+
+const studentEnrollmentSelect = {
+  sectionId: true,
+  ...sectionContextSelect,
+} as const;
+
+type StudentEnrollmentRow = Prisma.EnrollmentGetPayload<{
+  select: typeof studentEnrollmentSelect;
+}>;
+
+const studentContextRow = (
+  row: StudentEnrollmentRow,
+  bySection: Map<bigint, { name: string; slug: string }>
+) => {
+  if (row.section === null || row.sectionId === null) {
+    return [];
+  }
+
+  const assignment = bySection.get(row.sectionId);
+
+  return [
+    {
+      adviserName: assignment?.name ?? null,
+      code: row.section.generatedName,
+      id: assignment?.slug ?? row.section.slug,
+      ojtTargetMinutes: row.section.program.requiredHoursDefault * 60,
+      programCode: row.section.program.abbreviation,
+      programName: row.section.program.name,
+      studentCount: row.section._count.enrollments,
+      termCode: row.section.term.slug,
+    },
+  ];
+};
+
+const studentPlacementSelect = {
+  adviser: { select: { name: true } },
+  carryOverMinutes: true,
+  company: { select: { registeredName: true } },
+  confirmedAt: true,
+  documentSubmissions: {
+    orderBy: { createdAt: "desc" as const },
+    select: { status: true },
+    take: 1,
+    where: narrativeWhere,
+  },
+  officialStartDate: true,
+  program: { select: { abbreviation: true } },
+  requiredHoursSnapshot: true,
+  section: { select: { generatedName: true } },
+  slug: true,
+  source: true,
+  status: true,
+  supervisorName: true,
+  timeRecords: {
+    select: { renderedMinutes: true },
+    where: { status: "approved" as const },
+  },
+} as const;
+
+type StudentPlacementRecord = Prisma.PlacementGetPayload<{
+  select: typeof studentPlacementSelect;
+}>;
+
+const toStudentPlacementView = (record: StudentPlacementRecord) => {
+  const hours = {
+    recordedMinutes: record.carryOverMinutes + approvedSum(record.timeRecords),
+    targetMinutes: record.requiredHoursSnapshot * 60,
+  };
+
+  const gate = hoursGate(hours);
+  const domainStatus = placementStatusToDomain(record.status);
+
+  return {
+    adviserName: record.adviser?.name ?? "",
+    companyName: record.company.registeredName,
+    hours,
+    id: record.slug,
+    narrativeStatus: narrativeStatusToDomain(
+      record.documentSubmissions[0]?.status
+    ),
+    ojtComplete: domainStatus === "completed",
+    pefBlockedReason: gate.reason,
+    pefOpen: gate.open,
+    programCode: record.program.abbreviation,
+    route:
+      record.source === "external" ? ("outside" as const) : ("portal" as const),
+    sectionCourseCode: record.section?.generatedName ?? "",
+    startedAt: (record.officialStartDate ?? record.confirmedAt).toISOString(),
+    status: domainStatus,
+    supervisorName: record.supervisorName,
+  };
+};
+
+const findStudentPlacement = async (db: Database, studentId: bigint) =>
+  (await db.placement.findFirst({
+    orderBy: { confirmedAt: "desc" },
+    select: studentPlacementSelect,
+    where: { status: { in: [...ongoingStatuses] }, studentId },
+  })) ??
+  (await db.placement.findFirst({
+    orderBy: { confirmedAt: "desc" },
+    select: studentPlacementSelect,
+    where: { status: "completed", studentId },
+  }));
+
+const readStudentPlacementFor = async (db: Database, userId: string) => {
+  const parsed = toBigIntId(userId);
+
+  if (parsed === null) {
+    return null;
+  }
+
+  const record = await findStudentPlacement(db, parsed);
+
+  return record === null ? null : toStudentPlacementView(record);
+};
+
+const placeWhereFor = (adviserId: string | null) => {
+  const scope = adviserWhere(adviserId);
+
+  return "adviserId" in scope ? scope : {};
+};
+
+const listWarWeeksFor = async (
+  db: Database,
+  input: { adviserId: string | null; placementId: string }
+) => {
+  const placeWhere = placeWhereFor(input.adviserId);
+
+  const records = await db.weeklyReport.findMany({
+    orderBy: { weekStartDate: "asc" },
+    select: weeklySelect,
+    where: {
+      placement: { ...placeWhere, slug: input.placementId },
+    },
+  });
+
+  return await toWarWeeks(db, records);
+};
+
+const readWarWeekFor = async (
+  db: Database,
+  input: { adviserId: string | null; reportId: string }
+) => {
+  const placeWhere = placeWhereFor(input.adviserId);
+
+  const record = await db.weeklyReport.findFirst({
+    select: weeklySelect,
+    where: { placement: placeWhere, slug: input.reportId },
+  });
+
+  if (record === null) {
+    return null;
+  }
+
+  const [week] = await toWarWeeks(db, [record]);
+
+  return week ?? null;
+};
+
+type WarSubmissionRecord = Prisma.WeeklyReportGetPayload<{
+  select: typeof weeklySelect;
+}>;
+
+const toWarSubmissionRow = (
+  record: WarSubmissionRecord,
+  aggregate: WeekAggregate
+) => {
+  const status = warSubmissionStatusToDomain(record.status);
+  const returned = status === "returned";
+
+  return {
+    contentSha256: record.supportingFile?.checksumSha256 ?? "",
+    decidedAt: record.reviewedAt?.toISOString() ?? null,
+    id: record.slug,
+    recordedMinutes: status === "recorded" ? aggregate.approvedMinutes : null,
+    returnReason: returned ? record.reviewFeedback : null,
+    revision: 1,
+    signedFile: fileOf(record.supportingFile),
+    status,
+    submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+  };
+};
+
+const listWarSubmissionsFor = async (
+  db: Database,
+  input: { adviserId: string | null; reportId: string }
+) => {
+  const placeWhere = placeWhereFor(input.adviserId);
+
+  const record = await db.weeklyReport.findFirst({
+    select: weeklySelect,
+    where: { placement: placeWhere, slug: input.reportId },
+  });
+
+  if (record === null || record.status === "draft") {
+    return [];
+  }
+
+  const grouped = await aggregatesFor(db, [record.placement.id]);
+
+  const aggregate = weekAggregateOf(
+    grouped.get(record.placement.id),
+    record.weekStartDate,
+    record.weekEndDate
+  );
+
+  return [toWarSubmissionRow(record, aggregate)];
+};
+
+const listNarrativeHistoryFor = async (
+  db: Database,
+  input: { adviserId: string | null; placementId: string }
+) => {
+  const placeWhere = placeWhereFor(input.adviserId);
+
+  const records = await db.documentSubmission.findMany({
+    orderBy: { createdAt: "asc" },
+    select: narrativeSelect,
+    where: {
+      ...narrativeWhere,
+      placement: { ...placeWhere, slug: input.placementId },
+    },
+  });
+
+  if (records.length === 0) {
+    return [];
+  }
+
+  const [first] = records;
+
+  const recordedMinutes =
+    first === undefined
+      ? 0
+      : await approvedMinutesForPlacement(
+          db,
+          first.placement.id,
+          first.placement.carryOverMinutes
+        );
+
+  return records.map((record) => toNarrative(record, recordedMinutes));
+};
+
+const listAdviserQueueFor = async (db: Database, adviserId: string) => {
+  const parsed = toBigIntId(adviserId);
+
+  if (parsed === null) {
+    return { narratives: [], war: [] };
+  }
+
+  const reports = await db.weeklyReport.findMany({
+    orderBy: { weekStartDate: "asc" },
+    select: weeklySelect,
+    where: {
+      placement: { adviserId: parsed },
+      status: "submitted",
+    },
+  });
+
+  const narrativeRecords = await db.documentSubmission.findMany({
+    orderBy: { submittedAt: "asc" },
+    select: narrativeSelect,
+    where: {
+      ...narrativeWhere,
+      placement: { adviserId: parsed },
+      status: { in: ["submitted", "under_review"] },
+    },
+  });
+
+  const war = await toWarWeeks(db, reports);
+
+  const placementIds = [
+    ...new Set(narrativeRecords.map((row) => row.placement.id)),
+  ];
+
+  const recordedEntries = await Promise.all(
+    placementIds.map(async (placementId) => {
+      const record = narrativeRecords.find(
+        (row) => row.placement.id === placementId
+      );
+
+      const minutes =
+        record === undefined
+          ? 0
+          : await approvedMinutesForPlacement(
+              db,
+              placementId,
+              record.placement.carryOverMinutes
+            );
+
+      return [placementId, minutes] as const;
+    })
+  );
+
+  const recordedByPlacement = new Map(recordedEntries);
+
+  return {
+    narratives: narrativeRecords.map((record) => ({
+      ...toNarrative(record, recordedByPlacement.get(record.placement.id) ?? 0),
+      companyName: record.placement.company.registeredName,
+      placementId: record.placement.slug,
+      studentName: record.placement.student.name,
+    })),
+    war,
+  };
 };
 
 export const createPrismaPlacementReadsRepository = (db: Database) =>
@@ -305,351 +869,60 @@ export const createPrismaPlacementReadsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the adviser placements."),
-        try: async () => {
-          const rows = await db.placement.findMany({
-            orderBy: [{ status: "asc" }, { endsAt: "desc" }],
-            select: {
-              companyName: true,
-              id: true,
-              program: { select: { code: true, ojtTargetMinutes: true } },
-              sectionCourseCode: true,
-              startsAt: true,
-              status: true,
-              studentName: true,
-              narrativeSubmissions: {
-                orderBy: { revision: "desc" },
-                select: { status: true },
-                take: 1,
-              },
-              wars: {
-                select: {
-                  submissions: {
-                    select: { recordedMinutes: true, status: true },
-                  },
-                },
-              },
-            },
-            where: { adviserId: input.adviserId },
-          });
-
-          return rows.map((row) => ({
-            companyName: row.companyName,
-            hours: {
-              recordedMinutes: recordedMinutesOf(row.wars),
-              targetMinutes: row.program.ojtTargetMinutes,
-            },
-            id: row.id,
-            narrativeStatus: narrativeStatusViewOf(
-              row.narrativeSubmissions[0]?.status ?? null
-            ),
-            programCode: row.program.code,
-            sectionCourseCode: row.sectionCourseCode,
-            startedAt: row.startsAt.toISOString(),
-            status: row.status,
-            studentName: row.studentName,
-            warInReview: row.wars.reduce(
-              (total, report) =>
-                total +
-                report.submissions.filter(
-                  (submission) => submission.status === "in_review"
-                ).length,
-              0
-            ),
-          }));
-        },
+        try: async () => await listAdviserPlacementsFor(db, input.adviserId),
       }),
 
     listAdviserSectionContexts: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the section courses."),
-        try: async () => {
-          const assignments = await db.sectionCourse.findMany({
-            select: { id: true },
-            where: { adviserId: input.userId },
-          });
-
-          return await sectionContextOf(
-            db,
-            assignments.map((row) => row.id)
-          );
-        },
+        try: async () => await listAdviserSectionContextsFor(db, input.userId),
       }),
 
     listAdviserQueue: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the adviser queue."),
-        try: async () => {
-          const reports = await db.weeklyAccomplishmentReport.findMany({
-            orderBy: { weekStart: "asc" },
-            select: {
-              ...warInclude,
-              id: true,
-              placement: {
-                select: { companyName: true, id: true, studentName: true },
-              },
-              weekEnd: true,
-              weekNumber: true,
-              weekStart: true,
-            },
-            where: {
-              placement: { adviserId: input.adviserId },
-              submissions: { some: { status: "in_review" } },
-            },
-          });
-
-          const narratives = await db.narrativeSubmission.findMany({
-            orderBy: { submittedAt: "asc" },
-            select: {
-              ...narrativeSelect,
-              placement: {
-                select: {
-                  adviserId: true,
-                  companyName: true,
-                  id: true,
-                  studentName: true,
-                },
-              },
-            },
-            where: {
-              placement: { adviserId: input.adviserId },
-              status: "in_review",
-            },
-          });
-
-          return {
-            narratives: narratives.map((row) => ({
-              ...toNarrative(row),
-              companyName: row.placement.companyName,
-              placementId: row.placement.id,
-              studentName: row.placement.studentName,
-            })),
-            war: reports.map(toWarWeek),
-          };
-        },
+        try: async () => await listAdviserQueueFor(db, input.adviserId),
       }),
 
     listNarrativeHistory: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the report history."),
-        try: async () => {
-          const rows = await db.narrativeSubmission.findMany({
-            orderBy: { revision: "asc" },
-            select: { ...narrativeSelect },
-            where: {
-              placementId: input.placementId,
-              ...adviserScopeOf(input.adviserId),
-            },
-          });
-
-          return rows.map(toNarrative);
-        },
+        try: async () => await listNarrativeHistoryFor(db, input),
       }),
 
     listStudentSectionContexts: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the section courses."),
-        try: async () => {
-          const enrollments = await db.courseEnrollment.findMany({
-            select: { sectionCourseId: true },
-            where: { profile: { userId: input.userId }, status: "active" },
-          });
-
-          return await sectionContextOf(
-            db,
-            enrollments.map((row) => row.sectionCourseId)
-          );
-        },
+        try: async () => await listStudentSectionContextsFor(db, input.userId),
       }),
 
     listWarSubmissions: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the signed revisions."),
-        try: async () => {
-          const report = await db.weeklyAccomplishmentReport.findFirst({
-            select: { id: true, placement: { select: { adviserId: true } } },
-            where: {
-              id: input.reportId,
-              ...adviserScopeOf(input.adviserId),
-            },
-          });
-
-          if (!report) {
-            return [];
-          }
-
-          const rows = await db.warSubmission.findMany({
-            orderBy: { revision: "desc" },
-            select: {
-              contentSha256: true,
-              decidedAt: true,
-              document: { select: fileSelect },
-              id: true,
-              recordedMinutes: true,
-              returnReason: true,
-              revision: true,
-              status: true,
-              submittedAt: true,
-            },
-            where: { reportId: report.id },
-          });
-
-          return rows.map((row) => ({
-            contentSha256: row.contentSha256,
-            decidedAt: row.decidedAt?.toISOString() ?? null,
-            id: row.id,
-            recordedMinutes: row.recordedMinutes,
-            returnReason: row.returnReason,
-            revision: row.revision,
-            signedFile: fileOf(row.document),
-            status: row.status,
-            submittedAt: row.submittedAt.toISOString(),
-          }));
-        },
+        try: async () => await listWarSubmissionsFor(db, input),
       }),
 
     listWarWeeks: (input) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not read the signed weeks."),
-        try: async () => {
-          const reports = await db.weeklyAccomplishmentReport.findMany({
-            orderBy: { weekStart: "asc" },
-            select: {
-              ...warInclude,
-              id: true,
-              placement: {
-                select: { companyName: true, id: true, studentName: true },
-              },
-              weekEnd: true,
-              weekNumber: true,
-              weekStart: true,
-            },
-            where: {
-              placementId: input.placementId,
-              ...adviserScopeOf(input.adviserId),
-            },
-          });
-
-          return reports.map(toWarWeek);
-        },
+        try: async () => await listWarWeeksFor(db, input),
       }),
 
     readStudentPlacement: (input) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not read the placement."),
-        try: async () => {
-          const profile = await db.studentProfile.findUnique({
-            select: { id: true },
-            where: { userId: input.userId },
-          });
-
-          if (!profile) {
-            return null;
-          }
-
-          const select = {
-            adviserId: true,
-            clearanceId: true,
-            companyName: true,
-            id: true,
-            narrativeSubmissions: {
-              orderBy: { revision: "desc" },
-              select: { status: true },
-              take: 1,
-            },
-            completion: { select: { status: true } },
-            program: { select: { code: true, ojtTargetMinutes: true } },
-            sectionCourseCode: true,
-            startsAt: true,
-            status: true,
-            supervisorName: true,
-            wars: {
-              select: { submissions: { select: { recordedMinutes: true } } },
-            },
-          } as const;
-
-          const active = await db.placement.findFirst({
-            select,
-            where: { profileId: profile.id, status: "active" },
-          });
-
-          const record =
-            active ??
-            (await db.placement.findFirst({
-              orderBy: { endsAt: "desc" },
-              select,
-              where: { profileId: profile.id, status: "completed" },
-            }));
-
-          if (!record) {
-            return null;
-          }
-
-          const hours: PlacementHours = {
-            recordedMinutes: recordedMinutesOf(record.wars),
-            targetMinutes: record.program.ojtTargetMinutes,
-          };
-
-          const gate = hoursGate(hours);
-
-          return {
-            adviserName: await adviserNameOf(db, record.adviserId),
-            companyName: record.companyName,
-            hours,
-            id: record.id,
-            narrativeStatus: narrativeStatusViewOf(
-              record.narrativeSubmissions[0]?.status ?? null
-            ),
-            ojtComplete:
-              record.status === "completed" ||
-              record.completion?.status === "completed",
-            pefBlockedReason: gate.reason,
-            pefOpen: gate.open,
-            programCode: record.program.code,
-            route:
-              record.clearanceId === null || record.clearanceId === ""
-                ? "portal"
-                : "outside",
-            sectionCourseCode: record.sectionCourseCode,
-            startedAt: record.startsAt.toISOString(),
-            status: record.status,
-            supervisorName: record.supervisorName,
-          } satisfies StudentPlacementView;
-        },
+        try: async () => await readStudentPlacementFor(db, input.userId),
       }),
 
     readWarWeek: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asAppError(cause, "Could not read the weekly report."),
-        try: async () => {
-          const report = await db.weeklyAccomplishmentReport.findFirst({
-            select: {
-              ...warInclude,
-              id: true,
-              placement: {
-                select: {
-                  adviserId: true,
-                  companyName: true,
-                  id: true,
-                  studentName: true,
-                },
-              },
-              weekEnd: true,
-              weekNumber: true,
-              weekStart: true,
-            },
-            where: {
-              id: input.reportId,
-              ...adviserScopeOf(input.adviserId),
-            },
-          });
-
-          return report ? toWarWeek(report) : null;
-        },
+        try: async () => await readWarWeekFor(db, input),
       }),
   }) satisfies PlacementReadsRepositoryContract;

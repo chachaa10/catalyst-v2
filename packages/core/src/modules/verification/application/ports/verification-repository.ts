@@ -5,8 +5,8 @@ import type { Effect } from "effect";
 
 export interface VerificationCaseRow {
   ageDays: number;
-  auditorId: string | null;
-  auditorName: string | null;
+  company_managerId: string | null;
+  company_managerName: string | null;
   companyId: string;
   companyName: string;
   decisionDate: string | null;
@@ -17,7 +17,7 @@ export interface VerificationCaseRow {
   termCode: string;
 }
 
-export interface AuditorOption {
+export interface CompanyManagerOption {
   id: string;
   name: string;
 }
@@ -34,7 +34,7 @@ export interface VerificationRepositoryContract {
   readonly assignCase: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     caseId: string;
   }) => Effect.Effect<VerificationCaseDetail, AppError>;
 
@@ -42,20 +42,20 @@ export interface VerificationRepositoryContract {
     termId: string
   ) => Effect.Effect<number, AppError>;
   readonly getCase: (
-    input: { auditorId?: string },
+    input: { company_managerId?: string },
     id: string
   ) => Effect.Effect<VerificationCaseDetail | null, AppError>;
 
-  readonly listAuditors: Effect.Effect<AuditorOption[], AppError>;
+  readonly listCompanyManagers: Effect.Effect<CompanyManagerOption[], AppError>;
   readonly listCases: (query: {
-    auditorId?: string;
+    company_managerId?: string;
     search: string;
     status?: VerificationStatus;
   }) => Effect.Effect<VerificationCaseRow[], AppError>;
   readonly reassignCase: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     caseId: string;
     reason: string;
   }) => Effect.Effect<VerificationCaseDetail, AppError>;

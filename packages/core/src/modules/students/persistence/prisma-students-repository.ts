@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import {
-  EnrollmentStatus,
-  RoleScope,
-  StudentState,
-  UserRole,
-  UserState,
-} from "@catalyst-v2/db/generated";
+import type { Prisma } from "@catalyst-v2/db/generated";
+import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   CreateDataRequestInput,
   StudentsRepository,
@@ -20,233 +15,168 @@ import type {
   ImportSaveRow,
   NewStudentAccount,
   PlacementState,
+  SaveStudentRecord,
   StudentAccountCandidate,
   StudentDetail,
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { databaseError } from "@core/shared/errors";
+import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
-import { hashPassword } from "./password-hash";
+import { hashPassword } from "./password-hash.js";
 
 type StudentsRepositoryContract = typeof StudentsRepository.Service;
 
-const isDataRequestStatus = (
-  value: string
-): value is DataRequestRow["status"] =>
-  value === "submitted" || value === "approved" || value === "rejected";
+type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
-const isDataRequestType = (value: string): value is DataRequestType =>
-  value === "access" || value === "correction" || value === "deletion";
+const PLACEHOLDER_DOMAIN = "@students.invalid";
+
+const placeholderEmail = (studentId: string) =>
+  `${studentId.trim()}${PLACEHOLDER_DOMAIN}`;
+
+const isPlaceholderEmail = (email: string) =>
+  email.endsWith(PLACEHOLDER_DOMAIN);
+
+const publicEmail = (email: string) => (isPlaceholderEmail(email) ? "" : email);
 
 const fullName = (row: {
   extensionName: string | null;
-  firstName: string;
-  lastName: string;
+  givenName: string;
   middleName: string | null;
+  surname: string;
 }) =>
-  [row.firstName, row.middleName ?? "", row.lastName, row.extensionName ?? ""]
+  [row.givenName, row.middleName ?? "", row.surname, row.extensionName ?? ""]
     .values()
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .toArray()
     .join(" ");
 
-const accountStateOf = (
-  userId: string | null,
-  deactivatedAt: Date | null | undefined
-) => {
-  if (userId === null) {
-    return "none" satisfies AccountState;
+const accountStateOf = (status: string): AccountState => {
+  if (status === "active") {
+    return "active";
   }
 
-  return deactivatedAt
-    ? ("deactivated" satisfies AccountState)
-    : ("active" satisfies AccountState);
-};
-
-const placementStateOf = (status: string | undefined) => {
-  if (status === "active" || status === "completed" || status === "ended") {
-    return status satisfies PlacementState;
+  if (status === "deactivated" || status === "archived") {
+    return "deactivated";
   }
 
-  return "none" satisfies PlacementState;
+  return "none";
 };
 
-interface StudentSource {
-  email: string | null;
-  enrollments: {
-    sectionCourse: {
-      id: string;
-      practicumCourse: { code: string };
-      section: { code: string };
-    };
-  }[];
-  extensionName: string | null;
-  firstName: string;
-  id: string;
-  lastName: string;
-  middleName: string | null;
-  placements: { status: string }[];
-  program: { code: string };
-  programId: string;
-  studentId: string;
-  userId: string | null;
-  yearLevel: number;
-}
+const placementStateOf = (status: string | undefined): PlacementState => {
+  if (status === "completed") {
+    return "completed";
+  }
 
-const studentInclude = {
+  if (status === "terminated" || status === "cancelled") {
+    return "ended";
+  }
+
+  if (
+    status === "active" ||
+    status === "inactive" ||
+    status === "pending_requirements" ||
+    status === "pending_deployment" ||
+    status === "pending_completion_review"
+  ) {
+    return "active";
+  }
+
+  return "none";
+};
+
+const studentSelect = {
   enrollments: {
-    include: {
-      sectionCourse: {
-        include: {
-          practicumCourse: { select: { code: true } },
-          section: { select: { code: true } },
-        },
+    orderBy: { enrolledAt: "desc" },
+    select: {
+      program: { select: { abbreviation: true, slug: true } },
+      section: {
+        select: { generatedName: true, sectionIdentifier: true, slug: true },
       },
+      yearLevel: true,
     },
-    orderBy: { createdAt: "desc" as const },
+    take: 1,
   },
-  placements: {
-    orderBy: { createdAt: "desc" as const },
+  email: true,
+  extensionName: true,
+  givenName: true,
+  id: true,
+  middleName: true,
+  placementsStudent: {
+    orderBy: { createdAt: "desc" },
     select: { status: true },
     take: 1,
   },
-  program: { select: { code: true } },
+  slug: true,
+  status: true,
+  studentProfile: { select: { studentId: true } },
+  surname: true,
 } as const;
 
-const toStudent = (
-  row: StudentSource,
-  user: { deactivatedAt: Date | null; email: string } | undefined
-) => {
+type StudentRecord = Prisma.UserGetPayload<{ select: typeof studentSelect }>;
+
+const toStudent = (row: StudentRecord): StudentRow => {
   const [enrollment] = row.enrollments;
-  const [placement] = row.placements;
+  const [placement] = row.placementsStudent;
 
   return {
-    accountState: accountStateOf(row.userId, user?.deactivatedAt),
-    email: row.email ?? user?.email ?? "",
-    id: row.id,
+    accountState: accountStateOf(row.status),
+    email: publicEmail(row.email),
+    id: row.slug,
     name: fullName(row),
     placementState: placementStateOf(placement?.status),
-    programCode: row.program.code.toUpperCase(),
-    sectionCode: enrollment?.sectionCourse.section.code ?? "Not assigned",
-    sectionCourse:
-      enrollment?.sectionCourse.practicumCourse.code.toUpperCase() ?? "",
-    sectionCourseId: enrollment?.sectionCourse.id ?? "",
-    studentId: row.studentId,
-    userId: row.userId,
-    yearLevel: row.yearLevel,
-  } satisfies StudentRow;
-};
-
-const toDetail = (
-  row: StudentSource,
-  user: { deactivatedAt: Date | null; email: string } | undefined
-) =>
-  ({
-    ...toStudent(row, user),
-    extensionName: row.extensionName ?? "",
-    firstName: row.firstName,
-    middleName: row.middleName ?? "",
-    programId: row.programId,
-    surname: row.lastName,
-  }) satisfies StudentDetail;
-
-const toDataRequest = (row: {
-  actionTaken: string | null;
-  createdAt: Date;
-  decision: string | null;
-  details: string;
-  id: string;
-  status: string;
-  type: string;
-}) => {
-  if (!isDataRequestStatus(row.status) || !isDataRequestType(row.type)) {
-    throw new Error("The data request holds an unsupported state.");
-  }
-
-  return {
-    actionTaken: row.actionTaken,
-    createdAt: row.createdAt,
-    decision: row.decision,
-    details: row.details,
-    id: row.id,
-    status: row.status,
-    type: row.type,
+    programCode: enrollment?.program.abbreviation.toUpperCase() ?? "",
+    sectionCode: enrollment?.section?.generatedName ?? "Not assigned",
+    sectionCourse: "",
+    sectionCourseId: enrollment?.section?.slug ?? "",
+    studentId: row.studentProfile?.studentId ?? "",
+    userId: String(row.id),
+    yearLevel: enrollment?.yearLevel ?? 0,
   };
 };
 
-const userIdsOf = (rows: { userId: string | null }[]) => [
-  ...new Set(
-    rows.flatMap((row) =>
-      row.userId !== null && row.userId.length > 0 ? [row.userId] : []
-    )
-  ),
-];
+const toDetail = (row: StudentRecord): StudentDetail => {
+  const [enrollment] = row.enrollments;
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
-
-const enrollmentFor = async (
-  tx: TransactionClient,
-  profileId: string,
-  sectionCourseId: string,
-  termId: string
-) => {
-  await tx.courseEnrollment.updateMany({
-    data: { endedAt: new Date(), status: EnrollmentStatus.withdrawn },
-    where: {
-      NOT: { sectionCourseId },
-      profileId,
-      status: EnrollmentStatus.active,
-    },
-  });
-  await tx.courseEnrollment.upsert({
-    create: {
-      profileId,
-      sectionCourseId,
-      status: EnrollmentStatus.active,
-      termId,
-    },
-    update: { endedAt: null, status: EnrollmentStatus.active, termId },
-    where: {
-      profileId_sectionCourseId: { profileId, sectionCourseId },
-    },
-  });
+  return {
+    ...toStudent(row),
+    extensionName: row.extensionName ?? "",
+    firstName: row.givenName,
+    middleName: row.middleName ?? "",
+    programId: enrollment?.program.slug ?? "",
+    surname: row.surname,
+  };
 };
 
-const profileData = (row: {
-  email: string;
-  extensionName: string;
-  firstName: string;
-  middleName: string;
-  programId: string;
-  studentId: string;
-  surname: string;
-  yearLevel: number;
-}) => ({
-  email: row.email.trim() === "" ? null : row.email.trim(),
-  extensionName: row.extensionName.trim() || null,
-  firstName: row.firstName.trim(),
-  lastName: row.surname.trim(),
-  middleName: row.middleName.trim() || null,
-  programId: row.programId,
-  state: StudentState.active,
-  studentId: row.studentId,
-  yearLevel: row.yearLevel,
-});
+const studentScopeFor = (viewer: StudentViewer): Prisma.UserWhereInput => {
+  const userId = toBigIntId(viewer.userId) ?? -1n;
 
-const studentScopeFor = (viewer: StudentViewer) => {
   if (viewer.role === "adviser") {
     return {
       OR: [
-        { placements: { some: { adviserId: viewer.userId } } },
+        { placementsStudent: { some: { adviserId: userId } } },
         {
           enrollments: {
             some: {
-              placementClearances: {
-                some: { adviserId: viewer.userId },
-              },
+              OR: [
+                {
+                  program: {
+                    adviserAssignments: {
+                      some: { adviserId: userId, status: "active" },
+                    },
+                  },
+                },
+                {
+                  section: {
+                    adviserAssignments: {
+                      some: { adviserId: userId, status: "active" },
+                    },
+                  },
+                },
+              ],
             },
           },
         },
@@ -255,7 +185,7 @@ const studentScopeFor = (viewer: StudentViewer) => {
   }
 
   if (viewer.role === "student") {
-    return { userId: viewer.userId };
+    return { id: userId };
   }
 
   if (
@@ -265,10 +195,14 @@ const studentScopeFor = (viewer: StudentViewer) => {
   ) {
     return {
       OR: [
-        { placements: { some: { companyId: viewer.companyId } } },
         {
-          applications: {
-            some: { posting: { companyId: viewer.companyId } },
+          placementsStudent: {
+            some: { company: { slug: viewer.companyId } },
+          },
+        },
+        {
+          applicationsStudent: {
+            some: { posting: { company: { slug: viewer.companyId } } },
           },
         },
       ],
@@ -278,33 +212,389 @@ const studentScopeFor = (viewer: StudentViewer) => {
   return {};
 };
 
+const baseWhere = (viewer: StudentViewer): Prisma.UserWhereInput => ({
+  ...studentScopeFor(viewer),
+  archivedAt: null,
+  role: "student",
+  studentProfile: { isNot: null },
+});
+
+const toProgramOption = (row: {
+  abbreviation: string;
+  name: string;
+  ojtStartYear: number;
+  slug: string;
+}) => ({
+  code: row.abbreviation.toUpperCase(),
+  id: row.slug,
+  name: row.name,
+  ojtStartYear: row.ojtStartYear,
+});
+
+const toSectionCourseOption = (row: {
+  generatedName: string;
+  program: { slug: string };
+  slug: string;
+  term: { slug: string };
+  yearLevel: number;
+}) => ({
+  courseCode: "",
+  id: row.slug,
+  programId: row.program.slug,
+  sectionCode: row.generatedName,
+  termId: row.term.slug,
+  yearLevel: row.yearLevel,
+});
+
+const sectionCourseFrom = (
+  row: {
+    generatedName: string;
+    program: { slug: string };
+    slug: string;
+    term: { slug: string };
+    yearLevel: number;
+  },
+  courseCode: string
+) => ({
+  ...toSectionCourseOption(row),
+  courseCode: courseCode.trim().toUpperCase(),
+});
+
+interface EnrollmentRefs {
+  institutionId: bigint | null;
+  programId: bigint;
+  sectionId: bigint;
+  termId: bigint;
+}
+
+const resolveEnrollmentRefs = async (
+  tx: TransactionClient,
+  programSlug: string,
+  sectionSlug: string,
+  termSlug: string
+) => {
+  const program = await tx.program.findUnique({
+    select: { id: true, institutionId: true },
+    where: { slug: programSlug },
+  });
+
+  const section = await tx.section.findUnique({
+    select: { id: true },
+    where: { slug: sectionSlug },
+  });
+
+  const term = await tx.academicTerm.findUnique({
+    select: { id: true },
+    where: { slug: termSlug },
+  });
+
+  if (program === null || section === null || term === null) {
+    throw new Error("Enrollment reference not found.");
+  }
+
+  return {
+    institutionId: program.institutionId,
+    programId: program.id,
+    sectionId: section.id,
+    termId: term.id,
+  };
+};
+
+const upsertEnrollment = async (
+  tx: TransactionClient,
+  userId: bigint,
+  refs: EnrollmentRefs,
+  yearLevel: number
+) => {
+  await tx.enrollment.updateMany({
+    data: { endedAt: new Date(), status: "withdrawn" },
+    where: {
+      NOT: { termId: refs.termId },
+      status: "enrolled",
+      studentId: userId,
+    },
+  });
+  await tx.enrollment.upsert({
+    create: {
+      programId: refs.programId,
+      sectionId: refs.sectionId,
+      slug: randomUUID(),
+      status: "enrolled",
+      studentId: userId,
+      termId: refs.termId,
+      yearLevel,
+    },
+    update: {
+      endedAt: null,
+      programId: refs.programId,
+      sectionId: refs.sectionId,
+      status: "enrolled",
+      yearLevel,
+    },
+    where: {
+      studentId_termId: { studentId: userId, termId: refs.termId },
+    },
+  });
+};
+
+interface StudentSaveFields {
+  email: string;
+  extensionName: string;
+  firstName: string;
+  middleName: string;
+  programId: string;
+  sectionCourseId: string;
+  studentId: string;
+  surname: string;
+  termId: string;
+  yearLevel: number;
+}
+
+const saveStudentRecord = async (
+  tx: TransactionClient,
+  input: {
+    actionCreate: string;
+    actionUpdate: string;
+    actorId: string;
+    actorRole: string;
+    fields: StudentSaveFields;
+    id: string | null;
+    metadata: Record<string, string>;
+  }
+) => {
+  const { fields } = input;
+
+  const refs = await resolveEnrollmentRefs(
+    tx,
+    fields.programId,
+    fields.sectionCourseId,
+    fields.termId
+  );
+
+  const name = fullName({
+    extensionName: fields.extensionName.trim() || null,
+    givenName: fields.firstName.trim(),
+    middleName: fields.middleName.trim() || null,
+    surname: fields.surname.trim(),
+  });
+
+  const trimmedEmail = fields.email.trim();
+
+  let userId: bigint;
+  let slug: string;
+
+  if (input.id !== null && input.id.length > 0) {
+    const existing = await tx.user.findFirst({
+      select: { email: true, id: true, slug: true },
+      where: { archivedAt: null, role: "student", slug: input.id },
+    });
+
+    if (existing === null) {
+      throw new Error("Student not found.");
+    }
+
+    ({ id: userId, slug } = existing);
+    await tx.user.update({
+      data: {
+        email: trimmedEmail.length > 0 ? trimmedEmail : existing.email,
+        extensionName: fields.extensionName.trim() || null,
+        givenName: fields.firstName.trim(),
+        institutionId: refs.institutionId,
+        middleName: fields.middleName.trim() || null,
+        name,
+        surname: fields.surname.trim(),
+      },
+      where: { id: userId },
+    });
+    await tx.studentProfile.upsert({
+      create: { studentId: fields.studentId, userId },
+      update: { studentId: fields.studentId },
+      where: { userId },
+    });
+  } else {
+    const created = await tx.user.create({
+      data: {
+        email:
+          trimmedEmail.length > 0
+            ? trimmedEmail
+            : placeholderEmail(fields.studentId),
+        extensionName: fields.extensionName.trim() || null,
+        givenName: fields.firstName.trim(),
+        institutionId: refs.institutionId,
+        middleName: fields.middleName.trim() || null,
+        mustChangePassword: true,
+        name,
+        role: "student",
+        slug: randomUUID(),
+        status: "pending_activation",
+        surname: fields.surname.trim(),
+      },
+      select: { id: true, slug: true },
+    });
+
+    ({ id: userId, slug } = created);
+    await tx.studentProfile.create({
+      data: { studentId: fields.studentId, userId },
+    });
+  }
+
+  await upsertEnrollment(tx, userId, refs, fields.yearLevel);
+  await appendAuditRow(tx, {
+    action:
+      input.id !== null && input.id.length > 0
+        ? input.actionUpdate
+        : input.actionCreate,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: input.metadata,
+    outcome: "done",
+    targetId: slug,
+    targetType: "user",
+  });
+
+  return slug;
+};
+
+const requestTypeToDatabase = (type: DataRequestType) => {
+  if (type === "deletion") {
+    return "erasure_blocking";
+  }
+
+  return type;
+};
+
+const requestTypeToDomain = (type: string) => {
+  if (type === "correction") {
+    return "correction";
+  }
+
+  if (type === "erasure_blocking") {
+    return "deletion";
+  }
+
+  return "access";
+};
+
+const requestStatusToDomain = (status: string) => {
+  if (status === "approved" || status === "fulfilled") {
+    return "approved";
+  }
+
+  if (status === "rejected") {
+    return "rejected";
+  }
+
+  return "submitted";
+};
+
+const privacySelect = {
+  createdAt: true,
+  decisionReason: true,
+  description: true,
+  requestType: true,
+  slug: true,
+  status: true,
+} as const;
+
+type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
+  select: typeof privacySelect;
+}>;
+
+const toDataRequest = (row: PrivacyRecord): DataRequestRow => ({
+  actionTaken: row.decisionReason,
+  createdAt: row.createdAt,
+  decision:
+    row.status === "approved" ||
+    row.status === "fulfilled" ||
+    row.status === "rejected"
+      ? row.status
+      : null,
+  details: row.description,
+  id: row.slug,
+  status: requestStatusToDomain(row.status),
+  type: requestTypeToDomain(row.requestType),
+});
+
+const resolveStudentUserId = async (
+  db: Pick<Database, "user">,
+  slug: string
+) => {
+  const user = await db.user.findFirst({
+    select: { id: true },
+    where: { archivedAt: null, role: "student", slug },
+  });
+
+  return user?.id ?? null;
+};
+
+const createAccount = async (
+  tx: TransactionClient,
+  actorId: string,
+  actorRole: string,
+  account: NewStudentAccount
+) => {
+  const user = await tx.user.findFirst({
+    select: { id: true, slug: true },
+    where: { archivedAt: null, role: "student", slug: account.profileId },
+  });
+
+  if (user === null) {
+    throw new Error("Student not found.");
+  }
+
+  const password = await hashPassword(account.password);
+  await tx.user.update({
+    data: {
+      banned: false,
+      email: account.email,
+      emailVerified: true,
+      mustChangePassword: true,
+      name: account.name,
+      status: "active",
+    },
+    where: { id: user.id },
+  });
+  await tx.account.upsert({
+    create: {
+      accountId: String(user.id),
+      password,
+      providerId: "credential",
+      userId: user.id,
+    },
+    update: { password },
+    where: {
+      providerId_accountId: {
+        accountId: String(user.id),
+        providerId: "credential",
+      },
+    },
+  });
+  await appendAuditRow(tx, {
+    action: "account.created",
+    actorId,
+    actorRole,
+    metadata: { studentId: account.studentId },
+    outcome: "done",
+    targetId: user.slug,
+    targetType: "user",
+  });
+
+  return String(user.id);
+};
+
 export const createPrismaStudentsRepository = (db: Database) =>
   ({
     listStudents: (viewer) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the students."),
         try: async () => {
-          const rows = await db.studentProfile.findMany({
-            include: studentInclude,
-            orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-            where: { ...studentScopeFor(viewer), state: StudentState.active },
+          const rows = await db.user.findMany({
+            orderBy: [{ surname: "asc" }, { givenName: "asc" }],
+            select: studentSelect,
+            where: baseWhere(viewer),
           });
 
-          const users = await db.user.findMany({
-            select: { deactivatedAt: true, email: true, id: true },
-            where: { id: { in: userIdsOf(rows) } },
-          });
-
-          const byId = new Map(users.map((user) => [user.id, user]));
-
-          return rows.map((row) =>
-            toStudent(
-              row,
-              row.userId !== null && row.userId.length > 0
-                ? byId.get(row.userId)
-                : undefined
-            )
-          );
+          return rows.map(toStudent);
         },
       }),
 
@@ -312,75 +602,54 @@ export const createPrismaStudentsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the student."),
         try: async () => {
-          const row = await db.studentProfile.findFirst({
-            include: studentInclude,
-            where: { ...studentScopeFor(viewer), id },
+          const row = await db.user.findFirst({
+            select: studentSelect,
+            where: { ...baseWhere(viewer), slug: id },
           });
 
-          if (!row) {
-            return null;
-          }
-
-          const user =
-            row.userId !== null && row.userId.length > 0
-              ? await db.user.findUnique({
-                  select: { deactivatedAt: true, email: true },
-                  where: { id: row.userId },
-                })
-              : null;
-
-          return toDetail(row, user ?? undefined);
+          return row === null ? null : toDetail(row);
         },
       }),
 
     listOptions: Effect.tryPromise({
       catch: () => databaseError("Could not read the form options."),
       try: async () => {
-        const [institution, programs, sectionCourses] = await Promise.all([
+        const [institutionRow, programRows, sectionRows] = await Promise.all([
           db.institution.findFirst({
             orderBy: { name: "asc" },
-            select: { id: true },
+            select: { slug: true },
+            where: { archivedAt: null },
           }),
           db.program.findMany({
-            orderBy: { code: "asc" },
+            orderBy: { abbreviation: "asc" },
             select: {
-              code: true,
-              id: true,
+              abbreviation: true,
               name: true,
               ojtStartYear: true,
+              slug: true,
             },
+            where: { archivedAt: null },
           }),
-          db.sectionCourse.findMany({
+          db.section.findMany({
             select: {
-              id: true,
-              practicumCourse: { select: { code: true } },
-              section: {
-                select: {
-                  code: true,
-                  programId: true,
-                  termId: true,
-                  yearLevel: true,
-                },
-              },
+              generatedName: true,
+              program: { select: { slug: true } },
+              slug: true,
+              term: { select: { slug: true } },
+              yearLevel: true,
             },
             where: {
               archivedAt: null,
-              section: { archivedAt: null, term: { archivedAt: null } },
+              status: "active",
+              term: { archivedAt: null },
             },
           }),
         ]);
 
         return {
-          institutionId: institution?.id ?? "",
-          programs,
-          sectionCourses: sectionCourses.map((course) => ({
-            courseCode: course.practicumCourse.code.toUpperCase(),
-            id: course.id,
-            programId: course.section.programId,
-            sectionCode: course.section.code,
-            termId: course.section.termId,
-            yearLevel: course.section.yearLevel,
-          })),
+          institutionId: institutionRow?.slug ?? "",
+          programs: programRows.map(toProgramOption),
+          sectionCourses: sectionRows.map(toSectionCourseOption),
         } satisfies StudentOptions;
       },
     }),
@@ -388,121 +657,151 @@ export const createPrismaStudentsRepository = (db: Database) =>
     findProgram: (code) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the program."),
-        try: async () =>
-          await db.program.findFirst({
-            select: { code: true, id: true, name: true, ojtStartYear: true },
-            where: { code: { equals: code.trim(), mode: "insensitive" } },
-          }),
+        try: async () => {
+          const row = await db.program.findFirst({
+            select: {
+              abbreviation: true,
+              name: true,
+              ojtStartYear: true,
+              slug: true,
+            },
+            where: {
+              OR: [
+                {
+                  abbreviation: {
+                    equals: code.trim(),
+                    mode: "insensitive",
+                  },
+                },
+                { slug: code.trim() },
+              ],
+              archivedAt: null,
+            },
+          });
+
+          return row === null ? null : toProgramOption(row);
+        },
       }),
 
     findSectionCourse: (input) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the section course."),
-        try: async () =>
-          await db.sectionCourse
-            .findFirst({
-              select: {
-                id: true,
-                practicumCourse: { select: { code: true } },
-                section: {
-                  select: {
-                    code: true,
-                    programId: true,
-                    termId: true,
-                    yearLevel: true,
+        try: async () => {
+          const row = await db.section.findFirst({
+            select: {
+              generatedName: true,
+              program: { select: { slug: true } },
+              slug: true,
+              term: { select: { slug: true } },
+              yearLevel: true,
+            },
+            where: {
+              OR: [
+                {
+                  generatedName: {
+                    equals: input.sectionCode.trim(),
+                    mode: "insensitive",
                   },
                 },
-              },
-              where: {
-                archivedAt: null,
-                practicumCourse: {
-                  code: { equals: input.courseCode, mode: "insensitive" },
+                {
+                  sectionIdentifier: {
+                    equals: input.sectionCode.trim(),
+                    mode: "insensitive",
+                  },
                 },
-                section: {
-                  archivedAt: null,
-                  code: { equals: input.sectionCode, mode: "insensitive" },
-                  programId: input.programId,
-                },
-              },
-            })
-            .then((row) =>
-              row
-                ? {
-                    courseCode: row.practicumCourse.code.toUpperCase(),
-                    id: row.id,
-                    programId: row.section.programId,
-                    sectionCode: row.section.code,
-                    termId: row.section.termId,
-                    yearLevel: row.section.yearLevel,
-                  }
-                : null
-            ),
+              ],
+              archivedAt: null,
+              program: { slug: input.programId },
+              status: "active",
+              term: { archivedAt: null },
+            },
+          });
+
+          return row === null ? null : sectionCourseFrom(row, input.courseCode);
+        },
       }),
 
     findActiveStudent: (studentId) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the student."),
-        try: async () =>
-          await db.studentProfile.findFirst({
-            select: { id: true, userId: true },
-            where: { state: StudentState.active, studentId },
-          }),
+        try: async () => {
+          const row = await db.studentProfile.findFirst({
+            select: {
+              user: { select: { id: true, slug: true } },
+            },
+            where: {
+              studentId,
+              user: { archivedAt: null, role: "student" },
+            },
+          });
+
+          return row === null
+            ? null
+            : { id: row.user.slug, userId: String(row.user.id) };
+        },
       }),
 
     findStudentByEmail: (email) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the student."),
-        try: async () =>
-          await db.studentProfile.findFirst({
-            select: { id: true },
-            where: { email, state: StudentState.active },
-          }),
+        try: async () => {
+          const row = await db.user.findFirst({
+            select: { slug: true },
+            where: {
+              archivedAt: null,
+              email: { equals: email, mode: "insensitive" },
+              role: "student",
+              studentProfile: { isNot: null },
+            },
+          });
+
+          return row === null ? null : { id: row.slug };
+        },
       }),
 
     countLivePlacements: (profileId) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the placements."),
-        try: async () =>
-          await db.placement.count({ where: { profileId, status: "active" } }),
+        try: async () => {
+          const userId = await resolveStudentUserId(db, profileId);
+
+          if (userId === null) {
+            return 0;
+          }
+
+          return await db.placement.count({
+            where: {
+              status: {
+                in: [
+                  "pending_requirements",
+                  "pending_deployment",
+                  "active",
+                  "inactive",
+                  "pending_completion_review",
+                ],
+              },
+              studentId: userId,
+            },
+          });
+        },
       }),
 
-    saveStudent: (record) =>
+    saveStudent: (record: SaveStudentRecord) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not save the student."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const data = profileData(record);
-
-            const profile =
-              record.id !== null && record.id.length > 0
-                ? await tx.studentProfile.update({
-                    data,
-                    where: { id: record.id },
-                  })
-                : await tx.studentProfile.create({ data });
-
-            await enrollmentFor(
-              tx,
-              profile.id,
-              record.sectionCourseId,
-              record.termId
-            );
-            await tx.auditEvent.create({
-              data: {
-                action:
-                  record.id !== null && record.id.length > 0
-                    ? "student.update"
-                    : "student.create",
-                actorId: record.actorId,
-                actorRole: record.actorRole,
-                metadata: { studentId: record.studentId },
-                outcome: "done",
-                targetId: profile.id,
-                targetType: "student",
-              },
+            const id = await saveStudentRecord(tx, {
+              actionCreate: "student.create",
+              actionUpdate: "student.update",
+              actorId: record.actorId,
+              actorRole: record.actorRole,
+              fields: record,
+              id: record.id,
+              metadata: { studentId: record.studentId },
             });
 
-            return { id: profile.id };
+            return { id };
           }),
       }),
 
@@ -524,33 +823,39 @@ export const createPrismaStudentsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the students."),
         try: async () => {
-          const rows = await db.studentProfile.findMany({
+          const rows = await db.user.findMany({
             select: {
+              accounts: { select: { id: true }, take: 1 },
               email: true,
-              firstName: true,
-              id: true,
-              lastName: true,
-              programId: true,
-              studentId: true,
-              userId: true,
+              enrollments: {
+                orderBy: { enrolledAt: "desc" },
+                select: { program: { select: { slug: true } } },
+                take: 1,
+              },
+              extensionName: true,
+              givenName: true,
+              middleName: true,
+              slug: true,
+              studentProfile: { select: { studentId: true } },
+              surname: true,
             },
-            where: { id: { in: profileIds }, state: StudentState.active },
+            where: {
+              archivedAt: null,
+              role: "student",
+              slug: { in: profileIds },
+              studentProfile: { isNot: null },
+            },
           });
 
           return rows.map(
             (row) =>
               ({
-                email: row.email,
-                hasAccount: row.userId !== null,
-                name: fullName({
-                  extensionName: null,
-                  firstName: row.firstName,
-                  lastName: row.lastName,
-                  middleName: null,
-                }),
-                profileId: row.id,
-                programId: row.programId,
-                studentId: row.studentId,
+                email: isPlaceholderEmail(row.email) ? null : row.email,
+                hasAccount: row.accounts.length > 0,
+                name: fullName(row),
+                profileId: row.slug,
+                programId: row.enrollments[0]?.program.slug ?? "",
+                studentId: row.studentProfile?.studentId ?? "",
               }) satisfies StudentAccountCandidate
           );
         },
@@ -560,66 +865,96 @@ export const createPrismaStudentsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not create the accounts."),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const created = await Promise.all(
-              input.accounts.map(
-                async (account) =>
-                  await createAccount(
+          await db.$transaction(
+            async (tx) =>
+              await Promise.all(
+                input.accounts.map(async (account) => ({
+                  profileId: account.profileId,
+                  userId: await createAccount(
                     tx,
                     input.actorId,
                     input.actorRole,
                     account
-                  ).then((userId) => ({ profileId: account.profileId, userId }))
+                  ),
+                }))
               )
-            );
-
-            return created;
-          }),
+          ),
       }),
 
     findProfileByUser: (userId) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the student."),
-        try: async () =>
-          await db.studentProfile.findFirst({
-            select: { id: true },
-            where: { state: StudentState.active, userId },
-          }),
+        try: async () => {
+          const numericId = toBigIntId(userId);
+
+          if (numericId === null) {
+            return null;
+          }
+
+          const row = await db.user.findFirst({
+            select: { slug: true },
+            where: {
+              archivedAt: null,
+              id: numericId,
+              role: "student",
+              studentProfile: { isNot: null },
+            },
+          });
+
+          return row === null ? null : { id: row.slug };
+        },
       }),
 
     listDataRequests: (profileId) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the requests."),
-        try: async () =>
-          await db.dataSubjectRequest.findMany({
+        try: async () => {
+          const requesterId = await resolveStudentUserId(db, profileId);
+
+          if (requesterId === null) {
+            return [];
+          }
+
+          const rows = await db.privacyRequest.findMany({
             orderBy: { createdAt: "desc" },
-            where: { profileId },
-          }),
-      }).pipe(Effect.map((rows) => rows.map((row) => toDataRequest(row)))),
+            select: privacySelect,
+            where: { requesterId },
+          });
+
+          return rows.map(toDataRequest);
+        },
+      }),
 
     createDataRequest: (input: CreateDataRequestInput) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not save the request."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const row = await tx.dataSubjectRequest.create({
+            const requesterId = await resolveStudentUserId(tx, input.profileId);
+
+            if (requesterId === null) {
+              throw new Error("Student not found.");
+            }
+
+            const row = await tx.privacyRequest.create({
               data: {
-                details: input.details,
-                profileId: input.profileId,
-                type: input.type,
+                description: input.details,
+                requestType: requestTypeToDatabase(input.type),
+                slug: randomUUID(),
+                status: "pending",
+                requesterId,
               },
+              select: privacySelect,
             });
 
-            await tx.auditEvent.create({
-              data: {
-                action: "data_request.create",
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: { type: input.type },
-                outcome: "done",
-                targetId: row.id,
-                targetType: "data_request",
-              },
+            await appendAuditRow(tx, {
+              action: "data_request.create",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { type: input.type },
+              outcome: "done",
+              targetId: row.slug,
+              targetType: "privacy_request",
             });
 
             return toDataRequest(row);
@@ -633,83 +968,13 @@ const saveImportRow = async (
   actorRole: string,
   row: ImportSaveRow
 ) => {
-  const data = profileData(row);
-
-  const profile =
-    row.existingProfileId !== null && row.existingProfileId.length > 0
-      ? await tx.studentProfile.update({
-          data,
-          where: { id: row.existingProfileId },
-        })
-      : await tx.studentProfile.create({ data });
-
-  await enrollmentFor(tx, profile.id, row.sectionCourseId, row.termId);
-  await tx.auditEvent.create({
-    data: {
-      action:
-        row.existingProfileId !== null && row.existingProfileId.length > 0
-          ? "student.import_update"
-          : "student.import_create",
-      actorId,
-      actorRole,
-      metadata: { line: row.line },
-      outcome: "done",
-      targetId: profile.id,
-      targetType: "student",
-    },
+  await saveStudentRecord(tx, {
+    actionCreate: "student.import_create",
+    actionUpdate: "student.import_update",
+    actorId,
+    actorRole,
+    fields: row,
+    id: row.existingProfileId,
+    metadata: { line: String(row.line) },
   });
-};
-
-const createAccount = async (
-  tx: TransactionClient,
-  actorId: string,
-  actorRole: string,
-  account: NewStudentAccount
-) => {
-  const userId = randomUUID();
-  await tx.user.create({
-    data: {
-      email: account.email,
-      emailVerified: true,
-      id: userId,
-      mustChangePassword: true,
-      name: account.name,
-      state: UserState.active,
-    },
-  });
-  await tx.account.create({
-    data: {
-      accountId: userId,
-      id: randomUUID(),
-      password: await hashPassword(account.password),
-      providerId: "credential",
-      userId,
-    },
-  });
-  await tx.userRoleAssignment.create({
-    data: {
-      grantedBy: actorId,
-      role: UserRole.STUDENT,
-      scopeId: account.programId,
-      scopeType: RoleScope.PROGRAM,
-      userId,
-    },
-  });
-  await tx.studentProfile.update({
-    data: { userId },
-    where: { id: account.profileId },
-  });
-  await tx.auditEvent.create({
-    data: {
-      action: "account.created",
-      actorId,
-      actorRole,
-      metadata: { studentId: account.studentId },
-      outcome: "done",
-      targetId: userId,
-      targetType: "account",
-    },
-  });
-
-  return userId;
 };

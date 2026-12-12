@@ -4,12 +4,12 @@ import { validationError } from "@core/shared/errors";
 import type { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import { VerificationRepository } from "./ports/verification-repository";
+import { VerificationRepository } from "./ports/verification-repository.js";
 
 export const reassignCase = Effect.fn("verification.reassignCase")(
   function* reassignCase(input: {
     actor: Actor;
-    auditorId: string;
+    company_managerId: string;
     caseId: string;
     reason: string;
   }) {
@@ -28,10 +28,14 @@ export const reassignCase = Effect.fn("verification.reassignCase")(
       return yield* failure;
     }
 
-    const auditor = yield* getActor({ userId: input.auditorId });
+    const company_manager = yield* getActor({
+      userId: input.company_managerId,
+    });
 
-    if (auditor?.role !== "auditor") {
-      const failure: AppError = validationError("Choose an auditor account.");
+    if (company_manager?.role !== "company_manager") {
+      const failure: AppError = validationError(
+        "Choose an company_manager account."
+      );
 
       return yield* failure;
     }
@@ -41,7 +45,7 @@ export const reassignCase = Effect.fn("verification.reassignCase")(
     return yield* repository.reassignCase({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
-      auditorId: input.auditorId,
+      company_managerId: input.company_managerId,
       caseId: input.caseId,
       reason,
     });

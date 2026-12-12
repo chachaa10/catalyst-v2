@@ -3,17 +3,17 @@ import type { Actor } from "@core/shared/actor";
 import { forbiddenError, notFoundError } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import { RecruitmentReviewRepository } from "./ports/recruitment-review-repository";
+import { RecruitmentReviewRepository } from "./ports/recruitment-review-repository.js";
 
-export const readAuditorReviewDetail = Effect.fn(
-  "verification.readAuditorReviewDetail"
-)(function* readAuditorReviewDetail(input: {
+export const readCompanyManagerReviewDetail = Effect.fn(
+  "verification.readCompanyManagerReviewDetail"
+)(function* readCompanyManagerReviewDetail(input: {
   actor: Actor;
   requestId: string;
 }) {
-  if (input.actor.role !== "auditor") {
+  if (input.actor.role !== "company_manager") {
     return yield* forbiddenError(
-      "Only the Company Auditor can read the review evidence."
+      "Only the Company Manager can read the review evidence."
     );
   }
 
@@ -26,8 +26,8 @@ export const readAuditorReviewDetail = Effect.fn(
   });
   const repository = yield* RecruitmentReviewRepository;
 
-  const detail = yield* repository.readAuditorDetail({
-    auditorId: input.actor.userId,
+  const detail = yield* repository.readCompanyManagerDetail({
+    company_managerId: input.actor.userId,
     requestId: input.requestId,
   });
 
@@ -38,16 +38,16 @@ export const readAuditorReviewDetail = Effect.fn(
   return detail;
 });
 
-export const readAuditorReviewEvidence = Effect.fn(
-  "verification.readAuditorReviewEvidence"
-)(function* readAuditorReviewEvidence(input: {
+export const readCompanyManagerReviewEvidence = Effect.fn(
+  "verification.readCompanyManagerReviewEvidence"
+)(function* readCompanyManagerReviewEvidence(input: {
   actor: Actor;
   documentId: string;
   requestId: string;
 }) {
-  if (input.actor.role !== "auditor") {
+  if (input.actor.role !== "company_manager") {
     return yield* forbiddenError(
-      "Only the Company Auditor can read the review evidence."
+      "Only the Company Manager can read the review evidence."
     );
   }
 
@@ -67,8 +67,8 @@ export const readAuditorReviewEvidence = Effect.fn(
   });
   const repository = yield* RecruitmentReviewRepository;
 
-  const document = yield* repository.readAuditorEvidence({
-    auditorId: input.actor.userId,
+  const document = yield* repository.readCompanyManagerEvidence({
+    company_managerId: input.actor.userId,
     documentId: input.documentId,
     requestId: input.requestId,
   });

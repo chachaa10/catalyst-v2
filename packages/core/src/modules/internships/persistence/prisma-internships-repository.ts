@@ -1,12 +1,24 @@
+import { randomUUID } from "node:crypto";
+
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  PlacementStatus as DbPlacementStatus,
+  PostingStatus as DbPostingStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   PostingWriteInput,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
-import type { PostingRow } from "@core/modules/internships/domain/posting";
-import type { PostingFacts } from "@core/modules/internships/domain/posting-policy";
+import type {
+  PostingDetail,
+  PostingRow,
+} from "@core/modules/internships/domain/posting";
+import type {
+  PostingFacts,
+  PostingStatus,
+} from "@core/modules/internships/domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
@@ -20,98 +32,123 @@ import {
   notFoundError,
   validationError,
 } from "@core/shared/errors";
-import { freeKey, slugify } from "@core/shared/keys";
+import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
+const ongoingPlacementStatuses: DbPlacementStatus[] = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+];
+
+const postingStatusToDomain = (status: DbPostingStatus) => {
+  let domain: PostingStatus = "draft";
+
+  if (status === "published") {
+    domain = "published";
+  }
+
+  if (status === "closed" || status === "inactive" || status === "archived") {
+    domain = "closed";
+  }
+
+  return domain;
+};
+
+const postingStatusesToDatabase = (status: PostingStatus) => {
+  let database: DbPostingStatus[] = [
+    "draft",
+    "pending_review",
+    "needs_revision",
+    "approved",
+    "rejected",
+  ];
+
+  if (status === "published") {
+    database = ["published"];
+  }
+
+  if (status === "closed") {
+    database = ["closed", "inactive", "archived"];
+  }
+
+  return database;
+};
+
 const postingSelect = {
-  _count: { select: { applications: true } },
-  applicationDeadline: true,
-  closeReason: true,
+  _count: {
+    select: {
+      applications: true,
+      placements: { where: { status: { in: ongoingPlacementStatuses } } },
+    },
+  },
+  availableSlots: true,
+  closedAt: true,
   company: {
     select: {
       address: true,
-      contactName: true,
-      description: true,
-      industry: true,
-      moas: {
-        orderBy: { startsAt: "desc" },
-        select: { endsAt: true, status: true },
-        take: 1,
+      companyRepresentatives: {
+        select: { fullName: true },
+        where: { status: "active" },
       },
-      name: true,
+      description: true,
+      id: true,
+      industry: true,
+      registeredName: true,
+      slug: true,
       website: true,
     },
   },
   companyId: true,
-  conditions: true,
+  deadline: true,
   description: true,
-  endsAt: true,
-  filledSlots: true,
+  expectedStartDate: true,
   id: true,
   location: true,
-  program: {
+  positionTitle: true,
+  postingPrograms: {
+    orderBy: { programId: "asc" },
     select: {
-      code: true,
-      name: true,
-      ojtStartYear: true,
-      ojtTargetMinutes: true,
+      program: {
+        select: {
+          abbreviation: true,
+          name: true,
+          ojtStartYear: true,
+          requiredHoursDefault: true,
+          slug: true,
+        },
+      },
     },
+    take: 1,
   },
-  programId: true,
-  publishedAt: true,
-  skills: {
-    orderBy: { addedAt: "asc" },
+  postingSkills: {
+    orderBy: { createdAt: "asc" },
     select: { skill: { select: { name: true } } },
   },
-  slots: true,
-  startsAt: true,
+  publishedAt: true,
+  qualifications: true,
+  reviewReason: true,
+  slug: true,
   status: true,
-  term: { select: { code: true, state: true } },
-  termId: true,
-  title: true,
-  workMode: true,
-} as const;
+  workArrangement: true,
+} as const satisfies Prisma.PostingSelect;
 
-interface PostingRecord {
-  _count: { applications: number };
-  applicationDeadline: Date;
-  closeReason: string | null;
-  company: {
-    address: string;
-    contactName: string;
-    description: string | null;
-    industry: string;
-    moas: { endsAt: Date; status: string }[];
-    name: string;
-    website: string | null;
-  };
-  companyId: string;
-  conditions: string | null;
-  description: string;
-  endsAt: Date;
-  filledSlots: number;
-  id: string;
-  location: string;
-  program: {
-    code: string;
-    name: string;
-    ojtStartYear: number;
-    ojtTargetMinutes: number | null;
-  };
-  skills: { skill: { name: string } }[];
-  programId: string;
-  publishedAt: Date | null;
-  slots: number;
-  startsAt: Date;
-  status: PostingRow["status"];
-  term: { code: string; state: PostingFacts["termState"] };
-  termId: string;
-  title: string;
-  workMode: PostingRow["workMode"];
-}
+type PostingRecord = Prisma.PostingGetPayload<{ select: typeof postingSelect }>;
 
-const trimmedOrNull = (value: string | null | undefined) => {
-  if (value === null || value === undefined) {
+type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+
+const asAppError = (cause: unknown, fallback: string) => {
+  if (cause instanceof AppError) {
+    return cause;
+  }
+
+  return databaseError(fallback);
+};
+
+const trimmedOrNull = (value: string | null) => {
+  if (value === null) {
     return null;
   }
 
@@ -120,87 +157,199 @@ const trimmedOrNull = (value: string | null | undefined) => {
   return text.length > 0 ? text : null;
 };
 
-const toRow = (record: PostingRecord) => ({
-  applicationCount: record._count.applications,
-  applicationDeadline: record.applicationDeadline.toISOString(),
-  companyAddress: record.company.address,
-  companyContactName: record.company.contactName,
-  companyDescription: record.company.description,
-  companyId: record.companyId,
-  companyIndustry: record.company.industry,
-  companyName: record.company.name,
-  companyWebsite: record.company.website,
-  conditions: record.conditions,
-  description: record.description,
-  endsAt: record.endsAt.toISOString(),
-  filledSlots: record.filledSlots,
-  id: record.id,
-  location: record.location,
-  moaEndsAt: record.company.moas[0]?.endsAt.toISOString() ?? null,
-  moaStatus: record.company.moas[0]?.status ?? null,
-  ojtStartYear: record.program.ojtStartYear,
-  ojtTargetMinutes: record.program.ojtTargetMinutes,
-  programCode: record.program.code,
-  programName: record.program.name,
-  skills: record.skills.map((row) => row.skill.name),
-  startsAt: record.startsAt.toISOString(),
-  termCode: record.term.code,
-  termState: record.term.state,
-  slots: record.slots,
-  status: record.status,
-  title: record.title,
-  workMode: record.workMode,
+const slugOrIdWhere = (value: string) => {
+  const where: Prisma.PostingWhereInput = isNumericId(value)
+    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
+    : { slug: value };
+
+  return where;
+};
+
+const programWhere = (value: string) => {
+  const where: Prisma.ProgramWhereInput = isNumericId(value)
+    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
+    : { slug: value };
+
+  return where;
+};
+
+const companyWhere = (value: string) => {
+  const where: Prisma.CompanyWhereInput = isNumericId(value)
+    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
+    : { slug: value };
+
+  return where;
+};
+
+const startDateOf = (record: PostingRecord) =>
+  record.expectedStartDate ?? record.deadline;
+
+const contactNameOf = (record: PostingRecord) =>
+  record.company.companyRepresentatives[0]?.fullName ?? "";
+
+const programOf = (record: PostingRecord) => record.postingPrograms[0]?.program;
+
+const toRow = (record: PostingRecord) => {
+  const program = programOf(record);
+  const startsAt = startDateOf(record);
+
+  const row: PostingRow = {
+    applicationCount: record._count.applications,
+    applicationDeadline: record.deadline.toISOString(),
+    companyAddress: record.company.address,
+    companyContactName: contactNameOf(record),
+    companyDescription: record.company.description,
+    companyId: record.company.slug,
+    companyIndustry: record.company.industry,
+    companyName: record.company.registeredName,
+    companyWebsite: record.company.website,
+    conditions: record.qualifications,
+    description: record.description,
+    endsAt: startsAt.toISOString(),
+    filledSlots: record._count.placements,
+    id: record.slug,
+    location: record.location,
+    moaEndsAt: null,
+    moaStatus: null,
+    ojtStartYear: program?.ojtStartYear ?? 0,
+    ojtTargetMinutes:
+      program === undefined ? null : program.requiredHoursDefault * 60,
+    programCode: program?.abbreviation ?? "",
+    programName: program?.name ?? "",
+    skills: record.postingSkills.map((skillRow) => skillRow.skill.name),
+    startsAt: startsAt.toISOString(),
+    termCode: "",
+    termState: "active",
+    slots: record.availableSlots,
+    status: postingStatusToDomain(record.status),
+    title: record.positionTitle,
+    workMode: record.workArrangement,
+  };
+
+  return row;
+};
+
+const toDetail = (record: PostingRecord) => {
+  const program = programOf(record);
+
+  const detail: PostingDetail = {
+    ...toRow(record),
+    closeReason: record.reviewReason,
+    programId: program?.slug ?? "",
+    publishedAt: record.publishedAt?.toISOString() ?? null,
+    termId: "",
+  };
+
+  return detail;
+};
+
+const factsOf = (record: PostingRecord) => {
+  const facts: PostingFacts = {
+    applicationCount: record._count.applications,
+    applicationDeadline: record.deadline,
+    companyId: record.company.slug,
+    filledSlots: record._count.placements,
+    slots: record.availableSlots,
+    status: postingStatusToDomain(record.status),
+    termState: "active",
+  };
+
+  return facts;
+};
+
+const resolveProgramId = async (client: TransactionClient, ref: string) => {
+  const program = await client.program.findFirst({
+    select: { id: true },
+    where: { archivedAt: null, ...programWhere(ref) },
+  });
+
+  if (program === null) {
+    throw validationError("Choose the program for the posting.");
+  }
+
+  return program.id;
+};
+
+const resolveCompany = async (client: TransactionClient, ref: string) => {
+  const company = await client.company.findFirst({
+    select: { id: true, slug: true },
+    where: { archivedAt: null, ...companyWhere(ref) },
+  });
+
+  if (company === null) {
+    throw validationError("Choose the company for the posting.");
+  }
+
+  return company;
+};
+
+const readPosting = async (
+  client: TransactionClient,
+  postingId: string,
+  companyId: string
+) => {
+  const record = await client.posting.findFirst({
+    select: postingSelect,
+    where: { archivedAt: null, ...slugOrIdWhere(postingId) },
+  });
+
+  if (
+    record === null ||
+    (record.company.slug !== companyId &&
+      String(record.companyId) !== companyId)
+  ) {
+    throw notFoundError("Posting not found.");
+  }
+
+  return record;
+};
+
+const toDate = (date: string) => new Date(date);
+
+const writeFields = (input: PostingWriteInput) => ({
+  availableSlots: input.input.slots,
+  deadline: toDate(input.input.applicationDeadline),
+  description: input.input.description.trim(),
+  expectedStartDate: toDate(input.input.startsAt),
+  location: input.input.location.trim(),
+  positionTitle: input.input.title.trim(),
+  qualifications: trimmedOrNull(input.input.conditions),
+  workArrangement: input.input.workMode,
 });
 
-const toDetail = (record: PostingRecord) => ({
-  ...toRow(record),
-  closeReason: record.closeReason,
-  conditions: record.conditions,
-  description: record.description,
-  endsAt: record.endsAt.toISOString(),
-  location: record.location,
-  programId: record.programId,
-  publishedAt: record.publishedAt?.toISOString() ?? null,
-  startsAt: record.startsAt.toISOString(),
-  termCode: record.term.code,
-  termId: record.termId,
-  termState: record.term.state,
-});
+const postingSlug = (title: string) =>
+  `${slugify(title, 32)}-${randomUUID().slice(0, 8)}`;
 
-const factsOf = (record: PostingRecord) => ({
-  applicationCount: record._count.applications,
-  applicationDeadline: record.applicationDeadline,
-  companyId: record.companyId,
-  filledSlots: record.filledSlots,
-  slots: record.slots,
-  status: record.status,
-  termState: record.term.state,
-});
+const actorBigIntId = (actorId: string) => {
+  const id = toBigIntId(actorId);
 
-interface PostingFilter {
-  OR?: (
-    | { title: { contains: string; mode: "insensitive" } }
-    | { location: { contains: string; mode: "insensitive" } }
-    | { company: { name: { contains: string; mode: "insensitive" } } }
-  )[];
-  status?: PostingFacts["status"];
-}
+  if (id === null) {
+    throw validationError("The account is invalid.");
+  }
 
-type PostingReader = Pick<Database, "posting" | "studentProfile">;
+  return id;
+};
+
+type PostingReader = Pick<Database, "enrollment" | "posting">;
 
 const findEmployerPostings = async (
   client: PostingReader,
   companyId: string | null | undefined,
-  filter: PostingFilter
+  where: Prisma.PostingWhereInput
 ) => {
   if (companyId === undefined || companyId === null || companyId.length === 0) {
     return [];
   }
 
+  const employerWhere: Prisma.PostingWhereInput = {
+    ...where,
+    company: companyWhere(companyId),
+  };
+
   const records = await client.posting.findMany({
-    orderBy: { applicationDeadline: "asc" },
+    orderBy: { deadline: "asc" },
     select: postingSelect,
-    where: { ...filter, companyId },
+    where: employerWhere,
   });
 
   return records.map(toRow);
@@ -209,32 +358,62 @@ const findEmployerPostings = async (
 const findStudentPostings = async (
   client: PostingReader,
   query: PostingsQuery,
-  filter: PostingFilter
+  where: Prisma.PostingWhereInput
 ) => {
-  const profile = await client.studentProfile.findUnique({
-    select: { programId: true },
-    where: { userId: query.userId },
-  });
+  const studentId = toBigIntId(query.userId);
 
-  if (!profile) {
+  if (studentId === null) {
     return [];
   }
 
-  const where: Prisma.PostingWhereInput = {
-    ...filter,
-    company: { status: { not: "suspended" } },
-    status: query.status ?? "published",
-    term: { state: "active" },
+  const enrollment = await client.enrollment.findFirst({
+    orderBy: { enrolledAt: "desc" },
+    select: { programId: true },
+    where: { status: "enrolled", studentId },
+  });
+
+  if (enrollment === null) {
+    return [];
+  }
+
+  const studentWhere: Prisma.PostingWhereInput = {
+    ...where,
+    company: { archivedAt: null, status: { not: "suspended" } },
   };
 
+  const conditions: Prisma.PostingWhereInput[] = [];
+
   if (query.scope !== "all") {
-    where.programId = profile.programId;
+    conditions.push({
+      OR: [
+        { eligibleAllPrograms: true },
+        { postingPrograms: { some: { programId: enrollment.programId } } },
+      ],
+    });
+  }
+
+  if (query.search.length > 0) {
+    conditions.push({
+      OR: [
+        { positionTitle: { contains: query.search, mode: "insensitive" } },
+        { location: { contains: query.search, mode: "insensitive" } },
+        {
+          company: {
+            registeredName: { contains: query.search, mode: "insensitive" },
+          },
+        },
+      ],
+    });
+  }
+
+  if (conditions.length > 0) {
+    studentWhere.AND = conditions;
   }
 
   const records = await client.posting.findMany({
-    orderBy: { applicationDeadline: "asc" },
+    orderBy: { deadline: "asc" },
     select: postingSelect,
-    where,
+    where: studentWhere,
   });
 
   return records.map(toRow);
@@ -242,120 +421,60 @@ const findStudentPostings = async (
 
 const findAllPostings = async (
   client: PostingReader,
-  filter: PostingFilter
+  where: Prisma.PostingWhereInput
 ) => {
   const records = await client.posting.findMany({
-    orderBy: { applicationDeadline: "asc" },
+    orderBy: { deadline: "asc" },
     select: postingSelect,
-    where: filter,
+    where,
   });
 
   return records.map(toRow);
 };
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+const postingWhereFor = (query: PostingsQuery) => {
+  const where: Prisma.PostingWhereInput = { archivedAt: null };
 
-class RepositoryFailureError extends Error {
-  readonly appError: AppError;
+  const status =
+    query.status ?? (query.role === "student" ? "published" : undefined);
 
-  constructor(appError: AppError) {
-    super(appError.message);
-    this.appError = appError;
-    this.name = "RepositoryFailureError";
-  }
-}
-
-interface PostingTargetInput {
-  actorId: string;
-  actorRole: string;
-  companyId: string;
-  postingId: string;
-}
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
+  if (status !== undefined) {
+    where.status = { in: postingStatusesToDatabase(status) };
   }
 
-  if (cause instanceof RepositoryFailureError) {
-    return cause.appError;
+  if (query.search.length > 0 && query.role !== "student") {
+    where.OR = [
+      { positionTitle: { contains: query.search, mode: "insensitive" } },
+      { location: { contains: query.search, mode: "insensitive" } },
+      {
+        company: {
+          registeredName: { contains: query.search, mode: "insensitive" },
+        },
+      },
+    ];
   }
 
-  return databaseError(fallback);
+  return where;
 };
 
-const nextPostingSlug = async (client: TransactionClient, title: string) => {
-  const base = slugify(title);
-
-  const rows = await client.posting.findMany({
-    select: { slug: true },
-    where: { slug: { startsWith: base } },
-  });
-
-  return freeKey(
-    base,
-    rows.map((row) => row.slug)
-  );
-};
-
-const readPosting = async (
-  client: TransactionClient,
-  postingId: string,
-  companyId: string
+const listPostingsWith = async (
+  client: PostingReader,
+  query: PostingsQuery
 ) => {
-  const record = await client.posting.findUnique({
-    select: postingSelect,
-    where: { id: postingId },
-  });
+  const where = postingWhereFor(query);
 
-  if (!record || record.companyId !== companyId) {
-    throw new RepositoryFailureError(notFoundError("Posting not found."));
+  let rows: PostingRow[];
+
+  if (query.role === "employer") {
+    rows = await findEmployerPostings(client, query.companyId, where);
+  } else if (query.role === "student") {
+    rows = await findStudentPostings(client, query, where);
+  } else {
+    rows = await findAllPostings(client, where);
   }
 
-  return record;
+  return rows;
 };
-
-const toDate = (date: string) => new Date(date);
-
-const activeTermOf = async (client: TransactionClient, programId: string) => {
-  const program = await client.program.findUnique({
-    select: { institutionId: true },
-    where: { id: programId },
-  });
-
-  if (!program) {
-    throw new RepositoryFailureError(
-      validationError("Choose the program for the posting.")
-    );
-  }
-
-  const term = await client.term.findFirst({
-    orderBy: { startsAt: "desc" },
-    select: { id: true, state: true },
-    where: { archivedAt: null, institutionId: program.institutionId },
-  });
-
-  if (!term) {
-    throw new RepositoryFailureError(
-      validationError("The school holds no term for this posting.")
-    );
-  }
-
-  return term;
-};
-
-const writeFields = (input: PostingWriteInput) => ({
-  applicationDeadline: toDate(input.input.applicationDeadline),
-  conditions: trimmedOrNull(input.input.conditions),
-  description: input.input.description.trim(),
-  endsAt: toDate(input.input.endsAt),
-  location: input.input.location.trim(),
-  programId: input.programId,
-  slots: input.input.slots,
-  startsAt: toDate(input.input.startsAt),
-  title: input.input.title.trim(),
-  workMode: input.input.workMode,
-});
 
 export const createPrismaInternshipsRepository = (db: Database) => ({
   closePosting: (input: PostingTargetInput & { reason: string }) =>
@@ -370,29 +489,27 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
           );
 
           if (!canClosePosting(factsOf(record))) {
-            throw new RepositoryFailureError(
-              conflictError("Only a published posting closes.")
-            );
+            throw conflictError("Only a published posting closes.");
           }
 
           const updated = await tx.posting.update({
             data: {
-              closeReason: input.reason,
               closedAt: new Date(),
+              reviewReason: input.reason,
               status: "closed",
             },
             select: postingSelect,
-            where: { id: input.postingId },
+            where: { id: record.id },
           });
 
           await appendAuditRow(tx, {
             action: "posting.close",
             actorId: input.actorId,
             actorRole: input.actorRole,
-            metadata: { companyId: record.companyId },
+            metadata: { companyId: record.company.slug },
             outcome: "done",
             reason: input.reason,
-            targetId: record.id,
+            targetId: record.slug,
             targetType: "posting",
           });
 
@@ -405,22 +522,19 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
       catch: (cause) => asAppError(cause, "Could not create the posting."),
       try: async () =>
         await db.$transaction(async (tx) => {
-          const term = await activeTermOf(tx, input.programId);
-
-          if (term.state === "closed") {
-            throw new RepositoryFailureError(
-              conflictError("The term takes no new posting.")
-            );
-          }
+          const company = await resolveCompany(tx, input.companyId);
+          const programId = await resolveProgramId(tx, input.programId);
+          const createdById = actorBigIntId(input.actorId);
 
           const created = await tx.posting.create({
             data: {
               ...writeFields(input),
-              companyId: input.companyId,
-              createdById: input.actorId,
-              slug: await nextPostingSlug(tx, input.input.title),
+              companyId: company.id,
+              createdById,
+              eligibleAllPrograms: false,
+              postingPrograms: { create: { programId } },
+              slug: postingSlug(input.input.title),
               status: "draft",
-              termId: term.id,
             },
             select: postingSelect,
           });
@@ -431,7 +545,7 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
             actorRole: input.actorRole,
             metadata: { programId: input.programId, slots: input.input.slots },
             outcome: "done",
-            targetId: created.id,
+            targetId: created.slug,
             targetType: "posting",
           });
 
@@ -443,12 +557,12 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the posting."),
       try: async () => {
-        const record = await db.posting.findUnique({
+        const record = await db.posting.findFirst({
           select: postingSelect,
-          where: { id },
+          where: { archivedAt: null, ...slugOrIdWhere(id) },
         });
 
-        return record ? toDetail(record) : null;
+        return record === null ? null : toDetail(record);
       },
     }),
 
@@ -456,12 +570,12 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the posting."),
       try: async () => {
-        const record = await db.posting.findUnique({
+        const record = await db.posting.findFirst({
           select: postingSelect,
-          where: { id },
+          where: { archivedAt: null, ...slugOrIdWhere(id) },
         });
 
-        return record ? factsOf(record) : null;
+        return record === null ? null : factsOf(record);
       },
     }),
 
@@ -469,47 +583,23 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
     catch: (cause) => asAppError(cause, "Could not read the programs."),
     try: async () => {
       const records = await db.program.findMany({
-        orderBy: { code: "asc" },
-        select: { code: true, id: true, name: true },
+        orderBy: { abbreviation: "asc" },
+        select: { abbreviation: true, name: true, slug: true },
+        where: { archivedAt: null },
       });
 
-      return records;
+      return records.map((record) => ({
+        code: record.abbreviation,
+        id: record.slug,
+        name: record.name,
+      }));
     },
   }),
 
   listPostings: (query: PostingsQuery) =>
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the postings."),
-      try: async () => {
-        const filter: PostingFilter = {};
-
-        if (query.status !== undefined) {
-          filter.status = query.status;
-        }
-
-        if (query.search.length > 0) {
-          const contains = {
-            contains: query.search,
-            mode: "insensitive",
-          } as const;
-
-          filter.OR = [
-            { title: contains },
-            { location: contains },
-            { company: { name: contains } },
-          ];
-        }
-
-        if (query.role === "employer") {
-          return await findEmployerPostings(db, query.companyId, filter);
-        }
-
-        if (query.role === "student") {
-          return await findStudentPostings(db, query, filter);
-        }
-
-        return await findAllPostings(db, filter);
-      },
+      try: async () => await listPostingsWith(db, query),
     }),
 
   publishPosting: (input: PostingTargetInput) =>
@@ -524,17 +614,19 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
           );
 
           if (!canPublishPosting(factsOf(current), new Date())) {
-            throw new RepositoryFailureError(
-              conflictError(
-                "The posting is not a draft with a free slot and a future deadline."
-              )
+            throw conflictError(
+              "The posting is not a draft with a free slot and a future deadline."
             );
           }
 
           const updated = await tx.posting.update({
-            data: { publishedAt: new Date(), status: "published" },
+            data: {
+              publishedAt: new Date(),
+              reviewReason: null,
+              status: "published",
+            },
             select: postingSelect,
-            where: { id: input.postingId },
+            where: { id: current.id },
           });
 
           await appendAuditRow(tx, {
@@ -542,7 +634,7 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
             actorId: input.actorId,
             actorRole: input.actorRole,
             outcome: "done",
-            targetId: current.id,
+            targetId: current.slug,
             targetType: "posting",
           });
 
@@ -562,17 +654,15 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
           );
 
           if (!canReopenPosting(factsOf(current), new Date())) {
-            throw new RepositoryFailureError(
-              conflictError(
-                "A posting reopens before its deadline while the term is active."
-              )
+            throw conflictError(
+              "A posting reopens before its deadline while the term is active."
             );
           }
 
           const updated = await tx.posting.update({
-            data: { closeReason: null, closedAt: null, status: "published" },
+            data: { closedAt: null, reviewReason: null, status: "published" },
             select: postingSelect,
-            where: { id: input.postingId },
+            where: { id: current.id },
           });
 
           await appendAuditRow(tx, {
@@ -580,7 +670,7 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
             actorId: input.actorId,
             actorRole: input.actorRole,
             outcome: "done",
-            targetId: current.id,
+            targetId: current.slug,
             targetType: "posting",
           });
 
@@ -599,26 +689,35 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
             input.companyId
           );
 
-          if (!canEditPosting(factsOf(current))) {
-            throw new RepositoryFailureError(
-              conflictError(
-                current._count.applications > 0
-                  ? "Close the posting and open a new one after the first application."
-                  : "A closed posting does not change."
-              )
+          const facts = factsOf(current);
+
+          if (!canEditPosting(facts)) {
+            throw conflictError(
+              current._count.applications > 0
+                ? "Close the posting and open a new one after the first application."
+                : "A closed posting does not change."
             );
           }
 
-          if (input.input.slots < current.filledSlots) {
-            throw new RepositoryFailureError(
-              conflictError("The slots cannot fall below the filled slots.")
+          if (input.input.slots < facts.filledSlots) {
+            throw conflictError(
+              "The slots cannot fall below the filled slots."
             );
           }
+
+          const programId = await resolveProgramId(tx, input.programId);
+
+          await tx.postingProgram.deleteMany({
+            where: { postingId: current.id },
+          });
+          await tx.postingProgram.create({
+            data: { postingId: current.id, programId },
+          });
 
           const updated = await tx.posting.update({
             data: writeFields(input),
             select: postingSelect,
-            where: { id: input.postingId },
+            where: { id: current.id },
           });
 
           await appendAuditRow(tx, {
@@ -627,7 +726,7 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
             actorRole: input.actorRole,
             metadata: { slots: input.input.slots },
             outcome: "done",
-            targetId: current.id,
+            targetId: current.slug,
             targetType: "posting",
           });
 
@@ -635,3 +734,10 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
         }),
     }),
 });
+
+interface PostingTargetInput {
+  actorId: string;
+  actorRole: string;
+  companyId: string;
+  postingId: string;
+}

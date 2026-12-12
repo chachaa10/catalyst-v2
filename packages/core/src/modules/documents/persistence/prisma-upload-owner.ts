@@ -1,11 +1,11 @@
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
+import { toBigIntId } from "@core/shared/keys";
 
 type OwnerClient = Pick<
   Database,
-  "companyMembership" | "placement" | "sectionCourse" | "studentProfile"
+  "company" | "placement" | "requirementTemplate" | "studentProfile"
 >;
 
 type OwnerLookup = (
@@ -17,78 +17,89 @@ const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
 
 const studentProfileFile: OwnerLookup = async (db, input) => {
-  const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
+  const userId = toBigIntId(input.actor.userId);
 
-  const where: Prisma.StudentProfileWhereInput = {
-    userId: input.actor.userId,
-  };
+  if (userId === null) {
+    return null;
+  }
 
-  if (ownerId !== undefined) {
-    where.id = ownerId;
+  const where: { slug?: string; userId: bigint } = { userId };
+  const ownerSlug = input.ownerId;
+
+  if (hasText(ownerSlug)) {
+    where.slug = ownerSlug;
   }
 
   const profile = await db.studentProfile.findFirst({
-    select: { id: true },
+    select: { userId: true },
     where,
   });
 
-  return profile?.id ?? null;
+  return profile === null ? null : String(profile.userId);
 };
 
 const studentPlacementFile: OwnerLookup = async (db, input) => {
-  const ownerId = hasText(input.ownerId) ? input.ownerId : undefined;
+  const userId = toBigIntId(input.actor.userId);
 
-  const where: Prisma.PlacementWhereInput = {
-    profile: { userId: input.actor.userId },
-    status: "active",
-  };
+  const ownerSlug = input.ownerId;
 
-  if (ownerId !== undefined) {
-    where.id = ownerId;
+  if (userId === null || !hasText(ownerSlug)) {
+    return null;
   }
 
   const placement = await db.placement.findFirst({
-    select: { id: true },
-    where,
-  });
-
-  return placement?.id ?? null;
-};
-
-const adviserTemplateFile: OwnerLookup = async (db, input) => {
-  if (!hasText(input.ownerId)) {
-    return null;
-  }
-
-  const course = await db.sectionCourse.findFirst({
-    select: { id: true },
-    where: { adviserId: input.actor.userId, id: input.ownerId },
-  });
-
-  return course?.id ?? null;
-};
-
-const employerCompanyFile: OwnerLookup = async (db, input) => {
-  const companyId =
-    input.actor.scopeType === "company" ? input.actor.scopeId : null;
-
-  if (
-    !hasText(companyId) ||
-    (hasText(input.ownerId) && input.ownerId !== companyId)
-  ) {
-    return null;
-  }
-
-  const membership = await db.companyMembership.findFirst({
-    select: { companyId: true },
+    select: { slug: true },
     where: {
-      companyId,
-      status: { in: ["active", "pending"] },
-      userId: input.actor.userId,
+      slug: ownerSlug,
+      status: { notIn: ["cancelled", "completed", "terminated"] },
+      studentId: userId,
     },
   });
 
-  return membership?.companyId ?? null;
+  return placement?.slug ?? null;
+};
+
+const adviserTemplateFile: OwnerLookup = async (db, input) => {
+  const userId = toBigIntId(input.actor.userId);
+
+  const ownerSlug = input.ownerId;
+
+  if (userId === null || !hasText(ownerSlug)) {
+    return null;
+  }
+
+  const template = await db.requirementTemplate.findFirst({
+    select: { slug: true },
+    where: { slug: ownerSlug, uploadedById: userId },
+  });
+
+  return template?.slug ?? null;
+};
+
+const employerCompanyFile: OwnerLookup = async (db, input) => {
+  const userId = toBigIntId(input.actor.userId);
+
+  if (userId === null) {
+    return null;
+  }
+
+  const ownerSlug = input.ownerId;
+
+  const where: { archivedAt: null; employerUserId: bigint; slug?: string } = {
+    archivedAt: null,
+    employerUserId: userId,
+  };
+
+  if (hasText(ownerSlug)) {
+    where.slug = ownerSlug;
+  }
+
+  const company = await db.company.findFirst({
+    select: { slug: true },
+    where,
+  });
+
+  return company?.slug ?? null;
 };
 
 const profileFiles = new Set<DocumentType>([
@@ -123,7 +134,7 @@ const lookupFor = (input: DocumentOwnerQuery) => {
 
   if (
     actor.role === "adviser" &&
-    ownerType === "section_course" &&
+    ownerType === "requirement_template" &&
     type === "ojt_template"
   ) {
     return adviserTemplateFile;
@@ -142,5 +153,5 @@ export const getUploadOwner = async (
 ) => {
   const lookup = lookupFor(input);
 
-  return lookup ? await lookup(db, input) : await Promise.resolve(null);
+  return lookup ? await lookup(db, input) : null;
 };

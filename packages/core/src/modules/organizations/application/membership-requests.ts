@@ -26,6 +26,7 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
     actor: Actor;
     actorName?: string | null;
     companyId: string;
+    proofFileId?: string | null;
   }) {
     yield* authorize({
       action: "create",
@@ -38,6 +39,14 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
 
     if (input.companyId.trim().length === 0) {
       return yield* fail(validationError("Choose the company to join."));
+    }
+
+    const proofFileId = input.proofFileId?.trim() ?? "";
+
+    if (proofFileId.length === 0) {
+      return yield* fail(
+        validationError("Attach proof of authority for this company.")
+      );
     }
 
     const repository = yield* OrganizationsRepository;
@@ -58,6 +67,7 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
       actorRole: input.actor.role,
       companyId: input.companyId.trim(),
       now: yield* DateTime.nowAsDate,
+      proofFileId,
     });
   }
 );

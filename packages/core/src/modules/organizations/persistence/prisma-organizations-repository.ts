@@ -1,527 +1,295 @@
+import { randomUUID } from "node:crypto";
+
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  CompanyStatus as DbCompanyStatus,
+  EmployerClaimStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   adminNoticeEvent,
   adminNoticeTemplates,
-  appendNoticeOutbox,
 } from "@core/modules/notifications/notifications.public";
+import { appendNoticeOutbox } from "@core/modules/notifications/persistence/prisma-notice-outbox";
 import type {
   CompanyAccreditation,
-  CompanyProfileInput,
-  EmployerSignupResult,
-  MoaDetail,
-  OrganizationsRepository,
-  CompanyViewer,
+  CompanyDetail,
+  CompanyRow,
+  MembershipRow,
+  OrganizationsRepositoryPort,
 } from "@core/modules/organizations/application/ports/organizations-repository";
-import {
-  companyTransition,
-  membershipTransition,
-  moaTransition,
-  resubmitTransition,
-} from "@core/modules/organizations/domain/company-policy";
 import type {
   CompanyDecision,
   CompanyStatus,
-  MembershipDecision,
   MembershipStatus,
-  MoaDecision,
-  MoaStatus,
+} from "@core/modules/organizations/domain/company-policy";
+import {
+  companyTransition,
+  membershipTransition,
+  resubmitTransition,
 } from "@core/modules/organizations/domain/company-policy";
 import {
   AppError,
   conflictError,
   databaseError,
   notFoundError,
+  validationError,
 } from "@core/shared/errors";
-import { freeKey, slugify } from "@core/shared/keys";
+import { slugify, toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
-const companyCounts = {
-  memberships: true,
-  moas: true,
-  placements: true,
-  postings: true,
-} as const;
+const companyStatusToDomain = (status: string): CompanyStatus => {
+  if (status === "verified") {
+    return "approved";
+  }
 
-const latestAccreditation = {
-  orderBy: { decidedAt: "desc" },
-  select: { accreditation: { select: { status: true } } },
-  take: 1,
-  where: { accreditation: { isNot: null } },
-} as const;
+  if (status === "rejected") {
+    return "rejected";
+  }
 
-const latestMoa = {
-  orderBy: { endsAt: "desc" },
-  select: { endsAt: true, status: true },
-  take: 1,
-} as const;
+  if (status === "suspended") {
+    return "suspended";
+  }
 
-type TransactionClient = Prisma.TransactionClient;
-
-interface MembershipRecord {
-  decidedAt: Date | null;
-  id: string;
-  reason: string | null;
-  requestedAt: Date;
-  status: MembershipStatus;
-  userId: string;
-}
-
-interface CompanyDecisionInput {
-  actorId: string;
-  actorRole: string;
-  companyId: string;
-  decision: CompanyDecision;
-  reason: string;
-}
-
-interface MembershipDecisionInput {
-  actorId: string;
-  actorRole: string;
-  decision: MembershipDecision;
-  membershipId: string;
-  reason: string;
-}
-
-interface MoaDecisionInput {
-  actorId: string;
-  actorRole: string;
-  decision: MoaDecision;
-  moaId: string;
-  reason: string;
-}
-
-interface MembershipRequestInput {
-  actorId: string;
-  actorName: string;
-  actorRole: string;
-  companyId: string;
-  now: Date;
-}
-
-interface CompanyRecord {
-  _count: {
-    memberships: number;
-    moas: number;
-    placements: number;
-    postings: number;
-  };
-  address: string;
-  contactEmail: string;
-  contactName: string;
-  description: string | null;
-  id: string;
-  industry: string;
-  moas: { endsAt: Date; status: MoaStatus }[];
-  name: string;
-  rejectionReason: string | null;
-  status: CompanyStatus;
-  suspensionReason: string | null;
-  verificationCases: {
-    accreditation: { status: CompanyAccreditation } | null;
-  }[];
-  website: string | null;
-}
-
-const toCompanyRow = (row: CompanyRecord) => {
-  const moa = row.moas[0] ?? null;
-  const accreditation = row.verificationCases[0]?.accreditation ?? null;
-
-  return {
-    accreditation: accreditation ? accreditation.status : null,
-    activePlacements: row._count.placements,
-    id: row.id,
-    industry: row.industry,
-    members: row._count.memberships,
-    moaEndsAt: moa ? moa.endsAt.toISOString() : null,
-    moaStatus: moa ? moa.status : null,
-    name: row.name,
-    postings: row._count.postings,
-    status: row.status,
-  };
+  return "pending";
 };
 
-const toCompanyDetail = (row: CompanyRecord) => ({
-  ...toCompanyRow(row),
-  address: row.address,
-  contactEmail: row.contactEmail,
-  contactName: row.contactName,
-  description: row.description,
-  rejectionReason: row.rejectionReason,
-  suspensionReason: row.suspensionReason,
-  website: row.website,
-});
-
-const toMembershipRow = (
-  row: MembershipRecord,
-  companyName: string,
-  userName: string
-) => ({
-  companyName,
-  decidedAt: row.decidedAt?.toISOString() ?? null,
-  id: row.id,
-  reason: row.reason,
-  requestedAt: row.requestedAt.toISOString(),
-  status: row.status,
-  userId: row.userId,
-  userName,
-});
-
-const toMoaRow = (row: {
-  approvedById: string | null;
-  company: { name: string };
-  companyId: string;
-  endsAt: Date;
-  id: string;
-  startsAt: Date;
-  status: MoaStatus;
-}) => ({
-  companyName: row.company.name,
-  endsAt: row.endsAt.toISOString(),
-  id: row.id,
-  startsAt: row.startsAt.toISOString(),
-  status: row.status,
-  uploadedBy: row.approvedById ?? row.companyId,
-});
-
-const isUniqueViolation = (cause: unknown) =>
-  cause instanceof Error && "code" in cause && cause.code === "P2002";
-
-const isMembershipStatus = (value: string | null): value is MembershipStatus =>
-  value === "pending" || value === "active" || value === "revoked";
-
-const failWith = (failure: AppError) =>
-  new Error(failure.message, { cause: failure });
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
+const companyStatusToDatabase = (status: CompanyStatus): DbCompanyStatus[] => {
+  if (status === "approved") {
+    return ["verified"];
   }
 
-  if (cause instanceof AppError) {
-    return cause;
+  if (status === "rejected") {
+    return ["rejected"];
   }
 
-  return databaseError(fallback);
+  if (status === "suspended") {
+    return ["suspended"];
+  }
+
+  return ["draft", "pending_verification"];
 };
 
-const textOrNull = (value: string | null) =>
-  value !== null && value !== "" && value.trim().length > 0
-    ? value.trim()
-    : null;
+const membershipStatusToDomain = (status: string): MembershipStatus => {
+  if (status === "approved") {
+    return "active";
+  }
 
-const profileData = (company: CompanyProfileInput) => ({
-  address: company.address,
-  contactEmail: company.contactEmail,
-  contactName: company.contactName,
-  description: textOrNull(company.description),
-  industry: company.industry,
-  name: company.name,
-  website: textOrNull(company.website),
-});
+  if (status === "rejected" || status === "cancelled") {
+    return "revoked";
+  }
 
-const nextCompanySlug = async (
-  client: Pick<Database, "company">,
-  name: string
-) => {
-  const base = slugify(name);
-
-  const rows = await client.company.findMany({
-    select: { slug: true },
-    where: { slug: { startsWith: base } },
-  });
-
-  return freeKey(
-    base,
-    rows.map((row) => row.slug)
-  );
+  return "pending";
 };
 
-const decisionData = (
-  input: { actorId: string; decision: CompanyDecision; reason: string },
-  status: CompanyStatus
-) => {
-  const data: Prisma.CompanyUpdateInput = { status };
-
-  if (input.decision === "approve") {
-    data.approvedAt = new Date();
-    data.approvedById = input.actorId;
-    data.rejectionReason = null;
+const membershipStatusToDatabase = (
+  status: MembershipStatus
+): EmployerClaimStatus[] => {
+  if (status === "active") {
+    return ["approved"];
   }
 
-  if (input.decision === "reject") {
-    data.rejectionReason = input.reason;
+  if (status === "revoked") {
+    return ["rejected", "cancelled"];
   }
 
-  if (input.decision === "suspend") {
-    data.suspendedAt = new Date();
-    data.suspendedById = input.actorId;
-    data.suspensionReason = input.reason;
-  }
-
-  if (input.decision === "reinstate") {
-    data.approvedAt = new Date();
-    data.approvedById = input.actorId;
-    data.suspendedAt = null;
-    data.suspendedById = null;
-    data.suspensionReason = null;
-  }
-
-  return data;
+  return ["pending", "needs_revision"];
 };
 
-const auditActionFor = (decision: CompanyDecision) =>
-  decision === "suspend" || decision === "reinstate"
-    ? `company.${decision}`
-    : "company.decide";
+const decisionFor = (decision: CompanyDecision) => {
+  if (decision === "approve") {
+    return "approved";
+  }
 
-const membershipRowFor = async (
-  client: Pick<Database, "user">,
-  row: {
-    decidedAt: Date | null;
-    id: string;
-    reason: string | null;
-    requestedAt: Date;
-    status: MembershipStatus;
-    userId: string;
+  if (decision === "reject") {
+    return "rejected";
+  }
+
+  if (decision === "suspend") {
+    return "suspended";
+  }
+
+  return "reactivated";
+};
+
+type CompanyRecord = Prisma.CompanyGetPayload<{ select: typeof companySelect }>;
+
+const companySelect = {
+  _count: { select: { placements: true, postings: true } },
+  address: true,
+  contactEmail: true,
+  contactPhone: true,
+  description: true,
+  employerUserId: true,
+  id: true,
+  industry: true,
+  registeredName: true,
+  companyRepresentatives: {
+    select: { fullName: true },
+    where: { status: "active" },
   },
-  companyName: string
-) => {
-  const user = await client.user.findUnique({
-    select: { name: true },
-    where: { id: row.userId },
-  });
+  slug: true,
+  status: true,
+  statusReason: true,
+  submittedById: true,
+  verifiedById: true,
+  website: true,
+} as const;
 
-  return toMembershipRow(row, companyName, user?.name ?? "Unknown employer");
+const accreditationFor = (status: string): CompanyAccreditation | null => {
+  if (status === "verified") {
+    return "active";
+  }
+
+  if (status === "pending_verification" || status === "draft") {
+    return "pending";
+  }
+
+  return null;
 };
 
-const companyScopeFor = (viewer: CompanyViewer) => {
+const toCompanyRow = (record: CompanyRecord): CompanyRow => ({
+  accreditation: accreditationFor(record.status),
+  activePlacements: record._count.placements,
+  id: record.slug,
+  industry: record.industry,
+  members:
+    record.companyRepresentatives.length +
+    (record.employerUserId === null ? 0 : 1),
+  name: record.registeredName,
+  postings: record._count.postings,
+  status: companyStatusToDomain(record.status),
+});
+
+const contactNameFor = (record: CompanyRecord) =>
+  record.companyRepresentatives[0]?.fullName ?? "";
+
+const toCompanyDetail = (record: CompanyRecord): CompanyDetail => ({
+  ...toCompanyRow(record),
+  address: record.address,
+  contactEmail: record.contactEmail,
+  contactName: contactNameFor(record),
+  description: record.description,
+  rejectionReason:
+    companyStatusToDomain(record.status) === "rejected"
+      ? record.statusReason
+      : null,
+  suspensionReason:
+    companyStatusToDomain(record.status) === "suspended"
+      ? record.statusReason
+      : null,
+  website: record.website,
+});
+
+const companyWhereFor = (viewer: {
+  role: string;
+  userId: string;
+}): Prisma.CompanyWhereInput => {
+  const userId = toBigIntId(viewer.userId);
+
   if (viewer.role === "student") {
     return {
-      placements: { some: { profile: { userId: viewer.userId } } },
-    } satisfies Prisma.CompanyWhereInput;
+      placements: { some: { studentId: userId ?? -1n } },
+      status: "verified" as const,
+    };
   }
 
   if (viewer.role === "adviser") {
-    return {
-      placements: { some: { adviserId: viewer.userId } },
-    } satisfies Prisma.CompanyWhereInput;
+    return { placements: { some: { adviserId: userId ?? -1n } } };
   }
 
   if (viewer.role === "employer") {
     return {
-      memberships: {
-        some: { status: { in: ["active", "pending"] }, userId: viewer.userId },
-      },
-    } satisfies Prisma.CompanyWhereInput;
-  }
-
-  if (viewer.role === "auditor") {
-    return {
-      recruitmentReviewRequests: {
-        some: {
-          conflicts: { none: { auditorId: viewer.userId } },
-          OR: [
-            { auditorId: viewer.userId },
-            { auditorId: null, closedAt: null },
-          ],
+      OR: [
+        { employerUserId: userId ?? -1n },
+        {
+          employerClaims: {
+            some: { claimantId: userId ?? -1n, status: "approved" },
+          },
         },
-      },
-    } satisfies Prisma.CompanyWhereInput;
+        {
+          companyRepresentatives: {
+            some: { status: "active", userId: userId ?? -1n },
+          },
+        },
+      ],
+    };
   }
 
-  return {} satisfies Prisma.CompanyWhereInput;
+  if (viewer.role === "company_manager" || viewer.role === "admin") {
+    return {};
+  }
+
+  return { status: "verified" };
 };
 
-const membershipFields = {
-  decidedAt: true,
-  id: true,
-  reason: true,
-  requestedAt: true,
-  status: true,
-  userId: true,
-} as const;
+type ClaimRecord = Prisma.EmployerClaimGetPayload<{
+  select: typeof claimSelect;
+}>;
 
-const requestableCompany = async (tx: TransactionClient, companyId: string) => {
-  const company = await tx.company.findUnique({
-    select: { id: true, name: true, status: true },
-    where: { id: companyId },
-  });
-
-  if (!company) {
-    throw failWith(notFoundError("Company not found."));
-  }
-
-  if (company.status === "suspended") {
-    throw failWith(
-      conflictError(
-        "The school suspended this company. A membership waits until it returns."
-      )
-    );
-  }
-
-  return company;
-};
-
-const existingMembership = async (
-  tx: TransactionClient,
-  companyId: string,
-  userId: string
-) =>
-  await tx.companyMembership.findUnique({
-    select: membershipFields,
-    where: { companyId_userId: { companyId, userId } },
-  });
-
-const pendingMembershipConflict = () =>
-  failWith(
-    conflictError(
-      "A membership request for this company already waits for the Admin."
-    )
-  );
-
-const openPendingMembership = async (
-  tx: TransactionClient,
-  existing: MembershipRecord | null,
-  companyId: string,
-  input: MembershipRequestInput
-) =>
-  existing
-    ? await tx.companyMembership.update({
-        data: {
-          decidedAt: null,
-          decidedById: null,
-          reason: null,
-          requestedAt: input.now,
-          status: "pending",
-        },
-        select: membershipFields,
-        where: { id: existing.id },
-      })
-    : await tx.companyMembership.create({
-        data: {
-          companyId,
-          requestedAt: input.now,
-          status: "pending",
-          userId: input.actorId,
-        },
-        select: membershipFields,
-      });
-
-const requestAuditAction = (existing: MembershipRecord | null) =>
-  existing ? "membership.rerequest" : "membership.request";
-
-const decidableMembership = async (
-  tx: TransactionClient,
-  membershipId: string,
-  decision: MembershipDecision
-) => {
-  const current = await tx.companyMembership.findUnique({
-    include: { company: { select: { name: true } } },
-    where: { id: membershipId },
-  });
-
-  if (!current) {
-    throw failWith(notFoundError("Membership not found."));
-  }
-
-  const status = membershipTransition(current.status, decision);
-
-  if (!isMembershipStatus(status)) {
-    throw failWith(conflictError("This decision does not fit the status."));
-  }
-
-  const result = { current, status } satisfies {
-    current: typeof current;
-    status: MembershipStatus;
-  };
-
-  return result;
-};
-
-const moaUpdateData = (input: MoaDecisionInput) => ({
-  approvedAt: input.decision === "approve" ? new Date() : null,
-  approvedById: input.decision === "approve" ? input.actorId : null,
-  rejectionReason: input.decision === "reject" ? input.reason : null,
+const toMembershipRow = (record: ClaimRecord): MembershipRow => ({
+  companyName: record.company.registeredName,
+  decidedAt: record.decidedAt?.toISOString() ?? null,
+  id: record.slug,
+  reason: record.reviewReason,
+  requestedAt: record.createdAt.toISOString(),
+  status: membershipStatusToDomain(record.status),
+  userId: String(record.claimant.id),
+  userName: record.claimant.name,
 });
 
-const placementWhere = (input: { companyId: string; search: string }) => {
-  const where: Prisma.PlacementWhereInput = { companyId: input.companyId };
-  const search = input.search.trim();
+const claimSelect = {
+  claimant: { select: { id: true, name: true } },
+  company: { select: { registeredName: true } },
+  createdAt: true,
+  decidedAt: true,
+  id: true,
+  reviewReason: true,
+  slug: true,
+  status: true,
+} as const;
 
-  if (search.length > 0) {
-    where.studentName = { contains: search, mode: "insensitive" };
-  }
+const companySlug = (name: string) =>
+  `${slugify(name, 32)}-${randomUUID().slice(0, 8)}`;
 
-  return where;
-};
-
-const companyWhere = (query: {
+const companiesWhere = (query: {
   companyId?: string;
   search: string;
   status?: CompanyStatus;
 }) => {
-  const where: Prisma.CompanyWhereInput = {};
-  const search = query.search.trim();
+  const where: Prisma.CompanyWhereInput = { archivedAt: null };
 
-  if (query.companyId !== undefined && query.companyId !== "") {
-    where.id = query.companyId;
+  if (query.companyId !== undefined) {
+    where.slug = query.companyId;
   }
 
-  if (query.status) {
-    where.status = query.status;
+  if (query.search.trim().length > 0) {
+    where.registeredName = {
+      contains: query.search.trim(),
+      mode: "insensitive",
+    };
   }
 
-  if (search.length > 0) {
-    where.OR = [
-      { name: { contains: search, mode: "insensitive" } },
-      { industry: { contains: search, mode: "insensitive" } },
-    ];
+  if (query.status !== undefined) {
+    where.status = { in: companyStatusToDatabase(query.status) };
   }
 
   return where;
 };
 
-const membershipWhere = (query: {
+const claimsWhere = (query: {
   companyId?: string;
-  search: string;
   status?: MembershipStatus;
 }) => {
-  const where: Prisma.CompanyMembershipWhereInput = {};
-  const search = query.search.trim();
+  const where: Prisma.EmployerClaimWhereInput = {};
 
-  if (query.companyId !== undefined && query.companyId !== "") {
-    where.companyId = query.companyId;
+  if (query.companyId !== undefined) {
+    where.company = { slug: query.companyId };
   }
 
-  if (query.status) {
-    where.status = query.status;
-  }
-
-  if (search.length > 0) {
-    where.OR = [
-      { company: { name: { contains: search, mode: "insensitive" } } },
-      { userId: { contains: search, mode: "insensitive" } },
-    ];
-  }
-
-  return where;
-};
-
-const moaWhere = (query: { search: string; status?: MoaStatus }) => {
-  const where: Prisma.MOAWhereInput = {};
-  const search = query.search.trim();
-
-  if (query.status) {
-    where.status = query.status;
-  }
-
-  if (search.length > 0) {
-    where.OR = [
-      { company: { name: { contains: search, mode: "insensitive" } } },
-      { approvedById: { contains: search, mode: "insensitive" } },
-    ];
+  if (query.status !== undefined) {
+    where.status = { in: membershipStatusToDatabase(query.status) };
   }
 
   return where;
@@ -531,157 +299,221 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
   ({
     actorIsActiveEmployer: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the account."),
+        catch: () => databaseError("Could not read the account."),
         try: async () => {
-          const assignment = await db.userRoleAssignment.findFirst({
+          const userId = toBigIntId(input.userId);
+
+          if (userId === null) {
+            return false;
+          }
+
+          const user = await db.user.findUnique({
             select: { id: true },
-            where: {
-              revokedAt: null,
-              role: "EMPLOYER",
-              user: { deactivatedAt: null },
-              userId: input.userId,
-            },
+            where: { id: userId },
           });
 
-          return assignment !== null;
+          return user !== null;
         },
       }),
 
     findCompaniesByAddress: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the companies."),
-        try: async () =>
-          await db.company.findMany({
-            select: { address: true, id: true, name: true },
+        catch: () => databaseError("Could not read the companies."),
+        try: async () => {
+          const rows = await db.company.findMany({
+            select: { address: true, registeredName: true, slug: true },
             where: {
-              address: { equals: input.address.trim(), mode: "insensitive" },
+              address: { contains: input.address, mode: "insensitive" },
+              archivedAt: null,
             },
-          }),
+          });
+
+          return rows.map((row) => ({
+            address: row.address,
+            id: row.slug,
+            name: row.registeredName,
+          }));
+        },
       }),
 
     listCompanyPlacements: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the placements."),
+        catch: () => databaseError("Could not read the placements."),
         try: async () => {
           const rows = await db.placement.findMany({
-            orderBy: [{ startsAt: "desc" }],
-            select: {
-              companyName: true,
-              endsAt: true,
-              id: true,
-              program: { select: { code: true } },
-              profile: { select: { yearLevel: true } },
-              startsAt: true,
-              status: true,
-              studentName: true,
-              supervisorName: true,
+            include: {
+              company: { select: { registeredName: true } },
+              enrollment: { select: { yearLevel: true } },
+              program: { select: { abbreviation: true } },
+              student: { select: { name: true } },
             },
-            take: 200,
-            where: placementWhere(input),
+            orderBy: { confirmedAt: "desc" },
+            where: { company: { slug: input.companyId } },
           });
 
-          return rows.map((row) => ({
-            companyName: row.companyName,
-            endsAt: row.endsAt.toISOString(),
-            id: row.id,
-            programCode: row.program.code,
-            startedAt: row.startsAt.toISOString(),
-            status: row.status,
-            studentName: row.studentName,
-            supervisorName: row.supervisorName,
-            yearLevel: row.profile.yearLevel,
-          }));
+          const search = input.search.trim().toLocaleLowerCase("en-PH");
+
+          return rows
+            .map((row) => ({
+              companyName: row.company.registeredName,
+              endsAt: (
+                row.officialCompletionDate ??
+                row.completedAt ??
+                row.endedAt ??
+                row.confirmedAt
+              ).toISOString(),
+              id: row.slug,
+              programCode: row.program.abbreviation,
+              startedAt: (
+                row.officialStartDate ?? row.confirmedAt
+              ).toISOString(),
+              status: row.status,
+              studentName: row.student.name,
+              supervisorName: row.supervisorName,
+              yearLevel: row.enrollment?.yearLevel ?? 0,
+            }))
+            .filter(
+              (row) =>
+                search.length === 0 ||
+                row.studentName.toLocaleLowerCase("en-PH").includes(search)
+            );
         },
       }),
 
     listOwnMemberships: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the memberships."),
+        catch: () => databaseError("Could not read the memberships."),
         try: async () => {
-          const rows = await db.companyMembership.findMany({
-            include: { company: { select: { name: true } } },
-            orderBy: { requestedAt: "desc" },
-            where: { userId: input.userId },
+          const userId = toBigIntId(input.userId);
+
+          if (userId === null) {
+            return [];
+          }
+
+          const rows = await db.employerClaim.findMany({
+            orderBy: { createdAt: "desc" },
+            select: claimSelect,
+            where: { claimantId: userId },
           });
 
-          return await Promise.all(
-            rows.map(
-              async (row) => await membershipRowFor(db, row, row.company.name)
-            )
-          );
+          return rows.map(toMembershipRow);
         },
       }),
 
     membershipIsActive: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the membership."),
+        catch: () => databaseError("Could not read the membership."),
         try: async () => {
-          const row = await db.companyMembership.findFirst({
+          const userId = toBigIntId(input.userId);
+
+          if (userId === null) {
+            return false;
+          }
+
+          const company = await db.company.findFirst({
+            select: { employerUserId: true },
+            where: { slug: input.companyId },
+          });
+
+          if (company?.employerUserId === userId) {
+            return true;
+          }
+
+          const claim = await db.employerClaim.findFirst({
             select: { id: true },
             where: {
-              companyId: input.companyId,
-              status: "active",
-              userId: input.userId,
+              claimantId: userId,
+              company: { slug: input.companyId },
+              status: "approved",
             },
           });
 
-          return row !== null;
+          return claim !== null;
         },
       }),
 
     requestMembership: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not request the membership."),
+        catch: () => databaseError("Could not request the membership."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const company = await requestableCompany(tx, input.companyId);
-
-            const existing = await existingMembership(
-              tx,
-              company.id,
-              input.actorId
-            );
-
-            if (existing?.status === "active") {
-              return await membershipRowFor(tx, existing, company.name);
-            }
-
-            if (existing?.status === "pending") {
-              throw pendingMembershipConflict();
-            }
-
-            const row = await openPendingMembership(
-              tx,
-              existing,
-              company.id,
-              input
-            );
-
-            await appendAuditRow(tx, {
-              action: requestAuditAction(existing),
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { companyId: company.id },
-              outcome: "done",
-              targetId: row.id,
-              targetType: "membership",
+            const company = await tx.company.findFirst({
+              select: { id: true, registeredName: true, slug: true },
+              where: { archivedAt: null, slug: input.companyId },
             });
 
-            const admins = await tx.userRoleAssignment.findMany({
-              select: { user: { select: { email: true, id: true } } },
-              where: { role: "ADMIN", status: "ACTIVE" },
+            if (company === null) {
+              throw new Error("Company not found");
+            }
+
+            const claimantId = toBigIntId(input.actorId);
+
+            const proof = await tx.file.findUnique({
+              select: { id: true },
+              where: { slug: input.proofFileId },
+            });
+
+            if (claimantId === null || proof === null) {
+              throw new Error("Attach proof of authority for this company.");
+            }
+
+            const existing = await tx.employerClaim.findFirst({
+              select: { id: true, slug: true, status: true },
+              where: {
+                claimantId,
+                companyId: company.id,
+                status: { in: ["pending", "needs_revision"] },
+              },
+            });
+
+            if (existing !== null) {
+              throw new Error("A claim for this company is already pending.");
+            }
+
+            const active = await tx.employerClaim.findFirst({
+              select: claimSelect,
+              where: { claimantId, companyId: company.id, status: "approved" },
+            });
+
+            if (active !== null) {
+              return toMembershipRow(active);
+            }
+
+            const claim = await tx.employerClaim.create({
+              data: {
+                claimantId,
+                companyId: company.id,
+                proofFileId: proof.id,
+                slug: randomUUID(),
+                status: "pending",
+              },
+              select: claimSelect,
+            });
+
+            await appendAuditRow(tx, {
+              action: "membership.request",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { companyId: company.slug },
+              outcome: "done",
+              targetId: claim.slug,
+              targetType: "employer_claim",
+            });
+
+            const admins = await tx.user.findMany({
+              select: { email: true, id: true },
+              where: { role: "admin", status: "active" },
             });
 
             await Promise.all(
               admins.map(async (admin) => {
                 const event = adminNoticeEvent({
-                  recipient: { email: admin.user.email, userId: admin.user.id },
-                  relatedId: row.id,
+                  recipient: { email: admin.email, userId: String(admin.id) },
+                  relatedId: claim.slug,
                   relatedType: "membership",
                   template: adminNoticeTemplates.membershipRequest,
                   variables: {
-                    company: company.name,
+                    company: company.registeredName,
                     employer: input.actorName,
                   },
                 });
@@ -693,48 +525,85 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               })
             );
 
-            return await membershipRowFor(tx, row, company.name);
+            return toMembershipRow(claim);
           }),
       }),
 
-    decideCompany: (input: CompanyDecisionInput) =>
+    decideCompany: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not update the company."),
+        catch: (cause) =>
+          cause instanceof AppError
+            ? cause
+            : databaseError("Could not decide the company."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.company.findUnique({
-              where: { id: input.companyId },
+            const company = await tx.company.findFirst({
+              select: companySelect,
+              where: { archivedAt: null, slug: input.companyId },
             });
 
-            if (!current) {
-              throw failWith(notFoundError("Company not found."));
+            if (company === null) {
+              throw notFoundError("Company not found.");
             }
 
-            const status = companyTransition(current.status, input.decision);
+            const from = companyStatusToDomain(company.status);
+            const to = companyTransition(from, input.decision);
 
-            if (!status) {
-              throw failWith(
-                conflictError("This decision does not fit the status.")
-              );
+            if (to === null) {
+              throw conflictError("This company cannot take that decision.");
+            }
+
+            const status: DbCompanyStatus = to === "approved" ? "verified" : to;
+            const actorId = toBigIntId(input.actorId);
+
+            const companyData: {
+              status: DbCompanyStatus;
+              statusReason: string | null;
+              suspendedAt?: Date;
+              verifiedAt?: Date;
+              verifiedById?: bigint | null;
+            } = {
+              status,
+              statusReason: input.reason.length > 0 ? input.reason : null,
+            };
+
+            if (status === "suspended") {
+              companyData.suspendedAt = new Date();
+            }
+
+            if (status === "verified") {
+              companyData.verifiedAt = new Date();
+              companyData.verifiedById = actorId;
             }
 
             const updated = await tx.company.update({
-              data: decisionData(input, status),
-              include: {
-                _count: { select: companyCounts },
-                moas: latestMoa,
-                verificationCases: latestAccreditation,
-              },
-              where: { id: input.companyId },
+              data: companyData,
+              select: companySelect,
+              where: { id: company.id },
             });
 
+            await tx.companyVerificationReview.create({
+              data: {
+                companyId: company.id,
+                decision: decisionFor(input.decision),
+                newStatus: status,
+                previousStatus: company.status,
+                reason: input.reason.length > 0 ? input.reason : null,
+                reviewerId:
+                  actorId ??
+                  (() => {
+                    throw validationError("The reviewer account is invalid.");
+                  })(),
+                slug: randomUUID(),
+              },
+            });
             await appendAuditRow(tx, {
-              action: auditActionFor(input.decision),
+              action: `company.${input.decision}`,
               actorId: input.actorId,
               actorRole: input.actorRole,
+              metadata: { reason: input.reason },
               outcome: "done",
-              reason: input.reason,
-              targetId: updated.id,
+              targetId: company.slug,
               targetType: "company",
             });
 
@@ -742,262 +611,167 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
           }),
       }),
 
-    decideMembership: (input: MembershipDecisionInput) =>
+    decideMembership: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          isUniqueViolation(cause)
-            ? conflictError("The employer holds an active membership.")
-            : asAppError(cause, "Could not update the membership."),
+        catch: () => databaseError("Could not decide the membership."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const { current, status } = await decidableMembership(
-              tx,
-              input.membershipId,
-              input.decision
-            );
+            const claim = await tx.employerClaim.findFirst({
+              select: { ...claimSelect, companyId: true },
+              where: { slug: input.membershipId },
+            });
 
-            if (status === "active") {
-              const active = await tx.companyMembership.findFirst({
-                where: {
-                  NOT: { id: input.membershipId },
-                  status: "active",
-                  userId: current.userId,
-                },
-              });
-
-              if (active) {
-                throw failWith(
-                  conflictError("The employer holds an active membership.")
-                );
-              }
+            if (claim === null) {
+              throw notFoundError("Membership not found.");
             }
 
-            const updated = await tx.companyMembership.update({
+            const from = membershipStatusToDomain(claim.status);
+            const to = membershipTransition(from, input.decision);
+
+            if (to === null) {
+              throw conflictError("This membership cannot take that decision.");
+            }
+
+            let status: EmployerClaimStatus = "rejected";
+
+            if (to === "active") {
+              status = "approved";
+            } else if (input.decision === "revoke") {
+              status = "cancelled";
+            }
+
+            const actorId = toBigIntId(input.actorId);
+            await tx.employerClaim.update({
               data: {
                 decidedAt: new Date(),
-                decidedById: input.actorId,
-                reason: textOrNull(input.reason),
+                reviewReason: input.reason.length > 0 ? input.reason : null,
+                reviewerId: actorId,
                 status,
               },
-              where: { id: input.membershipId },
+              where: { id: claim.id },
             });
+
+            const updated = await tx.employerClaim.findFirstOrThrow({
+              select: claimSelect,
+              where: { id: claim.id },
+            });
+
+            if (status === "approved") {
+              await tx.company.update({
+                data: { employerUserId: claim.claimant.id },
+                where: { id: claim.companyId },
+              });
+            }
+
+            if (status === "cancelled") {
+              await tx.company.update({
+                data: { employerUserId: null },
+                where: {
+                  employerUserId: claim.claimant.id,
+                  id: claim.companyId,
+                },
+              });
+            }
 
             await appendAuditRow(tx, {
-              action: "membership.decide",
+              action: `membership.${input.decision}`,
               actorId: input.actorId,
               actorRole: input.actorRole,
+              metadata: { reason: input.reason },
               outcome: "done",
-              reason: input.reason,
-              targetId: updated.id,
-              targetType: "membership",
+              targetId: claim.slug,
+              targetType: "employer_claim",
             });
 
-            const user = await tx.user.findUnique({
-              select: { name: true },
-              where: { id: updated.userId },
-            });
-
-            return toMembershipRow(
-              updated,
-              current.company.name,
-              user?.name ?? "Unknown employer"
-            );
+            return toMembershipRow(updated);
           }),
       }),
 
-    decideMoa: (input: MoaDecisionInput) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not update the MOA."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await tx.mOA.findUnique({
-              include: { company: { select: { name: true } } },
-              where: { id: input.moaId },
-            });
-
-            if (!current) {
-              throw failWith(notFoundError("MOA not found."));
-            }
-
-            const status = moaTransition(current.status, input.decision);
-
-            if (!status) {
-              throw failWith(
-                conflictError("This decision does not fit the status.")
-              );
-            }
-
-            const updated = await tx.mOA.update({
-              data: {
-                ...moaUpdateData(input),
-                status,
-              },
-              include: { company: { select: { name: true } } },
-              where: { id: input.moaId },
-            });
-
-            await appendAuditRow(tx, {
-              action: "moa.decide",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              reason: input.reason,
-              targetId: updated.id,
-              targetType: "moa",
-            });
-
-            return {
-              ...toMoaRow(updated),
-              companyId: updated.companyId,
-              rejectionReason: updated.rejectionReason,
-            } satisfies MoaDetail;
-          }),
-      }),
-
-    getCompany: (id: string, viewer: CompanyViewer) =>
+    getCompany: (id, viewer) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the company."),
-        try: async () =>
-          await db.company.findFirst({
-            include: {
-              _count: { select: companyCounts },
-              moas: latestMoa,
-              verificationCases: latestAccreditation,
-            },
-            where: { ...companyScopeFor(viewer), id },
-          }),
-      }).pipe(
-        Effect.map((row) => (row === null ? null : toCompanyDetail(row)))
-      ),
-
-    getMoa: (id: string) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the MOA."),
-        try: async () =>
-          await db.mOA.findUnique({
-            include: { company: { select: { name: true } } },
-            where: { id },
-          }),
-      }).pipe(
-        Effect.map((row) =>
-          row === null
-            ? null
-            : {
-                ...toMoaRow(row),
-                companyId: row.companyId,
-                rejectionReason: row.rejectionReason,
-              }
-        )
-      ),
-
-    listCompanies: (query: {
-      companyId?: string;
-      search: string;
-      status?: CompanyStatus;
-    }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read companies."),
-        try: async () =>
-          await db.company.findMany({
-            include: {
-              _count: { select: companyCounts },
-              moas: latestMoa,
-              verificationCases: latestAccreditation,
-            },
-            orderBy: { name: "asc" },
-            take: 100,
-            where: companyWhere(query),
-          }),
-      }).pipe(Effect.map((rows) => rows.map(toCompanyRow))),
-
-    listMemberships: (query: {
-      companyId?: string;
-      search: string;
-      status?: MembershipStatus;
-    }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read memberships."),
         try: async () => {
-          const rows = await db.companyMembership.findMany({
-            include: { company: { select: { name: true } } },
-            orderBy: { requestedAt: "desc" },
-            take: 100,
-            where: membershipWhere(query),
+          const record = await db.company.findFirst({
+            select: companySelect,
+            where: { ...companyWhereFor(viewer), archivedAt: null, slug: id },
           });
 
-          const userIds = [...new Set(rows.map((row) => row.userId))];
-
-          const users =
-            userIds.length === 0
-              ? []
-              : await db.user.findMany({
-                  select: { id: true, name: true },
-                  where: { id: { in: userIds } },
-                });
-
-          const names = new Map(users.map((user) => [user.id, user.name]));
-
-          return rows.map((row) =>
-            toMembershipRow(
-              row,
-              row.company.name,
-              names.get(row.userId) ?? "Unknown employer"
-            )
-          );
+          return record === null ? null : toCompanyDetail(record);
         },
       }),
 
-    listMoas: (query: { search: string; status?: MoaStatus }) =>
+    listCompanies: (query) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read MOAs."),
-        try: async () =>
-          await db.mOA.findMany({
-            include: { company: { select: { name: true } } },
-            orderBy: { endsAt: "asc" },
-            take: 100,
-            where: moaWhere(query),
-          }),
-      }).pipe(Effect.map((rows) => rows.map(toMoaRow))),
+        catch: () => databaseError("Could not read the companies."),
+        try: async () => {
+          const rows = await db.company.findMany({
+            orderBy: { registeredName: "asc" },
+            select: companySelect,
+            where: companiesWhere(query),
+          });
 
-    resubmitCompany: (input: {
-      actorId: string;
-      actorRole: string;
-      company: CompanyProfileInput;
-      companyId: string;
-    }) =>
+          return rows.map(toCompanyRow);
+        },
+      }),
+
+    listMemberships: (query) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          isUniqueViolation(cause)
-            ? conflictError(
-                "A company with this name and address already exists."
-              )
-            : asAppError(cause, "Could not submit the company."),
+        catch: () => databaseError("Could not read the memberships."),
+        try: async () => {
+          const rows = await db.employerClaim.findMany({
+            orderBy: { createdAt: "desc" },
+            select: claimSelect,
+            where: claimsWhere(query),
+          });
+
+          const search = query.search.trim().toLocaleLowerCase("en-PH");
+
+          return rows
+            .map(toMembershipRow)
+            .filter(
+              (row) =>
+                search.length === 0 ||
+                row.companyName.toLocaleLowerCase("en-PH").includes(search) ||
+                row.userName.toLocaleLowerCase("en-PH").includes(search)
+            );
+        },
+      }),
+
+    resubmitCompany: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not resubmit the company."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.company.findUnique({
-              where: { id: input.companyId },
+            const company = await tx.company.findFirst({
+              select: companySelect,
+              where: { archivedAt: null, slug: input.companyId },
             });
 
-            if (!current) {
-              throw failWith(notFoundError("Company not found."));
+            if (company === null) {
+              throw notFoundError("Company not found.");
             }
 
-            const status = resubmitTransition(current.status);
-
-            if (!status) {
-              throw failWith(
-                conflictError("Only a rejected company can resubmit.")
+            if (
+              resubmitTransition(companyStatusToDomain(company.status)) === null
+            ) {
+              throw conflictError(
+                "Only a rejected company can be resubmitted."
               );
             }
 
             const updated = await tx.company.update({
-              data: { ...profileData(input.company), status },
-              include: {
-                _count: { select: companyCounts },
-                moas: latestMoa,
-                verificationCases: latestAccreditation,
+              data: {
+                address: input.company.address,
+                contactEmail: input.company.contactEmail,
+                description: input.company.description,
+                industry: input.company.industry,
+                registeredName: input.company.name,
+                status: "pending_verification",
+                statusReason: null,
+                website: input.company.website,
               },
-              where: { id: input.companyId },
+              select: companySelect,
+              where: { id: company.id },
             });
 
             await appendAuditRow(tx, {
@@ -1005,8 +779,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               actorId: input.actorId,
               actorRole: input.actorRole,
               outcome: "done",
-              reason: null,
-              targetId: updated.id,
+              targetId: company.slug,
               targetType: "company",
             });
 
@@ -1014,62 +787,75 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
           }),
       }),
 
-    signupEmployer: (input: {
-      actorId: string;
-      actorRole: string;
-      company: CompanyProfileInput;
-    }) =>
+    signupEmployer: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          isUniqueViolation(cause)
-            ? conflictError(
-                "A company with this name and address already exists."
-              )
-            : asAppError(cause, "Could not create the company."),
+        catch: () => databaseError("Could not create the company."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const slug = await nextCompanySlug(tx, input.company.name);
+            const actorId = toBigIntId(input.actorId);
+
+            if (actorId === null) {
+              throw validationError("The employer account is invalid.");
+            }
+
+            const institution =
+              (
+                await tx.user.findUnique({
+                  select: { institutionId: true },
+                  where: { id: actorId },
+                })
+              )?.institutionId ??
+              (
+                await tx.institution.findFirst({
+                  select: { id: true },
+                  orderBy: { id: "asc" },
+                })
+              )?.id;
+
+            if (institution === undefined || institution === null) {
+              throw databaseError(
+                "No institution is available for the company."
+              );
+            }
 
             const company = await tx.company.create({
               data: {
-                ...profileData(input.company),
-                createdById: input.actorId,
-                slug,
-                status: "pending",
+                address: input.company.address,
+                contactEmail: input.company.contactEmail,
+                contactPhone: "",
+                description: input.company.description,
+                employerUserId: actorId,
+                industry: input.company.industry,
+                institutionId: institution,
+                registeredName: input.company.name,
+                slug: companySlug(input.company.name),
+                source: "employer_registered",
+                status: "draft",
+                submittedById: actorId,
+                website: input.company.website,
               },
+              select: { id: true, slug: true },
             });
 
-            const membership = await tx.companyMembership.create({
+            await tx.companyRepresentative.create({
               data: {
                 companyId: company.id,
-                status: "pending",
-                userId: input.actorId,
+                email: input.company.contactEmail,
+                fullName: input.company.contactName,
+                slug: randomUUID(),
+                userId: actorId,
               },
             });
-
             await appendAuditRow(tx, {
-              action: "company.create",
+              action: "company.signup",
               actorId: input.actorId,
               actorRole: input.actorRole,
               outcome: "done",
-              reason: null,
-              targetId: company.id,
+              targetId: company.slug,
               targetType: "company",
             });
-            await appendAuditRow(tx, {
-              action: "membership.create",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              reason: null,
-              targetId: membership.id,
-              targetType: "membership",
-            });
 
-            return {
-              companyId: company.id,
-              membershipId: membership.id,
-            } satisfies EmployerSignupResult;
+            return { companyId: company.slug, membershipId: company.slug };
           }),
       }),
-  }) satisfies Parameters<typeof OrganizationsRepository.of>[0];
+  }) satisfies OrganizationsRepositoryPort;

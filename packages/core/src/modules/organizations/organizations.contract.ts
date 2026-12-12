@@ -1,103 +1,159 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
-export const companyStatusSchema = z.enum([
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+export const companyStatusSchema = Schema.Literals([
   "pending",
   "approved",
   "rejected",
   "suspended",
 ]);
 
-export const membershipStatusSchema = z.enum(["pending", "active", "revoked"]);
-
-export const moaStatusSchema = z.enum([
+export const membershipStatusSchema = Schema.Literals([
   "pending",
   "active",
-  "expired",
-  "rejected",
+  "revoked",
 ]);
 
-export const companyDecisionSchema = z.enum([
+export const companyDecisionSchema = Schema.Literals([
   "approve",
   "reject",
   "suspend",
   "reinstate",
 ]);
 
-export const membershipDecisionSchema = z.enum(["approve", "reject", "revoke"]);
-export const moaDecisionSchema = z.enum(["approve", "reject"]);
+export const membershipDecisionSchema = Schema.Literals([
+  "approve",
+  "reject",
+  "revoke",
+]);
 
-export const companyProfileSchema = z.object({
-  address: z.string().trim().min(1).max(300),
-  contactEmail: z.email(),
-  contactName: z.string().trim().min(1).max(160),
-  description: z.string().trim().max(2000).default(""),
-  industry: z.string().trim().min(1).max(120),
-  name: z.string().trim().min(1).max(160),
-  website: z.string().trim().max(300).default(""),
+export const companyProfileSchema = Schema.Struct({
+  address: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(300)
+    )
+  ),
+  contactEmail: Schema.String.pipe(
+    Schema.check(Schema.isPattern(emailPattern))
+  ),
+  contactName: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    )
+  ),
+  description: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  industry: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  name: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    )
+  ),
+  website: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(300)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
 });
 
-export const companyListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: companyStatusSchema.optional(),
+export const companyListQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(companyStatusSchema),
 });
 
-export const membershipListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: membershipStatusSchema.optional(),
+export const membershipListQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(membershipStatusSchema),
 });
 
-export const moaListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: moaStatusSchema.optional(),
-});
-
-export const decideCompanySchema = z.object({
-  companyId: z.string().min(1),
+export const decideCompanySchema = Schema.Struct({
+  companyId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   decision: companyDecisionSchema,
-  reason: z.string().max(2000).default(""),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(2000)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
 });
 
-export const decideMembershipSchema = z.object({
+export const decideMembershipSchema = Schema.Struct({
   decision: membershipDecisionSchema,
-  membershipId: z.string().min(1),
-  reason: z.string().max(2000).default(""),
+  membershipId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(2000)),
+    Schema.optional,
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
 });
 
-export const decideMoaSchema = z.object({
-  decision: moaDecisionSchema,
-  moaId: z.string().min(1),
-  reason: z.string().max(2000).default(""),
-});
-
-export const signupEmployerSchema = z.object({
+export const signupEmployerSchema = Schema.Struct({
   company: companyProfileSchema,
 });
 
-export const resubmitCompanySchema = z.object({
+export const resubmitCompanySchema = Schema.Struct({
   company: companyProfileSchema,
-  companyId: z.string().min(1),
+  companyId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export type CompanyListQuery = z.infer<typeof companyListQuerySchema>;
+export type CompanyListQuery = Schema.Schema.Type<
+  typeof companyListQuerySchema
+>;
 
-export type MembershipListQuery = z.infer<typeof membershipListQuerySchema>;
+export type MembershipListQuery = Schema.Schema.Type<
+  typeof membershipListQuerySchema
+>;
 
-export type MoaListQuery = z.infer<typeof moaListQuerySchema>;
+export type CompanyProfile = Schema.Schema.Type<typeof companyProfileSchema>;
 
-export type CompanyProfile = z.infer<typeof companyProfileSchema>;
+export type DecideCompanyInput = Schema.Schema.Type<
+  typeof decideCompanySchema
+>;
 
-export type DecideCompanyInput = z.infer<typeof decideCompanySchema>;
+export type DecideMembershipInput = Schema.Schema.Type<
+  typeof decideMembershipSchema
+>;
 
-export type DecideMembershipInput = z.infer<typeof decideMembershipSchema>;
+export type SignupEmployerInput = Schema.Schema.Type<
+  typeof signupEmployerSchema
+>;
 
-export type DecideMoaInput = z.infer<typeof decideMoaSchema>;
+export type ResubmitCompanyInput = Schema.Schema.Type<
+  typeof resubmitCompanySchema
+>;
 
-export type SignupEmployerInput = z.infer<typeof signupEmployerSchema>;
-
-export type ResubmitCompanyInput = z.infer<typeof resubmitCompanySchema>;
-
-export const requestMembershipSchema = z.object({
-  companyId: z.string().trim().min(1, "Choose the company to join."),
+export const requestMembershipSchema = Schema.Struct({
+  companyId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  proofFileId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type RequestMembershipInput = z.infer<typeof requestMembershipSchema>;
+export type RequestMembershipInput = Schema.Schema.Type<
+  typeof requestMembershipSchema
+>;

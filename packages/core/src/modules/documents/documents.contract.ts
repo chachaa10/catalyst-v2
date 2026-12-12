@@ -1,35 +1,71 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 import {
   documentTypes,
   maxFileBytes,
   scanStatuses,
   signedLinkSeconds,
-} from "./domain/file-policy";
+} from "./domain/file-policy.js";
 
-export const documentTypeSchema = z.enum(documentTypes);
-export const scanStatusSchema = z.enum(scanStatuses);
+export const documentTypeSchema = Schema.Literals(documentTypes);
+export const scanStatusSchema = Schema.Literals(scanStatuses);
 
-export const uploadRecordSchema = z.object({
-  declaredType: z.string().trim().min(1).max(120),
-  fileName: z.string().trim().min(1).max(200),
-  ownerId: z.string().trim().min(1),
-  ownerType: z.string().trim().min(1).max(40),
-  sizeBytes: z.coerce.number().int().positive().max(maxFileBytes),
-  storageKey: z.string().trim().min(1).max(400),
+export const uploadRecordSchema = Schema.Struct({
+  declaredType: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  fileName: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(200)
+    )
+  ),
+  ownerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  ownerType: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(40)
+    )
+  ),
+  sizeBytes: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThan(0),
+      Schema.isLessThanOrEqualTo(maxFileBytes)
+    )
+  ),
+  storageKey: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(400)
+    )
+  ),
   type: documentTypeSchema,
 });
 
-export const privateFileSchema = z.object({
-  documentId: z.string().trim().min(1),
+export const privateFileSchema = Schema.Struct({
+  documentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const signedLinkSecondsSchema = z
-  .number()
-  .int()
-  .positive()
-  .default(signedLinkSeconds);
+export const signedLinkSecondsSchema = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThan(0)),
+  Schema.optional,
+  Schema.withDecodingDefault(Effect.succeed(signedLinkSeconds))
+);
 
-export type UploadRecordPayload = z.infer<typeof uploadRecordSchema>;
+export type UploadRecordPayload = Schema.Schema.Type<
+  typeof uploadRecordSchema
+>;
 
-export type PrivateFilePayload = z.infer<typeof privateFileSchema>;
+export type PrivateFilePayload = Schema.Schema.Type<typeof privateFileSchema>;

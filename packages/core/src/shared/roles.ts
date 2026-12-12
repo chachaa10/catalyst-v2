@@ -1,7 +1,7 @@
 export const roles = [
   "student",
   "employer",
-  "auditor",
+  "company_manager",
   "adviser",
   "admin",
 ] as const;

@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
+
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   appendNoticeOutbox,
@@ -6,16 +9,22 @@ import {
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import type { AnnouncementRepository } from "@core/modules/placements/application/ports/announcement-repository";
-import type { AnnouncementStatus } from "@core/modules/placements/domain/announcement";
+import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import {
   AppError,
   conflictError,
   databaseError,
   notFoundError,
 } from "@core/shared/errors";
+import { slugify, toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
 type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+
+type Client = Pick<
+  Database,
+  "adviserAssignment" | "announcement" | "enrollment" | "section" | "user"
+>;
 
 const failWith = (failure: AppError) =>
   new Error(failure.message, { cause: failure });
@@ -35,59 +44,240 @@ const asAppError = (cause: unknown, fallback: string) => {
 };
 
 const rowSelect = {
-  adviserId: true,
+  author: { select: { name: true } },
+  authorId: true,
+  archivedAt: true,
   body: true,
-  endsAt: true,
-  id: true,
-  postedAt: true,
-  removedAt: true,
-  sectionCourse: { select: { section: { select: { code: true } } } },
-  sectionCourseId: true,
+  expiresAt: true,
+  programId: true,
+  publishAt: true,
+  scopeType: true,
+  section: { select: { generatedName: true } },
+  sectionId: true,
+  slug: true,
   status: true,
+  termId: true,
   title: true,
+  yearLevel: true,
 } as const;
 
-interface RowRecord {
-  adviserId: string;
-  body: string;
-  endsAt: Date | null;
-  id: string;
-  postedAt: Date;
-  removedAt: Date | null;
-  sectionCourse: { section: { code: string } };
-  sectionCourseId: string;
-  status: AnnouncementStatus;
-  title: string;
-}
+type AnnouncementRecord = Prisma.AnnouncementGetPayload<{
+  select: typeof rowSelect;
+}>;
 
-const toRows = async (client: TransactionClient, records: RowRecord[]) => {
-  const adviserIds = [...new Set(records.map((record) => record.adviserId))];
+const statusToDomain = (status: string) => {
+  if (status === "published") {
+    return "posted";
+  }
 
-  const accounts =
-    adviserIds.length === 0
-      ? []
-      : await client.user.findMany({
-          select: { id: true, name: true },
-          where: { id: { in: adviserIds } },
-        });
+  if (status === "archived") {
+    return "removed";
+  }
 
-  const names = new Map(accounts.map((account) => [account.id, account.name]));
-
-  return records.map((record) => ({
-    adviserName: names.get(record.adviserId) ?? "",
-    body: record.body,
-    endsAt: record.endsAt?.toISOString() ?? null,
-    id: record.id,
-    postedAt: record.postedAt.toISOString(),
-    removedAt: record.removedAt?.toISOString() ?? null,
-    sectionCourseCode: record.sectionCourse.section.code,
-    sectionCourseId: record.sectionCourseId,
-    status: record.status,
-    title: record.title,
-  }));
+  return "expired";
 };
 
-const toRow = async (client: TransactionClient, record: RowRecord) => {
+const sectionCourseIdsFor = async (
+  client: Client,
+  records: AnnouncementRecord[]
+) => {
+  const sectionIds = [
+    ...new Set(
+      records.flatMap((record) =>
+        record.sectionId === null ? [] : [record.sectionId]
+      )
+    ),
+  ];
+
+  if (sectionIds.length === 0) {
+    return new Map();
+  }
+
+  const assignments = await client.adviserAssignment.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { adviserId: true, sectionId: true, slug: true },
+    where: { sectionId: { in: sectionIds }, status: "active" },
+  });
+
+  const bySection = new Map<bigint, string>();
+
+  for (const assignment of assignments) {
+    if (assignment.sectionId !== null && !bySection.has(assignment.sectionId)) {
+      bySection.set(assignment.sectionId, assignment.slug);
+    }
+  }
+
+  for (const assignment of assignments) {
+    if (assignment.sectionId === null) {
+      continue;
+    }
+
+    const authored = records.some(
+      (record) =>
+        record.sectionId === assignment.sectionId &&
+        record.authorId === assignment.adviserId
+    );
+
+    if (authored) {
+      bySection.set(assignment.sectionId, assignment.slug);
+    }
+  }
+
+  return bySection;
+};
+
+const toRow = (
+  record: AnnouncementRecord,
+  sectionCourseId: string
+): AnnouncementRow => ({
+  adviserName: record.author.name,
+  body: record.body,
+  endsAt: record.expiresAt?.toISOString() ?? null,
+  id: record.slug,
+  postedAt: record.publishAt.toISOString(),
+  removedAt: record.archivedAt?.toISOString() ?? null,
+  sectionCourseCode: record.section?.generatedName ?? "",
+  sectionCourseId,
+  status: statusToDomain(record.status),
+  title: record.title,
+});
+
+const toRows = async (client: Client, records: AnnouncementRecord[]) => {
+  const sectionCourseIds = await sectionCourseIdsFor(client, records);
+
+  return records.map((record) =>
+    toRow(
+      record,
+      record.sectionId === null
+        ? ""
+        : (sectionCourseIds.get(record.sectionId) ?? "")
+    )
+  );
+};
+
+const sectionSelect = {
+  generatedName: true,
+  id: true,
+  programId: true,
+  slug: true,
+  termId: true,
+  yearLevel: true,
+} as const;
+
+const resolveAdviserSection = async (
+  client: TransactionClient,
+  sectionCourseId: string,
+  actorId: bigint
+) => {
+  const assignment = await client.adviserAssignment.findFirst({
+    select: {
+      adviserId: true,
+      section: { select: sectionSelect },
+      sectionId: true,
+    },
+    where: { slug: sectionCourseId, status: "active" },
+  });
+
+  if (assignment !== null && assignment.sectionId !== null) {
+    if (assignment.adviserId !== actorId || assignment.section === null) {
+      throw failWith(notFoundError("Section course not found."));
+    }
+
+    return assignment.section;
+  }
+
+  const section = await client.section.findFirst({
+    select: sectionSelect,
+    where: { slug: sectionCourseId },
+  });
+
+  if (section === null) {
+    throw failWith(notFoundError("Section course not found."));
+  }
+
+  const owned = await client.adviserAssignment.findFirst({
+    select: { id: true },
+    where: { adviserId: actorId, sectionId: section.id, status: "active" },
+  });
+
+  if (owned === null) {
+    throw failWith(notFoundError("Section course not found."));
+  }
+
+  return section;
+};
+
+const matchesEnrollment = (
+  record: AnnouncementRecord,
+  enrollment: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number;
+  }
+) => {
+  if (record.scopeType === "system_wide") {
+    return true;
+  }
+
+  if (record.scopeType === "term") {
+    return record.termId === enrollment.termId;
+  }
+
+  if (record.scopeType === "section") {
+    return (
+      record.sectionId !== null && record.sectionId === enrollment.sectionId
+    );
+  }
+
+  if (record.scopeType === "year_level") {
+    return (
+      record.programId === enrollment.programId &&
+      record.yearLevel === enrollment.yearLevel &&
+      (record.termId === null || record.termId === enrollment.termId)
+    );
+  }
+
+  return (
+    record.programId === enrollment.programId &&
+    (record.termId === null || record.termId === enrollment.termId)
+  );
+};
+
+interface OwnedAnnouncement {
+  authorId: bigint;
+  slug: string;
+  status: string;
+}
+
+const ownedAnnouncementFor = async (
+  tx: TransactionClient,
+  announcementId: string,
+  actorId: bigint | null
+) => {
+  if (actorId === null) {
+    throw failWith(notFoundError("Notice not found."));
+  }
+
+  const current = await tx.announcement.findFirst({
+    select: { authorId: true, slug: true, status: true },
+    where: { slug: announcementId },
+  });
+
+  if (current === null || current.authorId !== actorId) {
+    throw failWith(notFoundError("Notice not found."));
+  }
+
+  return current;
+};
+
+const requirePublished = (current: OwnedAnnouncement) => {
+  if (current.status !== "published") {
+    throw failWith(conflictError("The notice is already closed."));
+  }
+};
+
+const rowOf = async (client: Client, record: AnnouncementRecord) => {
   const [row] = await toRows(client, [record]);
 
   if (row === undefined) {
@@ -104,12 +294,23 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
         catch: (cause) =>
           asAppError(cause, "Could not read the section courses."),
         try: async () => {
-          const rows = await db.sectionCourse.findMany({
-            select: { id: true },
-            where: { adviserId: input.adviserId },
+          const adviserId = toBigIntId(input.adviserId);
+
+          if (adviserId === null) {
+            return [];
+          }
+
+          const rows = await db.adviserAssignment.findMany({
+            orderBy: { createdAt: "asc" },
+            select: { slug: true },
+            where: {
+              adviserId,
+              sectionId: { not: null },
+              status: "active",
+            },
           });
 
-          return rows.map((row) => row.id);
+          return rows.map((row) => row.slug);
         },
       }),
 
@@ -117,10 +318,16 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not read the notices."),
         try: async () => {
+          const adviserId = toBigIntId(input.adviserId);
+
+          if (adviserId === null) {
+            return [];
+          }
+
           const records = await db.announcement.findMany({
-            orderBy: [{ postedAt: "desc" }, { removedAt: "desc" }],
+            orderBy: [{ publishAt: "desc" }, { archivedAt: "desc" }],
             select: rowSelect,
-            where: { adviserId: input.adviserId },
+            where: { authorId: adviserId },
           });
 
           return await toRows(db, records);
@@ -131,21 +338,44 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not read the notices."),
         try: async () => {
+          const studentId = toBigIntId(input.userId);
+
+          if (studentId === null) {
+            return [];
+          }
+
+          const enrollments = await db.enrollment.findMany({
+            select: {
+              programId: true,
+              sectionId: true,
+              termId: true,
+              yearLevel: true,
+            },
+            where: { status: "enrolled", studentId },
+          });
+
+          if (enrollments.length === 0) {
+            return [];
+          }
+
           const records = await db.announcement.findMany({
-            orderBy: { postedAt: "desc" },
+            orderBy: { publishAt: "desc" },
             select: rowSelect,
             where: {
-              sectionCourse: {
-                enrollments: {
-                  some: { profile: { userId: input.userId }, status: "active" },
-                },
-              },
-              status: "posted",
-              OR: [{ endsAt: null }, { endsAt: { gt: input.now } }],
+              archivedAt: null,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: input.now } }],
+              publishAt: { lte: input.now },
+              status: "published",
             },
           });
 
-          return await toRows(db, records);
+          const visible = records.filter((record) =>
+            enrollments.some((enrollment) =>
+              matchesEnrollment(record, enrollment)
+            )
+          );
+
+          return await toRows(db, visible);
         },
       }),
 
@@ -154,22 +384,31 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
         catch: (cause) => asAppError(cause, "Could not post the notice."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const sectionCourse = await tx.sectionCourse.findUnique({
-              select: { adviserId: true, section: { select: { code: true } } },
-              where: { id: input.sectionCourseId },
-            });
+            const actorId = toBigIntId(input.actorId);
 
-            if (!sectionCourse || sectionCourse.adviserId !== input.actorId) {
+            if (actorId === null) {
               throw failWith(notFoundError("Section course not found."));
             }
 
+            const section = await resolveAdviserSection(
+              tx,
+              input.sectionCourseId,
+              actorId
+            );
+
             const created = await tx.announcement.create({
               data: {
-                adviserId: input.actorId,
+                authorId: actorId,
                 body: input.body,
-                endsAt: input.endsAt,
-                sectionCourseId: input.sectionCourseId,
+                expiresAt: input.endsAt,
+                programId: section.programId,
+                scopeType: "section",
+                sectionId: section.id,
+                slug: `${slugify(input.title, 32)}-${randomUUID().slice(0, 8)}`,
+                status: "published",
+                termId: section.termId,
                 title: input.title,
+                yearLevel: section.yearLevel,
               },
               select: rowSelect,
             });
@@ -179,49 +418,33 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
               actorId: input.actorId,
               actorRole: input.actorRole,
               metadata: {
-                endsAt: created.endsAt?.toISOString() ?? null,
-                sectionCourseId: created.sectionCourseId,
+                endsAt: created.expiresAt?.toISOString() ?? null,
+                sectionCourseId: input.sectionCourseId,
               },
               outcome: "done",
-              targetId: created.id,
+              targetId: created.slug,
               targetType: "announcement",
             });
 
-            const students = await tx.courseEnrollment.findMany({
-              select: { profile: { select: { email: true, userId: true } } },
-              where: {
-                sectionCourseId: created.sectionCourseId,
-                status: "active",
+            const students = await tx.enrollment.findMany({
+              select: {
+                student: { select: { email: true, id: true } },
               },
+              where: { sectionId: section.id, status: "enrolled" },
             });
 
             await Promise.all(
               students.map(async (enrollment) => {
-                const { userId } = enrollment.profile;
-
-                if (userId === null) {
-                  return;
-                }
-
-                const account =
-                  enrollment.profile.email === null ||
-                  enrollment.profile.email === ""
-                    ? await tx.user.findUnique({
-                        select: { email: true },
-                        where: { id: userId },
-                      })
-                    : null;
-
                 const event = studentNoticeEvent({
                   recipient: {
-                    email: enrollment.profile.email ?? account?.email ?? "",
-                    userId,
+                    email: enrollment.student.email,
+                    userId: String(enrollment.student.id),
                   },
-                  relatedId: created.id,
+                  relatedId: created.slug,
                   relatedType: "announcement",
                   template: studentNoticeTemplates.studentAnnouncement,
                   variables: {
-                    sectionCode: created.sectionCourse.section.code,
+                    sectionCode: section.generatedName,
                     title: created.title,
                   },
                 });
@@ -230,7 +453,7 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
               })
             );
 
-            return await toRow(tx, created);
+            return await rowOf(tx, created);
           }),
       }),
 
@@ -238,12 +461,18 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asAppError(cause, "Could not read the notice."),
         try: async () => {
+          const adviserId = toBigIntId(input.adviserId);
+
+          if (adviserId === null) {
+            return null;
+          }
+
           const record = await db.announcement.findFirst({
             select: rowSelect,
-            where: { adviserId: input.adviserId, id: input.announcementId },
+            where: { authorId: adviserId, slug: input.announcementId },
           });
 
-          if (!record) {
+          if (record === null) {
             return null;
           }
 
@@ -258,27 +487,24 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
         catch: (cause) => asAppError(cause, "Could not save the notice."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.announcement.findUnique({
-              select: { adviserId: true, id: true, status: true },
-              where: { id: input.announcementId },
-            });
+            const actorId = toBigIntId(input.actorId);
 
-            if (!current || current.adviserId !== input.actorId) {
-              throw failWith(notFoundError("Notice not found."));
-            }
+            const current = await ownedAnnouncementFor(
+              tx,
+              input.announcementId,
+              actorId
+            );
 
-            if (current.status !== "posted") {
-              throw failWith(conflictError("The notice is already closed."));
-            }
+            requirePublished(current);
 
             const updated = await tx.announcement.update({
               data: {
                 body: input.body,
-                endsAt: input.endsAt,
+                expiresAt: input.endsAt,
                 title: input.title,
               },
               select: rowSelect,
-              where: { id: current.id },
+              where: { slug: current.slug },
             });
 
             await appendAuditRow(tx, {
@@ -290,11 +516,11 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
                 previousTitle: input.previousTitle,
               },
               outcome: "done",
-              targetId: updated.id,
+              targetId: updated.slug,
               targetType: "announcement",
             });
 
-            return await toRow(tx, updated);
+            return await rowOf(tx, updated);
           }),
       }),
 
@@ -303,37 +529,41 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
         catch: (cause) => asAppError(cause, "Could not remove the notice."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const current = await tx.announcement.findUnique({
-              select: { adviserId: true, id: true, status: true },
-              where: { id: input.announcementId },
-            });
+            const actorId = toBigIntId(input.actorId);
 
-            if (!current || current.adviserId !== input.actorId) {
-              throw failWith(notFoundError("Notice not found."));
-            }
+            const current = await ownedAnnouncementFor(
+              tx,
+              input.announcementId,
+              actorId
+            );
 
-            if (current.status !== "posted") {
-              throw failWith(conflictError("The notice is already closed."));
-            }
+            requirePublished(current);
 
             const removed = await tx.announcement.update({
-              data: { removedAt: new Date(), status: "removed" },
+              data: {
+                archiveReason: input.reason,
+                archivedAt: new Date(),
+                archivedById: actorId,
+                status: "archived",
+              },
               select: rowSelect,
-              where: { id: current.id },
+              where: { slug: current.slug },
             });
+
+            const row = await rowOf(tx, removed);
 
             await appendAuditRow(tx, {
               action: "announcement.remove",
               actorId: input.actorId,
               actorRole: input.actorRole,
-              metadata: { sectionCourseId: removed.sectionCourseId },
+              metadata: { sectionCourseId: row.sectionCourseId },
               outcome: "done",
               reason: input.reason,
-              targetId: removed.id,
+              targetId: removed.slug,
               targetType: "announcement",
             });
 
-            return await toRow(tx, removed);
+            return row;
           }),
       }),
   }) satisfies Parameters<typeof AnnouncementRepository.of>[0];

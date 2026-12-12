@@ -68,7 +68,7 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
     if (!isStaffRole(input.role)) {
       return yield* failWith(
         validationError,
-        "Choose an adviser, auditor, or admin role."
+        "Choose an adviser, company manager, or admin role."
       );
     }
 
