@@ -30,6 +30,10 @@ export default defineConfig({
       name: "catalyst-test-naming",
       specifier: "./oxlint/plugins/test-naming.js",
     },
+    {
+      name: "catalyst-colors",
+      specifier: "./oxlint/plugins/no-hardcoded-colors.js",
+    },
     ...shadcn.jsPlugins,
     ...landmines.jsPlugins,
     { name: "complexity", specifier: "oxlint-plugin-complexity" },
@@ -114,6 +118,12 @@ export default defineConfig({
       files: ["apps/web/src/**", "packages/*/src/**"],
       rules: {
         "import/no-relative-parent-imports": "error",
+      },
+    },
+    {
+      files: ["apps/web/src/**/*.svelte", "apps/web/src/**/*.ts"],
+      rules: {
+        "catalyst-colors/no-hardcoded-colors": "error",
       },
     },
     {

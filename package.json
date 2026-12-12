@@ -40,7 +40,7 @@
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "auth:generate": "cd apps/web && bun run auth:generate",
-    "check": "ultracite check --type-aware && bun run check:svelte-tags && bun run check:ui-barrels",
+    "check": "ultracite check --type-aware && bun run check:svelte-tags && bun run check:ui-barrels && bun run check:colors",
     "check:svelte-tags": "bun run --cwd apps/web check:svelte-tags",
     "check:ui-barrels": "bun run --cwd apps/web check:ui-barrels",
     "fix": "ultracite fix",
@@ -50,7 +50,8 @@
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",
     "test:e2e": "playwright install && playwright test",
-    "test:e2e:local": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test"
+    "test:e2e:local": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test",
+    "check:colors": "bun run --cwd apps/web check:colors"
   },
   "dependencies": {
     "@earendil-works/chord": "1.8.0",

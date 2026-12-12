@@ -17,7 +17,8 @@
     "check:ui-barrels": "bun scripts/check-ui-barrels.ts",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings --watch",
     "env:generate": "varlock codegen",
-    "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes && bun ../../scripts/patch-auth-schema.ts"
+    "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma --yes && bun ../../scripts/patch-auth-schema.ts",
+    "check:colors": "bun scripts/check-colors.ts"
   },
   "dependencies": {
     "@ai-sdk/devtools": "^1.0.92",
