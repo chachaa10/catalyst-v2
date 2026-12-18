@@ -10,5 +10,7 @@ export const wordsIn = (text: string) =>
 export const isCompleteCopy = (text: string | null | undefined) => {
   const parsed = Schema.decodeUnknownResult(copyTextSchema)(text);
 
-  return Result.isSuccess(parsed) && wordsIn(parsed.success) >= completeCopyWordCount;
+  return (
+    Result.isSuccess(parsed) && wordsIn(parsed.success) >= completeCopyWordCount
+  );
 };

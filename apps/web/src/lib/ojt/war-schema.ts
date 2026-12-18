@@ -1,7 +1,3 @@
-// Spike: Zod -> Effect Schema migration tactics (see spike report).
-// Patterns proven here: trim transforms, coerce via Union(Number,
-// NumberFromString), checks with annotated messages, superRefine via
-// makeFilter {path, issue}, decoding defaults, Schema.Type for z.infer.
 import { Effect, Schema, SchemaGetter, SchemaIssue } from "effect";
 import type * as SchemaAST from "effect/SchemaAST";
 
@@ -16,17 +12,8 @@ interface StringOptions {
   readonly refine?: (value: string) => true | string;
 }
 
-// Schema.check wants a non-empty tuple; collect then cast once here.
-const checkTuple = <T>(
-  checks: ReadonlyArray<SchemaAST.Check<T>>
-): readonly [SchemaAST.Check<T>, ...Array<SchemaAST.Check<T>>] =>
-  checks as readonly [
-    SchemaAST.Check<T>,
-    ...Array<SchemaAST.Check<T>>,
-  ];
-
 const trimmedString = (options: StringOptions = {}) => {
-  const checks: Array<SchemaAST.Check<string>> = [];
+  const checks: SchemaAST.Check<string>[] = [];
 
   if (options.min !== undefined) {
     checks.push(
@@ -41,7 +28,7 @@ const trimmedString = (options: StringOptions = {}) => {
   }
 
   if (options.refine !== undefined) {
-    const refine = options.refine;
+    const { refine } = options;
     checks.push(Schema.makeFilter((value: string) => refine(value)));
   }
 
@@ -52,9 +39,13 @@ const trimmedString = (options: StringOptions = {}) => {
     })
   );
 
-  return checks.length > 0
-    ? base.pipe(Schema.check(...checkTuple(checks)))
-    : base;
+  let result = base;
+
+  for (const check of checks) {
+    result = result.pipe(Schema.check(check));
+  }
+
+  return result;
 };
 
 interface NumberOptions {
@@ -64,33 +55,31 @@ interface NumberOptions {
   readonly minMessage?: string;
 }
 
-// z.coerce.number(): accepts numbers and numeric strings (form data).
 const coercedNumber = (options: NumberOptions = {}) => {
-  const checks: Array<SchemaAST.Check<number>> = [
+  const checks: readonly [
+    SchemaAST.Check<number>,
+    ...SchemaAST.Check<number>[],
+  ] = [
     Schema.isInt({ message: "Use whole numbers." }),
+    ...(options.min === undefined
+      ? []
+      : [
+          Schema.isGreaterThanOrEqualTo(options.min, {
+            message: options.minMessage,
+          }),
+        ]),
+    ...(options.max === undefined
+      ? []
+      : [
+          Schema.isLessThanOrEqualTo(options.max, {
+            message: options.maxMessage,
+          }),
+        ]),
   ];
 
-  if (options.min !== undefined) {
-    checks.push(
-      Schema.isGreaterThanOrEqualTo(options.min, {
-        message: options.minMessage,
-      })
-    );
-  }
-
-  if (options.max !== undefined) {
-    checks.push(
-      Schema.isLessThanOrEqualTo(options.max, {
-        message: options.maxMessage,
-      })
-    );
-  }
-
-  const tuple = checkTuple(checks);
-
   return Schema.Union([
-    Schema.Number.pipe(Schema.check(...tuple)),
-    Schema.NumberFromString.pipe(Schema.check(...tuple)),
+    Schema.Finite.pipe(Schema.check(...checks)),
+    Schema.FiniteFromString.pipe(Schema.check(...checks)),
   ]);
 };
 
@@ -143,9 +132,7 @@ const isoDate = (message: string) =>
   });
 
 const reportIdField = trimmedString().pipe(
-  Schema.withDecodingDefault(
-    Effect.succeed("") as Effect.Effect<string, Schema.SchemaError>
-  )
+  Schema.withDecodingDefault(Effect.succeed(""))
 );
 
 const warDraftBaseSchema = Schema.Struct({
@@ -172,11 +159,10 @@ const warDraftBaseSchema = Schema.Struct({
   weekStart: isoDate("Pick the week start."),
 });
 
-type WarDraftShape = (typeof warDraftBaseSchema)["Type"];
+type WarDraftData = (typeof warDraftBaseSchema)["Type"];
 
-// superRefine equivalent: makeFilter returning {path, issue} entries.
-const warDraftRefinements = Schema.makeFilter((value: WarDraftShape) => {
-  const issues: Array<Schema.FilterIssue> = [];
+const warDraftRefinements = Schema.makeFilter((value: WarDraftData) => {
+  const issues: Schema.FilterIssue[] = [];
 
   for (const [index, day] of value.days.entries()) {
     const ranges = parseDayRanges(day.timeRanges);
@@ -199,6 +185,7 @@ const warDraftRefinements = Schema.makeFilter((value: WarDraftShape) => {
       issue: "Add the net hours for at least one day.",
       path: ["days"],
     });
+
     return issues;
   }
 
@@ -243,45 +230,56 @@ export const narrativeSchema = Schema.Struct({
 
 export type NarrativeInput = (typeof narrativeSchema)["Type"];
 
-// Flatten an Effect SchemaError tree into Zod-issue-shaped pairs so
-// existing error-rendering code (draftErrors etc.) can migrate mechanically.
 export interface SchemaIssuePair {
   readonly message: string;
-  readonly path: ReadonlyArray<PropertyKey>;
+  readonly path: readonly PropertyKey[];
 }
 
 const formatIssue = SchemaIssue.makeFormatterDefault();
 
-export const schemaIssues = (
-  error: Schema.SchemaError
-): Array<SchemaIssuePair> => {
-  const pairs: Array<SchemaIssuePair> = [];
+export const schemaIssues = (error: Schema.SchemaError) => {
+  const pairs: SchemaIssuePair[] = [];
 
-  const walk = (
-    issue: SchemaIssue.Issue,
-    path: ReadonlyArray<PropertyKey>
-  ): void => {
+  const walk = (issue: SchemaIssue.Issue, path: readonly PropertyKey[]) => {
     switch (issue._tag) {
       case "Pointer": {
         walk(issue.issue, [...path, ...issue.path]);
         break;
       }
+
       case "Filter": {
         walk(issue.issue, path);
         break;
       }
+
       case "Composite": {
         for (const child of issue.issues) {
           walk(child, path);
         }
+
         break;
       }
+
       case "AnyOf": {
         for (const child of issue.issues) {
           walk(child, path);
         }
+
         break;
       }
+
+      case "Encoding":
+      case "Forbidden":
+      case "InvalidType":
+      case "InvalidValue":
+      case "MissingKey":
+      case "OneOf":
+      case "UnexpectedKey": {
+        pairs.push({ message: formatIssue(issue), path });
+
+        break;
+      }
+
       default: {
         pairs.push({ message: formatIssue(issue), path });
       }

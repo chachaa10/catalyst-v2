@@ -1,18 +1,13 @@
 import { Result, Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   formatClockTime,
-  formatRange,
-  maxRangesPerDay,
   parseClockTime,
   parseDayRanges,
   toRangeFields,
 } from "@/lib/ojt/war-ranges";
-import {
-  schemaIssues,
-  warDraftSchema,
-} from "@/lib/ojt/war-schema";
+import { schemaIssues, warDraftSchema } from "@/lib/ojt/war-schema";
 
 const parseDraft = (input: (typeof warDraftSchema)["Encoded"]) =>
   Schema.decodeResult(warDraftSchema)(input);
@@ -108,11 +103,18 @@ describe("the day range parser", () => {
       { end: "20:00", start: "14:00" },
     ];
 
-    const result = parseDayRanges(fields);
-
-    expect(result.ok).toBeTruthy();
-    expect(result.ok && result.ranges).toHaveLength(2);
-    expect(fields[0]).toStrictEqual({ end: "12:00", start: "08:00" });
+    expect(parseDayRanges(fields)).toStrictEqual({
+      ok: true,
+      ranges: [
+        { endMinute: 720, startMinute: 480 },
+        { endMinute: 1200, startMinute: 840 },
+      ],
+    });
+    expect(fields).toStrictEqual([
+      { end: "12:00", start: "08:00" },
+      { end: "", start: "" },
+      { end: "20:00", start: "14:00" },
+    ]);
   });
 
   it("fails a range with one empty field and names the range", () => {
@@ -212,12 +214,6 @@ describe("the range fields of a saved day", () => {
       { end: "21:00", start: "13:00" },
     ]);
   });
-
-  it("shows one range as a readable line", () => {
-    expect(formatRange({ endMinute: 720, startMinute: 480 })).toBe(
-      "08:00 to 12:00"
-    );
-  });
 });
 
 describe("the draft schema with split shifts", () => {
@@ -234,7 +230,9 @@ describe("the draft schema with split shifts", () => {
     );
 
     expect(Result.isSuccess(result)).toBeTruthy();
-    expect(result._tag === "Success" ? result.success.days[0]?.timeRanges : undefined).toStrictEqual([
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.timeRanges : undefined
+    ).toStrictEqual([
       { end: "12:00", start: "08:00" },
       { end: "21:00", start: "13:00" },
     ]);
@@ -254,10 +252,14 @@ describe("the draft schema with split shifts", () => {
     );
 
     expect(Result.isFailure(result)).toBeTruthy();
-    const issues = result._tag === "Failure" ? schemaIssues(result.failure) : [];
+
+    const issues =
+      result._tag === "Failure" ? schemaIssues(result.failure) : [];
+
     const overlap = issues.find((entry) =>
       entry.message.includes("overlaps another range")
     );
+
     expect(overlap?.path).toStrictEqual(["days", 1, "timeRanges"]);
     expect(overlap?.message).toBe(
       "This range overlaps another range on the same day."
@@ -279,21 +281,34 @@ describe("the draft schema with split shifts", () => {
     );
 
     expect(Result.isSuccess(result)).toBeTruthy();
-    expect(result._tag === "Success" ? result.success.days[0]?.hours : undefined).toBe(15);
-    expect(result._tag === "Success" ? result.success.days[0]?.minutes : undefined).toBe(30);
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.hours : undefined
+    ).toBe(15);
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.minutes : undefined
+    ).toBe(30);
   });
 
   it("fails a day with more ranges than the screen allows", () => {
-    const ranges = Array.from(
-      Array.from({ length: maxRangesPerDay + 1 }).keys(),
-      (index) => ({
-        end: `${String(10 + index).padStart(2, "0")}:00`,
-        start: `${String(9 + index).padStart(2, "0")}:00`,
-      })
-    );
+    const ranges = [
+      { end: "10:00", start: "09:00" },
+      { end: "11:00", start: "10:00" },
+      { end: "12:00", start: "11:00" },
+      { end: "13:00", start: "12:00" },
+      { end: "14:00", start: "13:00" },
+      { end: "15:00", start: "14:00" },
+      { end: "16:00", start: "15:00" },
+    ];
 
     const result = parseDraft(draft({ days: [day(ranges)] }));
 
     expect(Result.isFailure(result)).toBeTruthy();
+
+    const issues =
+      result._tag === "Failure" ? schemaIssues(result.failure) : [];
+
+    expect(issues.map((entry) => entry.path)).toStrictEqual([
+      ["days", 0, "timeRanges"],
+    ]);
   });
 });

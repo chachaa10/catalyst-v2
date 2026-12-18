@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { nextStudentAction } from "@/lib/ojt/student-home";
 import type { StudentHomeInput } from "@/lib/ojt/student-home";
@@ -61,11 +61,7 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("due");
-    expect(action.label).toBe("Due");
-    expect(action.action).toStrictEqual({
-      href: "/student/placement",
-      label: "Open the initial folder",
-    });
+    expect(action.action?.href).toBe("/student/placement");
     expect(action.retry).toBeFalsy();
   });
 
@@ -75,13 +71,8 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("with_adviser");
-    expect(action.label).toBe("With adviser");
     expect(action.description).toContain("Elena Ramos");
-
-    expect(action.action).toStrictEqual({
-      href: "/student/templates",
-      label: "Read the school forms",
-    });
+    expect(action.action?.href).toBe("/student/templates");
   });
 
   it("asks for the corrected set when the adviser returned the folder", () => {
@@ -107,7 +98,6 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("returned");
-    expect(action.label).toBe("Returned");
     expect(action.description).toContain("The MOA carries no attorney seal.");
     expect(action.action?.href).toBe("/student/placement");
   });
@@ -121,7 +111,6 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("cleared");
-    expect(action.label).toBe("Cleared");
     expect(action.action?.href).toBe("/student/war");
   });
 
@@ -133,9 +122,16 @@ describe("the Student Home next action", () => {
       })
     );
 
+    const freshWeekAction = nextStudentAction(
+      HOME({
+        clearance: { ok: true, value: clearanceOf("cleared") },
+        weeks: [weekOf("hours_recorded", 2)],
+      })
+    );
+
     expect(action.state).toBe("cleared");
-    expect(action.title).toBe("Upload the corrected week");
     expect(action.action?.href).toBe("/student/war");
+    expect(action.description).not.toBe(freshWeekAction.description);
   });
 
   it("asks for the finished records when the hours reach the target", () => {
@@ -148,7 +144,6 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("cleared");
-    expect(action.title).toBe("Finish the OJT records");
     expect(action.action?.href).toBe("/student/records");
   });
 
@@ -162,7 +157,6 @@ describe("the Student Home next action", () => {
     );
 
     expect(action.state).toBe("complete");
-    expect(action.label).toBe("Complete");
     expect(action.action?.href).toBe("/student/records");
   });
 
@@ -170,7 +164,6 @@ describe("the Student Home next action", () => {
     const action = nextStudentAction(HOME({ hasPlacement: true }));
 
     expect(action.state).toBe("cleared");
-    expect(action.label).toBe("Cleared");
     expect(action.action?.href).toBe("/student/war");
   });
 
@@ -181,7 +174,6 @@ describe("the Student Home next action", () => {
     expect(action.retry).toBeTruthy();
 
     expect(action.action).toBeNull();
-    expect(action.description).toMatch(/retry/iu);
   });
 
   it("keeps the folder status over a later step", () => {

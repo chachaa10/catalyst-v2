@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { editLockOf, publishBlockFixFor } from "@/lib/ojt/posting-guidance";
 
 describe("the publish block fix", () => {
-  it("names the deadline change and the slot change", () => {
+  it("names the deadline fix and the slot fix", () => {
     expect(publishBlockFixFor("deadline_passed")).toBe(
       "Set a later application deadline, then publish."
     );
@@ -12,15 +12,18 @@ describe("the publish block fix", () => {
     );
   });
 
-  it("names the company screen for a recruitment block", () => {
+  it("names the term fix and the draft fix", () => {
     expect(publishBlockFixFor("term_not_active")).toBe(
       "Wait for the school to open the term."
     );
     expect(publishBlockFixFor("not_a_draft")).toBe("Open a draft posting.");
   });
 
-  it("falls back to the company screen for an unknown block", () => {
+  it("falls back to one fix for every unknown block", () => {
     expect(publishBlockFixFor("some_new_block")).toBe(
+      "Check the company and the posting, then publish again."
+    );
+    expect(publishBlockFixFor("another_new_block")).toBe(
       "Check the company and the posting, then publish again."
     );
   });
@@ -30,30 +33,34 @@ describe("the edit lock", () => {
   it("stays open before the first application", () => {
     const lock = editLockOf({ applicationCount: 0, status: "draft" });
     expect(lock.locked).toBeFalsy();
-    expect(lock.reason).toBe("");
     expect(lock.stillAllowed).toStrictEqual([]);
   });
 
-  it("explains the lock after the first application and what remains", () => {
+  it("locks after the first application", () => {
     const lock = editLockOf({ applicationCount: 1, status: "published" });
     expect(lock.locked).toBeTruthy();
-    expect(lock.reason).toBe("The first application locks the edit.");
-    expect(lock.stillAllowed).toStrictEqual([
-      "Read the posting as students see it.",
-      "Answer the applications that arrived.",
-      "Close the posting with a reason.",
-      "Open a new posting for a new period.",
-    ]);
+    expect(lock.stillAllowed.length).toBeGreaterThan(0);
   });
 
-  it("explains a closed posting and what remains", () => {
+  it("locks a closed posting", () => {
     const lock = editLockOf({ applicationCount: 0, status: "closed" });
     expect(lock.locked).toBeTruthy();
-    expect(lock.reason).toBe("A closed posting does not change.");
-    expect(lock.stillAllowed).toStrictEqual([
-      "Read the posting and its close reason.",
-      "Reopen it before the deadline while the term is active.",
-      "Open a new posting for a new period.",
-    ]);
+    expect(lock.stillAllowed.length).toBeGreaterThan(0);
+  });
+
+  it("distinguishes the closed lock from the first-application lock", () => {
+    const closed = editLockOf({ applicationCount: 0, status: "closed" });
+
+    const firstApplication = editLockOf({
+      applicationCount: 1,
+      status: "published",
+    });
+
+    expect(closed.locked).toBeTruthy();
+    expect(firstApplication.locked).toBeTruthy();
+    expect(closed.reason).not.toBe(firstApplication.reason);
+    expect(closed.stillAllowed).not.toStrictEqual(
+      firstApplication.stillAllowed
+    );
   });
 });

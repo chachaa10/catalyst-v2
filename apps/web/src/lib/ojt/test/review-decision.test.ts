@@ -1,10 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  checkReviewDecision,
-  missingReviewRevisionMessage,
-  reviewReasonMinLength,
-} from "@/lib/ojt/review-decision";
+import { checkReviewDecision } from "@/lib/ojt/review-decision";
 
 const approve = () => ({
   answer: "approved",
@@ -36,7 +32,7 @@ describe("the review decision check", () => {
 
     expect(check.ok).toBeFalsy();
     expect(check.fieldErrors["reason"]).toBe(
-      `Name the item to correct in ${reviewReasonMinLength} characters or more.`
+      "Name the item to correct in 10 characters or more."
     );
     expect(check.message).toBe(check.fieldErrors["reason"]);
   });
@@ -61,7 +57,7 @@ describe("the review decision check", () => {
 
       expect(check.ok, `revision ${String(expectedRevision)}`).toBeFalsy();
       expect(check.fieldErrors["expectedRevision"]).toBe(
-        missingReviewRevisionMessage
+        "Reload the request. The decision needs the copy that waits for a check."
       );
     }
   });
@@ -73,9 +69,11 @@ describe("the review decision check", () => {
       reason: "",
     });
 
-    expect(check.message).toBe(missingReviewRevisionMessage);
+    expect(check.message).toBe(
+      "Reload the request. The decision needs the copy that waits for a check."
+    );
     expect(check.fieldErrors["reason"]).toBe(
-      `Name the item to correct in ${reviewReasonMinLength} characters or more.`
+      "Name the item to correct in 10 characters or more."
     );
   });
 });

@@ -1,13 +1,10 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
-import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   checkClearanceDecision,
   clearanceDecisionEffect,
   clearanceDecisionNotice,
   expectedRevisionOf,
-  returnReasonMinLength,
 } from "@/lib/ojt/clearance-decision";
 
 const cleared = () => ({
@@ -27,39 +24,6 @@ const returned = () => ({
   startsAt: "",
   supervisorName: "",
 });
-
-type RuntimeValue = Prisma.JsonValue;
-
-const overrideSchema = Schema.Struct({
-  companyName: Schema.optional(Schema.String),
-  decision: Schema.optional(Schema.Literals(["cleared", "returned"])),
-  endsAt: Schema.optional(Schema.String),
-  startsAt: Schema.optional(Schema.String),
-  studentName: Schema.optional(Schema.String),
-});
-
-const decodeOverride = (value: RuntimeValue) =>
-  Schema.decodeUnknownSync(overrideSchema)(value);
-
-const decision = (input: RuntimeValue) => {
-  const base = {
-    companyName: "Northwind Systems Inc.",
-    decision: "cleared" as const,
-    endsAt: "2027-03-01",
-    startsAt: "2026-12-01",
-    studentName: "Nina Vidal",
-  };
-
-  const override = decodeOverride(input);
-
-  return {
-    companyName: override.companyName ?? base.companyName,
-    decision: override.decision ?? base.decision,
-    endsAt: override.endsAt ?? base.endsAt,
-    startsAt: override.startsAt ?? base.startsAt,
-    studentName: override.studentName ?? base.studentName,
-  };
-};
 
 describe("the clearance decision check", () => {
   it("accepts a clear with the start date, the end date, and the supervisor", () => {
@@ -116,7 +80,7 @@ describe("the clearance decision check", () => {
 
     expect(check.ok).toBeFalsy();
     expect(check.fieldErrors["reason"]).toBe(
-      `Name the item to correct in ${returnReasonMinLength} characters or more.`
+      "Name the item to correct in 10 characters or more."
     );
   });
 
@@ -138,7 +102,7 @@ describe("the clearance decision check", () => {
     expect(check.ok).toBeFalsy();
     expect(check.values.decision).toBe("returned");
     expect(check.fieldErrors["reason"]).toBe(
-      `Name the item to correct in ${returnReasonMinLength} characters or more.`
+      "Name the item to correct in 10 characters or more."
     );
   });
 
@@ -207,39 +171,39 @@ describe("the clearance decision check", () => {
 
 describe("the clearance decision effect", () => {
   it("names the student, the company, and the effect before a clear", () => {
-    const text = clearanceDecisionEffect(decision({}));
-
-    expect(text).toContain("Nina Vidal");
-    expect(text).toContain("Northwind Systems Inc.");
-    expect(text).toContain("Dec 1, 2026");
-    expect(text).toContain("Mar 1, 2027");
-    expect(text).toContain(
-      "The adviser writes one clearance decision. The student can start OJT."
+    expect(
+      clearanceDecisionEffect({
+        companyName: "Northwind Systems Inc.",
+        decision: "cleared",
+        endsAt: "2027-03-01",
+        startsAt: "2026-12-01",
+        studentName: "Nina Vidal",
+      })
+    ).toBe(
+      "Clear Nina Vidal to start OJT at Northwind Systems Inc. from Dec 1, 2026 to Mar 1, 2027. The adviser writes one clearance decision. The student can start OJT."
     );
   });
 
   it("names the student and the next actor before a return", () => {
-    const text = clearanceDecisionEffect(
-      decision({
+    expect(
+      clearanceDecisionEffect({
+        companyName: "Northwind Systems Inc.",
         decision: "returned",
         endsAt: "",
-        reason: "The MOA holds no attorney seal.",
         startsAt: "",
+        studentName: "Nina Vidal",
       })
+    ).toBe(
+      "Return the folder to Nina Vidal. The student reads the reason beside the checklist. The student sends the full corrected set. OJT cannot start before clearance."
     );
-
-    expect(text).toContain("Nina Vidal");
-    expect(text).toContain("The student sends the full corrected set.");
-    expect(text).toContain("OJT cannot start before clearance.");
-    expect(text).not.toContain("The student can start OJT.");
   });
 
   it("states the receipt rule in the notice of each decision", () => {
-    expect(clearanceDecisionNotice("cleared")).toContain(
-      "An accepted offer alone never starts OJT."
+    expect(clearanceDecisionNotice("cleared")).toBe(
+      "The student is cleared to start. An accepted offer alone never starts OJT."
     );
-    expect(clearanceDecisionNotice("returned")).toContain(
-      "OJT cannot start before clearance."
+    expect(clearanceDecisionNotice("returned")).toBe(
+      "The folder is back with the student. OJT cannot start before clearance."
     );
   });
 });

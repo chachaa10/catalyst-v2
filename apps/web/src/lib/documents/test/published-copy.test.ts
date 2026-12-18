@@ -1,5 +1,4 @@
-import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   completeCopyWordCount,
@@ -13,17 +12,10 @@ const words = (count: number) =>
     (index) => `word${index}`
   ).join(" ");
 
-const copyTextSchema = Schema.Union([
-  Schema.String,
-  Schema.Null,
-  Schema.Undefined,
-]);
-
 const completeCopyCheck = (text: string | null | undefined) =>
-  isCompleteCopy(Schema.decodeSync(copyTextSchema)(text));
+  isCompleteCopy(text);
 
-const wordCount = (text: string) =>
-  wordsIn(Schema.decodeSync(Schema.String)(text));
+const wordCount = (text: string) => wordsIn(text);
 
 describe("the published Terms copy rule", () => {
   it("a placeholder copy does not replace the full document", () => {
