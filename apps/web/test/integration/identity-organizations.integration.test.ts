@@ -1,0 +1,992 @@
+import { createHash } from "node:crypto";
+
+import {
+  deactivateAccount,
+  inviteStaff,
+  listPermissionMatrix,
+  listStaffAccounts,
+  reactivateAccount,
+  roles,
+  savePermissionGroup,
+  savePermissionMatrix,
+} from "@catalyst-v2/core/identity";
+import type {
+  InviteStaffInput,
+  PermissionGrantRow,
+} from "@catalyst-v2/core/identity";
+import {
+  decideMembership,
+  getCompany,
+  listCompanies,
+  listMemberships,
+  registerEmployer,
+} from "@catalyst-v2/core/organizations";
+import {
+  assignCase,
+  getCase,
+  listCases,
+  listCompanyManagers,
+  reassignCase,
+  reopenCase,
+} from "@catalyst-v2/core/verification";
+import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+
+import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
+
+const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
+  A,
+  E extends { code: string; message: string },
+  R,
+>(effect: Effect.Effect<A, E, R>) {
+  return yield* effect.pipe(
+    Effect.match({
+      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onSuccess: () => ({ code: "ok", message: "" }),
+    })
+  );
+});
+
+type SeedRole = "admin" | "adviser" | "company_manager" | "employer";
+
+const seedUser = async (
+  db: Database,
+  institutionId: bigint,
+  input: {
+    email: string;
+    givenName: string;
+    name: string;
+    role: SeedRole;
+    slug: string;
+    surname: string;
+  }
+) =>
+  await db.user.create({
+    data: {
+      email: input.email,
+      givenName: input.givenName,
+      institutionId,
+      name: input.name,
+      role: input.role,
+      slug: input.slug,
+      status: "active",
+      surname: input.surname,
+    },
+  });
+
+const seedCompany = async (
+  db: Database,
+  institutionId: bigint,
+  input: {
+    address: string;
+    name: string;
+    slug: string;
+    status: "draft" | "pending_verification" | "rejected";
+    statusReason?: string | null;
+  }
+) =>
+  await db.company.create({
+    data: {
+      address: input.address,
+      contactEmail: "hr@example.com",
+      contactPhone: "+63 2 555 0100",
+      industry: "Technology",
+      institutionId,
+      registeredName: input.name,
+      slug: input.slug,
+      source: "employer_registered",
+      status: input.status,
+      statusReason: input.statusReason ?? null,
+    },
+  });
+
+describe("identity staff invitations", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("invites staff with a plaintext token in the return only and a pending user stored", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const before = Date.now();
+
+      const invitation = await run(
+        inviteStaff({
+          actor,
+          email: "  New.Adviser@Test.Local ",
+          name: "New Adviser",
+          role: "adviser",
+        })
+      );
+
+      const ttlMs = invitation.expiresAt.getTime() - before;
+
+      expect({
+        email: invitation.email,
+        hasId: invitation.id.length > 0,
+        name: invitation.name,
+        role: invitation.role,
+        tokenLengthAtLeast32: invitation.token.length >= 32,
+        ttlHoursAtLeast47: ttlMs >= 47 * 60 * 60 * 1000,
+        ttlHoursAtMost49: ttlMs <= 49 * 60 * 60 * 1000,
+      }).toStrictEqual({
+        email: "new.adviser@test.local",
+        hasId: true,
+        name: "New Adviser",
+        role: "adviser",
+        tokenLengthAtLeast32: true,
+        ttlHoursAtLeast47: true,
+        ttlHoursAtMost49: true,
+      });
+
+      expect(invitation).not.toHaveProperty("tokenHash");
+
+      const stored = await db.user.findUnique({
+        where: { email: "new.adviser@test.local" },
+      });
+
+      expect({
+        idMatches: invitation.id === String(stored?.id),
+        role: stored?.role,
+        status: stored?.status,
+      }).toStrictEqual({
+        idMatches: true,
+        role: "adviser",
+        status: "pending_activation",
+      });
+
+      const tokenHash = createHash("sha256")
+        .update(invitation.token)
+        .digest("hex");
+
+      expect({
+        invitationTokenExpiresAtMatches:
+          stored?.invitationTokenExpiresAt?.getTime() ===
+          invitation.expiresAt.getTime(),
+        invitationTokenHashMatches: stored?.invitationTokenHash === tokenHash,
+        invitationTokenHashNotPlaintext:
+          stored?.invitationTokenHash !== invitation.token,
+      }).toStrictEqual({
+        invitationTokenExpiresAtMatches: true,
+        invitationTokenHashMatches: true,
+        invitationTokenHashNotPlaintext: true,
+      });
+
+      const storedTokens = await db.verification.findMany({
+        where: { value: { in: [invitation.token, tokenHash] } },
+      });
+
+      expect(storedTokens).toHaveLength(0);
+    });
+  });
+
+  it("rejects an invitation with a non staff role and stores no user", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const invalidRole: string =
+        roles.find((role) => role === "student") ?? "adviser";
+
+      const base: InviteStaffInput = {
+        actor,
+        email: "bad-role@test.local",
+        name: "Bad Role",
+        role: "adviser",
+      };
+
+      const input = Object.assign(base, { role: invalidRole });
+
+      const outcome = await run(outcomeOf(inviteStaff(input)));
+
+      expect(outcome).toStrictEqual({
+        code: "VALIDATION",
+        message: "Choose an adviser, company manager, or admin role.",
+      });
+
+      const stored = await db.user.findUnique({
+        where: { email: "bad-role@test.local" },
+      });
+
+      expect(stored).toBeNull();
+    });
+  });
+});
+
+describe("identity staff lifecycle", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("rejects a short deactivation reason, deactivates, then reactivates a staff account", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const staff = await seedUser(db, BigInt(institutionId), {
+        email: "second-staff@test.local",
+        givenName: "Second",
+        name: "Second Staff",
+        role: "adviser",
+        slug: "second-staff",
+        surname: "Staff",
+      });
+
+      const shortOutcome = await run(
+        outcomeOf(
+          deactivateAccount({
+            actor,
+            reason: "short",
+            userId: String(staff.id),
+          })
+        )
+      );
+
+      expect(shortOutcome).toStrictEqual({
+        code: "VALIDATION",
+        message: "The reason is needed. Use 10 characters or more.",
+      });
+
+      const beforeDeactivate = await run(listStaffAccounts({ actor }));
+
+      expect(
+        beforeDeactivate
+          .filter((row) => row.id === String(staff.id))
+          .map((row) => ({
+            deactivatedAt: row.deactivatedAt,
+            state: row.state,
+          }))
+      ).toStrictEqual([{ deactivatedAt: null, state: "active" }]);
+
+      const deactivated = await run(
+        deactivateAccount({
+          actor,
+          reason: "Role changed to another school.",
+          userId: String(staff.id),
+        })
+      );
+
+      expect(deactivated).toStrictEqual({
+        active: false,
+        userId: String(staff.id),
+      });
+
+      const afterDeactivate = await run(listStaffAccounts({ actor }));
+
+      const deactivatedRow = afterDeactivate.find(
+        (row) => row.id === String(staff.id)
+      );
+
+      const storedDeactivated = await db.user.findUnique({
+        where: { id: staff.id },
+      });
+
+      expect({
+        banned: storedDeactivated?.banned,
+        email: deactivatedRow?.email,
+        hasDeactivatedAt:
+          deactivatedRow !== undefined && deactivatedRow.deactivatedAt !== null,
+        name: deactivatedRow?.name,
+        role: deactivatedRow?.role,
+        state: deactivatedRow?.state,
+        status: storedDeactivated?.status,
+      }).toStrictEqual({
+        banned: true,
+        email: "second-staff@test.local",
+        hasDeactivatedAt: true,
+        name: "Second Staff",
+        role: "adviser",
+        state: "deactivated",
+        status: "deactivated",
+      });
+
+      const reactivated = await run(
+        reactivateAccount({ actor, userId: String(staff.id) })
+      );
+
+      const afterReactivate = await run(listStaffAccounts({ actor }));
+
+      const storedActive = await db.user.findUnique({
+        where: { id: staff.id },
+      });
+
+      expect({
+        banned: storedActive?.banned,
+        result: reactivated,
+        rows: afterReactivate
+          .filter((row) => row.id === String(staff.id))
+          .map((row) => ({
+            deactivatedAt: row.deactivatedAt,
+            state: row.state,
+          })),
+        status: storedActive?.status,
+      }).toStrictEqual({
+        banned: false,
+        result: { active: true, userId: String(staff.id) },
+        rows: [{ deactivatedAt: null, state: "active" }],
+        status: "active",
+      });
+    });
+  });
+});
+
+describe("identity permission matrix", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("returns the default matrix with known admin grants", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const rows = await run(listPermissionMatrix({ actor }));
+
+      const pick = rows
+        .filter(
+          (row) =>
+            (row.role === "admin" &&
+              ((row.resource === "permission" && row.action === "update") ||
+                (row.resource === "account" && row.action === "deactivate") ||
+                (row.resource === "invitation" && row.action === "create"))) ||
+            (row.role === "adviser" &&
+              row.resource === "invitation" &&
+              row.action === "create")
+        )
+        .map((row) => ({
+          action: row.action,
+          allowed: row.allowed,
+          resource: row.resource,
+          role: row.role,
+        }));
+
+      expect(pick).toStrictEqual([
+        {
+          action: "create",
+          allowed: false,
+          resource: "invitation",
+          role: "adviser",
+        },
+        {
+          action: "deactivate",
+          allowed: true,
+          resource: "account",
+          role: "admin",
+        },
+        {
+          action: "update",
+          allowed: true,
+          resource: "permission",
+          role: "admin",
+        },
+        {
+          action: "create",
+          allowed: true,
+          resource: "invitation",
+          role: "admin",
+        },
+      ]);
+    });
+  });
+
+  it("permission saves persist stored overrides and reads reflect them", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const groupRows: PermissionGrantRow[] = [
+        { action: "read", allowed: false, resource: "term", role: "adviser" },
+      ];
+
+      const groupResult = await run(
+        savePermissionGroup({ actor, rows: groupRows })
+      );
+
+      expect(groupResult.status).toBe("changed");
+      expect(
+        groupResult.rows
+          .filter(
+            (row) =>
+              row.role === "adviser" &&
+              row.resource === "term" &&
+              row.action === "read"
+          )
+          .map((row) => row.allowed)
+      ).toStrictEqual([false]);
+
+      const matrixRows: PermissionGrantRow[] = [
+        { action: "read", allowed: true, resource: "account", role: "admin" },
+        { action: "create", allowed: true, resource: "account", role: "admin" },
+        { action: "update", allowed: true, resource: "account", role: "admin" },
+        {
+          action: "deactivate",
+          allowed: true,
+          resource: "account",
+          role: "admin",
+        },
+        {
+          action: "read",
+          allowed: true,
+          resource: "permission",
+          role: "admin",
+        },
+        {
+          action: "update",
+          allowed: true,
+          resource: "permission",
+          role: "admin",
+        },
+        { action: "read", allowed: false, resource: "term", role: "adviser" },
+      ];
+
+      const matrixResult = await run(
+        savePermissionMatrix({ actor, rows: matrixRows })
+      );
+
+      expect(
+        matrixResult
+          .filter(
+            (row) =>
+              row.role === "adviser" &&
+              row.resource === "term" &&
+              row.action === "read"
+          )
+          .map((row) => row.allowed)
+      ).toStrictEqual([false]);
+
+      const rows = await run(listPermissionMatrix({ actor }));
+
+      expect(
+        rows
+          .filter(
+            (row) =>
+              row.role === "adviser" &&
+              row.resource === "term" &&
+              row.action === "read"
+          )
+          .map((row) => row.allowed)
+      ).toStrictEqual([false]);
+    });
+  });
+});
+
+describe("organizations companies", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("registers a company through registerEmployer and reads it back by search, status, and id", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const employer = await seedUser(db, BigInt(institutionId), {
+        email: "employer-owner@test.local",
+        givenName: "Paula",
+        name: "Paula Employer",
+        role: "employer",
+        slug: "employer-owner",
+        surname: "Employer",
+      });
+
+      const registered = await run(
+        registerEmployer({
+          company: {
+            address: "1 Harbor Road, Cebu City",
+            contactEmail: "hr@portside.example",
+            contactName: "Paula Santos",
+            description: "Shipping logistics",
+            industry: "Logistics",
+            name: "Portside Logistics Inc",
+            website: "https://portside.example",
+          },
+          userId: String(employer.id),
+        })
+      );
+
+      expect(registered.companyId.length).toBeGreaterThan(0);
+
+      const pending = await run(
+        listCompanies({ actor, search: "Portside", status: "pending" })
+      );
+
+      expect(
+        pending.map((row) => ({
+          accreditation: row.accreditation,
+          activePlacements: row.activePlacements,
+          id: row.id,
+          industry: row.industry,
+          members: row.members,
+          name: row.name,
+          postings: row.postings,
+          status: row.status,
+        }))
+      ).toStrictEqual([
+        {
+          accreditation: "pending",
+          activePlacements: 0,
+          id: registered.companyId,
+          industry: "Logistics",
+          members: 2,
+          name: "Portside Logistics Inc",
+          postings: 0,
+          status: "pending",
+        },
+      ]);
+
+      const approved = await run(
+        listCompanies({ actor, search: "Portside", status: "approved" })
+      );
+
+      expect(approved).toHaveLength(0);
+
+      const detail = await run(
+        getCompany({ actor, companyId: registered.companyId })
+      );
+
+      expect({
+        address: detail.address,
+        contactEmail: detail.contactEmail,
+        contactName: detail.contactName,
+        description: detail.description,
+        id: detail.id,
+        industry: detail.industry,
+        name: detail.name,
+        rejectionReason: detail.rejectionReason,
+        status: detail.status,
+        suspensionReason: detail.suspensionReason,
+        website: detail.website,
+      }).toStrictEqual({
+        address: "1 Harbor Road, Cebu City",
+        contactEmail: "hr@portside.example",
+        contactName: "Paula Santos",
+        description: "Shipping logistics",
+        id: registered.companyId,
+        industry: "Logistics",
+        name: "Portside Logistics Inc",
+        rejectionReason: null,
+        status: "pending",
+        suspensionReason: null,
+        website: "https://portside.example",
+      });
+    });
+  });
+});
+
+describe("organizations memberships", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("approves one membership and rejects a second, with read-backs", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+      const institution = BigInt(institutionId);
+
+      const company = await seedCompany(db, institution, {
+        address: "22 Market Street, Makati",
+        name: "ClaimCo Trading",
+        slug: "claimco-trading",
+        status: "draft",
+      });
+
+      const claimantOne = await seedUser(db, institution, {
+        email: "claimant-one@test.local",
+        givenName: "Clara",
+        name: "Clara Claimant",
+        role: "employer",
+        slug: "claimant-one",
+        surname: "Claimant",
+      });
+
+      const claimantTwo = await seedUser(db, institution, {
+        email: "claimant-two@test.local",
+        givenName: "Carlos",
+        name: "Carlos Claimant",
+        role: "employer",
+        slug: "claimant-two",
+        surname: "Claimant",
+      });
+
+      const proof = await db.file.create({
+        data: {
+          mimeType: "application/pdf",
+          originalFilename: "proof-of-authority.pdf",
+          sizeBytes: 1234n,
+          slug: "claim-proof-file",
+          storageKey: "test/claim-proof-file.pdf",
+          uploadedById: claimantOne.id,
+        },
+      });
+
+      const claimOne = await db.employerClaim.create({
+        data: {
+          claimReason: "I represent ClaimCo Trading.",
+          claimantId: claimantOne.id,
+          companyId: company.id,
+          proofFileId: proof.id,
+          slug: "claim-one",
+          status: "pending",
+        },
+      });
+
+      const claimTwo = await db.employerClaim.create({
+        data: {
+          claimReason: "I also represent ClaimCo Trading.",
+          claimantId: claimantTwo.id,
+          companyId: company.id,
+          proofFileId: proof.id,
+          slug: "claim-two",
+          status: "pending",
+        },
+      });
+
+      const noReasonOutcome = await run(
+        outcomeOf(
+          decideMembership({
+            actor,
+            decision: "reject",
+            membershipId: claimTwo.slug,
+            reason: "   ",
+          })
+        )
+      );
+
+      expect(noReasonOutcome).toStrictEqual({
+        code: "VALIDATION",
+        message: "The reason is needed.",
+      });
+
+      const approved = await run(
+        decideMembership({
+          actor,
+          decision: "approve",
+          membershipId: claimOne.slug,
+          reason: "",
+        })
+      );
+
+      expect({
+        companyName: approved.companyName,
+        id: approved.id,
+        reason: approved.reason,
+        status: approved.status,
+        userId: approved.userId,
+        userName: approved.userName,
+      }).toStrictEqual({
+        companyName: "ClaimCo Trading",
+        id: "claim-one",
+        reason: null,
+        status: "active",
+        userId: String(claimantOne.id),
+        userName: "Clara Claimant",
+      });
+
+      const rejected = await run(
+        decideMembership({
+          actor,
+          decision: "reject",
+          membershipId: claimTwo.slug,
+          reason: "Proof does not show authority.",
+        })
+      );
+
+      expect({
+        companyName: rejected.companyName,
+        id: rejected.id,
+        reason: rejected.reason,
+        status: rejected.status,
+        userId: rejected.userId,
+        userName: rejected.userName,
+      }).toStrictEqual({
+        companyName: "ClaimCo Trading",
+        id: "claim-two",
+        reason: "Proof does not show authority.",
+        status: "revoked",
+        userId: String(claimantTwo.id),
+        userName: "Carlos Claimant",
+      });
+
+      const activeRows = await run(
+        listMemberships({ actor, search: "ClaimCo", status: "active" })
+      );
+
+      const revokedRows = await run(
+        listMemberships({ actor, search: "ClaimCo", status: "revoked" })
+      );
+
+      expect({
+        active: activeRows.map((row) => ({ id: row.id, status: row.status })),
+        revoked: revokedRows.map((row) => ({ id: row.id, status: row.status })),
+      }).toStrictEqual({
+        active: [{ id: "claim-one", status: "active" }],
+        revoked: [{ id: "claim-two", status: "revoked" }],
+      });
+
+      const storedCompany = await db.company.findUnique({
+        where: { id: company.id },
+      });
+
+      expect(storedCompany?.employerUserId).toStrictEqual(claimantOne.id);
+    });
+  });
+});
+
+describe("verification cases", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("assigns and reassigns a submitted case, with persisted assignment read-backs", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+      const institution = BigInt(institutionId);
+
+      const managerOne = await seedUser(db, institution, {
+        email: "manager-one@test.local",
+        givenName: "Mina",
+        name: "Mina Manager",
+        role: "company_manager",
+        slug: "manager-one",
+        surname: "Manager",
+      });
+
+      const managerTwo = await seedUser(db, institution, {
+        email: "manager-two@test.local",
+        givenName: "Marco",
+        name: "Marco Manager",
+        role: "company_manager",
+        slug: "manager-two",
+        surname: "Manager",
+      });
+
+      await seedCompany(db, institution, {
+        address: "5 Innovation Drive, Taguig",
+        name: "CaseAlpha Ventures",
+        slug: "case-alpha",
+        status: "pending_verification",
+      });
+
+      const managers = await run(listCompanyManagers({ actor }));
+
+      const wrongRoleOutcome = await run(
+        outcomeOf(
+          assignCase({
+            actor,
+            caseId: "case-alpha",
+            company_managerId: actor.userId,
+          })
+        )
+      );
+
+      expect({
+        managerIds: managers.map((row) => row.id).toSorted(),
+        wrongRoleOutcome,
+      }).toStrictEqual({
+        managerIds: [String(managerOne.id), String(managerTwo.id)].toSorted(),
+        wrongRoleOutcome: {
+          code: "VALIDATION",
+          message: "Choose an company_manager account.",
+        },
+      });
+
+      const assigned = await run(
+        assignCase({
+          actor,
+          caseId: "case-alpha",
+          company_managerId: String(managerOne.id),
+        })
+      );
+
+      const afterAssign = await run(getCase({ actor, caseId: "case-alpha" }));
+
+      expect({
+        assigned: {
+          companyId: assigned.companyId,
+          companyManagerId: assigned.company_managerId,
+          companyManagerName: assigned.company_managerName,
+          companyName: assigned.companyName,
+          id: assigned.id,
+          status: assigned.status,
+        },
+        readBack: {
+          companyManagerId: afterAssign.company_managerId,
+          companyManagerName: afterAssign.company_managerName,
+          companyName: afterAssign.companyName,
+          id: afterAssign.id,
+          status: afterAssign.status,
+        },
+      }).toStrictEqual({
+        assigned: {
+          companyId: "case-alpha",
+          companyManagerId: String(managerOne.id),
+          companyManagerName: "Mina Manager",
+          companyName: "CaseAlpha Ventures",
+          id: "case-alpha",
+          status: "submitted",
+        },
+        readBack: {
+          companyManagerId: String(managerOne.id),
+          companyManagerName: "Mina Manager",
+          companyName: "CaseAlpha Ventures",
+          id: "case-alpha",
+          status: "submitted",
+        },
+      });
+
+      const noReasonOutcome = await run(
+        outcomeOf(
+          reassignCase({
+            actor,
+            caseId: "case-alpha",
+            company_managerId: String(managerTwo.id),
+            reason: "   ",
+          })
+        )
+      );
+
+      const reassigned = await run(
+        reassignCase({
+          actor,
+          caseId: "case-alpha",
+          company_managerId: String(managerTwo.id),
+          reason: "Workload rebalance for managers.",
+        })
+      );
+
+      const listed = await run(
+        listCases({ actor, search: "CaseAlpha", status: "submitted" })
+      );
+
+      const readBack = await run(getCase({ actor, caseId: "case-alpha" }));
+
+      expect({
+        listed: listed.map((row) => ({
+          companyManagerId: row.company_managerId,
+          companyManagerName: row.company_managerName,
+          companyName: row.companyName,
+          id: row.id,
+          status: row.status,
+        })),
+        noReasonOutcome,
+        readBack: {
+          companyManagerId: readBack.company_managerId,
+          companyManagerName: readBack.company_managerName,
+          id: readBack.id,
+          status: readBack.status,
+        },
+        reassigned: {
+          companyManagerId: reassigned.company_managerId,
+          companyManagerName: reassigned.company_managerName,
+          id: reassigned.id,
+          status: reassigned.status,
+        },
+      }).toStrictEqual({
+        listed: [
+          {
+            companyManagerId: String(managerTwo.id),
+            companyManagerName: "Marco Manager",
+            companyName: "CaseAlpha Ventures",
+            id: "case-alpha",
+            status: "submitted",
+          },
+        ],
+        noReasonOutcome: {
+          code: "VALIDATION",
+          message: "The reason is needed.",
+        },
+        readBack: {
+          companyManagerId: String(managerTwo.id),
+          companyManagerName: "Marco Manager",
+          id: "case-alpha",
+          status: "submitted",
+        },
+        reassigned: {
+          companyManagerId: String(managerTwo.id),
+          companyManagerName: "Marco Manager",
+          id: "case-alpha",
+          status: "submitted",
+        },
+      });
+    });
+  });
+
+  it("reopens a rejected case and reads back the submitted status", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      await seedCompany(db, BigInt(institutionId), {
+        address: "9 Systems Avenue, Pasig",
+        name: "CaseBeta Systems",
+        slug: "case-beta",
+        status: "rejected",
+        statusReason: "Registration papers are incomplete.",
+      });
+
+      const before = await run(getCase({ actor, caseId: "case-beta" }));
+
+      expect({
+        decisionReason: before.decisionReason,
+        id: before.id,
+        status: before.status,
+      }).toStrictEqual({
+        decisionReason: "Registration papers are incomplete.",
+        id: "case-beta",
+        status: "rejected",
+      });
+
+      const noReasonOutcome = await run(
+        outcomeOf(reopenCase({ actor, caseId: "case-beta", reason: "   " }))
+      );
+
+      expect(noReasonOutcome).toStrictEqual({
+        code: "VALIDATION",
+        message: "The reason is needed.",
+      });
+
+      const reopened = await run(
+        reopenCase({
+          actor,
+          caseId: "case-beta",
+          reason: "Applicant supplied the missing papers.",
+        })
+      );
+
+      expect({
+        decisionReason: reopened.decisionReason,
+        hasReopenedAt: reopened.reopenedAt !== null,
+        id: reopened.id,
+        reopenedById: reopened.reopenedById,
+        status: reopened.status,
+      }).toStrictEqual({
+        decisionReason: null,
+        hasReopenedAt: true,
+        id: "case-beta",
+        reopenedById: actor.userId,
+        status: "submitted",
+      });
+
+      const after = await run(getCase({ actor, caseId: "case-beta" }));
+
+      expect({
+        decisionReason: after.decisionReason,
+        id: after.id,
+        status: after.status,
+      }).toStrictEqual({
+        decisionReason: null,
+        id: "case-beta",
+        status: "submitted",
+      });
+
+      const submitted = await run(
+        listCases({ actor, search: "CaseBeta", status: "submitted" })
+      );
+
+      const rejected = await run(
+        listCases({ actor, search: "CaseBeta", status: "rejected" })
+      );
+
+      expect({
+        rejectedCount: rejected.length,
+        submittedIds: submitted.map((row) => row.id),
+      }).toStrictEqual({ rejectedCount: 0, submittedIds: ["case-beta"] });
+    });
+  });
+});

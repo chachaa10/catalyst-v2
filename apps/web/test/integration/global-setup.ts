@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { Data, Effect } from "effect";
-import type { Vitest } from "vitest/node";
+import type { Vitest } from "vite-plus/test/node";
 
 import {
   databaseUrl,

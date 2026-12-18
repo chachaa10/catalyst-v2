@@ -1,12 +1,23 @@
 import { expect, test } from "@playwright/test";
 
-test("design system catalog renders", async ({ page }) => {
+test("catalog navigation loads the actions section", async ({ page }) => {
   await page.goto("/design-system", { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle");
 
   await expect(
     page.getByRole("heading", { name: "Design system" })
   ).toBeVisible();
   await expect(page.getByText("Color tokens", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Actions", exact: true }).click();
+
+  await expect(page).toHaveURL(/#actions$/u);
+  await expect(
+    page.getByRole("heading", { name: "Actions", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("Buttons and toggles.", { exact: false })
+  ).toBeVisible();
 });
 
 test("theme toggle switches dark mode", async ({ page }) => {

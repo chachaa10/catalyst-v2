@@ -3,8 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { seedE2eAdminFixture } from "./admin.fixture";
 import { prepareE2eDatabase } from "./database";
-import { baseURL, databaseNameOf, e2eDatabaseUrl } from "./env";
+import {
+  baseURL,
+  databaseNameOf,
+  e2eDatabaseUrl,
+  guardE2eDatabase,
+} from "./env";
 import { startStorageStub, stopStorageStub } from "./storage-stub";
 
 const warmHydration = async (page: Page, attempt: number) => {
@@ -60,6 +66,8 @@ const globalSetup = async () => {
   prepareE2eDatabase();
 
   const storage = await startStorageStub();
+
+  await seedE2eAdminFixture(guardE2eDatabase(e2eDatabaseUrl()));
 
   await warmDesignSystem();
 

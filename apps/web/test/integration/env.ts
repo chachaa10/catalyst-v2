@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { LOCAL_DATABASE_URL } from "@catalyst-v2/db";
-import { inject } from "vitest";
+import { inject } from "vite-plus/test";
 
 import { loadEnvFile } from "../load-env";
 
@@ -42,7 +42,9 @@ export const guardTestDatabase = (url: string) => {
   }
 
   if (name === databaseNameOf(LOCAL_DATABASE_URL)) {
-    throw new Error("Refuse to run: the test database is the development database.");
+    throw new Error(
+      "Refuse to run: the test database is the development database."
+    );
   }
 
   return url;
