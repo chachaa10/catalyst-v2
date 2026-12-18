@@ -1,5 +1,6 @@
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
+import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { AcademicsRepository } from "./ports/academics-repository";
@@ -52,8 +53,8 @@ export const getSection = Effect.fn("academics.getSection")(
 export const createSection = Effect.fn("academics.createSection")(
   function* createSection(input: {
     actor: Actor;
-    code: string;
     programCode: string;
+    sectionLetter: string;
     termCode: string;
   }) {
     yield* authorize({
@@ -62,12 +63,19 @@ export const createSection = Effect.fn("academics.createSection")(
       resource: "section",
       targetType: "section",
     });
+
+    const sectionLetter = input.sectionLetter.trim();
+
+    if (!/^[A-Za-z]$/u.test(sectionLetter)) {
+      return yield* validationError("Choose a section letter from A to Z.");
+    }
+
     const repository = yield* AcademicsRepository;
 
     return yield* repository.createSection({
       actorId: input.actor.userId,
-      code: input.code,
       programCode: input.programCode,
+      sectionLetter,
       termCode: input.termCode,
     });
   }

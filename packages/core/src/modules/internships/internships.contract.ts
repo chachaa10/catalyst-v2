@@ -19,10 +19,7 @@ export const postingFormSchema = Schema.Struct({
     Schema.String.pipe(
       Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
     )
-  ).pipe(
-    Schema.optional,
-    Schema.withDecodingDefault(Effect.succeed(null))
-  ),
+  ).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(null))),
   description: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
@@ -91,13 +88,9 @@ export const postingListQuerySchema = Schema.Struct({
   status: Schema.optional(postingStatusSchema),
 });
 
-export type PostingFormPayload = Schema.Schema.Type<
-  typeof postingFormSchema
->;
+export type PostingFormPayload = Schema.Schema.Type<typeof postingFormSchema>;
 
-export type ClosePostingPayload = Schema.Schema.Type<
-  typeof closePostingSchema
->;
+export type ClosePostingPayload = Schema.Schema.Type<typeof closePostingSchema>;
 
 export type PostingListQuery = Schema.Schema.Type<
   typeof postingListQuerySchema

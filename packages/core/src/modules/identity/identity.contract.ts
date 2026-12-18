@@ -1,8 +1,15 @@
 import { roles, scopeTypes } from "@core/shared/roles";
 import { Schema } from "effect";
 
-import { permissionActions, permissionResources } from "./domain/permissions.js";
-import { reasonMaxLength, reasonMinLength, staffRoles } from "./domain/staff.js";
+import {
+  permissionActions,
+  permissionResources,
+} from "./domain/permissions.js";
+import {
+  reasonMaxLength,
+  reasonMinLength,
+  staffRoles,
+} from "./domain/staff.js";
 
 export const roleSchema = Schema.Literals(roles);
 export const scopeTypeSchema = Schema.Literals(scopeTypes);

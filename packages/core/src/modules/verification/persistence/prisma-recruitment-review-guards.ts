@@ -1,10 +1,10 @@
 import type { Database } from "@catalyst-v2/db";
 import type { CompanyDocumentType } from "@catalyst-v2/db/generated";
-import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
 
 export type ReviewClient = Pick<
   Database,
+  | "auditLog"
   | "company"
   | "companyDocument"
   | "companyRepresentative"
@@ -16,6 +16,7 @@ export type ReviewClient = Pick<
 
 export interface CompanyFacts {
   archivedAt: Date | null;
+  assignedManagerId: bigint | null;
   createdAt: Date;
   employerUserId: bigint | null;
   id: bigint;
@@ -46,6 +47,7 @@ export interface RepresentativeFacts {
 
 export const companyFactsSelect = {
   archivedAt: true,
+  assignedManagerId: true,
   createdAt: true,
   employerUserId: true,
   id: true,
@@ -76,7 +78,7 @@ export const representativeFactsSelect = {
 
 export const companySubmissionStatus = (
   company: Pick<CompanyFacts, "status" | "verifiedAt">
-): RecruitmentSubmissionStatus | null => {
+) => {
   if (company.status === "verified") {
     return "approved";
   }
@@ -108,9 +110,7 @@ export const companyClosed = (
   return status === "approved" || status === "rejected";
 };
 
-export const documentSubmissionStatus = (
-  status: string
-): RecruitmentSubmissionStatus => {
+export const documentSubmissionStatus = (status: string) => {
   if (status === "accepted") {
     return "approved";
   }
@@ -132,7 +132,7 @@ export const representativeSubmissionStatus = (
     "isAuthorizedRepresentative" | "status"
   >,
   proofStatus: string | null
-): RecruitmentSubmissionStatus | null => {
+) => {
   if (representative.status !== "active") {
     return "rejected";
   }
@@ -190,7 +190,7 @@ export const findRepresentativeBySlug = async (
 export const resolveRecruitmentSubject = async (
   client: ReviewClient,
   requestId: string
-): Promise<RecruitmentSubject | null> => {
+) => {
   const representative = await findRepresentativeBySlug(client, requestId);
 
   if (representative !== null) {
@@ -200,7 +200,11 @@ export const resolveRecruitmentSubject = async (
     });
 
     if (company !== null) {
-      return { company, kind: "representative_authority", representative };
+      return {
+        company,
+        kind: "representative_authority",
+        representative,
+      } satisfies RecruitmentSubject;
     }
   }
 
@@ -210,7 +214,11 @@ export const resolveRecruitmentSubject = async (
     return null;
   }
 
-  return { company, kind: "company_registration", representative: null };
+  return {
+    company,
+    kind: "company_registration",
+    representative: null,
+  } satisfies RecruitmentSubject;
 };
 
 export const latestCompanyDocument = async (

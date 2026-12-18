@@ -69,7 +69,7 @@ const reviewerName = async (
 const companyRow = async (
   client: TxClient | Database,
   company: CompanyFacts
-): Promise<RecruitmentReviewRow> => {
+) => {
   const latestDoc = await client.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: { createdAt: true, versionNo: true },
@@ -94,14 +94,14 @@ const companyRow = async (
     membershipId: null,
     registrationNumber: company.registrationNumber,
     submittedAt: latestDoc?.createdAt.toISOString() ?? null,
-  };
+  } satisfies RecruitmentReviewRow;
 };
 
 const representativeRow = async (
   client: TxClient | Database,
   representative: RepresentativeFacts,
   company: CompanyFacts
-): Promise<RecruitmentReviewRow> => {
+) => {
   const proof = await latestCompanyDocument(
     client,
     company.id,
@@ -131,14 +131,14 @@ const representativeRow = async (
     membershipId: representative.slug,
     registrationNumber: company.registrationNumber,
     submittedAt: proof === null ? null : proof.updatedAt.toISOString(),
-  };
+  } satisfies RecruitmentReviewRow;
 };
 
 const rowForSubject = async (
   client: TxClient | Database,
   subject: RecruitmentSubject,
   managerOverride: string | null = null
-): Promise<RecruitmentReviewRow> => {
+) => {
   const row =
     subject.kind === "representative_authority"
       ? await representativeRow(client, subject.representative, subject.company)
@@ -281,27 +281,30 @@ const linkEvidence = async (
   files: readonly { id: bigint }[]
 ) => {
   const latest = await latestCompanyDocument(client, company.id, documentType);
-  let versionNo = (latest?.versionNo ?? 0) + 1;
-  let lastSlug = "";
+  const versionNo = (latest?.versionNo ?? 0) + 1;
 
-  for (const file of files) {
-    const created = await client.companyDocument.create({
-      data: {
-        companyId: company.id,
-        documentType,
-        fileId: file.id,
-        slug: randomUUID(),
-        status: "submitted",
-        versionNo,
-      },
-      select: { slug: true },
-    });
+  const slugs = await Promise.all(
+    files.map(async (file, index) => {
+      const created = await client.companyDocument.create({
+        data: {
+          companyId: company.id,
+          documentType,
+          fileId: file.id,
+          slug: randomUUID(),
+          status: "submitted",
+          versionNo: versionNo + index,
+        },
+        select: { slug: true },
+      });
 
-    lastSlug = created.slug;
-    versionNo += 1;
-  }
+      return created.slug;
+    })
+  );
 
-  return { lastSlug, revision: versionNo - 1 };
+  return {
+    lastSlug: slugs.at(-1) ?? "",
+    revision: versionNo - 1 + slugs.length,
+  };
 };
 
 const revisionFor = async (client: TxClient, subject: RecruitmentSubject) => {
@@ -389,20 +392,15 @@ const decideCompany = async (
   const newStatus = companyDbStatusFor(input.decision);
   const dbDecision = companyDecisionFor(input.decision);
 
-  const companyData: {
-    status: typeof newStatus;
-    statusReason: string | null;
-    verifiedAt?: Date;
-    verifiedById?: bigint;
-  } = {
-    status: newStatus,
-    statusReason: input.reason,
-  };
-
-  if (newStatus === "verified") {
-    companyData.verifiedAt = new Date();
-    companyData.verifiedById = managerId;
-  }
+  const companyData: Prisma.CompanyUncheckedUpdateInput =
+    newStatus === "verified"
+      ? {
+          status: newStatus,
+          statusReason: input.reason,
+          verifiedAt: new Date(),
+          verifiedById: managerId,
+        }
+      : { status: newStatus, statusReason: input.reason };
 
   await client.company.update({
     data: companyData,
@@ -463,6 +461,66 @@ const decideRepresentative = async (
   return status;
 };
 
+const assertCanSubmit = (
+  input: SubmitEvidenceInput,
+  membership: Awaited<ReturnType<typeof membershipFor>>
+) => {
+  if (!membership.active) {
+    throw conflictError(
+      "An active company membership is needed to act for the company."
+    );
+  }
+
+  if (
+    input.kind === "representative_authority" &&
+    input.membershipId !== null &&
+    membership.representative !== null &&
+    input.membershipId !== membership.representative.slug
+  ) {
+    throw conflictError("The request covers another representative.");
+  }
+};
+
+const applySubmission = async (
+  client: TxClient,
+  company: CompanyFacts,
+  input: SubmitEvidenceInput,
+  membership: Awaited<ReturnType<typeof membershipFor>>
+) => {
+  if (input.kind === "representative_authority") {
+    const representative = await ensureRepresentative(
+      client,
+      company,
+      input,
+      membership
+    );
+
+    return representative.slug;
+  }
+
+  const companyData: Prisma.CompanyUpdateInput = {};
+
+  if (input.registrationNumber !== null) {
+    companyData.registrationNumber = input.registrationNumber;
+  }
+
+  if (
+    company.status === "draft" ||
+    company.status === "needs_revision" ||
+    company.status === "rejected"
+  ) {
+    companyData.status = "pending_verification";
+    companyData.statusReason = null;
+  }
+
+  await client.company.update({
+    data: companyData,
+    where: { id: company.id },
+  });
+
+  return company.slug;
+};
+
 const companyRowsFor = async (
   db: Database,
   companyId: string | null | undefined
@@ -479,13 +537,9 @@ const companyRowsFor = async (
     where,
   });
 
-  const rows: RecruitmentReviewRow[] = [];
-
-  for (const company of companies) {
-    rows.push(await companyRow(db, company));
-  }
-
-  return rows;
+  return await Promise.all(
+    companies.map(async (company) => await companyRow(db, company))
+  );
 };
 
 const representativeRowsFor = async (
@@ -515,20 +569,20 @@ const representativeRowsFor = async (
     where,
   });
 
-  const rows: RecruitmentReviewRow[] = [];
+  const rows = await Promise.all(
+    representatives.map(async (representative) => {
+      const company = await db.company.findUnique({
+        select: companyFactsSelect,
+        where: { id: representative.companyId },
+      });
 
-  for (const representative of representatives) {
-    const company = await db.company.findUnique({
-      select: companyFactsSelect,
-      where: { id: representative.companyId },
-    });
+      return company === null
+        ? []
+        : [await representativeRow(db, representative, company)];
+    })
+  );
 
-    if (company !== null) {
-      rows.push(await representativeRow(db, representative, company));
-    }
-  }
-
-  return rows;
+  return rows.flat();
 };
 
 export const createPrismaRecruitmentReviewRepository = (db: Database) =>
@@ -680,8 +734,8 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
             query.companyId
           );
 
-          const rows = [...companyRows, ...representativeRows].sort((a, b) =>
-            a.createdAt.localeCompare(b.createdAt)
+          const rows = [...companyRows, ...representativeRows].toSorted(
+            (a, b) => a.createdAt.localeCompare(b.createdAt)
           );
 
           return query.openOnly
@@ -723,20 +777,7 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
             const company = await requireCompany(tx, input.companyId);
             const membership = await membershipFor(tx, company, input.actorId);
 
-            if (!membership.active) {
-              throw conflictError(
-                "An active company membership is needed to act for the company."
-              );
-            }
-
-            if (
-              input.kind === "representative_authority" &&
-              input.membershipId !== null &&
-              membership.representative !== null &&
-              input.membershipId !== membership.representative.slug
-            ) {
-              throw conflictError("The request covers another representative.");
-            }
+            assertCanSubmit(input, membership);
 
             const files = await resolveFiles(tx, input);
 
@@ -746,42 +787,13 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
                 : "registration";
 
             const linked = await linkEvidence(tx, company, documentType, files);
-            let requestId = company.slug;
 
-            if (input.kind === "representative_authority") {
-              const representative = await ensureRepresentative(
-                tx,
-                company,
-                input,
-                membership
-              );
-
-              requestId = representative.slug;
-            } else {
-              const companyData: {
-                registrationNumber?: string;
-                status?: "pending_verification";
-                statusReason?: string | null;
-              } = {};
-
-              if (input.registrationNumber !== null) {
-                companyData.registrationNumber = input.registrationNumber;
-              }
-
-              if (
-                company.status === "draft" ||
-                company.status === "needs_revision" ||
-                company.status === "rejected"
-              ) {
-                companyData.status = "pending_verification";
-                companyData.statusReason = null;
-              }
-
-              await tx.company.update({
-                data: companyData,
-                where: { id: company.id },
-              });
-            }
+            const requestId = await applySubmission(
+              tx,
+              company,
+              input,
+              membership
+            );
 
             await appendAuditRow(tx, {
               action: "recruitment.submit",

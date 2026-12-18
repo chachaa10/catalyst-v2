@@ -41,7 +41,9 @@ const placementRouteOf = (value: string) =>
     ? ("outside" satisfies PlacementRoute)
     : ("portal" satisfies PlacementRoute);
 
-const narrativeStatusViewOf = (value: string): NarrativeStatusView => {
+const narrativeStatusViewOf: (value: string) => NarrativeStatusView = (
+  value
+) => {
   if (
     value === "none" ||
     value === "in_review" ||
@@ -54,7 +56,7 @@ const narrativeStatusViewOf = (value: string): NarrativeStatusView => {
   return "none" satisfies NarrativeStatusView;
 };
 
-const warStatusViewOf = (value: string): WarStatusView => {
+const warStatusViewOf: (value: string) => WarStatusView = (value) => {
   if (
     value === "none" ||
     value === "draft" ||

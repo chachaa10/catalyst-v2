@@ -49,9 +49,7 @@ export const decideClearanceSchema = Schema.Struct({
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
   decision: clearanceDecisionSchema,
-  endsAt: Schema.optional(
-    Schema.String.pipe(Schema.check(Schema.isTrimmed()))
-  ),
+  endsAt: Schema.optional(Schema.String.pipe(Schema.check(Schema.isTrimmed()))),
   expectedRevision: Schema.NumberFromString.pipe(
     Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))
   ),
@@ -125,9 +123,7 @@ export const warDaySchema = Schema.Struct({
 });
 
 export const warDraftSchema = Schema.Struct({
-  days: Schema.Array(warDaySchema).pipe(
-    Schema.check(Schema.isMinLength(1))
-  ),
+  days: Schema.Array(warDaySchema).pipe(Schema.check(Schema.isMinLength(1))),
   department: Schema.optional(
     Schema.String.pipe(
       Schema.check(Schema.isTrimmed(), Schema.isMaxLength(120))
@@ -150,10 +146,7 @@ export const warDraftSchema = Schema.Struct({
 
 export const submitSignedWarSchema = Schema.Struct({
   contentSha256: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isPattern(/^[0-9a-fA-F]{64}$/u)
-    )
+    Schema.check(Schema.isTrimmed(), Schema.isPattern(/^[0-9a-fA-F]{64}$/u))
   ),
   documentId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -215,9 +208,7 @@ export type DecideClearancePayload = Schema.Schema.Type<
   typeof decideClearanceSchema
 >;
 
-export type JournalEntryPayload = Schema.Schema.Type<
-  typeof journalEntrySchema
->;
+export type JournalEntryPayload = Schema.Schema.Type<typeof journalEntrySchema>;
 
 export type WarDraftPayload = Schema.Schema.Type<typeof warDraftSchema>;
 

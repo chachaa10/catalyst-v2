@@ -25,7 +25,7 @@ interface AuditRowSource {
   entitySlug: string | null;
   entityType: string;
   id: bigint;
-  newValues: unknown;
+  newValues: Prisma.JsonValue;
   reason: string | null;
   requestId: string | null;
 }
@@ -37,9 +37,21 @@ const OUTCOME_ALIASES = {
   success: "done",
 } satisfies Record<string, AuditOutcome>;
 
-const outcomeAliases: Record<string, AuditOutcome> = OUTCOME_ALIASES;
+const toOutcome: (outcome: string) => AuditOutcome = (outcome) => {
+  if (outcome === "denied") {
+    return OUTCOME_ALIASES.denied;
+  }
 
-const toOutcome = (outcome: string) => outcomeAliases[outcome] ?? "done";
+  if (outcome === "failed") {
+    return OUTCOME_ALIASES.failed;
+  }
+
+  if (outcome === "success") {
+    return OUTCOME_ALIASES.success;
+  }
+
+  return OUTCOME_ALIASES.done;
+};
 
 const isAuditMetadataValue = (value: unknown): value is AuditMetadataValue => {
   if (
@@ -69,27 +81,30 @@ const isAuditMetadata = (value: unknown): value is AuditMetadata =>
 
 const AuditMetadataSchema = Schema.declare<AuditMetadata>(isAuditMetadata);
 
-const isText = (value: unknown) => Schema.is(Schema.String)(value);
+const isText = (value: Prisma.JsonValue | undefined) =>
+  Schema.is(Schema.String)(value);
 
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
 
-const storedMetadata = (value: unknown) => {
+const storedMetadata = (value: Prisma.JsonValue) => {
   if (!Predicate.isObject(value) || Array.isArray(value)) {
     return null;
   }
 
-  const { metadata, outcome, ...rest } = value as Record<string, unknown>;
+  const rest = Object.fromEntries(
+    Object.entries(value).filter(([key]) => key !== "outcome")
+  );
 
   return Schema.is(AuditMetadataSchema)(rest) ? rest : null;
 };
 
-const storedOutcome = (value: unknown) => {
+const storedOutcome = (value: Prisma.JsonValue) => {
   if (!Predicate.isObject(value) || Array.isArray(value)) {
     return "done";
   }
 
-  const { outcome } = value as Record<string, unknown>;
+  const { outcome } = value;
 
   return isText(outcome) ? toOutcome(outcome) : "done";
 };

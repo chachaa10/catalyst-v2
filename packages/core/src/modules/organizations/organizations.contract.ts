@@ -129,9 +129,7 @@ export type MembershipListQuery = Schema.Schema.Type<
 
 export type CompanyProfile = Schema.Schema.Type<typeof companyProfileSchema>;
 
-export type DecideCompanyInput = Schema.Schema.Type<
-  typeof decideCompanySchema
->;
+export type DecideCompanyInput = Schema.Schema.Type<typeof decideCompanySchema>;
 
 export type DecideMembershipInput = Schema.Schema.Type<
   typeof decideMembershipSchema

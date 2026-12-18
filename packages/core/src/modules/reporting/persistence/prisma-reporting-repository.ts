@@ -372,9 +372,9 @@ const addToTotals = (
   }
 };
 
-const dbPlacementStatusesFor = (
+const dbPlacementStatusesFor: (
   status: PlacementStatus | null
-): DbPlacementStatus[] | null => {
+) => DbPlacementStatus[] | null = (status) => {
   if (status === "completed") {
     return ["completed"];
   }
@@ -507,9 +507,9 @@ const readOjtAggregateData = async (
   return accumulateOjt(placements);
 };
 
-const completionDbStatusesFor = (
+const completionDbStatusesFor: (
   status: string | null | undefined
-): DbPlacementStatus[] | null => {
+) => DbPlacementStatus[] | null = (status) => {
   if (status === "completed") {
     return ["completed"];
   }
@@ -1357,9 +1357,9 @@ const domainStatusFor = (status: string) => {
   return "submitted";
 };
 
-const dbStatusesFor = (
+const dbStatusesFor: (
   status: DataRequestStatus | null | undefined
-): DbPrivacyRequestStatus[] | null => {
+) => DbPrivacyRequestStatus[] | null = (status) => {
   if (status === "approved") {
     return ["approved", "fulfilled"];
   }
@@ -1398,18 +1398,12 @@ type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
   select: typeof privacySelect;
 }>;
 
-const noHolidays: ReadonlySet<string> = new Set<string>();
-
-const toDataRequestRow = (
+const toDataRequestRow: (
   request: PrivacyRecord,
   now: Date,
-  actionTaken: string | null = null
-): DataRequestRow => {
-  const age = schoolDaysBetween(
-    request.createdAt,
-    request.decidedAt ?? now,
-    noHolidays
-  );
+  actionTaken?: string | null
+) => DataRequestRow = (request, now, actionTaken = null) => {
+  const age = schoolDaysBetween(request.createdAt, request.decidedAt ?? now);
 
   const status = domainStatusFor(request.status);
 
@@ -1742,9 +1736,9 @@ interface ArchivedPlacementLike {
   }[];
 }
 
-const toArchivedPlacementRecord = (
+const toArchivedPlacementRecord: (
   placement: ArchivedPlacementLike
-): ArchiveRecord => {
+) => ArchiveRecord = (placement) => {
   const documents =
     placement.weeklyReports.filter((report) => report.supportingFileId !== null)
       .length +
@@ -1795,10 +1789,10 @@ const toArchivedPlacementRecord = (
   };
 };
 
-const readArchivedPlacement = async (
+const readArchivedPlacement: (
   db: Db,
   id: string
-): Promise<ArchiveRecord | null> => {
+) => Promise<ArchiveRecord | null> = async (db, id) => {
   const placement = await db.placement.findUnique({
     include: {
       company: { select: { registeredName: true } },
@@ -1831,10 +1825,10 @@ const readArchivedPlacement = async (
   return toArchivedPlacementRecord(placement);
 };
 
-const readArchivedTerm = async (
+const readArchivedTerm: (
   db: Db,
   id: string
-): Promise<ArchiveRecord | null> => {
+) => Promise<ArchiveRecord | null> = async (db, id) => {
   const term = await db.academicTerm.findUnique({
     include: { _count: { select: { sections: true } } },
     where: { slug: id },
@@ -1862,10 +1856,10 @@ const readArchivedTerm = async (
   };
 };
 
-const readArchivedSection = async (
+const readArchivedSection: (
   db: Db,
   id: string
-): Promise<ArchiveRecord | null> => {
+) => Promise<ArchiveRecord | null> = async (db, id) => {
   const section = await db.section.findUnique({
     include: {
       _count: { select: { enrollments: true } },
@@ -1910,7 +1904,9 @@ interface ArchivedAuditLike {
   readonly reason: string | null;
 }
 
-const toArchivedAuditRecord = (event: ArchivedAuditLike): ArchiveRecord => {
+const toArchivedAuditRecord: (event: ArchivedAuditLike) => ArchiveRecord = (
+  event
+) => {
   const target =
     event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId));
 
@@ -1930,10 +1926,10 @@ const toArchivedAuditRecord = (event: ArchivedAuditLike): ArchiveRecord => {
   };
 };
 
-const readArchivedAudit = async (
+const readArchivedAudit: (
   db: Db,
   id: string
-): Promise<ArchiveRecord | null> => {
+) => Promise<ArchiveRecord | null> = async (db, id) => {
   const numericId = toBigIntId(id);
 
   if (numericId === null) {
@@ -1949,10 +1945,10 @@ const readArchivedAudit = async (
   return toArchivedAuditRecord(event);
 };
 
-const readArchiveRecordData = async (
+const readArchiveRecordData: (
   db: Db,
   input: { id: string; type: string }
-): Promise<ArchiveRecord | null> => {
+) => Promise<ArchiveRecord | null> = async (db, input) => {
   if (input.type === "placement") {
     return await readArchivedPlacement(db, input.id);
   }

@@ -137,7 +137,9 @@ const netOf = (row: {
 
 const weekStartOf = (value: string | Date) => dateOnly(new Date(value));
 
-const placementStatusToDomain = (status: string): PlacementStatusView => {
+const placementStatusToDomain: (status: string) => PlacementStatusView = (
+  status
+) => {
   if (status === "completed") {
     return "completed";
   }
@@ -354,6 +356,41 @@ const adviserIdForScope = async (
   return assignment?.adviserId ?? null;
 };
 
+const adviserHasScopeAssignment = async (
+  client: TransactionClient,
+  input: {
+    adviserId: bigint;
+    programId: bigint | null;
+    sectionId: bigint | null;
+    termId: bigint | null;
+  }
+) => {
+  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
+
+  if (input.sectionId !== null) {
+    ors.push({ sectionId: input.sectionId });
+  }
+
+  if (input.programId !== null) {
+    ors.push({ programId: input.programId });
+  }
+
+  if (input.termId !== null) {
+    ors.push({ termId: input.termId });
+  }
+
+  if (ors.length === 0) {
+    return false;
+  }
+
+  const assignment = await client.adviserAssignment.findFirst({
+    select: { id: true },
+    where: { adviserId: input.adviserId, OR: ors, status: "active" },
+  });
+
+  return assignment !== null;
+};
+
 const queueStudentNotice = async (
   client: TransactionClient,
   input: {
@@ -542,7 +579,9 @@ type SubmissionRecord = Prisma.DocumentSubmissionGetPayload<{
 
 type VersionRecord = SubmissionRecord["documentSubmissionVersions"][number];
 
-const evidenceOf = (versions: VersionRecord[]): FolderDraftFileRow[] =>
+const evidenceOf: (versions: VersionRecord[]) => FolderDraftFileRow[] = (
+  versions
+) =>
   versions.flatMap((version, index) => {
     const kind: ClearanceEvidenceKind | undefined =
       kindOf(paramsOf(version.submissionNotes).get("kind")) ??
@@ -1540,9 +1579,9 @@ const isEmptyDraft = (row: FolderDraftRow) =>
   row.outsideCompanyAddress === null &&
   row.files.length === 0;
 
-const narrativeStatusOf = (
+const narrativeStatusOf: (
   status: string
-): "accepted" | "in_review" | "returned" => {
+) => "accepted" | "in_review" | "returned" = (status) => {
   if (status === "approved") {
     return "accepted";
   }
@@ -1579,7 +1618,9 @@ const toNarrativeRow = (record: SubmissionRecord, approvedMinutes: number) => {
   };
 };
 
-const warStatusOf = (status: string): "in_review" | "recorded" | "returned" => {
+const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
+  status
+) => {
   if (status === "approved") {
     return "recorded";
   }
@@ -1723,7 +1764,8 @@ const reassignAdviserTx = async (
     where: { id: adviserId },
   });
 
-  const assignment = await adviserIdForScope(tx, {
+  const hasScopeAssignment = await adviserHasScopeAssignment(tx, {
+    adviserId,
     programId: placement.programId,
     sectionId: placement.sectionId,
     termId: placement.enrollment?.termId ?? null,
@@ -1733,7 +1775,7 @@ const reassignAdviserTx = async (
     adviser === null ||
     adviser.role !== "adviser" ||
     adviser.status !== "active" ||
-    assignment !== adviserId
+    !hasScopeAssignment
   ) {
     throw validationError("Choose an adviser of this school.");
   }

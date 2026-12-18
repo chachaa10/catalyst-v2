@@ -60,9 +60,9 @@ const ongoingApplicationStatuses: DbApplicationStatus[] = [
   "expired",
 ];
 
-const applicationStatusToDomain = (
+const applicationStatusToDomain: (
   status: DbApplicationStatus
-): ApplicationStatus => {
+) => ApplicationStatus = (status) => {
   if (status === "under_review") {
     return "under_review";
   }
@@ -98,9 +98,9 @@ const applicationStatusToDomain = (
   return "submitted";
 };
 
-const applicationStatusesToDatabase = (
+const applicationStatusesToDatabase: (
   status: ApplicationStatus
-): DbApplicationStatus[] => {
+) => DbApplicationStatus[] = (status) => {
   if (status === "under_review") {
     return ["under_review"];
   }
@@ -132,7 +132,9 @@ const applicationStatusesToDatabase = (
   return ["submitted"];
 };
 
-const offerStatusToDomain = (status: DbOfferStatus): OfferStatus => {
+const offerStatusToDomain: (status: DbOfferStatus) => OfferStatus = (
+  status
+) => {
   if (status === "accepted") {
     return "accepted";
   }
@@ -209,12 +211,7 @@ const nextStepFor = (record: ApplicationRecord) => {
   const [offer] = record.offers;
 
   if (offer === undefined || offer.status !== "pending") {
-    const empty: { at: string | null; note: string | null } = {
-      at: null,
-      note: null,
-    };
-
-    return empty;
+    return { at: null, note: null };
   }
 
   return {
@@ -223,7 +220,7 @@ const nextStepFor = (record: ApplicationRecord) => {
   };
 };
 
-const toRow = (record: ApplicationRecord): ApplicationRow => {
+const toRow: (record: ApplicationRecord) => ApplicationRow = (record) => {
   const [offer] = record.offers;
   const nextStep = nextStepFor(record);
 
@@ -244,7 +241,7 @@ const toRow = (record: ApplicationRecord): ApplicationRow => {
   };
 };
 
-const toDetail = (record: ApplicationRecord): ApplicationDetail => {
+const toDetail: (record: ApplicationRecord) => ApplicationDetail = (record) => {
   const [offer] = record.offers;
 
   return {
@@ -266,7 +263,7 @@ interface OfferRowSource {
   status: DbOfferStatus;
 }
 
-const toOffer = (offer: OfferRowSource): OfferRow => ({
+const toOffer: (offer: OfferRowSource) => OfferRow = (offer) => ({
   applicationId: offer.applicationSlug,
   id: offer.slug,
   responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
@@ -1480,7 +1477,7 @@ const placementProgramId = async (
     }
   }
 
-  const first = posting.postingPrograms[0];
+  const [first] = posting.postingPrograms;
 
   return first === undefined ? null : first.programId;
 };

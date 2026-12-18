@@ -3,16 +3,15 @@ import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
+  RecruitmentReviewRow,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { databaseError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import {
   companyClosed,
-  companyFactsSelect,
   companySubmissionStatus,
   documentSubmissionStatus,
-  findCompanyBySlug,
   latestProofStatus,
   latestReviewerId,
   representativeFactsSelect,
@@ -20,6 +19,11 @@ import {
   resolveRecruitmentSubject,
 } from "./prisma-recruitment-review-guards.js";
 import type { RecruitmentSubject } from "./prisma-recruitment-review-guards.js";
+
+export {
+  companyFactsSelect,
+  findCompanyBySlug,
+} from "./prisma-recruitment-review-guards.js";
 
 type RecruitmentReviewRepositoryPort =
   typeof RecruitmentReviewRepositoryKey.Service;
@@ -93,7 +97,7 @@ const buildRepresentativeRow = async (
     membershipId: representative.slug,
     registrationNumber: company.registrationNumber,
     submittedAt: latestProof?.createdAt.toISOString() ?? null,
-  };
+  } satisfies RecruitmentReviewRow;
 };
 
 const buildCompanyRow = async (
@@ -128,7 +132,7 @@ const buildCompanyRow = async (
     membershipId: null,
     registrationNumber: company.registrationNumber,
     submittedAt: latestDoc?.createdAt.toISOString() ?? null,
-  };
+  } satisfies RecruitmentReviewRow;
 };
 
 const buildRow = async (
@@ -176,13 +180,16 @@ const evidenceFor = async (db: Database, subject: RecruitmentSubject) => {
         document.file.uploadedById === representativeUserId
       );
     })
-    .map((document) => ({
-      id: document.file.slug,
-      fileName: document.file.originalFilename,
-      sizeBytes: Number(document.file.sizeBytes),
-      revision: document.versionNo,
-      status: documentSubmissionStatus(document.status),
-    }));
+    .map(
+      (document) =>
+        ({
+          id: document.file.slug,
+          fileName: document.file.originalFilename,
+          sizeBytes: Number(document.file.sizeBytes),
+          revision: document.versionNo,
+          status: documentSubmissionStatus(document.status),
+        }) satisfies CompanyManagerReviewDetail["evidence"][number]
+    );
 };
 
 const documentHistory = async (
@@ -274,7 +281,9 @@ const historyFor = async (
   const documents = await documentHistory(db, subject, names);
   const reviews = await companyReviewHistory(db, subject, names);
 
-  return [...documents, ...reviews].sort((a, b) => a.at.localeCompare(b.at));
+  return [...documents, ...reviews].toSorted((a, b) =>
+    a.at.localeCompare(b.at)
+  );
 };
 
 const ownerIdentity = async (db: Database, subject: CompanySubject) => {
@@ -454,5 +463,3 @@ export const company_managerReviewReads = (db: Database) =>
     RecruitmentReviewRepositoryPort,
     "readCompanyManagerDetail" | "readCompanyManagerEvidence"
   >;
-
-export { companyFactsSelect, findCompanyBySlug };

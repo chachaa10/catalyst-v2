@@ -90,7 +90,7 @@ const sectionCourseIdsFor = async (
   ];
 
   if (sectionIds.length === 0) {
-    return new Map();
+    return new Map<bigint, string>();
   }
 
   const assignments = await client.adviserAssignment.findMany({
@@ -126,10 +126,10 @@ const sectionCourseIdsFor = async (
   return bySection;
 };
 
-const toRow = (
+const toRow: (
   record: AnnouncementRecord,
   sectionCourseId: string
-): AnnouncementRow => ({
+) => AnnouncementRow = (record, sectionCourseId) => ({
   adviserName: record.author.name,
   body: record.body,
   endsAt: record.expiresAt?.toISOString() ?? null,

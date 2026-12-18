@@ -27,16 +27,12 @@ export const caseListQuerySchema = Schema.Struct({
 });
 
 export const assignCaseSchema = Schema.Struct({
-  company_managerId: Schema.String.pipe(
-    Schema.check(Schema.isMinLength(1))
-  ),
+  company_managerId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   caseId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
 export const reassignCaseSchema = Schema.Struct({
-  company_managerId: Schema.String.pipe(
-    Schema.check(Schema.isMinLength(1))
-  ),
+  company_managerId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   caseId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   reason: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
@@ -54,9 +50,7 @@ export type CaseListQuery = Schema.Schema.Type<typeof caseListQuerySchema>;
 
 export type AssignCaseInput = Schema.Schema.Type<typeof assignCaseSchema>;
 
-export type ReassignCaseInput = Schema.Schema.Type<
-  typeof reassignCaseSchema
->;
+export type ReassignCaseInput = Schema.Schema.Type<typeof reassignCaseSchema>;
 
 export type ReopenCaseInput = Schema.Schema.Type<typeof reopenCaseSchema>;
 
@@ -68,14 +62,10 @@ export const recruitmentSubmissionStatusSchema = Schema.Literals(
   recruitmentSubmissionStatuses
 );
 
-export const recruitmentDecisionSchema = Schema.Literals(
-  recruitmentDecisions
-);
+export const recruitmentDecisionSchema = Schema.Literals(recruitmentDecisions);
 
 const documentIdsSchema = Schema.Array(
-  Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
-  )
+  Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
 ).pipe(
   Schema.check(
     Schema.isMinLength(1),
@@ -91,9 +81,7 @@ export const submitCompanyRegistrationSchema = Schema.Struct({
   ),
   documentIds: documentIdsSchema,
   registrationNumber: Schema.optional(
-    Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80))
-    )
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
   ),
 });
 
@@ -119,9 +107,7 @@ export const assignReviewRequestSchema = Schema.Struct({
 export const decideReviewRequestSchema = Schema.Struct({
   decision: recruitmentDecisionSchema,
   decisionItem: Schema.optional(
-    Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80))
-    )
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
   ),
   expectedRevision: Schema.NumberFromString.pipe(
     Schema.check(Schema.isInt(), Schema.isGreaterThan(0))

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   CreateDataRequestInput,
@@ -21,7 +21,7 @@ import type {
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
-import { databaseError } from "@core/shared/errors";
+import { conflictError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
@@ -32,6 +32,15 @@ type StudentsRepositoryContract = typeof StudentsRepository.Service;
 type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
 const PLACEHOLDER_DOMAIN = "@students.invalid";
+
+const isUniqueViolation = (cause: unknown) =>
+  cause instanceof Prisma.PrismaClientKnownRequestError &&
+  cause.code === "P2002";
+
+const saveStudentError = (message: string) => (cause: unknown) =>
+  isUniqueViolation(cause)
+    ? conflictError("This email or student ID is already in use.")
+    : databaseError(message);
 
 const placeholderEmail = (studentId: string) =>
   `${studentId.trim()}${PLACEHOLDER_DOMAIN}`;
@@ -54,7 +63,7 @@ const fullName = (row: {
     .toArray()
     .join(" ");
 
-const accountStateOf = (status: string): AccountState => {
+const accountStateOf: (status: string) => AccountState = (status) => {
   if (status === "active") {
     return "active";
   }
@@ -66,7 +75,9 @@ const accountStateOf = (status: string): AccountState => {
   return "none";
 };
 
-const placementStateOf = (status: string | undefined): PlacementState => {
+const placementStateOf: (status: string | undefined) => PlacementState = (
+  status
+) => {
   if (status === "completed") {
     return "completed";
   }
@@ -118,7 +129,7 @@ const studentSelect = {
 
 type StudentRecord = Prisma.UserGetPayload<{ select: typeof studentSelect }>;
 
-const toStudent = (row: StudentRecord): StudentRow => {
+const toStudent: (row: StudentRecord) => StudentRow = (row) => {
   const [enrollment] = row.enrollments;
   const [placement] = row.placementsStudent;
 
@@ -138,7 +149,7 @@ const toStudent = (row: StudentRecord): StudentRow => {
   };
 };
 
-const toDetail = (row: StudentRecord): StudentDetail => {
+const toDetail: (row: StudentRecord) => StudentDetail = (row) => {
   const [enrollment] = row.enrollments;
 
   return {
@@ -151,7 +162,9 @@ const toDetail = (row: StudentRecord): StudentDetail => {
   };
 };
 
-const studentScopeFor = (viewer: StudentViewer): Prisma.UserWhereInput => {
+const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
+  viewer
+) => {
   const userId = toBigIntId(viewer.userId) ?? -1n;
 
   if (viewer.role === "adviser") {
@@ -212,7 +225,9 @@ const studentScopeFor = (viewer: StudentViewer): Prisma.UserWhereInput => {
   return {};
 };
 
-const baseWhere = (viewer: StudentViewer): Prisma.UserWhereInput => ({
+const baseWhere: (viewer: StudentViewer) => Prisma.UserWhereInput = (
+  viewer
+) => ({
   ...studentScopeFor(viewer),
   archivedAt: null,
   role: "student",
@@ -500,7 +515,7 @@ type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
   select: typeof privacySelect;
 }>;
 
-const toDataRequest = (row: PrivacyRecord): DataRequestRow => ({
+const toDataRequest: (row: PrivacyRecord) => DataRequestRow = (row) => ({
   actionTaken: row.decisionReason,
   createdAt: row.createdAt,
   decision:
@@ -748,10 +763,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
           const row = await db.user.findFirst({
             select: { slug: true },
             where: {
-              archivedAt: null,
               email: { equals: email, mode: "insensitive" },
-              role: "student",
-              studentProfile: { isNot: null },
             },
           });
 
@@ -788,7 +800,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     saveStudent: (record: SaveStudentRecord) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not save the student."),
+        catch: saveStudentError("Could not save the student."),
         try: async () =>
           await db.$transaction(async (tx) => {
             const id = await saveStudentRecord(tx, {
@@ -807,7 +819,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     saveImportRows: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not save the import rows."),
+        catch: saveStudentError("Could not save the import rows."),
         try: async () => {
           await db.$transaction(async (tx) => {
             await Promise.all(

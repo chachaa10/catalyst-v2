@@ -151,6 +151,11 @@ export interface OrganizationsRepositoryPort {
     actorRole: string;
     company: CompanyProfileInput;
   }) => Effect.Effect<EmployerSignupResult, AppError>;
+  readonly registerEmployer: (input: {
+    actorId: string;
+    actorRole: string;
+    company: CompanyProfileInput;
+  }) => Effect.Effect<EmployerSignupResult, AppError>;
 }
 
 export class OrganizationsRepository extends Context.Service<

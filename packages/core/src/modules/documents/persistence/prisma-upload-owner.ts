@@ -13,6 +13,17 @@ type OwnerLookup = (
   input: DocumentOwnerQuery
 ) => Promise<string | null>;
 
+interface StudentProfileWhere {
+  slug?: string;
+  userId: bigint;
+}
+
+interface CompanyWhere {
+  archivedAt: null;
+  employerUserId: bigint;
+  slug?: string;
+}
+
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
 
@@ -23,7 +34,7 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
     return null;
   }
 
-  const where: { slug?: string; userId: bigint } = { userId };
+  const where: StudentProfileWhere = { userId };
   const ownerSlug = input.ownerId;
 
   if (hasText(ownerSlug)) {
@@ -85,7 +96,7 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
 
   const ownerSlug = input.ownerId;
 
-  const where: { archivedAt: null; employerUserId: bigint; slug?: string } = {
+  const where: CompanyWhere = {
     archivedAt: null,
     employerUserId: userId,
   };

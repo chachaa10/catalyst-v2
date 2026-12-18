@@ -1,10 +1,8 @@
 export {
-  addHolidaySchema,
   createTermSchema,
   createSectionSchema,
   createSectionCourseSchema,
   assignSectionCourseSchema,
-  removeHolidaySchema,
   setProgramHoursTargetSchema,
   setProgramOjtStartSchema,
   setTermStateSchema,
@@ -19,7 +17,6 @@ export {
 } from "./academics.contract";
 
 export type {
-  AddHolidayPayload,
   CreateTermPayload,
   BulkReassignAdvisersPayload,
   CreateSectionPayload,
@@ -31,7 +28,6 @@ export type {
   ReassignAdviserPayload,
   UpdateTermPayload,
   UpdateSectionPayload,
-  RemoveHolidayPayload,
   UpdateCourseHoursPayload,
 } from "./academics.contract";
 
@@ -44,6 +40,7 @@ export {
   createTerm,
   getActiveTerm,
   getTerm,
+  listTermRanges,
   listTerms,
   restoreTerm,
   setTermState,
@@ -84,15 +81,19 @@ export { listAudit } from "./application/audit";
 
 export { listCourses, updateCourseHours } from "./application/courses";
 
-export {
-  addHoliday,
-  listHolidays,
-  removeHoliday,
-} from "./application/holidays";
-
 export { countSchoolDays } from "./application/school-days";
 
-export { normalizeSectionCode, sectionYearLevel } from "./domain/academics";
+export {
+  normalizeSectionCode,
+  overlapsAnyTerm,
+  sectionCodeFor,
+  sectionYearLevel,
+  termIdentityFor,
+  termOverlapMessage,
+  termRangeTooShort,
+  termRangeTooShortMessage,
+  termsOverlap,
+} from "./domain/academics";
 
 export {
   isSchoolDay,
@@ -106,7 +107,6 @@ export type {
   AdviserOption,
   AuditRow,
   CourseRow,
-  HolidayRow,
   PermissionRow,
   ProgramRow,
   RosterEntry,
@@ -116,6 +116,8 @@ export type {
   SectionDetail,
   SectionRow,
   StudentEnrollment,
+  TermDateRange,
   TermDetail,
   TermRow,
+  TermSemester,
 } from "./domain/academics";

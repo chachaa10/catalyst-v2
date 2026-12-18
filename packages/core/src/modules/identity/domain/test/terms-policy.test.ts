@@ -1,5 +1,5 @@
 import { termsToAccept } from "@core/modules/identity/domain/terms-policy";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const terms = (version: string, effectiveDay: number, publishedDay = 1) => ({
   effectiveAt: new Date(Date.UTC(2026, 10, effectiveDay)),

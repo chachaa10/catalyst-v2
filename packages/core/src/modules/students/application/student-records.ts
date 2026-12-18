@@ -166,7 +166,7 @@ export const saveStudent = Effect.fn("students.saveStudent")(
       const owner = yield* repository.findStudentByEmail(email);
 
       if (owner && owner.id !== input.id) {
-        return yield* conflictError("This email belongs to another student.");
+        return yield* conflictError("This email is already in use.");
       }
     }
 

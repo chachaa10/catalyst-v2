@@ -72,7 +72,7 @@ const jobSelect = {
   status: true,
 } as const;
 
-const notificationTypes: Record<string, NotificationType> = {
+const notificationTypes = {
   admin_company_submission: "company_verification",
   admin_data_request: "correction_request",
   admin_expiry_warning: "deadline",
@@ -85,10 +85,11 @@ const notificationTypes: Record<string, NotificationType> = {
   student_offer_expired: "offer",
   student_war_recorded: "weekly_report_review",
   student_war_returned: "weekly_report_review",
-};
+} as const satisfies Record<string, NotificationType>;
 
 const typeForTemplate = (template: string) =>
-  notificationTypes[template] ?? "new_message";
+  Object.entries(notificationTypes).find(([key]) => key === template)?.[1] ??
+  "new_message";
 
 type JsonInput = Prisma.JsonValue | undefined;
 
@@ -121,7 +122,9 @@ const templateOf = (job: JobRecord | null, fallback: string) => {
   return template.length > 0 ? template : fallback;
 };
 
-const statusOfJob = (jobStatus: string): NotificationRow["status"] => {
+type StatusOfJob = (jobStatus: string) => NotificationStatus;
+
+const statusOfJob: StatusOfJob = (jobStatus) => {
   if (jobStatus === "completed") {
     return "sent";
   }
@@ -535,6 +538,44 @@ const markAllReadImpl = (db: Database, input: { userId: string; now: Date }) =>
     },
   });
 
+const createDeliveryJob = async (
+  client: TxClient,
+  notification: NotificationRecord,
+  input: { error?: string | null; now: Date },
+  failed: boolean
+) =>
+  await client.job.create({
+    data: {
+      attempts: 1,
+      completedAt: failed ? null : input.now,
+      idempotencyKey: `notification:${notification.slug}:delivery:${randomUUID()}`,
+      jobType: "email_notification",
+      lastError: failed ? (input.error ?? "unknown") : null,
+      payload: { template: notification.notificationType },
+      status: failed ? "failed" : "completed",
+      subjectId: notification.id,
+      subjectSlug: notification.slug,
+      subjectType: "notification",
+    },
+  });
+
+const updateDeliveryJob = async (
+  client: TxClient,
+  job: JobRecord,
+  input: { error?: string | null; now: Date },
+  failed: boolean
+) =>
+  await client.job.update({
+    data: {
+      attempts: { increment: 1 },
+      completedAt: failed ? null : input.now,
+      lastError: failed ? (input.error ?? "unknown") : null,
+      leaseExpiresAt: null,
+      status: failed ? "failed" : "completed",
+    },
+    where: { id: job.id },
+  });
+
 const recordDeliveryImpl = (
   db: Database,
   input: {
@@ -558,33 +599,9 @@ const recordDeliveryImpl = (
         const job = await latestJobFor(tx, current.id);
         const failed = input.status === "failed";
 
-        if (job === null) {
-          await tx.job.create({
-            data: {
-              attempts: 1,
-              completedAt: failed ? null : input.now,
-              idempotencyKey: `notification:${current.slug}:delivery:${randomUUID()}`,
-              jobType: "email_notification",
-              lastError: failed ? (input.error ?? "unknown") : null,
-              payload: { template: current.notificationType },
-              status: failed ? "failed" : "completed",
-              subjectId: current.id,
-              subjectSlug: current.slug,
-              subjectType: "notification",
-            },
-          });
-        } else {
-          await tx.job.update({
-            data: {
-              attempts: { increment: 1 },
-              completedAt: failed ? null : input.now,
-              lastError: failed ? (input.error ?? "unknown") : null,
-              leaseExpiresAt: null,
-              status: failed ? "failed" : "completed",
-            },
-            where: { id: job.id },
-          });
-        }
+        await (job === null
+          ? createDeliveryJob(tx, current, input, failed)
+          : updateDeliveryJob(tx, job, input, failed));
 
         return await requireRow(tx, current.slug);
       }),

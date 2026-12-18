@@ -220,9 +220,9 @@ const latestTemplates = (records: TemplateRecord[]) => {
   });
 };
 
-const templatesWhere = (
+const templatesWhere: (
   sectionIds: bigint[]
-): Prisma.RequirementTemplateWhereInput => ({
+) => Prisma.RequirementTemplateWhereInput = (sectionIds) => ({
   requirement: {
     AND: [
       {

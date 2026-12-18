@@ -41,13 +41,13 @@ interface FileRecord {
   uploadedById: bigint;
 }
 
-const companyDocumentTypes: Record<string, DocumentType> = {
+const companyDocumentTypes = {
   business_permit: "business_license",
   other: "other",
   proof_of_authority: "representative_authority",
   registration: "registration",
   tax_id: "other",
-};
+} as const satisfies Record<string, DocumentType>;
 
 interface DerivedOwner {
   ownerId: string;
@@ -97,7 +97,10 @@ const fromCompanyDocument: OwnerDerivation = async (db, fileId) => {
     : {
         ownerId: document.company.slug,
         ownerType: "company",
-        type: companyDocumentTypes[document.documentType] ?? "other",
+        type:
+          Object.entries(companyDocumentTypes).find(
+            ([key]) => key === document.documentType
+          )?.[1] ?? "other",
       };
 };
 
@@ -185,22 +188,40 @@ const derivations: readonly OwnerDerivation[] = [
   fromTimeRecord,
 ];
 
-const deriveOwner = async (db: Database, file: FileRecord) => {
-  for (const derive of derivations) {
-    const owner = await derive(db, file.id);
+type OwnerDerivationAt = (
+  db: Database,
+  fileId: bigint,
+  index: number
+) => Promise<DerivedOwner | null>;
 
-    if (owner !== null) {
-      return owner;
-    }
+const deriveOwnerAt: OwnerDerivationAt = async (db, fileId, index) => {
+  const derive = derivations[index];
+
+  if (derive === undefined) {
+    return null;
   }
 
-  const fallback: DerivedOwner = {
+  const owner = await derive(db, fileId);
+
+  if (owner !== null) {
+    return owner;
+  }
+
+  return await deriveOwnerAt(db, fileId, index + 1);
+};
+
+const deriveOwner = async (db: Database, file: FileRecord) => {
+  const owner = await deriveOwnerAt(db, file.id, 0);
+
+  if (owner !== null) {
+    return owner;
+  }
+
+  return {
     ownerId: String(file.uploadedById),
     ownerType: "unowned",
     type: "other",
-  };
-
-  return fallback;
+  } satisfies DerivedOwner;
 };
 
 const toPrivateFile = (record: FileRecord, owner: DerivedOwner) => {

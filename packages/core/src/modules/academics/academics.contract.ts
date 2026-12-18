@@ -7,23 +7,10 @@ export type TermState = (typeof termStates)[number];
 export const termStateSchema = Schema.Literals(termStates);
 
 export const createTermSchema = Schema.Struct({
-  code: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(1),
-      Schema.isMaxLength(32)
-    )
-  ),
   endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
-  name: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(1),
-      Schema.isMaxLength(120)
-    )
-  ),
+  semester: Schema.Literals(["first", "second", "summer"]),
   startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
-  state: termStateSchema.pipe(
+  state: Schema.Literals(["planned", "active"]).pipe(
     Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("planned"))
   ),
@@ -40,26 +27,11 @@ export const setTermStateSchema = Schema.Struct({
   state: termStateSchema,
 });
 
-export type SetTermStatePayload = Schema.Schema.Type<
-  typeof setTermStateSchema
->;
+export type SetTermStatePayload = Schema.Schema.Type<typeof setTermStateSchema>;
 
 export const updateTermSchema = Schema.Struct({
-  code: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(1),
-      Schema.isMaxLength(32)
-    )
-  ),
   endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
-  name: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(1),
-      Schema.isMaxLength(120)
-    )
-  ),
+  semester: Schema.Literals(["first", "second", "summer"]),
   startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
@@ -101,9 +73,11 @@ export const restoreRecordSchema = Schema.Struct({
 });
 
 export const createSectionSchema = Schema.Struct({
-  code: sectionCodeSchema,
   programCode: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  sectionLetter: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isPattern(/^[A-Za-z]$/u))
   ),
   termCode: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -160,12 +134,8 @@ export const bulkReassignAdvisersSchema = Schema.Struct({
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
   ids: Schema.Array(
-    Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
-    )
-  ).pipe(
-    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))
-  ),
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
   reason: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
     Schema.optional,
@@ -220,34 +190,4 @@ export const updateCourseHoursSchema = Schema.Struct({
 
 export type UpdateCourseHoursPayload = Schema.Schema.Type<
   typeof updateCourseHoursSchema
->;
-
-export const addHolidaySchema = Schema.Struct({
-  date: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
-  ),
-  name: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(1),
-      Schema.isMaxLength(120)
-    )
-  ),
-  termId: Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
-  ),
-});
-
-export type AddHolidayPayload = Schema.Schema.Type<
-  typeof addHolidaySchema
->;
-
-export const removeHolidaySchema = Schema.Struct({
-  id: Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
-  ),
-});
-
-export type RemoveHolidayPayload = Schema.Schema.Type<
-  typeof removeHolidaySchema
 >;

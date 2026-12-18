@@ -41,7 +41,7 @@ type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 const asAppError = (cause: unknown, fallback: string) =>
   cause instanceof AppError ? cause : databaseError(fallback);
 
-const statusOf = (company: CompanyFacts): VerificationStatus => {
+const statusOf = (company: CompanyFacts) => {
   if (company.status === "verified") {
     return "approved";
   }
@@ -69,25 +69,16 @@ const statusOf = (company: CompanyFacts): VerificationStatus => {
   return "closed_unapproved";
 };
 
-const companyStatusesFor = (status: VerificationStatus): DbCompanyStatus[] => {
-  if (status === "approved") {
-    return ["verified"];
-  }
-
-  if (status === "rejected") {
-    return ["rejected", "suspended"];
-  }
-
-  if (status === "submitted") {
-    return ["pending_verification", "needs_revision"];
-  }
-
-  if (status === "draft") {
-    return ["draft"];
-  }
-
-  return ["inactive", "archived"];
+const companyStatusesByStatus: Record<VerificationStatus, DbCompanyStatus[]> = {
+  approved: ["verified"],
+  closed_unapproved: ["inactive", "archived"],
+  draft: ["draft"],
+  rejected: ["rejected", "suspended"],
+  submitted: ["pending_verification", "needs_revision"],
 };
+
+const companyStatusesFor = (status: VerificationStatus) =>
+  companyStatusesByStatus[status];
 
 const decisionDateOf = (company: CompanyFacts) => {
   if (company.verifiedAt !== null) {
@@ -111,12 +102,15 @@ interface DerivedCase {
   reviewerName: string | null;
 }
 
+const effectiveReviewerId = async (db: ReviewClient, company: CompanyFacts) =>
+  company.assignedManagerId ?? (await latestReviewerId(db, company.id));
+
 const deriveCase = async (
   db: ReviewClient,
   company: CompanyFacts,
   names: ReadonlyMap<string, string>
 ) => {
-  const reviewerId = await latestReviewerId(db, company.id);
+  const reviewerId = await effectiveReviewerId(db, company);
 
   return {
     company,
@@ -130,15 +124,15 @@ const namesForReviewers = async (
   db: ReviewClient,
   companies: readonly CompanyFacts[]
 ) => {
-  const ids = new Set<bigint>();
+  const reviewerIds = await Promise.all(
+    companies.map(async (company) => await effectiveReviewerId(db, company))
+  );
 
-  for (const company of companies) {
-    const reviewerId = await latestReviewerId(db, company.id);
-
-    if (reviewerId !== null) {
-      ids.add(reviewerId);
-    }
-  }
+  const ids = new Set(
+    reviewerIds.filter(
+      (reviewerId): reviewerId is bigint => reviewerId !== null
+    )
+  );
 
   if (ids.size === 0) {
     return new Map<string, string>();
@@ -152,7 +146,7 @@ const namesForReviewers = async (
   return new Map(rows.map((row) => [String(row.id), row.name]));
 };
 
-const toRow = (derived: DerivedCase, now: Date): VerificationCaseRow => {
+const toRow = (derived: DerivedCase, now: Date) => {
   const { company } = derived;
   const status = statusOf(company);
   const decisionDate = decisionDateOf(company);
@@ -170,21 +164,22 @@ const toRow = (derived: DerivedCase, now: Date): VerificationCaseRow => {
     status,
     submittedAt: status === "draft" ? null : company.createdAt.toISOString(),
     termCode: "",
-  };
+  } satisfies VerificationCaseRow;
 };
 
 const toDetail = (
   derived: DerivedCase,
   now: Date,
   extra?: { reopenedAt: string | null; reopenedById: string | null }
-): VerificationCaseDetail => ({
-  ...toRow(derived, now),
-  decisionReason: derived.company.statusReason,
-  programId: "",
-  reopenedAt: extra?.reopenedAt ?? null,
-  reopenedById: extra?.reopenedById ?? null,
-  termId: "",
-});
+) =>
+  ({
+    ...toRow(derived, now),
+    decisionReason: derived.company.statusReason,
+    programId: "",
+    reopenedAt: extra?.reopenedAt ?? null,
+    reopenedById: extra?.reopenedById ?? null,
+    termId: "",
+  }) satisfies VerificationCaseDetail;
 
 const visibleToManager = (
   derived: DerivedCase,
@@ -216,6 +211,16 @@ const requireCompany = async (db: ReviewClient, slug: string) => {
   return company;
 };
 
+const assignedManagerIdOf = (managerId: string) => {
+  const assignedManagerId = toBigIntId(managerId);
+
+  if (assignedManagerId === null) {
+    throw validationError("Choose an company_manager account.");
+  }
+
+  return assignedManagerId;
+};
+
 const managerNameFor = async (
   db: Pick<Database, "user">,
   managerId: string
@@ -234,6 +239,25 @@ const managerNameFor = async (
   return manager?.name ?? null;
 };
 
+const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
+  const row = await db.auditLog.findFirst({
+    orderBy: { createdAt: "desc" },
+    select: { actorId: true, createdAt: true },
+    where: {
+      action: "case.reopen",
+      entitySlug: companySlug,
+      entityType: "company",
+    },
+  });
+
+  return row === null
+    ? undefined
+    : {
+        reopenedAt: row.createdAt.toISOString(),
+        reopenedById: row.actorId === null ? null : String(row.actorId),
+      };
+};
+
 const transientDetail = async (
   db: ReviewClient,
   company: CompanyFacts,
@@ -241,12 +265,20 @@ const transientDetail = async (
   now: Date,
   extra?: { reopenedAt: string | null; reopenedById: string | null }
 ) => {
-  const reviewerId = await latestReviewerId(db, company.id);
+  const reviewerId = await effectiveReviewerId(db, company);
+  const reopenExtra = extra ?? (await latestReopenExtra(db, company.slug));
 
   const detail = toDetail(
-    { company, reviewerId, reviewerName: null },
+    {
+      company,
+      reviewerId,
+      reviewerName:
+        reviewerId === null
+          ? null
+          : await managerNameFor(db, String(reviewerId)),
+    },
     now,
-    extra
+    reopenExtra
   );
 
   if (managerId === null) {
@@ -259,6 +291,33 @@ const transientDetail = async (
     company_managerName: await managerNameFor(db, managerId),
   };
 };
+
+const caseWhereFor = (query: {
+  search: string;
+  status?: VerificationStatus;
+}) => {
+  const search = query.search.trim();
+  const where: Prisma.CompanyWhereInput = {};
+
+  if (query.status !== undefined) {
+    where.status = { in: [...companyStatusesFor(query.status)] };
+  }
+
+  if (search !== "") {
+    where.registeredName = { contains: search, mode: "insensitive" };
+  }
+
+  return where;
+};
+
+const visibleCaseRows = (
+  derived: readonly DerivedCase[],
+  managerId: string | undefined,
+  now: Date
+) =>
+  derived.flatMap((entry) =>
+    visibleToManager(entry, managerId) ? [toRow(entry, now)] : []
+  );
 
 export const createPrismaVerificationRepository = (db: Database) =>
   ({
@@ -278,6 +337,16 @@ export const createPrismaVerificationRepository = (db: Database) =>
               throw conflictError("The case is not submitted.");
             }
 
+            const assignedManagerId = assignedManagerIdOf(
+              input.company_managerId
+            );
+
+            const updated = await tx.company.update({
+              data: { assignedManagerId },
+              select: companyFactsSelect,
+              where: { id: company.id },
+            });
+
             await appendAuditRow(tx, {
               action: "case.assign",
               actorId: input.actorId,
@@ -290,14 +359,14 @@ export const createPrismaVerificationRepository = (db: Database) =>
 
             return await transientDetail(
               tx,
-              company,
+              updated,
               input.company_managerId,
               new Date()
             );
           }),
       }),
 
-    closeCasesForTerm: (_termId: string) =>
+    closeCasesForTerm: () =>
       Effect.tryPromise({
         catch: () => databaseError("Could not close the cases."),
         try: async () =>
@@ -313,17 +382,19 @@ export const createPrismaVerificationRepository = (db: Database) =>
               },
             });
 
-            for (const company of companies) {
-              await appendAuditRow(tx, {
-                action: "case.close",
-                actorId: null,
-                actorRole: null,
-                outcome: "done",
-                reason: "The term ended before the decision.",
-                targetId: company.slug,
-                targetType: "company",
-              });
-            }
+            await Promise.all(
+              companies.map(async (company) => {
+                await appendAuditRow(tx, {
+                  action: "case.close",
+                  actorId: null,
+                  actorRole: null,
+                  outcome: "done",
+                  reason: "The term ended before the decision.",
+                  targetId: company.slug,
+                  targetType: "company",
+                });
+              })
+            );
 
             return companies.length;
           }),
@@ -349,7 +420,11 @@ export const createPrismaVerificationRepository = (db: Database) =>
               return null;
             }
 
-            return toDetail(derived, now);
+            return toDetail(
+              derived,
+              now,
+              await latestReopenExtra(db, company.slug)
+            );
           },
         });
       }),
@@ -386,40 +461,22 @@ export const createPrismaVerificationRepository = (db: Database) =>
         return yield* Effect.tryPromise({
           catch: () => databaseError("Could not read cases."),
           try: async () => {
-            const search = query.search.trim();
-            const where: Prisma.CompanyWhereInput = {};
-
-            if (query.status !== undefined) {
-              where.status = { in: [...companyStatusesFor(query.status)] };
-            }
-
-            if (search !== "") {
-              where.registeredName = { contains: search, mode: "insensitive" };
-            }
-
             const companies = await db.company.findMany({
               orderBy: { createdAt: "desc" },
               select: companyFactsSelect,
               take: 100,
-              where,
+              where: caseWhereFor(query),
             });
 
             const names = await namesForReviewers(db, companies);
-            const derived: DerivedCase[] = [];
 
-            for (const company of companies) {
-              derived.push(await deriveCase(db, company, names));
-            }
+            const derived = await Promise.all(
+              companies.map(
+                async (company) => await deriveCase(db, company, names)
+              )
+            );
 
-            const rows: VerificationCaseRow[] = [];
-
-            for (const entry of derived) {
-              if (visibleToManager(entry, query.company_managerId)) {
-                rows.push(toRow(entry, now));
-              }
-            }
-
-            return rows;
+            return visibleCaseRows(derived, query.company_managerId, now);
           },
         });
       }),
@@ -436,7 +493,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
         try: async () =>
           await db.$transaction(async (tx) => {
             const company = await requireCompany(tx, input.caseId);
-            const reviewerId = await latestReviewerId(tx, company.id);
+            const reviewerId = await effectiveReviewerId(tx, company);
 
             if (!canAssignCase(statusOf(company))) {
               throw conflictError("The case is not submitted.");
@@ -450,6 +507,16 @@ export const createPrismaVerificationRepository = (db: Database) =>
                 "The case already holds this company_manager."
               );
             }
+
+            const assignedManagerId = assignedManagerIdOf(
+              input.company_managerId
+            );
+
+            const updated = await tx.company.update({
+              data: { assignedManagerId },
+              select: companyFactsSelect,
+              where: { id: company.id },
+            });
 
             await appendAuditRow(tx, {
               action: "case.reassign",
@@ -468,7 +535,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
 
             return await transientDetail(
               tx,
-              company,
+              updated,
               input.company_managerId,
               new Date()
             );

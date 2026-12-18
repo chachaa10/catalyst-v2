@@ -7,10 +7,16 @@ import type { UserRole } from "@catalyst-v2/db/generated";
 import { trimReason } from "@core/modules/audit/domain/audit";
 import { appendAuditRow } from "@core/modules/audit/persistence/prisma-audit-repository";
 import type { IdentityRepository } from "@core/modules/identity/application/ports/identity-repository";
-import type { PermissionGrant } from "@core/modules/identity/domain/permissions";
+import type {
+  PermissionGrant,
+  PermissionGrantRow,
+} from "@core/modules/identity/domain/permissions";
 import {
+  blocksAdminLockout,
   defaultGrantsFor,
   grantKey,
+  isPermissionAction,
+  isPermissionResource,
   permissionActions,
   permissionResources,
 } from "@core/modules/identity/domain/permissions";
@@ -141,10 +147,15 @@ const programScope = async (db: ScopeDb, user: IdentityUser) => {
   };
 };
 
-const scopeFor = async (
+interface UserScope {
+  scopeId: string | null;
+  scopeType: ScopeType;
+}
+
+const scopeFor: (
   db: ScopeDb,
   user: IdentityUser
-): Promise<{ scopeId: string | null; scopeType: ScopeType }> => {
+) => Promise<UserScope> = async (db, user) => {
   const role = roleToDomain[user.role];
 
   if (role === "admin") {
@@ -165,10 +176,10 @@ const scopeFor = async (
   };
 };
 
-const toAssignment = async (
+const toAssignment: (
   db: ScopeDb,
   user: IdentityUser
-): Promise<RoleAssignment> => {
+) => Promise<RoleAssignment> = async (db, user) => {
   const scope = await scopeFor(db, user);
 
   return {
@@ -183,9 +194,7 @@ const toAssignment = async (
   };
 };
 
-const staffScope = (
-  user: IdentityUser
-): { scopeId: string | null; scopeType: ScopeType } => {
+const staffScope: (user: IdentityUser) => UserScope = (user) => {
   const role = roleToDomain[user.role];
 
   if (role === "admin") {
@@ -202,7 +211,7 @@ const staffScope = (
   };
 };
 
-const toStaffAccount = (user: IdentityUser): StaffAccount => {
+const toStaffAccount: (user: IdentityUser) => StaffAccount = (user) => {
   const scope = staffScope(user);
 
   return {
@@ -233,10 +242,113 @@ const accountAuditData = (input: {
   targetType: "account",
 });
 
-const permissionStorageError = () =>
-  Effect.fail(
-    databaseError("Permission changes cannot be stored in the current schema.")
+const grantRowKey = (row: { action: string; resource: string; role: string }) =>
+  `${row.role}:${row.resource}:${row.action}`;
+
+const mergeGrantRows = (
+  stored: readonly PermissionGrantRow[],
+  overrides: readonly PermissionGrantRow[] = []
+) => {
+  const byKey = new Map<string, PermissionGrantRow>();
+
+  for (const row of [...stored, ...overrides]) {
+    byKey.set(grantRowKey(row), row);
+  }
+
+  return allGrantRows().map((row) => byKey.get(grantRowKey(row)) ?? row);
+};
+
+const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
+  const byKey = new Map<string, PermissionGrantRow>();
+
+  for (const row of rows) {
+    byKey.set(grantRowKey(row), row);
+  }
+
+  return [...byKey.values()];
+};
+
+const loadGrantRows = async (client: Pick<Database, "permissionGrant">) => {
+  const stored = await client.permissionGrant.findMany();
+
+  return mergeGrantRows(
+    stored.flatMap((row) =>
+      isPermissionResource(row.resource) && isPermissionAction(row.action)
+        ? [
+            {
+              action: row.action,
+              allowed: row.allowed,
+              resource: row.resource,
+              role: roleToDomain[row.role],
+            } satisfies PermissionGrantRow,
+          ]
+        : []
+    )
   );
+};
+
+const upsertGrantRows = async (
+  client: Pick<Database, "permissionGrant">,
+  rows: readonly PermissionGrantRow[]
+) => {
+  await Promise.all(
+    rows.map(
+      async (row) =>
+        await client.permissionGrant.upsert({
+          create: {
+            action: row.action,
+            allowed: row.allowed,
+            resource: row.resource,
+            role: roleToDatabase[row.role],
+          },
+          update: { allowed: row.allowed },
+          where: {
+            role_resource_action: {
+              action: row.action,
+              resource: row.resource,
+              role: roleToDatabase[row.role],
+            },
+          },
+        })
+    )
+  );
+};
+
+const writeGrantRows = async (
+  client: Pick<Database, "auditLog" | "permissionGrant">,
+  input: {
+    action: string;
+    actorId: string;
+    actorRole: string;
+    rows: readonly PermissionGrantRow[];
+  }
+) => {
+  const rows = dedupeGrantRows(input.rows);
+
+  await upsertGrantRows(client, rows);
+  await appendAuditRow(client, {
+    action: input.action,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { count: rows.length },
+    outcome: "done",
+    targetId: null,
+    targetType: "permission",
+  });
+};
+
+const grantsChanged = (
+  effective: readonly PermissionGrantRow[],
+  rows: readonly PermissionGrantRow[]
+) => {
+  const byKey = new Map(
+    effective.map((row) => [grantRowKey(row), row.allowed])
+  );
+
+  return dedupeGrantRows(rows).some(
+    (row) => byKey.get(grantRowKey(row)) !== row.allowed
+  );
+};
 
 export const createPrismaIdentityRepository = (db: Database) =>
   ({
@@ -327,13 +439,66 @@ export const createPrismaIdentityRepository = (db: Database) =>
       }),
 
     grantsForRole: (role) =>
-      Effect.succeed(defaultGrantRows(role).filter((row) => row.allowed)),
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the permissions."),
+        try: async () => {
+          const rows = await loadGrantRows(db);
 
-    listGrants: Effect.succeed(allGrantRows()),
+          return rows.filter((row) => row.role === role && row.allowed);
+        },
+      }),
 
-    saveGrants: () => permissionStorageError(),
+    listGrants: Effect.tryPromise({
+      catch: () => databaseError("Could not read the permissions."),
+      try: async () => await loadGrantRows(db),
+    }),
 
-    publishGrants: () => permissionStorageError(),
+    saveGrants: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not save the permissions."),
+        try: async () => {
+          const rows = mergeGrantRows(await loadGrantRows(db), input.rows);
+
+          await db.$transaction(async (tx) => {
+            await writeGrantRows(tx, {
+              action: "identity.permission.save",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              rows: input.rows,
+            });
+          });
+
+          return rows;
+        },
+      }),
+
+    publishGrants: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not publish the permissions."),
+        try: async () => {
+          const effective = await loadGrantRows(db);
+          const candidate = mergeGrantRows(effective, input.rows);
+
+          if (blocksAdminLockout(candidate)) {
+            return { rows: effective, status: "lockout" as const };
+          }
+
+          if (!grantsChanged(effective, input.rows)) {
+            return { rows: effective, status: "unchanged" as const };
+          }
+
+          await db.$transaction(async (tx) => {
+            await writeGrantRows(tx, {
+              action: "identity.permission.publish",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              rows: input.rows,
+            });
+          });
+
+          return { rows: candidate, status: "changed" as const };
+        },
+      }),
 
     userExists: (userId) =>
       Effect.tryPromise({
@@ -408,6 +573,8 @@ export const createPrismaIdentityRepository = (db: Database) =>
               data: {
                 email: input.email,
                 givenName,
+                invitationTokenExpiresAt: input.expiresAt,
+                invitationTokenHash: input.tokenHash,
                 middleName: parsed?.middleName ?? null,
                 mustChangePassword: true,
                 name: input.name,

@@ -1,4 +1,12 @@
-import type { TermDetail } from "@core/modules/academics/domain/academics";
+import {
+  termIdentityFor,
+  termRangeTooShort,
+  termRangeTooShortMessage,
+} from "@core/modules/academics/domain/academics";
+import type {
+  TermDetail,
+  TermSemester,
+} from "@core/modules/academics/domain/academics";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { validationError } from "@core/shared/errors";
@@ -38,6 +46,20 @@ export const listTerms = Effect.fn("academics.listTerms")(
   }
 );
 
+export const listTermRanges = Effect.fn("academics.listTermRanges")(
+  function* listTermRanges(input: { actor: Actor }) {
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
+    const repository = yield* AcademicsRepository;
+
+    return yield* repository.listTermRanges;
+  }
+);
+
 export const getTerm = Effect.fn("academics.getTerm")(function* getTerm(input: {
   actor: Actor;
   id: string;
@@ -73,9 +95,8 @@ export const getActiveTerm = Effect.fn("academics.getActiveTerm")(
 export const createTerm = Effect.fn("academics.createTerm")(
   function* createTerm(input: {
     actor: Actor;
-    code: string;
     endsAt: string;
-    name: string;
+    semester: TermSemester;
     startsAt: string;
     state: string;
   }) {
@@ -92,10 +113,14 @@ export const createTerm = Effect.fn("academics.createTerm")(
       return yield* validationError("Enter valid start and end dates.");
     }
 
-    if (startsAt >= endsAt) {
-      return yield* validationError(
-        "The end date must be after the start date."
-      );
+    if (termRangeTooShort(input.startsAt, input.endsAt)) {
+      return yield* validationError(termRangeTooShortMessage);
+    }
+
+    const identity = termIdentityFor(input.startsAt, input.semester);
+
+    if (identity === null) {
+      return yield* validationError("Enter valid start and end dates.");
     }
 
     const repository = yield* AcademicsRepository;
@@ -103,9 +128,9 @@ export const createTerm = Effect.fn("academics.createTerm")(
     return yield* repository.createTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
-      code: input.code,
+      code: identity.code,
       endsAt,
-      name: input.name,
+      name: identity.name,
       startsAt,
       state: input.state,
     });
@@ -141,10 +166,9 @@ export const setTermState = Effect.fn("academics.setTermState")(
 export const updateTerm = Effect.fn("academics.updateTerm")(
   function* updateTerm(input: {
     actor: Actor;
-    code: string;
     endsAt: string;
     id: string;
-    name: string;
+    semester: TermSemester;
     startsAt: string;
   }) {
     yield* authorize({
@@ -161,10 +185,14 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
       return yield* validationError("Enter valid start and end dates.");
     }
 
-    if (startsAt >= endsAt) {
-      return yield* validationError(
-        "The end date must be after the start date."
-      );
+    if (termRangeTooShort(input.startsAt, input.endsAt)) {
+      return yield* validationError(termRangeTooShortMessage);
+    }
+
+    const identity = termIdentityFor(input.startsAt, input.semester);
+
+    if (identity === null) {
+      return yield* validationError("Enter valid start and end dates.");
     }
 
     const repository = yield* AcademicsRepository;
@@ -172,10 +200,10 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
     return yield* repository.updateTerm({
       actorId: input.actor.userId,
       actorRole: input.actor.role,
-      code: input.code,
+      code: identity.code,
       endsAt,
       id: input.id,
-      name: input.name,
+      name: identity.name,
       startsAt,
     });
   }

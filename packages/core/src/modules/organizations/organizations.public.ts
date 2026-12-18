@@ -21,6 +21,8 @@ export { listMemberships } from "./application/list-memberships";
 
 export { resubmitCompany } from "./application/resubmit-company";
 
+export { registerEmployer } from "./application/register-employer";
+
 export { signupEmployer } from "./application/signup-employer";
 
 export type {

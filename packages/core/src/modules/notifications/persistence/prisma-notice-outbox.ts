@@ -11,7 +11,7 @@ import { toBigIntId } from "@core/shared/keys";
 
 export type NoticeClient = Pick<Database, "job" | "notification">;
 
-const notificationTypes: Record<string, NotificationType> = {
+const notificationTypes = {
   admin_company_submission: "company_verification",
   admin_data_request: "correction_request",
   admin_expiry_warning: "deadline",
@@ -24,7 +24,11 @@ const notificationTypes: Record<string, NotificationType> = {
   student_offer_expired: "offer",
   student_war_recorded: "weekly_report_review",
   student_war_returned: "weekly_report_review",
-};
+} as const satisfies Record<string, NotificationType>;
+
+const notificationTypeFor = (template: string) =>
+  Object.entries(notificationTypes).find(([key]) => key === template)?.[1] ??
+  "new_message";
 
 export const appendNoticeOutbox = async (
   client: NoticeClient,
@@ -36,8 +40,7 @@ export const appendNoticeOutbox = async (
   const notification = await client.notification.create({
     data: {
       body: renderNoticeBody(input.payload.template, input.payload.variables),
-      notificationType:
-        notificationTypes[input.payload.template] ?? "new_message",
+      notificationType: notificationTypeFor(input.payload.template),
       recipientId: recipientId ?? 0n,
       slug,
       subjectSlug: input.payload.relatedId,

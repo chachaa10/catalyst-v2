@@ -58,8 +58,8 @@ export const studentFormSchema = Schema.Struct({
   yearLevel: Schema.NumberFromString.pipe(
     Schema.check(
       Schema.isInt(),
-      Schema.isGreaterThanOrEqualTo(1),
-      Schema.isLessThanOrEqualTo(6)
+      Schema.isGreaterThanOrEqualTo(3),
+      Schema.isLessThanOrEqualTo(4)
     )
   ),
 });
@@ -86,9 +86,7 @@ export const dataRequestSchema = Schema.Struct({
   type: Schema.Literals(dataRequestTypes),
 });
 
-export type StudentFormPayload = Schema.Schema.Type<
-  typeof studentFormSchema
->;
+export type StudentFormPayload = Schema.Schema.Type<typeof studentFormSchema>;
 
 export type ImportCsvPayload = Schema.Schema.Type<typeof importCsvSchema>;
 

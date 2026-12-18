@@ -94,9 +94,7 @@ export const respondOfferSchema = Schema.Struct({
 
 export const expireOffersSchema = Schema.Struct({
   now: Schema.optional(
-    Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
-    )
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
   ),
 });
 
@@ -125,14 +123,10 @@ export type WithdrawOfferPayload = Schema.Schema.Type<
   typeof withdrawOfferSchema
 >;
 
-export type RespondOfferPayload = Schema.Schema.Type<
-  typeof respondOfferSchema
->;
+export type RespondOfferPayload = Schema.Schema.Type<typeof respondOfferSchema>;
 
 export type ApplicationListQuery = Schema.Schema.Type<
   typeof applicationListQuerySchema
 >;
 
-export type ExpireOffersPayload = Schema.Schema.Type<
-  typeof expireOffersSchema
->;
+export type ExpireOffersPayload = Schema.Schema.Type<typeof expireOffersSchema>;

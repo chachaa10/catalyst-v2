@@ -29,7 +29,9 @@ type Client = Pick<
   "adviserAssignment" | "company" | "placement" | "timeRecord" | "user"
 >;
 
-const placementStatusToDomain = (status: string): PlacementStatus => {
+const placementStatusToDomain: (status: string) => PlacementStatus = (
+  status
+) => {
   if (status === "completed") {
     return "completed";
   }
@@ -41,7 +43,9 @@ const placementStatusToDomain = (status: string): PlacementStatus => {
   return "active";
 };
 
-const databaseStatusesFor = (status: PlacementStatus): DbPlacementStatus[] => {
+const databaseStatusesFor: (status: PlacementStatus) => DbPlacementStatus[] = (
+  status
+) => {
   if (status === "completed") {
     return ["completed"];
   }
@@ -101,7 +105,10 @@ const endsAtOf = (row: PlacementRecord) =>
     row.confirmedAt
   ).toISOString();
 
-const toRow = (row: PlacementRecord, adviserName: string): PlacementRow => ({
+const toRow: (row: PlacementRecord, adviserName: string) => PlacementRow = (
+  row,
+  adviserName
+) => ({
   adviserId: row.adviserId === null ? "" : String(row.adviserId),
   adviserName,
   companyName: row.company.registeredName,
@@ -220,10 +227,10 @@ interface EndPlacementInput {
   reason: string;
 }
 
-const endPlacementTx = async (
+const endPlacementTx: (
   tx: PlacementTransaction,
   input: EndPlacementInput
-): Promise<PlacementWrite<PlacementEnd>> => {
+) => Promise<PlacementWrite<PlacementEnd>> = async (tx, input) => {
   const current = await tx.placement.findFirst({
     select: { endedAt: true, endReason: true, slug: true, status: true },
     where: { slug: input.placementId },

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
+import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type {
   CompanyStatus as DbCompanyStatus,
   EmployerClaimStatus,
@@ -22,6 +23,7 @@ import type {
 import type {
   CompanyDecision,
   CompanyStatus,
+  MembershipDecision,
   MembershipStatus,
 } from "@core/modules/organizations/domain/company-policy";
 import {
@@ -37,9 +39,9 @@ import {
   validationError,
 } from "@core/shared/errors";
 import { slugify, toBigIntId } from "@core/shared/keys";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 
-const companyStatusToDomain = (status: string): CompanyStatus => {
+const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
   if (status === "verified") {
     return "approved";
   }
@@ -55,7 +57,9 @@ const companyStatusToDomain = (status: string): CompanyStatus => {
   return "pending";
 };
 
-const companyStatusToDatabase = (status: CompanyStatus): DbCompanyStatus[] => {
+const companyStatusToDatabase: (status: CompanyStatus) => DbCompanyStatus[] = (
+  status
+) => {
   if (status === "approved") {
     return ["verified"];
   }
@@ -71,7 +75,9 @@ const companyStatusToDatabase = (status: CompanyStatus): DbCompanyStatus[] => {
   return ["draft", "pending_verification"];
 };
 
-const membershipStatusToDomain = (status: string): MembershipStatus => {
+const membershipStatusToDomain: (status: string) => MembershipStatus = (
+  status
+) => {
   if (status === "approved") {
     return "active";
   }
@@ -83,9 +89,9 @@ const membershipStatusToDomain = (status: string): MembershipStatus => {
   return "pending";
 };
 
-const membershipStatusToDatabase = (
+const membershipStatusToDatabase: (
   status: MembershipStatus
-): EmployerClaimStatus[] => {
+) => EmployerClaimStatus[] = (status) => {
   if (status === "active") {
     return ["approved"];
   }
@@ -137,7 +143,9 @@ const companySelect = {
   website: true,
 } as const;
 
-const accreditationFor = (status: string): CompanyAccreditation | null => {
+const accreditationFor: (status: string) => CompanyAccreditation | null = (
+  status
+) => {
   if (status === "verified") {
     return "active";
   }
@@ -149,7 +157,7 @@ const accreditationFor = (status: string): CompanyAccreditation | null => {
   return null;
 };
 
-const toCompanyRow = (record: CompanyRecord): CompanyRow => ({
+const toCompanyRow: (record: CompanyRecord) => CompanyRow = (record) => ({
   accreditation: accreditationFor(record.status),
   activePlacements: record._count.placements,
   id: record.slug,
@@ -165,7 +173,7 @@ const toCompanyRow = (record: CompanyRecord): CompanyRow => ({
 const contactNameFor = (record: CompanyRecord) =>
   record.companyRepresentatives[0]?.fullName ?? "";
 
-const toCompanyDetail = (record: CompanyRecord): CompanyDetail => ({
+const toCompanyDetail: (record: CompanyRecord) => CompanyDetail = (record) => ({
   ...toCompanyRow(record),
   address: record.address,
   contactEmail: record.contactEmail,
@@ -182,10 +190,10 @@ const toCompanyDetail = (record: CompanyRecord): CompanyDetail => ({
   website: record.website,
 });
 
-const companyWhereFor = (viewer: {
+const companyWhereFor: (viewer: {
   role: string;
   userId: string;
-}): Prisma.CompanyWhereInput => {
+}) => Prisma.CompanyWhereInput = (viewer) => {
   const userId = toBigIntId(viewer.userId);
 
   if (viewer.role === "student") {
@@ -228,7 +236,7 @@ type ClaimRecord = Prisma.EmployerClaimGetPayload<{
   select: typeof claimSelect;
 }>;
 
-const toMembershipRow = (record: ClaimRecord): MembershipRow => ({
+const toMembershipRow: (record: ClaimRecord) => MembershipRow = (record) => ({
   companyName: record.company.registeredName,
   decidedAt: record.decidedAt?.toISOString() ?? null,
   id: record.slug,
@@ -252,6 +260,188 @@ const claimSelect = {
 
 const companySlug = (name: string) =>
   `${slugify(name, 32)}-${randomUUID().slice(0, 8)}`;
+
+const requireAccountId = (userId: string, message: string) => {
+  const id = toBigIntId(userId);
+
+  if (id === null) {
+    throw validationError(message);
+  }
+
+  return id;
+};
+
+const loadClaimCompany = async (
+  tx: Prisma.TransactionClient,
+  companyId: string
+) => {
+  const company = await tx.company.findFirst({
+    select: { id: true, registeredName: true, slug: true },
+    where: { archivedAt: null, slug: companyId },
+  });
+
+  if (company === null) {
+    throw new Error("Company not found");
+  }
+
+  return company;
+};
+
+const loadCompanyForDecision = async (
+  tx: Prisma.TransactionClient,
+  companyId: string
+) => {
+  const company = await tx.company.findFirst({
+    select: companySelect,
+    where: { archivedAt: null, slug: companyId },
+  });
+
+  if (company === null) {
+    throw notFoundError("Company not found.");
+  }
+
+  return company;
+};
+
+const databaseStatusForDecision: (
+  to: Exclude<CompanyStatus, "pending">
+) => DbCompanyStatus = (to) => (to === "approved" ? "verified" : to);
+
+const companyDecisionData = (
+  status: DbCompanyStatus,
+  reason: string,
+  reviewerId: bigint
+) => {
+  const data = {
+    status,
+    statusReason: reason.length > 0 ? reason : null,
+  };
+
+  if (status === "suspended") {
+    return { ...data, suspendedAt: new Date() };
+  }
+
+  if (status === "verified") {
+    return { ...data, verifiedAt: new Date(), verifiedById: reviewerId };
+  }
+
+  return data;
+};
+
+const membershipDecisionStatus = (
+  to: MembershipStatus,
+  decision: MembershipDecision
+) => {
+  if (to === "active") {
+    return "approved";
+  }
+
+  if (decision === "revoke") {
+    return "cancelled";
+  }
+
+  return "rejected";
+};
+
+const hasPrismaCode = (cause: unknown, code: string) =>
+  Predicate.isObject(cause) && "code" in cause && cause["code"] === code;
+
+const membershipDecisionError = (cause: unknown) => {
+  if (cause instanceof AppError) {
+    return cause;
+  }
+
+  if (hasPrismaCode(cause, "P2002")) {
+    return conflictError(
+      "This employer already belongs to another company in this institution."
+    );
+  }
+
+  return databaseError("Could not decide the membership.");
+};
+
+const applyMembershipCompanyEffect = async (
+  tx: Prisma.TransactionClient,
+  input: {
+    claimantId: bigint;
+    companyId: bigint;
+    status: EmployerClaimStatus;
+  }
+) => {
+  if (input.status === "approved") {
+    const company = await tx.company.findUnique({
+      select: { institutionId: true },
+      where: { id: input.companyId },
+    });
+
+    if (company !== null) {
+      const holder = await tx.company.findFirst({
+        select: { id: true },
+        where: {
+          employerUserId: input.claimantId,
+          id: { not: input.companyId },
+          institutionId: company.institutionId,
+        },
+      });
+
+      if (holder !== null) {
+        throw conflictError(
+          "This employer already belongs to another company in this institution."
+        );
+      }
+    }
+
+    await tx.company.update({
+      data: { employerUserId: input.claimantId },
+      where: { id: input.companyId },
+    });
+  }
+
+  if (input.status === "cancelled") {
+    await tx.company.updateMany({
+      data: { employerUserId: null },
+      where: {
+        employerUserId: input.claimantId,
+        id: input.companyId,
+      },
+    });
+  }
+};
+
+const notifyMembershipAdmins = async (
+  tx: Prisma.TransactionClient,
+  input: {
+    actorName: string;
+    claimSlug: string;
+    companyName: string;
+    now: Date;
+  }
+) => {
+  const admins = await tx.user.findMany({
+    select: { email: true, id: true },
+    where: { role: "admin", status: "active" },
+  });
+
+  await Promise.all(
+    admins.map(async (admin) => {
+      const event = adminNoticeEvent({
+        recipient: { email: admin.email, userId: String(admin.id) },
+        relatedId: input.claimSlug,
+        relatedType: "membership",
+        template: adminNoticeTemplates.membershipRequest,
+        variables: {
+          company: input.companyName,
+          employer: input.actorName,
+        },
+      });
+
+      await appendNoticeOutbox(tx, {
+        availableAt: input.now,
+        payload: event.payload,
+      });
+    })
+  );
+};
 
 const companiesWhere = (query: {
   companyId?: string;
@@ -437,14 +627,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
         catch: () => databaseError("Could not request the membership."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const company = await tx.company.findFirst({
-              select: { id: true, registeredName: true, slug: true },
-              where: { archivedAt: null, slug: input.companyId },
-            });
-
-            if (company === null) {
-              throw new Error("Company not found");
-            }
+            const company = await loadClaimCompany(tx, input.companyId);
 
             const claimantId = toBigIntId(input.actorId);
 
@@ -500,30 +683,12 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               targetType: "employer_claim",
             });
 
-            const admins = await tx.user.findMany({
-              select: { email: true, id: true },
-              where: { role: "admin", status: "active" },
+            await notifyMembershipAdmins(tx, {
+              actorName: input.actorName,
+              claimSlug: claim.slug,
+              companyName: company.registeredName,
+              now: input.now,
             });
-
-            await Promise.all(
-              admins.map(async (admin) => {
-                const event = adminNoticeEvent({
-                  recipient: { email: admin.email, userId: String(admin.id) },
-                  relatedId: claim.slug,
-                  relatedType: "membership",
-                  template: adminNoticeTemplates.membershipRequest,
-                  variables: {
-                    company: company.registeredName,
-                    employer: input.actorName,
-                  },
-                });
-
-                return await appendNoticeOutbox(tx, {
-                  availableAt: input.now,
-                  payload: event.payload,
-                });
-              })
-            );
 
             return toMembershipRow(claim);
           }),
@@ -537,14 +702,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
             : databaseError("Could not decide the company."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const company = await tx.company.findFirst({
-              select: companySelect,
-              where: { archivedAt: null, slug: input.companyId },
-            });
-
-            if (company === null) {
-              throw notFoundError("Company not found.");
-            }
+            const company = await loadCompanyForDecision(tx, input.companyId);
 
             const from = companyStatusToDomain(company.status);
             const to = companyTransition(from, input.decision);
@@ -553,28 +711,18 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               throw conflictError("This company cannot take that decision.");
             }
 
-            const status: DbCompanyStatus = to === "approved" ? "verified" : to;
-            const actorId = toBigIntId(input.actorId);
+            const status = databaseStatusForDecision(to);
 
-            const companyData: {
-              status: DbCompanyStatus;
-              statusReason: string | null;
-              suspendedAt?: Date;
-              verifiedAt?: Date;
-              verifiedById?: bigint | null;
-            } = {
+            const reviewerId = requireAccountId(
+              input.actorId,
+              "The reviewer account is invalid."
+            );
+
+            const companyData = companyDecisionData(
               status,
-              statusReason: input.reason.length > 0 ? input.reason : null,
-            };
-
-            if (status === "suspended") {
-              companyData.suspendedAt = new Date();
-            }
-
-            if (status === "verified") {
-              companyData.verifiedAt = new Date();
-              companyData.verifiedById = actorId;
-            }
+              input.reason,
+              reviewerId
+            );
 
             const updated = await tx.company.update({
               data: companyData,
@@ -589,11 +737,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
                 newStatus: status,
                 previousStatus: company.status,
                 reason: input.reason.length > 0 ? input.reason : null,
-                reviewerId:
-                  actorId ??
-                  (() => {
-                    throw validationError("The reviewer account is invalid.");
-                  })(),
+                reviewerId,
                 slug: randomUUID(),
               },
             });
@@ -613,7 +757,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     decideMembership: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not decide the membership."),
+        catch: membershipDecisionError,
         try: async () =>
           await db.$transaction(async (tx) => {
             const claim = await tx.employerClaim.findFirst({
@@ -632,13 +776,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               throw conflictError("This membership cannot take that decision.");
             }
 
-            let status: EmployerClaimStatus = "rejected";
-
-            if (to === "active") {
-              status = "approved";
-            } else if (input.decision === "revoke") {
-              status = "cancelled";
-            }
+            const status = membershipDecisionStatus(to, input.decision);
 
             const actorId = toBigIntId(input.actorId);
             await tx.employerClaim.update({
@@ -656,22 +794,11 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               where: { id: claim.id },
             });
 
-            if (status === "approved") {
-              await tx.company.update({
-                data: { employerUserId: claim.claimant.id },
-                where: { id: claim.companyId },
-              });
-            }
-
-            if (status === "cancelled") {
-              await tx.company.update({
-                data: { employerUserId: null },
-                where: {
-                  employerUserId: claim.claimant.id,
-                  id: claim.companyId,
-                },
-              });
-            }
+            await applyMembershipCompanyEffect(tx, {
+              claimantId: claim.claimant.id,
+              companyId: claim.companyId,
+              status,
+            });
 
             await appendAuditRow(tx, {
               action: `membership.${input.decision}`,
@@ -798,19 +925,18 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               throw validationError("The employer account is invalid.");
             }
 
+            const account = await tx.user.findUnique({
+              select: { institutionId: true },
+              where: { id: actorId },
+            });
+
+            const fallbackInstitution = await tx.institution.findFirst({
+              select: { id: true },
+              orderBy: { id: "asc" },
+            });
+
             const institution =
-              (
-                await tx.user.findUnique({
-                  select: { institutionId: true },
-                  where: { id: actorId },
-                })
-              )?.institutionId ??
-              (
-                await tx.institution.findFirst({
-                  select: { id: true },
-                  orderBy: { id: "asc" },
-                })
-              )?.id;
+              account?.institutionId ?? fallbackInstitution?.id;
 
             if (institution === undefined || institution === null) {
               throw databaseError(
@@ -846,6 +972,90 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
                 userId: actorId,
               },
             });
+            await appendAuditRow(tx, {
+              action: "company.signup",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "done",
+              targetId: company.slug,
+              targetType: "company",
+            });
+
+            return { companyId: company.slug, membershipId: company.slug };
+          }),
+      }),
+
+    registerEmployer: (input) =>
+      Effect.tryPromise({
+        catch: (error) =>
+          error instanceof AppError
+            ? error
+            : databaseError("Could not create the company."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const actorId = toBigIntId(input.actorId);
+
+            if (actorId === null) {
+              throw validationError("The employer account is invalid.");
+            }
+
+            const account = await tx.user.findUnique({
+              select: { institutionId: true },
+              where: { id: actorId },
+            });
+
+            if (account === null) {
+              throw validationError("The employer account is invalid.");
+            }
+
+            const fallbackInstitution = await tx.institution.findFirst({
+              select: { id: true },
+              orderBy: { id: "asc" },
+            });
+
+            const institution =
+              account.institutionId ?? fallbackInstitution?.id;
+
+            if (institution === undefined || institution === null) {
+              throw databaseError(
+                "No institution is available for the company."
+              );
+            }
+
+            const company = await tx.company.create({
+              data: {
+                address: input.company.address,
+                contactEmail: input.company.contactEmail,
+                contactPhone: "",
+                description: input.company.description,
+                employerUserId: actorId,
+                industry: input.company.industry,
+                institutionId: institution,
+                registeredName: input.company.name,
+                slug: companySlug(input.company.name),
+                source: "employer_registered",
+                status: "draft",
+                submittedById: actorId,
+                website: input.company.website,
+              },
+              select: { id: true, slug: true },
+            });
+
+            await tx.companyRepresentative.create({
+              data: {
+                companyId: company.id,
+                email: input.company.contactEmail,
+                fullName: input.company.contactName,
+                slug: randomUUID(),
+                userId: actorId,
+              },
+            });
+
+            await tx.user.update({
+              data: { role: DatabaseUserRole.employer },
+              where: { id: actorId },
+            });
+
             await appendAuditRow(tx, {
               action: "company.signup",
               actorId: input.actorId,

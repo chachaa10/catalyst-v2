@@ -39,7 +39,9 @@ const asAppError = (cause: unknown, fallback: string) => {
   return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
 };
 
-const placementStatusToDomain = (status: string): PlacementStatusView => {
+const placementStatusToDomain: (status: string) => PlacementStatusView = (
+  status
+) => {
   if (status === "completed") {
     return "completed";
   }
@@ -51,9 +53,9 @@ const placementStatusToDomain = (status: string): PlacementStatusView => {
   return "active";
 };
 
-const narrativeStatusToDomain = (
+const narrativeStatusToDomain: (
   status: string | null | undefined
-): NarrativeStatusView => {
+) => NarrativeStatusView = (status) => {
   if (status === "submitted" || status === "under_review") {
     return "in_review";
   }
@@ -69,7 +71,7 @@ const narrativeStatusToDomain = (
   return "none";
 };
 
-const warStatusToDomain = (status: string): WarStatusView => {
+const warStatusToDomain: (status: string) => WarStatusView = (status) => {
   if (status === "submitted") {
     return "in_review";
   }
@@ -85,9 +87,9 @@ const warStatusToDomain = (status: string): WarStatusView => {
   return "draft";
 };
 
-const warSubmissionStatusToDomain = (
+const warSubmissionStatusToDomain: (
   status: string
-): "in_review" | "recorded" | "returned" => {
+) => "in_review" | "recorded" | "returned" = (status) => {
   if (status === "approved") {
     return "recorded" as const;
   }
@@ -146,12 +148,17 @@ interface WeekAggregate {
   draftMinutes: number;
 }
 
+interface PlacementAggregate {
+  journals: Date[];
+  records: { approved: boolean; minutes: number; workDate: Date }[];
+}
+
 const inWeek = (date: Date, start: Date, end: Date) =>
   date.getTime() >= start.getTime() && date.getTime() <= end.getTime();
 
 const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
   if (placementIds.length === 0) {
-    return new Map();
+    return new Map<bigint, PlacementAggregate>();
   }
 
   const records = await client.timeRecord.findMany({
@@ -169,13 +176,7 @@ const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
     where: { placementId: { in: placementIds } },
   });
 
-  const grouped = new Map<
-    bigint,
-    {
-      journals: Date[];
-      records: { approved: boolean; minutes: number; workDate: Date }[];
-    }
-  >();
+  const grouped = new Map<bigint, PlacementAggregate>();
 
   for (const row of records) {
     const entry = grouped.get(row.placementId) ?? { journals: [], records: [] };
@@ -199,12 +200,7 @@ const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
 };
 
 const weekAggregateOf = (
-  grouped:
-    | {
-        journals: Date[];
-        records: { approved: boolean; minutes: number; workDate: Date }[];
-      }
-    | undefined,
+  grouped: PlacementAggregate | undefined,
   start: Date,
   end: Date
 ) => {

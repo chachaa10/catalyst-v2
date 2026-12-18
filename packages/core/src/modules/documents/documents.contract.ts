@@ -64,8 +64,6 @@ export const signedLinkSecondsSchema = Schema.Int.pipe(
   Schema.withDecodingDefault(Effect.succeed(signedLinkSeconds))
 );
 
-export type UploadRecordPayload = Schema.Schema.Type<
-  typeof uploadRecordSchema
->;
+export type UploadRecordPayload = Schema.Schema.Type<typeof uploadRecordSchema>;
 
 export type PrivateFilePayload = Schema.Schema.Type<typeof privateFileSchema>;

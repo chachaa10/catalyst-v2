@@ -4,12 +4,13 @@ import type { Database } from "@catalyst-v2/db";
 import type { Prisma, Semester } from "@catalyst-v2/db/generated";
 import type { AcademicsRepository } from "@core/modules/academics/application/ports/academics-repository";
 import { PROGRAMS } from "@core/modules/academics/catalog";
-import type { HolidayRow } from "@core/modules/academics/domain/academics";
 import {
   normalizeSectionCode,
+  sectionCodeFor,
   sectionYearLevel,
+  termOverlapMessage,
+  termsOverlap,
 } from "@core/modules/academics/domain/academics";
-import { schoolDayKey } from "@core/modules/academics/domain/school-days";
 import { appendAuditRow, toAuditRow } from "@core/modules/audit/audit.public";
 import {
   AppError,
@@ -117,9 +118,6 @@ const actorBigInt = (actorId: string) => {
   return value;
 };
 
-const capitalize = (text: string) =>
-  text.length === 0 ? text : `${text[0]?.toUpperCase()}${text.slice(1)}`;
-
 const termStateToDomain = (status: string) => {
   if (status === "upcoming") {
     return "planned";
@@ -147,7 +145,7 @@ const termStatusToDb = (state: string) => {
 const semesterFromText = (text: string) => {
   const lower = text.toLowerCase();
 
-  if (lower.includes("summer")) {
+  if (lower.includes("summer") || lower.includes("mid")) {
     return "summer";
   }
 
@@ -179,16 +177,13 @@ const termSlugFor = (code: string, name: string) => {
 const parseTermParts = (code: string, name: string) => {
   const text = `${name} ${code}`;
 
-  const parts: { academicYear: string; semester: Semester } = {
+  const parts = {
     academicYear: academicYearFromText(text),
     semester: semesterFromText(text),
-  };
+  } satisfies { academicYear: string; semester: Semester };
 
   return parts;
 };
-
-const termNameFor = (academicYear: string, semester: string) =>
-  `${academicYear} ${capitalize(semester)}`;
 
 const allowedTransitionsFor = (state: string) => {
   if (state === "active") {
@@ -202,8 +197,35 @@ const allowedTransitionsFor = (state: string) => {
   return [];
 };
 
-const toCalendarDate = (date: Date) =>
-  new Date(`${schoolDayKey(date)}T00:00:00.000Z`);
+const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+
+const overlappingTermExists = async (
+  client: Client,
+  institutionId: bigint,
+  startsAt: Date,
+  endsAt: Date,
+  excludeId?: bigint
+) => {
+  const where: Prisma.AcademicTermWhereInput = { institutionId };
+
+  if (excludeId !== undefined) {
+    where.NOT = { id: excludeId };
+  }
+
+  const terms = await client.academicTerm.findMany({
+    select: { endDate: true, id: true, startDate: true },
+    where,
+  });
+
+  return terms.some((term) =>
+    termsOverlap(
+      dateKey(startsAt),
+      dateKey(endsAt),
+      dateKey(term.startDate),
+      dateKey(term.endDate)
+    )
+  );
+};
 
 const ensureInstitution = async (client: Client) => {
   const bySlug = await client.institution.findFirst({
@@ -338,10 +360,12 @@ const termSelect = {
   _count: { select: { enrollments: true, sections: true } },
   academicYear: true,
   archivedAt: true,
+  code: true,
   createdAt: true,
   endDate: true,
   id: true,
   institutionId: true,
+  name: true,
   semester: true,
   slug: true,
   startDate: true,
@@ -355,12 +379,13 @@ type TermRecord = Prisma.AcademicTermGetPayload<{
 
 const toTermRow = (record: TermRecord) => ({
   archivedAt: record.archivedAt,
-  code: record.slug,
+  code: record.code,
   courseCount: 0,
   endsAt: record.endDate,
   id: record.slug,
-  name: termNameFor(record.academicYear, record.semester),
+  name: record.name,
   sectionCount: record._count.sections,
+  semester: record.semester,
   startsAt: record.startDate,
   state: termStateToDomain(record.status),
   studentCount: record._count.enrollments,
@@ -389,6 +414,7 @@ type ProgramRecord = Prisma.ProgramGetPayload<{
 }>;
 
 const toProgramRow = (record: ProgramRecord) => ({
+  abbreviation: record.abbreviation,
   code: record.slug,
   id: record.slug,
   name: record.name,
@@ -668,6 +694,17 @@ const createTermInTransaction = async (
     throw conflictError("A term with this code already exists.");
   }
 
+  if (
+    await overlappingTermExists(
+      tx,
+      institution.id,
+      input.startsAt,
+      input.endsAt
+    )
+  ) {
+    throw conflictError(termOverlapMessage);
+  }
+
   const status = termStatusToDb(input.state);
 
   if (status === "active") {
@@ -687,9 +724,11 @@ const createTermInTransaction = async (
   const term = await tx.academicTerm.create({
     data: {
       academicYear: parts.academicYear,
+      code: input.code,
       createdById: toBigIntId(input.actorId),
       endDate: input.endsAt,
       institutionId: institution.id,
+      name: input.name,
       semester: parts.semester,
       slug,
       startDate: input.startsAt,
@@ -812,10 +851,24 @@ const updateTermInTransaction = async (
     throw conflictError("A term with this code already exists.");
   }
 
+  if (
+    await overlappingTermExists(
+      tx,
+      term.institutionId,
+      input.startsAt,
+      input.endsAt,
+      term.id
+    )
+  ) {
+    throw conflictError(termOverlapMessage);
+  }
+
   const updated = await tx.academicTerm.update({
     data: {
       academicYear: parts.academicYear,
+      code: input.code,
       endDate: input.endsAt,
+      name: input.name,
       semester: parts.semester,
       slug,
       startDate: input.startsAt,
@@ -926,26 +979,41 @@ const createSectionInTransaction = async (
     throw notFoundError("Unknown term.");
   }
 
-  const parsed = parseSectionCode(input.code);
+  const yearLevel = program.ojtStartYear;
 
-  if (parsed.yearLevel === null || parsed.identifier.length === 0) {
-    throw validationError("The section code holds no year level.");
-  }
+  const identifier = input.sectionLetter.trim().toUpperCase();
 
-  if (parsed.yearLevel !== program.ojtStartYear) {
-    throw validationError("The section year must match the program OJT year.");
+  const code = sectionCodeFor(
+    program.abbreviation,
+    program.ojtStartYear,
+    input.sectionLetter
+  );
+
+  const duplicate = await tx.section.findFirst({
+    where: {
+      programId: program.id,
+      sectionIdentifier: identifier,
+      termId: term.id,
+      yearLevel,
+    },
+  });
+
+  if (duplicate) {
+    throw validationError(
+      `Section ${code} already exists for this program and term. Choose another letter.`
+    );
   }
 
   const section = await tx.section.create({
     data: {
       createdById: toBigIntId(input.actorId),
-      generatedName: parsed.normalized,
+      generatedName: code,
       programId: program.id,
-      sectionIdentifier: parsed.identifier,
-      slug: sectionSlugFor(parsed.normalized),
+      sectionIdentifier: identifier,
+      slug: sectionSlugFor(code),
       termId: term.id,
       updatedById: toBigIntId(input.actorId),
-      yearLevel: parsed.yearLevel,
+      yearLevel,
     },
   });
 
@@ -1492,9 +1560,6 @@ const livePlacementCountFor = async (db: Database, programId: bigint) =>
     where: { programId, status: "active" },
   });
 
-const holidayIdFor = (date: Date, name: string) =>
-  `holiday-${schoolDayKey(date)}-${slugify(name, 24)}`;
-
 const sectionCourseListWhere = (
   search: string,
   matchingAdviserIds: bigint[]
@@ -1601,52 +1666,6 @@ const readSectionCourseList = async (db: Database, rawSearch: string) => {
 
 export const createPrismaAcademicsRepository = (db: Database) =>
   ({
-    addHoliday: (input) =>
-      dbCall(
-        "Could not add the holiday.",
-        async () =>
-          await db.$transaction(async (tx) => {
-            const term = await tx.academicTerm.findFirst({
-              where: { slug: input.termId },
-            });
-
-            if (term === null || term.archivedAt !== null) {
-              throw notFoundError("Unknown term.");
-            }
-
-            const date = toCalendarDate(input.date);
-
-            if (
-              date < toCalendarDate(term.startDate) ||
-              date > toCalendarDate(term.endDate)
-            ) {
-              throw validationError("The date is outside the term.");
-            }
-
-            const name = input.name.trim();
-
-            const holiday: HolidayRow = {
-              date,
-              id: holidayIdFor(date, name),
-              name,
-              termCode: term.slug,
-              termId: term.slug,
-            };
-
-            await appendAuditRow(tx, {
-              action: "holiday.add",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { date: schoolDayKey(date), name },
-              outcome: "done",
-              targetId: term.slug,
-              targetType: "academic_term",
-            });
-
-            return { changed: true, holiday };
-          })
-      ),
-
     archiveSection: (input) =>
       dbCall(
         "Could not archive the section.",
@@ -1804,8 +1823,6 @@ export const createPrismaAcademicsRepository = (db: Database) =>
       );
     }),
 
-    listHolidays: () => Effect.succeed<HolidayRow[]>([]),
-
     listPrograms: dbCall("Could not list the programs.", async () => {
       const rows = await db.program.findMany({
         orderBy: { slug: "asc" },
@@ -1891,6 +1908,22 @@ export const createPrismaAcademicsRepository = (db: Database) =>
         return rows.map(toSectionRow);
       }),
 
+    listTermRanges: dbCall("Could not list term dates.", async () => {
+      const institution = await ensureInstitution(db);
+
+      const rows = await db.academicTerm.findMany({
+        orderBy: { startDate: "desc" },
+        select: { endDate: true, id: true, slug: true, startDate: true },
+        where: { institutionId: institution.id },
+      });
+
+      return rows.map((row) => ({
+        endsAt: dateKey(row.endDate),
+        id: row.slug,
+        startsAt: dateKey(row.startDate),
+      }));
+    }),
+
     listTerms: (filter) =>
       dbCall("Could not list the terms.", async () => {
         const search = filter.search.trim();
@@ -1901,6 +1934,8 @@ export const createPrismaAcademicsRepository = (db: Database) =>
 
         if (search.length > 0) {
           where.OR = [
+            { name: { contains: search, mode: "insensitive" } },
+            { code: { contains: search, mode: "insensitive" } },
             { slug: { contains: search, mode: "insensitive" } },
             {
               academicYear: { contains: search, mode: "insensitive" },
@@ -1930,10 +1965,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
           where: { archivedAt: null },
         });
 
-        const holidays: Date[] = [];
-
         return {
-          holidays,
           terms: terms.map((term) => ({
             endsAt: term.endDate,
             startsAt: term.startDate,
@@ -1950,39 +1982,6 @@ export const createPrismaAcademicsRepository = (db: Database) =>
             async (tx) => await reassignAdviserInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
-
-    removeHoliday: (input) =>
-      dbCall("Could not remove the holiday.", async () => {
-        if (!input.id.startsWith("holiday-")) {
-          throw notFoundError("Unknown holiday.");
-        }
-
-        const datePart = input.id.slice(
-          "holiday-".length,
-          "holiday-".length + 10
-        );
-
-        const namePart = input.id.slice("holiday-".length + 11);
-
-        const holiday: HolidayRow = {
-          date: new Date(`${datePart}T00:00:00.000Z`),
-          id: input.id,
-          name: namePart,
-          termCode: "",
-          termId: "",
-        };
-
-        await appendAuditRow(db, {
-          action: "holiday.remove",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          metadata: { date: datePart, name: namePart },
-          outcome: "done",
-          targetType: "academic_term",
-        });
-
-        return holiday;
-      }),
 
     restoreSection: (input) =>
       dbCall(

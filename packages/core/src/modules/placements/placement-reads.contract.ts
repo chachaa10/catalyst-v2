@@ -37,9 +37,7 @@ export const publishTemplateSchema = Schema.Struct({
   ),
 });
 
-export type OpenTemplatePayload = Schema.Schema.Type<
-  typeof openTemplateSchema
->;
+export type OpenTemplatePayload = Schema.Schema.Type<typeof openTemplateSchema>;
 
 export type PublishTemplatePayload = Schema.Schema.Type<
   typeof publishTemplateSchema
@@ -53,9 +51,7 @@ export const postAnnouncementSchema = Schema.Struct({
       Schema.isMaxLength(2000)
     )
   ),
-  endsAt: Schema.optional(
-    Schema.String.pipe(Schema.check(Schema.isTrimmed()))
-  ),
+  endsAt: Schema.optional(Schema.String.pipe(Schema.check(Schema.isTrimmed()))),
   sectionCourseId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),

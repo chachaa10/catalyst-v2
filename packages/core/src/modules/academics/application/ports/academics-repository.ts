@@ -6,13 +6,13 @@ import type {
   CreateSectionCourseInput,
   CreateSectionInput,
   CreateTermInput,
-  HolidayRow,
   ProgramRow,
   SectionCourseDetail,
   SectionCourseListRow,
   SectionDetail,
   SectionRow,
   StudentEnrollment,
+  TermDateRange,
   TermDetail,
   TermRow,
   UpdateTermInput,
@@ -28,6 +28,7 @@ export interface AcademicsRepositoryContract {
     search: string;
     state: string;
   }) => Effect.Effect<TermRow[], AppError>;
+  readonly listTermRanges: Effect.Effect<TermDateRange[], AppError>;
   readonly getTerm: (id: string) => Effect.Effect<TermDetail | null, AppError>;
   readonly findActiveTerm: Effect.Effect<TermDetail | null, AppError>;
   readonly createTerm: (
@@ -127,21 +128,6 @@ export interface AcademicsRepositoryContract {
     hours: number;
     id: string;
   }) => Effect.Effect<CourseRow, AppError>;
-  readonly listHolidays: (
-    termId: string
-  ) => Effect.Effect<HolidayRow[], AppError>;
-  readonly addHoliday: (input: {
-    actorId: string;
-    actorRole: string;
-    date: Date;
-    name: string;
-    termId: string;
-  }) => Effect.Effect<{ changed: boolean; holiday: HolidayRow }, AppError>;
-  readonly removeHoliday: (input: {
-    actorId: string;
-    actorRole: string;
-    id: string;
-  }) => Effect.Effect<HolidayRow, AppError>;
   readonly readSchoolCalendar: Effect.Effect<SchoolCalendar, AppError>;
   readonly listAdvisers: Effect.Effect<AdviserOption[], AppError>;
 }
