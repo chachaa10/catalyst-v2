@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import { resolve } from "$app/paths";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
+	import { tick } from "svelte";
 
 	import AuthShell from "#lib/auth/auth-shell.svelte";
-	import PasswordRequirements from "#lib/auth/password-requirements.svelte";
+	import { focusFirstError } from "#lib/auth/focus-first-error.ts";
+	import PasswordField from "#lib/auth/password-field.svelte";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -18,8 +19,59 @@
 
 	let submitting = $state(false);
 	let passwordValue = $state("");
-	let showPassword = $state(false);
-	let showConfirmPassword = $state(false);
+	let confirmValue = $state("");
+	let submittedValues = $state<Record<string, string>>({});
+
+	const currentValues: Record<string, string> = $derived({
+		confirmPassword: confirmValue,
+		password: passwordValue,
+	});
+
+	const errors = $derived.by(() => {
+		const serverErrors = form?.errors;
+
+		if (!serverErrors) {
+			return;
+		}
+
+		return Object.fromEntries(
+			Object.entries(serverErrors).filter(([field]) => {
+				const submitted = submittedValues[field];
+
+				return submitted === undefined || submitted === currentValues[field];
+			})
+		);
+	});
+
+	const done = $derived(Boolean(form?.done));
+
+	const missingToken = $derived(
+		!done && (!data.token || Boolean(form?.error))
+	);
+
+	const title = $derived.by(() => {
+		if (done) {
+			return "Password updated";
+		}
+
+		if (missingToken) {
+			return "Reset link unavailable";
+		}
+
+		return "Set a new password";
+	});
+
+	const lead = $derived.by(() => {
+		if (done) {
+			return "You can now sign in with the new password.";
+		}
+
+		if (missingToken) {
+			return "This reset link is invalid or expired.";
+		}
+
+		return "Choose a new password you do not use anywhere else.";
+	});
 </script>
 
 <svelte:head>
@@ -31,130 +83,81 @@
 </svelte:head>
 
 <AuthShell
-	title="Set a new password"
-	lead="Choose a strong password you do not use anywhere else. You will sign in with it right after this step."
+	{title}
+	{lead}
+	backHref={done || missingToken ? undefined : "/login"}
 >
-	{#if form?.done}
-		<p
-			class="rounded-md border border-state-success-ink/40 bg-state-success-soft px-3 py-2 text-sm leading-5 text-state-success-ink"
-			role="status"
-		>
-			Password updated. You can now sign in with the new password.
-		</p>
+	{#if done}
+		<div class="flex flex-col gap-5">
+			<Button href="/login?reset=1" class="h-11 w-full text-base">
+				Continue to sign in
+			</Button>
+		</div>
+	{:else if missingToken}
+		<div class="flex flex-col gap-5">
+			<Button href="/forgot-password" class="h-11 w-full text-base">
+				Request a new link
+			</Button>
 
-		<a
-			href="/login?reset=1"
-			class="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-		>
-			Continue to sign in
-		</a>
-	{:else if !data.token}
-		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm leading-5 text-state-danger-ink"
-			role="alert"
-		>
-			This reset link is invalid or expired. Request a new link to continue.
-		</p>
-
-		<a
-			href="/forgot-password"
-			class="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-		>
-			Request a new link
-		</a>
-	{:else}
-		{#if form?.error}
-			<p
-				class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm leading-5 text-state-danger-ink"
-				role="alert"
-			>
-				{form.error}
+			<p class="text-center text-sm leading-6 text-muted-foreground">
+				<a
+					href={resolve("login")}
+					class="inline-flex min-h-11 items-center font-medium text-state-info-ink underline-offset-4 hover:underline"
+				>
+					Back to sign in
+				</a>
 			</p>
-		{/if}
-
+		</div>
+	{:else}
 		<form
+			novalidate
 			method="POST"
-			class="mt-6 flex flex-col gap-4"
+			class="flex flex-col gap-4"
 			use:enhance={() => {
+				submittedValues = { password: "", confirmPassword: confirmValue };
 				submitting = true;
 
 				return async ({ update }) => {
 					submitting = false;
 					await update();
+					passwordValue = "";
+					await tick();
+					focusFirstError();
 				};
 			}}
 		>
 			<input type="hidden" name="token" value={data.token} />
 
-			<Field data-invalid={form?.errors?.password ? true : undefined}>
-				<FieldLabel for="password">New password</FieldLabel>
-				<div class="relative">
-					<Input
-						id="password"
-						name="password"
-						type={showPassword ? "text" : "password"}
-						required
-						bind:value={passwordValue}
-						autocomplete="new-password"
-						placeholder="Create a strong password"
-						minlength={8}
-						maxlength={128}
-						class="min-h-11 pr-16"
-					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="absolute top-1/2 right-1 -translate-y-1/2"
-						aria-label={showPassword ? "Hide new password" : "Show new password"}
-						onclick={() => (showPassword = !showPassword)}
-					>
-						{showPassword ? "Hide" : "Show"}
-					</Button>
-				</div>
-				<PasswordRequirements value={passwordValue} />
-				{#if form?.errors?.password}
-					<FieldError>{form.errors.password}</FieldError>
-				{:else if passwordValue.length > 0 && passwordValue.length < 8}
-					<FieldError>Use at least 8 characters with one number and one symbol.</FieldError>
-				{/if}
-			</Field>
+			<PasswordField
+				id="password"
+				name="password"
+				label="New password"
+				autocomplete="new-password"
+				placeholder="Create a strong password"
+				minlength={8}
+				maxlength={128}
+				showRequirements
+				error={errors?.["password"]}
+				bind:value={passwordValue}
+			/>
 
-			<Field data-invalid={form?.errors?.confirmPassword ? true : undefined}>
-				<FieldLabel for="confirmPassword">Repeat new password</FieldLabel>
-				<div class="relative">
-					<Input
-						id="confirmPassword"
-						name="confirmPassword"
-						type={showConfirmPassword ? "text" : "password"}
-						required
-						autocomplete="new-password"
-						placeholder="Repeat the new password"
-						class="min-h-11 pr-16"
-					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="absolute top-1/2 right-1 -translate-y-1/2"
-						aria-label={showConfirmPassword
-							? "Hide repeated password"
-							: "Show repeated password"}
-						onclick={() => (showConfirmPassword = !showConfirmPassword)}
-					>
-						{showConfirmPassword ? "Hide" : "Show"}
-					</Button>
-				</div>
-				{#if form?.errors?.confirmPassword}
-					<FieldError>{form.errors.confirmPassword}</FieldError>
-				{/if}
-			</Field>
+			<PasswordField
+				id="confirmPassword"
+				name="confirmPassword"
+				label="Repeat new password"
+				autocomplete="new-password"
+				placeholder="Repeat the new password"
+				showLabel="Show repeated password"
+				hideLabel="Hide repeated password"
+				error={errors?.["confirmPassword"]}
+				bind:value={confirmValue}
+			/>
 
 			<Button
 				type="submit"
 				disabled={submitting}
 				aria-busy={submitting}
-				class="inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-70"
+				class="h-11 w-full text-base"
 			>
 				{submitting ? "Updating password…" : "Update password"}
 			</Button>

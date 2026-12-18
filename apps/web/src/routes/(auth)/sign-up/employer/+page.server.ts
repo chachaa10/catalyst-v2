@@ -114,6 +114,39 @@ export const actions = {
       return fail(400, { error: undefined, errors, sent: false, values });
     }
 
+    const existingUser = await settle(
+      async () =>
+        await db.user.findFirst({
+          where: { email: { equals: values.email, mode: "insensitive" } },
+        })
+    );
+
+    if (!existingUser.ok) {
+      return fail(503, {
+        error: CREATION_FAILED,
+        errors: undefined,
+        sent: false,
+        values,
+      });
+    }
+
+    if (existingUser.value !== null) {
+      return fail(422, {
+        error: undefined,
+        errors: {
+          acceptTerms: undefined,
+          address: undefined,
+          companyName: undefined,
+          contactName: undefined,
+          email: "An account with this email already exists.",
+          industry: undefined,
+          password: undefined,
+        },
+        sent: false,
+        values,
+      });
+    }
+
     const signedUp = await settle(
       async () =>
         await auth.api.signUpEmail({
@@ -224,6 +257,6 @@ export const actions = {
       });
     }
 
-    return redirect(307, "/login?verify=1");
+    return redirect(303, "/login?verify=1");
   },
 } satisfies Actions;

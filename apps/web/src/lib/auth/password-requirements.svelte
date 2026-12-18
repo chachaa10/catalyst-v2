@@ -5,15 +5,16 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	interface Props {
+		id?: string;
 		value: string;
 	}
 
-	let { value }: Props = $props();
+	let { id, value }: Props = $props();
 
 	const requirements = $derived(passwordRequirements(value));
 </script>
 
-<ul aria-label="Password requirements" class="mt-2 flex flex-col gap-1 text-xs leading-5">
+<ul {id} aria-label="Password requirements" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-5">
 	{#each requirements as requirement (requirement.id)}
 		<li
 			class="flex items-center gap-1.5 {requirement.met

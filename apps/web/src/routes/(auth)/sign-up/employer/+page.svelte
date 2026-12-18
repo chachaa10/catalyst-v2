@@ -1,12 +1,23 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import { resolve } from "$app/paths";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import {
+		Field,
+		FieldContent,
+		FieldError,
+		FieldLabel,
+		FieldLegend,
+		FieldSet,
+	} from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import { tick, untrack } from "svelte";
 
+	import AuthAlert from "#lib/auth/auth-alert.svelte";
 	import AuthShell from "#lib/auth/auth-shell.svelte";
-	import PasswordRequirements from "#lib/auth/password-requirements.svelte";
+	import { focusFirstError } from "#lib/auth/focus-first-error.ts";
+	import PasswordField from "#lib/auth/password-field.svelte";
 
 	import type { ActionData } from "./$types";
 
@@ -17,8 +28,40 @@
 	let { form }: Props = $props();
 
 	let submitting = $state(false);
+	let address = $state(untrack(() => form?.values?.address ?? ""));
+	let companyName = $state(untrack(() => form?.values?.companyName ?? ""));
+	let contactName = $state(untrack(() => form?.values?.contactName ?? ""));
+	let email = $state(untrack(() => form?.values?.email ?? ""));
+	let industry = $state(untrack(() => form?.values?.industry ?? ""));
 	let passwordValue = $state("");
-	let acceptTermsChecked = $state(form?.values?.acceptTerms ?? false);
+	let acceptTermsChecked = $state(untrack(() => form?.values?.acceptTerms ?? false));
+	let submittedValues = $state<Record<string, string | boolean>>({});
+
+	const currentValues: Record<string, string | boolean> = $derived({
+		acceptTerms: acceptTermsChecked,
+		address,
+		companyName,
+		contactName,
+		email,
+		industry,
+		password: passwordValue,
+	});
+
+	const errors = $derived.by(() => {
+		const serverErrors = form?.errors;
+
+		if (!serverErrors) {
+			return;
+		}
+
+		return Object.fromEntries(
+			Object.entries(serverErrors).filter(([field]) => {
+				const submitted = submittedValues[field];
+
+				return submitted === undefined || submitted === currentValues[field];
+			})
+		);
+	});
 </script>
 
 <svelte:head>
@@ -31,198 +74,217 @@
 
 <AuthShell
 	title="Create an employer account"
-	lead="Register your company and the work email for your account. Catalyst will send a verification link to that address."
+	lead="Use your work email to receive a verification link."
+	wide
 >
 	{#if form?.error}
-		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm leading-5 text-state-danger-ink"
-			role="alert"
-		>
-			{form.error}
-		</p>
+		<div class="mb-4">
+			<AuthAlert>{form.error}</AuthAlert>
+		</div>
 	{/if}
 
 	<form
+		novalidate
 		method="POST"
-		class="mt-6 flex flex-col gap-5"
+		class="flex flex-col gap-3"
 		use:enhance={() => {
+			submittedValues = { ...currentValues };
 			submitting = true;
 
 			return async ({ update }) => {
 				submitting = false;
 				await update();
+				passwordValue = "";
+				submittedValues["password"] = "";
+				await tick();
+				focusFirstError();
 			};
 		}}
 	>
-		<Field data-invalid={form?.errors?.companyName ? true : undefined}>
-			<FieldLabel for="companyName">Company name</FieldLabel>
-			<Input
-				id="companyName"
-				name="companyName"
-				type="text"
-				autocomplete="organization"
-				required
-				value={form?.values?.companyName ?? ""}
-				placeholder="Acme Corporation"
-				class="min-h-11"
-			/>
-			{#if form?.error}
-				<FieldError>Enter the company name.</FieldError>
-			{/if}
-			{#if form?.errors?.companyName}
-				<FieldError>{form.errors.companyName}</FieldError>
-			{/if}
-		</Field>
+		<FieldSet>
+			<FieldLegend class="sr-only">Company details</FieldLegend>
 
-		<Field data-invalid={form?.errors?.contactName ? true : undefined}>
-			<FieldLabel for="contactName">Contact person</FieldLabel>
-			<Input
-				id="contactName"
-				name="contactName"
-				type="text"
-				autocomplete="name"
-				required
-				value={form?.values?.contactName ?? ""}
-				placeholder="Maria Santos"
-				class="min-h-11"
-			/>
-			{#if form?.error}
-				<FieldError>Enter the contact person name.</FieldError>
-			{/if}
-			{#if form?.errors?.contactName}
-				<FieldError>{form.errors.contactName}</FieldError>
-			{/if}
-		</Field>
+			<div class="auth-pairs grid grid-cols-1 gap-3 min-[541px]:grid-cols-2">
+				<Field data-invalid={errors?.["companyName"] ? true : undefined}>
+					<FieldLabel for="companyName">Company name</FieldLabel>
+					<Input
+						id="companyName"
+						name="companyName"
+						type="text"
+						autocomplete="organization"
+						required
+						bind:value={companyName}
+						placeholder="Acme Corporation"
+						aria-invalid={errors?.["companyName"] ? true : undefined}
+						aria-describedby={errors?.["companyName"]
+							? "companyName-error"
+							: undefined}
+						class="h-10 text-base md:text-base"
+					/>
+					{#if errors?.["companyName"]}
+						<FieldError id="companyName-error">
+							{errors["companyName"]}
+						</FieldError>
+					{/if}
+				</Field>
 
-		<Field data-invalid={form?.errors?.email ? true : undefined}>
-			<FieldLabel for="email">Work email</FieldLabel>
-			<Input
-				id="email"
-				name="email"
-				type="email"
-				autocomplete="email"
-				spellcheck={false}
-				required
-				value={form?.values?.email ?? ""}
-				placeholder="you@company.com"
-				class="min-h-11"
-			/>
-			{#if form?.error}
-				<FieldError>
-					{!form?.values?.email
-						? "Enter your work email address."
-						: "Enter a valid email address."}
-				</FieldError>
-			{/if}
-			{#if form?.errors?.email}
-				<FieldError>{form.errors.email}</FieldError>
-			{/if}
-		</Field>
+				<Field data-invalid={errors?.["industry"] ? true : undefined}>
+					<FieldLabel for="industry">Industry</FieldLabel>
+					<Input
+						id="industry"
+						name="industry"
+						type="text"
+						autocomplete="off"
+						required
+						bind:value={industry}
+						placeholder="Information technology"
+						aria-invalid={errors?.["industry"] ? true : undefined}
+						aria-describedby={errors?.["industry"] ? "industry-error" : undefined}
+						class="h-10 text-base md:text-base"
+					/>
+					{#if errors?.["industry"]}
+						<FieldError id="industry-error">{errors["industry"]}</FieldError>
+					{/if}
+				</Field>
+			</div>
 
-		<Field data-invalid={form?.errors?.password ? true : undefined}>
-			<FieldLabel for="password">Password</FieldLabel>
-			<Input
+			<Field data-invalid={errors?.["address"] ? true : undefined}>
+				<FieldLabel for="address">Office address</FieldLabel>
+				<Input
+					id="address"
+					name="address"
+					type="text"
+					autocomplete="street-address"
+					required
+					bind:value={address}
+					placeholder="Street, city, province"
+					aria-invalid={errors?.["address"] ? true : undefined}
+					aria-describedby={errors?.["address"] ? "address-error" : undefined}
+					class="h-10 text-base md:text-base"
+				/>
+				{#if errors?.["address"]}
+					<FieldError id="address-error">{errors["address"]}</FieldError>
+				{/if}
+			</Field>
+		</FieldSet>
+
+		<FieldSet>
+			<FieldLegend class="sr-only">Your account</FieldLegend>
+
+			<div class="auth-pairs grid grid-cols-1 gap-3 min-[541px]:grid-cols-2">
+				<Field data-invalid={errors?.["contactName"] ? true : undefined}>
+					<FieldLabel for="contactName">Contact person</FieldLabel>
+					<Input
+						id="contactName"
+						name="contactName"
+						type="text"
+						autocomplete="name"
+						required
+						bind:value={contactName}
+						placeholder="Maria Santos"
+						aria-invalid={errors?.["contactName"] ? true : undefined}
+						aria-describedby={errors?.["contactName"]
+							? "contactName-error"
+							: undefined}
+						class="h-10 text-base md:text-base"
+					/>
+					{#if errors?.["contactName"]}
+						<FieldError id="contactName-error">
+							{errors["contactName"]}
+						</FieldError>
+					{/if}
+				</Field>
+
+				<Field data-invalid={errors?.["email"] ? true : undefined}>
+					<FieldLabel for="email">Work email</FieldLabel>
+					<Input
+						id="email"
+						name="email"
+						type="email"
+						autocomplete="email"
+						spellcheck={false}
+						required
+						bind:value={email}
+						placeholder="you@company.com"
+						aria-invalid={errors?.["email"] ? true : undefined}
+						aria-describedby={errors?.["email"] ? "email-error" : undefined}
+						class="h-10 text-base md:text-base"
+					/>
+					{#if errors?.["email"]}
+						<FieldError id="email-error">{errors["email"]}</FieldError>
+					{/if}
+				</Field>
+			</div>
+
+			<PasswordField
 				id="password"
 				name="password"
-				type="password"
+				label="Password"
 				autocomplete="new-password"
-				required
-				bind:value={passwordValue}
 				placeholder="Create a strong password"
 				minlength={8}
 				maxlength={128}
-				class="min-h-11"
+				showRequirements
+				error={errors?.["password"]}
+				bind:value={passwordValue}
 			/>
-			<PasswordRequirements value={passwordValue} />
-			{#if form?.error}
-				<FieldError>
-					{!passwordValue
-						? "Enter a password."
-						: "Use at least 8 characters with one number and one symbol."}
-				</FieldError>
-			{/if}
-			{#if form?.errors?.password}
-				<FieldError>{form.errors.password}</FieldError>
-			{/if}
-		</Field>
+		</FieldSet>
 
-		<Field data-invalid={form?.errors?.industry ? true : undefined}>
-			<FieldLabel for="industry">Industry</FieldLabel>
-			<Input
-				id="industry"
-				name="industry"
-				type="text"
-				autocomplete="off"
-				required
-				value={form?.values?.industry ?? ""}
-				placeholder="Information technology"
-				class="min-h-11"
-			/>
-			{#if form?.error}
-				<FieldError>Enter the company industry.</FieldError>
-			{/if}
-			{#if form?.errors?.industry}
-				<FieldError>{form.errors.industry}</FieldError>
-			{/if}
-		</Field>
-
-		<Field data-invalid={form?.errors?.address ? true : undefined}>
-			<FieldLabel for="address">Office address</FieldLabel>
-			<Input
-				id="address"
-				name="address"
-				type="text"
-				autocomplete="street-address"
-				required
-				value={form?.values?.address ?? ""}
-				placeholder="Street, city, province"
-				class="min-h-11"
-			/>
-			{#if form?.error}
-				<FieldError>Enter the office address.</FieldError>
-			{/if}
-			{#if form?.errors?.address}
-				<FieldError>{form.errors.address}</FieldError>
-			{/if}
-		</Field>
-
-		<Field data-invalid={form?.errors?.acceptTerms ? true : undefined}>
+		<Field
+			orientation="horizontal"
+			class="auth-consent items-start gap-3"
+			data-invalid={errors?.["acceptTerms"] ? true : undefined}
+		>
 			<Checkbox
 				id="acceptTerms"
 				name="acceptTerms"
 				value="on"
+				class="mt-0.5"
 				bind:checked={acceptTermsChecked}
+				aria-invalid={errors?.["acceptTerms"] ? true : undefined}
+				aria-describedby={errors?.["acceptTerms"]
+					? "acceptTerms-error"
+					: undefined}
 			/>
-			<div class="flex flex-col">
+			<FieldContent>
 				<FieldLabel for="acceptTerms">
-					I accept the
-					<a href="/terms-and-conditions">Terms and Conditions</a>
-					and acknowledge the
-					<a href="/privacy">Data Privacy Notice</a>.
+					<span>
+						I accept the
+						<a
+							href={resolve("/terms-and-conditions")}
+							class="font-medium text-state-info-ink underline underline-offset-4 hover:underline"
+						>
+							Terms and Conditions
+						</a>
+						and I acknowledge the
+						<a
+							href={resolve("/privacy")}
+							class="font-medium text-state-info-ink underline underline-offset-4 hover:underline"
+						>
+							Data Privacy Notice
+						</a>
+						.
+					</span>
 				</FieldLabel>
-				{#if form?.errors?.acceptTerms}
-					<FieldError>{form.errors.acceptTerms}</FieldError>
+				{#if errors?.["acceptTerms"]}
+					<FieldError id="acceptTerms-error">
+						{errors["acceptTerms"]}
+					</FieldError>
 				{/if}
-			</div>
+			</FieldContent>
 		</Field>
 
 		<Button
 			type="submit"
 			disabled={submitting}
 			aria-busy={submitting}
-			class="inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-70"
+			class="h-10 w-full text-base"
 		>
 			{submitting ? "Creating account…" : "Create company account"}
 		</Button>
 	</form>
 
-	<p class="mt-6 text-sm leading-6 text-muted-foreground">
-		Already have an account?
-		<a
-			href="/login"
-			class="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
-		>
-			Sign in
-		</a>
+	<p class="auth-secondary">
+		Already have an account?<a href={resolve("login")}>Sign in</a>
 	</p>
 </AuthShell>

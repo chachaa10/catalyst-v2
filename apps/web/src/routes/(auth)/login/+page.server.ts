@@ -1,17 +1,20 @@
 import { getActor } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
+import { forgotPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
-import { runtime } from "#lib/server/runtime.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
 const signedUserSchema = Schema.Struct({
-  user: Schema.Struct({ id: Schema.String }),
+  user: Schema.Struct({
+    emailVerified: Schema.optional(Schema.Boolean),
+    id: Schema.String,
+  }),
 });
 
 type SameSite = "lax" | "none" | "strict";
@@ -30,6 +33,12 @@ const defaultCookieState: CookieState = {
   secure: false,
 };
 
+const valueOf = (formData: FormData, name: string) => {
+  const value = formData.get(name);
+
+  return value instanceof File || value === null ? "" : value;
+};
+
 const applyAttribute = (state: CookieState, rawAttribute: string) => {
   const attribute = rawAttribute.trim();
   const lowered = attribute.toLowerCase();
@@ -44,7 +53,7 @@ const applyAttribute = (state: CookieState, rawAttribute: string) => {
   }
 
   if (lowered.startsWith("path=")) {
-    return { ...state, path: attribute.slice("Path=".length) || "/" };
+    return { ...state, path: attribute.slice("path=".length) || "/" };
   }
 
   if (lowered === "samesite=strict") {
@@ -94,23 +103,94 @@ const forwardCookie = (cookies: Cookies, header: string) => {
   });
 };
 
+const authErrorSchema = Schema.Struct({
+  code: Schema.optional(Schema.String),
+});
+
+interface LoginFieldErrors {
+  email?: string;
+  password?: string;
+}
+
+const loginFields = (input: { email: string; password: string }) => {
+  const decoded = Schema.decodeResult(forgotPasswordSchema.fields.email)(
+    input.email
+  );
+
+  const validEmail = decoded._tag === "Success" ? decoded.success : null;
+  const errors: LoginFieldErrors = {};
+
+  if (validEmail === null) {
+    errors.email = "Enter a valid email address.";
+  }
+
+  if (input.password.length === 0) {
+    errors.password = "Enter your password.";
+  }
+
+  if (validEmail === null) {
+    return { _tag: "invalid" as const, errors };
+  }
+
+  if (errors.password !== undefined) {
+    return { _tag: "invalid" as const, errors };
+  }
+
+  return { _tag: "valid" as const, email: validEmail };
+};
+
+const signInFailure = async (email: string, response: Response) => {
+  if (response.status === 429) {
+    return fail(429, {
+      email,
+      error: "Too many requests. Wait a moment and try again.",
+      errors: undefined,
+    });
+  }
+
+  const body = await settle(async () => {
+    const parsed: unknown = await response.json();
+
+    return parsed;
+  });
+
+  const decoded = body.ok
+    ? Schema.decodeUnknownOption(authErrorSchema)(body.value)
+    : Option.none();
+
+  const code = Option.getOrNull(decoded)?.code ?? null;
+
+  if (response.status === 403 && code === "EMAIL_NOT_VERIFIED") {
+    return fail(403, {
+      email,
+      error: "Verify your email, then sign in again.",
+      errors: undefined,
+    });
+  }
+
+  return fail(401, {
+    email,
+    error: "The email or password is not correct.",
+    errors: undefined,
+  });
+};
+
 export const load: ServerLoad = async ({ locals, url }) => {
   const { session } = locals;
 
-  if (session) {
-    const loaded = await settle(
-      async () =>
-        await runtime.runPromise(getActor({ userId: session.user.id }))
-    );
+  if (session && session.user.emailVerified) {
+    const loaded = await runServerEffect(getActor({ userId: session.user.id }));
 
     if (loaded.ok && loaded.value !== null) {
-      redirect(307, roleHomeFor(loaded.value.role));
+      redirect(303, roleHomeFor(loaded.value.role));
     }
   }
 
   return {
     reset: url.searchParams.get("reset") === "1",
-    verify: url.searchParams.get("verify") === "1",
+    verify:
+      url.searchParams.get("verify") === "1" ||
+      (session !== null && !session.user.emailVerified),
   };
 };
 
@@ -118,25 +198,33 @@ export const actions = {
   default: async ({ cookies, request }) => {
     const formData = await request.formData();
     const email = textOf(formData, "email");
-    const password = textOf(formData, "password");
+    const password = valueOf(formData, "password");
 
-    if (!email || !password) {
-      return fail(400, { error: "Enter your email and password.", email });
+    const fields = loginFields({ email, password });
+
+    if (fields._tag === "invalid") {
+      return fail(400, { email, error: undefined, errors: fields.errors });
     }
 
     const signed = await settle(
       async () =>
         await auth.api.signInEmail({
-          body: { email, password },
           asResponse: true,
+          body: { email: fields.email, password },
+          headers: request.headers,
         })
     );
 
-    if (!signed.ok || !signed.value.ok) {
-      return fail(401, {
-        error: "The email or password is not correct.",
+    if (!signed.ok) {
+      return fail(503, {
         email,
+        error: "Sign-in is unavailable. Try again later.",
+        errors: undefined,
       });
+    }
+
+    if (!signed.value.ok) {
+      return await signInFailure(email, signed.value);
     }
 
     const body = await settle(async () => {
@@ -152,9 +240,30 @@ export const actions = {
       : { ok: false as const };
 
     if (!decoded.ok) {
-      return fail(403, {
-        error: "This account has no role in Catalyst.",
+      return fail(401, {
         email,
+        error: "The email or password is not correct.",
+        errors: undefined,
+      });
+    }
+
+    if (decoded.value.user.emailVerified !== true) {
+      return fail(403, {
+        email,
+        error: "Verify your email, then sign in again.",
+        errors: undefined,
+      });
+    }
+
+    const loaded = await runServerEffect(
+      getActor({ userId: decoded.value.user.id })
+    );
+
+    if (!loaded.ok || loaded.value === null) {
+      return fail(403, {
+        email,
+        error: "This account has no role in Catalyst.",
+        errors: undefined,
       });
     }
 
@@ -162,18 +271,6 @@ export const actions = {
       forwardCookie(cookies, header);
     }
 
-    const loaded = await settle(
-      async () =>
-        await runtime.runPromise(getActor({ userId: decoded.value.user.id }))
-    );
-
-    if (!loaded.ok || loaded.value === null) {
-      return fail(403, {
-        error: "This account has no role in Catalyst.",
-        email,
-      });
-    }
-
-    return redirect(307, roleHomeFor(loaded.value.role));
+    return redirect(303, roleHomeFor(loaded.value.role));
   },
 } satisfies Actions;

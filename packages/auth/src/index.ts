@@ -1,8 +1,4 @@
-import {
-  consumeRateLimit,
-  parseFullName,
-  RATE_LIMITS,
-} from "@catalyst-v2/db";
+import { consumeRateLimit, parseFullName, RATE_LIMITS } from "@catalyst-v2/db";
 import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -119,7 +115,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
 
           if (Result.isSuccess(parsedBody)) {
             ctx.body = Object.fromEntries(
-              Object.entries(parsedBody.success).filter(([key]) => key !== "name")
+              Object.entries(parsedBody.success).filter(
+                ([key]) => key !== "name"
+              )
             );
           }
 
@@ -142,7 +140,10 @@ export const createAuth = (env: AuthConfig, database: Database) => {
 
         const candidate = Schema.decodeUnknownResult(Schema.String)(password);
 
-        if (Result.isSuccess(candidate) && !isPasswordValid(candidate.success)) {
+        if (
+          Result.isSuccess(candidate) &&
+          !isPasswordValid(candidate.success)
+        ) {
           throw new APIError("BAD_REQUEST", {
             message: PASSWORD_POLICY_MESSAGE,
           });
