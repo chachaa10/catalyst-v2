@@ -11,6 +11,8 @@
 	import type { DemoSnippet, HeadSnippet } from "@/lib/features/design-system/model.svelte.js";
 
 	let { demo, head }: { demo: DemoSnippet; head: HeadSnippet } = $props();
+
+	const exampleCode = "const total = 42;\nconsole.log(total);";
 </script>
 
 		<section>
@@ -87,10 +89,10 @@
 					<CodeBlock.Header>
 						<CodeBlock.Title>example.ts</CodeBlock.Title>
 						<CodeBlock.Actions>
-							<CodeBlock.CopyButton value={"const total = 42;\nconsole.log(total);"} />
+							<CodeBlock.CopyButton value={exampleCode} />
 						</CodeBlock.Actions>
 					</CodeBlock.Header>
-					<CodeBlock.Content code={"const total = 42;\nconsole.log(total);"} lineNumbers />
+					<CodeBlock.Content code={exampleCode} lineNumbers />
 				</CodeBlock.Root>
 			</div>
 		{/snippet}

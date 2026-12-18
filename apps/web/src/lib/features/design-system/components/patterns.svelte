@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
 	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -210,7 +211,7 @@
 		{/snippet}
 
 		{#snippet RenderFormPage()}
-			<form onsubmit={model.submitDemo} class="grid gap-4">
+			<form novalidate onsubmit={model.submitDemo} class="grid gap-4">
 				<div>
 					<h1 class="font-serif text-3xl font-semibold tracking-tight">New posting</h1>
 					<p class="mt-1 max-w-2xl text-sm text-muted-foreground">Details shown to students.</p>
@@ -297,7 +298,7 @@
 					<Empty.Description>The page you’re looking for doesn’t exist or has moved.</Empty.Description>
 				</Empty.Header>
 				<Empty.Content>
-					<a href="/" class={buttonVariants({ variant: "default" })}>Back to home</a>
+					<a href={resolve("/")} class={buttonVariants({ variant: "default" })}>Back to home</a>
 				</Empty.Content>
 			</Empty.Root>
 		{/snippet}

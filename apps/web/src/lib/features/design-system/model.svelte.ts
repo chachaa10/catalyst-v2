@@ -24,6 +24,7 @@ import {
   tableFeatures,
 } from "@tanstack/svelte-table";
 import type { Row, TableFeatures } from "@tanstack/svelte-table";
+import { Option, Schema } from "effect";
 import { flushSync, tick } from "svelte";
 import type { Snippet } from "svelte";
 import { toast } from "svelte-sonner";
@@ -57,6 +58,11 @@ interface FlexColumnIcons {
 }
 
 const tz = getLocalTimeZone();
+
+export const inputValue = (event: Event) =>
+  event.currentTarget instanceof HTMLInputElement
+    ? event.currentTarget.value
+    : "";
 
 const flexCollectMoved = (before: Map<string, number>) => {
   const moved: HTMLElement[] = [];
@@ -814,6 +820,25 @@ export class DesignSystemCatalogModel {
 
     column?.setFilterValue(
       checked ? [...current, status] : current.filter((s) => s !== status)
+    );
+  };
+
+  flexStatusFilter = () => {
+    const raw: unknown = this.flexTable.getColumn("status")?.getFilterValue();
+
+    return (
+      Array.isArray(raw)
+        ? raw.filter((item): item is string => typeof item === "string")
+        : []
+    ) satisfies readonly string[];
+  };
+
+  flexFilterText = (columnId: string) => {
+    const raw: unknown = this.flexTable.getColumn(columnId)?.getFilterValue();
+
+    return Option.getOrElse(
+      Schema.decodeUnknownOption(Schema.String)(raw),
+      () => ""
     );
   };
 

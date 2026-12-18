@@ -20,6 +20,7 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
 	import type { DesignSystemCatalogModel, DemoSnippet, HeadSnippet } from "@/lib/features/design-system/model.svelte.js";
+	import { inputValue } from "@/lib/features/design-system/model.svelte.js";
 
 	let { demo, head, model = $bindable() }: { demo: DemoSnippet; head: HeadSnippet; model: DesignSystemCatalogModel } = $props();
 </script>
@@ -81,9 +82,9 @@
 							{#snippet child({ props })}
 								<Button variant="outline" size="sm" {...props}>
 									Status
-									{#if ((model.flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length > 0}
+									{#if model.flexStatusFilter().length > 0}
 										<span class="ml-1 rounded-full bg-state-info-soft px-1.5 py-0.5 font-mono text-[10px] text-state-info-ink">
-											{((model.flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length}
+											{model.flexStatusFilter().length}
 										</span>
 									{/if}
 								</Button>
@@ -94,7 +95,7 @@
 							<DropdownMenu.Separator />
 							{#each ["Published", "Pending review", "Needs revision", "Draft", "Closed"] as status (status)}
 								<DropdownMenu.CheckboxItem
-									checked={((model.flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).includes(status)}
+									checked={model.flexStatusFilter().includes(status)}
 									onCheckedChange={(checked) => model.flexToggleStatus(status, checked === true)}
 								>
 									<span class="flex flex-1 items-center justify-between gap-4">
@@ -105,7 +106,7 @@
 							{/each}
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
-					{#if (model.flexTable.atoms.globalFilter.get() ?? "") !== "" || ((model.flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).length > 0}
+					{#if (model.flexTable.atoms.globalFilter.get() ?? "") !== "" || model.flexStatusFilter().length > 0}
 						<Button variant="ghost" size="sm" onclick={model.flexResetFilters}>Reset</Button>
 					{/if}
 					<div class="ml-auto">
@@ -190,7 +191,7 @@
 																		? undefined
 																		: (typeof document === "undefined"
 																			? 0
-																			: ((document.querySelector(`th[data-flex-col="${header.column.id}"]`) as HTMLElement | null)
+																			: (document.querySelector<HTMLElement>(`th[data-flex-col="${header.column.id}"]`)
 																				?.offsetWidth ?? 0) + 4)}
 																	class="w-48"
 																		>
@@ -211,7 +212,7 @@
 																		<DropdownMenu.Separator />
 																		{#each ["Published", "Pending review", "Needs revision", "Draft", "Closed"] as status (status)}
 																			<DropdownMenu.CheckboxItem
-																				checked={((model.flexTable.getColumn("status")?.getFilterValue() as string[] | undefined) ?? []).includes(status)}
+																				checked={model.flexStatusFilter().includes(status)}
 																				onCheckedChange={(checked) => model.flexToggleStatus(status, checked === true)}
 																			>
 																				<span class="flex flex-1 items-center justify-between gap-4">
@@ -224,8 +225,8 @@
 																		<div class="p-2" role="presentation" onkeydown={(e) => e.stopPropagation()}>
 																			<Input
 																				placeholder={"Filter " + header.column.id + "…"}
-																				value={(header.column.getFilterValue() as string | undefined) ?? ""}
-																				oninput={(e) => model.flexColumnTextFilter(header.column.id, (e.currentTarget as HTMLInputElement).value)}
+																				value={model.flexFilterText(header.column.id)}
+																				oninput={(e) => model.flexColumnTextFilter(header.column.id, inputValue(e))}
 																				autofocus
 																			/>
 																		</div>

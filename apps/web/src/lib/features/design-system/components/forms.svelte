@@ -138,7 +138,7 @@
 		{/snippet}
 
 		{#snippet RenderFormDemo()}
-			<form onsubmit={model.submitDemo} class="grid gap-3">
+			<form novalidate onsubmit={model.submitDemo} class="grid gap-3">
 				<div class="grid gap-1.5">
 					<Label for="ds-demo-name">Name</Label>
 					<Input id="ds-demo-name" bind:value={model.demoName} placeholder="Required — try empty" />
