@@ -3,8 +3,14 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
+	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -15,77 +21,102 @@
 
 	let { data, form }: Props = $props();
 
-	let selectedSectionId = $state(data.sections[0]?.value ?? "");
-	let selectedCourseCode = $state(data.courses[0]?.value ?? "");
-	let selectedAdviserId = $state(data.advisers[0]?.value ?? "");
-
-	const submitClass =
-		"inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90";
+	let selectedSectionId = $state(untrack(() => data.sections[0]?.value ?? ""));
+	let selectedCourseCode = $state(untrack(() => data.courses[0]?.value ?? ""));
+	let selectedAdviserId = $state(untrack(() => data.advisers[0]?.value ?? ""));
+	let busy = $state(false);
 </script>
 
 <svelte:head>
 	<title>New section course · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex w-full max-w-3xl flex-col gap-6">
 	<PageHeader title="New section course" description="Assign an adviser to a practicum course for a section.">
-		<Button href="/admin/section-courses" variant="outline">All section courses</Button>
+		<Button href="/admin/section-courses" variant="outline" class="min-h-11">
+			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
+			All section courses
+		</Button>
 	</PageHeader>
 
 	{#if form?.error}
 		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
 			role="alert"
 		>
-			{form.error}
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
 		</p>
 	{/if}
 
-	<form method="POST" use:enhance class="flex max-w-xl flex-col gap-4 rounded-xl border border-border bg-card p-5">
-		<Field>
-			<FieldLabel for="sectionId">Section</FieldLabel>
-			<Select.Root type="single" name="sectionId" bind:value={selectedSectionId}>
-				<Select.Trigger id="sectionId">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each data.sections as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
+	<section class="max-w-2xl rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="new-section-course-title">
+		<h2 id="new-section-course-title" class="text-base font-semibold">Section course details</h2>
 
-		<Field>
-			<FieldLabel for="courseCode">Course</FieldLabel>
-			<Select.Root type="single" name="courseCode" bind:value={selectedCourseCode}>
-				<Select.Trigger id="courseCode">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each data.courses as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
+		<form
+			novalidate
+			method="POST"
+			use:enhance={() => {
+				busy = true;
 
-		<Field>
-			<FieldLabel for="adviserId">Adviser</FieldLabel>
-			<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId}>
-				<Select.Trigger id="adviserId">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each data.advisers as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
+				return async ({ update }) => {
+					const outcome = await settle(() => update());
+					busy = false;
 
-		<div>
-			<Button type="submit" class={submitClass}>Create section course</Button>
-		</div>
-	</form>
+					if (!outcome.ok) {
+						throw outcome.error;
+					}
+				};
+			}}
+			class="mt-5 flex flex-col gap-4"
+		>
+			<Field>
+				<FieldLabel for="sectionId">Section</FieldLabel>
+				<Select.Root type="single" name="sectionId" bind:value={selectedSectionId} items={data.sections}>
+					<Select.Trigger id="sectionId" aria-label="Section">
+						<Select.Value />
+					</Select.Trigger>
+					<Select.Content>
+						{#each data.sections as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Field>
+
+			<Field>
+				<FieldLabel for="courseCode">Course</FieldLabel>
+				<Select.Root type="single" name="courseCode" bind:value={selectedCourseCode} items={data.courses}>
+					<Select.Trigger id="courseCode" aria-label="Course">
+						<Select.Value />
+					</Select.Trigger>
+					<Select.Content>
+						{#each data.courses as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Field>
+
+			<Field>
+				<FieldLabel for="adviserId">Adviser</FieldLabel>
+				<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.advisers}>
+					<Select.Trigger id="adviserId" aria-label="Adviser">
+						<Select.Value />
+					</Select.Trigger>
+					<Select.Content>
+						{#each data.advisers as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Field>
+
+			<div class="border-t border-border pt-4">
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Creating section course…" : "Create section course"}
+				</Button>
+			</div>
+		</form>
+	</section>
 </div>

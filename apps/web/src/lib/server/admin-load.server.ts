@@ -63,6 +63,7 @@ export const pageSlice = <T>(
     page: current,
     pageCount,
     rows: [...rows].slice(start, start + size),
+    size,
     total,
   };
 };

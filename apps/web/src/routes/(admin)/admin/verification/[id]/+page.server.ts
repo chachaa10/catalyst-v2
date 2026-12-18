@@ -8,15 +8,20 @@ import {
   reopenCase,
   reopenCaseSchema,
 } from "@catalyst-v2/core/verification";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+import {
+  verificationAssignChanges,
+  verificationReassignChanges,
+  verificationReopenChanges,
+} from "./edit-changes";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
@@ -38,12 +43,19 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(assignCaseSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(assignCaseSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
+
+    const [beforeResult, managersResult] = await Promise.all([
+      runServerEffect(getCase({ actor, caseId: decoded.value.caseId })),
+      runServerEffect(listCompanyManagers({ actor })),
+    ]);
 
     const result = await runServerEffect(
       assignCase({
@@ -57,7 +69,21 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Case assigned.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null && managersResult.ok
+        ? verificationAssignChanges(
+            beforeResult.value.company_managerName,
+            managersResult.value.find(
+              (manager) => manager.id === decoded.value.company_managerId
+            )?.name ?? null
+          )
+        : [];
+
+    setFlash(
+      cookies,
+      "Company manager assigned to this case. The manager now owns the case.",
+      { changes, title: "Case assigned" }
+    );
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },
@@ -66,12 +92,19 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(reassignCaseSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(reassignCaseSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
+
+    const [beforeResult, managersResult] = await Promise.all([
+      runServerEffect(getCase({ actor, caseId: decoded.value.caseId })),
+      runServerEffect(listCompanyManagers({ actor })),
+    ]);
 
     const result = await runServerEffect(
       reassignCase({
@@ -86,7 +119,21 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Case reassigned.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null && managersResult.ok
+        ? verificationReassignChanges(
+            beforeResult.value.company_managerName,
+            managersResult.value.find(
+              (manager) => manager.id === decoded.value.company_managerId
+            )?.name ?? null
+          )
+        : [];
+
+    setFlash(
+      cookies,
+      "Company manager reassigned for this case. The new manager now owns the case.",
+      { changes, title: "Case reassigned" }
+    );
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },
@@ -95,12 +142,18 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(reopenCaseSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(reopenCaseSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
+
+    const beforeResult = await runServerEffect(
+      getCase({ actor, caseId: decoded.value.caseId })
+    );
 
     const result = await runServerEffect(
       reopenCase({
@@ -114,7 +167,18 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Case reopened.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null
+        ? verificationReopenChanges(
+            beforeResult.value.status,
+            result.value.status
+          )
+        : [];
+
+    setFlash(cookies, "Case reopened. Work on this case can continue.", {
+      changes,
+      title: "Case reopened",
+    });
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },

@@ -1,15 +1,19 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
-	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterInput from "#lib/admin/components/filter-input.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
-
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import FolderArchiveIcon from "@hugeicons/core-free-icons/FolderArchiveIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { PageData } from "./$types";
 
 	interface Props {
@@ -18,7 +22,20 @@
 
 	let { data }: Props = $props();
 
-	let selectedType = $state(data.type);
+	let selectedType = $derived(data.type);
+
+	type ArchiveRow = (typeof data.page.rows)[number];
+
+	const columns = [
+		{ id: "title", label: "Title", value: (row: ArchiveRow) => row.title },
+		{ id: "type", label: "Type", value: (row: ArchiveRow) => formatStatus(row.type) },
+		{ id: "detail", label: "Detail", value: (row: ArchiveRow) => row.subtitle },
+		{
+			id: "archived",
+			label: "Archived",
+			value: (row: ArchiveRow) => formatDateTime(row.archivedAt),
+		},
+	] as const;
 
 	const typeOptions = [
 		{ label: "All types", value: "all" },
@@ -42,6 +59,7 @@
 			params.set("to", data.to);
 		}
 
+		params.set("size", String(data.page.size));
 		params.set("page", String(target));
 
 		return `/admin/archive?${params.toString()}`;
@@ -72,63 +90,51 @@
 	<title>Archive · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader
 		title="Archive"
 		description="Archived terms, sections, placements, and audit records. Open a record to read its stored fields."
 	/>
 
-	<form method="GET" class="flex flex-col gap-4 rounded-xl border border-border bg-card px-4 py-4">
-		<div class="grid gap-4 sm:grid-cols-3">
-			<Field>
-				<FieldLabel for="type">Type</FieldLabel>
-				<Select.Root type="single" name="type" bind:value={selectedType}>
-					<Select.Trigger id="type" aria-label="Type">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each typeOptions as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
-			<Field>
-				<FieldLabel for="from">From</FieldLabel>
-				<Input id="from" name="from" type="date" value={data.from} />
-			</Field>
-			<Field>
-				<FieldLabel for="to">To</FieldLabel>
-				<Input id="to" name="to" type="date" value={data.to} />
-			</Field>
-		</div>
-		<div>
-			<Button type="submit" variant="outline">Filter</Button>
-		</div>
-	</form>
+	<FilterBar hasActiveFilters={data.type !== "all" || Boolean(data.from) || Boolean(data.to)}>
+		<FilterSelect
+			name="type"
+			label="Type"
+			icon={FolderArchiveIcon}
+			options={typeOptions}
+			bind:value={selectedType}
+			triggerId="type"
+			defaultValue="all"
+		/>
+		<FilterInput name="from" label="From" icon={Calendar01Icon} type="date" value={data.from} />
+		<FilterInput name="to" label="To" icon={Calendar01Icon} type="date" value={data.to} />
+	</FilterBar>
 
 	{#if data.recordId}
 		{#if data.record.ok}
 			<section
-				class="flex flex-col gap-4 rounded-xl border border-border bg-card px-4 py-4"
+				class="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6"
 				aria-label="Archived record"
 			>
 				<div class="flex flex-wrap items-center gap-2">
+					<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true">
+						<HugeiconsIcon icon={FolderArchiveIcon} class="size-4" />
+					</span>
 					<h2 class="text-base font-semibold">{data.record.value.title}</h2>
 					<StatusBadge label={formatStatus(data.record.value.type)} />
 				</div>
-				<p class="text-sm text-muted-foreground">
+				<p class="text-sm text-muted-foreground tabular-nums">
 					Archived {data.record.value.archivedAt
 						? formatDateTime(data.record.value.archivedAt)
 						: "at an unknown time"}
 				</p>
-				<dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+				<dl class="grid gap-3 sm:grid-cols-2">
 					{#each data.record.value.fields as field (field.label)}
-						<div>
+						<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 							<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 								{field.label}
 							</dt>
-							<dd class="mt-1 text-sm">{field.value || "Not set"}</dd>
+							<dd class="mt-1 text-sm tabular-nums">{field.value || "Not set"}</dd>
 						</div>
 					{/each}
 				</dl>
@@ -136,7 +142,7 @@
 					<div class="flex flex-wrap gap-2">
 						{#each data.record.value.children as child (child.label)}
 							<span
-								class="inline-flex items-center rounded-full border border-state-neutral-ink/30 bg-state-neutral-soft px-2 py-1 text-xs font-medium text-state-neutral-ink"
+								class="inline-flex items-center rounded-full border border-state-neutral-ink/30 bg-state-neutral-soft px-2 py-1 text-xs font-medium text-state-neutral-ink tabular-nums"
 							>
 								{child.label}: {child.value}
 							</span>
@@ -154,8 +160,6 @@
 	{/if}
 
 	{#if data.records.ok}
-		<p class="text-sm text-muted-foreground">{matchCount(data.page.total, "archived record")}</p>
-
 		{#if data.page.rows.length === 0}
 			<FeedbackState
 				kind="empty"
@@ -163,35 +167,33 @@
 				description="Try a different type or date range."
 			/>
 		{:else}
-			<div class="overflow-x-auto rounded-xl border border-border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Title</TableHead>
-							<TableHead>Type</TableHead>
-							<TableHead>Detail</TableHead>
-							<TableHead>Archived</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{#each data.page.rows as row (row.type + row.id)}
-							<TableRow>
-								<TableCell class="font-medium">
-									<a
-										class="underline decoration-transparent underline-offset-4 hover:decoration-current"
-										href={recordHref(row.id, row.type)}
-									>
-										{row.title}
-									</a>
-								</TableCell>
-								<TableCell><StatusBadge label={formatStatus(row.type)} /></TableCell>
-								<TableCell>{row.subtitle}</TableCell>
-								<TableCell>{formatDateTime(row.archivedAt)}</TableCell>
-							</TableRow>
-						{/each}
-					</TableBody>
-				</Table>
-			</div>
+			{#snippet cell(row: ArchiveRow, columnId: string)}
+				{#if columnId === "title"}
+					<a
+						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						href={resolve(toAppPath(recordHref(row.id, row.type)))}
+					>
+						{row.title}
+					</a>
+				{:else if columnId === "type"}
+					<StatusBadge label={formatStatus(row.type)} />
+				{:else if columnId === "detail"}
+					{row.subtitle}
+				{:else if columnId === "archived"}
+					{formatDateTime(row.archivedAt)}
+				{/if}
+			{/snippet}
+
+			<FlexibleTable
+				rows={data.page.rows}
+				{columns}
+				rowKey={(row: ArchiveRow) => `${row.type}:${row.id}`}
+				{cell}
+				label="Archived records"
+				resultLabel={matchCount(data.page.total, "archived record")}
+				manual
+				statusColumn="type"
+			/>
 		{/if}
 
 		{#if data.page.pageCount > 1}
@@ -199,7 +201,7 @@
 				{#if data.page.page > 1}
 					<Button variant="outline" href={hrefFor(data.page.page - 1)}>Previous</Button>
 				{/if}
-				<span class="text-sm text-muted-foreground">
+				<span class="text-sm text-muted-foreground tabular-nums">
 					Page {data.page.page} of {data.page.pageCount}
 				</span>
 				{#if data.page.page < data.page.pageCount}

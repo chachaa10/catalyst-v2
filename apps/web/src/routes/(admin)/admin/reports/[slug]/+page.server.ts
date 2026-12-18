@@ -81,6 +81,9 @@ export const load = (async ({ parent, params, url }) => {
   );
 
   return {
+    adviser,
+    company,
+    company_manager: companyManager,
     definition: result.ok ? result.value.definition : null,
     errorMessage: read.ok ? "" : read.message,
     exportQuery: reportFilterSearchParams(filter),
@@ -94,6 +97,7 @@ export const load = (async ({ parent, params, url }) => {
       value: row.id,
     })),
     rowCount: result.ok ? result.value.rowCount : 0,
+    sectionCourse,
     status,
     term,
     terms: terms.map((row) => ({

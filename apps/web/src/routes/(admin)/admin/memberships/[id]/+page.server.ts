@@ -4,12 +4,12 @@ import {
   listMemberships,
 } from "@catalyst-v2/core/organizations";
 import type { MembershipRow } from "@catalyst-v2/core/organizations";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
@@ -47,7 +47,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(
@@ -63,7 +63,30 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Membership decision saved.");
+    const decisionText =
+      decoded.value.decision === "approve"
+        ? "Membership approved. The member now has access."
+        : "Membership rejected. The requester has no access from this request.";
+
+    const membershipText =
+      decoded.value.decision === "revoke"
+        ? "Membership revoked. Access from this membership has ended."
+        : decisionText;
+
+    let decisionLabel = "Rejected";
+
+    if (decoded.value.decision === "approve") {
+      decisionLabel = "Approved";
+    }
+
+    if (decoded.value.decision === "revoke") {
+      decisionLabel = "Revoked";
+    }
+
+    setFlash(cookies, membershipText, {
+      changes: [`Decision: ${decisionLabel}`],
+      title: "Membership updated",
+    });
 
     return redirect(307, `/admin/memberships/${decoded.value.membershipId}`);
   },

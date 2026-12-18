@@ -20,12 +20,14 @@ import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.ser
 import { settle } from "#lib/settle.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+import { studentBatchSummary } from "./student-batch-summary.ts";
 
 interface StudentsPage {
   page: number;
   pageCount: number;
   rows: StudentRow[];
   search: string;
+  size: number;
   total: number;
 }
 
@@ -116,15 +118,19 @@ export const actions = {
     }
 
     if (result.unchanged || result.batch === null) {
-      setFlash(cookies, "No student was selected.");
+      setFlash(cookies, "No student was selected.", {
+        title: "No student selected",
+        tone: "warning",
+      });
 
       return redirect(307, "/admin/students");
     }
 
-    setFlash(
-      cookies,
-      `${result.batch.created} accounts created. ${result.batch.mailed} emails sent. ${result.batch.skipped} skipped.`
-    );
+    setFlash(cookies, studentBatchSummary(result.batch), {
+      surface: "alert",
+      title: "Student accounts processed",
+      tone: result.batch.skipped > 0 ? "warning" : "success",
+    });
 
     return redirect(307, "/admin/students");
   },

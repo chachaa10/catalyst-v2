@@ -7,6 +7,7 @@ import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
 import type { Actions, PageServerLoad } from "./$types";
+import { profileEditChanges } from "./edit-changes.ts";
 
 export const load = (async ({ parent }) => {
   const { actor, user } = await parent();
@@ -28,6 +29,10 @@ export const actions = {
       });
     }
 
+    const session = await settle(
+      async () => await auth.api.getSession({ headers: request.headers })
+    );
+
     const updated = await settle(
       async () =>
         await auth.api.updateUser({ body: { name }, headers: request.headers })
@@ -37,7 +42,14 @@ export const actions = {
       return fail(400, { error: appErrorMessage(updated.error) });
     }
 
-    setFlash(cookies, "Profile saved.");
+    const changes = session.ok
+      ? profileEditChanges(session.value?.user.name ?? null, name)
+      : [];
+
+    setFlash(cookies, `Display name updated to ${name}.`, {
+      changes,
+      title: "Profile updated",
+    });
 
     return redirect(307, "/admin/settings/profile");
   },

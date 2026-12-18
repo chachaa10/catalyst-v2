@@ -85,7 +85,11 @@ export const actions = {
       return failWith(saved.error);
     }
 
-    setFlash(cookies, "Permissions saved.");
+    setFlash(
+      cookies,
+      `Permissions saved for the ${group} group. The matrix now uses the saved permissions.`,
+      { title: "Permissions saved" }
+    );
 
     return redirect(307, `/admin/permissions?group=${group}`);
   },

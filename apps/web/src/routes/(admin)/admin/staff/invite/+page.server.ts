@@ -8,7 +8,7 @@ import { Schema } from "effect";
 
 import { formatStatus } from "#lib/admin/format.ts";
 import { failWith, textOf } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -39,7 +39,7 @@ export const actions = {
     }
 
     const decoded = await runServerEffect(
-      Schema.decodeEffect(inviteStaffSchema)({
+      Schema.decodeEffect(inviteStaffSchema, { errors: "all" })({
         email: textOf(formData, "email"),
         name: textOf(formData, "name"),
         role,
@@ -47,7 +47,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(

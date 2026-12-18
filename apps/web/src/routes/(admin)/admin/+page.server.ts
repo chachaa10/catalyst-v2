@@ -78,7 +78,9 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Notice sent.");
+    setFlash(cookies, "Notice resent. The failed notice was sent again.", {
+      title: "Notice resent",
+    });
 
     return redirect(307, "/admin#failed-notices");
   },
@@ -101,7 +103,8 @@ export const actions = {
 
     setFlash(
       cookies,
-      "Daily jobs done. Expired offers were closed and queued notices were sent."
+      "Daily jobs done. Expired offers were closed and queued notices were sent.",
+      { title: "Daily jobs done" }
     );
 
     return redirect(307, "/admin");

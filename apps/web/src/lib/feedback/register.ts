@@ -105,23 +105,6 @@ export const feedback = {
     screen: "ADM-SC-007",
     success: "Adviser changed to `<name>`.",
   },
-  addHoliday: {
-    action: "Add a holiday",
-    announce: "Holiday added. Undo.",
-    failure:
-      "The holiday was not added. The date is already a holiday. [Choose another date]",
-    id: "ADM-AF-011",
-    screen: "ADM-SC-008",
-    success: "Holiday added. [Undo]",
-  },
-  removeHoliday: {
-    action: "Remove a holiday",
-    announce: "Holiday removed. Undo.",
-    failure: "The holiday was not removed. `<reason>`. [Retry]",
-    id: "ADM-AF-012",
-    screen: "ADM-SC-008",
-    success: "Holiday removed. [Undo]",
-  },
   filterStudents: {
     action: "Filter the students",
     announce: "12 students match.",

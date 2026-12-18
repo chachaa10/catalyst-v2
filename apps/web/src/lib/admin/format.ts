@@ -20,6 +20,7 @@ const statusLabels = new Map(
     revoked: "Revoked",
     submitted: "Submitted",
     success: "Success",
+    summer: "Mid Year",
     suspended: "Suspended",
     verified: "Verified",
   } as const)

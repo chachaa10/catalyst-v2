@@ -18,7 +18,7 @@ import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { setFlash } from "#lib/server/flash.server.ts";
+import { flashDiffs, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -111,12 +111,16 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(updateSectionSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(updateSectionSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
       return failWith(decoded.error);
     }
+
+    const before = await runServerEffect(getSection({ actor, id: params.id }));
 
     const result = await runServerEffect(
       updateSection({ actor, code: decoded.value.code, id: params.id })
@@ -126,7 +130,18 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Section updated.");
+    const changes =
+      before.ok && before.value !== null
+        ? flashDiffs([["Code", before.value.code, result.value.code]])
+        : [];
+
+    setFlash(
+      cookies,
+      changes.length > 0
+        ? `Section ${result.value.code} updated in ${result.value.programName} (${result.value.programCode}) for term ${result.value.termCode}.`
+        : `Section ${result.value.code} saved with no changes.`,
+      { changes, title: "Section updated" }
+    );
 
     return redirect(307, `/admin/sections/${params.id}`);
   },
@@ -150,7 +165,11 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Section archived.");
+    setFlash(
+      cookies,
+      `Section ${result.value.code} archived. It no longer appears in active sections.`,
+      { title: "Section archived" }
+    );
 
     return redirect(307, `/admin/sections/${params.id}`);
   },
@@ -178,7 +197,11 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Section restored.");
+    setFlash(
+      cookies,
+      `Section ${result.value.code} restored. It appears in sections again.`,
+      { title: "Section restored" }
+    );
 
     return redirect(307, `/admin/sections/${params.id}`);
   },

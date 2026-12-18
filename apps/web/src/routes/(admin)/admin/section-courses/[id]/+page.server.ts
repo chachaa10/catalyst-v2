@@ -12,16 +12,26 @@ import type {
   AdviserOption,
   SectionCourseDetail,
 } from "@catalyst-v2/core/academics";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+import {
+  sectionCourseArchiveChanges,
+  sectionCourseReassignChanges,
+  sectionCourseRestoreChanges,
+} from "./edit-changes";
+
+const failFor = (cause: unknown) =>
+  Schema.isSchemaError(cause)
+    ? fail(400, { error: appErrorMessage(cause) })
+    : failWith(cause);
 
 interface SectionCourseFact {
   adviserId: string;
@@ -95,12 +105,19 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(reassignAdviserSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(reassignAdviserSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return failFor(decoded.error);
     }
+
+    const [beforeResult, advisersResult] = await Promise.all([
+      runServerEffect(getSectionCourse({ actor, id: params.id })),
+      runServerEffect(listAdvisers({ actor })),
+    ]);
 
     const result = await runServerEffect(
       reassignAdviser({
@@ -112,12 +129,26 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failWith(result.error);
+      return failFor(result.error);
     }
 
-    setFlash(cookies, "Adviser reassigned.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null && advisersResult.ok
+        ? sectionCourseReassignChanges(
+            beforeResult.value.adviserName,
+            advisersResult.value.find(
+              (adviser) => adviser.id === decoded.value.adviserId
+            )?.name ?? null
+          )
+        : [];
 
-    return redirect(307, `/admin/section-courses/${params.id}`);
+    setFlash(
+      cookies,
+      "Adviser reassigned for this section course. The new adviser now owns it.",
+      { changes, title: "Adviser reassigned" }
+    );
+
+    return redirect(307, `/admin/section-courses/${result.value.id}`);
   },
   archive: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -128,8 +159,12 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return failFor(decoded.error);
     }
+
+    const beforeResult = await runServerEffect(
+      getSectionCourse({ actor, id: params.id })
+    );
 
     const result = await runServerEffect(
       archiveSectionCourse({
@@ -140,10 +175,19 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failWith(result.error);
+      return failFor(result.error);
     }
 
-    setFlash(cookies, "Section course archived.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null
+        ? sectionCourseArchiveChanges(beforeResult.value.archivedAt !== null)
+        : [];
+
+    setFlash(
+      cookies,
+      "Section course archived. It no longer appears in active section courses.",
+      { changes, title: "Section course archived" }
+    );
 
     return redirect(307, `/admin/section-courses/${params.id}`);
   },
@@ -156,8 +200,12 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return failFor(decoded.error);
     }
+
+    const beforeResult = await runServerEffect(
+      getSectionCourse({ actor, id: params.id })
+    );
 
     const result = await runServerEffect(
       restoreSectionCourse({
@@ -168,10 +216,19 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failWith(result.error);
+      return failFor(result.error);
     }
 
-    setFlash(cookies, "Section course restored.");
+    const changes =
+      beforeResult.ok && beforeResult.value !== null
+        ? sectionCourseRestoreChanges(beforeResult.value.archivedAt !== null)
+        : [];
+
+    setFlash(
+      cookies,
+      "Section course restored. It appears in section courses again.",
+      { changes, title: "Section course restored" }
+    );
 
     return redirect(307, `/admin/section-courses/${params.id}`);
   },

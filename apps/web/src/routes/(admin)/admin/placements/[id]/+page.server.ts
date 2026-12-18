@@ -7,15 +7,19 @@ import {
   reassignPlacementAdviserSchema,
 } from "@catalyst-v2/core/placements";
 import type { AdviserOption } from "@catalyst-v2/core/placements";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+import {
+  placementEndChanges,
+  placementReassignChanges,
+} from "./edit-changes.ts";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
@@ -47,12 +51,18 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(endPlacementSchema)(formRecord(formData))
+      Schema.decodeUnknownEffect(endPlacementSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
+
+    const before = await runServerEffect(
+      getPlacement({ actor, placementId: decoded.value.placementId })
+    );
 
     const result = await runServerEffect(
       endPlacement({
@@ -67,7 +77,16 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Placement ended.");
+    const changes =
+      before.ok && before.value !== null
+        ? placementEndChanges(before.value.endsAt, decoded.value.effectiveDate)
+        : [];
+
+    setFlash(
+      cookies,
+      `Placement ended on ${decoded.value.effectiveDate}. It no longer counts as an active placement.`,
+      { changes, title: "Placement ended" }
+    );
 
     return redirect(307, `/admin/placements/${decoded.value.placementId}`);
   },
@@ -77,14 +96,21 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(reassignPlacementAdviserSchema)(
-        formRecord(formData)
-      )
+      Schema.decodeUnknownEffect(reassignPlacementAdviserSchema, {
+        errors: "all",
+      })(formRecord(formData))
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
+
+    const [before, advisers] = await Promise.all([
+      runServerEffect(
+        getPlacement({ actor, placementId: decoded.value.placementId })
+      ),
+      runServerEffect(listAdvisers({ actor })),
+    ]);
 
     const result = await runServerEffect(
       reassignPlacementAdviser({
@@ -99,7 +125,20 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Adviser reassigned.");
+    const nextAdviser = advisers.ok
+      ? advisers.value.find((adviser) => adviser.id === decoded.value.adviserId)
+      : undefined;
+
+    const changes =
+      before.ok && before.value !== null && nextAdviser !== undefined
+        ? placementReassignChanges(before.value.adviserName, nextAdviser.name)
+        : [];
+
+    setFlash(
+      cookies,
+      "Adviser reassigned for this placement. The new adviser now owns it.",
+      { changes, title: "Adviser reassigned" }
+    );
 
     return redirect(307, `/admin/placements/${decoded.value.placementId}`);
   },

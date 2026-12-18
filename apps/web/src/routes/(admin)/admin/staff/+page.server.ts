@@ -17,7 +17,7 @@ import {
   sizeOf,
   textOf,
 } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
@@ -40,6 +40,7 @@ interface StaffPage {
   pageCount: number;
   rows: StaffFact[];
   search: string;
+  size: number;
   total: number;
 }
 
@@ -117,7 +118,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(
@@ -132,7 +133,14 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Staff account deactivated.");
+    setFlash(
+      cookies,
+      "Staff account deactivated. The person can no longer sign in.",
+      {
+        changes: ["Account state: Active → Deactivated"],
+        title: "Staff account deactivated",
+      }
+    );
 
     return redirect(307, "/admin/staff");
   },
@@ -153,7 +161,14 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Staff account reactivated.");
+    setFlash(
+      cookies,
+      "Staff account reactivated. The person can sign in again.",
+      {
+        changes: ["Account state: Deactivated → Active"],
+        title: "Staff account reactivated",
+      }
+    );
 
     return redirect(307, "/admin/staff#access-exceptions");
   },

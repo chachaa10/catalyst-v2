@@ -24,6 +24,7 @@ import {
 import { createDevDrain } from "./lib/server/evlog-dev-print.server";
 import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
+import { workspaceGuard } from "./lib/server/workspace-guard.server";
 import { settle } from "./lib/settle.ts";
 import { auth, db } from "./services";
 
@@ -183,6 +184,7 @@ export const handle = sequence(
   evlogAuthHandle,
   authHandle,
   rateLimitHandle,
+  workspaceGuard,
   termsGate
 );
 

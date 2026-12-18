@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
 
 	import type { PageData } from "./$types";
 
@@ -14,6 +15,24 @@
 	}
 
 	let { data }: Props = $props();
+
+	type MembershipRow = (typeof data.page.rows)[number];
+
+	const columns = [
+		{ id: "company", label: "Company", value: (row: MembershipRow) => row.companyName },
+		{ id: "person", label: "Person", value: (row: MembershipRow) => row.userName },
+		{ id: "status", label: "Status", value: (row: MembershipRow) => formatStatus(row.status) },
+		{
+			id: "requested",
+			label: "Requested",
+			value: (row: MembershipRow) => formatDateTime(row.requestedAt),
+		},
+		{
+			id: "decided",
+			label: "Decided",
+			value: (row: MembershipRow) => (row.decidedAt ? formatDateTime(row.decidedAt) : "Not decided"),
+		},
+	] as const;
 
 	const statusOptions = [
 		{ label: "All statuses", value: "" },
@@ -27,7 +46,7 @@
 	<title>Memberships · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader
 		title="Memberships"
 		description="Employer membership requests. Open a request to approve, reject, or revoke it."
@@ -35,14 +54,13 @@
 
 	<FilterBar
 		search={data.search}
-		searchLabel="Search memberships"
+		searchLabel="Search memberships (optional)"
+		searchPlaceholder="Search memberships…"
 		status={data.status}
 		statuses={statusOptions}
 	/>
 
 	{#if data.memberships.ok}
-		<p class="text-sm text-muted-foreground">{matchCount(data.page.total, "membership")}</p>
-
 		{#if data.page.rows.length === 0}
 			<FeedbackState
 				kind="empty"
@@ -50,37 +68,39 @@
 				description="Try a different search or status."
 			/>
 		{:else}
-			<div class="overflow-x-auto rounded-xl border border-border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Company</TableHead>
-							<TableHead>Person</TableHead>
-							<TableHead>Status</TableHead>
-							<TableHead>Requested</TableHead>
-							<TableHead>Decided</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{#each data.page.rows as membership (membership.id)}
-							<TableRow>
-								<TableCell class="font-medium">
-									<a
-										class="underline decoration-transparent underline-offset-4 hover:decoration-current"
-										href={`/admin/memberships/${membership.id}`}
-									>
-										{membership.companyName}
-									</a>
-								</TableCell>
-								<TableCell>{membership.userName}</TableCell>
-								<TableCell><StatusBadge label={formatStatus(membership.status)} /></TableCell>
-								<TableCell>{formatDateTime(membership.requestedAt)}</TableCell>
-								<TableCell>{membership.decidedAt ? formatDateTime(membership.decidedAt) : "Not decided"}</TableCell>
-							</TableRow>
-						{/each}
-					</TableBody>
-				</Table>
-			</div>
+			{#snippet cell(membership: MembershipRow, columnId: string)}
+				{#if columnId === "company"}
+					<a
+						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						href={resolve("/(admin)/admin/memberships/[id]", { id: membership.id })}
+					>
+						{membership.companyName}
+					</a>
+				{:else if columnId === "person"}
+					{membership.userName}
+				{:else if columnId === "status"}
+					<StatusBadge label={formatStatus(membership.status)} />
+				{:else if columnId === "requested"}
+					{formatDateTime(membership.requestedAt)}
+				{:else if columnId === "decided"}
+					{#if membership.decidedAt}
+						{formatDateTime(membership.decidedAt)}
+					{:else}
+						<span class="text-muted-foreground">Not decided</span>
+					{/if}
+				{/if}
+			{/snippet}
+
+			<FlexibleTable
+				rows={data.page.rows}
+				{columns}
+				rowKey={(row: MembershipRow) => row.id}
+				{cell}
+				label="Memberships"
+				resultLabel={matchCount(data.page.total, "membership")}
+				manual
+				statusColumn="status"
+			/>
 		{/if}
 
 		<Pager
@@ -88,7 +108,7 @@
 			search={data.search}
 			status={data.status}
 			page={data.page.page}
-			pageCount={data.page.pageCount}
+			pageCount={data.page.pageCount} size={data.page.size}
 		/>
 	{:else}
 		<FeedbackState

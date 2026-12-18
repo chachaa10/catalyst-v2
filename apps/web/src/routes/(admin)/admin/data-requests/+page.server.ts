@@ -3,7 +3,7 @@ import {
   decideDataRequest,
   listDataRequests,
 } from "@catalyst-v2/core/reporting";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
@@ -16,7 +16,7 @@ import {
   readOf,
   sizeOf,
 } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
@@ -82,7 +82,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(
@@ -100,7 +100,16 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Data request decision saved.");
+    setFlash(
+      cookies,
+      decoded.value.decision === "approved"
+        ? "Data request approved. The requested data can now be released."
+        : "Data request rejected. The request is closed with no release.",
+      {
+        changes: [`Decision: ${decoded.value.decision}`],
+        title: "Data request updated",
+      }
+    );
 
     return redirect(307, "/admin/data-requests");
   },

@@ -3,12 +3,13 @@ import {
   saveStudent,
   studentFormSchema,
 } from "@catalyst-v2/core/students";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { humanizeError } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -28,7 +29,7 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeEffect(studentFormSchema)({
+      Schema.decodeEffect(studentFormSchema, { errors: "all" })({
         email: textOf(formData, "email"),
         extensionName: textOf(formData, "extensionName"),
         firstName: textOf(formData, "firstName"),
@@ -42,7 +43,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return fail(400, { error: humanizeError(decoded.error) });
     }
 
     const result = await runServerEffect(
@@ -64,7 +65,17 @@ export const actions = {
       return failWith(result.error);
     }
 
-    setFlash(cookies, "Student saved.");
+    setFlash(
+      cookies,
+      `Student ${decoded.value.firstName} ${decoded.value.surname} (${decoded.value.studentId}) created.`,
+      {
+        changes: [
+          `Student ID: ${decoded.value.studentId}`,
+          `Year level: ${decoded.value.yearLevel}`,
+        ],
+        title: "Student created",
+      }
+    );
 
     return redirect(307, "/admin/students");
   },

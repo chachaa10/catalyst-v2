@@ -1,12 +1,27 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
-	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { formatCount, formatDateTime } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
+	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+	import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
+	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import CircleCheckIcon from "@hugeicons/core-free-icons/CircleCheckIcon";
+	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
+	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+	import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
+	import { HugeiconsIcon } from '@hugeicons/svelte';
+import type { IconSvgElement } from '@hugeicons/svelte';
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { untrack } from "svelte";
 
 	import type { PageData } from "./$types";
 
@@ -16,9 +31,74 @@
 
 	let { data }: Props = $props();
 
-	let selectedTerm = $state(data.term);
-	let selectedProgram = $state(data.program);
-	let selectedStatus = $state(data.status);
+	type ProgramRow = Extract<PageData["aggregate"], { ok: true }>["value"]["byProgram"][number];
+
+	type TermRow = Extract<PageData["aggregate"], { ok: true }>["value"]["byTerm"][number];
+
+	const programColumns = [
+		{ id: "program", label: "Program", value: (row: ProgramRow) => row.programCode },
+		{ id: "placements", label: "Placements", align: "right" as const, value: (row: ProgramRow) => row.placements },
+		{ id: "active", label: "Active", align: "right" as const, value: (row: ProgramRow) => row.active },
+		{ id: "completed", label: "Completed", align: "right" as const, value: (row: ProgramRow) => row.completed },
+		{ id: "ended", label: "Ended", align: "right" as const, value: (row: ProgramRow) => row.ended },
+		{
+			id: "recordedMinutes",
+			label: "Recorded minutes",
+			align: "right" as const,
+			value: (row: ProgramRow) => row.recordedMinutes,
+		},
+		{
+			id: "targetMinutes",
+			label: "Target minutes",
+			align: "right" as const,
+			value: (row: ProgramRow) => row.targetMinutes ?? "Not set",
+		},
+	] as const;
+
+	const termColumns = [
+		{ id: "term", label: "Term", value: (row: TermRow) => row.termCode },
+		{ id: "placements", label: "Placements", align: "right" as const, value: (row: TermRow) => row.placements },
+		{ id: "active", label: "Active", align: "right" as const, value: (row: TermRow) => row.active },
+		{ id: "completed", label: "Completed", align: "right" as const, value: (row: TermRow) => row.completed },
+		{ id: "ended", label: "Ended", align: "right" as const, value: (row: TermRow) => row.ended },
+		{
+			id: "recordedMinutes",
+			label: "Recorded minutes",
+			align: "right" as const,
+			value: (row: TermRow) => row.recordedMinutes,
+		},
+	] as const;
+
+	let selectedTerm = $state(untrack(() => data.term));
+	let selectedProgram = $state(untrack(() => data.program));
+	let selectedStatus = $state(untrack(() => data.status));
+
+	$effect(() => {
+		const { term } = data;
+		untrack(() => {
+			if (selectedTerm !== term) {
+				selectedTerm = term;
+			}
+		});
+	});
+
+	$effect(() => {
+		const { program } = data;
+		untrack(() => {
+			if (selectedProgram !== program) {
+				selectedProgram = program;
+			}
+		});
+	});
+
+	$effect(() => {
+		const { status } = data;
+		untrack(() => {
+			if (selectedStatus !== status) {
+				selectedStatus = status;
+			}
+		});
+	});
 
 	const statusOptions = [
 		{ label: "All statuses", value: "" },
@@ -77,12 +157,39 @@
 		return query ? `/admin/reports/${slug}?${query}` : `/admin/reports/${slug}`;
 	};
 
-	const summaryCards = [
-		{ key: "placements", label: "Placements" },
-		{ key: "active", label: "Active" },
-		{ key: "completed", label: "Completed" },
-		{ key: "ended", label: "Ended" },
-	] as const;
+	interface SummaryCard {
+		key: "placements" | "active" | "completed" | "ended";
+		label: string;
+		icon: IconSvgElement;
+		chip: string;
+	}
+
+	const summaryCards: readonly SummaryCard[] = [
+		{
+			key: "placements",
+			label: "Placements",
+			icon: Briefcase01Icon,
+			chip: "border-primary/25 bg-primary/10 text-primary",
+		},
+		{
+			key: "active",
+			label: "Active",
+			icon: Activity01Icon,
+			chip: "border-state-info-ink/30 bg-state-info-soft text-state-info-ink",
+		},
+		{
+			key: "completed",
+			label: "Completed",
+			icon: CircleCheckIcon,
+			chip: "border-state-success-ink/30 bg-state-success-soft text-state-success-ink",
+		},
+		{
+			key: "ended",
+			label: "Ended",
+			icon: Flag01Icon,
+			chip: "border-state-neutral-ink/30 bg-state-neutral-soft text-state-neutral-ink",
+		},
+	];
 </script>
 
 <svelte:head>
@@ -94,62 +201,59 @@
 		title="Reports"
 		description="OJT totals by term and program, with the standard report summaries below."
 	>
-		<Button variant="outline" href={exportHref}>Export OJT totals CSV</Button>
+		<Button variant="outline" href={exportHref} download="">
+			<HugeiconsIcon icon={Download01Icon} class="size-4" aria-hidden="true" />
+			Export OJT totals CSV
+		</Button>
 	</PageHeader>
 
-	<form method="GET" class="flex flex-wrap items-end gap-3">
-		<Field>
-			<FieldLabel for="term">Term</FieldLabel>
-			<Select.Root type="single" name="term" bind:value={selectedTerm}>
-				<Select.Trigger id="term" aria-label="Term">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each termOptions as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
-		<Field>
-			<FieldLabel for="program">Program</FieldLabel>
-			<Select.Root type="single" name="program" bind:value={selectedProgram}>
-				<Select.Trigger id="program" aria-label="Program">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each programOptions as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
-		<Field>
-			<FieldLabel for="status">Status</FieldLabel>
-			<Select.Root type="single" name="status" bind:value={selectedStatus}>
-				<Select.Trigger id="status" aria-label="Status">
-					<Select.Value />
-				</Select.Trigger>
-				<Select.Content>
-					{#each statusOptions as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
-		<Button type="submit" variant="outline">Filter</Button>
-	</form>
+	<FilterBar
+		hasActiveFilters={Boolean(data.term) || Boolean(data.program) || Boolean(data.status)}
+	>
+		<FilterSelect
+			name="term"
+			label="Term"
+			icon={Calendar01Icon}
+			options={termOptions}
+			bind:value={selectedTerm}
+			triggerId="term"
+		/>
+		<FilterSelect
+			name="program"
+			label="Program"
+			icon={GraduationCapIcon}
+			options={programOptions}
+			bind:value={selectedProgram}
+			triggerId="program"
+		/>
+		<FilterSelect
+			name="status"
+			label="Status"
+			icon={Tag01Icon}
+			options={statusOptions}
+			bind:value={selectedStatus}
+			triggerId="status"
+		/>
+	</FilterBar>
 
 	{#if data.aggregate.ok}
 		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="OJT totals">
 			{#each summaryCards as card (card.key)}
-				<div class="rounded-xl border border-border bg-card px-4 py-4">
-					<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{card.label}</p>
-					<p class="mt-2 text-2xl font-semibold">{data.aggregate.value.totals[card.key]}</p>
+				<div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+					<div class="flex items-start justify-between gap-3">
+						<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{card.label}</p>
+						<span class="grid size-9 shrink-0 place-items-center rounded-lg border {card.chip}" aria-hidden="true">
+							<HugeiconsIcon icon={card.icon} class="size-4" />
+						</span>
+					</div>
+					<p class="mt-2 text-2xl font-semibold tabular-nums">{data.aggregate.value.totals[card.key]}</p>
 				</div>
 			{/each}
-			<div class="rounded-xl border border-border bg-card px-4 py-4 sm:col-span-2 lg:col-span-4">
-				<p class="text-sm text-muted-foreground">
+			<div class="flex items-center gap-2.5 rounded-xl border border-border bg-card px-5 py-4 shadow-sm sm:col-span-2 lg:col-span-4">
+				<span class="grid size-8 shrink-0 place-items-center rounded-lg border border-state-info-ink/30 bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={Clock01Icon} class="size-4" />
+				</span>
+				<p class="text-sm text-muted-foreground tabular-nums">
 					{formatCount(data.aggregate.value.totals.recordedMinutes, "minute")} recorded across the selected scope.
 				</p>
 			</div>
@@ -166,33 +270,33 @@
 					/>
 				</div>
 			{:else}
-				<div class="mt-3 overflow-x-auto rounded-xl border border-border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Program</TableHead>
-								<TableHead>Placements</TableHead>
-								<TableHead>Active</TableHead>
-								<TableHead>Completed</TableHead>
-								<TableHead>Ended</TableHead>
-								<TableHead>Recorded minutes</TableHead>
-								<TableHead>Target minutes</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each data.aggregate.value.byProgram as row (row.programId)}
-								<TableRow>
-									<TableCell class="font-medium">{row.programCode}</TableCell>
-									<TableCell>{row.placements}</TableCell>
-									<TableCell>{row.active}</TableCell>
-									<TableCell>{row.completed}</TableCell>
-									<TableCell>{row.ended}</TableCell>
-									<TableCell>{row.recordedMinutes}</TableCell>
-									<TableCell>{row.targetMinutes ?? "Not set"}</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
+				{#snippet programCell(row: ProgramRow, columnId: string)}
+					{#if columnId === "program"}
+						<span class="font-medium">{row.programCode}</span>
+					{:else if columnId === "placements"}
+						<span class="tabular-nums">{row.placements}</span>
+					{:else if columnId === "active"}
+						<span class="tabular-nums">{row.active}</span>
+					{:else if columnId === "completed"}
+						<span class="tabular-nums">{row.completed}</span>
+					{:else if columnId === "ended"}
+						<span class="tabular-nums">{row.ended}</span>
+					{:else if columnId === "recordedMinutes"}
+						<span class="tabular-nums">{row.recordedMinutes}</span>
+					{:else if columnId === "targetMinutes"}
+						<span class="tabular-nums">{row.targetMinutes ?? "Not set"}</span>
+					{/if}
+				{/snippet}
+
+				<div class="mt-3">
+					<FlexibleTable
+						rows={data.aggregate.value.byProgram}
+						columns={programColumns}
+						rowKey={(row: ProgramRow) => row.programId}
+						cell={programCell}
+						label="By program"
+						manual
+					/>
 				</div>
 			{/if}
 		</section>
@@ -208,31 +312,31 @@
 					/>
 				</div>
 			{:else}
-				<div class="mt-3 overflow-x-auto rounded-xl border border-border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Term</TableHead>
-								<TableHead>Placements</TableHead>
-								<TableHead>Active</TableHead>
-								<TableHead>Completed</TableHead>
-								<TableHead>Ended</TableHead>
-								<TableHead>Recorded minutes</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each data.aggregate.value.byTerm as row (row.termId)}
-								<TableRow>
-									<TableCell class="font-medium">{row.termCode}</TableCell>
-									<TableCell>{row.placements}</TableCell>
-									<TableCell>{row.active}</TableCell>
-									<TableCell>{row.completed}</TableCell>
-									<TableCell>{row.ended}</TableCell>
-									<TableCell>{row.recordedMinutes}</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
+				{#snippet termCell(row: TermRow, columnId: string)}
+					{#if columnId === "term"}
+						<span class="font-medium">{row.termCode}</span>
+					{:else if columnId === "placements"}
+						<span class="tabular-nums">{row.placements}</span>
+					{:else if columnId === "active"}
+						<span class="tabular-nums">{row.active}</span>
+					{:else if columnId === "completed"}
+						<span class="tabular-nums">{row.completed}</span>
+					{:else if columnId === "ended"}
+						<span class="tabular-nums">{row.ended}</span>
+					{:else if columnId === "recordedMinutes"}
+						<span class="tabular-nums">{row.recordedMinutes}</span>
+					{/if}
+				{/snippet}
+
+				<div class="mt-3">
+					<FlexibleTable
+						rows={data.aggregate.value.byTerm}
+						columns={termColumns}
+						rowKey={(row: TermRow) => row.termId}
+						cell={termCell}
+						label="By term"
+						manual
+					/>
 				</div>
 			{/if}
 		</section>
@@ -251,15 +355,16 @@
 		{#if data.summaries.ok}
 			<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.summaries.value as summary (summary.slug)}
-					<div class="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-4">
+					<div class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 shadow-sm hover:border-primary/40 motion-safe:transition-[border-color,transform] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5">
 						<a
-							class="font-medium underline decoration-transparent underline-offset-4 hover:decoration-current"
-							href={summaryHref(summary.slug)}
+							class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							href={resolve(toAppPath(summaryHref(summary.slug)))}
 						>
 							{summary.title}
+							<HugeiconsIcon icon={ArrowUpRight01Icon} class="ms-1 inline size-4 align-[-0.125rem]" aria-hidden="true" />
 						</a>
-						<p class="text-sm text-muted-foreground">{formatCount(summary.rowCount, "row")}</p>
-						<p class="text-sm text-muted-foreground">
+						<p class="text-sm text-muted-foreground tabular-nums">{formatCount(summary.rowCount, "row")}</p>
+						<p class="text-sm text-muted-foreground tabular-nums">
 							Updated {summary.updatedAt ? formatDateTime(summary.updatedAt) : "not recorded"}
 						</p>
 					</div>

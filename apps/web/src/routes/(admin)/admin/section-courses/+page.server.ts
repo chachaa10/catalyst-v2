@@ -1,9 +1,14 @@
-import { listAdvisers, listSectionCourses } from "@catalyst-v2/core/academics";
+import {
+  bulkReassignAdvisersSchema,
+  listAdvisers,
+  listSectionCourses,
+} from "@catalyst-v2/core/academics";
 import type {
   AdviserOption,
   SectionCourseListRow,
 } from "@catalyst-v2/core/academics";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
@@ -16,12 +21,52 @@ import {
   sizeOf,
   textOf,
 } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import {
+  humanizeError,
+  humanizeFieldErrors,
+} from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 import { bulkReassignSectionCourseAdvisers } from "#lib/server/ojt/admin-extract.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const failFor = (cause: unknown) =>
+  Schema.isSchemaError(cause)
+    ? fail(400, { error: appErrorMessage(cause) })
+    : failWith(cause);
+
+const bulkFieldLabels = {
+  adviserId: "Choose an adviser.",
+  ids: "Choose at least one section course.",
+  reason: "reason",
+} satisfies Record<string, string>;
+
+const bulkFieldOrder = ["adviserId", "ids", "reason"] as const;
+
+const failWithBulkFieldErrors = (cause: unknown) => {
+  const fieldErrors = humanizeFieldErrors(cause, bulkFieldLabels);
+
+  const ordered = bulkFieldOrder.flatMap((field) => {
+    const sentence = fieldErrors[field];
+
+    return sentence === undefined || sentence === "" ? [] : [sentence];
+  });
+
+  const known = new Set<string>(bulkFieldOrder);
+
+  const extra = Object.entries(fieldErrors)
+    .filter(([field]) => !known.has(field))
+    .map(([, sentence]) => sentence);
+
+  const sentences = [...ordered, ...extra];
+
+  return fail(400, {
+    error: sentences.join(" ") || humanizeError(cause),
+    fieldErrors,
+  });
+};
 
 interface SectionCourseFact {
   adviserId: string;
@@ -98,20 +143,34 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
     const formData = await request.formData();
 
-    const result = await bulkReassignSectionCourseAdvisers(actor, {
-      adviserId: textOf(formData, "adviserId"),
-      ids: allOf(formData, "sectionCourseId"),
-      reason: textOf(formData, "reason"),
-    });
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(bulkReassignAdvisersSchema, {
+        errors: "all",
+      })({
+        adviserId: textOf(formData, "adviserId"),
+        ids: allOf(formData, "sectionCourseId"),
+        reason: textOf(formData, "reason"),
+      })
+    );
+
+    if (!decoded.ok) {
+      return failWithBulkFieldErrors(decoded.error);
+    }
+
+    const result = await bulkReassignSectionCourseAdvisers(
+      actor,
+      decoded.value
+    );
 
     if (!result.ok) {
-      return failWith(result.error);
+      return failFor(result.error);
     }
 
     if (!result.changed) {
       setFlash(
         cookies,
-        "No adviser changed. The selected courses already use that adviser."
+        "No adviser changed. The selected courses already use that adviser.",
+        { title: "No adviser changed", tone: "warning" }
       );
 
       return redirect(307, "/admin/section-courses");
@@ -124,7 +183,12 @@ export const actions = {
       cookies,
       failed > 0
         ? `${updated} section courses reassigned. ${failed} could not be updated.`
-        : `${updated} section courses reassigned.`
+        : `${updated} section courses reassigned.`,
+      {
+        surface: "alert",
+        title: "Section courses reassigned",
+        tone: failed > 0 ? "warning" : "success",
+      }
     );
 
     return redirect(307, "/admin/section-courses");

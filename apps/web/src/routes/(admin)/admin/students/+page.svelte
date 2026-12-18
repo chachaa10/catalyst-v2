@@ -1,16 +1,21 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import { resolve } from "$app/paths";
+	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
-
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
+	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
+	import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import { formatCount, formatStatus } from "#lib/admin/format.ts";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { formatStatus, matchCount } from "#lib/admin/format.ts";
+	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -20,37 +25,66 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	let busy = $state(false);
+
+	const initialsFor = (name: string) =>
+		name
+			.trim()
+			.split(/\s+/u)
+			.filter((part) => part !== "")
+			.slice(0, 2)
+			.map((part) => part.charAt(0).toUpperCase())
+			.join("") || "?";
+
+	type StudentRow = Extract<PageData["students"], { ok: true }>["value"]["rows"][number];
+
+	const columns = [
+		{ id: "studentId", label: "Student ID", value: (student: StudentRow) => student.studentId },
+		{ id: "student", label: "Student", value: (student: StudentRow) => student.name },
+		{ id: "program", label: "Program", value: (student: StudentRow) => student.programCode },
+		{ id: "section", label: "Section", value: (student: StudentRow) => student.sectionCode },
+		{ id: "year", label: "Year", align: "right", value: (student: StudentRow) => student.yearLevel },
+		{ id: "account", label: "Account", value: (student: StudentRow) => formatStatus(student.accountState) },
+		{ id: "placement", label: "Placement", value: (student: StudentRow) => formatStatus(student.placementState) },
+		{ id: "action", label: "Action", sortable: false, fixed: true, value: (student: StudentRow) => student.name },
+	] as const;
 </script>
 
 <svelte:head>
 	<title>Students · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader
 		title="Students"
-		description={data.students.ok
-			? `${formatCount(data.students.value.total, "student")} in the roster.`
-			: "Student records."}
+		description="Student records. Open a student to edit details or create an account."
 	>
-		<Button href="/admin/students/import" class="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted">
+		<Button href="/admin/students/import" variant="outline" class="min-h-11">
+			<HugeiconsIcon icon={Upload01Icon} data-icon="inline-start" aria-hidden="true" />
 			Import students
 		</Button>
-		<Button href="/admin/students/new" class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+		<Button href="/admin/students/new" class="min-h-11">
+			<HugeiconsIcon icon={UserAdd01Icon} data-icon="inline-start" aria-hidden="true" />
 			New student
 		</Button>
 	</PageHeader>
 
 	{#if form?.error}
 		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
 			role="alert"
 		>
-			{form.error}
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
 		</p>
 	{/if}
 
-	<FilterBar search={data.search} searchLabel="Search by name, student ID, email, program, or section" />
+	<FilterBar
+		search={data.search}
+		searchLabel="Search by name, student ID, email, program, or section (optional)"
+		searchPlaceholder="Search students…"
+	/>
 
 	{#if data.students.ok}
 		{#if data.students.value.total === 0}
@@ -60,69 +94,72 @@
 				description={data.search ? "No student matches the search." : "Students will appear here after you add or import them."}
 			/>
 		{:else}
-			<form method="POST" action="?/createAccounts" use:enhance class="flex flex-col gap-4">
-				<div class="overflow-x-auto rounded-xl border border-border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead><span class="sr-only">Select</span></TableHead>
-								<TableHead>Student ID</TableHead>
-								<TableHead>Name</TableHead>
-								<TableHead>Email</TableHead>
-								<TableHead>Program</TableHead>
-								<TableHead>Section</TableHead>
-								<TableHead>Year</TableHead>
-								<TableHead>Account</TableHead>
-								<TableHead>Placement</TableHead>
-								<TableHead><span class="sr-only">Action</span></TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each data.students.value.rows as student (student.id)}
-								<TableRow>
-									<TableCell>
-										<Field>
-											<Checkbox
-												id={`select-${student.id}`}
-												name="profileId"
-												value={student.id}
-												disabled={student.accountState !== "none"}
-												aria-label={`Select ${student.name}`}
-											/>
-											<FieldLabel for={`select-${student.id}`} class="sr-only">Select {student.name}</FieldLabel>
-										</Field>
-									</TableCell>
-									<TableCell class="font-medium">{student.studentId}</TableCell>
-									<TableCell>{student.name}</TableCell>
-									<TableCell>{student.email || "Not set"}</TableCell>
-									<TableCell>{student.programCode}</TableCell>
-									<TableCell>{student.sectionCode}</TableCell>
-									<TableCell>{student.yearLevel}</TableCell>
-									<TableCell><StatusBadge label={formatStatus(student.accountState)} /></TableCell>
-									<TableCell><StatusBadge label={formatStatus(student.placementState)} /></TableCell>
-									<TableCell>
-										<a class="text-sm underline underline-offset-4 hover:text-foreground" href={`/admin/students/${student.id}`}>
-											Edit
-										</a>
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
+			{#snippet cell(student: StudentRow, columnId: string)}
+				{#if columnId === "studentId"}
+					<span class="font-medium tabular-nums">{student.studentId}</span>
+				{:else if columnId === "student"}
+					<a
+						class="flex items-center gap-2 focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
+						href={resolve("/(admin)/admin/students/[id]", { id: student.id })}
+					>
+						<span
+							class="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
+							aria-hidden="true"
+						>
+							{initialsFor(student.name)}
+						</span>
+						<span class="flex min-w-0 flex-col gap-[2px]">
+							<span class="font-semibold text-foreground">{student.name}</span>
+							<span class="text-xs text-muted-foreground">{student.email || "Not set"}</span>
+						</span>
+					</a>
+				{:else if columnId === "program"}
+					<Badge
+						variant="secondary"
+						style={`background-color: var(--program-${student.programCode.toLowerCase()}-soft, var(--muted)); color: var(--program-${student.programCode.toLowerCase()}-ink, var(--muted-foreground))`}
+					>
+						{student.programCode}
+					</Badge>
+				{:else if columnId === "section"}
+					{student.sectionCode}
+				{:else if columnId === "year"}
+					<span class="tabular-nums">{student.yearLevel}</span>
+				{:else if columnId === "account"}
+					<StatusBadge label={formatStatus(student.accountState)} />
+				{:else if columnId === "placement"}
+					<StatusBadge label={formatStatus(student.placementState)} />
+				{:else if columnId === "action"}
+					<Button href={`/admin/students/${student.id}`} variant="ghost" size="sm" aria-label={`Edit ${student.name}`}>
+						<HugeiconsIcon icon={PencilEdit02Icon} data-icon="inline-start" aria-hidden="true" />
+						Edit
+					</Button>
+				{/if}
+			{/snippet}
+
+			<form novalidate method="POST" action="?/createAccounts" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }} class="flex flex-col gap-4">
+				<FlexibleTable
+					rows={data.students.value.rows}
+					{columns}
+					rowKey={(student: StudentRow) => student.id}
+					{cell}
+					label="Students"
+					resultLabel={matchCount(data.students.value.total, "student")}
+					manual
+					statusColumn="account"
+					selectionName="profileId"
+					selectable={(student: StudentRow) => student.accountState === "none"}
+				/>
 
 				<div class="flex flex-wrap items-center gap-3">
-					<Button
-						type="submit"
-						class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-					>
-						Create accounts for selected
+					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+						<HugeiconsIcon icon={UserAdd01Icon} data-icon="inline-start" aria-hidden="true" />
+						{busy ? "Creating accounts for selected…" : "Create accounts for selected"}
 					</Button>
 					<p class="text-sm text-muted-foreground">Accounts are created for students who do not have one yet.</p>
 				</div>
 			</form>
 
-			<Pager basePath="/admin/students" search={data.search} page={data.students.value.page} pageCount={data.students.value.pageCount} />
+			<Pager basePath="/admin/students" search={data.search} page={data.students.value.page} pageCount={data.students.value.pageCount} size={data.students.value.size} />
 		{/if}
 	{:else}
 		<FeedbackState kind="error" title="Students did not load" description={data.students.message} href="/admin/students" actionLabel="Retry" />

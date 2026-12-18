@@ -10,15 +10,20 @@ import type {
   CourseRow,
   SectionRow,
 } from "@catalyst-v2/core/academics";
-import { redirect } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import { failWith, formRecord } from "#lib/server/admin-load.server.ts";
-import { requireAdmin } from "#lib/server/admin.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const failFor = (cause: unknown) =>
+  Schema.isSchemaError(cause)
+    ? fail(400, { error: appErrorMessage(cause) })
+    : failWith(cause);
 
 const sectionOptionsOf = (sections: readonly SectionRow[]) =>
   sections.map((section) => ({
@@ -26,11 +31,24 @@ const sectionOptionsOf = (sections: readonly SectionRow[]) =>
     value: section.id,
   }));
 
-const courseOptionsOf = (courses: readonly CourseRow[]) =>
-  courses.map((course) => ({
-    label: `${course.name} (${course.code}) · ${course.programName}`,
-    value: course.code,
-  }));
+const courseOptionsOf = (courses: readonly CourseRow[]) => {
+  const seen = new Set<string>();
+
+  return courses.flatMap((course) => {
+    if (seen.has(course.code)) {
+      return [];
+    }
+
+    seen.add(course.code);
+
+    return [
+      {
+        label: `${course.name} (${course.code}) · ${course.programName}`,
+        value: course.code,
+      },
+    ];
+  });
+};
 
 const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
   advisers.map((adviser) => ({
@@ -62,13 +80,13 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(createSectionCourseSchema)(
+      Schema.decodeUnknownEffect(createSectionCourseSchema, { errors: "all" })(
         formRecord(formData)
       )
     );
 
     if (!decoded.ok) {
-      return failWith(decoded.error);
+      return failFor(decoded.error);
     }
 
     const result = await runServerEffect(
@@ -81,10 +99,17 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failWith(result.error);
+      return failFor(result.error);
     }
 
-    setFlash(cookies, "Section course created.");
+    setFlash(
+      cookies,
+      `Section course ${decoded.value.courseCode} created for the selected section.`,
+      {
+        changes: [`Course: ${decoded.value.courseCode}`],
+        title: "Section course created",
+      }
+    );
 
     return redirect(307, `/admin/section-courses/${result.value.id}`);
   },

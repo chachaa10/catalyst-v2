@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
-
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
+	import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -18,37 +21,65 @@
 	}
 
 	let { data, form }: Props = $props();
+
+	type StaffRow = Extract<PageData["staff"], { ok: true }>["value"]["rows"][number];
+
+	type ExceptionRow = PageData["exceptions"][number];
+
+	const columns = [
+		{ id: "name", label: "Name", value: (person: StaffRow) => person.name },
+		{ id: "email", label: "Email", value: (person: StaffRow) => person.email },
+		{ id: "role", label: "Role", value: (person: StaffRow) => formatStatus(person.role) },
+		{
+			id: "scope",
+			label: "Scope",
+			value: (person: StaffRow) =>
+				person.scopeType ? `${formatStatus(person.scopeType)} · ${person.scopeId ?? "Not set"}` : "Not set",
+		},
+		{ id: "state", label: "State", value: (person: StaffRow) => formatStatus(person.state) },
+		{ id: "deactivated", label: "Deactivated on", value: (person: StaffRow) => formatDate(person.deactivatedAt) },
+		{ id: "action", label: "Action", sortable: false, fixed: true, value: (person: StaffRow) => person.name },
+	] as const;
+
+	const exceptionColumns = [
+		{ id: "name", label: "Name", value: (person: ExceptionRow) => person.name },
+		{ id: "email", label: "Email", value: (person: ExceptionRow) => person.email },
+		{ id: "role", label: "Role", value: (person: ExceptionRow) => formatStatus(person.role) },
+		{ id: "deactivated", label: "Deactivated on", value: (person: ExceptionRow) => formatDate(person.deactivatedAt) },
+		{ id: "action", label: "Action", sortable: false, fixed: true, value: (person: ExceptionRow) => person.name },
+	] as const;
 </script>
 
 <svelte:head>
 	<title>Staff accounts · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader
 		title="Staff accounts"
-		description={data.staff.ok
-			? `${formatCount(data.staff.value.total, "staff account")} can be managed here.`
-			: "Staff accounts."}
+		description="Staff accounts with roles and scopes. Manage access from each row."
 	>
-		<Button
-			href="/admin/staff/invite"
-			class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-		>
+		<Button href="/admin/staff/invite" class="min-h-11">
+			<HugeiconsIcon icon={UserAdd01Icon} data-icon="inline-start" aria-hidden="true" />
 			Invite staff
 		</Button>
 	</PageHeader>
 
 	{#if form?.error}
 		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
 			role="alert"
 		>
-			{form.error}
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
 		</p>
 	{/if}
 
-	<FilterBar search={data.search} searchLabel="Search by name, email, role, or state" />
+	<FilterBar
+		search={data.search}
+		searchLabel="Search by name, email, role, or state (optional)"
+		searchPlaceholder="Search staff…"
+	/>
 
 	{#if data.staff.ok}
 		{#if data.staff.value.total === 0}
@@ -58,113 +89,116 @@
 				description={data.search ? "No staff account matches the search." : "Staff accounts will appear here after you invite someone."}
 			/>
 		{:else}
-			<div class="overflow-x-auto rounded-xl border border-border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Name</TableHead>
-							<TableHead>Email</TableHead>
-							<TableHead>Role</TableHead>
-							<TableHead>Scope</TableHead>
-							<TableHead>State</TableHead>
-							<TableHead>Deactivated on</TableHead>
-							<TableHead><span class="sr-only">Action</span></TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{#each data.staff.value.rows as person (person.id)}
-							<TableRow>
-								<TableCell class="font-medium">{person.name}</TableCell>
-								<TableCell>{person.email}</TableCell>
-								<TableCell><StatusBadge label={formatStatus(person.role)} tone="neutral" /></TableCell>
-								<TableCell>{person.scopeType ? `${formatStatus(person.scopeType)} · ${person.scopeId ?? "Not set"}` : "Not set"}</TableCell>
-								<TableCell><StatusBadge label={formatStatus(person.state)} /></TableCell>
-								<TableCell>{formatDate(person.deactivatedAt)}</TableCell>
-								<TableCell>
-									{#if person.id !== data.currentUserId}
-										{#if person.state === "deactivated"}
-											<ConfirmAction
-												action="?/reactivate"
-												label="Reactivate"
-												title="Reactivate this staff account?"
-												description={`${person.name} can sign in again after reactivation.`}
-												submitLabel="Reactivate"
-												fields={{ userId: person.id }}
-											/>
-										{:else}
-											<ConfirmAction
-												action="?/deactivate"
-												label="Deactivate"
-												title="Deactivate this staff account?"
-												description={`${person.name} cannot sign in while the account is deactivated.`}
-												submitLabel="Deactivate"
-												fields={{ userId: person.id }}
-												reasonLabel="Reason"
-												reasonRequired
-												variant="destructive"
-											/>
-										{/if}
-									{:else}
-										<span class="text-sm text-muted-foreground">You</span>
-									{/if}
-								</TableCell>
-							</TableRow>
-						{/each}
-					</TableBody>
-				</Table>
-			</div>
+			{#snippet cell(person: StaffRow, columnId: string)}
+				{#if columnId === "name"}
+					<span class="font-medium">{person.name}</span>
+				{:else if columnId === "email"}
+					{person.email}
+				{:else if columnId === "role"}
+					<StatusBadge label={formatStatus(person.role)} tone="neutral" />
+				{:else if columnId === "scope"}
+					{person.scopeType ? `${formatStatus(person.scopeType)} · ${person.scopeId ?? "Not set"}` : "Not set"}
+				{:else if columnId === "state"}
+					<StatusBadge label={formatStatus(person.state)} />
+				{:else if columnId === "deactivated"}
+					<span class="tabular-nums">{formatDate(person.deactivatedAt)}</span>
+				{:else if columnId === "action"}
+					{#if person.id !== data.currentUserId}
+						{#if person.state === "deactivated"}
+							<ConfirmAction
+								action="?/reactivate"
+								label="Reactivate"
+								title="Reactivate this staff account?"
+								description={`${person.name} can sign in again after reactivation.`}
+								submitLabel="Reactivate"
+								fields={{ userId: person.id }}
+							/>
+						{:else}
+							<ConfirmAction
+								action="?/deactivate"
+								label="Deactivate"
+								title="Deactivate this staff account?"
+								description={`${person.name} cannot sign in while the account is deactivated.`}
+								submitLabel="Deactivate"
+								fields={{ userId: person.id }}
+								reasonLabel="Reason"
+								reasonRequired
+								variant="destructive"
+							/>
+						{/if}
+					{:else}
+						<StatusBadge label="You" tone="neutral" />
+					{/if}
+				{/if}
+			{/snippet}
 
-			<Pager basePath="/admin/staff" search={data.search} page={data.staff.value.page} pageCount={data.staff.value.pageCount} />
+			<FlexibleTable
+				rows={data.staff.value.rows}
+				{columns}
+				rowKey={(person: StaffRow) => person.id}
+				{cell}
+				label="Staff accounts"
+				resultLabel={matchCount(data.staff.value.total, "staff account")}
+				manual
+				statusColumn="state"
+			/>
+
+			<Pager basePath="/admin/staff" search={data.search} page={data.staff.value.page} pageCount={data.staff.value.pageCount} size={data.staff.value.size} />
 		{/if}
 	{:else}
 		<FeedbackState kind="error" title="Staff accounts did not load" description={data.staff.message} href="/admin/staff" actionLabel="Retry" />
 	{/if}
 
 	<section id="access-exceptions" aria-labelledby="access-exceptions-title" class="flex scroll-mt-6 flex-col gap-4">
-		<div>
-			<h2 id="access-exceptions-title" class="text-base font-semibold">Access exceptions</h2>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Deactivated advisers and company managers cannot sign in. Reactivate an account, or move the work it holds to a new owner.
-			</p>
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={TriangleAlertIcon} class="size-4.5" />
+			</span>
+			<div class="min-w-0">
+				<h2 id="access-exceptions-title" class="text-base font-semibold">Access exceptions</h2>
+				<p class="text-sm text-muted-foreground">
+					Deactivated advisers and company managers cannot sign in. Reactivate an account, or move the work it holds to a new owner.
+				</p>
+			</div>
 		</div>
 
 		{#if data.staff.ok}
 			{#if data.exceptions.length === 0}
 				<FeedbackState kind="empty" title="No access exceptions" description="No deactivated adviser or company manager holds access." />
 			{:else}
-				<div class="overflow-x-auto rounded-xl border border-border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead>Email</TableHead>
-								<TableHead>Role</TableHead>
-								<TableHead>Deactivated on</TableHead>
-								<TableHead><span class="sr-only">Action</span></TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{#each data.exceptions as person (person.id)}
-								<TableRow>
-									<TableCell class="font-medium">{person.name}</TableCell>
-									<TableCell>{person.email}</TableCell>
-									<TableCell><StatusBadge label={formatStatus(person.role)} tone="neutral" /></TableCell>
-									<TableCell>{formatDate(person.deactivatedAt)}</TableCell>
-									<TableCell>
-										<ConfirmAction
-											action="?/reactivate"
-											label="Reactivate"
-											title="Reactivate this staff account?"
-											description={`${person.name} can sign in again after reactivation.`}
-											submitLabel="Reactivate"
-											fields={{ userId: person.id }}
-										/>
-									</TableCell>
-								</TableRow>
-							{/each}
-						</TableBody>
-					</Table>
-				</div>
+				{#snippet exceptionCell(person: ExceptionRow, columnId: string)}
+					{#if columnId === "name"}
+						<span class="font-medium">{person.name}</span>
+					{:else if columnId === "email"}
+						{person.email}
+					{:else if columnId === "role"}
+						<StatusBadge label={formatStatus(person.role)} tone="neutral" />
+					{:else if columnId === "deactivated"}
+						<span class="tabular-nums">{formatDate(person.deactivatedAt)}</span>
+					{:else if columnId === "action"}
+						<ConfirmAction
+							action="?/reactivate"
+							label="Reactivate"
+							title="Reactivate this staff account?"
+							description={`${person.name} can sign in again after reactivation.`}
+							submitLabel="Reactivate"
+							fields={{ userId: person.id }}
+						/>
+					{/if}
+				{/snippet}
+
+				<FlexibleTable
+					rows={data.exceptions}
+					columns={exceptionColumns}
+					rowKey={(person: ExceptionRow) => person.id}
+					cell={exceptionCell}
+					label="Access exceptions"
+					resultLabel={matchCount(data.exceptions.length, "access exception")}
+					statusColumn="role"
+				/>
 			{/if}
 		{/if}
 	</section>

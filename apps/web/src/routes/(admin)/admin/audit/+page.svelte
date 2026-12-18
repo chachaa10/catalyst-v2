@@ -1,15 +1,22 @@
 <script lang="ts">
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
-	import * as Select from "#lib/components/ui/select/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterInput from "#lib/admin/components/filter-input.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-	import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#lib/components/ui/table/index.js";
-
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+	import HashIcon from "@hugeicons/core-free-icons/HashIcon";
+	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+	import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { PageData } from "./$types";
 
 	interface Props {
@@ -18,8 +25,32 @@
 
 	let { data }: Props = $props();
 
-	let selectedOutcome = $state(data.outcome);
-	let selectedTargetType = $state(data.targetType);
+	let selectedOutcome = $derived(data.outcome);
+	let selectedTargetType = $derived(data.targetType);
+
+	type AuditRow = Extract<typeof data.audit, { ok: true }>["value"][number];
+
+	const columns = [
+		{ id: "when", label: "When", value: (row: AuditRow) => formatDateTime(row.createdAt) },
+		{ id: "action", label: "Action", value: (row: AuditRow) => row.action },
+		{ id: "outcome", label: "Outcome", value: (row: AuditRow) => formatStatus(row.outcome) },
+		{
+			id: "actor",
+			label: "Actor",
+			value: (row: AuditRow) => row.actorName ?? row.actorId ?? "System",
+		},
+		{
+			id: "target",
+			label: "Target",
+			value: (row: AuditRow) =>
+				row.targetId ? `${formatStatus(row.targetType)} ${row.targetId}` : formatStatus(row.targetType),
+		},
+		{
+			id: "reason",
+			label: "Reason",
+			value: (row: AuditRow) => row.reason ?? "No reason recorded",
+		},
+	] as const;
 
 	const outcomeOptions = [
 		{ label: "All outcomes", value: "" },
@@ -76,71 +107,56 @@
 	<title>Audit trail · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader
 		title="Audit trail"
 		description="Recorded actions across the console. Filter by action, actor, target, outcome, or date range."
 	>
-		<Button variant="outline" href="/admin/archive">Archived records</Button>
+		<Button variant="outline" href="/admin/archive">
+			<HugeiconsIcon icon={ArchiveIcon} class="size-4" aria-hidden="true" />
+			Archived records
+		</Button>
 	</PageHeader>
 
-	<form method="GET" class="flex flex-col gap-4 rounded-xl border border-border bg-card px-4 py-4">
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			<Field>
-				<FieldLabel for="action">Action</FieldLabel>
-				<Input id="action" name="action" type="text" value={data.action} placeholder="placement.end" />
-			</Field>
-			<Field>
-				<FieldLabel for="outcome">Outcome</FieldLabel>
-				<Select.Root type="single" name="outcome" bind:value={selectedOutcome}>
-					<Select.Trigger id="outcome" aria-label="Outcome">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each outcomeOptions as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
-			<Field>
-				<FieldLabel for="targetType">Target type</FieldLabel>
-				<Select.Root type="single" name="targetType" bind:value={selectedTargetType}>
-					<Select.Trigger id="targetType" aria-label="Target type">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each targetTypeOptions as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
-			<Field>
-				<FieldLabel for="targetId">Target ID</FieldLabel>
-				<Input id="targetId" name="targetId" type="text" value={data.targetId} />
-			</Field>
-			<Field>
-				<FieldLabel for="actorId">Actor ID</FieldLabel>
-				<Input id="actorId" name="actorId" type="text" value={data.actorId} />
-			</Field>
-			<Field>
-				<FieldLabel for="from">From</FieldLabel>
-				<Input id="from" name="from" type="date" value={data.from} />
-			</Field>
-			<Field>
-				<FieldLabel for="to">To</FieldLabel>
-				<Input id="to" name="to" type="date" value={data.to} />
-			</Field>
-		</div>
-		<div>
-			<Button type="submit" variant="outline">Filter</Button>
-		</div>
-	</form>
+	<FilterBar
+		hasActiveFilters={Boolean(data.action) ||
+			Boolean(data.outcome) ||
+			Boolean(data.targetType) ||
+			Boolean(data.targetId) ||
+			Boolean(data.actorId) ||
+			Boolean(data.from) ||
+			Boolean(data.to)}
+	>
+		<FilterInput
+			name="action"
+			label="Action"
+			icon={Activity01Icon}
+			placeholder="placement.end"
+			value={data.action}
+		/>
+		<FilterSelect
+			name="outcome"
+			label="Outcome"
+			icon={Flag01Icon}
+			options={outcomeOptions}
+			bind:value={selectedOutcome}
+			triggerId="outcome"
+		/>
+		<FilterSelect
+			name="targetType"
+			label="Target type"
+			icon={Layers01Icon}
+			options={targetTypeOptions}
+			bind:value={selectedTargetType}
+			triggerId="targetType"
+		/>
+		<FilterInput name="targetId" label="Target ID" icon={HashIcon} value={data.targetId} />
+		<FilterInput name="actorId" label="Actor ID" icon={UserIcon} value={data.actorId} />
+		<FilterInput name="from" label="From" icon={Calendar01Icon} type="date" value={data.from} />
+		<FilterInput name="to" label="To" icon={Calendar01Icon} type="date" value={data.to} />
+	</FilterBar>
 
 	{#if data.audit.ok}
-		<p class="text-sm text-muted-foreground">{matchCount(data.total, "audit record")}</p>
-
 		{#if data.audit.value.length === 0}
 			<FeedbackState
 				kind="empty"
@@ -148,42 +164,42 @@
 				description="Try a different filter."
 			/>
 		{:else}
-			<div class="overflow-x-auto rounded-xl border border-border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>When</TableHead>
-							<TableHead>Action</TableHead>
-							<TableHead>Outcome</TableHead>
-							<TableHead>Actor</TableHead>
-							<TableHead>Target</TableHead>
-							<TableHead>Reason</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{#each data.audit.value as row (row.id)}
-							<TableRow>
-								<TableCell>{formatDateTime(row.createdAt)}</TableCell>
-								<TableCell class="font-medium">{row.action}</TableCell>
-								<TableCell><StatusBadge label={formatStatus(row.outcome)} /></TableCell>
-								<TableCell>
-									{row.actorName ?? row.actorId ?? "System"}
-									{#if row.actorRole}
-										<span class="block text-xs text-muted-foreground">{formatStatus(row.actorRole)}</span>
-									{/if}
-								</TableCell>
-								<TableCell>
-									{formatStatus(row.targetType)}
-									{#if row.targetId}
-										<span class="block text-xs text-muted-foreground">{row.targetId}</span>
-									{/if}
-								</TableCell>
-								<TableCell>{row.reason ?? "No reason recorded"}</TableCell>
-							</TableRow>
-						{/each}
-					</TableBody>
-				</Table>
-			</div>
+			{#snippet cell(row: AuditRow, columnId: string)}
+				{#if columnId === "when"}
+					{formatDateTime(row.createdAt)}
+				{:else if columnId === "action"}
+					<span class="font-mono text-xs font-medium">{row.action}</span>
+				{:else if columnId === "outcome"}
+					<StatusBadge label={formatStatus(row.outcome)} />
+				{:else if columnId === "actor"}
+					{row.actorName ?? row.actorId ?? "System"}
+					{#if row.actorRole}
+						<span class="block text-xs text-muted-foreground">{formatStatus(row.actorRole)}</span>
+					{/if}
+				{:else if columnId === "target"}
+					{formatStatus(row.targetType)}
+					{#if row.targetId}
+						<span class="block font-mono text-xs break-all text-muted-foreground">{row.targetId}</span>
+					{/if}
+				{:else if columnId === "reason"}
+					{#if row.reason}
+						{row.reason}
+					{:else}
+						<span class="text-muted-foreground">No reason recorded</span>
+					{/if}
+				{/if}
+			{/snippet}
+
+			<FlexibleTable
+				rows={data.audit.value}
+				{columns}
+				rowKey={(row: AuditRow) => row.id}
+				{cell}
+				label="Audit trail"
+				resultLabel={matchCount(data.total, "audit record")}
+				manual
+				statusColumn="outcome"
+			/>
 		{/if}
 
 		{#if data.pageCount > 1}
@@ -191,7 +207,7 @@
 				{#if data.page > 1}
 					<Button variant="outline" href={hrefFor(data.page - 1)}>Previous</Button>
 				{/if}
-				<span class="text-sm text-muted-foreground">Page {data.page} of {data.pageCount}</span>
+				<span class="text-sm text-muted-foreground tabular-nums">Page {data.page} of {data.pageCount}</span>
 				{#if data.page < data.pageCount}
 					<Button variant="outline" href={hrefFor(data.page + 1)}>Next</Button>
 				{/if}

@@ -179,7 +179,7 @@ export const nextAdminAction = (input: AdminSetupInput) => {
 
   return {
     action: { href: `/admin/terms/${term.id}`, label: "Open the term" },
-    description: `${term.name} is active and the setup checks pass. The queues on this screen hold the work that waits.`,
+    description: `${term.name} is active. All setup checks passed.`,
     label: "Ready",
     retry: false,
     state: "ready",

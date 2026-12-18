@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   adminSections,
@@ -7,14 +7,6 @@ import {
 } from "@/lib/admin/navigation";
 
 describe("admin navigation", () => {
-  it("holds the setup screens, including Courses", () => {
-    const setup = adminSections.find(
-      (section) => section.label === "School setup"
-    );
-
-    expect(setup?.pages.map((page) => page.href)).toContain("/admin/courses");
-  });
-
   it("holds the Staff accounts screen and no Advisers or Auditors screens", () => {
     const hrefs = new Set(
       adminSections.flatMap((section) => section.pages.map((page) => page.href))
@@ -45,20 +37,35 @@ describe("admin navigation", () => {
   });
 
   it("tints the section that holds the open screen", () => {
-    expect(groupForPath("/admin/holidays")).toBe("setup");
+    expect(groupForPath("/admin/terms")).toBe("setup");
     expect(groupForPath("/admin/verification")).toBe("companies");
     expect(groupForPath("/admin/reports")).toBe("records");
   });
 
   it("builds a breadcrumb for a list route", () => {
     const crumbs = buildBreadcrumbs("/admin/terms");
-    expect(crumbs.at(-1)?.label).toBe("Terms");
-    expect(crumbs.some((crumb) => crumb.label === "School setup")).toBeTruthy();
+    expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
+      "Admin",
+      "School setup",
+      "Terms",
+    ]);
   });
 
   it("stops the breadcrumb at the list page on a detail route", () => {
     const crumbs = buildBreadcrumbs(
       "/admin/students/2444b7be-995d-4b12-8e80-30af2a5b19e9"
+    );
+
+    expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
+      "Admin",
+      "People",
+      "Students",
+    ]);
+  });
+
+  it("stops the breadcrumb at the list page on an uppercase UUID route", () => {
+    const crumbs = buildBreadcrumbs(
+      "/admin/students/2444B7BE-995D-4B12-8E80-30AF2A5B19E9"
     );
 
     expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
@@ -74,6 +81,39 @@ describe("admin navigation", () => {
       "Admin",
       "People",
       "Students",
+    ]);
+  });
+
+  it("stops the breadcrumb at the list page on a token record route", () => {
+    const crumbs = buildBreadcrumbs(
+      "/admin/students/AbC123dEf456gHi789jKl012mNo"
+    );
+
+    expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
+      "Admin",
+      "People",
+      "Students",
+    ]);
+  });
+
+  it("stops the breadcrumb at the list page on an import route", () => {
+    const crumbs = buildBreadcrumbs("/admin/students/import");
+
+    expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
+      "Admin",
+      "People",
+      "Students",
+    ]);
+  });
+
+  it("keeps a readable code segment in the breadcrumb", () => {
+    const crumbs = buildBreadcrumbs("/admin/students/BSIS3A");
+
+    expect(crumbs.map((crumb) => crumb.label)).toStrictEqual([
+      "Admin",
+      "People",
+      "Students",
+      "BSIS3A",
     ]);
   });
 });

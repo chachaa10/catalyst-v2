@@ -1,21 +1,32 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
+	import EyeOffIcon from "@hugeicons/core-free-icons/EyeOffIcon";
+	import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
+	import LockKeyholeIcon from "@hugeicons/core-free-icons/LockKeyholeIcon";
+	import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStatus } from "#lib/admin/format.ts";
+	import { settle } from "#lib/settle.ts";
 
-	import type { ActionData, PageData } from "./$types";
+	import type { PageData } from "./$types";
 
 	interface Props {
 		data: PageData;
-		form: ActionData;
+		form: { error?: string; fieldErrors?: Record<string, string> } | null;
 	}
 
 	let { data, form }: Props = $props();
+
+	let busy = $state(false);
 
 	let showCurrentPassword = $state(false);
 	let showNewPassword = $state(false);
@@ -31,35 +42,61 @@
 
 	{#if form?.error}
 		<p
-			class="rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm leading-5 text-state-danger-ink"
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
 			role="alert"
 		>
-			{form.error}
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
 		</p>
 	{/if}
 
-	<section class="rounded-xl border border-border bg-card px-4 py-4 sm:px-5 sm:py-5" aria-labelledby="account-title">
-		<h2 id="account-title" class="text-base font-semibold">Signed-in account</h2>
-		<div class="mt-3 flex flex-col gap-2 text-sm">
-			<p>
-				<span class="font-medium">Name:</span>
-				{data.user.name}
-			</p>
-			<p>
-				<span class="font-medium">Email:</span>
-				{data.user.email}
-			</p>
-			<p class="flex flex-wrap items-center gap-2">
-				<span class="font-medium">Role:</span>
-				<StatusBadge label={formatStatus(data.role)} tone="neutral" />
-			</p>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="account-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={UserRoundIcon} class="size-4.5" />
+			</span>
+			<h2 id="account-title" class="text-base font-semibold">Signed-in account</h2>
 		</div>
+		<dl class="mt-4 flex flex-col gap-3 text-sm">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={UserRoundIcon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Name
+				</dt>
+				<dd class="min-w-0 break-all">{data.user.name}</dd>
+			</div>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={Mail01Icon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Email
+				</dt>
+				<dd class="min-w-0 break-all">{data.user.email}</dd>
+			</div>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={ShieldCheckIcon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Role
+				</dt>
+				<dd><StatusBadge label={formatStatus(data.role)} tone="neutral" /></dd>
+			</div>
+		</dl>
 	</section>
 
-	<section class="rounded-xl border border-border bg-card px-4 py-4 sm:px-5 sm:py-5" aria-labelledby="password-title">
-		<h2 id="password-title" class="text-base font-semibold">Change password</h2>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="password-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={LockKeyholeIcon} class="size-4.5" />
+			</span>
+			<h2 id="password-title" class="text-base font-semibold">Change password</h2>
+		</div>
 
-		<form method="POST" class="mt-4 flex flex-col gap-4" use:enhance>
+		<form novalidate method="POST" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ formElement, result, update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } if (result.type === "success" || result.type === "redirect") { formElement.reset(); } }; }}>
 			<Field>
 				<FieldLabel for="currentPassword">Current password</FieldLabel>
 				<div class="relative">
@@ -70,19 +107,28 @@
 						required
 						autocomplete="current-password"
 						placeholder="Current password"
-						class="pr-16"
+						class="pr-24"
 					/>
 					<Button
 						type="button"
 						variant="ghost"
 						size="sm"
-						class="absolute top-1/2 right-1 -translate-y-1/2"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
 						aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
 						onclick={() => (showCurrentPassword = !showCurrentPassword)}
 					>
-						{showCurrentPassword ? "Hide" : "Show"}
+						{#if showCurrentPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
 					</Button>
 				</div>
+				{#if form?.fieldErrors?.["currentPassword"]}
+					<FieldError>{form.fieldErrors["currentPassword"]}</FieldError>
+				{/if}
 			</Field>
 
 			<Field>
@@ -95,19 +141,28 @@
 						required
 						autocomplete="new-password"
 						placeholder="New password"
-						class="pr-16"
+						class="pr-24"
 					/>
 					<Button
 						type="button"
 						variant="ghost"
 						size="sm"
-						class="absolute top-1/2 right-1 -translate-y-1/2"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
 						aria-label={showNewPassword ? "Hide new password" : "Show new password"}
 						onclick={() => (showNewPassword = !showNewPassword)}
 					>
-						{showNewPassword ? "Hide" : "Show"}
+						{#if showNewPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
 					</Button>
 				</div>
+				{#if form?.fieldErrors?.["newPassword"]}
+					<FieldError>{form.fieldErrors["newPassword"]}</FieldError>
+				{/if}
 			</Field>
 
 			<Field>
@@ -120,27 +175,34 @@
 						required
 						autocomplete="new-password"
 						placeholder="Confirm new password"
-						class="pr-16"
+						class="pr-24"
 					/>
 					<Button
 						type="button"
 						variant="ghost"
 						size="sm"
-						class="absolute top-1/2 right-1 -translate-y-1/2"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
 						aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
 						onclick={() => (showConfirmPassword = !showConfirmPassword)}
 					>
-						{showConfirmPassword ? "Hide" : "Show"}
+						{#if showConfirmPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
 					</Button>
 				</div>
+				{#if form?.fieldErrors?.["confirmPassword"]}
+					<FieldError>{form.fieldErrors["confirmPassword"]}</FieldError>
+				{/if}
 			</Field>
 
-			<div>
-				<Button
-					type="submit"
-					class="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-				>
-					Change password
+			<div class="border-t border-border pt-4">
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={KeyRoundIcon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Changing password…" : "Change password"}
 				</Button>
 			</div>
 		</form>
