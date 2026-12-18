@@ -1,5 +1,7 @@
 <script lang="ts" module>
-	export type TraceLineStatus = "running" | "error" | "pending";
+	import { type TraceLineStatus } from "./trace-line-variants.js";
+
+	export { type TraceLineStatus };
 </script>
 
 <script lang="ts">

@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { Progress as ProgressPrimitive } from "bits-ui";
-	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import { cn } from "#lib/utils.js";
+	import type { HTMLAttributes } from "svelte/elements";
+
+	type ProgressOwnProps = Omit<
+		ProgressPrimitive.RootProps,
+		keyof HTMLAttributes<HTMLDivElement> | "child" | "children" | "style" | "ref" | "id"
+	>;
+	type ProgressProps = ProgressOwnProps &
+		Omit<HTMLAttributes<HTMLDivElement>, keyof ProgressOwnProps | "style" | "id"> &
+		Pick<ProgressPrimitive.RootProps, "style" | "id" | "ref">;
 
 	let {
 		ref = $bindable(null),
@@ -8,14 +17,14 @@
 		max = 100,
 		value,
 		...restProps
-	}: WithoutChildrenOrChild<ProgressPrimitive.RootProps> = $props();
+	}: ProgressProps = $props();
 </script>
 
 <ProgressPrimitive.Root
 	bind:ref
 	data-slot="progress"
 	class={cn("bg-muted h-1 rounded-full relative flex w-full items-center overflow-x-hidden", className)}
-	{value}
+	{...(value !== undefined ? { value } : {})}
 	{max}
 	{...restProps}
 >

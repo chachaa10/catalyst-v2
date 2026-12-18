@@ -2,7 +2,8 @@
 	import { isEqualMonth, type DateValue } from "@internationalized/date";
 	import { RangeCalendar as RangeCalendarPrimitive } from "bits-ui";
 	import type { ButtonVariant } from "#lib/components/ui/button/index.js";
-	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
+	import { cn } from "#lib/utils.js";
+	import type { HTMLAttributes } from "svelte/elements";
 	import RangeCalendarCaption from "./range-calendar-caption.svelte";
 	import RangeCalendarCell from "./range-calendar-cell.svelte";
 	import RangeCalendarDay from "./range-calendar-day.svelte";
@@ -18,6 +19,21 @@
 	import RangeCalendarNextButton from "./range-calendar-next-button.svelte";
 	import RangeCalendarPrevButton from "./range-calendar-prev-button.svelte";
 	import type { Snippet } from "svelte";
+
+	type RangeCalendarOwnProps = Omit<
+		RangeCalendarPrimitive.RootProps,
+		keyof HTMLAttributes<HTMLDivElement> | "child" | "children" | "style" | "ref" | "id"
+	>;
+	type RangeCalendarWrapperProps = RangeCalendarOwnProps &
+		Omit<HTMLAttributes<HTMLDivElement>, keyof RangeCalendarOwnProps | "style" | "id" | "placeholder"> &
+		Pick<RangeCalendarPrimitive.RootProps, "style" | "id" | "ref"> & {
+			placeholder?: DateValue;
+			buttonVariant?: ButtonVariant;
+			captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
+			months?: RangeCalendarPrimitive.MonthSelectProps["months"];
+			years?: RangeCalendarPrimitive.YearSelectProps["years"];
+			day?: Snippet<[{ day: DateValue; outsideMonth: boolean }]>;
+		};
 
 	let {
 		ref = $bindable(null),
@@ -35,15 +51,7 @@
 		day,
 		disableDaysOutsideMonth = false,
 		...restProps
-	}: WithoutChildrenOrChild<RangeCalendarPrimitive.RootProps> & {
-		buttonVariant?: ButtonVariant;
-		captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
-		months?: RangeCalendarPrimitive.MonthSelectProps["months"];
-		years?: RangeCalendarPrimitive.YearSelectProps["years"];
-		monthFormat?: RangeCalendarPrimitive.MonthSelectProps["monthFormat"];
-		yearFormat?: RangeCalendarPrimitive.YearSelectProps["yearFormat"];
-		day?: Snippet<[{ day: DateValue; outsideMonth: boolean }]>;
-	} = $props();
+	}: RangeCalendarWrapperProps = $props();
 
 	const monthFormat = $derived.by(() => {
 		if (monthFormatProp) return monthFormatProp;
@@ -54,8 +62,8 @@
 
 <RangeCalendarPrimitive.Root
 	bind:ref
-	bind:value
-	bind:placeholder
+	bind:value={value as never}
+	bind:placeholder={placeholder as never}
 	{weekdayFormat}
 	{disableDaysOutsideMonth}
 	class={cn(

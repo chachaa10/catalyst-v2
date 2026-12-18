@@ -7,19 +7,33 @@
 	import MultiplicationSignCircleIcon from '@hugeicons/core-free-icons/MultiplicationSignCircleIcon';
 	import InformationCircleIcon from '@hugeicons/core-free-icons/InformationCircleIcon';
 	import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
+	import type { HTMLOlAttributes } from "svelte/elements";
 
-	let { ...restProps }: SonnerProps = $props();
+	type SonnerOwnProps = Omit<SonnerProps, keyof HTMLOlAttributes | "style" | "id">;
+	type SonnerWrapperProps = SonnerOwnProps &
+		Omit<HTMLOlAttributes, keyof SonnerOwnProps | "style" | "id" | "dir"> &
+		Pick<SonnerProps, "style" | "id" | "dir">;
+
+	let {
+		theme,
+		class: className = "toaster group",
+		style = "--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);",
+		toastOptions = {
+			classes: {
+				toast: "cn-toast",
+			},
+		},
+		...restProps
+	}: SonnerWrapperProps = $props();
+
+	const effectiveTheme = $derived(theme ?? mode.current);
 </script>
 
 <Sonner
-	theme={mode.current}
-	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
-	toastOptions={{
-		classes: {
-			toast: "cn-toast",
-		},
-	}}
+	class={className}
+	{style}
+	{toastOptions}
+	{...(effectiveTheme !== undefined ? { theme: effectiveTheme } : {})}
 	{...restProps}
 >
 	{#snippet loadingIcon()}

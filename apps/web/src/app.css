@@ -6,607 +6,1159 @@
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-sans-400.woff2") format("woff2");
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-sans-400.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 500;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-sans-500.woff2") format("woff2");
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-sans-500.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 600;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-sans-600.woff2") format("woff2");
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-sans-600.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Sans";
-	font-style: normal;
-	font-weight: 700;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-sans-700.woff2") format("woff2");
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-sans-700.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-mono-400.ttf") format("truetype");
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-400.ttf") format("truetype");
 }
 @font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 500;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-mono-500.ttf") format("truetype");
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-500.ttf") format("truetype");
 }
 @font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 600;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-mono-600.ttf") format("truetype");
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-600.ttf") format("truetype");
 }
 @font-face {
-	font-family: "IBM Plex Mono";
-	font-style: normal;
-	font-weight: 700;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-mono-700.ttf") format("truetype");
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-700.ttf") format("truetype");
 }
 @font-face {
-	font-family: "IBM Plex Serif";
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-serif-400.woff2") format("woff2");
+  font-family: "IBM Plex Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-serif-400.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Serif";
-	font-style: normal;
-	font-weight: 500;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-serif-500.woff2") format("woff2");
+  font-family: "IBM Plex Serif";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-serif-500.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Serif";
-	font-style: normal;
-	font-weight: 600;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-serif-600.woff2") format("woff2");
+  font-family: "IBM Plex Serif";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-serif-600.woff2") format("woff2");
 }
 @font-face {
-	font-family: "IBM Plex Serif";
-	font-style: normal;
-	font-weight: 700;
-	font-display: swap;
-	src: url("/fonts/ibm-plex-serif-700.woff2") format("woff2");
+  font-family: "IBM Plex Serif";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-serif-700.woff2") format("woff2");
 }
-
 
 :root {
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.488 0.243 264.376);
-	--primary-foreground: oklch(0.97 0.014 254.604);
-	--secondary: oklch(0.967 0.001 286.375);
-	--secondary-foreground: oklch(0.21 0.006 285.885);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.488 0.243 264.376);
-	--accent-foreground: oklch(0.97 0.014 254.604);
-	--destructive: oklch(0.577 0.245 27.325);
-	--scrim: oklch(0 0 0 / 0.4);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
-	--chart-1: oklch(0.809 0.105 251.813);
-	--chart-2: oklch(0.623 0.214 259.815);
-	--chart-3: oklch(0.546 0.245 262.881);
-	--chart-4: oklch(0.488 0.243 264.376);
-	--chart-5: oklch(0.424 0.199 265.638);
-	--radius: 0.625rem;
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: oklch(0.546 0.245 262.881);
-	--sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-	--sidebar-accent: oklch(0.97 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: oklch(0.708 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.488 0.243 264.376);
+  --primary-foreground: oklch(0.97 0.014 254.604);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.488 0.243 264.376);
+  --accent-foreground: oklch(0.97 0.014 254.604);
+  --destructive: oklch(0.577 0.245 27.325);
+  --scrim: oklch(0 0 0 / 0.4);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.546 0.245 262.881);
+  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 
-	/* Enum state tones. Soft fill plus ink, shaped for status badges. */
-	--state-neutral-soft: oklch(0.96 0.002 286.375);
-	--state-neutral-ink: oklch(0.42 0.008 286.375);
-	--state-info-soft: oklch(0.95 0.03 260.375);
-	--state-info-ink: oklch(0.42 0.12 260.375);
-	--state-success-soft: oklch(0.95 0.04 160);
-	--state-success-ink: oklch(0.38 0.09 160);
-	--state-warning-soft: oklch(0.96 0.05 85);
-	--state-warning-ink: oklch(0.45 0.09 75);
-	--state-danger-soft: oklch(0.96 0.03 25);
-	--state-danger-ink: oklch(0.45 0.16 25);
+  /* Enum state tones. Soft fill plus ink, shaped for status badges. */
+  --state-neutral-soft: oklch(0.96 0.002 286.375);
+  --state-neutral-ink: oklch(0.42 0.008 286.375);
+  --state-info-soft: oklch(0.95 0.03 260.375);
+  --state-info-ink: oklch(0.42 0.12 260.375);
+  --state-success-soft: oklch(0.95 0.04 160);
+  --state-success-ink: oklch(0.38 0.09 160);
+  --state-warning-soft: oklch(0.96 0.05 85);
+  --state-warning-ink: oklch(0.45 0.09 75);
+  --state-danger-soft: oklch(0.96 0.03 25);
+  --state-danger-ink: oklch(0.45 0.16 25);
 
-	/* Program hues. One distinctive pair per seeded program. */
-	--program-bsa-soft: oklch(0.95 0.045 166);
-	--program-bsa-ink: oklch(0.38 0.12 166);
-	--program-bsais-soft: oklch(0.95 0.045 221);
-	--program-bsais-ink: oklch(0.38 0.12 221);
-	--program-bsat-soft: oklch(0.95 0.045 277);
-	--program-bsat-ink: oklch(0.38 0.12 277);
-	--program-bsba-soft: oklch(0.95 0.045 304);
-	--program-bsba-ink: oklch(0.38 0.12 304);
-	--program-bsce-soft: oklch(0.95 0.045 28);
-	--program-bsce-ink: oklch(0.38 0.12 28);
-	--program-bscrim-soft: oklch(0.95 0.045 0);
-	--program-bscrim-ink: oklch(0.38 0.12 0);
-	--program-bael-soft: oklch(0.95 0.045 332);
-	--program-bael-ink: oklch(0.38 0.12 332);
-	--program-bshm-soft: oklch(0.95 0.045 55);
-	--program-bshm-ink: oklch(0.38 0.12 55);
-	--program-bsis-soft: oklch(0.95 0.045 194);
-	--program-bsis-ink: oklch(0.38 0.12 194);
-	--program-bspsych-soft: oklch(0.95 0.045 249);
-	--program-bspsych-ink: oklch(0.38 0.12 249);
-	--program-beed-soft: oklch(0.95 0.045 83);
-	--program-beed-ink: oklch(0.38 0.12 83);
-	--program-bsed-soft: oklch(0.95 0.045 110);
-	--program-bsed-ink: oklch(0.38 0.12 110);
-	--program-bped-soft: oklch(0.95 0.045 138);
-	--program-bped-ink: oklch(0.38 0.12 138);
+  /* Program hues. One distinctive pair per seeded program. */
+  --program-bsa-soft: oklch(0.95 0.045 166);
+  --program-bsa-ink: oklch(0.38 0.12 166);
+  --program-bsais-soft: oklch(0.95 0.045 221);
+  --program-bsais-ink: oklch(0.38 0.12 221);
+  --program-bsat-soft: oklch(0.95 0.045 277);
+  --program-bsat-ink: oklch(0.38 0.12 277);
+  --program-bsba-soft: oklch(0.95 0.045 304);
+  --program-bsba-ink: oklch(0.38 0.12 304);
+  --program-bsce-soft: oklch(0.95 0.045 28);
+  --program-bsce-ink: oklch(0.38 0.12 28);
+  --program-bscrim-soft: oklch(0.95 0.045 0);
+  --program-bscrim-ink: oklch(0.38 0.12 0);
+  --program-bael-soft: oklch(0.95 0.045 332);
+  --program-bael-ink: oklch(0.38 0.12 332);
+  --program-bshm-soft: oklch(0.95 0.045 55);
+  --program-bshm-ink: oklch(0.38 0.12 55);
+  --program-bsis-soft: oklch(0.95 0.045 194);
+  --program-bsis-ink: oklch(0.38 0.12 194);
+  --program-bspsych-soft: oklch(0.95 0.045 249);
+  --program-bspsych-ink: oklch(0.38 0.12 249);
+  --program-beed-soft: oklch(0.95 0.045 83);
+  --program-beed-ink: oklch(0.38 0.12 83);
+  --program-bsed-soft: oklch(0.95 0.045 110);
+  --program-bsed-ink: oklch(0.38 0.12 110);
+  --program-bped-soft: oklch(0.95 0.045 138);
+  --program-bped-ink: oklch(0.38 0.12 138);
 
-	/* Role hues. One pair per user role. */
-	--role-admin-soft: oklch(0.95 0.045 350);
-	--role-admin-ink: oklch(0.38 0.12 350);
-	--role-company-manager-soft: oklch(0.95 0.045 28);
-	--role-company-manager-ink: oklch(0.38 0.12 28);
-	--role-employer-soft: oklch(0.95 0.045 210);
-	--role-employer-ink: oklch(0.38 0.12 210);
-	--role-student-soft: oklch(0.95 0.045 160);
-	--role-student-ink: oklch(0.38 0.12 160);
-	--role-adviser-soft: oklch(0.95 0.045 275);
-	--role-adviser-ink: oklch(0.38 0.12 275);
+  /* Role hues. One pair per user role. */
+  --role-admin-soft: oklch(0.95 0.045 350);
+  --role-admin-ink: oklch(0.38 0.12 350);
+  --role-company-manager-soft: oklch(0.95 0.045 28);
+  --role-company-manager-ink: oklch(0.38 0.12 28);
+  --role-employer-soft: oklch(0.95 0.045 210);
+  --role-employer-ink: oklch(0.38 0.12 210);
+  --role-student-soft: oklch(0.95 0.045 160);
+  --role-student-ink: oklch(0.38 0.12 160);
+  --role-adviser-soft: oklch(0.95 0.045 275);
+  --role-adviser-ink: oklch(0.38 0.12 275);
 
-	/* Requirement stage ramp: pre-deployment to completion. */
-	--stage-pre-deployment-soft: oklch(0.95 0.045 250);
-	--stage-pre-deployment-ink: oklch(0.38 0.12 250);
-	--stage-during-soft: oklch(0.95 0.045 205);
-	--stage-during-ink: oklch(0.38 0.12 205);
-	--stage-completion-soft: oklch(0.95 0.045 160);
-	--stage-completion-ink: oklch(0.38 0.12 160);
+  /* Requirement stage ramp: pre-deployment to completion. */
+  --stage-pre-deployment-soft: oklch(0.95 0.045 250);
+  --stage-pre-deployment-ink: oklch(0.38 0.12 250);
+  --stage-during-soft: oklch(0.95 0.045 205);
+  --stage-during-ink: oklch(0.38 0.12 205);
+  --stage-completion-soft: oklch(0.95 0.045 160);
+  --stage-completion-ink: oklch(0.38 0.12 160);
 
-	/* Announcement scope ramp: section to system-wide. */
-	--scope-section-soft: oklch(0.95 0.045 190);
-	--scope-section-ink: oklch(0.38 0.12 190);
-	--scope-year-level-soft: oklch(0.95 0.045 210);
-	--scope-year-level-ink: oklch(0.38 0.12 210);
-	--scope-program-soft: oklch(0.95 0.045 230);
-	--scope-program-ink: oklch(0.38 0.12 230);
-	--scope-term-soft: oklch(0.95 0.045 250);
-	--scope-term-ink: oklch(0.38 0.12 250);
-	--scope-system-wide-soft: oklch(0.95 0.045 270);
-	--scope-system-wide-ink: oklch(0.38 0.12 270);
+  /* Announcement scope ramp: section to system-wide. */
+  --scope-section-soft: oklch(0.95 0.045 190);
+  --scope-section-ink: oklch(0.38 0.12 190);
+  --scope-year-level-soft: oklch(0.95 0.045 210);
+  --scope-year-level-ink: oklch(0.38 0.12 210);
+  --scope-program-soft: oklch(0.95 0.045 230);
+  --scope-program-ink: oklch(0.38 0.12 230);
+  --scope-term-soft: oklch(0.95 0.045 250);
+  --scope-term-ink: oklch(0.38 0.12 250);
+  --scope-system-wide-soft: oklch(0.95 0.045 270);
+  --scope-system-wide-ink: oklch(0.38 0.12 270);
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.424 0.199 265.638);
-	--primary-foreground: oklch(0.97 0.014 254.604);
-	--secondary: oklch(0.274 0.006 286.033);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.424 0.199 265.638);
-	--accent-foreground: oklch(0.97 0.014 254.604);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
-	--chart-1: oklch(0.809 0.105 251.813);
-	--chart-2: oklch(0.623 0.214 259.815);
-	--chart-3: oklch(0.546 0.245 262.881);
-	--chart-4: oklch(0.488 0.243 264.376);
-	--chart-5: oklch(0.424 0.199 265.638);
-	--sidebar: oklch(0.205 0 0);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.623 0.214 259.815);
-	--sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-	--sidebar-accent: oklch(0.269 0 0);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.424 0.199 265.638);
+  --primary-foreground: oklch(0.97 0.014 254.604);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.424 0.199 265.638);
+  --accent-foreground: oklch(0.97 0.014 254.604);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.623 0.214 259.815);
+  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 
-	--state-neutral-soft: oklch(0.3 0.004 286.375);
-	--state-neutral-ink: oklch(0.82 0.004 286.375);
-	--state-info-soft: oklch(0.34 0.07 260.375);
-	--state-info-ink: oklch(0.8 0.09 260.375);
-	--state-success-soft: oklch(0.32 0.06 160);
-	--state-success-ink: oklch(0.82 0.12 160);
-	--state-warning-soft: oklch(0.35 0.06 80);
-	--state-warning-ink: oklch(0.85 0.11 85);
-	--state-danger-soft: oklch(0.35 0.08 25);
-	--state-danger-ink: oklch(0.8 0.13 25);
+  --state-neutral-soft: oklch(0.3 0.004 286.375);
+  --state-neutral-ink: oklch(0.82 0.004 286.375);
+  --state-info-soft: oklch(0.34 0.07 260.375);
+  --state-info-ink: oklch(0.8 0.09 260.375);
+  --state-success-soft: oklch(0.32 0.06 160);
+  --state-success-ink: oklch(0.82 0.12 160);
+  --state-warning-soft: oklch(0.35 0.06 80);
+  --state-warning-ink: oklch(0.85 0.11 85);
+  --state-danger-soft: oklch(0.35 0.08 25);
+  --state-danger-ink: oklch(0.8 0.13 25);
 
-	--program-bsa-soft: oklch(0.34 0.07 166);
-	--program-bsa-ink: oklch(0.82 0.11 166);
-	--program-bsais-soft: oklch(0.34 0.07 221);
-	--program-bsais-ink: oklch(0.82 0.11 221);
-	--program-bsat-soft: oklch(0.34 0.07 277);
-	--program-bsat-ink: oklch(0.82 0.11 277);
-	--program-bsba-soft: oklch(0.34 0.07 304);
-	--program-bsba-ink: oklch(0.82 0.11 304);
-	--program-bsce-soft: oklch(0.34 0.07 28);
-	--program-bsce-ink: oklch(0.82 0.11 28);
-	--program-bscrim-soft: oklch(0.34 0.07 0);
-	--program-bscrim-ink: oklch(0.82 0.11 0);
-	--program-bael-soft: oklch(0.34 0.07 332);
-	--program-bael-ink: oklch(0.82 0.11 332);
-	--program-bshm-soft: oklch(0.34 0.07 55);
-	--program-bshm-ink: oklch(0.82 0.11 55);
-	--program-bsis-soft: oklch(0.34 0.07 194);
-	--program-bsis-ink: oklch(0.82 0.11 194);
-	--program-bspsych-soft: oklch(0.34 0.07 249);
-	--program-bspsych-ink: oklch(0.82 0.11 249);
-	--program-beed-soft: oklch(0.34 0.07 83);
-	--program-beed-ink: oklch(0.82 0.11 83);
-	--program-bsed-soft: oklch(0.34 0.07 110);
-	--program-bsed-ink: oklch(0.82 0.11 110);
-	--program-bped-soft: oklch(0.34 0.07 138);
-	--program-bped-ink: oklch(0.82 0.11 138);
+  --program-bsa-soft: oklch(0.34 0.07 166);
+  --program-bsa-ink: oklch(0.82 0.11 166);
+  --program-bsais-soft: oklch(0.34 0.07 221);
+  --program-bsais-ink: oklch(0.82 0.11 221);
+  --program-bsat-soft: oklch(0.34 0.07 277);
+  --program-bsat-ink: oklch(0.82 0.11 277);
+  --program-bsba-soft: oklch(0.34 0.07 304);
+  --program-bsba-ink: oklch(0.82 0.11 304);
+  --program-bsce-soft: oklch(0.34 0.07 28);
+  --program-bsce-ink: oklch(0.82 0.11 28);
+  --program-bscrim-soft: oklch(0.34 0.07 0);
+  --program-bscrim-ink: oklch(0.82 0.11 0);
+  --program-bael-soft: oklch(0.34 0.07 332);
+  --program-bael-ink: oklch(0.82 0.11 332);
+  --program-bshm-soft: oklch(0.34 0.07 55);
+  --program-bshm-ink: oklch(0.82 0.11 55);
+  --program-bsis-soft: oklch(0.34 0.07 194);
+  --program-bsis-ink: oklch(0.82 0.11 194);
+  --program-bspsych-soft: oklch(0.34 0.07 249);
+  --program-bspsych-ink: oklch(0.82 0.11 249);
+  --program-beed-soft: oklch(0.34 0.07 83);
+  --program-beed-ink: oklch(0.82 0.11 83);
+  --program-bsed-soft: oklch(0.34 0.07 110);
+  --program-bsed-ink: oklch(0.82 0.11 110);
+  --program-bped-soft: oklch(0.34 0.07 138);
+  --program-bped-ink: oklch(0.82 0.11 138);
 
-	--role-admin-soft: oklch(0.34 0.07 350);
-	--role-admin-ink: oklch(0.82 0.11 350);
-	--role-company-manager-soft: oklch(0.34 0.07 28);
-	--role-company-manager-ink: oklch(0.82 0.11 28);
-	--role-employer-soft: oklch(0.34 0.07 210);
-	--role-employer-ink: oklch(0.82 0.11 210);
-	--role-student-soft: oklch(0.34 0.07 160);
-	--role-student-ink: oklch(0.82 0.11 160);
-	--role-adviser-soft: oklch(0.34 0.07 275);
-	--role-adviser-ink: oklch(0.82 0.11 275);
+  --role-admin-soft: oklch(0.34 0.07 350);
+  --role-admin-ink: oklch(0.82 0.11 350);
+  --role-company-manager-soft: oklch(0.34 0.07 28);
+  --role-company-manager-ink: oklch(0.82 0.11 28);
+  --role-employer-soft: oklch(0.34 0.07 210);
+  --role-employer-ink: oklch(0.82 0.11 210);
+  --role-student-soft: oklch(0.34 0.07 160);
+  --role-student-ink: oklch(0.82 0.11 160);
+  --role-adviser-soft: oklch(0.34 0.07 275);
+  --role-adviser-ink: oklch(0.82 0.11 275);
 
-	--stage-pre-deployment-soft: oklch(0.34 0.07 250);
-	--stage-pre-deployment-ink: oklch(0.82 0.11 250);
-	--stage-during-soft: oklch(0.34 0.07 205);
-	--stage-during-ink: oklch(0.82 0.11 205);
-	--stage-completion-soft: oklch(0.34 0.07 160);
-	--stage-completion-ink: oklch(0.82 0.11 160);
+  --stage-pre-deployment-soft: oklch(0.34 0.07 250);
+  --stage-pre-deployment-ink: oklch(0.82 0.11 250);
+  --stage-during-soft: oklch(0.34 0.07 205);
+  --stage-during-ink: oklch(0.82 0.11 205);
+  --stage-completion-soft: oklch(0.34 0.07 160);
+  --stage-completion-ink: oklch(0.82 0.11 160);
 
-	--scope-section-soft: oklch(0.34 0.07 190);
-	--scope-section-ink: oklch(0.82 0.11 190);
-	--scope-year-level-soft: oklch(0.34 0.07 210);
-	--scope-year-level-ink: oklch(0.82 0.11 210);
-	--scope-program-soft: oklch(0.34 0.07 230);
-	--scope-program-ink: oklch(0.82 0.11 230);
-	--scope-term-soft: oklch(0.34 0.07 250);
-	--scope-term-ink: oklch(0.82 0.11 250);
-	--scope-system-wide-soft: oklch(0.34 0.07 270);
-	--scope-system-wide-ink: oklch(0.82 0.11 270);
+  --scope-section-soft: oklch(0.34 0.07 190);
+  --scope-section-ink: oklch(0.82 0.11 190);
+  --scope-year-level-soft: oklch(0.34 0.07 210);
+  --scope-year-level-ink: oklch(0.82 0.11 210);
+  --scope-program-soft: oklch(0.34 0.07 230);
+  --scope-program-ink: oklch(0.82 0.11 230);
+  --scope-term-soft: oklch(0.34 0.07 250);
+  --scope-term-ink: oklch(0.82 0.11 250);
+  --scope-system-wide-soft: oklch(0.34 0.07 270);
+  --scope-system-wide-ink: oklch(0.82 0.11 270);
 }
 
 @theme inline {
-	--font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
-	--font-serif: 'IBM Plex Serif', ui-serif, Georgia, Cambria, serif;
-	--font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
-	--color-sidebar-ring: var(--sidebar-ring);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar: var(--sidebar);
-	--color-chart-5: var(--chart-5);
-	--color-scrim: var(--scrim);
-	--color-state-neutral-soft: var(--state-neutral-soft);
-	--color-state-neutral-ink: var(--state-neutral-ink);
-	--color-state-info-soft: var(--state-info-soft);
-	--color-state-info-ink: var(--state-info-ink);
-	--color-state-success-soft: var(--state-success-soft);
-	--color-state-success-ink: var(--state-success-ink);
-	--color-state-warning-soft: var(--state-warning-soft);
-	--color-state-warning-ink: var(--state-warning-ink);
-	--color-state-danger-soft: var(--state-danger-soft);
-	--color-state-danger-ink: var(--state-danger-ink);
-	--color-program-bsa-soft: var(--program-bsa-soft);
-	--color-program-bsa-ink: var(--program-bsa-ink);
-	--color-program-bsais-soft: var(--program-bsais-soft);
-	--color-program-bsais-ink: var(--program-bsais-ink);
-	--color-program-bsat-soft: var(--program-bsat-soft);
-	--color-program-bsat-ink: var(--program-bsat-ink);
-	--color-program-bsba-soft: var(--program-bsba-soft);
-	--color-program-bsba-ink: var(--program-bsba-ink);
-	--color-program-bsce-soft: var(--program-bsce-soft);
-	--color-program-bsce-ink: var(--program-bsce-ink);
-	--color-program-bscrim-soft: var(--program-bscrim-soft);
-	--color-program-bscrim-ink: var(--program-bscrim-ink);
-	--color-program-bael-soft: var(--program-bael-soft);
-	--color-program-bael-ink: var(--program-bael-ink);
-	--color-program-bshm-soft: var(--program-bshm-soft);
-	--color-program-bshm-ink: var(--program-bshm-ink);
-	--color-program-bsis-soft: var(--program-bsis-soft);
-	--color-program-bsis-ink: var(--program-bsis-ink);
-	--color-program-bspsych-soft: var(--program-bspsych-soft);
-	--color-program-bspsych-ink: var(--program-bspsych-ink);
-	--color-program-beed-soft: var(--program-beed-soft);
-	--color-program-beed-ink: var(--program-beed-ink);
-	--color-program-bsed-soft: var(--program-bsed-soft);
-	--color-program-bsed-ink: var(--program-bsed-ink);
-	--color-program-bped-soft: var(--program-bped-soft);
-	--color-program-bped-ink: var(--program-bped-ink);
-	--color-role-admin-soft: var(--role-admin-soft);
-	--color-role-admin-ink: var(--role-admin-ink);
-	--color-role-company-manager-soft: var(--role-company-manager-soft);
-	--color-role-company-manager-ink: var(--role-company-manager-ink);
-	--color-role-employer-soft: var(--role-employer-soft);
-	--color-role-employer-ink: var(--role-employer-ink);
-	--color-role-student-soft: var(--role-student-soft);
-	--color-role-student-ink: var(--role-student-ink);
-	--color-role-adviser-soft: var(--role-adviser-soft);
-	--color-role-adviser-ink: var(--role-adviser-ink);
-	--color-stage-pre-deployment-soft: var(--stage-pre-deployment-soft);
-	--color-stage-pre-deployment-ink: var(--stage-pre-deployment-ink);
-	--color-stage-during-soft: var(--stage-during-soft);
-	--color-stage-during-ink: var(--stage-during-ink);
-	--color-stage-completion-soft: var(--stage-completion-soft);
-	--color-stage-completion-ink: var(--stage-completion-ink);
-	--color-scope-section-soft: var(--scope-section-soft);
-	--color-scope-section-ink: var(--scope-section-ink);
-	--color-scope-year-level-soft: var(--scope-year-level-soft);
-	--color-scope-year-level-ink: var(--scope-year-level-ink);
-	--color-scope-program-soft: var(--scope-program-soft);
-	--color-scope-program-ink: var(--scope-program-ink);
-	--color-scope-term-soft: var(--scope-term-soft);
-	--color-scope-term-ink: var(--scope-term-ink);
-	--color-scope-system-wide-soft: var(--scope-system-wide-soft);
-	--color-scope-system-wide-ink: var(--scope-system-wide-ink);
-	--color-chart-4: var(--chart-4);
-	--color-chart-3: var(--chart-3);
-	--color-chart-2: var(--chart-2);
-	--color-chart-1: var(--chart-1);
-	--color-ring: var(--ring);
-	--color-input: var(--input);
-	--color-border: var(--border);
-	--color-destructive: var(--destructive);
-	--color-accent-foreground: var(--accent-foreground);
-	--color-accent: var(--accent);
-	--color-muted-foreground: var(--muted-foreground);
-	--color-muted: var(--muted);
-	--color-secondary-foreground: var(--secondary-foreground);
-	--color-secondary: var(--secondary);
-	--color-primary-foreground: var(--primary-foreground);
-	--color-primary: var(--primary);
-	--color-popover-foreground: var(--popover-foreground);
-	--color-popover: var(--popover);
-	--color-card-foreground: var(--card-foreground);
-	--color-card: var(--card);
-	--color-foreground: var(--foreground);
-	--color-background: var(--background);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "IBM Plex Serif", ui-serif, Georgia, Cambria, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-admin-banner: var(--admin-banner);
+  --color-admin-sky: var(--admin-sky);
+  --color-admin-star: var(--admin-star);
+  --color-admin-on-banner: var(--admin-on-banner);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-scrim: var(--scrim);
+  --color-state-neutral-soft: var(--state-neutral-soft);
+  --color-state-neutral-ink: var(--state-neutral-ink);
+  --color-state-info-soft: var(--state-info-soft);
+  --color-state-info-ink: var(--state-info-ink);
+  --color-state-success-soft: var(--state-success-soft);
+  --color-state-success-ink: var(--state-success-ink);
+  --color-state-warning-soft: var(--state-warning-soft);
+  --color-state-warning-ink: var(--state-warning-ink);
+  --color-state-danger-soft: var(--state-danger-soft);
+  --color-state-danger-ink: var(--state-danger-ink);
+  --color-program-bsa-soft: var(--program-bsa-soft);
+  --color-program-bsa-ink: var(--program-bsa-ink);
+  --color-program-bsais-soft: var(--program-bsais-soft);
+  --color-program-bsais-ink: var(--program-bsais-ink);
+  --color-program-bsat-soft: var(--program-bsat-soft);
+  --color-program-bsat-ink: var(--program-bsat-ink);
+  --color-program-bsba-soft: var(--program-bsba-soft);
+  --color-program-bsba-ink: var(--program-bsba-ink);
+  --color-program-bsce-soft: var(--program-bsce-soft);
+  --color-program-bsce-ink: var(--program-bsce-ink);
+  --color-program-bscrim-soft: var(--program-bscrim-soft);
+  --color-program-bscrim-ink: var(--program-bscrim-ink);
+  --color-program-bael-soft: var(--program-bael-soft);
+  --color-program-bael-ink: var(--program-bael-ink);
+  --color-program-bshm-soft: var(--program-bshm-soft);
+  --color-program-bshm-ink: var(--program-bshm-ink);
+  --color-program-bsis-soft: var(--program-bsis-soft);
+  --color-program-bsis-ink: var(--program-bsis-ink);
+  --color-program-bspsych-soft: var(--program-bspsych-soft);
+  --color-program-bspsych-ink: var(--program-bspsych-ink);
+  --color-program-beed-soft: var(--program-beed-soft);
+  --color-program-beed-ink: var(--program-beed-ink);
+  --color-program-bsed-soft: var(--program-bsed-soft);
+  --color-program-bsed-ink: var(--program-bsed-ink);
+  --color-program-bped-soft: var(--program-bped-soft);
+  --color-program-bped-ink: var(--program-bped-ink);
+  --color-role-admin-soft: var(--role-admin-soft);
+  --color-role-admin-ink: var(--role-admin-ink);
+  --color-role-company-manager-soft: var(--role-company-manager-soft);
+  --color-role-company-manager-ink: var(--role-company-manager-ink);
+  --color-role-employer-soft: var(--role-employer-soft);
+  --color-role-employer-ink: var(--role-employer-ink);
+  --color-role-student-soft: var(--role-student-soft);
+  --color-role-student-ink: var(--role-student-ink);
+  --color-role-adviser-soft: var(--role-adviser-soft);
+  --color-role-adviser-ink: var(--role-adviser-ink);
+  --color-stage-pre-deployment-soft: var(--stage-pre-deployment-soft);
+  --color-stage-pre-deployment-ink: var(--stage-pre-deployment-ink);
+  --color-stage-during-soft: var(--stage-during-soft);
+  --color-stage-during-ink: var(--stage-during-ink);
+  --color-stage-completion-soft: var(--stage-completion-soft);
+  --color-stage-completion-ink: var(--stage-completion-ink);
+  --color-scope-section-soft: var(--scope-section-soft);
+  --color-scope-section-ink: var(--scope-section-ink);
+  --color-scope-year-level-soft: var(--scope-year-level-soft);
+  --color-scope-year-level-ink: var(--scope-year-level-ink);
+  --color-scope-program-soft: var(--scope-program-soft);
+  --color-scope-program-ink: var(--scope-program-ink);
+  --color-scope-term-soft: var(--scope-term-soft);
+  --color-scope-term-ink: var(--scope-term-ink);
+  --color-scope-system-wide-soft: var(--scope-system-wide-soft);
+  --color-scope-system-wide-ink: var(--scope-system-wide-ink);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
-	* {
-		@apply border-border outline-ring/50;
-	}
-	body {
-		@apply bg-background text-foreground;
-	}
-	html {
-		@apply font-sans;
-		font-size-adjust: from-font;
-	}
-	:root {
-		color-scheme: light;
-		--scrollbar-thumb: color-mix(in oklch, var(--foreground) 50%, transparent);
-		--scrollbar-track: transparent;
-		scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-		--ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
-		--ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-		--duration-fast: 150ms;
-		--duration-base: 250ms;
-		--duration-slow: 350ms;
-		--z-sidebar: 10;
-		--z-topbar: 40;
-		--z-overlay: 50;
-	}
-	.dark {
-		color-scheme: dark;
-	}
-	@media (prefers-contrast: more) {
-		:root {
-			--scrollbar-thumb: var(--foreground);
-			--scrollbar-track: var(--background);
-		}
-	}
-	@supports not (scrollbar-color: auto) {
-		::-webkit-scrollbar {
-			width: 12px;
-			height: 12px;
-		}
-		::-webkit-scrollbar-track {
-			background: var(--scrollbar-track);
-		}
-		::-webkit-scrollbar-thumb {
-			background: var(--scrollbar-thumb);
-			border: 3px solid transparent;
-			background-clip: content-box;
-			border-radius: 9999px;
-		}
-	}
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    font-size-adjust: from-font;
+  }
+  :root {
+    color-scheme: light;
+    --scrollbar-thumb: color-mix(in oklch, var(--foreground) 50%, transparent);
+    --scrollbar-track: transparent;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --duration-fast: 150ms;
+    --duration-base: 250ms;
+    --duration-slow: 350ms;
+    --z-sidebar: 10;
+    --z-topbar: 40;
+    --z-overlay: 50;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --scrollbar-thumb: var(--foreground);
+      --scrollbar-track: var(--background);
+    }
+  }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border: 3px solid transparent;
+      background-clip: content-box;
+      border-radius: 9999px;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	html {
-		scroll-behavior: smooth;
-	}
-	[data-slot="sidebar-gap"],
-	[data-slot="sidebar-container"] {
-		transition-duration: 350ms;
-		transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	[data-sidebar="menu-button"] {
-		transition:
-			width 350ms cubic-bezier(0.22, 1, 0.36, 1),
-			height 250ms ease,
-			padding 250ms ease,
-			background-color 200ms ease,
-			color 200ms ease;
-	}
-	[data-sidebar="menu-button"] svg {
-		transition:
-			transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 200ms ease;
-	}
-	[data-sidebar="menu-button"] > span:last-child {
-		transition:
-			opacity 200ms ease 80ms,
-			transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
-	}
-	[data-state="collapsed"] [data-sidebar="menu-button"] > span:last-child {
-		opacity: 0;
-		transform: translateX(-6px);
-		transition-delay: 0ms;
-	}
-	[data-state="collapsed"] [data-sidebar="menu-button"] svg {
-		transform: scale(0.92);
-	}
-	.sidebar-brand-text,
-	.brand-logo,
-	.sidebar-foot-text {
-		transition:
-			opacity 180ms ease 60ms,
-			transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
-	}
-	[data-state="collapsed"] .sidebar-brand-text,
-	[data-state="collapsed"] .sidebar-foot-text {
-		opacity: 0;
-		transform: translateX(-6px);
-		transition-delay: 0ms;
-	}
-	[data-state="collapsed"] .sidebar-brand-text,
-	[data-state="collapsed"] .brand-logo {
-		position: absolute;
-		visibility: hidden;
-	}
-	[data-state="collapsed"] .sidebar-head-row {
-		flex-direction: column;
-	}
-	.sidebar-toggle:hover .toggle-chevron,
-	.sidebar-toggle:focus-visible .toggle-chevron {
-		opacity: 1;
-	}
-	[data-state="collapsed"] .sidebar-toggle:hover .toggle-logo,
-	[data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-logo {
-		opacity: 0;
-		transform: scale(0.7);
-	}
-	[data-state="collapsed"] .sidebar-toggle:hover .toggle-chevron,
-	[data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-chevron {
-		opacity: 1;
-	}
+  html {
+    scroll-behavior: smooth;
+  }
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-container"] {
+    transition-duration: 350ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-sidebar="menu-button"] {
+    transition:
+      width 350ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 250ms ease,
+      padding 250ms ease,
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+  [data-sidebar="menu-button"] svg {
+    transition:
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease;
+  }
+  [data-sidebar="menu-button"] > span:last-child {
+    transition:
+      opacity 200ms ease 80ms,
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+  }
+  [data-state="collapsed"] [data-sidebar="menu-button"] > span:last-child {
+    opacity: 0;
+    transform: translateX(-6px);
+    transition-delay: 0ms;
+  }
+  [data-state="collapsed"] [data-sidebar="menu-button"] svg {
+    transform: scale(0.92);
+  }
+  .sidebar-brand-text,
+  .brand-logo,
+  .sidebar-foot-text {
+    transition:
+      opacity 180ms ease 60ms,
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+  }
+  [data-state="collapsed"] .sidebar-brand-text,
+  [data-state="collapsed"] .sidebar-foot-text {
+    opacity: 0;
+    transform: translateX(-6px);
+    transition-delay: 0ms;
+  }
+  [data-state="collapsed"] .sidebar-brand-text,
+  [data-state="collapsed"] .brand-logo {
+    position: absolute;
+    visibility: hidden;
+  }
+  [data-state="collapsed"] .sidebar-head-row {
+    flex-direction: column;
+  }
+  .sidebar-toggle:hover .toggle-chevron,
+  .sidebar-toggle:focus-visible .toggle-chevron {
+    opacity: 1;
+  }
+  [data-state="collapsed"] .sidebar-toggle:hover .toggle-logo,
+  [data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-logo {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  [data-state="collapsed"] .sidebar-toggle:hover .toggle-chevron,
+  [data-state="collapsed"] .sidebar-toggle:focus-visible .toggle-chevron {
+    opacity: 1;
+  }
 }
 
 .toggle-logo {
-	opacity: 0;
-	transform: scale(0.7);
+  opacity: 0;
+  transform: scale(0.7);
 }
 .toggle-chevron {
-	opacity: 0.45;
+  opacity: 0.45;
 }
 [data-state="collapsed"] .toggle-logo {
-	opacity: 1;
-	transform: none;
+  opacity: 1;
+  transform: none;
 }
 [data-state="collapsed"] .toggle-chevron {
-	opacity: 0;
+  opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-	.toggle-logo {
-		transition:
-			opacity 200ms ease,
-			transform 200ms ease;
-	}
-	.toggle-chevron {
-		transition:
-			opacity 200ms ease,
-			transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
+  .toggle-logo {
+    transition:
+      opacity 200ms ease,
+      transform 200ms ease;
+  }
+  .toggle-chevron {
+    transition:
+      opacity 200ms ease,
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
 
 .ds-color-swatch {
-	background: var(--ds-color);
+  background: var(--ds-color);
 }
 
 .ds-spacing-bar {
-	width: var(--ds-width);
+  width: var(--ds-width);
 }
 
 .ds-motion-dot {
-	transform: var(--ds-transform);
-	transition: transform var(--ds-duration) var(--ds-ease);
+  transform: var(--ds-transform);
+  transition: transform var(--ds-duration) var(--ds-ease);
 }
 
 .ds-brand-mark {
-	width: var(--ds-size);
-	height: var(--ds-size);
+  width: var(--ds-size);
+  height: var(--ds-size);
 }
 
 .ds-chart-bar {
-	height: var(--ds-height);
-	background: var(--ds-bg, var(--chart-1));
+  height: var(--ds-height);
+  background: var(--ds-bg, var(--chart-1));
 }
 
 .ds-token-chip {
-	background: var(--ds-bg);
-	color: var(--ds-fg);
+  background: var(--ds-bg);
+  color: var(--ds-fg);
 }
 
 .ds-token-dot {
-	background: var(--ds-bg);
+  background: var(--ds-bg);
 }
 
 .ds-drag-ghost {
-	position: fixed;
-	top: -1000px;
-	left: 0;
-	padding: .375rem .75rem;
-	border-radius: .5rem;
-	background: var(--background);
-	color: var(--foreground);
-	border: 1px solid var(--border);
-	box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
-	font: 500 14px 'IBM Plex Sans', sans-serif;
-	transform: rotate(2deg);
+  position: fixed;
+  top: -1000px;
+  left: 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
+  font:
+    500 14px "IBM Plex Sans",
+    sans-serif;
+  transform: rotate(2deg);
 }
 
 .ds-flip-setup {
-	transition: none;
-	transform: translateX(var(--ds-flip-x));
+  transition: none;
+  transform: translateX(var(--ds-flip-x));
 }
 
 .ds-flip-animate {
-	transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-shell,
+body:has(.admin-shell) {
+  --background: #edf2f9;
+  --foreground: #112540;
+  --card: #ffffff;
+  --card-foreground: #112540;
+  --popover: #ffffff;
+  --popover-foreground: #112540;
+  --primary: #1854cd;
+  --primary-foreground: #ffffff;
+  --secondary: #e9eff8;
+  --secondary-foreground: #112540;
+  --muted: #e9eff8;
+  --muted-foreground: #52647a;
+  --accent: #1854cd;
+  --accent-foreground: #ffffff;
+  --border: #dbe3ef;
+  --input: #dbe3ef;
+  --ring: #1854cd;
+  --radius: 0.875rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #112540;
+  --sidebar-primary: #1854cd;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9eff8;
+  --sidebar-accent-foreground: #112540;
+  --sidebar-border: #dbe3ef;
+  --sidebar-ring: #1854cd;
+  --admin-banner: #123c82;
+  --admin-sky: #51bcff;
+  --admin-star: #ffc13b;
+  --admin-on-banner: #ffffff;
+  --admin-banner-button-bg: var(--admin-on-banner);
+  --admin-banner-button-ink: var(--admin-banner);
+  --admin-banner-button-hover-bg: color-mix(
+    in srgb,
+    var(--admin-on-banner) 85%,
+    var(--admin-banner)
+  );
+  --admin-banner-button-focus-ring: var(--admin-sky);
+}
+
+.dark .admin-shell,
+.dark body:has(.admin-shell) {
+  --background: #07111f;
+  --foreground: #f1f6ff;
+  --card: #101f33;
+  --card-foreground: #f1f6ff;
+  --popover: #101f33;
+  --popover-foreground: #f1f6ff;
+  --primary: #89b7ff;
+  --primary-foreground: #091423;
+  --secondary: #16283f;
+  --secondary-foreground: #f1f6ff;
+  --muted: #16283f;
+  --muted-foreground: #a9bbd1;
+  --accent: #89b7ff;
+  --accent-foreground: #091423;
+  --border: #293c55;
+  --input: #293c55;
+  --ring: #89b7ff;
+  --sidebar: #101f33;
+  --sidebar-foreground: #f1f6ff;
+  --sidebar-primary: #89b7ff;
+  --sidebar-primary-foreground: #091423;
+  --sidebar-accent: #16283f;
+  --sidebar-accent-foreground: #f1f6ff;
+  --sidebar-border: #293c55;
+  --sidebar-ring: #89b7ff;
+  --admin-banner: #15366c;
+  --admin-sky: #51bcff;
+  --admin-star: #ffc13b;
+  --admin-on-banner: #ffffff;
+  --admin-banner-button-bg: var(--admin-on-banner);
+  --admin-banner-button-ink: var(--admin-banner);
+  --admin-banner-button-hover-bg: color-mix(
+    in srgb,
+    var(--admin-on-banner) 85%,
+    var(--admin-banner)
+  );
+  --admin-banner-button-focus-ring: var(--admin-sky);
+}
+
+.admin-shell {
+  font-size: 14px;
+}
+
+.admin-shell h1 {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 1024px) {
+  .admin-shell h1 {
+    font-size: 30px;
+    line-height: 36px;
+  }
+}
+
+.admin-shell h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.admin-shell [data-slot="card"] {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.admin-shell tbody [data-slot="table-row"]:hover,
+.admin-shell tbody [data-slot="table-row"]:focus-within {
+  background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-page-entry {
+    animation: admin-page-entry 200ms ease-out both;
+  }
+
+  @keyframes admin-page-entry {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .admin-shell [role="alert"] {
+    animation: admin-alert-in 180ms ease-out both;
+  }
+
+  @keyframes admin-alert-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .admin-shell tbody [data-slot="table-row"] {
+    transition: background-color 120ms ease;
+    animation: admin-row-in 160ms ease-out both;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(2) {
+    animation-delay: 20ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(3) {
+    animation-delay: 40ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(4) {
+    animation-delay: 60ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(5) {
+    animation-delay: 80ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(6) {
+    animation-delay: 100ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(7) {
+    animation-delay: 120ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(8) {
+    animation-delay: 140ms;
+  }
+
+  .admin-shell tbody [data-slot="table-row"]:nth-child(9) {
+    animation-delay: 140ms;
+  }
+
+  @keyframes admin-row-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .admin-shell button[aria-busy="true"]::after {
+    content: "";
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin-left: 8px;
+    border-radius: 9999px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    animation: admin-spin 700ms linear infinite;
+  }
+
+  @keyframes admin-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.admin-shell {
+  --admin-group-ink: oklch(0.42 0.17 264);
+  --admin-group-soft: oklch(0.94 0.04 264);
+}
+
+.admin-shell[data-group="home"],
+.admin-shell [data-group="home"],
+.admin-nav-group[data-group="home"] {
+  --admin-group-ink: oklch(0.42 0.17 264);
+  --admin-group-soft: oklch(0.94 0.04 264);
+}
+
+.admin-shell[data-group="setup"],
+.admin-shell [data-group="setup"],
+.admin-nav-group[data-group="setup"] {
+  --admin-group-ink: oklch(0.44 0.14 228);
+  --admin-group-soft: oklch(0.94 0.04 228);
+}
+
+.admin-shell[data-group="people"],
+.admin-shell [data-group="people"],
+.admin-nav-group[data-group="people"] {
+  --admin-group-ink: oklch(0.42 0.17 288);
+  --admin-group-soft: oklch(0.95 0.04 288);
+}
+
+.admin-shell[data-group="companies"],
+.admin-shell [data-group="companies"],
+.admin-nav-group[data-group="companies"] {
+  --admin-group-ink: oklch(0.42 0.11 172);
+  --admin-group-soft: oklch(0.94 0.04 172);
+}
+
+.admin-shell[data-group="records"],
+.admin-shell [data-group="records"],
+.admin-nav-group[data-group="records"] {
+  --admin-group-ink: oklch(0.4 0.11 72);
+  --admin-group-soft: oklch(0.95 0.05 82);
+}
+
+.dark .admin-shell[data-group="home"],
+.dark .admin-shell [data-group="home"],
+.dark .admin-nav-group[data-group="home"] {
+  --admin-group-ink: oklch(0.82 0.12 264);
+  --admin-group-soft: oklch(0.32 0.09 264);
+}
+
+.dark .admin-shell[data-group="setup"],
+.dark .admin-shell [data-group="setup"],
+.dark .admin-nav-group[data-group="setup"] {
+  --admin-group-ink: oklch(0.82 0.11 228);
+  --admin-group-soft: oklch(0.32 0.08 228);
+}
+
+.dark .admin-shell[data-group="people"],
+.dark .admin-shell [data-group="people"],
+.dark .admin-nav-group[data-group="people"] {
+  --admin-group-ink: oklch(0.82 0.11 288);
+  --admin-group-soft: oklch(0.32 0.09 288);
+}
+
+.dark .admin-shell[data-group="companies"],
+.dark .admin-shell [data-group="companies"],
+.dark .admin-nav-group[data-group="companies"] {
+  --admin-group-ink: oklch(0.84 0.11 172);
+  --admin-group-soft: oklch(0.32 0.07 172);
+}
+
+.dark .admin-shell[data-group="records"],
+.dark .admin-shell [data-group="records"],
+.dark .admin-nav-group[data-group="records"] {
+  --admin-group-ink: oklch(0.86 0.12 82);
+  --admin-group-soft: oklch(0.34 0.07 82);
+}
+
+.admin-shell main {
+  width: 100%;
+  min-width: 0;
+  padding: 14px 18px;
+}
+
+.admin-page-surface {
+  --admin-surface-padding: 14px;
+  --admin-surface-radius: 14px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: var(--admin-surface-padding);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--admin-surface-radius);
+  box-shadow: 0 3px 14px color-mix(in srgb, #122a4d 7%, transparent);
+}
+
+.admin-page-entry {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-page-entry > * {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.admin-page-entry > .flex.flex-col {
+  gap: 14px;
+}
+
+.admin-page-header {
+  margin-inline: calc(var(--admin-surface-padding, 14px) * -1);
+  margin-top: calc(var(--admin-surface-padding, 14px) * -1);
+  padding-block: 16px;
+  padding-inline: var(--admin-surface-padding, 14px);
+  border-bottom: 1px solid var(--border);
+  border-start-start-radius: calc(var(--admin-surface-radius, 14px) - 1px);
+  border-start-end-radius: calc(var(--admin-surface-radius, 14px) - 1px);
+  background: color-mix(
+    in oklch,
+    var(--admin-group-ink, var(--primary)) 5%,
+    var(--card)
+  );
+}
+
+.admin-shell .admin-page-header h1 {
+  font-size: 24px;
+  line-height: 29px;
+  font-weight: 600;
+}
+
+.admin-shell [data-slot="button"],
+.admin-shell [data-slot="input"],
+.admin-shell [data-slot="select-trigger"] {
+  border-radius: 8px;
+}
+
+.admin-shell .admin-page-header [data-slot="button"] {
+  height: 36px;
+  min-height: 36px;
+}
+
+@media (max-width: 767px) {
+  .admin-shell .admin-page-header [data-slot="button"] {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .admin-shell .admin-page-header-actions {
+    flex-basis: 100%;
+  }
+}
+
+.admin-page-surface [data-slot="card"] {
+  box-shadow: none;
+}
+
+.admin-page-surface [data-slot="table-header"],
+.admin-page-surface [data-slot="table-header"] [data-slot="table-head"] {
+  background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .admin-shell main {
+    padding: 20px;
+  }
+
+  .admin-page-surface {
+    --admin-surface-padding: 20px;
+  }
+}
+
+:where(
+  button,
+  a[href],
+  summary,
+  select,
+  option,
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  input[type="image"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  [role="button"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [data-slot="accordion-trigger"],
+  [data-slot="alert-dialog-action"],
+  [data-slot="alert-dialog-cancel"],
+  [data-slot="alert-dialog-trigger"],
+  [data-slot="attachment-action"],
+  [data-slot="breadcrumb-link"],
+  [data-slot="button"],
+  [data-slot="carousel-next"],
+  [data-slot="carousel-previous"],
+  [data-slot="checkbox"],
+  [data-slot="code-block-copy-button"],
+  [data-slot="collapsible-trigger"],
+  [data-slot="command-item"],
+  [data-slot="context-menu-checkbox-item"],
+  [data-slot="context-menu-item"],
+  [data-slot="context-menu-radio-item"],
+  [data-slot="context-menu-sub-trigger"],
+  [data-slot="context-menu-trigger"],
+  [data-slot="dialog-close"],
+  [data-slot="dialog-trigger"],
+  [data-slot="drawer-close"],
+  [data-slot="drawer-trigger"],
+  [data-slot="dropdown-menu-checkbox-item"],
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-radio-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="dropdown-menu-trigger"],
+  [data-slot="hover-card-trigger"],
+  [data-slot="menubar-checkbox-item"],
+  [data-slot="menubar-item"],
+  [data-slot="menubar-radio-item"],
+  [data-slot="menubar-sub-trigger"],
+  [data-slot="menubar-trigger"],
+  [data-slot="message-scroller-button"],
+  [data-slot="navigation-menu-link"],
+  [data-slot="navigation-menu-trigger"],
+  [data-slot="pagination-link"],
+  [data-slot="pagination-next-button"],
+  [data-slot="pagination-prev-button"],
+  [data-slot="popover-close"],
+  [data-slot="popover-trigger"],
+  [data-slot="questionnaire-choice"],
+  [data-slot="questionnaire-choice-input"],
+  [data-slot="questionnaire-next"],
+  [data-slot="questionnaire-previous"],
+  [data-slot="questionnaire-skip"],
+  [data-slot="questionnaire-submit"],
+  [data-slot="radio-group-item"],
+  [data-slot="select-item"],
+  [data-slot="select-scroll-down-button"],
+  [data-slot="select-scroll-up-button"],
+  [data-slot="select-trigger"],
+  [data-slot="sheet-close"],
+  [data-slot="sheet-trigger"],
+  [data-slot="sidebar-group-action"],
+  [data-slot="sidebar-menu-action"],
+  [data-slot="sidebar-menu-button"],
+  [data-slot="sidebar-menu-sub-button"],
+  [data-slot="sidebar-trigger"],
+  [data-slot="switch"],
+  [data-slot="tabs-trigger"],
+  [data-slot="toggle"],
+  [data-slot="toggle-group-item"],
+  [data-slot="tooltip-trigger"],
+  [data-slot="trace-collapsible-trigger"]
+):not(
+  :disabled,
+  [disabled],
+  [aria-disabled="true"],
+  [data-disabled="true"],
+  [data-disabled=""],
+  [inert],
+  [inert] *,
+  [draggable="true"],
+  [contenteditable="true"],
+  [contenteditable=""],
+  [data-slot="resizable-handle"],
+  [data-slot="sidebar-rail"],
+  [data-sidebar="rail"],
+  [data-slot="slider-thumb"]
+) {
+  cursor: pointer;
+}
+
+:where(input[type="file"]):not(
+    :disabled,
+    [disabled],
+    [aria-disabled="true"],
+    [data-disabled="true"],
+    [data-disabled=""],
+    [inert],
+    [inert] *,
+    [draggable="true"],
+    [contenteditable="true"],
+    [contenteditable=""]
+  )::file-selector-button {
+  cursor: pointer;
+}
+
+:where(label):not(
+    [aria-disabled="true"],
+    [data-disabled="true"],
+    [data-disabled=""],
+    [inert],
+    [inert] *,
+    [draggable="true"],
+    [contenteditable="true"],
+    [contenteditable=""]
+  ):has(
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    [data-slot="checkbox"]:not(:disabled):not(
+        [aria-disabled="true"],
+        [data-disabled="true"],
+        [data-disabled=""]
+      ),
+    [data-slot="radio-group-item"]:not(:disabled):not(
+        [aria-disabled="true"],
+        [data-disabled="true"],
+        [data-disabled=""]
+      )
+  ) {
+  cursor: pointer;
 }
