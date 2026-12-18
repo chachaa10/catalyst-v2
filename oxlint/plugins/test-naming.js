@@ -4,8 +4,7 @@ const e2ePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*\.e2e\.spec\.ts$/u;
 
 const importedNames = (node) =>
   node.specifiers.map(
-    (specifier) =>
-      specifier.imported?.name ?? specifier.imported?.value ?? ""
+    (specifier) => specifier.imported?.name ?? specifier.imported?.value ?? ""
   );
 
 const createTestFileNaming = (context) => {
@@ -38,7 +37,7 @@ const createTestFileNaming = (context) => {
 
       if (
         inIntegration &&
-        value === "vitest" &&
+        (value === "vitest" || value === "vite-plus/test") &&
         names.some((name) => ["describe", "it", "test"].includes(name)) &&
         !integrationPattern.test(baseName)
       ) {

@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./academics": "./src/modules/academics/academics.public.ts",
+    "./academics-client": "./src/modules/academics/academics.client.ts",
     "./applications": "./src/modules/applications/applications.public.ts",
     "./applications/contract": "./src/modules/applications/applications.contract.ts",
     "./audit": "./src/modules/audit/audit.public.ts",
@@ -27,7 +28,7 @@
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {
-    "check-types": "bun check --no-script -p tsconfig.test.json"
+    "typecheck": "bun check --no-script -p tsconfig.test.json"
   },
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",

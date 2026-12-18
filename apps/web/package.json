@@ -7,12 +7,13 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "vp dev",
     "build": "bun scripts/run-vite.ts build",
     "preview": "bun scripts/run-vite.ts preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check-types": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
+    "typecheck": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
+    "check:svelte": "eslint 'src/**/*.svelte' 'src/**/*.svelte.ts'",
     "check:svelte-tags": "bun scripts/check-svelte-tags.ts",
     "check:ui-barrels": "bun scripts/check-ui-barrels.ts",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings --watch",
@@ -31,7 +32,6 @@
     "@catalyst-v2/db": "workspace:*",
     "@hugeicons/core-free-icons": "^4.5.0",
     "@hugeicons/svelte": "^1.1.6",
-    "@lucide/svelte": "^1.87.0",
     "@neon/ai-sdk-provider": "^1.7.0",
     "@neon/realtime": "^0.2.2",
     "@prisma/client": "catalog:",
@@ -54,6 +54,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@internationalized/date": "^3.12.0",
     "@shadcn-svelte/primitives": "^0.0.1",
     "@sveltejs/adapter-vercel": "^7.0.5",
@@ -61,19 +62,26 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/nodemailer": "^8.0.2",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "@typescript/native": "npm:typescript@7.0.2",
     "embla-carousel-svelte": "^8.6.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-svelte": "^3.24.1",
     "layerchart": "^2.0.0",
     "paneforge": "^1.0.2",
     "shiki": "^3.20.0",
     "svelte": "^5.60.0",
     "svelte-check": "^4.7.9",
+    "svelte-eslint-parser": "^1.13.0",
     "svelte-sonner": "^1.2.3",
     "tailwind-variants": "^3.3.0",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vaul-svelte": "^1.0.0-next.7",
-    "vite": "^8.4.1"
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": "24.x"

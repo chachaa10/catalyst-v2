@@ -17,7 +17,7 @@ const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
 const child = spawn(
   "bunx",
   [
-    "vite",
+    "vp",
     "dev",
     "--config",
     "vite.e2e.config.ts",

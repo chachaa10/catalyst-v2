@@ -9,7 +9,8 @@
       "@/*": ["./apps/web/src/*"],
       "@auth/*": ["./packages/auth/src/*"],
       "@core/*": ["./packages/core/src/*"],
-      "@db/*": ["./packages/db/src/*"]
+      "@db/*": ["./packages/db/src/*"],
+      "@test/*": ["./apps/web/test/*"]
     },
     "lib": ["ESNext"],
     "verbatimModuleSyntax": true,

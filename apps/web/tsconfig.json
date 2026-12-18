@@ -9,7 +9,8 @@
       "@/*": ["./src/*"],
       "@auth/*": ["../../packages/auth/src/*"],
       "@core/*": ["../../packages/core/src/*"],
-      "@db/*": ["../../packages/db/src/*"]
+      "@db/*": ["../../packages/db/src/*"],
+      "@test/*": ["./test/*"]
     }
   }
 }

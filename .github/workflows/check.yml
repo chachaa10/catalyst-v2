@@ -13,9 +13,6 @@ jobs:
   static:
     name: Static checks (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     strategy:
       fail-fast: false
       matrix:
@@ -32,9 +29,9 @@ jobs:
       - name: Install the dependencies
         run: bun install --frozen-lockfile
 
-      - name: Patch Oxlint with Effect diagnostics
+      - name: Patch TypeScript and Oxlint with Effect diagnostics
         if: matrix.check == 'lint'
-        run: bunx effect-tsgo patch --no-typescript --oxlint
+        run: bunx effect-tsgo patch --typescript --oxlint
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
@@ -43,13 +40,13 @@ jobs:
         if: matrix.check == 'lint'
         run: bun run db:generate
 
-      - name: Run type-aware Oxlint, Oxfmt, native tags, and dead-code checks
+      - name: Run Oxlint, Oxfmt, Svelte lint, native tags, and dead-code checks
         if: matrix.check == 'lint'
         run: bun run check
 
       - name: Run TypeScript and Svelte checks
         if: matrix.check == 'types'
-        run: bun run check-types
+        run: bun run typecheck
 
   check:
     name: Lint, format, and types
@@ -67,9 +64,6 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     services:
       postgres:
         image: postgres:17
@@ -108,9 +102,6 @@ jobs:
     name: Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     strategy:
       fail-fast: false
       matrix:

@@ -1,10 +1,5 @@
 {
   "mcpServers": {
-    "context7": {
-      "command": "npx",
-      "exposure": "codemode",
-      "args": ["-y", "@upstash/context7-mcp"]
-    },
     "svelte": {
       "type": "http",
       "exposure": "codemode",

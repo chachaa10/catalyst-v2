@@ -21,7 +21,7 @@ if (key === undefined || key === "") {
 
 process.env["_VARLOCK_ENV_KEY"] = key;
 
-const child = spawn("bunx", ["vite", ...process.argv.slice(2)], {
+const child = spawn("bunx", ["vp", ...process.argv.slice(2)], {
   cwd: appRoot,
   env: process.env,
   stdio: "inherit",

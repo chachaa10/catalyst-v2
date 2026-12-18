@@ -1,5 +1,5 @@
-import type { Plugin } from "vite";
-import { defineConfig } from "vite";
+import type { Plugin } from "vite-plus";
+import { defineConfig } from "vite-plus";
 
 import baseConfig from "./vite.config.ts";
 

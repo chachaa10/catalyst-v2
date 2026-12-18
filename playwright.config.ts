@@ -23,7 +23,7 @@ export default defineConfig({
     trace: "off",
   },
   webServer: {
-    command: `bunx vite dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock`,
+    command: `bunx vp dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock`,
     cwd: "apps/web",
     env: {
       AWS_ACCESS_KEY_ID: "e2e-storage-key",
