@@ -10,7 +10,7 @@
 
 ## Architecture
 
-The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/project-structure.md` and `docs/adr/0002-six-layer-slices.md` before you change a module boundary.
+The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/adr/0002-six-layer-slices.md` before you change a module boundary.
 
 ## Effect first
 
@@ -26,15 +26,33 @@ Always use Effect TS. Do not write plain TypeScript when Effect can do the job.
 
 Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `runServerEffect` when the handler must branch on failure. Browser code uses `settle`. Oxlint enforces this rule as `catalyst/no-try`.
 
+## Standing product and admin UI defaults
+
+These rules are settled behavior. Apply them without asking again.
+
+### Mutation feedback
+
+- Choose feedback by action kind. A redirect after success uses a toast. A result that is already visible on the page uses an in-place confirmation. A destructive action uses a confirm dialog plus a toast. A bulk or import result uses a persistent inline alert. A form error uses an inline alert and field errors. Sign-out needs no toast. Never toast every action. Never leave a mutation silent. Do not bring back the top flash banner for action outcomes.
+- Feedback shows the consequence. Create shows the new record and its key values. Update shows a field-by-field old to new diff of changed fields only. Delete or archive names the entity and states what happened. Give multi-field changes a readable summary surface, not only a transient toast. Never show a bare Saved or Created message.
+- Humanize errors at the presentation boundary. Map schema decode failures to field-level sentences and status 400. Map persistence or unknown failures to a plain message and log the original error on the server. Never render schema paths, enum literals, constraint codes, SQL, stack traces, or undefined in the UI.
+
+### Forms
+
+- Label every optional input with (optional), including GET filters and conditional dialog fields.
+- Show pending feedback on every admin POST submit. Disable the submit, set aria-busy, use a gerund label, and clear the state on every outcome.
+- Pass items to Select.Root so a closed trigger shows a label, not a raw value. Icon-only filter triggers are the exception. Their tooltip and aria-label carry the value.
+- Client Svelte code must not value-import a core server facade. Use the pure `*.client` entry point for browser helpers. Type-only facade imports are fine.
+
 ## Commands
 
 - `bun run dev` - start the app. It starts the local database first.
-- `bun run check` - run Ultracite, the native element check, and the ui-barrel check.
+- `bun run check` - the one check command. It auto-formats and auto-fixes lint with `effect-tsgo vp check --fix`, then runs the native element check, the ui-barrel check, the color check, and `bun run typecheck`. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
 - `bun run check:svelte-tags` - run the native element check alone.
-- `bun run check-types` - run Turborepo TypeScript checks and Svelte checks.
+- `bun run typecheck` - run TypeScript checks in every package and Svelte checks. Included in `bun run check`.
 - `bun run prepare:worktree` - install dependencies and generate local files in a fresh worktree.
 - `bun run test:unit -- --run --project unit` - run the unit suite.
-- `bunx vitest run --project integration` - run integration tests against per-worker test databases.
+- `bun run test:unit -- --run --project component` - run Svelte component tests in jsdom.
+- `bunx vp test --project integration` - run integration tests against per-worker test databases.
 - `bun run test:e2e:local <spec>` - run one e2e spec locally against the Vite dev server.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:migrate` - create and apply a migration.
@@ -43,11 +61,10 @@ Do not use `try` and `catch` in server code. Use Effect for fallible work. Use `
 
 In a fresh worktree, run `bun run prepare:worktree` before checks, builds, or tests.
 
-Keep `oxlint.config.ts`, `oxfmt.config.ts`, and `oxlint/plugins/**` in place. Delete them only when the user explicitly asks.
+Lint and format config lives in the `lint` and `fmt` blocks in the root `vite.config.ts`. Keep `oxlint/plugins/**` in place. The `@effect/tsgo` patch in the `prepare` script stays as it is. Do not change tsgo. Run `vp check` and `vp lint` through `effect-tsgo vp ...` (the `check`, `lint`, and `fix` scripts already do this) so the patched Effect rules load.
 
 ## Documentation
 
-- `docs/project-structure.md` - the current tree, the core slices, and the layer map.
 - `docs/adr/` - architecture decision records. ADR 0002 covers the six layers. ADR 0001 covers schema sync. ADR 0003 covers the design system.
 - `docs/requirements/` - frozen finalized specs. Treat them as historical input, not as a description of this branch.
 - `README.md` - setup, checks, and environment notes.
@@ -66,7 +83,7 @@ Prefer integration tests for use case behaviour and the real transport for brows
 
 ## Browser checks
 
-Drive the app with the `agent-browser` CLI or its MCP tools when you check the app yourself. Do not use `playwright-cli` for an agent check.
+Drive the app with `npx playwright-cli` when you check the app yourself.
 
 The committed Playwright suite is the smoke spec in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
@@ -82,7 +99,7 @@ Check the live catalog at `/design-system` before you build or fix UI.
 
 Several agents work in this repository at the same time. Stage the paths you changed. Do not commit the whole tree.
 
-The pre-commit hook runs `bun run check` and `bun run check-types`. Run `bun run hooks:install` to install it.
+The pre-commit hook runs `bun run check`. Run `bun run hooks:install` to install it.
 
 ## Writing
 

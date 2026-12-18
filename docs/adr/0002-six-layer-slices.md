@@ -4,7 +4,7 @@
 - **Status note:** `refs/effect.md`, `docs/architecture.md`, the `routes/api`
   endpoints, the in-memory test harness, and the Playwright e2e suite named
   below have since been removed from this branch. The decisions stand. Read
-  current locations in `docs/project-structure.md`. A minimal integration
+  current locations in the repository tree. A minimal integration
   and e2e boilerplate now lives in `apps/web/test/`.
 - **Context:** The UI was removed from this branch (`refactor/web` services-only
   state: `packages/core` slices, `apps/web/src/lib/server` bridge, surviving
@@ -128,5 +128,5 @@ here were removed after acceptance. A minimal boilerplate now exists in
   survived at acceptance have since been removed).
 - Effect guidance now lives in the Effect first section of `AGENTS.md`. The
   earlier `refs/effect.md` note was removed.
-- `docs/project-structure.md` carries the layer map for day-to-day reference;
+- `AGENTS.md` carries the layer summary for day-to-day reference;
   this ADR carries the why and the rejected alternatives.
