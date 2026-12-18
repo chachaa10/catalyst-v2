@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { deriveDisplayName, parseFullName } from "./full-name";
 
-const parseCases: Array<[string, ReturnType<typeof parseFullName>]> = [
+const parseCases: [string, ReturnType<typeof parseFullName>][] = [
   [
     "Ana Marie Reyes Santos",
     {
@@ -91,7 +91,10 @@ const parseCases: Array<[string, ReturnType<typeof parseFullName>]> = [
   ["Madonna", { givenName: "Madonna", surname: "Madonna" }],
   ["Jr.", { givenName: "Jr.", surname: "Jr." }],
   ["  Juan   Cruz  ", { givenName: "Juan", surname: "Cruz" }],
-  ["Juan\tCruz\nDela", { givenName: "Juan", middleName: "Cruz", surname: "Dela" }],
+  [
+    "Juan\tCruz\nDela",
+    { givenName: "Juan", middleName: "Cruz", surname: "Dela" },
+  ],
 ];
 
 describe("Parse full name", () => {
@@ -125,7 +128,11 @@ describe("Derive display name", () => {
       deriveDisplayName({ givenName: "Juan", middleName: "", surname: "Cruz" })
     ).toBe("Juan Cruz");
     expect(
-      deriveDisplayName({ givenName: "Juan", middleName: "  ", surname: "Cruz" })
+      deriveDisplayName({
+        givenName: "Juan",
+        middleName: "  ",
+        surname: "Cruz",
+      })
     ).toBe("Juan Cruz");
   });
 
@@ -182,21 +189,26 @@ describe("Parse and derive round-trip", () => {
   it("is stable for a parsed name with an extension", () => {
     const parsed = parseFullName("Ana Marie Reyes Santos Jr.");
 
-    expect(parsed).toBeDefined();
+    const expectedParsed = {
+      extensionName: "Jr.",
+      givenName: "Ana Marie",
+      middleName: "Reyes",
+      surname: "Santos",
+    };
 
-    if (parsed) {
-      const displayName = deriveDisplayName(parsed);
+    expect(parsed).toStrictEqual(expectedParsed);
 
-      expect(displayName).toBe("Ana Marie R. Santos Jr.");
-      expect(parseFullName(displayName)).toStrictEqual({
-        extensionName: "Jr.",
-        givenName: "Ana Marie",
-        middleName: "R.",
-        surname: "Santos",
-      });
-      expect(deriveDisplayName(parseFullName(displayName) ?? parsed)).toBe(
-        displayName
-      );
-    }
+    const displayName = deriveDisplayName(parsed ?? expectedParsed);
+
+    expect(displayName).toBe("Ana Marie R. Santos Jr.");
+    expect(parseFullName(displayName)).toStrictEqual({
+      extensionName: "Jr.",
+      givenName: "Ana Marie",
+      middleName: "R.",
+      surname: "Santos",
+    });
+    expect(
+      deriveDisplayName(parseFullName(displayName) ?? expectedParsed)
+    ).toBe(displayName);
   });
 });

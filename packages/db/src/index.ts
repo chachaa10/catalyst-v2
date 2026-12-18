@@ -25,4 +25,5 @@ export const createPrismaClient = (env: DatabaseConfig) =>
 export type Database = ReturnType<typeof createPrismaClient>;
 
 export * from "./full-name";
+
 export * from "./rate-limit";

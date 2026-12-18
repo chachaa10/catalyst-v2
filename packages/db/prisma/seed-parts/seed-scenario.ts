@@ -5,23 +5,6 @@ import { promisify } from "node:util";
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
 
-// Scenario track of the seed: one small, deterministic demo scenario on the
-// finalized schema — a verified company (with a representative and accepted
-// documents) owned by an employer user, two students with profiles and
-// skills, one adviser assigned to their section, a published posting, and
-// enrollments in the demo term.
-//
-// Reference rows are reused, not duplicated: institution ("main"), program
-// ("bsis"), term ("seed-term"), and the BSIS section created by
-// seed-academics.ts ("seed-section-bsis") are upserted by the same slugs and
-// values that module uses, so this module also works when wired in on its
-// own. Scenario-owned rows use distinct "scenario-*" slugs so wiring this
-// module alongside the inline demo in prisma/seed.ts creates no duplicates.
-//
-// Password hashing is copied verbatim from hashPassword in prisma/seed.ts
-// (same password, salt length, and scrypt parameters). It cannot be imported:
-// seed.ts is an executable script, not a module.
-
 const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
   scrypt
 );
@@ -39,12 +22,11 @@ const hashPassword = async (password: string) => {
   return `${salt}:${derived.toString("hex")}`;
 };
 
-const SEED_PASSWORD = "SeedPass1234!";
+const SEED_PASSWORD = "Qwert1234";
 const SEED_TERM_START = new Date("2026-06-01T00:00:00.000Z");
 const SEED_TERM_END = new Date("2026-11-30T00:00:00.000Z");
 const SEED_DEADLINE = new Date("2027-01-31T00:00:00.000Z");
 
-// Names/slugs match SEED_SKILLS in prisma/seed.ts.
 const SCENARIO_SKILLS: readonly (readonly [string, string])[] = [
   ["database-basics", "Database basics"],
   ["spreadsheet-tools", "Spreadsheet tools"],
@@ -92,8 +74,10 @@ export const seedScenario = async (prisma: Database) => {
     create: {
       academicYear: "2026-2027",
       archivedAt: null,
+      code: "seed-term",
       endDate: SEED_TERM_END,
       institutionId: institution.id,
+      name: "2026-2027 First",
       semester: "first",
       slug: "seed-term",
       startDate: SEED_TERM_START,
@@ -102,8 +86,10 @@ export const seedScenario = async (prisma: Database) => {
     update: {
       academicYear: "2026-2027",
       archivedAt: null,
+      code: "seed-term",
       endDate: SEED_TERM_END,
       institutionId: institution.id,
+      name: "2026-2027 First",
       semester: "first",
       startDate: SEED_TERM_START,
       status: "active",
@@ -143,9 +129,11 @@ export const seedScenario = async (prisma: Database) => {
         })
     )
   );
+
   const skillBySlug = new Map(skills.map((skill) => [skill.slug, skill]));
 
   const password = await hashPassword(SEED_PASSWORD);
+
   const credentialFor = async (userId: bigint) =>
     await prisma.account.upsert({
       where: {
@@ -175,6 +163,7 @@ export const seedScenario = async (prisma: Database) => {
       givenName: data.givenName,
       surname: data.surname,
     });
+
     const fields = {
       email: data.email,
       emailVerified: true,
@@ -203,6 +192,7 @@ export const seedScenario = async (prisma: Database) => {
     slug: "scenario-adviser",
     surname: "Adviser",
   });
+
   const employer = await createUser({
     email: "employer.scenario@catalyst.seed",
     givenName: "Marco",
@@ -210,6 +200,7 @@ export const seedScenario = async (prisma: Database) => {
     slug: "scenario-employer",
     surname: "Reyes",
   });
+
   const student = await createUser({
     email: "student.scenario@catalyst.seed",
     givenName: "Maria",
@@ -218,6 +209,7 @@ export const seedScenario = async (prisma: Database) => {
     slug: "scenario-student",
     surname: "Santos",
   });
+
   const student2 = await createUser({
     email: "student2.scenario@catalyst.seed",
     givenName: "Juan",
@@ -228,8 +220,8 @@ export const seedScenario = async (prisma: Database) => {
   });
 
   await Promise.all(
-    [adviser, employer, student, student2].map((user) =>
-      credentialFor(user.id)
+    [adviser, employer, student, student2].map(
+      async (user) => await credentialFor(user.id)
     )
   );
 
@@ -271,18 +263,21 @@ export const seedScenario = async (prisma: Database) => {
     storageKey: "seed/scenario/company-business-permit.pdf",
     uploadedById: employer.id,
   });
+
   const registrationFile = await createFile({
     originalFilename: "scenario-registration.pdf",
     slug: "scenario-company-registration",
     storageKey: "seed/scenario/company-registration.pdf",
     uploadedById: employer.id,
   });
+
   const resumeFile = await createFile({
     originalFilename: "scenario-resume.pdf",
     slug: "scenario-resume",
     storageKey: "seed/scenario/resume.pdf",
     uploadedById: student.id,
   });
+
   const resumeFile2 = await createFile({
     originalFilename: "scenario-resume-2.pdf",
     slug: "scenario-resume-2",
@@ -394,6 +389,7 @@ export const seedScenario = async (prisma: Database) => {
         versionNo: 1,
       },
     });
+
   await createCompanyDocument({
     documentType: "business_permit",
     fileId: permitFile.id,
@@ -460,9 +456,11 @@ export const seedScenario = async (prisma: Database) => {
     await Promise.all(
       slugs.map(async (slug) => {
         const skill = skillBySlug.get(slug);
+
         if (skill === undefined) {
           throw new Error(`Scenario skill missing: ${slug}`);
         }
+
         return await prisma.studentSkill.upsert({
           where: { studentId_skillId: { skillId: skill.id, studentId } },
           create: { skillId: skill.id, studentId },
@@ -470,6 +468,7 @@ export const seedScenario = async (prisma: Database) => {
         });
       })
     );
+
   await linkStudentSkills(student.id, [
     "database-basics",
     "spreadsheet-tools",
@@ -498,6 +497,7 @@ export const seedScenario = async (prisma: Database) => {
         yearLevel: 4,
       },
     });
+
   const enrollment = await enrollStudent(student.id, "scenario-enrollment");
   await enrollStudent(student2.id, "scenario-enrollment-2");
 
@@ -566,9 +566,11 @@ export const seedScenario = async (prisma: Database) => {
       ] as const
     ).map(async ([slug, skillType]) => {
       const skill = skillBySlug.get(slug);
+
       if (skill === undefined) {
         throw new Error(`Scenario skill missing: ${slug}`);
       }
+
       return await prisma.postingSkill.upsert({
         where: {
           postingId_skillId: { postingId: posting.id, skillId: skill.id },

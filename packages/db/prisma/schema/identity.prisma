@@ -2,35 +2,37 @@
 // Every model maps to its finalized DBML table; every column maps via @map.
 
 model User {
-  id                 BigInt     @id @default(autoincrement()) @map("id")
-  slug               String     @unique @map("slug") @db.VarChar(160)
-  name               String     @map("name") @db.VarChar(255)
-  email              String     @unique @map("email") @db.VarChar(254)
-  emailVerified      Boolean    @default(false) @map("email_verified")
-  image              String?    @map("image") @db.Text
-  role               UserRole   @default(student) @map("role")
-  banned             Boolean    @default(false) @map("banned")
-  banReason          String?    @map("ban_reason") @db.Text
-  banExpires         DateTime?  @map("ban_expires") @db.Timestamptz(6)
-  twoFactorEnabled   Boolean    @default(false) @map("two_factor_enabled")
-  mustChangePassword Boolean    @default(false) @map("must_change_password")
-  givenName          String     @map("given_name") @db.VarChar(100)
-  middleName         String?    @map("middle_name") @db.VarChar(100)
-  surname            String     @map("surname") @db.VarChar(100)
-  extensionName      String?    @map("extension_name") @db.VarChar(30)
-  birthday           DateTime?  @map("birthday") @db.Date
-  gender             String?    @map("gender") @db.VarChar(30)
-  phoneNumber        String?    @map("phone_number") @db.VarChar(30)
-  address            String?    @map("address") @db.Text
-  postalCode         String?    @map("postal_code") @db.VarChar(10)
-  termsPolicyId      BigInt?    @map("terms_policy_id")
-  institutionId      BigInt?    @map("institution_id")
-  status             UserStatus @default(pending_activation) @map("status")
-  archivedAt         DateTime?  @map("archived_at") @db.Timestamptz(6)
-  archivedById       BigInt?    @map("archived_by_id")
-  archiveReason      String?    @map("archive_reason") @db.Text
-  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                       BigInt     @id @default(autoincrement()) @map("id")
+  slug                     String     @unique @map("slug") @db.VarChar(160)
+  name                     String     @map("name") @db.VarChar(255)
+  email                    String     @unique @map("email") @db.VarChar(254)
+  emailVerified            Boolean    @default(false) @map("email_verified")
+  image                    String?    @map("image") @db.Text
+  role                     UserRole   @default(student) @map("role")
+  banned                   Boolean    @default(false) @map("banned")
+  banReason                String?    @map("ban_reason") @db.Text
+  banExpires               DateTime?  @map("ban_expires") @db.Timestamptz(6)
+  twoFactorEnabled         Boolean    @default(false) @map("two_factor_enabled")
+  mustChangePassword       Boolean    @default(false) @map("must_change_password")
+  givenName                String     @map("given_name") @db.VarChar(100)
+  middleName               String?    @map("middle_name") @db.VarChar(100)
+  surname                  String     @map("surname") @db.VarChar(100)
+  extensionName            String?    @map("extension_name") @db.VarChar(30)
+  birthday                 DateTime?  @map("birthday") @db.Date
+  gender                   String?    @map("gender") @db.VarChar(30)
+  phoneNumber              String?    @map("phone_number") @db.VarChar(30)
+  address                  String?    @map("address") @db.Text
+  postalCode               String?    @map("postal_code") @db.VarChar(10)
+  termsPolicyId            BigInt?    @map("terms_policy_id")
+  institutionId            BigInt?    @map("institution_id")
+  status                   UserStatus @default(pending_activation) @map("status")
+  invitationTokenHash      String?    @map("invitation_token_hash") @db.VarChar(64)
+  invitationTokenExpiresAt DateTime?  @map("invitation_token_expires_at") @db.Timestamptz(6)
+  archivedAt               DateTime?  @map("archived_at") @db.Timestamptz(6)
+  archivedById             BigInt?    @map("archived_by_id")
+  archiveReason            String?    @map("archive_reason") @db.Text
+  createdAt                DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   termsPolicy                                PolicyDocument?             @relation("User_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   institution                                Institution?                @relation("User_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -67,6 +69,7 @@ model User {
   companyEmployerUser                        Company[]                   @relation("Company_employer_user_id")
   companiesSubmittedBy                       Company[]                   @relation("Company_submitted_by_id")
   companiesVerifiedBy                        Company[]                   @relation("Company_verified_by_id")
+  companiesAssignedManager                     Company[]                   @relation("Company_assigned_manager_id")
   companiesArchivedBy                        Company[]                   @relation("Company_archived_by_id")
   companyRepresentatives                     CompanyRepresentative[]     @relation("CompanyRepresentative_user_id")
   companyVerificationReviews                 CompanyVerificationReview[] @relation("CompanyVerificationReview_reviewer_id")
@@ -272,4 +275,17 @@ model File {
 
   @@index([uploadedById, createdAt], map: "files_uploaded_by_id_created_at_idx")
   @@map("files")
+}
+
+model PermissionGrant {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  role      UserRole @map("role")
+  resource  String   @map("resource") @db.VarChar(40)
+  action    String   @map("action") @db.VarChar(30)
+  allowed   Boolean  @map("allowed")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([role, resource, action], map: "uq_permission_grant_role_resource_action")
+  @@map("permission_grants")
 }

@@ -12,10 +12,20 @@ import { Cause, Data, Effect, Exit } from "effect";
 import { seedAcademics } from "./seed-parts/seed-academics";
 import { seedGovernance } from "./seed-parts/seed-governance";
 import { seedScenario } from "./seed-parts/seed-scenario";
+import {
+  failOnPartialDemo,
+  isDemoComplete,
+  isLocalVolumeDatabase,
+  readSeedState,
+  seedVolume,
+} from "./seed-parts/seed-volume";
 
 class SeedFailed extends Data.TaggedError("SeedFailed")<{
   cause: unknown;
 }> {}
+
+const seedFailed = (cause: unknown) =>
+  cause instanceof SeedFailed ? cause : new SeedFailed({ cause });
 
 const args = new Set(process.argv.slice(2));
 const isProduction = args.has("--prod");
@@ -47,6 +57,12 @@ if (args.has("--check-target")) {
   process.exit(0);
 }
 
+const volumeTarget =
+  isDevelopment &&
+  !isProduction &&
+  !args.has("--check-target") &&
+  isLocalVolumeDatabase(connectionString);
+
 const db = createPrismaClient({ DATABASE_URL: connectionString });
 
 const log = (message: string) => process.stdout.write(`${message}\n`);
@@ -68,7 +84,7 @@ const hashPassword = async (password: string) => {
   return `${salt}:${derived.toString("hex")}`;
 };
 
-const SEED_PASSWORD = "SeedPass1234!";
+const SEED_PASSWORD = "Qwert1234";
 
 const SYSTEM_ADVISER = {
   slug: "seed-adviser",
@@ -187,38 +203,30 @@ const main = async () => {
   const startedAt = performance.now();
   log(`Seeding ${target} database (reference data, idempotent)`);
 
-  // 1. Governance/admin bootstrap: default Admin, v1.0 policy documents,
-  //    disabled AI feature flags, and the canonical system_settings
-  //    inventory (which now owns the upload-tier keys and the corrected
-  //    200 MB per-user quota previously seeded inline here). In
-  //    production the Admin credential is only created when the operator
-  //    supplies SEED_ADMIN_PASSWORD_HASH (a scrypt hash in the same
-  //    format as hashPassword above); in development the known seed
-  //    password is hashed so the Admin can sign in locally. No production
-  //    password is ever hardcoded.
   const envAdminPasswordHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
-  const adminPasswordHash =
-    envAdminPasswordHash !== undefined && envAdminPasswordHash.length > 0
-      ? envAdminPasswordHash
-      : isProduction
-        ? undefined
-        : await hashPassword(SEED_PASSWORD);
+
+  let adminPasswordHash: string | undefined;
+
+  if (envAdminPasswordHash !== undefined && envAdminPasswordHash.length > 0) {
+    adminPasswordHash = envAdminPasswordHash;
+  } else if (!isProduction) {
+    adminPasswordHash = await hashPassword(SEED_PASSWORD);
+  }
+
   const admin = await seedGovernance(
     db,
-    adminPasswordHash !== undefined ? { adminPasswordHash } : {}
+    adminPasswordHash === undefined ? {} : { adminPasswordHash }
   );
+
   log(
     `Admin: ${admin.slug} (${admin.email}, credential ${
-      adminPasswordHash !== undefined ? "seeded" : "not seeded"
+      adminPasswordHash === undefined ? "not seeded" : "seeded"
     })`
   );
   log("Policies: terms_and_conditions + data_privacy_notice v1.0 (current)");
   log("Feature flags: AI flags seeded disabled");
   log("System settings: canonical inventory upserted");
 
-  // 2. Academics: the La Concepcion College institution, all 13 programs,
-  //    the demo term, and one demo section per program at its OJT start
-  //    year.
   const { institution, programs, term, sections } = await seedAcademics(db);
   log(`Institution: ${institution.slug} (${institution.name})`);
   log(`Programs: ${programs.length} upserted`);
@@ -226,9 +234,6 @@ const main = async () => {
     `Term: ${term.slug} (${term.academicYear} ${term.semester}); sections: ${sections.length} upserted`
   );
 
-  // Core reference data not owned by any seed-parts module: the
-  // credential-less system adviser (requirements author), the document
-  // requirements, and the skill catalog the scenario links against.
   const systemAdviser = await db.user.upsert({
     where: { slug: SYSTEM_ADVISER.slug },
     create: {
@@ -288,9 +293,6 @@ const main = async () => {
   );
   log(`Skills: ${SEED_SKILLS.length} upserted`);
 
-  // 3. Development demo scenario (replaces the former inline demo):
-  //    scenario adviser/employer/students, verified company, posting,
-  //    enrollments. Development/local only, as before — never in prod.
   if (!isProduction) {
     const scenario = await seedScenario(db);
     log(
@@ -302,13 +304,51 @@ const main = async () => {
   log(`Seed data is ready in ${seconds}s`);
 };
 
+const seedBase = Effect.tryPromise({
+  catch: seedFailed,
+  try: async () => {
+    await main();
+  },
+});
+
+const program = Effect.gen(function* seedProgram() {
+  if (!volumeTarget) {
+    yield* seedBase;
+
+    return;
+  }
+
+  const state = yield* readSeedState(db, seedFailed);
+
+  if (isDemoComplete(state.demo)) {
+    log(
+      "Demo volume already present (500 students, 200 placements). Skipping the base seed and the demo volume."
+    );
+
+    return;
+  }
+
+  yield* failOnPartialDemo(state.demo, seedFailed);
+
+  if (state.baseComplete) {
+    log(
+      "Existing base seed is complete. Reusing it and applying only the demo volume."
+    );
+  } else {
+    yield* seedBase;
+  }
+
+  const outcome = yield* seedVolume(db, seedFailed);
+
+  log(
+    outcome === "skipped"
+      ? "Demo volume already present. Skipped."
+      : "Demo volume seeded: 500 students, 200 placements."
+  );
+});
+
 const exit = await Effect.runPromiseExit(
-  Effect.tryPromise({
-    catch: (cause) => new SeedFailed({ cause }),
-    try: async () => {
-      await main();
-    },
-  }).pipe(
+  program.pipe(
     Effect.ensuring(
       Effect.promise(async () => {
         await db.$disconnect();

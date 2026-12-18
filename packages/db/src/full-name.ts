@@ -5,12 +5,11 @@ export interface ParsedFullName {
   surname: string;
 }
 
-export const parseFullName = (name: string): ParsedFullName | undefined => {
-  const parts = name.trim().split(/\s+/u).filter(Boolean);
+const normalizeNamePart = (value: string) =>
+  value.trim().split(/\s+/u).filter(Boolean).join(" ");
 
-  if (parts.length === 0) {
-    return undefined;
-  }
+export const parseFullName = (name: string) => {
+  const parts = name.trim().split(/\s+/u).filter(Boolean);
 
   const extensions: string[] = [];
 
@@ -23,27 +22,33 @@ export const parseFullName = (name: string): ParsedFullName | undefined => {
 
   const givenName =
     parts.length >= 3 ? parts.slice(0, -2).join(" ") : (parts[0] ?? "");
+
   const surname = parts.at(-1) ?? givenName;
   const middleName = parts.length >= 3 ? parts.at(-2) : undefined;
   const extensionName = extensions.join(" ") || undefined;
 
-  return {
-    ...(extensionName && { extensionName }),
-    givenName,
-    ...(middleName && { middleName }),
-    surname,
-  };
+  return parts.length === 0
+    ? undefined
+    : ({
+        ...(extensionName !== undefined && { extensionName }),
+        givenName,
+        ...(middleName !== undefined && { middleName }),
+        surname,
+      } satisfies ParsedFullName);
 };
 
-export const deriveDisplayName = (name: ParsedFullName): string => {
-  const normalize = (value: string) =>
-    value.trim().split(/\s+/u).filter(Boolean).join(" ");
-  const givenName = normalize(name.givenName);
-  const surname = normalize(name.surname);
-  const middleName = name.middleName ? normalize(name.middleName) : "";
-  const extensionName = name.extensionName
-    ? normalize(name.extensionName)
-    : "";
+export const deriveDisplayName = (name: ParsedFullName) => {
+  const givenName = normalizeNamePart(name.givenName);
+  const surname = normalizeNamePart(name.surname);
+
+  const middleName =
+    name.middleName === undefined ? "" : normalizeNamePart(name.middleName);
+
+  const extensionName =
+    name.extensionName === undefined
+      ? ""
+      : normalizeNamePart(name.extensionName);
+
   const middleInitial = middleName
     ? `${(middleName.charAt(0) ?? "").toUpperCase()}.`
     : undefined;

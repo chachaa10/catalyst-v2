@@ -33,6 +33,8 @@ model AcademicTerm {
   institutionId BigInt     @map("institution_id")
   academicYear  String     @map("academic_year") @db.VarChar(20)
   semester      Semester   @map("semester")
+  name          String     @map("name") @db.VarChar(200)
+  code          String     @map("code") @db.VarChar(160)
   startDate     DateTime   @map("start_date") @db.Date
   endDate       DateTime   @map("end_date") @db.Date
   status        TermStatus @default(upcoming) @map("status")

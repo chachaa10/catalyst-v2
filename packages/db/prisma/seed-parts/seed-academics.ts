@@ -1,12 +1,5 @@
 import type { Database } from "@db/index";
 
-// Academics track of the seed: the single institution, the 13 programs from
-// the Functional Requirements, one demo academic term, and one demo section
-// per program (at its OJT start year). All writes are idempotent upserts by
-// slug, reusing the slugs the inline seed in prisma/seed.ts already used
-// ("main", program slugs, "seed-term") so wiring this module in renames the
-// existing institution row instead of creating a duplicate.
-
 const INSTITUTION = {
   slug: "main",
   name: "La Concepcion College",
@@ -25,9 +18,6 @@ interface ProgramSeed {
   requiredHoursDefault: number;
 }
 
-// Required hours default to 300 for every program (Functional Requirements
-// v6: "required hours (default: 300, configurable)"); BSCE is the only
-// program whose OJT starts in year 3, all others start in year 4.
 const PROGRAMS: readonly ProgramSeed[] = [
   {
     slug: "bsa",
@@ -182,8 +172,10 @@ export const seedAcademics = async (prisma: Database) => {
     create: {
       academicYear: "2026-2027",
       archivedAt: null,
+      code: "seed-term",
       endDate: SEED_TERM_END,
       institutionId: institution.id,
+      name: "2026-2027 First",
       semester: "first",
       slug: "seed-term",
       startDate: SEED_TERM_START,
@@ -192,19 +184,21 @@ export const seedAcademics = async (prisma: Database) => {
     update: {
       academicYear: "2026-2027",
       archivedAt: null,
+      code: "seed-term",
       endDate: SEED_TERM_END,
       institutionId: institution.id,
+      name: "2026-2027 First",
       semester: "first",
       startDate: SEED_TERM_START,
       status: "active",
     },
   });
 
-  // One minimal demo section per program, at the program's OJT start year.
   const sections = await Promise.all(
     programs.map(async (program) => {
       const yearLevel = program.ojtStartYear;
       const sectionIdentifier = "A";
+
       const data = {
         archivedAt: null,
         generatedName: `${program.abbreviation}${yearLevel}${sectionIdentifier}`,
@@ -214,6 +208,7 @@ export const seedAcademics = async (prisma: Database) => {
         termId: term.id,
         yearLevel,
       };
+
       const slug = `seed-section-${program.slug}`;
 
       return await prisma.section.upsert({
