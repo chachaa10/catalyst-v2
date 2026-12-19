@@ -1,1 +1,4 @@
 env = false
+
+[lint]
+config = "bun-lint.config.mjs"
