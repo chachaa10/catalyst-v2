@@ -10,7 +10,11 @@
 	import RequirementUploadForm from "#lib/features/student/requirements/requirement-upload-form.svelte";
 	import RequirementVersions from "#lib/features/student/requirements/requirement-versions.svelte";
 	import {
+		isTerminalRequirementStatus,
+		priorFeedbackLabel,
 		submitSuccessMessage,
+		terminalRequirementNotice,
+		terminalRequirementTitle,
 		uploadSuccessMessage,
 	} from "#lib/features/student/requirements/display.ts";
 	import type { RequirementDetailActionData } from "#lib/features/student/requirements/types.ts";
@@ -91,8 +95,12 @@
 				detail.placement?.status === "terminated" ||
 				(detail.lockedReason?.toLowerCase().includes("read-only") ?? false))
 	);
+	const terminalStatus = $derived(
+		detail !== null && isTerminalRequirementStatus(detail.statusKey)
+	);
 	const showFeedback = $derived(
 		detail !== null &&
+			!terminalStatus &&
 			(detail.feedback !== null ||
 				detail.statusKey === "needs_revision" ||
 				detail.statusKey === "rejected")
@@ -104,11 +112,7 @@
 				? "Adviser rejected this file"
 				: detail?.statusKey === "needs_revision"
 					? "Adviser requested changes"
-					: detail?.statusKey === "superseded"
-						? "Requirement superseded"
-						: detail?.statusKey === "waived"
-							? "Requirement waived"
-							: "Adviser feedback"
+					: "Adviser feedback"
 	);
 	const feedbackText = $derived.by(() => {
 		if (detail === null) {
@@ -138,14 +142,6 @@
 			}
 
 			return "This file is approved.";
-		}
-
-		if (detail.statusKey === "superseded") {
-			return "This requirement was superseded.";
-		}
-
-		if (detail.statusKey === "waived") {
-			return "This requirement was waived.";
 		}
 
 		return "No reviewer comments were provided. Check the requested correction and upload a new file.";
@@ -184,14 +180,6 @@
 
 		if (detail.statusKey === "approved") {
 			return "This file is approved and stays unchanged when other documents are returned.";
-		}
-
-		if (detail.statusKey === "superseded") {
-			return "This requirement was superseded. No further action is needed.";
-		}
-
-		if (detail.statusKey === "waived") {
-			return "This requirement was waived. No further action is needed.";
 		}
 
 		if (detail.locked) {
@@ -259,15 +247,41 @@
 					{/if}
 				</section>
 
-				{#if detail.locked}
+				{#if terminalStatus}
+					<Alert.Root id="feedback" class="scroll-mt-24">
+						<Alert.Title>{terminalRequirementTitle(detail.statusKey)}</Alert.Title>
+						<Alert.Description>
+							<p>{terminalRequirementNotice(detail.statusKey)}</p>
+							{#if detail.feedback !== null && detail.feedback.text.length > 0}
+								<div class="mt-3 border-t border-border pt-3">
+									<p
+										class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+									>
+										{priorFeedbackLabel(detail.statusKey)}
+									</p>
+									<p class="mt-1 break-words text-foreground">
+										{detail.feedback.text}
+									</p>
+									{#if showFeedbackMeta}
+										<p class="mt-1 text-xs">
+											{#if detail.feedback?.reviewerName}
+												{detail.feedback?.reviewerName}
+											{/if}
+											{#if detail.feedback?.reviewerName && detail.feedback?.reviewedAt}
+												·
+											{/if}
+											{#if detail.feedback?.reviewedAt}
+												{formatStudentDateTime(detail.feedback.reviewedAt)}
+											{/if}
+										</p>
+									{/if}
+								</div>
+							{/if}
+						</Alert.Description>
+					</Alert.Root>
+				{:else if detail.locked}
 					<Alert.Root>
-						<Alert.Title>
-							{detail.statusKey === "superseded"
-								? "This requirement was superseded"
-								: detail.statusKey === "waived"
-									? "This requirement was waived"
-									: "This requirement is locked"}
-						</Alert.Title>
+						<Alert.Title>This requirement is locked</Alert.Title>
 						<Alert.Description>
 							{detail.lockedReason ??
 								"This requirement is not open for changes."}

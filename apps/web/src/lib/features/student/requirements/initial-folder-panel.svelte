@@ -8,7 +8,11 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 
-	import { requirementStatusTone } from "./display.ts";
+	import {
+		isTerminalRequirementStatus,
+		priorFeedbackLabel,
+		requirementStatusTone,
+	} from "./display.ts";
 	import type { InitialFolderView } from "./types.ts";
 
 	interface Props {
@@ -71,7 +75,9 @@
 						</span>
 						{#if item.feedback}
 							<span class="text-xs break-words text-muted-foreground">
-								{item.feedback}
+								{isTerminalRequirementStatus(item.statusKey)
+									? `${priorFeedbackLabel(item.statusKey)}: ${item.feedback}`
+									: item.feedback}
 							</span>
 						{/if}
 					</a>

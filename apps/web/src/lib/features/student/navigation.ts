@@ -175,74 +175,192 @@ export interface StudentCrumb {
 	label: string;
 }
 
-const prefixOf = (pathname: string, item: StudentNavItem) => {
-	const prefixes = [item.href, ...item.extraPrefixes]
-		.filter((prefix) => within(pathname, prefix))
-		.toSorted((left, right) => right.length - left.length);
+interface StudentRouteRule {
+	crumbs: readonly StudentCrumb[];
+	segments: readonly string[];
+}
 
-	return prefixes[0] ?? item.href;
-};
+const routeRule = (
+	pattern: string,
+	crumbs: readonly StudentCrumb[]
+): StudentRouteRule => ({
+	crumbs,
+	segments: pattern.split("/").filter(Boolean),
+});
+
+const studentRouteRules: readonly StudentRouteRule[] = [
+	routeRule("schedule", [{ label: "Schedule" }]),
+	routeRule("inbox", [{ label: "Inbox" }]),
+	routeRule("inbox/*", [
+		{ href: "/student/inbox", label: "Inbox" },
+		{ label: "Details" },
+	]),
+	routeRule("profile", [{ label: "My profile" }]),
+	routeRule("requests", [{ label: "Help and requests" }]),
+	routeRule("requests/new", [
+		{ href: "/student/requests", label: "Help and requests" },
+		{ label: "New" },
+	]),
+	routeRule("requests/*", [
+		{ href: "/student/requests", label: "Help and requests" },
+		{ label: "Details" },
+	]),
+	routeRule("concerns/*", [
+		{ href: "/student/requests", label: "Help and requests" },
+		{ label: "Details" },
+	]),
+	routeRule("announcements", [{ label: "Announcements" }]),
+	routeRule("announcements/*", [
+		{ href: "/student/announcements", label: "Announcements" },
+		{ label: "Details" },
+	]),
+	routeRule("postings", [{ label: "Explore internships" }]),
+	routeRule("postings/*", [
+		{ href: "/student/postings", label: "Explore internships" },
+		{ label: "Details" },
+	]),
+	routeRule("postings/*/apply", [
+		{ href: "/student/postings", label: "Explore internships" },
+		{ label: "Apply" },
+	]),
+	routeRule("companies/*", [
+		{ href: "/student/postings", label: "Explore internships" },
+		{ label: "Details" },
+	]),
+	routeRule("saved", [{ label: "Saved" }]),
+	routeRule("applications", [{ label: "My applications" }]),
+	routeRule("applications/*", [
+		{ href: "/student/applications", label: "My applications" },
+		{ label: "Details" },
+	]),
+	routeRule("offers/compare", [
+		{ href: "/student/applications", label: "My applications" },
+		{ label: "Compare offers" },
+	]),
+	routeRule("offers/*", [
+		{ href: "/student/applications", label: "My applications" },
+		{ label: "Details" },
+	]),
+	routeRule("external", [{ label: "External internship" }]),
+	routeRule("external/new", [
+		{ href: "/student/external", label: "External internship" },
+		{ label: "New" },
+	]),
+	routeRule("external/*", [
+		{ href: "/student/external", label: "External internship" },
+		{ label: "Details" },
+	]),
+	routeRule("placement", [{ label: "My placement" }]),
+	routeRule("requirements", [{ label: "Requirements" }]),
+	routeRule("requirements/*", [
+		{ href: "/student/requirements", label: "Requirements" },
+		{ label: "Details" },
+	]),
+	routeRule("journal", [{ label: "Daily journal" }]),
+	routeRule("time-records", [{ label: "Time records" }]),
+	routeRule("war", [{ label: "Weekly reports" }]),
+	routeRule("war/*", [
+		{ href: "/student/war", label: "Weekly reports" },
+		{ label: "Details" },
+	]),
+	routeRule("war/*/print", [
+		{ href: "/student/war", label: "Weekly reports" },
+		{ label: "Print" },
+	]),
+	routeRule("records", [{ label: "OJT records" }]),
+	routeRule("records/*", [
+		{ href: "/student/records", label: "OJT records" },
+		{ label: "Details" },
+	]),
+	routeRule("templates", [{ label: "Forms and templates" }]),
+	routeRule("notifications", [{ label: "Notifications" }]),
+	routeRule("onboarding", [{ label: "Welcome" }]),
+	routeRule("security", [{ label: "Account security" }]),
+	routeRule("documents", [{ label: "Résumé and documents" }]),
+	routeRule("notification-preferences", [
+		{ label: "Notification preferences" },
+	]),
+	routeRule("data-requests", [{ label: "Data privacy requests" }]),
+	routeRule("files/*", [
+		{ href: "/student/files", label: "File" },
+		{ label: "Details" },
+	]),
+];
 
 const isOpaque = (value: string) =>
-	/^\d+$/u.test(value) || /^[0-9a-z-]{8,}$/iu.test(value);
+	/^\d+$/u.test(value) ||
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(
+		value
+	) ||
+	/^(?=.*[a-z])(?=.*\d)[0-9a-z]{8,}$/iu.test(value) ||
+	/^[0-9a-z]{20,}$/iu.test(value);
+
+const humanizeSegment = (value: string) => {
+	const sentence = value
+		.split(/[-_]+/u)
+		.filter(Boolean)
+		.join(" ");
+
+	return sentence.length === 0
+		? value
+		: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
+};
+
+const matchRoute = (segments: readonly string[]) =>
+	studentRouteRules.find(
+		(rule) =>
+			rule.segments.length === segments.length &&
+			rule.segments.every(
+				(part, index) => part === "*" || part === segments[index]
+			)
+	);
+
+const fallbackCrumbs = (
+	segments: readonly string[]
+): readonly StudentCrumb[] => {
+	const first = segments[0];
+
+	if (first === undefined) {
+		return [];
+	}
+
+	const firstLabel = segmentLabels[first] ?? humanizeSegment(first);
+
+	if (segments.length === 1) {
+		return [{ label: firstLabel }];
+	}
+
+	const crumbs: StudentCrumb[] = [
+		{ href: `/student/${first}`, label: firstLabel },
+	];
+	const tail = segments.slice(1);
+
+	for (const [index, segment] of tail.entries()) {
+		if (index === tail.length - 1 && isOpaque(segment)) {
+			crumbs.push({ label: "Details" });
+			continue;
+		}
+
+		crumbs.push({ label: humanizeSegment(segment) });
+	}
+
+	return crumbs;
+};
 
 export const studentBreadcrumbs = (pathname: string): readonly StudentCrumb[] => {
 	if (pathname === "/student" || pathname === "/student/") {
 		return [{ label: "Home" }];
 	}
 
-	const active = activeStudentNav(pathname);
-	const crumbs: StudentCrumb[] = [{ href: "/student", label: "Home" }];
-
-	let remainder = pathname.replace(/^\/student\/?/u, "");
-
-	if (active && active.id !== "home") {
-		const prefix = prefixOf(pathname, active);
-		const base = prefix.startsWith("/student/") ? prefix.slice("/student/".length) : "";
-		crumbs.push({ href: active.href, label: active.label });
-		remainder = base.length > 0 ? remainder.slice(base.length) : remainder;
-	} else if (active && active.id === "home") {
-		if (within(pathname, "/student/schedule")) {
-			crumbs.push({ label: "Schedule" });
-			remainder = remainder.replace(/^schedule\/?/u, "");
-		} else {
-			remainder = "";
-		}
-	}
-
-	const segments = remainder.split("/").filter(Boolean);
-	const known = segments.filter((segment) => segmentLabels[segment] !== undefined);
-
-	if (active === null) {
-		const first = segments[0];
-
-		if (first !== undefined) {
-			const label = segmentLabels[first] ?? "Student";
-
-			if (segments.length === 1) {
-				return [...crumbs, { label }];
-			}
-
-			crumbs.push({ href: `/student/${first}`, label });
-		}
-	}
-
-	for (const segment of known) {
-		crumbs.push({ label: segmentLabels[segment]! });
-	}
-
-	if (segments.length > known.length && segments.at(-1) !== undefined) {
-		const last = segments.at(-1)!;
-
-		if (segmentLabels[last] === undefined && isOpaque(last)) {
-			crumbs.push({ label: "Details" });
-		}
-	}
-
-	if (crumbs.length === 1) {
-		crumbs.push({ label: segmentLabels[segments[0] ?? ""] ?? "Student" });
-	}
-
+	const segments = pathname
+		.replace(/^\/student\/?/u, "")
+		.split("/")
+		.filter(Boolean);
+	const rule = matchRoute(segments);
+	const crumbs: StudentCrumb[] = [
+		{ href: "/student", label: "Home" },
+		...(rule?.crumbs ?? fallbackCrumbs(segments)),
+	];
 	const seen = new Set<string>();
 
 	return crumbs.filter((crumb) => {

@@ -35,6 +35,45 @@ export const requirementStatusTone = (
 	return "neutral";
 };
 
+export const isTerminalRequirementStatus = (statusKey: RequirementStatusKey) =>
+	statusKey === "superseded" || statusKey === "waived";
+
+export const terminalRequirementTitle = (statusKey: RequirementStatusKey) => {
+	if (statusKey === "superseded") {
+		return "Requirement superseded";
+	}
+
+	if (statusKey === "waived") {
+		return "Requirement waived";
+	}
+
+	return "";
+};
+
+export const terminalRequirementNotice = (statusKey: RequirementStatusKey) => {
+	if (statusKey === "superseded") {
+		return "This requirement was superseded. No further action is needed.";
+	}
+
+	if (statusKey === "waived") {
+		return "This requirement was waived. No further action is needed.";
+	}
+
+	return "";
+};
+
+export const priorFeedbackLabel = (statusKey: RequirementStatusKey) => {
+	if (statusKey === "superseded") {
+		return "Earlier feedback before this requirement was superseded";
+	}
+
+	if (statusKey === "waived") {
+		return "Earlier feedback before this requirement was waived";
+	}
+
+	return "Earlier feedback";
+};
+
 export const requirementStageHelp: Record<RequirementStage, string> = {
 	completion:
 		"Final requirements open when official approved hours reach the hours target.",
