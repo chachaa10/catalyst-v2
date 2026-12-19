@@ -1,8 +1,8 @@
 # Student portal open gaps
 
-Status as of 2026-12-19 16:20 UTC.
+Status as of 2026-12-19 17:45 UTC.
 
-This file tracks residual gaps after all three office branches (`student/placement`, `student/work-account`, and `student/recruitment`) merged into `student/portal` at `086d1215`.
+This file tracks residual gaps after all three office branches (`student/placement`, `student/work-account`, and `student/recruitment`) merged into `student/portal` at `086d1215`, and the student-scope follow-up work merged at `f64abb16` and `38151b14`.
 
 ## Closed on integration branch
 
@@ -10,6 +10,9 @@ This file tracks residual gaps after all three office branches (`student/placeme
 - `studentBreadcrumbs` now treats exact navigation matches as exact (`apps/web/src/lib/features/student/navigation.ts`). `/student/inbox` and account routes show their real label instead of `Student`, and `/student/inbox/<thread>` links back to Inbox in the breadcrumb.
 - The pending migration `20261219110000_announcement_receipts_and_submission_statuses` is applied on the main local database.
 - The merged student portal passed browser smoke on the main dev server: 26 static routes at 1440 and 25 routes at 390 with no horizontal overflow or page errors, plus 14 client-side sidebar transitions across Recruitment, Placement, and Work & Account routes.
+- Announcement private inquiry is wired in `a3bbddf5` (`fix/feat` merged at `38151b14`). `/student/requests/new?announcement=<slug>` shows an announcement-specific form, creates or resumes exactly one `ThreadSubjectType.announcement` conversation per student and announcement under an advisory lock, stores the initial message, supports inbox listing/reply, validates input, rejects inaccessible/archived announcements, blocks the generic inbox start path, and enforces student isolation. Independent reviews passed after fixing type-contract, concurrency, nonce, participant-repair, and closed-thread-copy findings.
+- Terminal requirement feedback is handled in `f64abb16`. For `superseded` and `waived`, detail pages render one neutral terminal alert with earlier reviewer text clearly labeled below it and keep non-terminal feedback unchanged.
+- Student breadcrumbs now come from explicit route metadata in `f64abb16`. Known routes keep their links and active sidebar state, schedule renders `Home > Schedule`, and unknown nested paths fall back to human-readable labels instead of `Student`/reused account labels.
 
 The following residuals were found after the m2 review pass and fixed in `db6f5f25`:
 
@@ -22,18 +25,15 @@ The following residuals were found after the m2 review pass and fixed in `db6f5f
 
 | Area | Gap | Next step |
 | --- | --- | --- |
-| Announcement private inquiry | Announcement detail links to `/student/requests/new?announcement=<slug>`, but the m3 requests/new route does not read the `announcement` parameter and requests has no general inquiry kind. | After m3 merges, wire the parameter to an announcement-linked conversation using `ThreadSubjectType.announcement`. Browser-verify the created thread scope. |
 | Requirement status producers | `DocumentSubmissionStatus` now allows `superseded` and `waived`, and student display and action guards handle both. No use case or route in the repository can set either status. Verification used temporary SQL fixtures only. | Add an adviser or admin requirement workflow that produces both statuses, or document them as unsupported product states. |
 | Announcement publisher UI | Core announcement use cases and the adviser bridge accept `requiresAcknowledgment`. No route under `apps/web/src/routes` publishes or updates announcements, so the flag cannot be set from the app. | Add an adviser or admin announcement publisher route with the acknowledgment toggle and browser-verify it. |
-| Prior feedback with terminal statuses | Existing feedback text can remain visible beside `Superseded` or `Waived`. Detail feedback branches depend on prior feedback metadata. | Decide whether terminal statuses hide or label earlier feedback text. |
-| Schedule breadcrumb fallback | The `/student/schedule` special case gives `Home > Schedule`, but a future unrouted `/student/<segment>` path can lose its breadcrumb label. | Replace the special case with explicit route metadata when new student routes are added. |
 | Printer output | Binary PDF generation is not implemented. Weekly reports use browser print, HTML, and CSV/upload flows. | Keep browser-print output or add a PDF dependency in a separate slice. |
 | Hold and extension workflows | Schema has no hold or extension workflow for placements or weekly reports. | Document as unsupported or add schema and staff workflow later. |
 | Notification preferences | No per-student notification preference storage exists. The UI states the honest limit. | Document as unsupported until schema and delivery rules exist. |
 | 2FA and email verification | Release gaps are stated honestly in the account security UI. | Add identity provider support in a later security slice. |
-| m3 seed restoration | Verification removed student5 and student6 sessions and terms acceptances. | Next browser login needs fresh authentication and terms acceptance. |
 
 ## Verification notes
 
 - Automated tests, typecheck, and lint were not run for these slices. Verification used Playwright browser checks and database assertions.
 - The Placement office synthetic fixtures are documented in `scripts/dev-fixtures/README.md`.
+- Final merged-branch browser smoke verified the announcement inquiry flow on the main dev server and restored the main local database to its prior table-count baseline.
