@@ -5,6 +5,11 @@ import type {
   RoleAssignment,
 } from "@core/modules/identity/domain/role-assignment";
 import type {
+  AccountSecurityView,
+  RevokedSessionSummary,
+  RevokeOthersSummary,
+} from "@core/modules/identity/domain/security-account";
+import type {
   NewInvitation,
   StaffAccount,
   StaffAccountDetail,
@@ -76,6 +81,23 @@ export interface IdentityRepositoryContract {
   readonly setAccountActive: (
     input: SetAccountActiveInput
   ) => Effect.Effect<void, AppError>;
+  readonly getAccountSecurity: (input: {
+    currentSessionToken: string;
+    now: Date;
+    userId: string;
+  }) => Effect.Effect<AccountSecurityView | null, AppError>;
+  readonly revokeAccountSession: (input: {
+    actorId: string;
+    actorRole: string;
+    currentSessionToken: string;
+    now: Date;
+    sessionId: string;
+  }) => Effect.Effect<RevokedSessionSummary, AppError>;
+  readonly revokeOtherAccountSessions: (input: {
+    actorId: string;
+    actorRole: string;
+    currentSessionToken: string;
+  }) => Effect.Effect<RevokeOthersSummary, AppError>;
 }
 
 export class IdentityRepository extends Context.Service<

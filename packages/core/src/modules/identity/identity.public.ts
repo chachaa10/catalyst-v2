@@ -131,3 +131,25 @@ export type {
 } from "./identity.contract";
 
 export { validateRoleScope } from "./domain/role-policy";
+
+export type {
+  AccountSecurityView,
+  AccountSessionView,
+  RevokeOthersSummary,
+  RevokedSessionSummary,
+} from "./domain/security-account";
+
+export {
+  readAccountSecurity,
+  revokeAccountSession,
+  revokeOtherAccountSessions,
+} from "./application/security-account";
+
+export { validatePasswordChange } from "./application/security-password";
+
+export type {
+  PasswordChangeFields,
+  PasswordChangeProblem,
+  PasswordChangeReady,
+  PasswordChangeResult,
+} from "./application/security-password";

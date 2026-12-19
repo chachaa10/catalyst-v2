@@ -30,7 +30,12 @@ import type {
   StaffAccount,
   StaffInvitation,
 } from "@core/modules/identity/domain/staff";
-import { databaseError } from "@core/shared/errors";
+import {
+  AppError,
+  databaseError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
@@ -57,6 +62,23 @@ const staffRoleValues: UserRole[] = [
   DatabaseUserRole.adviser,
   DatabaseUserRole.company_manager,
 ];
+
+const throwAppError: (error: AppError) => never = (error) => {
+  const failure = new Error(error.message);
+
+  Object.setPrototypeOf(failure, AppError.prototype);
+
+  throw Object.assign(failure, error);
+};
+
+const sessionSelect = {
+  createdAt: true,
+  expiresAt: true,
+  id: true,
+  ipAddress: true,
+  token: true,
+  userAgent: true,
+} as const;
 
 const defaultSets = new Map<Role, Set<PermissionGrant>>(
   roles.map((role) => [role, new Set(defaultGrantsFor(role))])
@@ -641,5 +663,144 @@ export const createPrismaIdentityRepository = (db: Database) =>
             await appendAuditRow(tx, accountAuditData(input));
           });
         },
+      }),
+
+    getAccountSecurity: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not read the account security."),
+        try: async () => {
+          const user = await db.user.findFirst({
+            select: {
+              email: true,
+              emailVerified: true,
+              id: true,
+              status: true,
+              twoFactorEnabled: true,
+            },
+            where: userWhere(input.userId),
+          });
+
+          if (user === null) {
+            return null;
+          }
+
+          const sessions = await db.session.findMany({
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: sessionSelect,
+            where: { expiresAt: { gt: input.now }, userId: user.id },
+          });
+
+          return {
+            email: user.email,
+            emailVerified: user.emailVerified,
+            sessions: sessions.map((session) => ({
+              createdAt: session.createdAt.toISOString(),
+              expiresAt: session.expiresAt.toISOString(),
+              id: String(session.id),
+              ipAddress: session.ipAddress,
+              isCurrent:
+                input.currentSessionToken.length > 0 &&
+                session.token === input.currentSessionToken,
+              userAgent: session.userAgent,
+            })),
+            status: user.status,
+            twoFactorEnabled: user.twoFactorEnabled,
+          };
+        },
+      }),
+
+    revokeAccountSession: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          cause instanceof AppError
+            ? cause
+            : databaseError("Could not sign out the session."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const actorId = toBigIntId(input.actorId);
+            const sessionId = toBigIntId(input.sessionId);
+
+            if (actorId === null || sessionId === null) {
+              throwAppError(validationError("Choose a session to sign out."));
+            }
+
+            const target = await tx.session.findFirst({
+              select: {
+                id: true,
+                ipAddress: true,
+                token: true,
+                userAgent: true,
+              },
+              where: {
+                expiresAt: { gt: input.now },
+                id: sessionId,
+                userId: actorId,
+              },
+            });
+
+            if (target === null) {
+              throwAppError(notFoundError("That session is no longer active."));
+            }
+
+            if (target.token === input.currentSessionToken) {
+              throwAppError(
+                validationError(
+                  "Use Sign out to end the current session. This session cannot be signed out here."
+                )
+              );
+            }
+
+            await tx.session.delete({ where: { id: target.id } });
+
+            await appendAuditRow(tx, {
+              action: "account.session_revoke",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { sessionId: String(target.id) },
+              outcome: "done",
+              targetId: input.actorId,
+              targetType: "user",
+            });
+
+            return {
+              id: String(target.id),
+              ipAddress: target.ipAddress,
+              userAgent: target.userAgent,
+            };
+          }),
+      }),
+
+    revokeOtherAccountSessions: (input) =>
+      Effect.tryPromise({
+        catch: () => databaseError("Could not sign out the other sessions."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const actorId = toBigIntId(input.actorId);
+
+            if (actorId === null) {
+              throwAppError(
+                validationError("Sign in again to manage your sessions.")
+              );
+            }
+
+            const deleted = await tx.session.deleteMany({
+              where: {
+                token: { not: input.currentSessionToken },
+                userId: actorId,
+              },
+            });
+
+            await appendAuditRow(tx, {
+              action: "account.sessions_revoke",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { revoked: deleted.count },
+              outcome: "done",
+              targetId: input.actorId,
+              targetType: "user",
+            });
+
+            return { revoked: deleted.count };
+          }),
       }),
   }) satisfies IdentityRepository["Service"];

@@ -25,6 +25,7 @@ import type { OrganizationsRepository } from "./modules/organizations/applicatio
 import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
 import type { AnnouncementRepository } from "./modules/placements/application/ports/announcement-repository";
 import type { AnnouncementFeedRepository } from "./modules/placements/application/ports/announcement-feed-repository";
+import type { JournalRepository } from "./modules/placements/application/ports/journal-repository";
 import type { OjtRecordsRepository } from "./modules/placements/application/ports/ojt-records-repository";
 import type { OjtTemplateRepository } from "./modules/placements/application/ports/ojt-template-repository";
 import type { PlacementReadsRepository } from "./modules/placements/application/ports/placement-reads-repository";
@@ -32,9 +33,13 @@ import type { PlacementWorkflowRepository } from "./modules/placements/applicati
 import type { PlacementsRepository } from "./modules/placements/application/ports/placements-repository";
 import type { RecordsPlacementRepository } from "./modules/placements/application/ports/records-placement-repository";
 import type { StudentRequirementsRepository } from "./modules/placements/application/ports/requirements-repository";
+import type { TimeRecordRepository } from "./modules/placements/application/ports/time-record-repository";
+import type { WarRepository } from "./modules/placements/application/ports/war-repository";
 import { PlacementsLayer } from "./modules/placements/placements.layer";
 import type { ReportingRepository } from "./modules/reporting/application/ports/reporting-repository";
 import { ReportingLayer } from "./modules/reporting/reporting.layer";
+import type { RequestsRepository } from "./modules/requests/application/ports/requests-repository";
+import { RequestsLayer } from "./modules/requests/requests.layer";
 import type { StudentsRepository } from "./modules/students/application/ports/students-repository";
 import { StudentsLayer } from "./modules/students/students.layer";
 import type { RecruitmentReviewRepository } from "./modules/verification/application/ports/recruitment-review-repository";
@@ -69,6 +74,7 @@ export const createAppLayer = (
     OrganizationsLayer,
     InternshipsLayer,
     PlacementsLayer,
+    RequestsLayer,
     VerificationLayer
   );
 
@@ -100,5 +106,9 @@ export type AppServices =
   | RecordsPlacementRepository
   | OjtRecordsRepository
   | StudentRequirementsRepository
+  | JournalRepository
+  | TimeRecordRepository
+  | WarRepository
+  | RequestsRepository
   | RecruitmentReviewRepository
   | VerificationRepository;

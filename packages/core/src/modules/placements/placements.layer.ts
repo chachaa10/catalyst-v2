@@ -3,6 +3,7 @@ import { Effect, Layer } from "effect";
 
 import { AnnouncementRepository } from "./application/ports/announcement-repository.js";
 import { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository.js";
+import { JournalRepository } from "./application/ports/journal-repository.js";
 import { OjtRecordsRepository } from "./application/ports/ojt-records-repository.js";
 import { OjtTemplateRepository } from "./application/ports/ojt-template-repository.js";
 import type { AdviserQueueRead } from "./application/ports/placement-reads-repository.js";
@@ -12,6 +13,8 @@ import { PlacementWorkflowRepository } from "./application/ports/placement-workf
 import { PlacementsRepository } from "./application/ports/placements-repository.js";
 import { RecordsPlacementRepository } from "./application/ports/records-placement-repository.js";
 import { StudentRequirementsRepository } from "./application/ports/requirements-repository.js";
+import { TimeRecordRepository } from "./application/ports/time-record-repository.js";
+import { WarRepository } from "./application/ports/war-repository.js";
 import type {
   AdviserPlacementRow,
   NarrativeHistoryRow,
@@ -23,6 +26,7 @@ import type {
 } from "./domain/placement-views.js";
 import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository.js";
 import { createPrismaAnnouncementFeedRepository } from "./persistence/prisma-announcement-feed-repository.js";
+import { createPrismaJournalRepository } from "./persistence/prisma-journal-repository.js";
 import { createPrismaOjtRecordsRepository } from "./persistence/prisma-ojt-records-repository.js";
 import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository.js";
 import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository.js";
@@ -30,6 +34,8 @@ import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-pl
 import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository.js";
 import { createPrismaRecordsPlacementRepository } from "./persistence/prisma-records-placement-repository.js";
 import { createPrismaRequirementsRepository } from "./persistence/prisma-requirements-repository.js";
+import { createPrismaTimeRecordRepository } from "./persistence/prisma-time-record-repository.js";
+import { createPrismaWarRepository } from "./persistence/prisma-war-repository.js";
 
 type PlacementWorkflowRepositoryContract = Parameters<
   typeof PlacementWorkflowRepository.of
@@ -261,6 +267,33 @@ const StudentRequirementsRepositoryLive = Layer.effect(
   })
 );
 
+const JournalRepositoryLive = Layer.effect(
+  JournalRepository,
+  Effect.gen(function* JournalRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return JournalRepository.of(createPrismaJournalRepository(db));
+  })
+);
+
+const TimeRecordRepositoryLive = Layer.effect(
+  TimeRecordRepository,
+  Effect.gen(function* TimeRecordRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return TimeRecordRepository.of(createPrismaTimeRecordRepository(db));
+  })
+);
+
+const WarRepositoryLive = Layer.effect(
+  WarRepository,
+  Effect.gen(function* WarRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return WarRepository.of(createPrismaWarRepository(db));
+  })
+);
+
 export const PlacementsLayer = Layer.mergeAll(
   PlacementsRepositoryLive,
   PlacementWorkflowRepositoryLive,
@@ -270,5 +303,8 @@ export const PlacementsLayer = Layer.mergeAll(
   AnnouncementFeedRepositoryLive,
   RecordsPlacementRepositoryLive,
   OjtRecordsRepositoryLive,
-  StudentRequirementsRepositoryLive
+  StudentRequirementsRepositoryLive,
+  JournalRepositoryLive,
+  TimeRecordRepositoryLive,
+  WarRepositoryLive
 );

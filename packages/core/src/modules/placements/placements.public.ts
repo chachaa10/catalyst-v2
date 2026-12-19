@@ -39,6 +39,130 @@ export {
 } from "./application/journal";
 
 export {
+  deleteJournalNote,
+  readJournalWorkspace,
+  saveJournalNote,
+} from "./application/journal-entries";
+
+export type {
+  JournalWorkspaceBlocked,
+  JournalWorkspaceReady,
+  JournalWorkspaceView,
+} from "./application/journal-entries";
+
+export { JournalRepository } from "./application/ports/journal-repository";
+
+export type {
+  JournalDeleteResult,
+  JournalEntryRow,
+  JournalPlacementView,
+  JournalSaveResult,
+  JournalWorkspaceRead,
+} from "./application/ports/journal-repository";
+
+export {
+  JournalValidationError,
+  journalEntryProblems,
+  journalMatchesSearch,
+  journalPreview,
+} from "./domain/journal-entry";
+
+export type { JournalFieldProblem } from "./domain/journal-entry";
+
+export {
+  journalDeleteSchema,
+  journalNoteSchema,
+  journalSearchSchema,
+} from "./journal-contract";
+
+export type {
+  JournalDeletePayload,
+  JournalNotePayload,
+  JournalSearchPayload,
+} from "./journal-contract";
+
+export {
+  readTimeWorkspace,
+  saveTimeRecord,
+  submitTimeRecord,
+  voidTimeRecord,
+} from "./application/time-entries";
+
+export type {
+  TimeDayView,
+  TimeSaveUseCaseInput,
+  TimeWorkspaceBlocked,
+  TimeWorkspaceReady,
+  TimeWorkspaceView,
+} from "./application/time-entries";
+
+export { TimeRecordRepository } from "./application/ports/time-record-repository";
+
+export type {
+  SavedTimeRecordView,
+  TimeActionRecord,
+  TimeContextRead,
+  TimePlacementView,
+  TimePrefillView,
+  TimeRecordRowView,
+  TimeSaveInput,
+  TimeSaveResult,
+} from "./application/ports/time-record-repository";
+
+export {
+  computeTimeDays,
+  defaultDailyLimitMinutes,
+  editableTimeRecordStatuses,
+  explanationMaxLength,
+  formatClockTime,
+  isEditableTimeRecordStatus,
+  maxTimeIntervals,
+  minutesOfUtcDate,
+  parseClockToMinutes,
+  parseDailyLimitValue,
+  parseScheduleTimeRange,
+  parseScheduleWeekdays,
+  timeRecordLockedMessage,
+  timeRecordStatuses,
+  TimeRecordValidationError,
+  validateTimeEntry,
+} from "./domain/time-record";
+
+export type {
+  DayComputation,
+  ParsedInterval,
+  TimeField,
+  TimeFieldProblem,
+  TimeIntervalInput,
+  TimeRecordStatus,
+  TimeValidationInput,
+  TimeValidationResult,
+} from "./domain/time-record";
+
+export {
+  addDaysToDateOnly,
+  dateOnlyToUtc,
+  endOfWeekDateOnly,
+  isValidDateOnly,
+  manilaDateOnly,
+  manilaDateTimeParts,
+  startOfWeekDateOnly,
+  utcToDateOnly,
+  weekdayOfDateOnly,
+} from "./domain/time-calendar";
+
+export {
+  timeEntrySchema,
+  timeIntervalSchema,
+  timeRecordActionSchema,
+} from "./time-contract";
+
+export type {
+  TimeEntryPayload,
+  TimeRecordActionPayload,
+} from "./time-contract";
+
+export {
   decideNarrativeReport,
   listNarrativeQueue,
   openPefForm,
@@ -470,3 +594,67 @@ export type { DiscardRequirementUploadForm } from "./application/requirements-co
 export { requirementFileProblem } from "./domain/requirements-view";
 
 export type { RequirementScopeFacts } from "./domain/requirements-view";
+
+export {
+	readStudentWarOverview,
+	readStudentWarWeek,
+	saveStudentWarDraft,
+	submitStudentWarReport,
+	WarValidationError,
+} from "./application/war-reports";
+
+export type {
+	StudentWarDay,
+	StudentWarHistoryEntry,
+	StudentWarOverviewBlocked,
+	StudentWarOverviewEmpty,
+	StudentWarOverviewReady,
+	StudentWarOverviewReport,
+	StudentWarOverviewView,
+	StudentWarOverviewWeek,
+	StudentWarSaveResult,
+	StudentWarSubmitResult,
+	StudentWarWeekBlocked,
+	StudentWarWeekReady,
+	StudentWarWeekView,
+} from "./application/war-reports";
+
+export { WarRepository } from "./application/ports/war-repository";
+
+export type {
+	WarFileRef,
+	WarHistoryEntry,
+	WarJournalEntry,
+	WarPlacementContext,
+	WarReportRecord,
+	WarRepositoryContract,
+	WarSaveDraftInput,
+	WarSaveDraftResult,
+	WarSubmitInput,
+	WarSubmitResult,
+	WarTimeRecordRow,
+} from "./application/ports/war-repository";
+
+export {
+	warDraftFormSchema,
+	warSubmitFormSchema,
+} from "./war-contract";
+
+export type {
+	WarDraftFormPayload,
+	WarSubmitFormPayload,
+} from "./war-contract";
+
+export {
+	decodeWarSummary,
+	encodeWarSummary,
+	normalizeWarWeek,
+	warAccomplishmentMaxLength,
+	warAccomplishmentMinLength,
+	warAuthorizedWeekStarts,
+	warContentHash,
+	warReportStatuses,
+	warStatusEditable,
+	warWeekDays,
+	warWeekNumber,
+} from "./domain/war-report";

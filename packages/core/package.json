@@ -18,6 +18,7 @@
     "./organizations": "./src/modules/organizations/organizations.public.ts",
     "./placements": "./src/modules/placements/placements.public.ts",
     "./reporting": "./src/modules/reporting/reporting.public.ts",
+    "./requests": "./src/modules/requests/requests.public.ts",
     "./reporting/contract": "./src/modules/reporting/reporting.contract.ts",
     "./students": "./src/modules/students/students.public.ts",
     "./students/contract": "./src/modules/students/students.contract.ts",

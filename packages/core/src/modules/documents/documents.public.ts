@@ -1,3 +1,5 @@
+export type { Actor } from "@core/shared/actor";
+
 export {
   authorizePrivateUpload,
   openPrivateFile,
@@ -7,9 +9,32 @@ export {
 
 export type { PrivateFileGrant, RecordUploadInput } from "./application/files";
 
+export {
+  readDocumentLibrary,
+  recordLibraryUpload,
+  validateLibraryUpload,
+} from "./application/library-files";
+
+export type {
+  LibraryFileKind,
+  LibraryFileRow,
+  LibraryKind,
+  LibraryWorkspaceData,
+  LibraryWorkspaceView,
+} from "./domain/library-policy";
+
+export {
+  libraryAcceptedResumeTypes,
+  libraryAcceptedSupportingTypes,
+  libraryFileKinds,
+  libraryKinds,
+} from "./domain/library-policy";
+
 export { DocumentsRepository } from "./application/ports/documents-repository";
 
 export type {
+  CreateLibraryFileInput,
+  CreateLibraryFileResult,
   DocumentOwnerQuery,
   DocumentUploadInput,
   DocumentsRepositoryContract,

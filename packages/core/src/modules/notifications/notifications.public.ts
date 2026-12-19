@@ -21,10 +21,102 @@ export {
   retryNotice,
 } from "./application/notices";
 
+export {
+  openInboxAttachment,
+  readInboxContexts,
+  readInboxList,
+  readInboxThread,
+  sendInboxMessage,
+  startOrResumeInboxThread,
+} from "./application/inbox-use-cases";
+
+export type {
+  InboxAttachmentMetaInput,
+  InboxAttachmentRecord,
+  InboxAttachmentView,
+  InboxAudience,
+  InboxCategory,
+  InboxContextView,
+  InboxLastMessageRecord,
+  InboxListView,
+  InboxMessageRecord,
+  InboxMessageView,
+  InboxParticipantRecord,
+  InboxParticipantView,
+  InboxStartResult,
+  InboxSubjectResolution,
+  InboxThreadCandidateRecord,
+  InboxThreadListItem,
+  InboxThreadView,
+  InboxView,
+} from "./domain/inbox-types";
+
+export {
+  formatInboxDate,
+  inboxAttachmentLimit,
+  inboxAttachmentMimeTypes,
+  inboxBodyMaxLength,
+  inboxCategories,
+  inboxCategoryForSubject,
+  inboxCategoryLabels,
+  inboxStatusLabel,
+  inboxViewLabels,
+  inboxViews,
+  isInboxCategory,
+  isInboxView,
+  previewMessageBody,
+  threadClosedReason,
+} from "./domain/inbox-types";
+
+export {
+  decodeInboxSend,
+  inboxAboutSchema,
+  inboxAttachmentMetaSchema,
+  inboxAttachmentsSchema,
+  inboxSendSchema,
+  inboxStartSchema,
+  noticeActionSchema,
+  noticeQuerySchema,
+} from "./inbox-contract";
+
+export type {
+  InboxSendPayload,
+  NoticeActionPayload,
+} from "./inbox-contract";
+
+export {
+  listStudentNotices,
+  markStudentNoticeRead,
+  markStudentNoticesRead,
+  openStudentNotice,
+} from "./application/student-notices-use-cases";
+
+export {
+  isStudentNoticeCategoryKey,
+  isStudentNoticeView,
+  normalizeNoticeDate,
+  noticeDateBounds,
+  studentNoticeCategoryDefinitions,
+  studentNoticeCategoryForType,
+  studentNoticeCategoryKeys,
+  studentNoticeCategoryLabel,
+  studentNoticeViews,
+  studentNoticeMatchesSearch,
+} from "./domain/student-notices-types";
+
+export type {
+  StudentNoticeCategoryKey,
+  StudentNoticeItemView,
+  StudentNoticeListView,
+  StudentNotificationRecord,
+  StudentNoticeView,
+} from "./domain/student-notices-types";
+
 export { NotificationsRepository } from "./application/ports/notifications-repository";
 
 export type {
   NoticeOutboxEvent,
+  NotificationsRepositoryContract,
   PendingNotification,
 } from "./application/ports/notifications-repository";
 
