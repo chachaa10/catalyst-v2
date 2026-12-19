@@ -15,6 +15,8 @@ export type FlashOptions = Omit<ActionFeedback, "text" | "tone"> & {
 const FLASH_COOKIE = "admin_flash";
 const FLASH_MAX_AGE = 30;
 const FLASH_PATH = "/admin";
+const STUDENT_FLASH_COOKIE = "student_flash";
+const STUDENT_FLASH_PATH = "/student";
 const MAX_CHANGES = 8;
 const MAX_VALUE = 120;
 
@@ -214,13 +216,29 @@ const parse = (raw: string) => {
   return sanitize({ text: raw, tone: "success" });
 };
 
-export const setFlashFeedback = (cookies: Cookies, feedback: FlashFeedback) => {
-  cookies.set(FLASH_COOKIE, encode(feedback), {
+const writeFeedback = (
+  cookies: Cookies,
+  cookie: string,
+  path: string,
+  feedback: FlashFeedback
+) => {
+  cookies.set(cookie, encode(feedback), {
     httpOnly: true,
     maxAge: FLASH_MAX_AGE,
-    path: FLASH_PATH,
+    path,
     sameSite: "lax",
   });
+};
+
+export const setFlashFeedback = (cookies: Cookies, feedback: FlashFeedback) => {
+  writeFeedback(cookies, FLASH_COOKIE, FLASH_PATH, feedback);
+};
+
+export const setStudentFlashFeedback = (
+  cookies: Cookies,
+  feedback: FlashFeedback
+) => {
+  writeFeedback(cookies, STUDENT_FLASH_COOKIE, STUDENT_FLASH_PATH, feedback);
 };
 
 type Decide = <Before, After, ReadError, WriteError, R1, R2>(
@@ -259,11 +277,10 @@ export const decide: Decide = (input) =>
       });
   });
 
-export const setFlash = (
-  cookies: Cookies,
+const feedbackFor = (
   text: string,
   options?: FlashOptions
-) => {
+): FlashFeedback => {
   const feedback: FlashFeedback = {
     text,
     tone: options?.tone ?? "success",
@@ -289,15 +306,37 @@ export const setFlash = (
     feedback.title = options.title;
   }
 
-  setFlashFeedback(cookies, feedback);
+  return feedback;
 };
 
-export const takeFlash = (cookies: Cookies) => {
-  const raw = cookies.get(FLASH_COOKIE) ?? null;
+export const setFlash = (
+  cookies: Cookies,
+  text: string,
+  options?: FlashOptions
+) => {
+  setFlashFeedback(cookies, feedbackFor(text, options));
+};
+
+export const setStudentFlash = (
+  cookies: Cookies,
+  text: string,
+  options?: FlashOptions
+) => {
+  setStudentFlashFeedback(cookies, feedbackFor(text, options));
+};
+
+const readFlash = (cookies: Cookies, cookie: string, path: string) => {
+  const raw = cookies.get(cookie) ?? null;
 
   if (raw !== null) {
-    cookies.delete(FLASH_COOKIE, { path: FLASH_PATH });
+    cookies.delete(cookie, { path });
   }
 
   return raw === null ? null : parse(raw);
 };
+
+export const takeFlash = (cookies: Cookies) =>
+  readFlash(cookies, FLASH_COOKIE, FLASH_PATH);
+
+export const takeStudentFlash = (cookies: Cookies) =>
+  readFlash(cookies, STUDENT_FLASH_COOKIE, STUDENT_FLASH_PATH);

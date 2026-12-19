@@ -13,10 +13,12 @@
 	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
 
+	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Sheet from "#lib/components/ui/sheet/index.js";
 	import { Toaster } from "#lib/components/ui/sonner/index.js";
+	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import {
 		studentAccountLinks,
 		studentBreadcrumbs,
@@ -60,6 +62,29 @@
 	});
 
 	const isActive = (id: string) => activeItem?.id === id;
+
+	let firedFlashKey = $state("");
+	let dismissedFlashKey = $state("");
+
+	const flashKey = $derived(data.flash ? JSON.stringify(data.flash) : "");
+	const flashChanges = $derived(data.flash?.changes ?? []);
+
+	const showChangesAlert = $derived(
+		data.flash != null &&
+			flashKey !== dismissedFlashKey &&
+			data.flash.surface === "alert"
+	);
+
+	$effect(() => {
+		const { flash } = data;
+
+		if (!flash || flash.surface === "alert" || flashKey === firedFlashKey) {
+			return;
+		}
+
+		firedFlashKey = flashKey;
+		actionToast(flash);
+	});
 
 	const signOut = () => {
 		const form = document.getElementById("student-signout-form");
@@ -334,6 +359,46 @@
 					</div>
 				</div>
 			</header>
+
+			{#if showChangesAlert && data.flash}
+				<div class="mx-auto w-full max-w-[1184px] px-4 pt-4 sm:px-8">
+					<Alert.Root
+						variant={data.flash.tone === "error" || data.flash.tone === "warning"
+							? "destructive"
+							: "default"}
+					>
+						<Alert.Title>
+							{data.flash.title ?? data.flash.text}
+						</Alert.Title>
+						<Alert.Description>
+							<p>{data.flash.text}</p>
+							{#if flashChanges.length > 0}
+								{#if flashChanges.length === 1}
+									<p>{flashChanges[0]}</p>
+								{:else}
+									<ul class="list-disc ps-4">
+										{#each flashChanges as change (change)}
+											<li>{change}</li>
+										{/each}
+									</ul>
+								{/if}
+							{/if}
+						</Alert.Description>
+						<Alert.Action>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onclick={() => {
+									dismissedFlashKey = flashKey;
+								}}
+							>
+								Dismiss
+							</Button>
+						</Alert.Action>
+					</Alert.Root>
+				</div>
+			{/if}
 
 			<main id="student-content" class="mx-auto w-full min-w-0 max-w-[1184px] px-4 py-6 sm:px-8">
 				{@render children()}
