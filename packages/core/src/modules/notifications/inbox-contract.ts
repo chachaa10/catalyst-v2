@@ -61,6 +61,23 @@ export const inboxStartSchema = Schema.Struct({
   subjectType: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
 });
 
+export const announcementInquirySchema = Schema.Struct({
+  announcementSlug: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  body: Schema.String.pipe(
+    Schema.check(
+      Schema.isMaxLength(inboxBodyMaxLength, {
+        message: `Keep the message to ${inboxBodyMaxLength} characters or fewer.`,
+      }),
+      nonEmptyMessage
+    )
+  ),
+  nonce: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))
+  ),
+});
+
 export const noticeActionSchema = Schema.Struct({
   noticeId: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
 });
@@ -74,6 +91,10 @@ export const noticeQuerySchema = Schema.Struct({
 });
 
 export type InboxSendPayload = Schema.Schema.Type<typeof inboxSendSchema>;
+
+export type AnnouncementInquiryPayload = Schema.Schema.Type<
+  typeof announcementInquirySchema
+>;
 
 export type NoticeActionPayload = Schema.Schema.Type<typeof noticeActionSchema>;
 

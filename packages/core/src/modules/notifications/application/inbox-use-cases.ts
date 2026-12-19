@@ -17,6 +17,8 @@ import {
   threadClosedReason,
 } from "@core/modules/notifications/domain/inbox-types";
 import type {
+  AnnouncementInquiryContextResult,
+  AnnouncementInquiryStartResult,
   InboxAttachmentMetaInput,
   InboxContextView,
   InboxListView,
@@ -403,7 +405,7 @@ export const startOrResumeInboxThread = Effect.fn(
   yield* studentGuard(input.actor, "update");
   const category = inboxCategoryForSubject(input.subjectType);
 
-  if (category === null) {
+  if (category === null || input.subjectType === "announcement") {
     return {
       kind: "unavailable",
       reason: "This record is not available for a conversation on your account.",
@@ -465,6 +467,123 @@ export const startOrResumeInboxThread = Effect.fn(
     label: subject.contextLabel,
     slug: created.slug,
   } satisfies InboxStartResult;
+});
+
+export const readAnnouncementInquiryContext = Effect.fn(
+  "notifications.readAnnouncementInquiryContext"
+)(function* readAnnouncementInquiryContext(input: {
+  actor: Actor;
+  announcementSlug: string;
+  now: Date;
+}) {
+  yield* studentGuard(input.actor, "read");
+  const repository = yield* NotificationsRepository;
+  const subject = yield* repository.resolveInboxSubject({
+    actorId: input.actor.userId,
+    now: input.now,
+    purpose: "inquiry",
+    subjectId: null,
+    subjectSlug: input.announcementSlug,
+    subjectType: "announcement",
+  });
+
+  if (!subject.authorized || subject.audience === null) {
+    return {
+      kind: "unavailable",
+      reason:
+        "This announcement is not available for a question on your account.",
+    } satisfies AnnouncementInquiryContextResult;
+  }
+
+  const existing = yield* repository.findInboxThreadBySubject({
+    audienceId: subject.audience.userId,
+    subjectId: subject.subjectId,
+    subjectType: "announcement",
+    userId: input.actor.userId,
+  });
+
+  return {
+    kind: "ready",
+    value: {
+      authorName: subject.audience.name,
+      authorRole: subject.audience.role,
+      contextLabel: subject.contextLabel,
+      existingThreadSlug: existing?.slug ?? null,
+      existingThreadStatus: existing?.status ?? null,
+      recordHref:
+        subject.recordHref ??
+        `/student/announcements/${encodeURIComponent(subject.subjectSlug)}`,
+      subjectSlug: subject.subjectSlug,
+      title: subject.threadTitle,
+    },
+  } satisfies AnnouncementInquiryContextResult;
+});
+
+export const startAnnouncementInquiry = Effect.fn(
+  "notifications.startAnnouncementInquiry"
+)(function* startAnnouncementInquiry(input: {
+  actor: Actor;
+  announcementSlug: string;
+  body: string;
+  messageNonce: string | null;
+  now: Date;
+}) {
+  yield* studentGuard(input.actor, "update");
+
+  if (input.body.length > inboxBodyMaxLength) {
+    return yield* validationError(
+      `Keep the message to ${inboxBodyMaxLength} characters or fewer.`
+    );
+  }
+
+  if (input.body.trim().length === 0) {
+    return yield* validationError("Enter a message.");
+  }
+
+  const repository = yield* NotificationsRepository;
+  const subject = yield* repository.resolveInboxSubject({
+    actorId: input.actor.userId,
+    now: input.now,
+    purpose: "inquiry",
+    subjectId: null,
+    subjectSlug: input.announcementSlug,
+    subjectType: "announcement",
+  });
+
+  if (!subject.authorized || subject.audience === null) {
+    return {
+      kind: "unavailable",
+      reason:
+        "This announcement is not available for a question on your account.",
+    } satisfies AnnouncementInquiryStartResult;
+  }
+
+  const nonce = input.messageNonce?.trim() ?? "";
+  const messageSlug = inboxNoncePattern.test(nonce)
+    ? `msg-${nonce}`
+    : `msg-${randomUUID()}`;
+  const saved = yield* repository.saveAnnouncementInquiry({
+    actorId: input.actor.userId,
+    audience: subject.audience,
+    body: input.body,
+    messageSlug,
+    now: input.now,
+    subjectId: subject.subjectId,
+    subjectSlug: subject.subjectSlug,
+    title: subject.threadTitle,
+  });
+
+  return {
+    kind: "thread",
+    value: {
+      authorName: subject.audience.name,
+      contextLabel: subject.contextLabel,
+      created: saved.created,
+      messageId: saved.message.id,
+      slug: saved.slug,
+      title: subject.threadTitle,
+    },
+  } satisfies AnnouncementInquiryStartResult;
 });
 
 export const openInboxAttachment = Effect.fn(
