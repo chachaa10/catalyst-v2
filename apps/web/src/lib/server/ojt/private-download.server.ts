@@ -39,7 +39,9 @@ const contentDisposition = (fileName: string) => {
 };
 
 export const privateDownload = async (document: {
+  contentType?: string;
   fileName: string;
+  inline?: boolean;
   storageKey: string;
 }) => {
   const result = await runServerEffect(
@@ -52,8 +54,11 @@ export const privateDownload = async (document: {
             Bucket: bucket,
             Key: document.storageKey,
             ResponseCacheControl: "private, no-store",
-            ResponseContentDisposition: contentDisposition(document.fileName),
-            ResponseContentType: "application/octet-stream",
+            ResponseContentDisposition: document.inline
+              ? "inline"
+              : contentDisposition(document.fileName),
+            ResponseContentType:
+              document.contentType ?? "application/octet-stream",
           }),
           { expiresIn: downloadSeconds }
         ),

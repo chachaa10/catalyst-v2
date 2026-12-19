@@ -1,0 +1,509 @@
+import { randomUUID } from "node:crypto";
+
+import { checkUpload } from "@core/modules/documents/documents.public";
+import { authorize } from "@core/modules/identity/identity.public";
+import {
+  inboxAttachmentLimit,
+  inboxAttachmentMimeTypes,
+  inboxAttachmentStorageKeyPattern,
+  inboxBodyMaxLength,
+  inboxCategoryForSubject,
+  inboxChecksumPattern,
+  inboxNoncePattern,
+  isInboxAttachmentMimeType,
+  isInboxCategory,
+  isInboxView,
+  previewMessageBody,
+  threadClosedReason,
+} from "@core/modules/notifications/domain/inbox-types";
+import type {
+  InboxAttachmentMetaInput,
+  InboxContextView,
+  InboxListView,
+  InboxMessageView,
+  InboxStartResult,
+  InboxThreadListItem,
+  InboxThreadView,
+} from "@core/modules/notifications/domain/inbox-types";
+import type { Actor } from "@core/shared/actor";
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
+import { Effect } from "effect";
+
+import { NotificationsRepository } from "./ports/notifications-repository";
+
+const accountGuard = (actor: Actor, action: "read" | "update") =>
+  authorize({
+    action,
+    actor,
+    resource: "account",
+    targetId: actor.userId,
+    targetType: "user",
+  });
+
+const studentGuard = (actor: Actor, action: "read" | "update") =>
+  Effect.gen(function* studentGuardEffect() {
+    yield* accountGuard(actor, action);
+
+    if (actor.role !== "student") {
+      return yield* forbiddenError(
+        "This area belongs to the student account."
+      );
+    }
+  });
+
+export const readInboxList = Effect.fn("notifications.readInboxList")(
+  function* readInboxList(input: {
+    actor: Actor;
+    category: string | null;
+    search: string | null;
+    view: string | null;
+  }) {
+    yield* studentGuard(input.actor, "read");
+    const repository = yield* NotificationsRepository;
+    const candidates = yield* repository.listInboxCandidates({
+      userId: input.actor.userId,
+    });
+    const resolved = yield* Effect.forEach(
+      candidates,
+      (candidate) =>
+        Effect.gen(function* resolveCandidate() {
+          const subject = yield* repository.resolveInboxSubject({
+            actorId: input.actor.userId,
+            subjectId: candidate.subjectId,
+            subjectSlug: candidate.subjectSlug,
+            subjectType: candidate.subjectType,
+          });
+
+          return subject.authorized ? { candidate, subject } : null;
+        }),
+      { concurrency: 4 }
+    );
+    const view = isInboxView(input.view) ? input.view : "all";
+    const category = isInboxCategory(input.category) ? input.category : null;
+    const search = input.search?.trim() ?? "";
+    const needle = search.toLowerCase();
+    const items: InboxThreadListItem[] = [];
+
+    for (const entry of resolved) {
+      if (entry === null) {
+        continue;
+      }
+
+      const { candidate, subject } = entry;
+
+      if (view === "unread" && candidate.unreadCount === 0) {
+        continue;
+      }
+
+      if (view === "closed" && candidate.status === "open") {
+        continue;
+      }
+
+      if (category !== null && subject.category !== category) {
+        continue;
+      }
+
+      const title = candidate.title?.trim() || subject.threadTitle;
+      const lastMessagePreview = previewMessageBody(
+        candidate.lastMessage?.body ?? "",
+        120
+      );
+      const lastMessageAt =
+        candidate.lastMessage?.createdAt ?? candidate.updatedAt;
+      const participantNames = candidate.participants
+        .filter((participant) => participant.userId !== input.actor.userId)
+        .map((participant) => participant.name);
+
+      if (needle.length > 0) {
+        const haystack = [
+          title,
+          subject.contextLabel,
+          candidate.subjectSlug ?? "",
+          ...participantNames,
+          candidate.lastMessage?.senderName ?? "",
+          lastMessagePreview,
+        ]
+          .join(" ")
+          .toLowerCase();
+
+        if (!haystack.includes(needle)) {
+          continue;
+        }
+      }
+
+      items.push({
+        category: subject.category,
+        contextLabel: subject.contextLabel,
+        id: candidate.id,
+        lastMessageAt,
+        lastMessagePreview,
+        participantNames,
+        recordHref: subject.recordHref,
+        slug: candidate.slug,
+        status: candidate.status,
+        title,
+        unreadCount: candidate.unreadCount,
+      });
+    }
+
+    items.sort((left, right) =>
+      right.lastMessageAt.localeCompare(left.lastMessageAt)
+    );
+
+    return {
+      category,
+      items,
+      search,
+      view,
+    } satisfies InboxListView;
+  }
+);
+
+export const readInboxThread = Effect.fn("notifications.readInboxThread")(
+  function* readInboxThread(input: {
+    actor: Actor;
+    now: Date;
+    threadSlug: string;
+  }) {
+    yield* studentGuard(input.actor, "read");
+    const repository = yield* NotificationsRepository;
+    const candidate = yield* repository.findInboxThread({
+      threadSlug: input.threadSlug,
+      userId: input.actor.userId,
+    });
+
+    if (candidate === null) {
+      return yield* notFoundError("The conversation is not available.");
+    }
+
+    const subject = yield* repository.resolveInboxSubject({
+      actorId: input.actor.userId,
+      subjectId: candidate.subjectId,
+      subjectSlug: candidate.subjectSlug,
+      subjectType: candidate.subjectType,
+    });
+
+    if (!subject.authorized) {
+      return yield* notFoundError("The conversation is not available.");
+    }
+
+    const [messages] = yield* Effect.all(
+      [
+        repository.listInboxMessages({ threadId: candidate.id }),
+        repository.markInboxThreadRead({
+          now: input.now,
+          threadId: candidate.id,
+          userId: input.actor.userId,
+        }),
+      ],
+      { concurrency: "unbounded" }
+    );
+    const closedReason = threadClosedReason(candidate.status);
+    const messageViews: InboxMessageView[] = messages.map((message) => ({
+      ...message,
+      isOwn: message.senderId === input.actor.userId,
+    }));
+
+    return {
+      canReply: candidate.status === "open",
+      closedReason,
+      contextLabel: subject.contextLabel,
+      id: candidate.id,
+      messages: messageViews,
+      participants: candidate.participants.map((participant) => ({
+        name: participant.name,
+        participantRole: participant.participantRole,
+        role: participant.role,
+        userId: participant.userId,
+      })),
+      recordHref: subject.recordHref,
+      slug: candidate.slug,
+      status: candidate.status,
+      subjectSlug: candidate.subjectSlug,
+      subjectType: candidate.subjectType,
+      title: candidate.title?.trim() || subject.threadTitle,
+    } satisfies InboxThreadView;
+  }
+);
+
+const validateAttachments = (attachments: readonly InboxAttachmentMetaInput[]) =>
+  Effect.gen(function* validateAttachmentsEffect() {
+    if (attachments.length > inboxAttachmentLimit) {
+      return yield* validationError(
+        `Attach up to ${inboxAttachmentLimit} files.`
+      );
+    }
+
+    for (const attachment of attachments) {
+      const mimeType = attachment.mimeType.trim().toLowerCase();
+
+      if (
+        !isInboxAttachmentMimeType(mimeType) ||
+        !inboxAttachmentMimeTypes.some((type) => type === mimeType)
+      ) {
+        return yield* validationError("Upload a PDF, JPG, or PNG file.");
+      }
+
+      if (
+        attachment.fileName.trim().length === 0 ||
+        attachment.fileName.length > 255
+      ) {
+        return yield* validationError("The attached file needs a name.");
+      }
+
+      if (!inboxAttachmentStorageKeyPattern.test(attachment.storageKey)) {
+        return yield* validationError("The attached file could not be stored.");
+      }
+
+      if (!inboxChecksumPattern.test(attachment.checksumSha256)) {
+        return yield* validationError("The attached file could not be verified.");
+      }
+
+      const [problem] = checkUpload({
+        declaredType: mimeType,
+        sizeBytes: attachment.sizeBytes,
+        type: "other",
+      }).problems;
+
+      if (problem !== undefined) {
+        return yield* validationError(problem);
+      }
+    }
+  });
+
+export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
+  function* sendInboxMessage(input: {
+    actor: Actor;
+    attachments: InboxAttachmentMetaInput[];
+    body: string;
+    nonce: string | null;
+    now: Date;
+    threadSlug: string;
+  }) {
+    yield* studentGuard(input.actor, "update");
+
+    if (input.body.length > inboxBodyMaxLength) {
+      return yield* validationError(
+        `Keep the message to ${inboxBodyMaxLength} characters or fewer.`
+      );
+    }
+
+    if (input.body.trim().length === 0) {
+      return yield* validationError("Enter a message.");
+    }
+
+    yield* validateAttachments(input.attachments);
+    const repository = yield* NotificationsRepository;
+    const candidate = yield* repository.findInboxThread({
+      threadSlug: input.threadSlug,
+      userId: input.actor.userId,
+    });
+
+    if (candidate === null) {
+      return yield* notFoundError("The conversation is not available.");
+    }
+
+    const subject = yield* repository.resolveInboxSubject({
+      actorId: input.actor.userId,
+      subjectId: candidate.subjectId,
+      subjectSlug: candidate.subjectSlug,
+      subjectType: candidate.subjectType,
+    });
+
+    if (!subject.authorized) {
+      return yield* notFoundError("The conversation is not available.");
+    }
+
+    const closedReason = threadClosedReason(candidate.status);
+
+    if (closedReason !== null) {
+      return yield* conflictError(closedReason);
+    }
+
+    const nonce = input.nonce?.trim() ?? "";
+    const slug = inboxNoncePattern.test(nonce)
+      ? `msg-${nonce}`
+      : `msg-${randomUUID()}`;
+
+    return yield* repository.createInboxMessage({
+      actorId: input.actor.userId,
+      attachments: input.attachments,
+      body: input.body,
+      now: input.now,
+      slug,
+      threadId: candidate.id,
+    });
+  }
+);
+
+export const readInboxContexts = Effect.fn("notifications.readInboxContexts")(
+  function* readInboxContexts(input: { actor: Actor }) {
+    yield* studentGuard(input.actor, "read");
+    const repository = yield* NotificationsRepository;
+    const candidates = yield* repository.listInboxContextCandidates({
+      actorId: input.actor.userId,
+    });
+    const items: InboxContextView[] = [];
+
+    for (const candidate of candidates) {
+      const subject = yield* repository.resolveInboxSubject({
+        actorId: input.actor.userId,
+        subjectId: candidate.subjectId,
+        subjectSlug: candidate.subjectSlug,
+        subjectType: candidate.subjectType,
+      });
+
+      if (!subject.authorized || subject.audience === null) {
+        continue;
+      }
+
+      if (
+        items.some(
+          (item) =>
+            item.subjectType === candidate.subjectType &&
+            item.subjectSlug === subject.subjectSlug
+        )
+      ) {
+        continue;
+      }
+
+      const existing = yield* repository.findInboxThreadBySubject({
+        audienceId: subject.audience.userId,
+        subjectId: subject.subjectId,
+        subjectType: candidate.subjectType,
+        userId: input.actor.userId,
+      });
+
+      items.push({
+        contextLabel: subject.contextLabel,
+        existingThreadSlug: existing?.slug ?? null,
+        label: subject.threadTitle,
+        subjectSlug: subject.subjectSlug,
+        subjectType: candidate.subjectType,
+      });
+    }
+
+    return items.slice(0, 8);
+  }
+);
+
+export const startOrResumeInboxThread = Effect.fn(
+  "notifications.startOrResumeInboxThread"
+)(function* startOrResumeInboxThread(input: {
+  actor: Actor;
+  now: Date;
+  subjectSlug: string;
+  subjectType: string;
+}) {
+  yield* studentGuard(input.actor, "update");
+  const category = inboxCategoryForSubject(input.subjectType);
+
+  if (category === null) {
+    return {
+      kind: "unavailable",
+      reason: "This record is not available for a conversation on your account.",
+    } satisfies InboxStartResult;
+  }
+
+  const repository = yield* NotificationsRepository;
+  const subject = yield* repository.resolveInboxSubject({
+    actorId: input.actor.userId,
+    subjectId: null,
+    subjectSlug: input.subjectSlug,
+    subjectType: input.subjectType,
+  });
+
+  if (!subject.authorized) {
+    return {
+      kind: "unavailable",
+      reason: "This record is not available for a conversation on your account.",
+    } satisfies InboxStartResult;
+  }
+
+  if (subject.audience === null) {
+    return {
+      kind: "unavailable",
+      reason:
+        "This record has no assigned staff member yet. A conversation can start when an adviser or reviewer is assigned.",
+    } satisfies InboxStartResult;
+  }
+
+  const existing = yield* repository.findInboxThreadBySubject({
+    audienceId: subject.audience.userId,
+    subjectId: subject.subjectId,
+    subjectType: input.subjectType,
+    userId: input.actor.userId,
+  });
+
+  if (existing !== null) {
+    return {
+      created: false,
+      kind: "thread",
+      label: subject.contextLabel,
+      slug: existing.slug,
+    } satisfies InboxStartResult;
+  }
+
+  const created = yield* repository.createInboxThread({
+    actorId: input.actor.userId,
+    audience: subject.audience,
+    now: input.now,
+    subjectId: subject.subjectId,
+    subjectSlug: subject.subjectSlug,
+    subjectType: input.subjectType,
+    title: subject.threadTitle,
+  });
+
+  return {
+    created: true,
+    kind: "thread",
+    label: subject.contextLabel,
+    slug: created.slug,
+  } satisfies InboxStartResult;
+});
+
+export const openInboxAttachment = Effect.fn(
+  "notifications.openInboxAttachment"
+)(function* openInboxAttachment(input: {
+  actor: Actor;
+  fileId: string;
+  threadSlug: string;
+}) {
+  yield* studentGuard(input.actor, "read");
+  const repository = yield* NotificationsRepository;
+  const candidate = yield* repository.findInboxThread({
+    threadSlug: input.threadSlug,
+    userId: input.actor.userId,
+  });
+
+  if (candidate === null) {
+    return yield* notFoundError("The file is not available.");
+  }
+
+  const subject = yield* repository.resolveInboxSubject({
+    actorId: input.actor.userId,
+    subjectId: candidate.subjectId,
+    subjectSlug: candidate.subjectSlug,
+    subjectType: candidate.subjectType,
+  });
+
+  if (!subject.authorized) {
+    return yield* notFoundError("The file is not available.");
+  }
+
+  const file = yield* repository.findInboxAttachment({
+    fileId: input.fileId,
+    threadId: candidate.id,
+  });
+
+  if (file === null) {
+    return yield* notFoundError("The file is not available.");
+  }
+
+  return file;
+});

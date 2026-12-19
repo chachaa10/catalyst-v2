@@ -2,12 +2,15 @@ import { DatabaseService } from "@core/shared/database";
 import { Effect, Layer } from "effect";
 
 import { AnnouncementRepository } from "./application/ports/announcement-repository.js";
+import { JournalRepository } from "./application/ports/journal-repository.js";
 import { OjtTemplateRepository } from "./application/ports/ojt-template-repository.js";
 import type { AdviserQueueRead } from "./application/ports/placement-reads-repository.js";
 import { PlacementReadsRepository } from "./application/ports/placement-reads-repository.js";
 import type { FolderDraftRoute } from "./application/ports/placement-workflow-repository.js";
 import { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository.js";
 import { PlacementsRepository } from "./application/ports/placements-repository.js";
+import { TimeRecordRepository } from "./application/ports/time-record-repository.js";
+import { WarRepository } from "./application/ports/war-repository.js";
 import type {
   AdviserPlacementRow,
   NarrativeHistoryRow,
@@ -18,10 +21,13 @@ import type {
   WarWeekView,
 } from "./domain/placement-views.js";
 import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository.js";
+import { createPrismaJournalRepository } from "./persistence/prisma-journal-repository.js";
 import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository.js";
 import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository.js";
 import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-placement-workflow-repository.js";
 import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository.js";
+import { createPrismaTimeRecordRepository } from "./persistence/prisma-time-record-repository.js";
+import { createPrismaWarRepository } from "./persistence/prisma-war-repository.js";
 
 type PlacementWorkflowRepositoryContract = Parameters<
   typeof PlacementWorkflowRepository.of
@@ -211,10 +217,40 @@ const AnnouncementRepositoryLive = Layer.effect(
   })
 );
 
+const JournalRepositoryLive = Layer.effect(
+  JournalRepository,
+  Effect.gen(function* JournalRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return JournalRepository.of(createPrismaJournalRepository(db));
+  })
+);
+
+const TimeRecordRepositoryLive = Layer.effect(
+  TimeRecordRepository,
+  Effect.gen(function* TimeRecordRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return TimeRecordRepository.of(createPrismaTimeRecordRepository(db));
+  })
+);
+
+const WarRepositoryLive = Layer.effect(
+  WarRepository,
+  Effect.gen(function* WarRepositoryLive() {
+    const { db } = yield* DatabaseService;
+
+    return WarRepository.of(createPrismaWarRepository(db));
+  })
+);
+
 export const PlacementsLayer = Layer.mergeAll(
   PlacementsRepositoryLive,
   PlacementWorkflowRepositoryLive,
   PlacementReadsRepositoryLive,
   OjtTemplateRepositoryLive,
-  AnnouncementRepositoryLive
+  AnnouncementRepositoryLive,
+  JournalRepositoryLive,
+  TimeRecordRepositoryLive,
+  WarRepositoryLive
 );

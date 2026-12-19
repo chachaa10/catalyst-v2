@@ -1,0 +1,687 @@
+import { randomUUID } from "node:crypto";
+
+import type { Database } from "@catalyst-v2/db";
+import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type {
+	SavedTimeRecordView,
+	TimeActionRecord,
+	TimeContextRead,
+	TimePlacementView,
+	TimeRecordRepositoryContract,
+	TimeRecordRowView,
+	TimeSaveInput,
+	TimeSaveResult,
+} from "@core/modules/placements/application/ports/time-record-repository";
+import {
+	dateOnlyToUtc,
+	utcToDateOnly,
+} from "@core/modules/placements/domain/time-calendar";
+import {
+	formatClockTime,
+	isEditableTimeRecordStatus,
+	minutesOfUtcDate,
+	parseDailyLimitValue,
+	timeRecordLockedMessage,
+} from "@core/modules/placements/domain/time-record";
+import type { DayComputation } from "@core/modules/placements/domain/time-record";
+import {
+	AppError,
+	conflictError as appConflictError,
+	databaseError,
+	notFoundError as appNotFoundError,
+	validationError as appValidationError,
+} from "@core/shared/errors";
+import { toBigIntId } from "@core/shared/keys";
+import { Effect } from "effect";
+
+type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+
+const failWith = (error: AppError) =>
+	new Error(error.message, { cause: error });
+
+const conflictError = (message: string) => failWith(appConflictError(message));
+
+const notFoundError = (message: string) => failWith(appNotFoundError(message));
+
+const validationError = (message: string) =>
+	failWith(appValidationError(message));
+
+const asAppError = (cause: unknown, fallback: string) => {
+	if (cause instanceof Error && cause.cause instanceof AppError) {
+		return cause.cause;
+	}
+
+	if (cause instanceof AppError) {
+		return cause;
+	}
+
+	const detail = cause instanceof Error ? cause.message : "";
+
+	return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
+};
+
+const requireBigInt = (value: string, message: string) => {
+	const parsed = toBigIntId(value);
+
+	if (parsed === null) {
+		throw validationError(message);
+	}
+
+	return parsed;
+};
+
+const placementSelect = {
+	adviser: { select: { name: true } },
+	adviserId: true,
+	company: { select: { registeredName: true } },
+	companyId: true,
+	id: true,
+	officialCompletionDate: true,
+	officialStartDate: true,
+	positionTitle: true,
+	schedule: true,
+	slug: true,
+	status: true,
+	studentId: true,
+} as const;
+
+interface PlacementRecord {
+	adviser: { name: string | null } | null;
+	adviserId: bigint | null;
+	company: { registeredName: string };
+	companyId: bigint;
+	id: bigint;
+	officialCompletionDate: Date | null;
+	officialStartDate: Date | null;
+	positionTitle: string;
+	schedule: string | null;
+	slug: string;
+	status: string;
+	studentId: bigint;
+}
+
+const placementViewOf = (row: PlacementRecord): TimePlacementView => ({
+	adviserName: row.adviser?.name ?? null,
+	companyName: row.company.registeredName,
+	id: String(row.id),
+	officialCompletionDate:
+		row.officialCompletionDate === null
+			? null
+			: utcToDateOnly(row.officialCompletionDate),
+	officialStartDate:
+		row.officialStartDate === null
+			? null
+			: utcToDateOnly(row.officialStartDate),
+	positionTitle: row.positionTitle,
+	schedule: row.schedule,
+	slug: row.slug,
+	status: row.status,
+});
+
+const dateTimeFor = (date: string, minute: number) =>
+	new Date(dateOnlyToUtc(date).getTime() + minute * 60_000);
+
+const recordRowOf = (row: {
+	breakMinutes: number;
+	renderedMinutes: number | null;
+	reviewReason: string | null;
+	reviewedAt: Date | null;
+	slug: string;
+	status: string;
+	submittedAt: Date | null;
+	timeIn: Date;
+	timeOut: Date;
+	updatedAt: Date;
+	workDate: Date;
+}): TimeRecordRowView => ({
+	breakMinutes: row.breakMinutes,
+	excessMinutes: 0,
+	renderedMinutes: row.renderedMinutes ?? 0,
+	reviewReason: row.reviewReason,
+	reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
+	slug: row.slug,
+	status: row.status,
+	submittedAt: row.submittedAt === null ? null : row.submittedAt.toISOString(),
+	timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+	timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+	updatedAt: row.updatedAt.toISOString(),
+	workDate: utcToDateOnly(row.workDate),
+});
+
+const savedViewOf = (
+	row: {
+		breakMinutes: number;
+		renderedMinutes: number | null;
+		slug: string;
+		status: string;
+		timeIn: Date;
+		timeOut: Date;
+		workDate: Date;
+	},
+	day: DayComputation
+): SavedTimeRecordView => ({
+	breakMinutes: row.breakMinutes,
+	excessMinutes: day.excessMinutes,
+	offSchedule: day.offSchedule,
+	renderedMinutes: row.renderedMinutes ?? day.renderedMinutes,
+	slug: row.slug,
+	status: row.status,
+	timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+	timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+	workDate: utcToDateOnly(row.workDate),
+});
+
+const dailyLimitFor = async (
+	client: TransactionClient | Database
+): Promise<number> => {
+	const setting = await client.systemSetting.findUnique({
+		select: { settingValue: true },
+		where: { settingKey: "hours.daily_limit" },
+	});
+
+	return parseDailyLimitValue(setting?.settingValue ?? null);
+};
+
+const appendDayExplanations = async (
+	tx: TransactionClient,
+	input: {
+		actorId: string;
+		dailyLimitMinutes: number;
+		day: DayComputation;
+		excessExplanation: string;
+		offScheduleExplanation: string;
+		slug: string;
+	}
+) => {
+	if (input.day.excessMinutes > 0 && input.excessExplanation.length > 0) {
+		await appendAuditRow(tx, {
+			action: "time_record.excess_explanation",
+			actorId: input.actorId,
+			actorRole: "student",
+			metadata: {
+				dailyLimitMinutes: input.dailyLimitMinutes,
+				excessMinutes: input.day.excessMinutes,
+				explanation: input.excessExplanation,
+				renderedMinutes: input.day.renderedMinutes,
+				workDate: input.day.date,
+			},
+			outcome: "done",
+			targetId: input.slug,
+			targetType: "time_record",
+		});
+	}
+
+	if (input.day.offSchedule && input.offScheduleExplanation.length > 0) {
+		await appendAuditRow(tx, {
+			action: "time_record.off_schedule_explanation",
+			actorId: input.actorId,
+			actorRole: "student",
+			metadata: {
+				explanation: input.offScheduleExplanation,
+				workDate: input.day.date,
+			},
+			outcome: "done",
+			targetId: input.slug,
+			targetType: "time_record",
+		});
+	}
+};
+
+const writeCreatedDays = async (
+	tx: TransactionClient,
+	studentId: bigint,
+	placementId: bigint,
+	input: TimeSaveInput
+): Promise<SavedTimeRecordView[]> => {
+	const saved: SavedTimeRecordView[] = [];
+
+	for (const day of input.days) {
+		const workDate = dateOnlyToUtc(day.date);
+		const existing = await tx.timeRecord.findFirst({
+			select: { workDate: true },
+			where: {
+				placementId,
+				status: { not: "voided" },
+				studentId,
+				workDate,
+			},
+		});
+
+		if (existing !== null) {
+			throw conflictError(
+				"This date already has a time record. Edit the existing record instead."
+			);
+		}
+	}
+
+	for (const day of input.days) {
+		const row = await tx.timeRecord.create({
+			data: {
+				breakMinutes: day.breakMinutes,
+				placementId,
+				renderedMinutes: day.renderedMinutes,
+				slug: randomUUID(),
+				status: "draft",
+				studentId,
+				timeIn: dateTimeFor(day.date, day.timeInMinutes),
+				timeOut: dateTimeFor(day.date, day.timeOutMinutes),
+				workDate: dateOnlyToUtc(day.date),
+			},
+			select: {
+				breakMinutes: true,
+				renderedMinutes: true,
+				slug: true,
+				status: true,
+				timeIn: true,
+				timeOut: true,
+				workDate: true,
+			},
+		});
+
+		await appendAuditRow(tx, {
+			action: "time_record.create",
+			actorId: input.actorId,
+			actorRole: "student",
+			metadata: {
+				breakMinutes: row.breakMinutes,
+				renderedMinutes: row.renderedMinutes,
+				workDate: day.date,
+			},
+			outcome: "done",
+			targetId: row.slug,
+			targetType: "time_record",
+		});
+		await appendDayExplanations(tx, {
+			actorId: input.actorId,
+			dailyLimitMinutes: input.dailyLimitMinutes,
+			day,
+			excessExplanation: input.excessExplanation,
+			offScheduleExplanation: input.offScheduleExplanation,
+			slug: row.slug,
+		});
+		saved.push(savedViewOf(row, day));
+	}
+
+	return saved;
+};
+
+export const createPrismaTimeRecordRepository = (
+	db: Database
+): TimeRecordRepositoryContract => ({
+	listWeek: (input) =>
+		Effect.tryPromise({
+			catch: (cause) => asAppError(cause, "Could not read the time records."),
+			try: async () => {
+				const studentId = requireBigInt(
+					input.actorId,
+					"The student record is missing."
+				);
+				const placementId = requireBigInt(
+					input.placementId,
+					"The placement record is missing."
+				);
+				const rows = await db.timeRecord.findMany({
+					orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
+					select: {
+						breakMinutes: true,
+						renderedMinutes: true,
+						reviewReason: true,
+						reviewedAt: true,
+						slug: true,
+						status: true,
+						submittedAt: true,
+						timeIn: true,
+						timeOut: true,
+						updatedAt: true,
+						workDate: true,
+					},
+					where: {
+						placementId,
+						status: { not: "voided" },
+						studentId,
+						workDate: {
+							gte: dateOnlyToUtc(input.weekStart),
+							lte: dateOnlyToUtc(input.weekEnd),
+						},
+					},
+				});
+
+				return rows.map(recordRowOf);
+			},
+		}),
+
+	readContext: (input) =>
+		Effect.tryPromise({
+			catch: (cause) => asAppError(cause, "Could not read the time records."),
+			try: async () => {
+				const studentId = requireBigInt(
+					input.actorId,
+					"The student record is missing."
+				);
+				const placement = await db.placement.findFirst({
+					orderBy: { confirmedAt: "desc" },
+					select: placementSelect,
+					where: { studentId },
+				});
+				const dailyLimitMinutes = await dailyLimitFor(db);
+				const latest = await db.timeRecord.findFirst({
+					orderBy: [{ workDate: "desc" }, { timeIn: "desc" }],
+					select: {
+						breakMinutes: true,
+						timeIn: true,
+						timeOut: true,
+						workDate: true,
+					},
+					where: {
+						placementId: placement?.id,
+						status: { not: "voided" },
+						studentId,
+					},
+				});
+				const context: TimeContextRead = {
+					dailyLimitMinutes,
+					latestRecord:
+						latest === null
+							? null
+							: {
+									breakMinutes: latest.breakMinutes,
+									timeIn: formatClockTime(minutesOfUtcDate(latest.timeIn)),
+									timeOut: formatClockTime(minutesOfUtcDate(latest.timeOut)),
+									workDate: utcToDateOnly(latest.workDate),
+								},
+					placement: placement === null ? null : placementViewOf(placement),
+				};
+
+				return context;
+			},
+		}),
+
+	saveRecord: (input) =>
+		Effect.tryPromise({
+			catch: (cause) => asAppError(cause, "Could not save the time record."),
+			try: async () =>
+				await db.$transaction(async (tx) => {
+					const studentId = requireBigInt(
+						input.actorId,
+						"The student record is missing."
+					);
+					const placementId = requireBigInt(
+						input.placementId,
+						"The placement record is missing."
+					);
+					const placement = await tx.placement.findFirst({
+						select: placementSelect,
+						where: { id: placementId, status: "active", studentId },
+					});
+
+					if (placement === null) {
+						throw conflictError(
+							"Time entries need an active placement. Your placement is not active yet."
+						);
+					}
+
+					if (input.days.length === 0) {
+						throw validationError("Enter at least one work interval.");
+					}
+
+					if (input.entryId === null) {
+						const records = await writeCreatedDays(
+							tx,
+							studentId,
+							placement.id,
+							input
+						);
+						const result: TimeSaveResult = {
+							created: true,
+							previous: null,
+							records,
+						};
+
+						return result;
+					}
+
+					const owned = await tx.timeRecord.findFirst({
+						select: {
+							breakMinutes: true,
+							id: true,
+							renderedMinutes: true,
+							slug: true,
+							status: true,
+							timeIn: true,
+							timeOut: true,
+							workDate: true,
+						},
+						where: {
+							placementId: placement.id,
+							slug: input.entryId,
+							status: { not: "voided" },
+							studentId,
+						},
+					});
+
+					if (owned === null) {
+						throw notFoundError("Time record not found.");
+					}
+
+					if (!isEditableTimeRecordStatus(owned.status)) {
+						throw conflictError(
+							timeRecordLockedMessage(owned.status) ??
+								"This time record is locked."
+						);
+					}
+
+					const day = input.days[0];
+
+					if (day === undefined) {
+						throw validationError("Enter at least one work interval.");
+					}
+
+					if (input.days.length > 1) {
+						throw validationError(
+							"Overnight work saves two day records. Edit each saved day record separately."
+						);
+					}
+
+					const duplicate = await tx.timeRecord.findFirst({
+						select: { slug: true },
+						where: {
+							id: { not: owned.id },
+							placementId: placement.id,
+							status: { not: "voided" },
+							studentId,
+							workDate: dateOnlyToUtc(day.date),
+						},
+					});
+
+					if (duplicate !== null) {
+						throw conflictError(
+							"This date already has a time record. Edit the existing record instead."
+						);
+					}
+
+					const updated = await tx.timeRecord.update({
+						data: {
+							breakMinutes: day.breakMinutes,
+							renderedMinutes: day.renderedMinutes,
+							timeIn: dateTimeFor(day.date, day.timeInMinutes),
+							timeOut: dateTimeFor(day.date, day.timeOutMinutes),
+							workDate: dateOnlyToUtc(day.date),
+						},
+						select: {
+							breakMinutes: true,
+							renderedMinutes: true,
+							slug: true,
+							status: true,
+							timeIn: true,
+							timeOut: true,
+							workDate: true,
+						},
+						where: { id: owned.id },
+					});
+
+					await appendAuditRow(tx, {
+						action: "time_record.update",
+						actorId: input.actorId,
+						actorRole: "student",
+						metadata: {
+							breakMinutes: updated.breakMinutes,
+							renderedMinutes: updated.renderedMinutes,
+							workDate: day.date,
+						},
+						outcome: "done",
+						targetId: updated.slug,
+						targetType: "time_record",
+					});
+					await appendDayExplanations(tx, {
+						actorId: input.actorId,
+						dailyLimitMinutes: input.dailyLimitMinutes,
+						day,
+						excessExplanation: input.excessExplanation,
+						offScheduleExplanation: input.offScheduleExplanation,
+						slug: updated.slug,
+					});
+
+					const result: TimeSaveResult = {
+						created: false,
+						previous: {
+							breakMinutes: owned.breakMinutes,
+							renderedMinutes: owned.renderedMinutes ?? 0,
+							status: owned.status,
+							timeIn: formatClockTime(minutesOfUtcDate(owned.timeIn)),
+							timeOut: formatClockTime(minutesOfUtcDate(owned.timeOut)),
+						},
+						records: [savedViewOf(updated, day)],
+					};
+
+					return result;
+				}),
+		}),
+
+	submitRecord: (input) =>
+		Effect.tryPromise({
+			catch: (cause) => asAppError(cause, "Could not submit the time record."),
+			try: async () =>
+				await db.$transaction(async (tx) => {
+					const studentId = requireBigInt(
+						input.actorId,
+						"The student record is missing."
+					);
+					const owned = await tx.timeRecord.findFirst({
+						select: {
+							id: true,
+							slug: true,
+							status: true,
+							workDate: true,
+						},
+						where: {
+							slug: input.slug,
+							status: { not: "voided" },
+							studentId,
+						},
+					});
+
+					if (owned === null) {
+						throw notFoundError("Time record not found.");
+					}
+
+					if (!isEditableTimeRecordStatus(owned.status)) {
+						throw conflictError(
+							owned.status === "submitted"
+								? "This time record is already submitted for adviser review."
+								: (timeRecordLockedMessage(owned.status) ??
+										"This time record is locked.")
+						);
+					}
+
+					const submittedAt = new Date();
+					const updated = await tx.timeRecord.update({
+						data: { status: "submitted", submittedAt },
+						select: { slug: true, status: true, submittedAt: true, workDate: true },
+						where: { id: owned.id },
+					});
+
+					await appendAuditRow(tx, {
+						action: "time_record.submit",
+						actorId: input.actorId,
+						actorRole: "student",
+						metadata: { workDate: utcToDateOnly(owned.workDate) },
+						outcome: "done",
+						targetId: updated.slug,
+						targetType: "time_record",
+					});
+
+					const result: TimeActionRecord = {
+						slug: updated.slug,
+						status: updated.status,
+						submittedAt:
+							updated.submittedAt === null
+								? null
+								: updated.submittedAt.toISOString(),
+						workDate: utcToDateOnly(updated.workDate),
+					};
+
+					return result;
+				}),
+		}),
+
+	voidRecord: (input) =>
+		Effect.tryPromise({
+			catch: (cause) => asAppError(cause, "Could not discard the time record."),
+			try: async () =>
+				await db.$transaction(async (tx) => {
+					const studentId = requireBigInt(
+						input.actorId,
+						"The student record is missing."
+					);
+					const owned = await tx.timeRecord.findFirst({
+						select: {
+							id: true,
+							slug: true,
+							status: true,
+							workDate: true,
+						},
+						where: {
+							slug: input.slug,
+							status: { not: "voided" },
+							studentId,
+						},
+					});
+
+					if (owned === null) {
+						throw notFoundError("Time record not found.");
+					}
+
+					if (!isEditableTimeRecordStatus(owned.status)) {
+						throw conflictError(
+							timeRecordLockedMessage(owned.status) ??
+								"This time record is locked."
+						);
+					}
+
+					const updated = await tx.timeRecord.update({
+						data: { status: "voided" },
+						select: { slug: true, status: true, workDate: true },
+						where: { id: owned.id },
+					});
+
+					await appendAuditRow(tx, {
+						action: "time_record.void",
+						actorId: input.actorId,
+						actorRole: "student",
+						metadata: { workDate: utcToDateOnly(owned.workDate) },
+						outcome: "done",
+						targetId: updated.slug,
+						targetType: "time_record",
+					});
+
+					const result: TimeActionRecord = {
+						slug: updated.slug,
+						status: updated.status,
+						submittedAt: null,
+						workDate: utcToDateOnly(updated.workDate),
+					};
+
+					return result;
+				}),
+		}),
+});

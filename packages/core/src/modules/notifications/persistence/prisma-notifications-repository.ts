@@ -27,7 +27,9 @@ import {
 import { toBigIntId } from "@core/shared/keys";
 import { Effect, Predicate } from "effect";
 
+import { createPrismaInboxRepository } from "./inbox-prisma-repository.js";
 import { appendNoticeOutbox } from "./prisma-notice-outbox.js";
+import { createPrismaStudentNoticesRepository } from "./student-notices-prisma-repository.js";
 
 type NotificationsRepositoryContract = Parameters<
   typeof NotificationsRepositoryService.of
@@ -699,4 +701,6 @@ export const createPrismaNotificationsRepository = (db: Database) =>
     recordDelivery: (input) => recordDeliveryImpl(db, input),
     retryNotification: (input) => retryNotificationImpl(db, input),
     unreadCount: (input) => unreadCountImpl(db, input),
+    ...createPrismaInboxRepository(db),
+    ...createPrismaStudentNoticesRepository(db),
   }) satisfies NotificationsRepositoryContract;

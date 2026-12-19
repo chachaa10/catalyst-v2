@@ -2,6 +2,11 @@ import type {
   DocumentType,
   ScanStatus,
 } from "@core/modules/documents/domain/file-policy";
+import type {
+  LibraryFileRow,
+  LibraryKind,
+  LibraryWorkspaceData,
+} from "@core/modules/documents/domain/library-policy";
 import type { Actor } from "@core/shared/actor";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
@@ -44,6 +49,21 @@ export interface DocumentUploadInput extends DocumentOwnerQuery {
   type: DocumentType;
 }
 
+export interface CreateLibraryFileInput {
+  actorId: string;
+  actorRole: string;
+  fileName: string;
+  kind: LibraryKind;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+export interface CreateLibraryFileResult {
+  file: LibraryFileRow;
+  replacedResume: LibraryFileRow | null;
+}
+
 export interface DocumentsRepositoryContract {
   readonly createDocument: (
     input: DocumentUploadInput
@@ -59,6 +79,12 @@ export interface DocumentsRepositoryContract {
     actor: Actor;
     documentId: string;
   }) => Effect.Effect<FileAccess, AppError>;
+  readonly listLibrary: (
+    actorId: string
+  ) => Effect.Effect<LibraryWorkspaceData, AppError>;
+  readonly createLibraryFile: (
+    input: CreateLibraryFileInput
+  ) => Effect.Effect<CreateLibraryFileResult, AppError>;
 }
 
 export class DocumentsRepository extends Context.Service<

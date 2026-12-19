@@ -1,8 +1,17 @@
 import type {
+  InboxAttachmentMetaInput,
+  InboxAudience,
+  InboxContextCandidate,
+  InboxMessageRecord,
+  InboxSubjectResolution,
+  InboxThreadCandidateRecord,
+} from "@core/modules/notifications/domain/inbox-types";
+import type {
   NotificationRow,
   NotificationStatus,
   NoticeOutboxPayload,
 } from "@core/modules/notifications/domain/notification";
+import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -60,6 +69,81 @@ export interface NotificationsRepositoryContract {
   readonly unreadCount: (input: {
     userId: string;
   }) => Effect.Effect<number, AppError>;
+  readonly listInboxCandidates: (input: {
+    userId: string;
+  }) => Effect.Effect<InboxThreadCandidateRecord[], AppError>;
+  readonly findInboxThread: (input: {
+    threadSlug: string;
+    userId: string;
+  }) => Effect.Effect<InboxThreadCandidateRecord | null, AppError>;
+  readonly markInboxThreadRead: (input: {
+    now: Date;
+    threadId: string;
+    userId: string;
+  }) => Effect.Effect<void, AppError>;
+  readonly listInboxMessages: (input: {
+    threadId: string;
+  }) => Effect.Effect<InboxMessageRecord[], AppError>;
+  readonly resolveInboxSubject: (input: {
+    actorId: string;
+    subjectId: string | null;
+    subjectSlug: string | null;
+    subjectType: string;
+  }) => Effect.Effect<InboxSubjectResolution, AppError>;
+  readonly listInboxContextCandidates: (input: {
+    actorId: string;
+  }) => Effect.Effect<InboxContextCandidate[], AppError>;
+  readonly findInboxThreadBySubject: (input: {
+    audienceId: string;
+    subjectId: string;
+    subjectType: string;
+    userId: string;
+  }) => Effect.Effect<{ slug: string } | null, AppError>;
+  readonly createInboxThread: (input: {
+    actorId: string;
+    audience: InboxAudience;
+    now: Date;
+    subjectId: string;
+    subjectSlug: string;
+    subjectType: string;
+    title: string;
+  }) => Effect.Effect<{ slug: string }, AppError>;
+  readonly createInboxMessage: (input: {
+    actorId: string;
+    attachments: InboxAttachmentMetaInput[];
+    body: string;
+    now: Date;
+    slug: string;
+    threadId: string;
+  }) => Effect.Effect<
+    { duplicate: boolean; message: InboxMessageRecord },
+    AppError
+  >;
+  readonly findInboxAttachment: (input: {
+    fileId: string;
+    threadId: string;
+  }) => Effect.Effect<{ fileName: string; storageKey: string } | null, AppError>;
+  readonly listStudentNotifications: (input: {
+    userId: string;
+  }) => Effect.Effect<StudentNotificationRecord[], AppError>;
+  readonly markStudentNotificationRead: (input: {
+    noticeId: string;
+    now: Date;
+    userId: string;
+  }) => Effect.Effect<
+    { changed: boolean; notification: StudentNotificationRecord },
+    AppError
+  >;
+  readonly markStudentNotificationsRead: (input: {
+    noticeIds?: readonly string[];
+    now: Date;
+    userId: string;
+  }) => Effect.Effect<number, AppError>;
+  readonly resolveNoticeRecordHref: (input: {
+    actorId: string;
+    subjectSlug: string | null;
+    subjectType: string | null;
+  }) => Effect.Effect<string | null, AppError>;
 }
 
 export class NotificationsRepository extends Context.Service<

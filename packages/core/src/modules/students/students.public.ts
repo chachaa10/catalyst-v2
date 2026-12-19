@@ -4,6 +4,73 @@ export type StudentsRepositoryPort = typeof StudentsRepositoryKey.Service;
 
 export { createStudentAccounts } from "./application/student-accounts";
 
+export { completeStudentOnboarding } from "./application/profile-completion";
+
+export { createAccountCorrection } from "./application/profile-corrections";
+
+export {
+  openProfilePhoto,
+  removeProfilePhoto,
+  saveProfilePhoto,
+  validateProfilePhotoUpload,
+} from "./application/profile-photo";
+
+export { readStudentProfile } from "./application/profile-read";
+
+export { saveStudentPersonal } from "./application/profile-personal";
+
+export { saveStudentSkills } from "./application/profile-skills";
+
+export type { Actor } from "@core/shared/actor";
+
+export type {
+  AccountCorrectionRow,
+  CorrectionCurrentValues,
+  CorrectionDraftValues,
+  CorrectionStatus,
+  OnboardingStep,
+  OnboardingSummary,
+  ProfileChange,
+  ProfileProtectedField,
+  ProfileReadiness,
+  ProfileResumeLink,
+  ProfileSkillOption,
+  ReadinessItem,
+  StudentProfileEnrollment,
+  StudentProfilePlacement,
+  StudentProfileSnapshot,
+  StudentProfileView,
+} from "./domain/profile";
+
+export {
+  buildCorrectionRequest,
+  buildProfileView,
+  correctionCurrentValues,
+  correctionStatuses,
+  maxProfilePhotoDefaultBytes,
+  onboardingSteps,
+  onboardingSummaryOf,
+  profilePhotoPath,
+  profilePhotoPrefix,
+  profilePhotoTypes,
+  profileProtectedFields,
+  selectedSkillLabels,
+} from "./domain/profile";
+
+export {
+  onboardingPersonalSchema,
+  profileCorrectionSchema,
+  profilePersonalSchema,
+  profileSkillsSchema,
+} from "./profile-contract";
+
+export type {
+  OnboardingPersonalPayload,
+  ProfileCorrectionPayload,
+  ProfilePersonalPayload,
+  ProfileSkillsPayload,
+} from "./profile-contract";
+
 export {
   listDataRequests,
   requestDataSubject,

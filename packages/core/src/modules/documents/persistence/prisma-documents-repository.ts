@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "@catalyst-v2/db";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
+  CreateLibraryFileInput,
+  CreateLibraryFileResult,
   DocumentUploadInput,
   DocumentsRepository,
   PrivateFile,
@@ -11,7 +13,16 @@ import type {
   DocumentType,
   ScanStatus,
 } from "@core/modules/documents/domain/file-policy";
-import { databaseError } from "@core/shared/errors";
+import type {
+  LibraryFileKind,
+  LibraryFileRow,
+  LibraryWorkspaceData,
+} from "@core/modules/documents/domain/library-policy";
+import type { AppError } from "@core/shared/errors";
+import {
+  databaseError,
+  notFoundError as appNotFoundError,
+} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
@@ -266,6 +277,10 @@ const studentAllows = async (
     return placement !== null;
   }
 
+  if (owner.ownerType === "unowned") {
+    return owner.ownerId === String(actorId);
+  }
+
   return false;
 };
 
@@ -354,6 +369,62 @@ const isAllowed = async (
   return false;
 };
 
+const failWith = (error: AppError) =>
+  new Error(error.message, { cause: error });
+
+const notFoundError = (message: string) => failWith(appNotFoundError(message));
+
+const asAppError = (cause: unknown, fallback: string) => {
+  if (cause instanceof Error && cause.cause instanceof Error) {
+    const inner = cause.cause as Error & { code?: string };
+
+    if (inner.code !== undefined) {
+      return inner as AppError;
+    }
+  }
+
+  if (cause instanceof Error && "code" in cause) {
+    return cause as AppError;
+  }
+
+  return databaseError(fallback);
+};
+
+const libraryScanStatus = (status: string): ScanStatus =>
+  status === "clean" || status === "infected" ? status : "pending";
+
+const toLibraryFile = (
+  row: {
+    createdAt: Date;
+    mimeType: string;
+    originalFilename: string;
+    scanStatus: string;
+    sizeBytes: bigint;
+    slug: string;
+  },
+  kind: LibraryFileKind
+): LibraryFileRow => ({
+  createdAt: row.createdAt.toISOString(),
+  fileName: row.originalFilename,
+  id: row.slug,
+  kind,
+  mimeType: row.mimeType,
+  scanStatus: libraryScanStatus(row.scanStatus),
+  sizeBytes: Number(row.sizeBytes),
+});
+
+const libraryFileSelect = {
+  createdAt: true,
+  mimeType: true,
+  originalFilename: true,
+  scanStatus: true,
+  sizeBytes: true,
+  slug: true,
+} as const;
+
+const libraryDocumentTypes = (kind: LibraryFileKind): DocumentType =>
+  kind === "supporting" || kind === "previous_resume" ? "other" : "resume";
+
 export const createPrismaDocumentsRepository = (db: Database) =>
   ({
     createDocument: (input: DocumentUploadInput) =>
@@ -440,12 +511,252 @@ export const createPrismaDocumentsRepository = (db: Database) =>
           }
 
           const owner = await deriveOwner(db, record);
+          const actorId = toBigIntId(input.actor.userId);
+          const ownStudentUpload =
+            input.actor.role === "student" &&
+            actorId !== null &&
+            record.uploadedById === actorId;
 
           return {
-            allowed: await isAllowed(db, input.actor, owner),
+            allowed:
+              ownStudentUpload ||
+              (await isAllowed(db, input.actor, owner)),
             file: toPrivateFile(record, owner),
             scope: owner.ownerType,
           };
         },
+      }),
+
+    listLibrary: (actorId) =>
+      Effect.tryPromise({
+        catch: (cause) => asAppError(cause, "Could not load your documents."),
+        try: async () => {
+          const userId = toBigIntId(actorId);
+
+          if (userId === null) {
+            return {
+              currentResume: null,
+              previousResumes: [],
+              supporting: [],
+            } satisfies LibraryWorkspaceData;
+          }
+
+          const profile = await db.studentProfile.findUnique({
+            select: {
+              resumeFile: { select: libraryFileSelect },
+            },
+            where: { userId },
+          });
+
+          if (profile === null) {
+            return {
+              currentResume: null,
+              previousResumes: [],
+              supporting: [],
+            } satisfies LibraryWorkspaceData;
+          }
+
+          const photoLogs = await db.auditLog.findMany({
+            select: { entitySlug: true },
+            where: {
+              action: {
+                in: ["profile.photo.update", "profile.photo.remove"],
+              },
+              actorId: userId,
+              entityType: "file",
+            },
+          });
+
+          const photoSlugs = new Set(
+            photoLogs.flatMap((row) =>
+              row.entitySlug === null ? [] : [row.entitySlug]
+            )
+          );
+
+          const replacements = await db.auditLog.findMany({
+            select: { entitySlug: true },
+            where: {
+              action: "document.library_replace",
+              actorId: userId,
+              entityType: "file",
+            },
+          });
+
+          const previousSlugs = new Set(
+            replacements.flatMap((row) =>
+              row.entitySlug === null ? [] : [row.entitySlug]
+            )
+          );
+
+          const excludedSlugs = [...new Set([...photoSlugs, ...previousSlugs])];
+
+          const previousFiles =
+            previousSlugs.size === 0
+              ? []
+              : await db.file.findMany({
+                  orderBy: { createdAt: "desc" },
+                  select: libraryFileSelect,
+                  where: {
+                    uploadedById: userId,
+                    visibility: "private",
+                    slug: {
+                      in: [...previousSlugs],
+                      ...(photoSlugs.size > 0
+                        ? { notIn: [...photoSlugs] }
+                        : {}),
+                    },
+                  },
+                });
+
+          const supportingFiles = await db.file.findMany({
+            orderBy: { createdAt: "desc" },
+            select: libraryFileSelect,
+            where: {
+              accountCorrectionRequests: { none: {} },
+              announcementFiles: { none: {} },
+              applications: { none: {} },
+              companies: { none: {} },
+              companyChangeRequests: { none: {} },
+              companyDocuments: { none: {} },
+              documentSubmissionVersions: { none: {} },
+              employerClaims: { none: {} },
+              externalPlacementRequests: { none: {} },
+              requirementTemplates: { none: {} },
+              studentProfiles: { none: {} },
+              threadMessageFiles: { none: {} },
+              timeRecords: { none: {} },
+              uploadedById: userId,
+              visibility: "private",
+              weeklyReports: { none: {} },
+              ...(excludedSlugs.length > 0
+                ? { slug: { notIn: excludedSlugs } }
+                : {}),
+            },
+          });
+
+          const previousResumes = previousFiles.map((file) =>
+            toLibraryFile(file, "previous_resume")
+          );
+
+          const supporting = supportingFiles.map((file) =>
+            toLibraryFile(file, "supporting")
+          );
+
+          return {
+            currentResume:
+              profile.resumeFile === null
+                ? null
+                : toLibraryFile(profile.resumeFile, "resume"),
+            previousResumes,
+            supporting,
+          } satisfies LibraryWorkspaceData;
+        },
+      }),
+
+    createLibraryFile: (input: CreateLibraryFileInput) =>
+      Effect.tryPromise({
+        catch: (cause) => asAppError(cause, "Could not save the document."),
+        try: async () =>
+          await db.$transaction(async (tx) => {
+            const userId = toBigIntId(input.actorId);
+
+            if (userId === null) {
+              throw notFoundError("Student record not found.");
+            }
+
+            const user = await tx.user.findFirst({
+              select: { id: true },
+              where: {
+                archivedAt: null,
+                id: userId,
+                role: "student",
+              },
+            });
+
+            if (user === null) {
+              throw notFoundError("Student record not found.");
+            }
+
+            let replacedResume: LibraryFileRow | null = null;
+
+            const profile =
+              input.kind === "resume"
+                ? await tx.studentProfile.findUnique({
+                    select: {
+                      id: true,
+                      resumeFile: { select: libraryFileSelect },
+                    },
+                    where: { userId: user.id },
+                  })
+                : null;
+
+            if (input.kind === "resume") {
+              if (profile === null) {
+                throw notFoundError("Student record not found.");
+              }
+
+              if (profile.resumeFile !== null) {
+                replacedResume = toLibraryFile(
+                  profile.resumeFile,
+                  "previous_resume"
+                );
+              }
+            }
+
+            const created = await tx.file.create({
+              data: {
+                mimeType: input.mimeType,
+                originalFilename: input.fileName,
+                scanStatus: "pending",
+                sizeBytes: BigInt(input.sizeBytes),
+                slug: randomUUID(),
+                storageKey: input.storageKey,
+                uploadedById: user.id,
+                visibility: "private",
+              },
+              select: { ...libraryFileSelect, id: true },
+            });
+
+            if (input.kind === "resume" && profile !== null) {
+              await tx.studentProfile.update({
+                data: { resumeFileId: created.id },
+                where: { id: profile.id },
+              });
+            }
+
+            if (replacedResume !== null) {
+              await appendAuditRow(tx, {
+                action: "document.library_replace",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: {
+                  fileName: input.fileName,
+                  previousFileName: replacedResume.fileName,
+                },
+                outcome: "done",
+                targetId: replacedResume.id,
+                targetType: "file",
+              });
+            }
+
+            await appendAuditRow(tx, {
+              action: "document.library_upload",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: {
+                fileName: input.fileName,
+                kind: input.kind,
+                type: libraryDocumentTypes(input.kind),
+              },
+              outcome: "done",
+              targetId: created.slug,
+              targetType: "file",
+            });
+
+            return {
+              file: toLibraryFile(created, input.kind),
+              replacedResume,
+            } satisfies CreateLibraryFileResult;
+          }),
       }),
   }) satisfies DocumentsRepositoryContract;

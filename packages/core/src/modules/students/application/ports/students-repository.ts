@@ -1,4 +1,9 @@
 import type {
+  AccountCorrectionRow,
+  ProfileChange,
+  StudentProfileSnapshot,
+} from "@core/modules/students/domain/profile";
+import type {
   DataRequestRow,
   DataRequestType,
   ImportSaveRow,
@@ -47,6 +52,69 @@ export interface CreateDataRequestInput {
   type: DataRequestType;
 }
 
+export interface SaveStudentPersonalInput {
+  actorId: string;
+  actorRole: string;
+  address: string | null;
+  bio: string | null | undefined;
+  phoneNumber: string;
+  postalCode: string | null;
+}
+
+export interface SaveStudentPersonalResult {
+  changes: ProfileChange[];
+}
+
+export interface SaveStudentSkillsInput {
+  actorId: string;
+  actorRole: string;
+  preferredLocations: string | null | undefined;
+  skillSlugs: string[];
+}
+
+export interface SaveStudentSkillsResult {
+  added: string[];
+  changes: ProfileChange[];
+  preferredLocations: string | null | undefined;
+  removed: string[];
+  selectedCount: number;
+}
+
+export interface CreateAccountCorrectionInput {
+  actorId: string;
+  actorRole: string;
+  previousValues: Record<string, string>;
+  proposedChanges: Record<string, string>;
+  reason: string;
+  recordVersion: number;
+}
+
+export interface SaveProfilePhotoInput {
+  actorId: string;
+  actorRole: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+export interface SaveProfilePhotoResult {
+  fileName: string;
+  fileSlug: string;
+  previousFileName: string | null;
+}
+
+export interface RemoveProfilePhotoResult {
+  hadPhoto: boolean;
+  previousFileName: string | null;
+}
+
+export interface ProfilePhotoGrant {
+  fileName: string;
+  mimeType: string;
+  storageKey: string;
+}
+
 export interface StudentsRepositoryPort {
   readonly listStudents: (
     viewer: StudentViewer
@@ -92,6 +160,29 @@ export interface StudentsRepositoryPort {
   readonly createDataRequest: (
     input: CreateDataRequestInput
   ) => Effect.Effect<DataRequestRow, AppError>;
+  readonly readProfileSnapshot: (
+    actorId: string
+  ) => Effect.Effect<StudentProfileSnapshot | null, AppError>;
+  readonly readImageMaxBytes: Effect.Effect<number, AppError>;
+  readonly saveStudentPersonal: (
+    input: SaveStudentPersonalInput
+  ) => Effect.Effect<SaveStudentPersonalResult, AppError>;
+  readonly saveStudentSkills: (
+    input: SaveStudentSkillsInput
+  ) => Effect.Effect<SaveStudentSkillsResult, AppError>;
+  readonly createAccountCorrection: (
+    input: CreateAccountCorrectionInput
+  ) => Effect.Effect<AccountCorrectionRow, AppError>;
+  readonly saveProfilePhoto: (
+    input: SaveProfilePhotoInput
+  ) => Effect.Effect<SaveProfilePhotoResult, AppError>;
+  readonly removeProfilePhoto: (
+    actorId: string
+  ) => Effect.Effect<RemoveProfilePhotoResult, AppError>;
+  readonly openProfilePhoto: (input: {
+    actorId: string;
+    fileSlug: string;
+  }) => Effect.Effect<ProfilePhotoGrant | null, AppError>;
 }
 
 export class StudentsRepository extends Context.Service<
