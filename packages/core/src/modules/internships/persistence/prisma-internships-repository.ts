@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type {
@@ -11,6 +11,14 @@ import type {
   PostingWriteInput,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
+import type {
+  BookmarkRecord,
+  CompanyPublicInfo,
+  DiscoveryPostingRecord,
+  DiscoveryProfile,
+  SavedSearchRecord,
+} from "@core/modules/internships/domain/discovery";
+import { parsePreferredLocations } from "@core/modules/internships/domain/discovery";
 import type {
   PostingDetail,
   PostingRow,
@@ -476,6 +484,328 @@ const listPostingsWith = async (
   return rows;
 };
 
+const liveOfferWhere = (now: Date): Prisma.OfferWhereInput => ({
+  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+  status: "pending",
+});
+
+const discoveryPostingSelect = (now: Date) =>
+  ({
+    _count: {
+      select: {
+        placements: { where: { status: { in: ongoingPlacementStatuses } } },
+      },
+    },
+    allowanceCentavos: true,
+    allowReapply: true,
+    applications: {
+      select: {
+        offers: { where: liveOfferWhere(now), select: { id: true } },
+      },
+    },
+    availableSlots: true,
+    company: {
+      select: {
+        address: true,
+        description: true,
+        industry: true,
+        registeredName: true,
+        slug: true,
+        status: true,
+        website: true,
+      },
+    },
+    deadline: true,
+    description: true,
+    eligibleAllPrograms: true,
+    expectedStartDate: true,
+    location: true,
+    positionTitle: true,
+    postingPrograms: {
+      select: {
+        program: {
+          select: {
+            abbreviation: true,
+            name: true,
+            ojtStartYear: true,
+            slug: true,
+          },
+        },
+      },
+    },
+    postingSkills: {
+      orderBy: { createdAt: "asc" },
+      select: {
+        skill: { select: { name: true, slug: true } },
+        skillType: true,
+      },
+    },
+    publishedAt: true,
+    qualifications: true,
+    responsibilities: true,
+    schedule: true,
+    slug: true,
+    workArrangement: true,
+  }) satisfies Prisma.PostingSelect;
+
+type DiscoveryPostingPayload = Prisma.PostingGetPayload<{
+  select: ReturnType<typeof discoveryPostingSelect>;
+}>;
+
+const remainingAfterReservations = (
+  capacity: number,
+  placementCount: number,
+  liveOffers: number
+) => Math.max(0, capacity - placementCount - liveOffers);
+
+const liveOffersIn = (
+  applications: readonly { readonly offers: readonly unknown[] }[]
+) =>
+  applications.reduce((total, application) => total + application.offers.length, 0);
+
+const toDiscoveryPostingRecord = (
+  record: DiscoveryPostingPayload
+): DiscoveryPostingRecord => ({
+  allowanceCentavos:
+    record.allowanceCentavos === null ? null : Number(record.allowanceCentavos),
+  allowReapply: record.allowReapply,
+  capacity: record.availableSlots,
+  company: {
+    address: record.company.address,
+    description: record.company.description,
+    industry: record.company.industry,
+    name: record.company.registeredName,
+    slug: record.company.slug,
+    verified: record.company.status === "verified",
+    website: record.company.website,
+  },
+  deadline: record.deadline.toISOString().slice(0, 10),
+  description: record.description,
+  eligibleAllPrograms: record.eligibleAllPrograms,
+  expectedStartDate:
+    record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
+  location: record.location,
+  preferredSkills: record.postingSkills
+    .filter((row) => row.skillType === "preferred")
+    .map((row) => row.skill),
+  programs: record.postingPrograms.map((row) => row.program),
+  publishedAt: record.publishedAt?.toISOString() ?? null,
+  qualifications: record.qualifications,
+  remainingSlots: remainingAfterReservations(
+    record.availableSlots,
+    record._count.placements,
+    liveOffersIn(record.applications)
+  ),
+  requiredSkills: record.postingSkills
+    .filter((row) => row.skillType === "required")
+    .map((row) => row.skill),
+  responsibilities: record.responsibilities,
+  schedule: record.schedule,
+  slug: record.slug,
+  title: record.positionTitle,
+  workArrangement: record.workArrangement,
+});
+
+const publicCompanySelect = {
+  address: true,
+  description: true,
+  industry: true,
+  registeredName: true,
+  slug: true,
+  website: true,
+} as const;
+
+type PublicCompanyPayload = Prisma.CompanyGetPayload<{
+  select: typeof publicCompanySelect;
+}>;
+
+const toPublicCompany = (record: PublicCompanyPayload): CompanyPublicInfo => ({
+  address: record.address,
+  description: record.description,
+  industry: record.industry,
+  name: record.registeredName,
+  slug: record.slug,
+  verified: true,
+  website: record.website,
+});
+
+const emptyDiscoveryProfile: DiscoveryProfile = {
+  activeEnrolled: false,
+  applications: [],
+  bookmarkedPostingSlugs: [],
+  hasResume: false,
+  ongoingPlacement: false,
+  preferredLocations: [],
+  program: null,
+  skills: [],
+  yearLevel: null,
+};
+
+const enrollmentDiscoverySelect = {
+  program: {
+    select: {
+      abbreviation: true,
+      name: true,
+      ojtStartYear: true,
+      slug: true,
+    },
+  },
+  yearLevel: true,
+} as const;
+
+const readDiscoveryProfileFromDb = async (
+  db: Database,
+  input: { now: Date; userId: string }
+): Promise<DiscoveryProfile> => {
+  const studentId = toBigIntId(input.userId);
+
+  if (studentId === null) {
+    return emptyDiscoveryProfile;
+  }
+
+  const activeEnrollment = await db.enrollment.findFirst({
+    orderBy: { enrolledAt: "desc" },
+    select: enrollmentDiscoverySelect,
+    where: {
+      status: "enrolled",
+      studentId,
+      term: { status: "active" },
+    },
+  });
+  const latestEnrollment =
+    activeEnrollment ??
+    (await db.enrollment.findFirst({
+      orderBy: { enrolledAt: "desc" },
+      select: enrollmentDiscoverySelect,
+      where: { studentId },
+    }));
+
+  const [skillRows, profile, placement, applicationRows, bookmarkRows] =
+    await Promise.all([
+      db.studentSkill.findMany({
+        select: { skill: { select: { name: true, slug: true } } },
+        where: { skill: { archivedAt: null }, studentId },
+      }),
+      db.studentProfile.findUnique({
+        select: { preferredLocations: true, resumeFileId: true },
+        where: { userId: studentId },
+      }),
+      db.placement.findFirst({
+        select: { id: true },
+        where: { status: { in: ongoingPlacementStatuses }, studentId },
+      }),
+      db.application.findMany({
+        orderBy: { appliedAt: "desc" },
+        select: {
+          posting: { select: { slug: true } },
+          slug: true,
+          status: true,
+        },
+        where: { studentId },
+      }),
+      db.studentBookmark.findMany({
+        select: { posting: { select: { slug: true } } },
+        where: { studentId },
+      }),
+    ]);
+
+  const skills = skillRows
+    .map((row) => row.skill)
+    .toSorted((left, right) => left.name.localeCompare(right.name));
+
+  return {
+    activeEnrolled: activeEnrollment !== null,
+    applications: applicationRows.map((row) => ({
+      postingSlug: row.posting.slug,
+      slug: row.slug,
+      status: row.status,
+    })),
+    bookmarkedPostingSlugs: bookmarkRows.map((row) => row.posting.slug),
+    hasResume:
+      profile !== null &&
+      profile.resumeFileId !== null &&
+      profile.resumeFileId !== undefined,
+    ongoingPlacement: placement !== null,
+    preferredLocations: parsePreferredLocations(profile?.preferredLocations),
+    program: latestEnrollment?.program ?? null,
+    skills,
+    yearLevel: latestEnrollment?.yearLevel ?? null,
+  };
+};
+
+const bookmarkRecordSelect = (now: Date) => ({
+  posting: {
+    select: {
+      _count: {
+        select: {
+          placements: { where: { status: { in: ongoingPlacementStatuses } } },
+        },
+      },
+      applications: {
+        select: {
+          offers: { where: liveOfferWhere(now), select: { id: true } },
+        },
+      },
+      archivedAt: true,
+      availableSlots: true,
+      company: {
+        select: { archivedAt: true, registeredName: true, status: true },
+      },
+      deadline: true,
+      location: true,
+      positionTitle: true,
+      slug: true,
+      status: true,
+    },
+  },
+}) satisfies Prisma.StudentBookmarkSelect;
+
+type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
+  select: ReturnType<typeof bookmarkRecordSelect>;
+}>;
+
+const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
+  const posting = record.posting;
+
+  return {
+    capacity: posting.availableSlots,
+    companyArchived: posting.company.archivedAt !== null,
+    companyName: posting.company.registeredName,
+    companyStatus: posting.company.status,
+    deadline: posting.deadline.toISOString().slice(0, 10),
+    location: posting.location,
+    postingArchived: posting.archivedAt !== null,
+    postingSlug: posting.slug,
+    postingStatus: posting.status,
+    remainingSlots: remainingAfterReservations(
+      posting.availableSlots,
+      posting._count.placements,
+      liveOffersIn(posting.applications)
+    ),
+    title: posting.positionTitle,
+  };
+};
+
+const savedSearchKeyOf = (id: bigint) =>
+  createHash("sha256")
+    .update(`saved-search:${id}`)
+    .digest("hex")
+    .slice(0, 24);
+
+const toSavedSearchRecord = (record: {
+  createdAt: Date;
+  filters: unknown;
+  id: bigint;
+  name: string | null;
+  updatedAt: Date;
+}): SavedSearchRecord => ({
+  createdAt: record.createdAt.toISOString(),
+  filters: record.filters,
+  key: savedSearchKeyOf(record.id),
+  name: record.name ?? "Untitled search",
+  updatedAt: record.updatedAt.toISOString(),
+});
+
 export const createPrismaInternshipsRepository = (db: Database) => ({
   closePosting: (input: PostingTargetInput & { reason: string }) =>
     Effect.tryPromise({
@@ -600,6 +930,268 @@ export const createPrismaInternshipsRepository = (db: Database) => ({
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "Could not read the postings."),
       try: async () => await listPostingsWith(db, query),
+    }),
+
+  readDiscoveryProfile: (input) =>
+    Effect.tryPromise({
+      catch: (cause) =>
+        asAppError(cause, "Could not read your profile details."),
+      try: async () => await readDiscoveryProfileFromDb(db, input),
+    }),
+
+  listDiscoveryPostings: (input) =>
+    Effect.tryPromise({
+      catch: (cause) =>
+        asAppError(cause, "Could not read the internship postings."),
+      try: async () => {
+        const records = await db.posting.findMany({
+          orderBy: [{ deadline: "asc" }, { slug: "asc" }],
+          select: discoveryPostingSelect(input.now),
+          where: {
+            archivedAt: null,
+            availableSlots: { gt: 0 },
+            company: { archivedAt: null, status: "verified" },
+            status: "published",
+          },
+        });
+
+        return records.map(toDiscoveryPostingRecord);
+      },
+    }),
+
+  listDiscoveryPrograms: Effect.tryPromise({
+    catch: (cause) => asAppError(cause, "Could not read the programs."),
+    try: async () => {
+      const records = await db.program.findMany({
+        orderBy: { abbreviation: "asc" },
+        select: { abbreviation: true, name: true, slug: true },
+        where: { archivedAt: null, status: "active" },
+      });
+
+      return records.map((record) => ({
+        label: `${record.abbreviation} — ${record.name}`,
+        slug: record.slug,
+      }));
+    },
+  }),
+
+  listPublicCompanies: Effect.tryPromise({
+    catch: (cause) => asAppError(cause, "Could not read the companies."),
+    try: async () => {
+      const records = await db.company.findMany({
+        orderBy: { registeredName: "asc" },
+        select: publicCompanySelect,
+        where: { archivedAt: null, status: "verified" },
+      });
+
+      return records.map(toPublicCompany);
+    },
+  }),
+
+  getPublicCompany: (companyId) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the company."),
+      try: async () => {
+        const record = await db.company.findFirst({
+          select: publicCompanySelect,
+          where: { archivedAt: null, slug: companyId, status: "verified" },
+        });
+
+        return record === null ? null : toPublicCompany(record);
+      },
+    }),
+
+  listBookmarkRecords: (input) =>
+    Effect.tryPromise({
+      catch: (cause) =>
+        asAppError(cause, "Could not read your saved bookmarks."),
+      try: async () => {
+        const studentId = toBigIntId(input.userId);
+
+        if (studentId === null) {
+          return [];
+        }
+
+        const records = await db.studentBookmark.findMany({
+          orderBy: { createdAt: "desc" },
+          select: bookmarkRecordSelect(input.now),
+          where: { studentId },
+        });
+
+        return records.map(toBookmarkRecord);
+      },
+    }),
+
+  addBookmark: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the bookmark."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          throw validationError("Sign in to save bookmarks.");
+        }
+
+        const posting = await db.posting.findFirst({
+          select: { id: true },
+          where: { archivedAt: null, slug: input.postingId },
+        });
+
+        if (posting === null) {
+          throw notFoundError("Posting not found.");
+        }
+
+        await db.studentBookmark.upsert({
+          create: { postingId: posting.id, studentId },
+          update: {},
+          where: {
+            studentId_postingId: { postingId: posting.id, studentId },
+          },
+        });
+      },
+    }),
+
+  removeBookmark: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not remove the bookmark."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          return false;
+        }
+
+        const result = await db.studentBookmark.deleteMany({
+          where: { posting: { slug: input.postingId }, studentId },
+        });
+
+        return result.count > 0;
+      },
+    }),
+
+  listSavedSearches: (input) =>
+    Effect.tryPromise({
+      catch: (cause) =>
+        asAppError(cause, "Could not read your saved searches."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          return [];
+        }
+
+        const records = await db.studentSavedSearch.findMany({
+          orderBy: { createdAt: "desc" },
+          select: {
+            createdAt: true,
+            filters: true,
+            id: true,
+            name: true,
+            updatedAt: true,
+          },
+          where: { studentId },
+        });
+
+        return records.map(toSavedSearchRecord);
+      },
+    }),
+
+  createSavedSearch: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the search."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          throw validationError("Sign in to save searches.");
+        }
+
+        const record = await db.studentSavedSearch.create({
+          data: {
+            filters: input.filters as Prisma.InputJsonValue,
+            name: input.name,
+            studentId,
+          },
+          select: {
+            createdAt: true,
+            filters: true,
+            id: true,
+            name: true,
+            updatedAt: true,
+          },
+        });
+
+        return toSavedSearchRecord(record);
+      },
+    }),
+
+  updateSavedSearch: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not update the search."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          throw validationError("Sign in to update searches.");
+        }
+
+        const records = await db.studentSavedSearch.findMany({
+          select: { id: true },
+          where: { studentId },
+        });
+        const match = records.find(
+          (record) => savedSearchKeyOf(record.id) === input.key
+        );
+
+        if (match === undefined) {
+          throw notFoundError("Saved search not found.");
+        }
+
+        const record = await db.studentSavedSearch.update({
+          data: {
+            filters: input.filters as Prisma.InputJsonValue,
+            name: input.name,
+          },
+          select: {
+            createdAt: true,
+            filters: true,
+            id: true,
+            name: true,
+            updatedAt: true,
+          },
+          where: { id: match.id },
+        });
+
+        return toSavedSearchRecord(record);
+      },
+    }),
+
+  deleteSavedSearch: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not delete the search."),
+      try: async () => {
+        const studentId = toBigIntId(input.studentId);
+
+        if (studentId === null) {
+          return false;
+        }
+
+        const records = await db.studentSavedSearch.findMany({
+          select: { id: true },
+          where: { studentId },
+        });
+        const match = records.find(
+          (record) => savedSearchKeyOf(record.id) === input.key
+        );
+
+        if (match === undefined) {
+          return false;
+        }
+
+        await db.studentSavedSearch.delete({ where: { id: match.id } });
+
+        return true;
+      },
     }),
 
   publishPosting: (input: PostingTargetInput) =>

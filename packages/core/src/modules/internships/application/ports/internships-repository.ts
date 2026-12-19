@@ -1,4 +1,11 @@
 import type {
+  BookmarkRecord,
+  CompanyPublicInfo,
+  DiscoveryPostingRecord,
+  DiscoveryProfile,
+  SavedSearchRecord,
+} from "@core/modules/internships/domain/discovery";
+import type {
   PostingDetail,
   PostingInput,
   PostingRow,
@@ -58,6 +65,51 @@ export interface InternshipsRepositoryContract {
   readonly listPostings: (
     query: PostingsQuery
   ) => Effect.Effect<PostingRow[], AppError>;
+  readonly readDiscoveryProfile: (input: {
+    now: Date;
+    userId: string;
+  }) => Effect.Effect<DiscoveryProfile, AppError>;
+  readonly listDiscoveryPostings: (input: {
+    now: Date;
+  }) => Effect.Effect<DiscoveryPostingRecord[], AppError>;
+  readonly listDiscoveryPrograms: Effect.Effect<
+    { label: string; slug: string }[],
+    AppError
+  >;
+  readonly listPublicCompanies: Effect.Effect<CompanyPublicInfo[], AppError>;
+  readonly getPublicCompany: (
+    companyId: string
+  ) => Effect.Effect<CompanyPublicInfo | null, AppError>;
+  readonly listBookmarkRecords: (input: {
+    now: Date;
+    userId: string;
+  }) => Effect.Effect<BookmarkRecord[], AppError>;
+  readonly addBookmark: (input: {
+    postingId: string;
+    studentId: string;
+  }) => Effect.Effect<void, AppError>;
+  readonly removeBookmark: (input: {
+    postingId: string;
+    studentId: string;
+  }) => Effect.Effect<boolean, AppError>;
+  readonly listSavedSearches: (input: {
+    studentId: string;
+  }) => Effect.Effect<SavedSearchRecord[], AppError>;
+  readonly createSavedSearch: (input: {
+    filters: unknown;
+    name: string;
+    studentId: string;
+  }) => Effect.Effect<SavedSearchRecord, AppError>;
+  readonly updateSavedSearch: (input: {
+    filters: unknown;
+    key: string;
+    name: string;
+    studentId: string;
+  }) => Effect.Effect<SavedSearchRecord, AppError>;
+  readonly deleteSavedSearch: (input: {
+    key: string;
+    studentId: string;
+  }) => Effect.Effect<boolean, AppError>;
   readonly publishPosting: (input: {
     actorId: string;
     actorRole: string;
