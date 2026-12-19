@@ -23,7 +23,7 @@ import {
   rowSortingFeature,
   tableFeatures,
 } from "@tanstack/svelte-table";
-import type { Row, TableFeatures } from "@tanstack/svelte-table";
+import type { Row } from "@tanstack/svelte-table";
 import { Option, Schema } from "effect";
 import { flushSync, tick } from "svelte";
 import type { Snippet } from "svelte";
@@ -700,30 +700,34 @@ export class DesignSystemCatalogModel {
 
   flexTable = createTable(
     (() => {
+      const features = tableFeatures({
+        rowSortingFeature,
+        rowPaginationFeature,
+        globalFilteringFeature,
+        columnFilteringFeature,
+        columnFacetingFeature,
+        rowSelectionFeature,
+        columnVisibilityFeature,
+        columnOrderingFeature,
+        columnPinningFeature,
+        coreRowModel: createCoreRowModel(),
+        filteredRowModel: createFilteredRowModel(),
+        sortedRowModel: createSortedRowModel(),
+        paginatedRowModel: createPaginatedRowModel(),
+      });
+
+      type FlexFeatures = typeof features;
+
       const options = {
         data: this.flexPostings,
-        features: tableFeatures({
-          rowSortingFeature,
-          rowPaginationFeature,
-          globalFilteringFeature,
-          columnFilteringFeature,
-          columnFacetingFeature,
-          rowSelectionFeature,
-          columnVisibilityFeature,
-          columnOrderingFeature,
-          columnPinningFeature,
-          coreRowModel: createCoreRowModel(),
-          filteredRowModel: createFilteredRowModel(),
-          sortedRowModel: createSortedRowModel(),
-          paginatedRowModel: createPaginatedRowModel(),
-        }),
+        features,
         columns: [
           { id: "select", enableSorting: false, enableHiding: false },
           {
             accessorKey: "title",
             header: "Title",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string
             ) =>
@@ -735,7 +739,7 @@ export class DesignSystemCatalogModel {
             accessorKey: "company",
             header: "Company",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string
             ) =>
@@ -747,7 +751,7 @@ export class DesignSystemCatalogModel {
             accessorKey: "program",
             header: "Program",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string
             ) =>
@@ -759,7 +763,7 @@ export class DesignSystemCatalogModel {
             accessorKey: "status",
             header: "Status",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string[]
             ) =>
@@ -770,7 +774,7 @@ export class DesignSystemCatalogModel {
             accessorKey: "applicants",
             header: "Applicants",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string
             ) =>
@@ -782,7 +786,7 @@ export class DesignSystemCatalogModel {
             accessorKey: "posted",
             header: "Posted",
             filterFn: (
-              row: Row<TableFeatures, PostingRow>,
+              row: Row<FlexFeatures, PostingRow>,
               columnId: string,
               value: string
             ) =>
