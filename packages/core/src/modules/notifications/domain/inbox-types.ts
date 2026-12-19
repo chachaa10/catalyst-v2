@@ -65,6 +65,7 @@ export const inboxCategoryForSubject = (
       return "ojt";
     case "account_correction":
     case "company_complaint":
+    case "announcement":
       return "support";
     default:
       return null;
@@ -273,5 +274,39 @@ export type InboxStartResult =
       readonly kind: "thread";
       readonly label: string;
       readonly slug: string;
+    }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+export interface AnnouncementInquiryContextView {
+  readonly authorName: string;
+  readonly authorRole: string;
+  readonly contextLabel: string;
+  readonly existingThreadSlug: string | null;
+  readonly existingThreadStatus: string | null;
+  readonly recordHref: string;
+  readonly subjectSlug: string;
+  readonly title: string;
+}
+
+export type AnnouncementInquiryContextResult =
+  | {
+      readonly kind: "ready";
+      readonly value: AnnouncementInquiryContextView;
+    }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+export interface AnnouncementInquiryThreadResult {
+  readonly authorName: string;
+  readonly contextLabel: string;
+  readonly created: boolean;
+  readonly messageId: string;
+  readonly slug: string;
+  readonly title: string;
+}
+
+export type AnnouncementInquiryStartResult =
+  | {
+      readonly kind: "thread";
+      readonly value: AnnouncementInquiryThreadResult;
     }
   | { readonly kind: "unavailable"; readonly reason: string };

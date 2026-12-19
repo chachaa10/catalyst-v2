@@ -86,6 +86,8 @@ export interface NotificationsRepositoryContract {
   }) => Effect.Effect<InboxMessageRecord[], AppError>;
   readonly resolveInboxSubject: (input: {
     actorId: string;
+    now?: Date;
+    purpose?: "inbox" | "inquiry";
     subjectId: string | null;
     subjectSlug: string | null;
     subjectType: string;
@@ -98,7 +100,7 @@ export interface NotificationsRepositoryContract {
     subjectId: string;
     subjectType: string;
     userId: string;
-  }) => Effect.Effect<{ slug: string } | null, AppError>;
+  }) => Effect.Effect<{ slug: string; status: string } | null, AppError>;
   readonly createInboxThread: (input: {
     actorId: string;
     audience: InboxAudience;
@@ -108,6 +110,19 @@ export interface NotificationsRepositoryContract {
     subjectType: string;
     title: string;
   }) => Effect.Effect<{ slug: string }, AppError>;
+  readonly saveAnnouncementInquiry: (input: {
+    actorId: string;
+    audience: InboxAudience;
+    body: string;
+    messageSlug: string;
+    now: Date;
+    subjectId: string;
+    subjectSlug: string;
+    title: string;
+  }) => Effect.Effect<
+    { created: boolean; message: InboxMessageRecord; slug: string },
+    AppError
+  >;
   readonly createInboxMessage: (input: {
     actorId: string;
     attachments: InboxAttachmentMetaInput[];

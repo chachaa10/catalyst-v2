@@ -11,6 +11,7 @@ import type { NotificationsRepository } from "@core/modules/notifications/applic
 import {
   formatInboxDate,
   inboxCategoryForSubject,
+  threadClosedReason,
 } from "@core/modules/notifications/domain/inbox-types";
 import type {
   InboxAttachmentMetaInput,
@@ -46,6 +47,7 @@ type InboxRepositoryContract = Pick<
   | "listInboxMessages"
   | "markInboxThreadRead"
   | "resolveInboxSubject"
+  | "saveAnnouncementInquiry"
 >;
 
 const failWith = (error: AppError) =>
@@ -125,6 +127,82 @@ const audienceOf = (
         role: user.role,
         userId: String(user.id),
       };
+
+interface EnrollmentFacts {
+  programId: bigint;
+  sectionId: bigint | null;
+  termId: bigint;
+  yearLevel: number;
+}
+
+const enrollmentFactsFor = async (db: Database, studentId: bigint) =>
+  await db.enrollment.findMany({
+    select: {
+      programId: true,
+      sectionId: true,
+      termId: true,
+      yearLevel: true,
+    },
+    where: { status: "enrolled", studentId },
+  });
+
+const announcementMatchesEnrollment = (
+  record: {
+    programId: bigint | null;
+    scopeType: string;
+    sectionId: bigint | null;
+    termId: bigint | null;
+    yearLevel: number | null;
+  },
+  enrollment: EnrollmentFacts
+) => {
+  if (record.scopeType === "system_wide") {
+    return true;
+  }
+
+  if (record.scopeType === "term") {
+    return record.termId === enrollment.termId;
+  }
+
+  if (record.scopeType === "section") {
+    return (
+      record.sectionId !== null && record.sectionId === enrollment.sectionId
+    );
+  }
+
+  if (record.scopeType === "year_level") {
+    return (
+      record.programId === enrollment.programId &&
+      record.yearLevel === enrollment.yearLevel &&
+      (record.termId === null || record.termId === enrollment.termId)
+    );
+  }
+
+  return (
+    record.programId === enrollment.programId &&
+    (record.termId === null || record.termId === enrollment.termId)
+  );
+};
+
+const announcementVisibleToStudent = async (
+  db: Database,
+  input: {
+    actorId: bigint;
+    announcement: {
+      programId: bigint | null;
+      scopeType: string;
+      sectionId: bigint | null;
+      termId: bigint | null;
+      yearLevel: number | null;
+    };
+  }
+) => {
+  const enrollments = await enrollmentFactsFor(db, input.actorId);
+
+  return enrollments.some((enrollment) =>
+    announcementMatchesEnrollment(input.announcement, enrollment)
+  );
+};
 
 const participantRoleFor = (role: string): ParticipantRole => {
   if (role === "adviser") {
@@ -470,6 +548,8 @@ const resolveInboxSubjectImpl = (
   db: Database,
   input: {
     actorId: string;
+    now?: Date;
+    purpose?: "inbox" | "inquiry";
     subjectId: string | null;
     subjectSlug: string | null;
     subjectType: string;
@@ -799,6 +879,66 @@ const resolveInboxSubjectImpl = (
           } satisfies InboxSubjectResolution;
         }
 
+        case "announcement": {
+          const now = input.now ?? new Date();
+          const announcement = await db.announcement.findFirst({
+            select: {
+              archivedAt: true,
+              author: { select: { id: true, name: true, role: true } },
+              id: true,
+              programId: true,
+              publishAt: true,
+              scopeType: true,
+              sectionId: true,
+              slug: true,
+              status: true,
+              termId: true,
+              title: true,
+              yearLevel: true,
+            },
+            where: identity,
+          });
+
+          if (announcement === null) {
+            return unauthorized();
+          }
+
+          const archived =
+            announcement.status === "archived" ||
+            announcement.archivedAt !== null;
+          const available =
+            announcement.status === "published" ||
+            announcement.status === "archived";
+
+          if (
+            !available ||
+            announcement.publishAt.getTime() > now.getTime() ||
+            (input.purpose === "inquiry" && archived)
+          ) {
+            return unauthorized();
+          }
+
+          const visible = await announcementVisibleToStudent(db, {
+            actorId,
+            announcement,
+          });
+
+          if (!visible) {
+            return unauthorized();
+          }
+
+          return {
+            audience: audienceOf(announcement.author),
+            authorized: true,
+            category: "support",
+            contextLabel: `Announcement · ${announcement.author.name}`,
+            recordHref: `/student/announcements/${encodeURIComponent(announcement.slug)}`,
+            subjectId: String(announcement.id),
+            subjectSlug: announcement.slug,
+            threadTitle: announcement.title,
+          } satisfies InboxSubjectResolution;
+        }
+
         default: {
           return unauthorized();
         }
@@ -938,8 +1078,8 @@ const findInboxThreadBySubjectImpl = (
       }
 
       const thread = await db.communicationThread.findFirst({
-        orderBy: { createdAt: "asc" },
-        select: { slug: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { slug: true, status: true },
         where: {
           AND: [
             {
@@ -947,12 +1087,16 @@ const findInboxThreadBySubjectImpl = (
               subjectType: input.subjectType as ThreadSubjectType,
             },
             { threadParticipants: { some: { userId } } },
-            { threadParticipants: { some: { userId: audienceId } } },
+            ...(input.subjectType === "announcement"
+              ? []
+              : [{ threadParticipants: { some: { userId: audienceId } } }]),
           ],
         },
       });
 
-      return thread === null ? null : { slug: thread.slug };
+      return thread === null
+        ? null
+        : { slug: thread.slug, status: thread.status };
     },
   });
 
@@ -1155,6 +1299,200 @@ const createInboxMessageImpl = (
       }),
   });
 
+const saveAnnouncementInquiryImpl = (
+  db: Database,
+  input: {
+    actorId: string;
+    audience: InboxAudience;
+    body: string;
+    messageSlug: string;
+    now: Date;
+    subjectId: string;
+    subjectSlug: string;
+    title: string;
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) =>
+      asAppError(cause, "Could not send the question."),
+    try: async () =>
+      await db.$transaction(async (tx) => {
+        const actorId = requireBigInt(
+          input.actorId,
+          "The student record is missing."
+        );
+        const audienceId = requireBigInt(
+          input.audience.userId,
+          "The staff record is missing."
+        );
+        const subjectId = requireBigInt(
+          input.subjectId,
+          "The announcement is missing."
+        );
+        const lockKey = `announcement-inquiry:${input.subjectId}:${input.actorId}`;
+
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`;
+
+        const existingThread = await tx.communicationThread.findFirst({
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, slug: true, status: true },
+          where: {
+            subjectId,
+            subjectType: "announcement",
+            threadParticipants: { some: { userId: actorId } },
+          },
+        });
+        const existingMessage = await tx.threadMessage.findUnique({
+          select: messageCheckSelect,
+          where: { slug: input.messageSlug },
+        });
+
+        if (existingMessage !== null) {
+          if (
+            existingThread !== null &&
+            existingMessage.threadId === existingThread.id &&
+            existingMessage.senderId === actorId
+          ) {
+            return {
+              created: false,
+              message: messageViewOf(existingMessage),
+              slug: existingThread.slug,
+            };
+          }
+
+          throw conflictError(
+            "This message could not be saved. Reload the conversation and try again."
+          );
+        }
+
+        if (existingThread !== null) {
+          if (existingThread.status !== "open") {
+            throw conflictError(
+              threadClosedReason(existingThread.status) ??
+                "This conversation is closed and read-only. Ask your adviser or the school office to reopen it or start a new request."
+            );
+          }
+
+          await tx.threadParticipant.upsert({
+            create: {
+              lastReadAt: null,
+              participantRole: participantRoleFor(input.audience.role),
+              threadId: existingThread.id,
+              userId: audienceId,
+            },
+            select: { id: true },
+            update: {},
+            where: {
+              threadId_userId: {
+                threadId: existingThread.id,
+                userId: audienceId,
+              },
+            },
+          });
+
+          const created = await tx.threadMessage.create({
+            data: {
+              body: input.body,
+              createdAt: input.now,
+              senderId: actorId,
+              slug: input.messageSlug,
+              threadId: existingThread.id,
+            },
+            select: messageSelect,
+          });
+
+          await tx.communicationThread.update({
+            data: { updatedAt: input.now },
+            select: { id: true },
+            where: { id: existingThread.id },
+          });
+
+          await appendAuditRow(tx, {
+            action: "inbox.message.send",
+            actorId: input.actorId,
+            actorRole: "student",
+            metadata: { attachmentCount: 0 },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "thread_message",
+          });
+
+          return {
+            created: false,
+            message: messageViewOf(created),
+            slug: existingThread.slug,
+          };
+        }
+
+        const thread = await tx.communicationThread.create({
+          data: {
+            createdById: actorId,
+            slug: `inbox-${randomUUID()}`,
+            status: "open",
+            subjectId,
+            subjectSlug: input.subjectSlug,
+            subjectType: "announcement",
+            threadParticipants: {
+              create: [
+                {
+                  lastReadAt: input.now,
+                  participantRole: "student",
+                  userId: actorId,
+                },
+                {
+                  lastReadAt: null,
+                  participantRole: participantRoleFor(input.audience.role),
+                  userId: audienceId,
+                },
+              ],
+            },
+            title: input.title,
+          },
+          select: { id: true, slug: true },
+        });
+        const created = await tx.threadMessage.create({
+          data: {
+            body: input.body,
+            createdAt: input.now,
+            senderId: actorId,
+            slug: input.messageSlug,
+            threadId: thread.id,
+          },
+          select: messageSelect,
+        });
+
+        await appendAuditRow(tx, {
+          action: "inbox.thread.start",
+          actorId: input.actorId,
+          actorRole: "student",
+          metadata: {
+            audienceId: input.audience.userId,
+            subjectSlug: input.subjectSlug,
+            subjectType: "announcement",
+          },
+          outcome: "done",
+          targetId: thread.slug,
+          targetType: "communication_thread",
+        });
+
+        await appendAuditRow(tx, {
+          action: "inbox.message.send",
+          actorId: input.actorId,
+          actorRole: "student",
+          metadata: { attachmentCount: 0 },
+          outcome: "done",
+          targetId: created.slug,
+          targetType: "thread_message",
+        });
+
+        return {
+          created: true,
+          message: messageViewOf(created),
+          slug: thread.slug,
+        };
+      }),
+  });
+
 const findInboxAttachmentImpl = (
   db: Database,
   input: { fileId: string; threadId: string }
@@ -1215,4 +1553,5 @@ export const createPrismaInboxRepository = (
   listInboxMessages: (input) => listInboxMessagesImpl(db, input),
   markInboxThreadRead: (input) => markInboxThreadReadImpl(db, input),
   resolveInboxSubject: (input) => resolveInboxSubjectImpl(db, input),
+  saveAnnouncementInquiry: (input) => saveAnnouncementInquiryImpl(db, input),
 });

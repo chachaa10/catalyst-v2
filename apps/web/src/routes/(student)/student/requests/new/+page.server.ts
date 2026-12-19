@@ -4,8 +4,10 @@ import type { NewRequestType } from "#lib/features/student/account/requests/type
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import { createConcernFromForm } from "#lib/server/student/account/concerns.server.ts";
 import {
+	createAnnouncementInquiryFromForm,
 	createCorrectionRequestFromForm,
 	createPlacementRequestFromForm,
+	readAnnouncementInquiryPage,
 	readNewRequestPage,
 } from "#lib/server/student/account/requests.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
@@ -24,15 +26,52 @@ const selectedTypeOf = (value: string | null): NewRequestType | null =>
 
 export const load = (async ({ parent, url }) => {
 	const { actor } = await parent();
+	const announcementSlug = url.searchParams.get("announcement");
+
+	if (announcementSlug !== null) {
+		return {
+			announcementInquiry: await readAnnouncementInquiryPage({
+				actor,
+				announcementSlug,
+			}),
+			page: null,
+			selectedType: null,
+		};
+	}
+
 	const page = await readNewRequestPage({ actor });
 
 	return {
+		announcementInquiry: null,
 		page,
 		selectedType: selectedTypeOf(url.searchParams.get("type")),
 	};
 }) satisfies PageServerLoad;
 
 export const actions = {
+	askAnnouncement: async ({ cookies, locals, request }) => {
+		const actor = await requireStudent(locals);
+		const outcome = await createAnnouncementInquiryFromForm({
+			actor,
+			formData: await request.formData(),
+		});
+
+		if (!outcome.ok) {
+			return fail(outcome.status, outcome.failure);
+		}
+
+		const created = outcome.value;
+		const text = created.created
+			? `Started a private conversation about "${created.title}" with ${created.authorName}. Your question is now in the thread.`
+			: `Added your question to the existing conversation about "${created.title}" with ${created.authorName}.`;
+
+		setStudentFlash(cookies, text, {
+			title: created.created ? "Conversation started" : "Question sent",
+			tone: "success",
+		});
+
+		return redirect(303, `/student/inbox/${encodeURIComponent(created.slug)}`);
+	},
 	createConcern: async ({ cookies, locals, request }) => {
 		const actor = await requireStudent(locals);
 

@@ -1,8 +1,16 @@
+import { randomUUID } from "node:crypto";
+
 import type { Actor } from "@catalyst-v2/core/identity";
+import {
+	announcementInquirySchema,
+	readAnnouncementInquiryContext,
+	startAnnouncementInquiry,
+} from "@catalyst-v2/core/notifications";
 import { correctionRequestFormSchema, createAccountCorrection, createPlacementRequest, listOwnRequests, placementRequestFormSchema, readNewRequestOptions, readRequestDetail, withdrawRequest } from '@catalyst-v2/core/requests';
 import type { NewRequestOptions, RequestDetail, RequestListRead } from '@catalyst-v2/core/requests';
 import { Schema } from "effect";
 
+import type { AnnouncementInquiryContextData } from "#lib/features/student/account/requests/types.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
@@ -40,6 +48,19 @@ export interface WithdrawRequestResultData {
 	requestKind: "account_correction" | "placement_change";
 	slug: string;
 	subjectLabel: string;
+}
+
+export type AnnouncementInquiryReadResult =
+	| { kind: "error"; message: string }
+	| { kind: "ready"; value: AnnouncementInquiryContextData };
+
+export interface AnnouncementInquiryCreatedData {
+	authorName: string;
+	contextLabel: string;
+	created: boolean;
+	messageId: string;
+	slug: string;
+	title: string;
 }
 
 const placementLabels = {
@@ -95,6 +116,116 @@ export const readNewRequestPage = async (input: {
 	}
 
 	return { kind: "ready", value: result.value };
+};
+
+export const readAnnouncementInquiryPage = async (input: {
+	actor: Actor;
+	announcementSlug: string;
+}): Promise<AnnouncementInquiryReadResult> => {
+	const result = await runServerEffect(
+		readAnnouncementInquiryContext({
+			actor: input.actor,
+			announcementSlug: input.announcementSlug,
+			now: new Date(),
+		})
+	);
+
+	if (!result.ok) {
+		return { kind: "error", message: diagnose(result.error).message };
+	}
+
+	if (result.value.kind === "unavailable") {
+		return { kind: "error", message: result.value.reason };
+	}
+
+	const value = result.value.value;
+
+	return {
+		kind: "ready",
+		value: {
+			authorName: value.authorName,
+			authorRole: value.authorRole,
+			contextLabel: value.contextLabel,
+			existingThreadSlug: value.existingThreadSlug,
+			existingThreadStatus: value.existingThreadStatus,
+			recordHref: value.recordHref,
+			sendNonce: randomUUID(),
+			subjectSlug: value.subjectSlug,
+			title: value.title,
+		},
+	};
+};
+
+export const createAnnouncementInquiryFromForm = async (input: {
+	actor: Actor;
+	formData: FormData;
+}): Promise<RequestWriteOutcome<AnnouncementInquiryCreatedData>> => {
+	const raw = {
+		announcementSlug: formText(input.formData, "announcementSlug"),
+		body: formText(input.formData, "body"),
+		nonce: formText(input.formData, "nonce"),
+	};
+	const values: Record<string, string | boolean> = { body: raw.body };
+	const labels = { announcementSlug: "announcement", body: "message" };
+	const decoded = await runServerEffect(
+		Schema.decodeUnknownEffect(announcementInquirySchema, { errors: "all" })(
+			raw
+		)
+	);
+
+	if (!decoded.ok) {
+		return requestFailure(
+			decoded.error,
+			"announcement_inquiry",
+			labels,
+			values
+		);
+	}
+
+	const result = await runServerEffect(
+		startAnnouncementInquiry({
+			actor: input.actor,
+			announcementSlug: decoded.value.announcementSlug,
+			body: decoded.value.body,
+			messageNonce: decoded.value.nonce ?? null,
+			now: new Date(),
+		})
+	);
+
+	if (!result.ok) {
+		return requestFailure(
+			result.error,
+			"announcement_inquiry",
+			labels,
+			values
+		);
+	}
+
+	if (result.value.kind === "unavailable") {
+		return {
+			failure: {
+				error: result.value.reason,
+				intent: "announcement_inquiry",
+				values,
+			},
+			ok: false,
+			status: 404,
+		};
+	}
+
+	const thread = result.value.value;
+
+	return {
+		ok: true,
+		value: {
+			authorName: thread.authorName,
+			contextLabel: thread.contextLabel,
+			created: thread.created,
+			messageId: thread.messageId,
+			slug: thread.slug,
+			title: thread.title,
+		},
+	};
 };
 
 export const readRequestDetailPage = async (input: {
