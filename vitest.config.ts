@@ -33,6 +33,12 @@ const componentResolve = {
         new URL("apps/web/test/component/mocks/app-state.ts", import.meta.url)
       ),
     },
+    {
+      find: /^\$app\/paths$/u,
+      replacement: fileURLToPath(
+        new URL("apps/web/test/component/mocks/app-paths.ts", import.meta.url)
+      ),
+    },
   ],
 };
 
