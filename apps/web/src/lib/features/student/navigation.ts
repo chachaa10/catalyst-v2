@@ -104,7 +104,7 @@ const within = (pathname: string, prefix: string) =>
 
 const matchLen = (pathname: string, item: StudentNavItem) => {
 	if (item.exact) {
-		return within(pathname, item.href) ||
+		return pathname === item.href ||
 			item.extraPrefixes.some((prefix) => within(pathname, prefix))
 			? item.href.length
 			: -1;
