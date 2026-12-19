@@ -93,5 +93,5 @@
     "vite": "catalog:",
     "vitest": "catalog:"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }
