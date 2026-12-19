@@ -24,10 +24,14 @@ import {
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
 import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
 import type { AnnouncementRepository } from "./modules/placements/application/ports/announcement-repository";
+import type { AnnouncementFeedRepository } from "./modules/placements/application/ports/announcement-feed-repository";
+import type { OjtRecordsRepository } from "./modules/placements/application/ports/ojt-records-repository";
 import type { OjtTemplateRepository } from "./modules/placements/application/ports/ojt-template-repository";
 import type { PlacementReadsRepository } from "./modules/placements/application/ports/placement-reads-repository";
 import type { PlacementWorkflowRepository } from "./modules/placements/application/ports/placement-workflow-repository";
 import type { PlacementsRepository } from "./modules/placements/application/ports/placements-repository";
+import type { RecordsPlacementRepository } from "./modules/placements/application/ports/records-placement-repository";
+import type { StudentRequirementsRepository } from "./modules/placements/application/ports/requirements-repository";
 import { PlacementsLayer } from "./modules/placements/placements.layer";
 import type { ReportingRepository } from "./modules/reporting/application/ports/reporting-repository";
 import { ReportingLayer } from "./modules/reporting/reporting.layer";
@@ -92,5 +96,9 @@ export type AppServices =
   | PlacementWorkflowRepository
   | OjtTemplateRepository
   | AnnouncementRepository
+  | AnnouncementFeedRepository
+  | RecordsPlacementRepository
+  | OjtRecordsRepository
+  | StudentRequirementsRepository
   | RecruitmentReviewRepository
   | VerificationRepository;
