@@ -73,3 +73,5 @@ test-results
 .pi/*
 
 .playwright-cli/
+
+.orchestration/events.jsonl

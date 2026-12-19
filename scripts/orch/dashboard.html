@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" class="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Student Portal · Agent Orchestration</title>
+		<link rel="stylesheet" href="/styles.css" />
+	</head>
+	<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+		<header class="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+			<div class="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
+				<div class="flex min-w-0 items-center gap-3">
+					<span class="grid size-10 shrink-0 place-items-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-lg font-bold text-sky-400">C</span>
+					<div class="min-w-0">
+						<h1 class="truncate text-base font-semibold tracking-tight">Student portal orchestration</h1>
+						<p class="truncate text-xs text-slate-400">Three managers · isolated worktree offices · live browser verification</p>
+					</div>
+				</div>
+				<div class="ml-auto flex flex-wrap items-center gap-4 text-xs text-slate-400">
+					<span class="inline-flex items-center gap-2">
+						<span id="live-dot" class="size-2 rounded-full bg-emerald-400"></span>
+						<span id="connection" class="font-medium text-slate-300">Connecting</span>
+					</span>
+					<span id="event-count" class="font-mono">0 events</span>
+					<span id="clock" class="font-mono text-slate-300">--:--:--</span>
+				</div>
+			</div>
+		</header>
+
+		<main class="mx-auto w-full max-w-[1680px] px-5 py-6">
+			<section id="summary" class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4"></section>
+			<section id="offices" class="grid grid-cols-1 gap-5 xl:grid-cols-3"></section>
+			<section class="mt-8">
+				<div class="mb-3 flex items-center justify-between">
+					<h2 class="text-sm font-semibold tracking-wide text-slate-300 uppercase">Global timeline</h2>
+					<span class="text-xs text-slate-500">latest 60 events across all offices</span>
+				</div>
+				<div id="timeline" class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+					<div class="p-6 text-sm text-slate-400">Waiting for agents to report.</div>
+				</div>
+			</section>
+		</main>
+
+		<script>
+			const ROLE_LABEL = {
+				manager: "Manager",
+				worker: "Worker",
+				reviewer: "Reviewer",
+				orchestrator: "Orchestrator",
+			};
+			const KIND_LABEL = {
+				office_opened: "Office opened",
+				task_started: "Task started",
+				task_done: "Task done",
+				worker_started: "Worker started",
+				worker_delivered: "Worker delivered",
+				review_started: "Review started",
+				review_findings: "Findings",
+				review_passed: "Review passed",
+				rework: "Rework",
+				blocked: "Blocked",
+				note: "Note",
+				commit: "Commit",
+				verify: "Browser check",
+			};
+			const STATUS_STYLE = {
+				active: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+				done: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+				blocked: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+				idle: "bg-slate-700/40 text-slate-300 border-slate-600/40",
+				passed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+				failed: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+			};
+			const ACCENT = {
+				sky: { bar: "bg-sky-400", soft: "bg-sky-500/10 text-sky-300 border-sky-500/30", text: "text-sky-300" },
+				emerald: { bar: "bg-emerald-400", soft: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30", text: "text-emerald-300" },
+				amber: { bar: "bg-amber-400", soft: "bg-amber-500/10 text-amber-300 border-amber-500/30", text: "text-amber-300" },
+				rose: { bar: "bg-rose-400", soft: "bg-rose-500/10 text-rose-300 border-rose-500/30", text: "text-rose-300" },
+			};
+
+			const escapeHtml = (value) =>
+				String(value ?? "").replace(/[&<>"']/g, (char) => ({
+					"&": "&amp;",
+					"<": "&lt;",
+					">": "&gt;",
+					'"': "&quot;",
+					"'": "&#39;",
+				}[char]));
+
+			const timeOf = (ts) => new Date(ts).toLocaleTimeString("en-GB", { hour12: false });
+			const statusStyle = (status) => STATUS_STYLE[status] ?? STATUS_STYLE.idle;
+			const kindLabel = (kind) => KIND_LABEL[kind] ?? kind.replaceAll("_", " ");
+			const roleLabel = (role) => ROLE_LABEL[role] ?? role;
+			const accentOf = (office) => ACCENT[office.accent] ?? ACCENT.sky;
+
+			let knownEventTimes = new Set();
+			let totalSeen = 0;
+			let firstLoad = true;
+
+			const renderSummary = (state) => {
+				const cards = [
+					["Offices", state.offices.length, "active managers"],
+					["Events", state.totalEvents, "reported so far"],
+					["Agents", state.agentCount, "manager · worker · reviewer"],
+					["Blocked", state.blockedCount, "open blockers"],
+				];
+				document.getElementById("summary").innerHTML = cards.map(([label, value, hint]) => `
+					<div class="rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+						<p class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">${escapeHtml(label)}</p>
+						<p class="mt-1 font-mono text-2xl font-semibold text-slate-100">${escapeHtml(value)}</p>
+						<p class="text-xs text-slate-500">${escapeHtml(hint)}</p>
+					</div>`).join("");
+			};
+
+			const renderEvent = (event, compact = false) => {
+				const style = statusStyle(event.status);
+				const isNew = !firstLoad && !knownEventTimes.has(event.ts + event.office + event.agent + event.kind);
+				return `
+					<li class="flex gap-3 px-4 py-2.5 ${isNew ? "bg-sky-500/5" : ""}">
+						<span class="mt-0.5 w-14 shrink-0 font-mono text-[11px] text-slate-500">${escapeHtml(timeOf(event.ts))}</span>
+						<div class="min-w-0 flex-1">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${style}">${escapeHtml(kindLabel(event.kind))}</span>
+								<span class="text-xs font-semibold text-slate-200">${escapeHtml(event.agent)}</span>
+								<span class="text-[11px] text-slate-500">${escapeHtml(roleLabel(event.role))}</span>
+							</div>
+							${event.task ? `<p class="mt-1 text-sm font-medium text-slate-100">${escapeHtml(event.task)}</p>` : ""}
+							${event.message ? `<p class="mt-0.5 text-xs leading-5 text-slate-400">${escapeHtml(event.message)}</p>` : ""}
+							${!compact && event.detail ? `<p class="mt-1 font-mono text-[11px] text-slate-500 break-words">${escapeHtml(event.detail)}</p>` : ""}
+						</div>
+					</li>`;
+			};
+
+			const renderOffice = (office) => {
+				const accent = accentOf(office);
+				const latest = office.latest;
+				const git = office.git;
+				const changedFiles = git?.changedFiles ?? [];
+				return `
+					<article class="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 shadow-xl shadow-black/20">
+						<div class="h-1 w-full ${accent.bar}"></div>
+						<div class="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
+							<div class="min-w-0">
+								<div class="flex flex-wrap items-center gap-2">
+									<h2 class="text-base font-semibold text-slate-100">${escapeHtml(office.name)}</h2>
+									<span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${statusStyle(office.status)}">${escapeHtml(office.status)}</span>
+								</div>
+								<p class="mt-1 text-xs text-slate-400">${escapeHtml(office.manager)}</p>
+								<p class="mt-0.5 text-xs text-slate-500">${escapeHtml(office.scope)}</p>
+							</div>
+							<a href="http://localhost:${escapeHtml(office.port)}" target="_blank" rel="noreferrer" class="shrink-0 rounded-lg border border-slate-700 px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-slate-500 hover:text-white">:${escapeHtml(office.port)} ↗</a>
+						</div>
+						<div class="border-b border-slate-800 bg-slate-950/40 px-5 py-4">
+							<p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Now</p>
+							${latest ? `
+								<p class="mt-1 text-sm font-medium text-slate-100">${escapeHtml(latest.task || kindLabel(latest.kind))}</p>
+								<p class="mt-1 text-xs leading-5 text-slate-400">${escapeHtml(latest.message || "No message")}</p>
+								<p class="mt-1 text-[11px] text-slate-500">${escapeHtml(latest.agent)} · ${escapeHtml(timeOf(latest.ts))}</p>
+							` : `<p class="mt-1 text-sm text-slate-400">No activity reported yet.</p>`}
+							<div class="mt-4 grid grid-cols-3 gap-2 text-center">
+								<div class="rounded-xl border border-slate-800 px-2 py-2">
+									<p class="font-mono text-lg font-semibold text-slate-100">${escapeHtml(office.counts.done)}</p>
+									<p class="text-[10px] tracking-wide text-slate-500 uppercase">Done</p>
+								</div>
+								<div class="rounded-xl border border-slate-800 px-2 py-2">
+									<p class="font-mono text-lg font-semibold text-slate-100">${escapeHtml(office.counts.active)}</p>
+									<p class="text-[10px] tracking-wide text-slate-500 uppercase">Active</p>
+								</div>
+								<div class="rounded-xl border border-slate-800 px-2 py-2">
+									<p class="font-mono text-lg font-semibold text-slate-100">${escapeHtml(office.counts.blocked)}</p>
+									<p class="text-[10px] tracking-wide text-slate-500 uppercase">Blocked</p>
+								</div>
+							</div>
+						</div>
+						<div class="border-b border-slate-800 px-5 py-3">
+							<p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Workers</p>
+							<div class="mt-2 flex flex-wrap gap-2">
+								${office.agents.length === 0 ? `<span class="text-xs text-slate-500">No agents yet.</span>` : office.agents.map((agent) => `
+									<span class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] ${statusStyle(agent.status)}">
+										<span class="font-semibold">${escapeHtml(agent.agent)}</span>
+										<span class="opacity-70">${escapeHtml(roleLabel(agent.role))}</span>
+									</span>`).join("")}
+							</div>
+						</div>
+						<div class="border-b border-slate-800 px-5 py-3">
+							<div class="flex items-center justify-between gap-2">
+								<p class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Worktree</p>
+								<span class="font-mono text-[11px] text-slate-500">${escapeHtml(office.branch)}</span>
+							</div>
+							${git ? `
+								<p class="mt-1 truncate font-mono text-[11px] text-slate-500">${escapeHtml(git.path)}</p>
+								<p class="mt-1 text-xs text-slate-300">${changedFiles.length} changed file${changedFiles.length === 1 ? "" : "s"} · ${git.lastCommit ? `last commit ${escapeHtml(git.lastCommit)}` : "no commits yet"}</p>
+								${changedFiles.length ? `
+									<ul class="mt-1.5 flex flex-col gap-0.5">
+										${changedFiles.slice(0, 6).map((file) => `<li class="truncate font-mono text-[11px] text-slate-500">${escapeHtml(file)}</li>`).join("")}
+										${changedFiles.length > 6 ? `<li class="text-[11px] text-slate-600">+${changedFiles.length - 6} more</li>` : ""}
+									</ul>` : ""}
+							` : `<p class="mt-1 text-xs text-slate-500">Worktree not found yet.</p>`}
+						</div>
+						<div class="flex min-h-0 flex-1 flex-col">
+							<p class="px-5 pt-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Events</p>
+							<ul class="mt-1 max-h-72 flex-1 divide-y divide-slate-800/70 overflow-y-auto">
+								${office.events.length === 0 ? `<li class="px-5 py-4 text-xs text-slate-500">No events yet.</li>` : office.events.slice(0, 40).map((event) => renderEvent(event, true)).join("")}
+							</ul>
+						</div>
+					</article>`;
+			};
+
+			const render = (state) => {
+				renderSummary(state);
+				document.getElementById("offices").innerHTML = state.offices.map(renderOffice).join("");
+				const timeline = document.getElementById("timeline");
+				if (state.timeline.length === 0) {
+					timeline.innerHTML = `<div class="p-6 text-sm text-slate-400">Waiting for agents to report.</div>`;
+				} else {
+					timeline.innerHTML = `<ul class="divide-y divide-slate-800/70">${state.timeline.map((event) => {
+						const office = state.offices.find((row) => row.id === event.office);
+						const accent = accentOf(office ?? {});
+						return `<li class="flex gap-3 px-4 py-2.5">
+							<span class="mt-0.5 w-14 shrink-0 font-mono text-[11px] text-slate-500">${escapeHtml(timeOf(event.ts))}</span>
+							<span class="mt-1 size-2 shrink-0 rounded-full ${accent.bar}"></span>
+							<div class="min-w-0 flex-1">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${statusStyle(event.status)}">${escapeHtml(kindLabel(event.kind))}</span>
+									<span class="text-xs font-semibold text-slate-200">${escapeHtml(event.agent)}</span>
+									<span class="text-[11px] text-slate-500">${escapeHtml(office?.name ?? event.office)}</span>
+								</div>
+								${event.task ? `<p class="mt-0.5 text-sm text-slate-100">${escapeHtml(event.task)}</p>` : ""}
+								${event.message ? `<p class="text-xs leading-5 text-slate-400">${escapeHtml(event.message)}</p>` : ""}
+							</div>
+						</li>`;
+					}).join("")}</ul>`;
+				}
+				for (const event of state.timeline) {
+					knownEventTimes.add(event.ts + event.office + event.agent + event.kind);
+				}
+				firstLoad = false;
+				totalSeen = state.totalEvents;
+				document.getElementById("event-count").textContent = `${state.totalEvents} events`;
+			};
+
+			let failures = 0;
+
+			const poll = async () => {
+				try {
+					const response = await fetch("/api/state", { cache: "no-store" });
+					if (!response.ok) throw new Error(`status ${response.status}`);
+					const state = await response.json();
+					render(state);
+					failures = 0;
+					document.getElementById("connection").textContent = "Live";
+					document.getElementById("connection").className = "font-medium text-emerald-300";
+					document.getElementById("live-dot").className = "size-2 rounded-full bg-emerald-400 motion-safe:animate-pulse";
+				} catch (error) {
+					failures += 1;
+					document.getElementById("connection").textContent = "Reconnecting";
+					document.getElementById("connection").className = "font-medium text-amber-300";
+					document.getElementById("live-dot").className = "size-2 rounded-full bg-amber-400";
+				}
+			};
+
+			setInterval(() => {
+				document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB", { hour12: false });
+			}, 1000);
+			poll();
+			setInterval(poll, 1500);
+		</script>
+	</body>
+</html>
