@@ -1,0 +1,321 @@
+import { randomUUID } from "node:crypto";
+
+import {
+	applySchema,
+	applyToPosting,
+	listStudentDocuments,
+	recordStudentDocumentUpload,
+	resumeMaxBytes,
+	type StudentDocumentRef,
+} from "@catalyst-v2/core/applications";
+import { checkUpload, detectFileType } from "@catalyst-v2/core/documents";
+import { databaseError } from "@catalyst-v2/core/shared/errors";
+import { fail, redirect, type RequestEvent } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
+
+import { getStorage } from "@/lib/neon.server";
+
+import { formatStudentDateTime } from "#lib/features/student/format.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { setStudentFlash } from "#lib/server/flash.server.ts";
+import { requireStudent } from "#lib/server/student/session.server.ts";
+import { readFormFile } from "#lib/server/student/recruitment/shared/upload.server.ts";
+
+const labels = {
+	coverNote: "message",
+	endorsementDocumentId: "endorsement letter",
+	postingId: "internship",
+	resumeDocumentId: "résumé",
+	sharingAcknowledged: "sharing acknowledgment",
+} as const;
+
+const formText = (formData: FormData, key: string, fallback = "") => {
+	const value = formData.get(key);
+
+	return typeof value === "string" ? value : fallback;
+};
+
+type ActionInput = Pick<RequestEvent, "cookies" | "locals" | "request" | "params">;
+
+const decodeWith = async <A, I>(
+	schema: Schema.Schema<A, I>,
+	candidate: unknown
+) => {
+	const result = await runServerEffect(
+		Schema.decodeUnknownEffect(schema)(candidate)
+	);
+
+	if (!result.ok) {
+		const failure = diagnose(result.error, labels);
+
+		return {
+			ok: false as const,
+			response: fail(failure.status ?? 400, {
+				error: failure.message,
+				fieldErrors: failure.fieldErrors ?? {},
+				values: candidate,
+			}),
+		};
+	}
+
+	return { ok: true as const, value: result.value };
+};
+
+const failureResponse = (cause: unknown, values: unknown) => {
+	const failure = diagnose(cause, labels);
+
+	return fail(failure.status ?? 400, {
+		error: failure.message,
+		fieldErrors: failure.fieldErrors ?? {},
+		values,
+	});
+};
+
+const documentTypeOf = (value: string): value is "resume" | "endorsement_letter" =>
+	value === "resume" || value === "endorsement_letter";
+
+const pathSeparator = /[/\\]/u;
+const unsafeFileName = /[\p{Cc}\p{Cf}]/gu;
+
+const safeUploadFileName = (value: string) => {
+	const name = value
+		.split(pathSeparator)
+		.at(-1)
+		?.replaceAll(unsafeFileName, "")
+		.trim()
+		.slice(0, 200);
+
+	return name === undefined || name.length === 0 ? null : name;
+};
+
+const newFileKey = () => {
+	const prefix = new Date().toISOString().slice(0, 7).replace("-", "/");
+
+	return `files/${prefix}/${randomUUID()}`;
+};
+
+export const uploadApplyDocumentAction = async ({
+	locals,
+	request,
+}: ActionInput) => {
+	const actor = await requireStudent(locals);
+	const formData = await request.formData();
+	const documentType = formText(formData, "documentType");
+
+	if (!documentTypeOf(documentType)) {
+		return fail(400, {
+			error: "Choose résumé or endorsement letter before uploading.",
+			fieldErrors: {
+				documentType: "Choose résumé or endorsement letter before uploading.",
+			},
+			values: { documentType },
+		});
+	}
+
+	const read = await readFormFile(formData, "file");
+
+	if (!read.ok) {
+		return fail(400, {
+			error: read.message,
+			fieldErrors: { file: read.message },
+			values: { documentType },
+		});
+	}
+
+	if (documentType === "resume" && read.file.sizeBytes > resumeMaxBytes) {
+		const message = "The résumé is larger than 5 MB.";
+
+		return fail(400, {
+			error: message,
+			fieldErrors: { file: message },
+			values: { documentType },
+		});
+	}
+
+	const declaredType = read.file.contentType.toLowerCase();
+	const [uploadProblem] = checkUpload({
+		declaredType,
+		sizeBytes: read.file.sizeBytes,
+		type: documentType,
+	}).problems;
+
+	if (uploadProblem !== undefined && uploadProblem !== "") {
+		return fail(400, {
+			error: uploadProblem,
+			fieldErrors: { file: uploadProblem },
+			values: { documentType },
+		});
+	}
+
+	if (
+		detectFileType(read.file.bytes) !== declaredType ||
+		read.file.bytes.byteLength !== read.file.sizeBytes
+	) {
+		const message = "The file bytes do not match the declared type or size.";
+
+		return fail(400, {
+			error: message,
+			fieldErrors: { file: message },
+			values: { documentType },
+		});
+	}
+
+	const fileName = safeUploadFileName(read.file.fileName);
+
+	if (fileName === null) {
+		const message = "The upload does not hold a file name.";
+
+		return fail(400, {
+			error: message,
+			fieldErrors: { file: message },
+			values: { documentType },
+		});
+	}
+
+	const storageKey = newFileKey();
+	const stored = await runServerEffect(
+		Effect.tryPromise({
+			catch: () => databaseError("Could not store the uploaded file."),
+			try: async () =>
+				await getStorage().upload(storageKey, read.file.bytes, {
+					contentType: declaredType,
+				}),
+		})
+	);
+
+	if (!stored.ok) {
+		const failure = diagnose(stored.error);
+
+		return fail(failure.status ?? 503, {
+			error: failure.message,
+			fieldErrors: { file: failure.message },
+			values: { documentType },
+		});
+	}
+
+	const uploaded = await runServerEffect(
+		recordStudentDocumentUpload({
+			actor,
+			fileName,
+			mimeType: declaredType,
+			sizeBytes: read.file.sizeBytes,
+			storageKey,
+			type: documentType,
+		})
+	);
+
+	if (!uploaded.ok) {
+		const failure = diagnose(uploaded.error);
+
+		return fail(failure.status ?? 400, {
+			error: failure.message,
+			fieldErrors: {
+				...(failure.fieldErrors ?? {}),
+				file: failure.fieldErrors?.file ?? failure.message,
+			},
+			values: { documentType },
+		});
+	}
+
+	const library = await runServerEffect(listStudentDocuments({ actor }));
+	const found =
+		library.ok
+			? [...library.value.resumes, ...library.value.endorsements].find(
+					(document) => document.id === uploaded.value.documentId
+				)
+			: undefined;
+	const document: StudentDocumentRef = found ?? {
+		fileName,
+		id: uploaded.value.documentId,
+		isProfileResume: false,
+		sizeBytes: read.file.sizeBytes,
+		type: documentType,
+		uploadedAt: new Date().toISOString(),
+	};
+
+	return { document, uploadedType: documentType };
+};
+
+export const submitApplicationAction = async ({
+	cookies,
+	locals,
+	params,
+	request,
+}: ActionInput) => {
+	const actor = await requireStudent(locals);
+	const formData = await request.formData();
+	const postingId = typeof params.posting === "string" ? params.posting : "";
+	const consent = formText(formData, "consent") === "true";
+	const sharingAcknowledged = formText(formData, "sharingAcknowledged") === "true";
+	const candidate = {
+		consent,
+		coverNote: formText(formData, "coverNote"),
+		endorsementDocumentId: formText(formData, "endorsementDocumentId"),
+		postingId,
+		resumeDocumentId: formText(formData, "resumeDocumentId"),
+		sharingAcknowledged,
+	};
+
+	if (!consent) {
+		const message = "Confirm the consent statement before submitting.";
+
+		return fail(400, {
+			error: message,
+			fieldErrors: { consent: message },
+			values: candidate,
+		});
+	}
+
+	if (!sharingAcknowledged) {
+		const message = "Confirm the sharing acknowledgment before submitting.";
+
+		return fail(400, {
+			error: message,
+			fieldErrors: { sharingAcknowledged: message },
+			values: candidate,
+		});
+	}
+
+	const decoded = await decodeWith(applySchema, {
+		...candidate,
+		consent: true,
+		sharingAcknowledged: true,
+	});
+
+	if (!decoded.ok) {
+		return decoded.response;
+	}
+
+	const result = await runServerEffect(
+		applyToPosting({
+			actor,
+			consent: true,
+			coverNote: decoded.value.coverNote ?? null,
+			endorsementDocumentId: decoded.value.endorsementDocumentId,
+			postingId,
+			resumeDocumentId: decoded.value.resumeDocumentId,
+			sharingAcknowledged: true,
+		})
+	);
+
+	if (!result.ok) {
+		return failureResponse(result.error, candidate);
+	}
+
+	const row = result.value;
+
+	setStudentFlash(
+		cookies,
+		`${row.companyName} — ${row.postingTitle}. Submitted ${formatStudentDateTime(row.submittedAt)}.`,
+		{
+			link: {
+				href: `/student/applications/${row.applicationId}`,
+				label: "View application",
+			},
+			title: "Application submitted",
+			tone: "success",
+		}
+	);
+	redirect(303, `/student/applications/${row.applicationId}`);
+};

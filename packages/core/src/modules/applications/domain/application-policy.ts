@@ -105,6 +105,17 @@ export const eligibilityProblems = (facts: EligibilityFacts) => {
 export const consentText =
   "I agree that the company may read my resume and endorsement letter.";
 
+export const sharingAcknowledgmentText =
+  "I agree to share my resume, endorsement letter and application details with this employer for this application.";
+
+export const applicationAcknowledgmentVersion = "1";
+
+export const resumeMaxBytes = 5 * 1024 * 1024;
+
+export const endorsementMaxBytes = 10 * 1024 * 1024;
+
+export const coverNoteMaxLength = 1000;
+
 export const offerDeadlineIsValid = (deadline: Date, now: Date = new Date()) =>
   deadline.getTime() > now.getTime();
 

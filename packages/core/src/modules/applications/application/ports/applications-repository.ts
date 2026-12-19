@@ -1,7 +1,14 @@
 import type {
   ApplicationDetail,
   ApplicationRow,
+  OfferAcceptanceConfirmation,
   OfferRow,
+  StudentApplicationDetail,
+  StudentApplicationListItem,
+  StudentApplyContext,
+  StudentDocumentLibrary,
+  StudentOfferDetail,
+  StudentOfferRow,
 } from "@core/modules/applications/domain/application";
 import type {
   ApplicationStatus,
@@ -15,9 +22,11 @@ import type { Effect } from "effect";
 export interface ApplyInput {
   actorId: string;
   consent: boolean;
+  coverNote?: string | null;
   endorsementDocumentId: string;
   postingId: string;
   resumeDocumentId: string;
+  sharingAcknowledged?: boolean;
 }
 
 export interface InterviewInput {
@@ -38,6 +47,12 @@ export interface ExpiredOfferResult {
   applicationStatus: ApplicationStatus;
   offerId: string;
   responseDeadline: string;
+}
+
+export interface OfferResponseValue {
+  application: ApplicationRow;
+  confirmation: OfferAcceptanceConfirmation | null;
+  offer: OfferRow;
 }
 
 export interface ApplicationsRepositoryContract {
@@ -63,13 +78,12 @@ export interface ApplicationsRepositoryContract {
     query: ApplicationsQuery
   ) => Effect.Effect<ApplicationRow[], AppError>;
   readonly respondOffer: (input: {
+    acknowledged?: boolean;
     actor: Actor;
     offerId: string;
+    reason?: string | null;
     response: "accept" | "decline";
-  }) => Effect.Effect<
-    { application: ApplicationRow; offer: OfferRow },
-    AppError
-  >;
+  }) => Effect.Effect<OfferResponseValue, AppError>;
 
   readonly reviewApplication: (input: {
     actor: Actor;
@@ -96,6 +110,71 @@ export interface ApplicationsRepositoryContract {
     reason: string;
   }) => Effect.Effect<
     { application: ApplicationRow; offer: OfferRow },
+    AppError
+  >;
+
+  readonly listStudentApplications: (input: {
+    actor: Actor;
+  }) => Effect.Effect<StudentApplicationListItem[], AppError>;
+
+  readonly getStudentPublicKey: (input: {
+    actor: Actor;
+  }) => Effect.Effect<string, AppError>;
+
+  readonly getStudentApplicationDetail: (input: {
+    actor: Actor;
+    applicationId: string;
+  }) => Effect.Effect<StudentApplicationDetail, AppError>;
+
+  readonly getStudentApplyContext: (input: {
+    actor: Actor;
+    postingId: string;
+  }) => Effect.Effect<StudentApplyContext, AppError>;
+
+  readonly listStudentDocuments: (input: {
+    actor: Actor;
+  }) => Effect.Effect<StudentDocumentLibrary, AppError>;
+
+  readonly recordStudentDocumentUpload: (input: {
+    actor: Actor;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    storageKey: string;
+    type: "endorsement_letter" | "resume";
+  }) => Effect.Effect<{ documentId: string; scanStatus: "pending" }, AppError>;
+
+  readonly confirmInterview: (input: {
+    actor: Actor;
+    applicationId: string;
+  }) => Effect.Effect<StudentApplicationDetail, AppError>;
+
+  readonly requestInterviewReschedule: (input: {
+    actor: Actor;
+    applicationId: string;
+    reason: string;
+  }) => Effect.Effect<StudentApplicationDetail, AppError>;
+
+  readonly listStudentOffers: (input: {
+    actor: Actor;
+  }) => Effect.Effect<StudentOfferRow[], AppError>;
+
+  readonly getStudentOfferDetail: (input: {
+    actor: Actor;
+    offerId: string;
+  }) => Effect.Effect<StudentOfferDetail, AppError>;
+
+  readonly compareStudentOffers: (input: {
+    actor: Actor;
+    offerIds: string[];
+  }) => Effect.Effect<StudentOfferRow[], AppError>;
+
+  readonly getStudentApplicationDocument: (input: {
+    actor: Actor;
+    applicationId: string;
+    documentId: string;
+  }) => Effect.Effect<
+    { fileName: string; mimeType: string; storageKey: string },
     AppError
   >;
 }
