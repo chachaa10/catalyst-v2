@@ -347,11 +347,13 @@ const readServices = async (now: number) => {
   const defs = [
     { id: "dashboard", label: "Dashboard", url: "http://127.0.0.1:4317/" },
     { id: "storage", label: "Storage stub", url: "http://127.0.0.1:9000/" },
-    ...offices.map((office) => ({
-      id: office.id,
-      label: `${office.name} app`,
-      url: `http://127.0.0.1:${office.port}/login`,
-    })),
+    ...offices
+      .filter((office) => office.id !== "m2")
+      .map((office) => ({
+        id: office.id,
+        label: `${office.name} app`,
+        url: `http://127.0.0.1:${office.port}/login`,
+      })),
   ];
 
   const value = await Promise.all(

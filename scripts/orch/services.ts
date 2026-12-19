@@ -30,11 +30,6 @@ const officeApps = [
     port: 5191,
   },
   {
-    dir: "/home/chalex/projects/wt-student-placement/apps/web",
-    id: "m2",
-    port: 5192,
-  },
-  {
     dir: "/home/chalex/projects/wt-student-work-account/apps/web",
     id: "m3",
     port: 5193,
