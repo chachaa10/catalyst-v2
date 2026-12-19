@@ -16,6 +16,7 @@ interface ServiceDef {
   command: string[];
   cwd: string;
   description: string;
+  env?: Record<string, string>;
   healthUrl: string;
   log: string;
   restartSec: number;
@@ -73,6 +74,7 @@ const services: ServiceDef[] = [
       ],
       cwd: office.dir,
       description: `Catalyst office ${office.id} dev server`,
+      env: { NODE_OPTIONS: "--max-old-space-size=768" },
       healthUrl: `http://127.0.0.1:${office.port}/login`,
       log: `unit-${office.id}-dev.log`,
       restartSec: 5,
@@ -118,6 +120,9 @@ const startService = (service: ServiceDef) => {
     `--property=StandardOutput=append:${logPath}`,
     `--property=StandardError=append:${logPath}`,
     `--setenv=PATH=${basePath}`,
+    ...Object.entries(service.env ?? {}).map(
+      ([key, value]) => `--setenv=${key}=${value}`
+    ),
     "--",
     ...service.command,
   ];
