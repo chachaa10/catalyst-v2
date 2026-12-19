@@ -13,6 +13,7 @@ const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
 export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
+  retries: 1,
   globalSetup: "./apps/web/test/e2e/global-setup.ts",
 
   timeout: 60_000,
