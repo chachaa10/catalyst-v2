@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 
 import {
   applicationStatuses,
+  coverNoteMaxLength,
   interviewModes,
   offerStatuses,
   reasonMaxLength,
@@ -14,6 +15,11 @@ export const interviewModeSchema = Schema.Literals(interviewModes);
 
 export const applySchema = Schema.Struct({
   consent: Schema.Literal(true),
+  coverNote: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isMaxLength(coverNoteMaxLength))
+    )
+  ),
   endorsementDocumentId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
@@ -23,6 +29,7 @@ export const applySchema = Schema.Struct({
   resumeDocumentId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+  sharingAcknowledged: Schema.Literal(true),
 });
 
 export const withdrawApplicationSchema = Schema.Struct({
@@ -86,10 +93,41 @@ export const withdrawOfferSchema = Schema.Struct({
 });
 
 export const respondOfferSchema = Schema.Struct({
+  acknowledged: Schema.optional(Schema.Literal(true)),
   offerId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
   response: Schema.Literals(["accept", "decline"]),
+});
+
+export const confirmInterviewSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const requestInterviewRescheduleSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+});
+
+export const compareOffersSchema = Schema.Struct({
+  offerIds: Schema.Array(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
 });
 
 export const expireOffersSchema = Schema.Struct({
@@ -124,6 +162,18 @@ export type WithdrawOfferPayload = Schema.Schema.Type<
 >;
 
 export type RespondOfferPayload = Schema.Schema.Type<typeof respondOfferSchema>;
+
+export type ConfirmInterviewPayload = Schema.Schema.Type<
+  typeof confirmInterviewSchema
+>;
+
+export type RequestInterviewReschedulePayload = Schema.Schema.Type<
+  typeof requestInterviewRescheduleSchema
+>;
+
+export type CompareOffersPayload = Schema.Schema.Type<
+  typeof compareOffersSchema
+>;
 
 export type ApplicationListQuery = Schema.Schema.Type<
   typeof applicationListQuerySchema
