@@ -153,8 +153,11 @@ const auditDataFor = (input: AuditInput) => {
   };
 };
 
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
 const parseRequestId = (value: string | null | undefined) => {
-  if (!hasText(value)) {
+  if (!hasText(value) || !uuidPattern.test(value)) {
     return null;
   }
 
