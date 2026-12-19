@@ -33,13 +33,6 @@ const offices = [
     agentFile: "665681dd-2659-4ea.output",
   },
   {
-    id: "m2",
-    name: "Placement",
-    port: 5192,
-    worktree: "/home/chalex/projects/wt-student-placement",
-    agentFile: "96a8b443-d8de-438.output",
-  },
-  {
     id: "m3",
     name: "Work & Account",
     port: 5193,
