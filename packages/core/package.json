@@ -11,6 +11,7 @@
     "./documents": "./src/modules/documents/documents.public.ts",
     "./documents/contract": "./src/modules/documents/documents.contract.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
+    "./identity-client": "./src/modules/identity/identity.client.ts",
     "./internships": "./src/modules/internships/internships.public.ts",
     "./internships/contract": "./src/modules/internships/internships.contract.ts",
     "./identity/contract": "./src/modules/identity/identity.contract.ts",

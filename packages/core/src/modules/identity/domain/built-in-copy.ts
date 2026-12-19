@@ -7,6 +7,10 @@ export interface TermsSection {
   readonly noteLabel?: string;
 }
 
+export const builtInVersion = "built-in";
+
+export const builtInUpdated = "Unpublished";
+
 export interface BuiltInCopy {
   readonly title: string;
   readonly summary: string;

@@ -2,8 +2,14 @@ import { createHash } from "node:crypto";
 
 import { Result, Schema } from "effect";
 
-import { builtInTerms } from "./built-in-copy.js";
+import {
+  builtInTerms,
+  builtInUpdated,
+  builtInVersion,
+} from "./built-in-copy.js";
 import type { BuiltInCopy, TermsSection } from "./built-in-copy.js";
+
+export { builtInUpdated, builtInVersion } from "./built-in-copy.js";
 
 interface PublishedTerms {
   readonly effectiveAt: Date;
@@ -49,10 +55,6 @@ export const isCompleteCopy = (text: string | null | undefined) => {
     Result.isSuccess(parsed) && wordsIn(parsed.success) >= completeCopyWordCount
   );
 };
-
-export const builtInVersion = "built-in";
-
-export const builtInUpdated = "Unpublished";
 
 export interface ApprovedCopy {
   readonly title: string;

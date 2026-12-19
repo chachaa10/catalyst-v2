@@ -2,7 +2,7 @@ import {
   builtInTerms,
   builtInUpdated,
   builtInVersion,
-} from "@catalyst-v2/core/identity";
+} from "@catalyst-v2/core/identity-client";
 
 import type { SchoolDocument } from "./document-content.js";
 
