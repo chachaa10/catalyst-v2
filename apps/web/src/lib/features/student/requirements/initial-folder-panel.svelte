@@ -25,6 +25,11 @@
 			/\b(closed|read-only)\b/i.test(reason)
 		)
 	);
+	const allDone = $derived(
+		folder.items.every((item) =>
+			["approved", "submitted", "under_review"].includes(item.statusKey)
+		)
+	);
 </script>
 
 <div class="flex flex-col gap-4 px-4 py-4 sm:px-5">
@@ -154,7 +159,7 @@
 			<p class="max-w-2xl text-sm text-muted-foreground">
 				This placement is closed. Initial folder records are read-only.
 			</p>
-		{:else if folder.blockedReasons.length === 0}
+		{:else if allDone}
 			<p class="max-w-2xl text-sm text-muted-foreground">
 				All initial documents are submitted or approved. No folder
 				submission is needed.
