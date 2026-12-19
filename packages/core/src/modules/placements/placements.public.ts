@@ -311,3 +311,59 @@ export type {
   EndPlacementInput,
   PlacementListQuery,
 } from "./placements.contract";
+
+export { createExternalRegistrationService } from "./application/external-registration";
+
+export type {
+  CompanyStepResult,
+  CreateDraftServiceInput,
+  ExternalConfirmationView,
+  ExternalDashboardView,
+  ExternalRequestDetailView,
+  ExternalRequestListItem,
+  SaveCompanyStepServiceInput,
+  SaveDocumentsServiceInput,
+} from "./application/external-registration";
+
+export {
+  acknowledgeSchema,
+  companyModes,
+  dateOrderProblem,
+  supervisorContactOf,
+  companyStepSchema,
+  createDraftNewSchema,
+  createDraftVerifiedSchema,
+  discardSchema,
+  evidenceSchema,
+  evidenceTypeLabels,
+  evidenceTypes,
+  externalCompanyReviewStatuses,
+  externalRequestMetadataSchema,
+  externalRequestStatuses,
+  internshipSchema,
+  newCompanySchema,
+  requestIdSchema,
+  supervisorSchema,
+  verifiedCompanySelectionSchema,
+  withdrawSchema,
+} from "./domain/external-registration";
+
+export type {
+  CompanyMode,
+  CompanyStepInput,
+  CreateDraftNewInput,
+  CreateDraftVerifiedInput,
+  DuplicateMatch,
+  DuplicateReason,
+  EvidenceInput,
+  EvidenceType,
+  ExternalCompanyReviewStatus,
+  ExternalRequestMetadata,
+  ExternalRequestStatus,
+  FeedbackSection,
+  InternshipInput,
+  NewCompanyInput,
+  SupervisorInput,
+  VerifiedCompanyOption,
+  WithdrawInput,
+} from "./domain/external-registration";
