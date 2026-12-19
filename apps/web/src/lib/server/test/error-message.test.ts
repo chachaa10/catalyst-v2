@@ -1,19 +1,58 @@
-import { redirect } from "@sveltejs/kit";
-import { Effect, Schema } from "effect";
+import type { AppServices } from "@catalyst-v2/core/layers";
+import { isHttpError, redirect } from "@sveltejs/kit";
+import { Data, Effect, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { appErrorMessage, appErrorStatus } from "@/lib/server/admin.server";
-import {
-  errorStatusFor,
-  humanizeError,
-  humanizeFieldErrors,
-} from "@/lib/server/error-message.server";
+import type { ServerEffectResult } from "@/lib/server/effect-result.server";
+import type { Failure, Outcome } from "@/lib/server/error-message.server";
 
 vi.mock(import("@/lib/server/admin-actor"), () => ({
   loadAdminActor: () => {
     throw new Error("loadAdminActor is stubbed in unit tests.");
   },
 }));
+
+type RunnerResult =
+  | { readonly error: unknown; readonly ok: false }
+  | { readonly ok: true; readonly value: unknown };
+
+interface Runner {
+  result: RunnerResult;
+}
+
+const runner: Runner = {
+  result: { ok: true, value: undefined },
+};
+
+const isRunnerResult = <A>(
+  value: RunnerResult,
+  effect: Effect.Effect<A, unknown, AppServices> | undefined
+): value is ServerEffectResult<A> => "ok" in value && effect !== undefined;
+
+vi.doMock(import("@/lib/server/effect-result.server"), () => ({
+  runServerEffect: async <A>(
+    effect?: Effect.Effect<A, unknown, AppServices>
+  ) => {
+    const { result } = runner;
+
+    if (!isRunnerResult<A>(result, effect)) {
+      throw new Error("Expected a runner result.");
+    }
+
+    const resolved = await Promise.resolve(result);
+
+    return resolved;
+  },
+}));
+
+const { appErrorMessage, appErrorStatus } =
+  await import("@/lib/server/admin.server");
+
+const { diagnose, humanizeError, humanizeFieldErrors, resolve } =
+  await import("@/lib/server/error-message.server");
+
+const { ojtFailureStatus, requireOjt } =
+  await import("@/lib/server/ojt/result.server");
 
 const termSchema = Schema.Struct({
   endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
@@ -320,8 +359,8 @@ describe(humanizeFieldErrors, () => {
   });
 });
 
-describe(errorStatusFor, () => {
-  it("maps every coded cause to its status", () => {
+describe(diagnose, () => {
+  it("applies one canonical status table to every failure code", () => {
     const cases: readonly (readonly [string, number])[] = [
       ["VALIDATION", 400],
       ["UNAUTHORIZED", 401],
@@ -329,25 +368,162 @@ describe(errorStatusFor, () => {
       ["NOT_FOUND", 404],
       ["CONFLICT", 409],
       ["UNAVAILABLE", 503],
+      ["DATABASE", 500],
+      ["INTERNAL", 500],
     ];
 
     for (const [code, status] of cases) {
-      expect(errorStatusFor({ code, message: "Plain message." })).toBe(status);
-    }
+      const failure = diagnose({ code, message: "Plain message." });
 
-    expect(errorStatusFor({ code: "DATABASE", message: "Plain." })).toBe(500);
-    expect(errorStatusFor({ message: "Plain." })).toBe(500);
-    expect(errorStatusFor(new Error("boom"))).toBe(500);
+      expect(failure.code).toBe(code);
+      expect(failure.status).toBe(status);
+      expect(failure.case).toBe("fail");
+      expect(failure.message).toBe("Plain message.");
+      expect(Object.keys(failure).toSorted()).toStrictEqual([
+        "case",
+        "code",
+        "message",
+        "status",
+      ]);
+    }
+  });
+
+  it("keeps UNAVAILABLE distinct from INTERNAL", () => {
+    const unavailable = diagnose({
+      code: "UNAVAILABLE",
+      message: "The service is unavailable.",
+    });
+
+    expect(unavailable.code).toBe("UNAVAILABLE");
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.code).not.toBe("INTERNAL");
+  });
+
+  it("maps an unknown cause to INTERNAL 500 with the plain fallback", () => {
+    const logged = vi.spyOn(console, "error");
+
+    try {
+      const cause = new Error("raw boom");
+      const failure = diagnose(cause);
+
+      expect(failure.code).toBe("INTERNAL");
+      expect(failure.status).toBe(500);
+      expect(failure.case).toBe("fail");
+      expect(failure.message).toBe(
+        "We could not complete that request. Try again."
+      );
+      expect(logged).toHaveBeenCalledWith("[humanize-error]", cause);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("maps a schema cause to VALIDATION 400 with field errors", () => {
+    const failure = diagnose(
+      decodeFailure({
+        endsAt: "",
+        name: "abc",
+        semester: "first",
+        startsAt: "",
+      }),
+      termLabels
+    );
+
+    expect(failure.code).toBe("VALIDATION");
+    expect(failure.status).toBe(400);
+    expect(failure.case).toBe("fail");
+    expect(failure.fieldErrors).toStrictEqual({
+      endsAt: "Enter an end date.",
+      startsAt: "Enter a start date.",
+    });
+  });
+
+  it("keeps schema messages humanized and free of raw causes", () => {
+    const failure = diagnose(
+      decodeFailure({
+        endsAt: "",
+        name: "abc",
+        semester: "first",
+        startsAt: "",
+      }),
+      termLabels
+    );
+
+    expect(failure.message).toContain("Enter an end date.");
+    expect(failure.message).toContain("Enter a start date.");
+    expect(failure.message).not.toContain("Expected");
+    expect(failure).not.toHaveProperty("cause");
   });
 });
+
+const failureOf = <A>(outcome: Outcome<A>) => {
+  if (outcome.ok) {
+    throw new Error("Expected a failure outcome.");
+  }
+
+  const failure: Failure = outcome.failure;
+
+  return failure;
+};
 
 const thrownBy = (thunk: () => void) =>
   Effect.runSync(
     Effect.catchDefect(Effect.sync(thunk), (defect) => Effect.succeed(defect))
   );
 
+class Rejected extends Data.TaggedError("Rejected")<{
+  readonly cause: unknown;
+}> {}
+
 describe("admin server funnel", () => {
-  it("returns field sentences and status 400 for a schema failure", () => {
+  it("returns a two-entry Outcome on success", async () => {
+    runner.result = { ok: true, value: { id: "term-1" } };
+
+    const success = await resolve(Effect.succeed({ id: "term-1" }));
+
+    expect(success).toStrictEqual({ ok: true, value: { id: "term-1" } });
+    expect(Object.keys(success).toSorted()).toStrictEqual(["ok", "value"]);
+  });
+
+  it("returns a two-entry Outcome with a flat failure", async () => {
+    runner.result = {
+      error: { code: "CONFLICT", message: "Already exists." },
+      ok: false,
+    };
+
+    const outcome = await resolve(
+      Effect.fail({ code: "CONFLICT", message: "Already exists." })
+    );
+
+    expect(Object.keys(outcome).toSorted()).toStrictEqual(["failure", "ok"]);
+    expect(failureOf(outcome)).toStrictEqual({
+      case: "fail",
+      code: "CONFLICT",
+      message: "Already exists.",
+      status: 409,
+    });
+    expect(failureOf(outcome)).not.toHaveProperty("cause");
+  });
+
+  it("lets the caller select a case by code without deciding transport", async () => {
+    runner.result = {
+      error: { code: "NOT_FOUND", message: "No such term." },
+      ok: false,
+    };
+
+    const outcome = await resolve(
+      Effect.fail({ code: "NOT_FOUND", message: "No such term." }),
+      { byCode: { NOT_FOUND: "empty" } }
+    );
+
+    const failure = failureOf(outcome);
+
+    expect(failure.case).toBe("empty");
+    expect(failure.code).toBe("NOT_FOUND");
+    expect(failure.status).toBe(404);
+  });
+
+  it("returns field sentences for a schema failure", () => {
     const failure = decodeFailure({
       endsAt: "",
       semester: "first",
@@ -359,13 +535,35 @@ describe("admin server funnel", () => {
     expect(message).toContain("Enter an end date.");
     expect(message).toContain("Enter a start date.");
     expect(message).not.toContain("Expected");
-    expect(appErrorStatus(failure)).toBe(400);
+    expect(Object.keys(diagnose(failure)).toSorted()).toStrictEqual([
+      "case",
+      "code",
+      "fieldErrors",
+      "message",
+      "status",
+    ]);
   });
 
-  it("rethrows control flow causes unchanged", () => {
+  it("reports the canonical status through the admin adapter", () => {
+    const failure = decodeFailure({
+      endsAt: "",
+      semester: "first",
+      startsAt: "",
+    });
+
+    expect(appErrorStatus(failure)).toBe(400);
+    expect(appErrorStatus({ code: "UNAVAILABLE", message: "Plain." })).toBe(
+      503
+    );
+    expect(appErrorStatus({ code: "DATABASE", message: "Plain." })).toBe(500);
+  });
+
+  it("rethrows control flow causes unchanged", async () => {
     const thrown = thrownBy(() => redirect(307, "/login"));
 
     expect(thrown).toBeDefined();
+
+    runner.result = { error: thrown, ok: false };
 
     const caughtMessage = thrownBy(() => {
       appErrorMessage(thrown);
@@ -378,5 +576,37 @@ describe("admin server funnel", () => {
     });
 
     expect(caughtStatus).toBe(thrown);
+
+    const caughtDiagnose = thrownBy(() => {
+      diagnose(thrown);
+    });
+
+    expect(caughtDiagnose).toBe(thrown);
+
+    const caughtResolve = await Effect.runPromise(
+      Effect.flip(
+        Effect.tryPromise({
+          catch: (error) => new Rejected({ cause: error }),
+          try: async () => await resolve(Effect.succeed(null)),
+        })
+      )
+    );
+
+    expect(caughtResolve.cause).toBe(thrown);
+  });
+});
+
+describe("OJT failure transport", () => {
+  it("maps a status-less failure through the canonical table in requireOjt", () => {
+    const failure: Failure = { code: "NOT_FOUND", message: "Missing." };
+
+    expect(ojtFailureStatus(failure)).toBe(404);
+
+    const thrown = thrownBy(() => {
+      requireOjt({ failure, ok: false });
+    });
+
+    expect(isHttpError(thrown)).toBeTruthy();
+    expect(isHttpError(thrown) ? thrown.status : null).toBe(404);
   });
 });

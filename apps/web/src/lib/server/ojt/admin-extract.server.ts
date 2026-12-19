@@ -23,8 +23,9 @@ import { createStudentAccounts } from "@catalyst-v2/core/students";
 import { Schema } from "effect";
 
 import { feedback } from "#lib/feedback/register.ts";
-import { appErrorMessage, appErrorStatus } from "@/lib/server/admin.server.js";
+import { appErrorMessage } from "@/lib/server/admin.server.js";
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
+import { diagnose } from "@/lib/server/error-message.server.js";
 
 export { feedback } from "#lib/feedback/register.ts";
 
@@ -76,6 +77,18 @@ type ExportOjtAggregateCsvResult =
   | { body: string; filename: string; ok: true }
   | { message: string; ok: false; status: number };
 
+const exportFailureOf = (cause: unknown) => {
+  const failure = diagnose(cause);
+
+  const result: ExportOjtAggregateCsvResult = {
+    message: failure.message,
+    ok: false,
+    status: failure.status ?? 500,
+  };
+
+  return result;
+};
+
 export const exportOjtAggregateCsv = async (
   actor: Actor,
   raw: { program: string | null; status: string | null; term: string | null }
@@ -86,19 +99,11 @@ export const exportOjtAggregateCsv = async (
   ]);
 
   if (!programs.ok) {
-    return {
-      message: appErrorMessage(programs.error),
-      ok: false,
-      status: appErrorStatus(programs.error),
-    } satisfies ExportOjtAggregateCsvResult;
+    return exportFailureOf(programs.error);
   }
 
   if (!terms.ok) {
-    return {
-      message: appErrorMessage(terms.error),
-      ok: false,
-      status: appErrorStatus(terms.error),
-    } satisfies ExportOjtAggregateCsvResult;
+    return exportFailureOf(terms.error);
   }
 
   const filter = sanitizeReportFilter({
@@ -112,11 +117,7 @@ export const exportOjtAggregateCsv = async (
   const result = await runServerEffect(exportOjtAggregate({ actor, filter }));
 
   if (!result.ok) {
-    return {
-      message: appErrorMessage(result.error),
-      ok: false,
-      status: appErrorStatus(result.error),
-    } satisfies ExportOjtAggregateCsvResult;
+    return exportFailureOf(result.error);
   }
 
   return {

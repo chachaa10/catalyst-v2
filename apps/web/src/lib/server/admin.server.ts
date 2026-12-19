@@ -1,13 +1,5 @@
-import type { HttpError, Redirect } from "@sveltejs/kit";
-import { isHttpError, isRedirect } from "@sveltejs/kit";
-
 import { loadAdminActor } from "./admin-actor";
-import { errorStatusFor, humanizeError } from "./error-message.server";
-
-const isControlFlow = (
-  cause: unknown
-): cause is Error & (HttpError | Redirect) =>
-  isHttpError(cause) || isRedirect(cause);
+import { diagnose, isControlFlow } from "./error-message.server";
 
 export const requireAdmin = async (headers: Headers) => {
   const { actor, session } = await loadAdminActor(headers);
@@ -20,7 +12,7 @@ export const appErrorStatus = (cause: unknown) => {
     throw cause;
   }
 
-  return errorStatusFor(cause);
+  return diagnose(cause).status ?? 500;
 };
 
 export const appErrorMessage = (cause: unknown) => {
@@ -28,5 +20,5 @@ export const appErrorMessage = (cause: unknown) => {
     throw cause;
   }
 
-  return humanizeError(cause);
+  return diagnose(cause).message;
 };

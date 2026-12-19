@@ -1,3 +1,4 @@
+import type { VerificationCaseDetail } from "@catalyst-v2/core/verification";
 import {
   assignCase,
   assignCaseSchema,
@@ -9,19 +10,15 @@ import {
   reopenCaseSchema,
 } from "@catalyst-v2/core/verification";
 import { fail, redirect } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
+import { formatStatus } from "#lib/admin/format.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { setFlash } from "#lib/server/flash.server.ts";
+import { decide, field } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import {
-  verificationAssignChanges,
-  verificationReassignChanges,
-  verificationReopenChanges,
-} from "./edit-changes";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
@@ -52,38 +49,43 @@ export const actions = {
       return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
-    const [beforeResult, managersResult] = await Promise.all([
-      runServerEffect(getCase({ actor, caseId: decoded.value.caseId })),
-      runServerEffect(listCompanyManagers({ actor })),
-    ]);
+    const managersResult = await runServerEffect(
+      listCompanyManagers({ actor })
+    );
 
-    const result = await runServerEffect(
-      assignCase({
-        actor,
-        caseId: decoded.value.caseId,
-        company_managerId: decoded.value.company_managerId,
+    const nextManagerName = managersResult.ok
+      ? (managersResult.value.find(
+          (manager) => manager.id === decoded.value.company_managerId
+        )?.name ?? null)
+      : null;
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getCase({ actor, caseId: decoded.value.caseId })),
+        changes: (before: VerificationCaseDetail, after: string | null) =>
+          after === null
+            ? []
+            : [field("Company manager", before.company_managerName, after)],
+        cookies,
+        noChangesText: () =>
+          "Company manager assigned to this case. The manager now owns the case.",
+        text: () =>
+          "Company manager assigned to this case. The manager now owns the case.",
+        title: "Case assigned",
+        write: Effect.as(
+          assignCase({
+            actor,
+            caseId: decoded.value.caseId,
+            company_managerId: decoded.value.company_managerId,
+          }),
+          nextManagerName
+        ),
       })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
-
-    const changes =
-      beforeResult.ok && beforeResult.value !== null && managersResult.ok
-        ? verificationAssignChanges(
-            beforeResult.value.company_managerName,
-            managersResult.value.find(
-              (manager) => manager.id === decoded.value.company_managerId
-            )?.name ?? null
-          )
-        : [];
-
-    setFlash(
-      cookies,
-      "Company manager assigned to this case. The manager now owns the case.",
-      { changes, title: "Case assigned" }
-    );
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },
@@ -101,39 +103,44 @@ export const actions = {
       return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
-    const [beforeResult, managersResult] = await Promise.all([
-      runServerEffect(getCase({ actor, caseId: decoded.value.caseId })),
-      runServerEffect(listCompanyManagers({ actor })),
-    ]);
+    const managersResult = await runServerEffect(
+      listCompanyManagers({ actor })
+    );
 
-    const result = await runServerEffect(
-      reassignCase({
-        actor,
-        caseId: decoded.value.caseId,
-        company_managerId: decoded.value.company_managerId,
-        reason: decoded.value.reason,
+    const nextManagerName = managersResult.ok
+      ? (managersResult.value.find(
+          (manager) => manager.id === decoded.value.company_managerId
+        )?.name ?? null)
+      : null;
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getCase({ actor, caseId: decoded.value.caseId })),
+        changes: (before: VerificationCaseDetail, after: string | null) =>
+          after === null
+            ? []
+            : [field("Company manager", before.company_managerName, after)],
+        cookies,
+        noChangesText: () =>
+          "Company manager reassigned for this case. The new manager now owns the case.",
+        text: () =>
+          "Company manager reassigned for this case. The new manager now owns the case.",
+        title: "Case reassigned",
+        write: Effect.as(
+          reassignCase({
+            actor,
+            caseId: decoded.value.caseId,
+            company_managerId: decoded.value.company_managerId,
+            reason: decoded.value.reason,
+          }),
+          nextManagerName
+        ),
       })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
-
-    const changes =
-      beforeResult.ok && beforeResult.value !== null && managersResult.ok
-        ? verificationReassignChanges(
-            beforeResult.value.company_managerName,
-            managersResult.value.find(
-              (manager) => manager.id === decoded.value.company_managerId
-            )?.name ?? null
-          )
-        : [];
-
-    setFlash(
-      cookies,
-      "Company manager reassigned for this case. The new manager now owns the case.",
-      { changes, title: "Case reassigned" }
-    );
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },
@@ -151,34 +158,37 @@ export const actions = {
       return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
-    const beforeResult = await runServerEffect(
-      getCase({ actor, caseId: decoded.value.caseId })
-    );
-
-    const result = await runServerEffect(
-      reopenCase({
-        actor,
-        caseId: decoded.value.caseId,
-        reason: decoded.value.reason,
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getCase({ actor, caseId: decoded.value.caseId })),
+        changes: (before, after) =>
+          before.status === null ||
+          before.status === undefined ||
+          after.status === null ||
+          after.status === undefined
+            ? []
+            : [
+                field(
+                  "Status",
+                  formatStatus(before.status),
+                  formatStatus(after.status)
+                ),
+              ],
+        cookies,
+        noChangesText: () => "Case reopened. Work on this case can continue.",
+        text: () => "Case reopened. Work on this case can continue.",
+        title: "Case reopened",
+        write: reopenCase({
+          actor,
+          caseId: decoded.value.caseId,
+          reason: decoded.value.reason,
+        }),
       })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
-
-    const changes =
-      beforeResult.ok && beforeResult.value !== null
-        ? verificationReopenChanges(
-            beforeResult.value.status,
-            result.value.status
-          )
-        : [];
-
-    setFlash(cookies, "Case reopened. Work on this case can continue.", {
-      changes,
-      title: "Case reopened",
-    });
 
     return redirect(307, `/admin/verification/${decoded.value.caseId}`);
   },

@@ -428,6 +428,9 @@ test.describe("admin decisions", () => {
     await expect(
       page.getByText("Case assigned", { exact: true })
     ).toBeVisible();
+    await expect(page.locator("body")).toContainText(
+      `Company manager: — → ${DEC_MANAGER_ALPHA_NAME}`
+    );
     await expect(
       page
         .locator('section[aria-label="Case facts"]')
@@ -450,6 +453,9 @@ test.describe("admin decisions", () => {
     await expect(
       page.getByText("Case reassigned", { exact: true })
     ).toBeVisible();
+    await expect(page.locator("body")).toContainText(
+      `Company manager: ${DEC_MANAGER_ALPHA_NAME} → ${DEC_MANAGER_BETA_NAME}`
+    );
     await expect(
       page
         .locator('section[aria-label="Case facts"]')
@@ -491,6 +497,9 @@ test.describe("admin decisions", () => {
     await expect(
       page.getByText("Case reopened", { exact: true })
     ).toBeVisible();
+    await expect(page.locator("body")).toContainText(
+      "Status: Rejected → Submitted"
+    );
     await expect(
       page
         .locator('section[aria-label="Case facts"]')

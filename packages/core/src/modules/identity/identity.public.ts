@@ -18,7 +18,31 @@ export { assignRole } from "./application/assign-role";
 
 export { getActor } from "./application/get-actor";
 
-export { acceptTerms, getTermsStatus } from "./application/terms";
+export { acknowledgeTerms, termsAcknowledgement } from "./application/terms";
+
+export type { AcknowledgeTermsInput } from "./application/terms";
+
+export type { BuiltInCopy, TermsSection } from "./domain/built-in-copy";
+
+export { builtInPrivacyNotice, builtInTerms } from "./domain/built-in-copy";
+
+export type {
+  AcknowledgementSnapshot,
+  ApprovedCopy,
+  TermsAcknowledgement,
+  TermsHold,
+} from "./domain/terms-policy";
+
+export {
+  buildTermsAcknowledgement,
+  builtInUpdated,
+  builtInVersion,
+  completeCopyWordCount,
+  isCompleteCopy,
+  stampCopy,
+  termsHoldToken,
+  wordsIn,
+} from "./domain/terms-policy";
 
 export {
   listPermissionMatrix,
@@ -84,6 +108,7 @@ export {
 } from "./domain/staff";
 
 export {
+  acknowledgeTermsSchema,
   actorSchema,
   assignRoleSchema,
   deactivateAccountSchema,
@@ -93,13 +118,16 @@ export {
   savePermissionMatrixSchema,
   scopeTypeSchema,
   staffRoleSchema,
+  termsAcknowledgementSchema,
 } from "./identity.contract";
 
 export type {
+  AcknowledgeTermsPayload,
   AssignRolePayload,
   DeactivateAccountPayload,
   InviteStaffPayload,
   SavePermissionMatrixPayload,
+  TermsAcknowledgementPayload,
 } from "./identity.contract";
 
 export { validateRoleScope } from "./domain/role-policy";

@@ -45,10 +45,22 @@ language only; it is not a specification.
   because a newer request replaced it, an applied change overtook it, or
   the record changed underneath it. It was filed validly and never judged
   on its merits: distinct from Cancelled (requester withdrew it) and from
-  Rejected (a reviewer refused it).
+  Rejected (a reviewer refused it). Only a correction request is
+  Superseded; an ordinary field edit or a replaced Terms version is not.
 - **Privacy request** — A data-subject request (access, correction,
   objection, erasure/blocking, portability, consent withdrawal) handled
-  with identity verification and a recorded decision.
+  with identity verification and a recorded decision. Routine
+  acknowledgement of a notice is not a Privacy request.
+
+## Terms
+
+- **Terms acknowledgement** — The recorded act by which a person with an
+  account agrees to the effective version of the Institution's Terms and
+  Conditions and acknowledges the Privacy Notice before continued use.
+  Not a Privacy request and not a Deployment.
+- **Approved copy** — Institution-approved text of a version of the Terms
+  or the Privacy Notice. Draft or placeholder text does not replace text
+  already in force.
 
 ## Placements
 
@@ -100,19 +112,25 @@ language only; it is not a specification.
 - **Needs revision** — A reviewer outcome for a document submission, time
   record, or weekly report that is wanted but returned for correction. The
   same submission or record continues; a corrected resubmission is
-  expected. Distinct from Rejection.
+  expected. Distinct from Rejection. It does not describe a change refused
+  by a Catalyst rule that preserves existing access.
 - **Rejection** — A reviewer outcome for a document submission, time
   record, or weekly report where that attempt fails on its merits: wrong
   document, invalid or unacceptable content. A recorded reason or feedback
   is required and history is preserved; any resubmission is a new attempt
   under the same logical submission or record. Distinct from Needs
-  revision.
+  revision and from a refusal produced by a Catalyst rule.
 
 ## Governance
 
-- **Audit log** — Append-only record of significant actions: actor, role,
-  action, entity, previous and new values, reason when required,
-  timestamp and request ID. Sensitive values are masked.
+- **Audit log** — Append-only durable record of significant actions:
+  actor, role, action, entity, previous and new values, reason when
+  required, timestamp and request ID. Sensitive values are masked. A
+  Consequence is not an Audit log entry.
+- **Consequence** — The user-facing account of a completed action: the
+  entity, what was done, and the previous and new values of only the
+  fields that changed. It belongs to that response and is not a kept
+  record.
 - **Archive** — Soft deletion that preserves the record and its history.
   Distinct from deactivation (account access) and from rejection,
   cancellation, termination or completion.
@@ -123,8 +141,12 @@ language only; it is not a specification.
   Withdrawn); a dormant **Company** (not Suspended by the Company
   Manager); a paused **Internship posting** (not Closed); a **Placement**
   paused mid-internship (not cancelled or terminated).
-- **Permission matrix** — The predefined, read-only statement of what each
-  role may do. Enforcement is server-side, deny-by-default.
+- **Permission matrix** — The Admin-maintained statement of what each role
+  may do. Every other role receives the effective permissions. Enforcement
+  is server-side, deny-by-default.
+- **Admin lockout** — A state in which no Admin can administer Catalyst. A
+  change that would produce it is refused while existing access stays in
+  effect.
 - **Protected information** — Identity and academic fields classified as
   self-editable, approval-required, Admin-controlled or system-controlled.
   Ownership alone does not grant permission to modify every field.

@@ -77,18 +77,13 @@
 	const showChangesAlert = $derived(
 		data.flash !== null &&
 		flashKey !== dismissedFlashKey &&
-		(data.flash.surface === "alert" || flashChanges.length >= 3),
+		data.flash.surface === "alert",
 	);
 
 	$effect(() => {
 		const { flash } = data;
 
-		if (
-			flash === null ||
-			flash.surface === "alert" ||
-			flashChanges.length >= 3 ||
-			flashKey === firedFlashKey
-		) {
+		if (flash === null || flash.surface === "alert" || flashKey === firedFlashKey) {
 			return;
 		}
 

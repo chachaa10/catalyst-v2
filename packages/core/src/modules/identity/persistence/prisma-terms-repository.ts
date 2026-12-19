@@ -1,8 +1,11 @@
 import type { Database } from "@catalyst-v2/db";
 import type { PolicyType, Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
-import type { TermsRepository } from "@core/modules/identity/application/ports/terms-repository";
-import { termsToAccept } from "@core/modules/identity/domain/terms-policy";
+import type {
+  TermsAcceptanceInput,
+  TermsRepository,
+  TermsSnapshot,
+} from "@core/modules/identity/application/ports/terms-repository";
 import { databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
@@ -51,10 +54,26 @@ const toPublished = (row: PolicyRow) => ({
   version: row.version,
 });
 
-const asTerms = (row: PublishedPolicy | null) =>
+const toEffective = (
+  row: PublishedPolicy | null
+): TermsSnapshot["effective"] =>
   row === null
     ? null
-    : { body: row.body, effectiveAt: row.effectiveAt, version: row.version };
+    : {
+        body: row.body,
+        effectiveAt: row.effectiveAt,
+        publishedAt: row.publishedAt,
+        version: row.version,
+      };
+
+const toAccepted = (row: PublishedPolicy | null): TermsSnapshot["accepted"] =>
+  row === null
+    ? null
+    : {
+        effectiveAt: row.effectiveAt,
+        publishedAt: row.publishedAt,
+        version: row.version,
+      };
 
 const currentPolicy = async (client: TermsClient, policyType: PolicyType) =>
   await client.policyDocument.findFirst({
@@ -78,37 +97,33 @@ const latestAccepted = async (client: TermsClient, userId: bigint) => {
   return acceptance === null ? null : toPublished(acceptance.termsPolicy);
 };
 
-const loadTerms = async (client: TermsClient, userId: string | null) => {
+const loadSnapshot = async (
+  client: TermsClient,
+  userId: string | null
+): Promise<TermsSnapshot> => {
   const currentRow = await currentPolicy(client, "terms_and_conditions");
   const current = currentRow === null ? null : toPublished(currentRow);
 
   if (current === null || userId === null) {
-    return { current: asTerms(current), pending: null };
+    return { accepted: null, effective: toEffective(current) };
   }
 
   const userIdBigInt = toBigIntId(userId);
 
   if (userIdBigInt === null) {
-    return { current: asTerms(current), pending: null };
+    return { accepted: null, effective: toEffective(current) };
   }
 
   const accepted = await latestAccepted(client, userIdBigInt);
-  const pending = termsToAccept(current, current, accepted);
 
-  return { current: asTerms(current), pending: asTerms(pending) };
+  return { accepted: toAccepted(accepted), effective: toEffective(current) };
 };
 
 const acceptedVersion = async (
   client: TermsClient,
-  userId: string,
+  userId: bigint,
   version: string
 ) => {
-  const userIdBigInt = toBigIntId(userId);
-
-  if (userIdBigInt === null) {
-    return false;
-  }
-
   const document = await client.policyDocument.findFirst({
     select: { id: true },
     where: {
@@ -124,7 +139,7 @@ const acceptedVersion = async (
 
   const acceptance = await client.policyAcceptance.findFirst({
     select: { id: true },
-    where: { termsPolicyId: document.id, userId: userIdBigInt },
+    where: { termsPolicyId: document.id, userId },
   });
 
   return acceptance !== null;
@@ -132,22 +147,27 @@ const acceptedVersion = async (
 
 const acceptTerms = async (
   client: AcceptClient,
-  userId: string,
-  version: string
+  input: TermsAcceptanceInput
 ) => {
-  const { pending } = await loadTerms(client, userId);
+  const userIdBigInt = toBigIntId(input.userId);
 
-  if (pending?.version !== version) {
-    const existing = await acceptedVersion(client, userId, version);
-
-    return pending === null && existing;
+  if (userIdBigInt === null) {
+    return false;
   }
 
   const termsRow = await currentPolicy(client, "terms_and_conditions");
-  const privacyRow = await currentPolicy(client, "data_privacy_notice");
-  const userIdBigInt = toBigIntId(userId);
 
-  if (termsRow === null || privacyRow === null || userIdBigInt === null) {
+  if (termsRow === null || termsRow.version !== input.version) {
+    return await acceptedVersion(client, userIdBigInt, input.version);
+  }
+
+  if (await acceptedVersion(client, userIdBigInt, input.version)) {
+    return true;
+  }
+
+  const privacyRow = await currentPolicy(client, "data_privacy_notice");
+
+  if (privacyRow === null) {
     return false;
   }
 
@@ -167,11 +187,12 @@ const acceptTerms = async (
     });
     await appendAuditRow(client, {
       action: "identity.terms.accept",
-      actorId: userId,
-      actorRole: null,
-      metadata: { version },
+      actorId: input.userId,
+      actorRole: input.actorRole,
+      metadata: { version: input.version },
       outcome: "done",
-      targetId: userId,
+      requestId: input.requestId,
+      targetId: input.userId,
       targetType: "user",
     });
   }
@@ -181,19 +202,19 @@ const acceptTerms = async (
 
 export const createPrismaTermsRepository = (db: Database) =>
   ({
-    accept: (userId, version) =>
+    accept: (input) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not record Terms acceptance."),
         try: async () =>
           await db.$transaction(async (tx) => {
-            const accepted = await acceptTerms(tx, userId, version);
+            const accepted = await acceptTerms(tx, input);
 
-            return accepted ? "accepted" : "changed";
+            return accepted;
           }),
       }),
-    status: (userId) =>
+    load: (userId) =>
       Effect.tryPromise({
         catch: () => databaseError("Could not read the Terms."),
-        try: async () => await loadTerms(db, userId),
+        try: async () => await loadSnapshot(db, userId),
       }),
   }) satisfies TermsRepositoryContract;

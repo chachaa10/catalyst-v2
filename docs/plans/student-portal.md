@@ -1,6 +1,6 @@
 # Student portal delivery plan
 
-**Status** Rounds 1–12 approved. [Round 13 proposals](#round-13--consolidation-and-delivery-decisions) await confirmation. See the [delivery sequence](#proposed-delivery-order) and [evidence comparison](#evidence-and-decisions).
+**Status** Rounds 1–13 approved, including all nine [Round 13 decisions](#round-13--consolidation-and-delivery-decisions). See the [route and screen inventory](#route-and-screen-inventory), [delivery order](#delivery-order) and [evidence and decisions](#evidence-and-decisions). [student-portal-wbs.md](student-portal-wbs.md) tracks execution.
 
 ## Round 1 — Agreed direction
 
@@ -407,13 +407,13 @@ All 26 decisions are approved for the product plan. School policy determines the
 
 ## Round 13 — Consolidation and delivery decisions
 
-Rounds 1–12 define the approved product direction. The implementation sequence, technical proposals and unresolved cases below await review. The frozen requirements stay unchanged.
+Rounds 1–13 define the approved product direction. The implementation sequence, technical decisions and delivery plan below are approved. The frozen requirements stay unchanged. [student-portal-wbs.md](student-portal-wbs.md) tracks execution.
 
-### Proposed route and screen inventory
+### Route and screen inventory
 
 Only Home currently exists under `apps/web/src/routes/(student)/student/`. Paths below are relative to `/student` unless marked shared. Use public slugs for records and enforce ownership on reads, writes and downloads. Tabs, filters and selected items use URL state when appropriate. Reuse contextual panels instead of adding sidebar destinations.
 
-| Sidebar destination | Proposed pages | Primary responsibility |
+| Sidebar destination | Pages | Primary responsibility |
 | --- | --- | --- |
 | Home | `/`, `/schedule` | Next action, stage tracker, hours, readiness, deadlines, notices and activity |
 | Explore internships | `/postings`, `/postings/[posting]`, `/companies/[company]` | Search, matching, split view, full detail and company directory tab |
@@ -430,7 +430,7 @@ Only Home currently exists under `apps/web/src/routes/(student)/student/`. Paths
 | Announcements | `/announcements`, `/announcements/[announcement]` | Active and archived notices, acknowledgment and private inquiries |
 | Help and requests | `/requests`, `/requests/new`, `/requests/[request]`, `/concerns/[case]` | Request selection, tracking, reconsideration and separately authorized cases |
 
-| Other entry | Proposed pages |
+| Other entry | Pages |
 | --- | --- |
 | First session | `/onboarding` without the sidebar. Reuse shared login, recovery and policy pages. |
 | Header | `/inbox`, `/inbox/[thread]`, `/notifications` |
@@ -443,7 +443,7 @@ Only Home currently exists under `apps/web/src/routes/(student)/student/`. Paths
 - Internal offer acceptance and reviewed external confirmation share one transaction rule. Check the current student, eligibility, company, capacity where relevant and competing records. Create one placement with snapshots, close competitors, audit and enqueue notices together.
 - Confirmed → pending requirements → awaiting clearance → cleared for a future date → active → pending completion review → completed. A return reopens affected work. Hold and resume preserve authorized date ranges. Cancellation or termination ends the placement. A replacement has its own clearance and linked credit.
 - Use the student route guard and policy gate. Resolve the actor for every server operation. Keep routes thin, student presentation state in `lib/features/student`, shared UI in the design system and authorization in the owning Effect use case. Use Effect Schema, public facades, scoped transactions, safe errors and browser-safe imports.
-- [ADR 0002](../adr/0002-six-layer-slices.md) specifies remote functions. Current admin and auth routes use server loads and named form actions. The only remote file found is the design-system catalog. Proposed resolution for new student work is to follow current route conventions and record the transport decision in an ADR before implementation. Avoid a repository-wide migration.
+- [ADR 0002](../adr/0002-six-layer-slices.md) specifies remote functions. Current admin and auth routes use server loads and named form actions. The only remote file found is the design-system catalog. New student work follows the current route conventions of server loads and named actions, and the transport decision is recorded in an ADR before implementation. Avoid a repository-wide migration.
 - Compare the existing Prisma schema and migration chain against each use case. Reuse existing records where viable. Add incremental migrations for missing history, partial drafts, access constraints and credit provenance. Rehearse on disposable data. Preserve prior decisions without inventing missing signatures, review evidence or dates.
 
 ### Cross-role work and dependencies
@@ -459,16 +459,16 @@ Only Home currently exists under `apps/web/src/routes/(student)/student/`. Paths
 
 Build communication, permissions and exceptions alongside their owning records. Provide safe change and complaint handling before exposing a placement to real students. Never release either confirmation path before both enforce the single-placement invariant.
 
-### Prototype and collaboration proposal
+### Prototype and collaboration
 
 1. Review a clickable desktop slice with synthetic data. Link Home, both ways to obtain a placement, a returned requirement, active time entry, report review and completion. Include a state switcher for review only.
 2. Complete desktop coverage of onboarding, discovery, offers, requests, communication, holds and prior records. Review mobile equivalents, keyboard navigation, long content, errors and empty states before production integration.
-3. For parallel work, assign one integrator to shared contracts, migrations, permissions and lifecycle invariants. Give separate owners student presentation, the relevant core workflow and cross-role verification. Coordinate shared files explicitly and integrate one tested handoff at a time.
+3. The main thread owns all design, thinking, integration review and orchestration, including shared contracts, migrations, permissions and lifecycle invariants. Only Pi agents implement, taking separate slices for student presentation, the relevant core workflow and cross-role verification. Coordinate shared files explicitly and integrate one tested handoff at a time. Track execution in [student-portal-wbs.md](student-portal-wbs.md).
 4. Verify each step with real database integration tests, focused component tests and relevant local browser specs against the guarded test database. Run repository checks. Validate concurrent decisions, inaccessible records, upload failures and retry behavior. Use synthetic data until institutional safeguards are confirmed.
 
-### Open Round 13 decisions
+### Round 13 decisions
 
-| ID | Proposed resolution |
+| ID | Decision |
 | --- | --- |
 | 1 | Use the route inventory and build the clickable desktop journey first, then complete desktop and mobile review before production integration. |
 | 2 | Deliver by verified student and reviewer handoff, with shared confirmation and exception controls before real use. |
@@ -484,7 +484,7 @@ Build communication, permissions and exceptions alongside their owning records. 
 
 Line references point to [Functional Requirements v6](../requirements/Catalyst-Functional-Requirements-v6.md). Source links point to the working tree.
 
-| Area | Written requirement | Current behavior | Proposed resolution |
+| Area | Written requirement | Current behavior | Decision |
 | --- | --- | --- | --- |
 | Entry and account, 7–94, 429–452, 784–815 | Current policies, editable personal profile, protected school data | Terms gate exists. The policy repository checks pending terms and records the current privacy version. Student self-service pages are missing. | Verify the exact policy versions shown. Apply the approved Round 3 onboarding and correction rules. Route protected changes to Admin. |
 | Home, 337–403 | Distinguish confirmation, deployment and completion | The only live student page shows a placement summary. Its reader falls back to confirmation for the start date. An unused helper can infer clearance from placement existence. | Use explicit clearance and official start facts. Show a retry when a read fails. Never infer permission to start. |
@@ -508,7 +508,7 @@ Line references point to [Functional Requirements v6](../requirements/Catalyst-F
 - [Placement workflow](../../packages/core/src/modules/placements/persistence/prisma-placement-workflow-repository.ts) and [application persistence](../../packages/core/src/modules/applications/persistence/prisma-applications-repository.ts)
 - [Policy acceptance](../../packages/core/src/modules/identity/persistence/prisma-terms-repository.ts), [non-functional requirements](../requirements/Catalyst-Non-Functional-Requirements-v2.md) and [glossary](../requirements/GLOSSARY.md)
 
-## Proposed delivery order
+## Delivery order
 
 | Step | Student outcome | Acceptance check |
 | --- | --- | --- |

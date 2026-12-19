@@ -83,3 +83,46 @@ export type InviteStaffPayload = Schema.Schema.Type<typeof inviteStaffSchema>;
 export type DeactivateAccountPayload = Schema.Schema.Type<
   typeof deactivateAccountSchema
 >;
+
+export const acknowledgeTermsSchema = Schema.Struct({
+  actor: actorSchema,
+  requestId: Schema.NullOr(Schema.String),
+  token: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+});
+
+export type AcknowledgeTermsPayload = Schema.Schema.Type<
+  typeof acknowledgeTermsSchema
+>;
+
+const termsSectionSchema = Schema.Struct({
+  bullets: Schema.optional(Schema.Array(Schema.String)),
+  id: Schema.String,
+  note: Schema.optional(Schema.String),
+  noteLabel: Schema.optional(Schema.String),
+  paragraphs: Schema.optional(Schema.Array(Schema.String)),
+  title: Schema.String,
+});
+
+const approvedCopySchema = Schema.Struct({
+  body: Schema.NullOr(Schema.String),
+  sections: Schema.Array(termsSectionSchema),
+  summary: Schema.String,
+  title: Schema.String,
+  updated: Schema.String,
+  version: Schema.String,
+});
+
+const termsHoldSchema = Schema.Struct({
+  token: Schema.String,
+  version: Schema.String,
+});
+
+export const termsAcknowledgementSchema = Schema.Struct({
+  copy: approvedCopySchema,
+  hold: Schema.NullOr(termsHoldSchema),
+  passes: Schema.Boolean,
+});
+
+export type TermsAcknowledgementPayload = Schema.Schema.Type<
+  typeof termsAcknowledgementSchema
+>;

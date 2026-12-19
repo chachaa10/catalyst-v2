@@ -323,6 +323,9 @@ test.describe("admin operations", () => {
       .getByRole("button", { name: "Reassign adviser", exact: true })
       .click();
 
+    await expect(page.locator("body")).toContainText(
+      `Adviser: E2E Adviser → ${OPS_ADVISER_NAME}`
+    );
     await expect(
       facts.getByText(OPS_ADVISER_NAME, { exact: true })
     ).toBeVisible();
@@ -345,6 +348,9 @@ test.describe("admin operations", () => {
       .getByRole("button", { name: "Reassign adviser", exact: true })
       .click();
 
+    await expect(page.locator("body")).toContainText(
+      `Adviser: ${OPS_ADVISER_NAME} → E2E Adviser`
+    );
     await expect(facts.getByText("E2E Adviser", { exact: true })).toBeVisible();
     await expect(
       facts.getByText(OPS_ADVISER_NAME, { exact: true })
@@ -363,6 +369,9 @@ test.describe("admin operations", () => {
       .getByRole("button", { name: "End placement", exact: true })
       .click();
 
+    await expect(page.locator("body")).toContainText(
+      /End date: .+ → Sep 15, 2026/u
+    );
     await expect(facts.getByText("Ended", { exact: true })).toBeVisible();
     await expect(
       facts.getByText("Sep 15, 2026", { exact: true })

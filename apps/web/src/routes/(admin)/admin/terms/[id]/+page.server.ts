@@ -12,7 +12,7 @@ import {
 } from "@catalyst-v2/core/academics";
 import type { TermDetail, TermSemester } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { formatDate, formatStatus } from "#lib/admin/format.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
@@ -23,7 +23,7 @@ import {
   humanizeError,
   humanizeFieldErrors,
 } from "#lib/server/error-message.server.ts";
-import { flashDiffs, setFlash } from "#lib/server/flash.server.ts";
+import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -84,8 +84,8 @@ const failWithFieldErrors = (
 ) => {
   const fieldErrors = humanizeFieldErrors(cause, labels);
 
-  const ordered = order.flatMap((field) => {
-    const sentence = fieldErrors[field];
+  const ordered = order.flatMap((name) => {
+    const sentence = fieldErrors[name];
 
     return sentence === undefined || sentence === "" ? [] : [sentence];
   });
@@ -93,7 +93,7 @@ const failWithFieldErrors = (
   const known = new Set(order);
 
   const extra = Object.entries(fieldErrors)
-    .filter(([field]) => !known.has(field))
+    .filter(([name]) => !known.has(name))
     .map(([, sentence]) => sentence);
 
   const sentences = [...ordered, ...extra];
@@ -146,54 +146,51 @@ export const actions = {
       ]);
     }
 
-    const before = await runServerEffect(getTerm({ actor, id: params.id }));
-
-    const result = await runServerEffect(
-      updateTerm({
-        actor,
-        endsAt: decoded.value.endsAt,
-        id: params.id,
-        semester: decoded.value.semester,
-        startsAt: decoded.value.startsAt,
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getTerm({ actor, id: params.id })),
+        changes: (before, after) =>
+          before === null
+            ? []
+            : [
+                field("Name", before.name, after.name),
+                field("Code", before.code, after.code),
+                field(
+                  "Semester",
+                  formatStatus(before.semester),
+                  formatStatus(after.semester)
+                ),
+                field(
+                  "Start date",
+                  formatDate(before.startsAt),
+                  formatDate(after.startsAt)
+                ),
+                field(
+                  "End date",
+                  formatDate(before.endsAt),
+                  formatDate(after.endsAt)
+                ),
+              ],
+        cookies,
+        noChangesText: (after) =>
+          `Term ${after.name} (${after.code}) saved with no changes.`,
+        text: (after) => `Term ${after.name} (${after.code}) updated.`,
+        title: "Term updated",
+        write: updateTerm({
+          actor,
+          endsAt: decoded.value.endsAt,
+          id: params.id,
+          semester: decoded.value.semester,
+          startsAt: decoded.value.startsAt,
+        }),
       })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
 
-    const changes =
-      before.ok && before.value !== null
-        ? flashDiffs([
-            ["Name", before.value.name, result.value.name],
-            ["Code", before.value.code, result.value.code],
-            [
-              "Semester",
-              formatStatus(before.value.semester),
-              formatStatus(result.value.semester),
-            ],
-            [
-              "Start date",
-              formatDate(before.value.startsAt),
-              formatDate(result.value.startsAt),
-            ],
-            [
-              "End date",
-              formatDate(before.value.endsAt),
-              formatDate(result.value.endsAt),
-            ],
-          ])
-        : [];
-
-    setFlash(
-      cookies,
-      changes.length > 0
-        ? `Term ${result.value.name} (${result.value.code}) updated.`
-        : `Term ${result.value.name} (${result.value.code}) saved with no changes.`,
-      { changes, title: "Term updated" }
-    );
-
-    return redirect(307, `/admin/terms/${result.value.id}`);
+    return redirect(307, `/admin/terms/${outcome.value.id}`);
   },
   state: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);

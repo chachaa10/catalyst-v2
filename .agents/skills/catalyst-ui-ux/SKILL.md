@@ -1,11 +1,13 @@
 ---
 name: catalyst-ui-ux
-description: Design, revise and audit Catalyst interfaces for admin, adviser, company manager, employer and student roles. Use for layout, tables, forms, workflows, responsive behaviour, accessibility and motion in this SvelteKit app.
+description: Design, revise and audit Catalyst interfaces for admin, adviser, company manager, employer and student roles. Use for the professional job-site style across the student portal, layout, tables, forms, workflows, responsive behaviour, accessibility and motion in this SvelteKit app.
 ---
 
 # Catalyst UI and UX
 
 Start from the real route, loader and permission gate. Put the next user decision first on screen. Choose components and tokens around that decision.
+
+For any student-facing page, shared student component or student prototype, read [Student portal design](references/student-portal.md) before setting the hierarchy. Use Explore internships as the visual benchmark. Apply this guidance only to the student experience. Keep the requested scope and mode.
 
 ## Decide the mode first
 

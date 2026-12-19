@@ -1,5 +1,53 @@
-import { Predicate, Schema } from "effect";
-import type { SchemaIssue } from "effect";
+import type { AppServices } from "@catalyst-v2/core/layers";
+import { errorCodes } from "@catalyst-v2/core/shared/errors";
+import type { HttpError, Redirect } from "@sveltejs/kit";
+import { isHttpError, isRedirect } from "@sveltejs/kit";
+import { Predicate, Result, Schema } from "effect";
+import type { Effect, SchemaIssue } from "effect";
+
+import { runServerEffect } from "./effect-result.server.js";
+
+export type FailureCode =
+  | "VALIDATION"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "UNAVAILABLE"
+  | "DATABASE"
+  | "INTERNAL";
+
+export const failureStatus: Record<FailureCode, number> = {
+  CONFLICT: 409,
+  DATABASE: 500,
+  FORBIDDEN: 403,
+  INTERNAL: 500,
+  NOT_FOUND: 404,
+  UNAUTHORIZED: 401,
+  UNAVAILABLE: 503,
+  VALIDATION: 400,
+};
+
+export type FailureCase = "fail" | "error" | "redirect" | "empty";
+
+export interface Failure {
+  readonly case?: FailureCase;
+  readonly code: FailureCode;
+  readonly fieldErrors?: Record<string, string>;
+  readonly message: string;
+  readonly status?: number;
+}
+
+export type Outcome<A> =
+  | { readonly ok: true; readonly value: A }
+  | { readonly ok: false; readonly failure: Failure };
+
+export interface OutcomeCases {
+  readonly byCode?: Partial<Record<FailureCode, FailureCase>>;
+  readonly labels?: Record<string, string>;
+}
+
+const appErrorCode = Schema.Literals(errorCodes);
 
 const recognizedCodes = new Set([
   "VALIDATION",
@@ -55,24 +103,13 @@ const hasMessage = (value: unknown): value is { message?: string } =>
   "message" in value &&
   (value.message === undefined || typeof value.message === "string");
 
-const statusByCode = new Map([
-  ["VALIDATION", 400],
-  ["UNAUTHORIZED", 401],
-  ["FORBIDDEN", 403],
-  ["NOT_FOUND", 404],
-  ["CONFLICT", 409],
-  ["UNAVAILABLE", 503],
-]);
+export const isControlFlow = (
+  cause: unknown
+): cause is Error & (HttpError | Redirect) =>
+  isHttpError(cause) || isRedirect(cause);
 
-export const errorStatusFor = (cause: unknown) => {
-  if (Schema.isSchemaError(cause)) {
-    return 400;
-  }
-
-  const code = hasCode(cause) ? cause.code : undefined;
-
-  return code === undefined ? 500 : (statusByCode.get(code) ?? 500);
-};
+const isAppErrorCode = (code: unknown): code is FailureCode =>
+  Result.isSuccess(Schema.decodeUnknownResult(appErrorCode)(code));
 
 const codeOf = (cause: unknown) => {
   const code = hasCode(cause) ? cause.code : undefined;
@@ -443,4 +480,69 @@ export const humanizeError = (cause: unknown, context?: string) => {
   return polishedContext !== undefined && polishedContext !== ""
     ? `We could not ${polishedContext}. Try again.`
     : "We could not complete that request. Try again.";
+};
+
+export const diagnose = (cause: unknown, labels?: Record<string, string>) => {
+  if (isControlFlow(cause)) {
+    throw cause;
+  }
+
+  if (Schema.isSchemaError(cause)) {
+    const failure: Failure = {
+      case: "fail",
+      code: "VALIDATION",
+      fieldErrors: humanizeFieldErrors(cause, labels ?? {}),
+      message: humanizeError(cause),
+      status: failureStatus.VALIDATION,
+    };
+
+    return failure;
+  }
+
+  const code = codeOf(cause);
+
+  if (code !== undefined && isAppErrorCode(code)) {
+    const failure: Failure = {
+      case: "fail",
+      code,
+      message: humanizeError(cause),
+      status: failureStatus[code],
+    };
+
+    return failure;
+  }
+
+  const fallback: Failure = {
+    case: "fail",
+    code: "INTERNAL",
+    message: humanizeError(cause),
+    status: failureStatus.INTERNAL,
+  };
+
+  return fallback;
+};
+
+export const resolve = async <A, E>(
+  effect: Effect.Effect<A, E, AppServices>,
+  cases?: OutcomeCases
+) => {
+  const result = await runServerEffect(effect);
+
+  if (result.ok) {
+    const outcome: Outcome<A> = { ok: true, value: result.value };
+
+    return outcome;
+  }
+
+  const failure = diagnose(result.error, cases?.labels);
+
+  const outcome: Outcome<A> = {
+    failure: {
+      ...failure,
+      case: cases?.byCode?.[failure.code] ?? "fail",
+    },
+    ok: false,
+  };
+
+  return outcome;
 };

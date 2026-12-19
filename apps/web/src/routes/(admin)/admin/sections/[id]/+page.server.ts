@@ -12,13 +12,13 @@ import type {
   SectionDetail,
 } from "@catalyst-v2/core/academics";
 import { redirect } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { flashDiffs, setFlash } from "#lib/server/flash.server.ts";
+import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -120,28 +120,28 @@ export const actions = {
       return failWith(decoded.error);
     }
 
-    const before = await runServerEffect(getSection({ actor, id: params.id }));
-
-    const result = await runServerEffect(
-      updateSection({ actor, code: decoded.value.code, id: params.id })
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSection({ actor, id: params.id })),
+        changes: (before, after) =>
+          before === null ? [] : [field("Code", before.code, after.code)],
+        cookies,
+        noChangesText: (after) =>
+          `Section ${after.code} saved with no changes.`,
+        text: (after) =>
+          `Section ${after.code} updated in ${after.programName} (${after.programCode}) for term ${after.termCode}.`,
+        title: "Section updated",
+        write: updateSection({
+          actor,
+          code: decoded.value.code,
+          id: params.id,
+        }),
+      })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
-
-    const changes =
-      before.ok && before.value !== null
-        ? flashDiffs([["Code", before.value.code, result.value.code]])
-        : [];
-
-    setFlash(
-      cookies,
-      changes.length > 0
-        ? `Section ${result.value.code} updated in ${result.value.programName} (${result.value.programCode}) for term ${result.value.termCode}.`
-        : `Section ${result.value.code} saved with no changes.`,
-      { changes, title: "Section updated" }
-    );
 
     return redirect(307, `/admin/sections/${params.id}`);
   },

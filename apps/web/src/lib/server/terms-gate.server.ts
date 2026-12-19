@@ -1,5 +1,5 @@
 import type { ActionResult } from "$app/forms";
-import { getTermsStatus } from "@catalyst-v2/core/identity";
+import { termsAcknowledgement } from "@catalyst-v2/core/identity";
 import type { Handle } from "@sveltejs/kit/hooks";
 
 import { runServerEffect } from "./effect-result.server";
@@ -15,7 +15,7 @@ export const termsGate: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   }
 
-  const state = await runServerEffect(getTermsStatus(session.user.id));
+  const state = await runServerEffect(termsAcknowledgement(session.user.id));
 
   if (!state.ok) {
     return new Response("Could not check Terms acceptance.", {
@@ -24,7 +24,7 @@ export const termsGate: Handle = async ({ event, resolve }) => {
     });
   }
 
-  if (state.value.pending === null) {
+  if (state.value.hold === null) {
     return await resolve(event);
   }
 

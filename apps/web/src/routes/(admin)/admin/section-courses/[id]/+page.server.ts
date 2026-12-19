@@ -13,20 +13,15 @@ import type {
   SectionCourseDetail,
 } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { setFlash } from "#lib/server/flash.server.ts";
+import { decide, field } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import {
-  sectionCourseArchiveChanges,
-  sectionCourseReassignChanges,
-  sectionCourseRestoreChanges,
-} from "./edit-changes";
 
 const failFor = (cause: unknown) =>
   Schema.isSchemaError(cause)
@@ -114,41 +109,47 @@ export const actions = {
       return failFor(decoded.error);
     }
 
-    const [beforeResult, advisersResult] = await Promise.all([
-      runServerEffect(getSectionCourse({ actor, id: params.id })),
-      runServerEffect(listAdvisers({ actor })),
-    ]);
+    const advisersResult = await runServerEffect(listAdvisers({ actor }));
 
-    const result = await runServerEffect(
-      reassignAdviser({
-        actor,
-        adviserId: decoded.value.adviserId,
-        id: params.id,
-        reason: decoded.value.reason ?? "",
+    const nextAdviserName = advisersResult.ok
+      ? (advisersResult.value.find(
+          (adviser) => adviser.id === decoded.value.adviserId
+        )?.name ?? null)
+      : null;
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (
+          before: SectionCourseDetail | null,
+          after: { name: string | null; slug: string } | null
+        ) =>
+          before === null || after === null
+            ? []
+            : [field("Adviser", before.adviserName, after.name)],
+        cookies,
+        noChangesText: () =>
+          "Adviser reassigned for this section course. The new adviser now owns it.",
+        text: () =>
+          "Adviser reassigned for this section course. The new adviser now owns it.",
+        title: "Adviser reassigned",
+        write: Effect.map(
+          reassignAdviser({
+            actor,
+            adviserId: decoded.value.adviserId,
+            id: params.id,
+            reason: decoded.value.reason ?? "",
+          }),
+          (course) => ({ name: nextAdviserName, slug: course.id })
+        ),
       })
     );
 
-    if (!result.ok) {
-      return failFor(result.error);
+    if (!outcome.ok) {
+      return failFor(outcome.error);
     }
 
-    const changes =
-      beforeResult.ok && beforeResult.value !== null && advisersResult.ok
-        ? sectionCourseReassignChanges(
-            beforeResult.value.adviserName,
-            advisersResult.value.find(
-              (adviser) => adviser.id === decoded.value.adviserId
-            )?.name ?? null
-          )
-        : [];
-
-    setFlash(
-      cookies,
-      "Adviser reassigned for this section course. The new adviser now owns it.",
-      { changes, title: "Adviser reassigned" }
-    );
-
-    return redirect(307, `/admin/section-courses/${result.value.id}`);
+    return redirect(307, `/admin/section-courses/${outcome.value.slug}`);
   },
   archive: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -162,32 +163,30 @@ export const actions = {
       return failFor(decoded.error);
     }
 
-    const beforeResult = await runServerEffect(
-      getSectionCourse({ actor, id: params.id })
-    );
-
-    const result = await runServerEffect(
-      archiveSectionCourse({
-        actor,
-        id: params.id,
-        reason: decoded.value.reason,
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (before) =>
+          before === null || before.archivedAt !== null
+            ? []
+            : [field("Status", "Active", "Archived")],
+        cookies,
+        noChangesText: () =>
+          "Section course archived. It no longer appears in active section courses.",
+        text: () =>
+          "Section course archived. It no longer appears in active section courses.",
+        title: "Section course archived",
+        write: archiveSectionCourse({
+          actor,
+          id: params.id,
+          reason: decoded.value.reason,
+        }),
       })
     );
 
-    if (!result.ok) {
-      return failFor(result.error);
+    if (!outcome.ok) {
+      return failFor(outcome.error);
     }
-
-    const changes =
-      beforeResult.ok && beforeResult.value !== null
-        ? sectionCourseArchiveChanges(beforeResult.value.archivedAt !== null)
-        : [];
-
-    setFlash(
-      cookies,
-      "Section course archived. It no longer appears in active section courses.",
-      { changes, title: "Section course archived" }
-    );
 
     return redirect(307, `/admin/section-courses/${params.id}`);
   },
@@ -203,32 +202,30 @@ export const actions = {
       return failFor(decoded.error);
     }
 
-    const beforeResult = await runServerEffect(
-      getSectionCourse({ actor, id: params.id })
-    );
-
-    const result = await runServerEffect(
-      restoreSectionCourse({
-        actor,
-        id: params.id,
-        reason: decoded.value.reason ?? "Restored by an admin.",
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (before) =>
+          before === null || before.archivedAt === null
+            ? []
+            : [field("Status", "Archived", "Active")],
+        cookies,
+        noChangesText: () =>
+          "Section course restored. It appears in section courses again.",
+        text: () =>
+          "Section course restored. It appears in section courses again.",
+        title: "Section course restored",
+        write: restoreSectionCourse({
+          actor,
+          id: params.id,
+          reason: decoded.value.reason ?? "Restored by an admin.",
+        }),
       })
     );
 
-    if (!result.ok) {
-      return failFor(result.error);
+    if (!outcome.ok) {
+      return failFor(outcome.error);
     }
-
-    const changes =
-      beforeResult.ok && beforeResult.value !== null
-        ? sectionCourseRestoreChanges(beforeResult.value.archivedAt !== null)
-        : [];
-
-    setFlash(
-      cookies,
-      "Section course restored. It appears in section courses again.",
-      { changes, title: "Section course restored" }
-    );
 
     return redirect(307, `/admin/section-courses/${params.id}`);
   },

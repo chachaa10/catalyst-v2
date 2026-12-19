@@ -145,6 +145,10 @@ test("admin edits a student with prefilled academic selections", async ({
   await page.waitForURL("**/admin/students");
   await page.waitForLoadState("networkidle");
 
+  await expect(page.locator("body")).toContainText(
+    "Surname: E2EStudent → E2EStudentEdited"
+  );
+
   await searchForStudent(page);
 
   const updatedRow = page.getByRole("row", {

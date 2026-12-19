@@ -44,13 +44,17 @@ const displayOf = (value: string | number | null | undefined) => {
   return text.length === 0 ? "—" : text;
 };
 
-export const flashValue = displayOf;
+export interface ConsequenceField {
+  readonly label: string;
+  readonly before: string | number | null | undefined;
+  readonly after: string | number | null | undefined;
+}
 
-export const flashChange = (
+export const field: (
   label: string,
   before: string | number | null | undefined,
   after: string | number | null | undefined
-) => `${label}: ${displayOf(before)} → ${displayOf(after)}`;
+) => ConsequenceField = (label, before, after) => ({ label, before, after });
 
 const diffOf = (
   label: string,
@@ -59,20 +63,19 @@ const diffOf = (
 ) =>
   displayOf(before) === displayOf(after)
     ? null
-    : flashChange(label, before, after);
+    : `${label}: ${displayOf(before)} → ${displayOf(after)}`;
 
-export const flashDiffs = (
-  pairs: readonly (readonly [
-    string,
-    string | number | null | undefined,
-    string | number | null | undefined,
-  ])[]
-) =>
-  pairs.flatMap(([label, before, after]) => {
-    const line = diffOf(label, before, after);
-
-    return line === null ? [] : [line];
-  });
+export interface ConsequenceInput<Before, After, ReadError, WriteError, R1, R2> {
+  readonly cookies: Cookies;
+  readonly before: Effect.Effect<Option.Option<Before>, ReadError, R1>;
+  readonly write: Effect.Effect<After, WriteError, R2>;
+  readonly changes: (before: Before, after: After) => readonly ConsequenceField[];
+  readonly text: (after: After) => string;
+  readonly noChangesText: (after: After) => string;
+  readonly title: string;
+  readonly tone?: ActionTone;
+  readonly surface?: "alert" | "toast";
+}
 
 const clip = (text: string) =>
   text.length <= MAX_VALUE ? text : `${text.slice(0, MAX_VALUE - 1)}…`;
@@ -220,6 +223,42 @@ export const setFlashFeedback = (cookies: Cookies, feedback: FlashFeedback) => {
   });
 };
 
+type Decide = <Before, After, ReadError, WriteError, R1, R2>(
+  input: ConsequenceInput<Before, After, ReadError, WriteError, R1, R2>
+) => Effect.Effect<After, ReadError | WriteError, R1 | R2>;
+
+export const decide: Decide = (input) =>
+  Effect.gen(function* decideConsequence() {
+    const image = yield* input.before;
+    const after = yield* input.write;
+
+    const lines = Option.isNone(image)
+      ? []
+      : input.changes(image.value, after).flatMap((item) => {
+          const line = diffOf(item.label, item.before, item.after);
+
+          return line === null ? [] : [line];
+        });
+
+    const feedback: FlashFeedback = {
+      text: lines.length > 0 ? input.text(after) : input.noChangesText(after),
+      title: input.title,
+      tone: input.tone ?? "success",
+      surface: input.surface ?? (lines.length >= 3 ? "alert" : "toast"),
+    };
+
+    if (lines.length > 0) {
+      feedback.changes = lines;
+    }
+
+    return yield*
+      Effect.sync(() => {
+        setFlashFeedback(input.cookies, feedback);
+
+        return after;
+      });
+  });
+
 export const setFlash = (
   cookies: Cookies,
   text: string,
@@ -230,8 +269,10 @@ export const setFlash = (
     tone: options?.tone ?? "success",
   };
 
-  if (options?.changes !== undefined) {
-    feedback.changes = options.changes;
+  const changes = options?.changes;
+
+  if (changes !== undefined) {
+    feedback.changes = changes;
   }
 
   if (options?.link !== undefined) {
@@ -240,6 +281,8 @@ export const setFlash = (
 
   if (options?.surface !== undefined) {
     feedback.surface = options.surface;
+  } else if (changes !== undefined && changes.length >= 3) {
+    feedback.surface = "alert";
   }
 
   if (options?.title !== undefined) {

@@ -1,10 +1,9 @@
 import { getActor } from "@catalyst-v2/core/identity";
-import { AppError } from "@catalyst-v2/core/shared/errors";
 import { error } from "@sveltejs/kit";
 
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { humanizeError } from "#lib/server/error-message.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { guardRole } from "#lib/server/role-guard.ts";
 
 import type {
@@ -45,17 +44,17 @@ export const loadRoleHome = async (
   return { account, actor };
 };
 
-const isNotFound = (cause: unknown) =>
-  cause instanceof AppError && cause.code === "NOT_FOUND";
-
 export const summaryOf = <T>(
   result: ServerEffectResult<T>,
   isEmpty?: (value: T) => boolean
 ) => {
   if (!result.ok) {
-    const failed: RoleHomeRead<T> = isNotFound(result.error)
-      ? { kind: "empty" }
-      : { kind: "error", message: humanizeError(result.error) };
+    const failure = diagnose(result.error);
+
+    const failed: RoleHomeRead<T> =
+      failure.code === "NOT_FOUND"
+        ? { kind: "empty" }
+        : { kind: "error", message: failure.message };
 
     return failed;
   }

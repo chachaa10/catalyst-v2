@@ -351,6 +351,9 @@ test.describe("admin record actions", () => {
     ).toBeVisible();
 
     await reassignAdviserOnDetail(page, REC_ADVISER2_OPTION_LABEL);
+    await expect(page.locator("body")).toContainText(
+      `Adviser: ${ORIGINAL_ADVISER_NAME} → ${REC_ADVISER2_NAME}`
+    );
     await expect(
       page.getByRole("heading", { name: REC_SECTION_CODE, exact: true })
     ).toBeVisible();
@@ -366,6 +369,9 @@ test.describe("admin record actions", () => {
     ).toBeVisible();
 
     await reassignAdviserOnDetail(page, ORIGINAL_ADVISER_OPTION_LABEL);
+    await expect(page.locator("body")).toContainText(
+      `Adviser: ${REC_ADVISER2_NAME} → ${ORIGINAL_ADVISER_NAME}`
+    );
     await expect(
       page.getByText(`Adviser ${ORIGINAL_ADVISER_NAME}`, { exact: true })
     ).toBeVisible();
@@ -387,6 +393,9 @@ test.describe("admin record actions", () => {
     await expect(
       page.getByText("Section course archived", { exact: true })
     ).toBeVisible();
+    await expect(page.locator("body")).toContainText(
+      "Status: Active → Archived"
+    );
     await expect(
       summarySection(page, "Section course summary").getByText("Archived", {
         exact: true,
@@ -406,6 +415,9 @@ test.describe("admin record actions", () => {
     await expect(
       page.getByText("Section course restored", { exact: true })
     ).toBeVisible();
+    await expect(page.locator("body")).toContainText(
+      "Status: Archived → Active"
+    );
     await expect(
       summarySection(page, "Section course summary").getByText("Active", {
         exact: true,

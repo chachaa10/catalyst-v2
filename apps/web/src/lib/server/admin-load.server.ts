@@ -1,7 +1,7 @@
 import { error, fail } from "@sveltejs/kit";
 
-import { appErrorMessage, appErrorStatus } from "./admin.server";
 import type { ServerEffectResult } from "./effect-result.server";
+import { diagnose } from "./error-message.server";
 
 export type ReadResult<T> =
   | { ok: true; value: T }
@@ -10,26 +10,28 @@ export type ReadResult<T> =
 export const readOf = <T>(result: ServerEffectResult<T>) => {
   const read: ReadResult<T> = result.ok
     ? { ok: true, value: result.value }
-    : { message: appErrorMessage(result.error), ok: false };
+    : { message: diagnose(result.error).message, ok: false };
 
   return read;
 };
 
 export const failureOf = (cause: unknown) => {
-  const status = appErrorStatus(cause);
+  const failure = diagnose(cause);
+  const status = failure.status ?? 500;
 
   if (status < 500) {
-    error(status, appErrorMessage(cause));
+    error(status, failure.message);
   }
 
-  return appErrorMessage(cause);
+  return failure.message;
 };
 
 export const failWith = (cause: unknown) => {
-  const status = appErrorStatus(cause);
+  const failure = diagnose(cause);
+  const status = failure.status ?? 500;
   const statusCode = status >= 400 && status < 600 ? status : 500;
 
-  return fail(statusCode, { error: appErrorMessage(cause) });
+  return fail(statusCode, { error: failure.message });
 };
 
 export const paramOf = (url: URL, name: string) =>

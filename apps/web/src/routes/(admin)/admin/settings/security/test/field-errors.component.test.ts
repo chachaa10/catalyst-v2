@@ -2,6 +2,8 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import { createRequestLogger } from "evlog";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { diagnose } from "#lib/server/error-message.server.ts";
+
 interface PasswordFailure {
   data: { error?: string; fieldErrors?: Record<string, string> };
   status: number;
@@ -24,7 +26,7 @@ const {
 }));
 
 vi.doMock(import(adminServerPath), () => ({
-  appErrorMessage: () => "Request failed.",
+  appErrorMessage: (cause: unknown) => diagnose(cause).message,
   requireAdmin: () => ({
     actor: { id: "actor-1", role: "ADMIN" },
     user: { id: "actor-1" },

@@ -11,6 +11,8 @@ import {
   vi,
 } from "vite-plus/test";
 
+import { diagnose } from "#lib/server/error-message.server.ts";
+
 interface BulkFailure {
   data: { error?: string; fieldErrors?: Record<string, string> };
   status: number;
@@ -37,8 +39,8 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.doMock(import("#lib/server/admin.server.ts"), () => ({
-  appErrorMessage: () => "Request failed.",
-  appErrorStatus: () => 500,
+  appErrorMessage: (cause: unknown) => diagnose(cause).message,
+  appErrorStatus: (cause: unknown) => diagnose(cause).status ?? 500,
   requireAdmin: async () => {
     await Promise.resolve();
 

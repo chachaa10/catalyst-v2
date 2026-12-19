@@ -1,3 +1,7 @@
+import type {
+  StudentDetail,
+  StudentFormPayload,
+} from "@catalyst-v2/core/students";
 import {
   getStudent,
   listStudentOptions,
@@ -5,13 +9,13 @@ import {
   studentFormSchema,
 } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { humanizeError } from "#lib/server/error-message.server.ts";
-import { flashDiffs, setFlash } from "#lib/server/flash.server.ts";
+import { decide, field } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -50,49 +54,44 @@ export const actions = {
       return fail(400, { error: humanizeError(decoded.error) });
     }
 
-    const before = await runServerEffect(getStudent({ actor, id: params.id }));
-
-    if (!before.ok) {
-      return failWith(before.error);
-    }
-
-    const result = await runServerEffect(
-      saveStudent({
-        actor,
-        email: decoded.value.email,
-        extensionName: decoded.value.extensionName ?? "",
-        firstName: decoded.value.firstName,
-        id: params.id,
-        middleName: decoded.value.middleName ?? "",
-        programId: decoded.value.programId,
-        sectionCourseId: decoded.value.sectionCourseId,
-        studentId: decoded.value.studentId,
-        surname: decoded.value.surname,
-        yearLevel: decoded.value.yearLevel,
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.asSome(getStudent({ actor, id: params.id })),
+        changes: (before: StudentDetail, after: StudentFormPayload) => [
+          field("First name", before.firstName, after.firstName),
+          field("Surname", before.surname, after.surname),
+          field("Student ID", before.studentId, after.studentId),
+          field("Email", before.email, after.email),
+          field("Year level", before.yearLevel, after.yearLevel),
+        ],
+        cookies,
+        noChangesText: (after: StudentFormPayload) =>
+          `Student ${after.firstName} ${after.surname} (${after.studentId}) saved with no changes.`,
+        text: (after: StudentFormPayload) =>
+          `Student ${after.firstName} ${after.surname} (${after.studentId}) updated.`,
+        title: "Student updated",
+        write: Effect.map(
+          saveStudent({
+            actor,
+            email: decoded.value.email,
+            extensionName: decoded.value.extensionName ?? "",
+            firstName: decoded.value.firstName,
+            id: params.id,
+            middleName: decoded.value.middleName ?? "",
+            programId: decoded.value.programId,
+            sectionCourseId: decoded.value.sectionCourseId,
+            studentId: decoded.value.studentId,
+            surname: decoded.value.surname,
+            yearLevel: decoded.value.yearLevel,
+          }),
+          () => decoded.value
+        ),
       })
     );
 
-    if (!result.ok) {
-      return failWith(result.error);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
-
-    const changes = before.ok
-      ? flashDiffs([
-          ["First name", before.value.firstName, decoded.value.firstName],
-          ["Surname", before.value.surname, decoded.value.surname],
-          ["Student ID", before.value.studentId, decoded.value.studentId],
-          ["Email", before.value.email, decoded.value.email],
-          ["Year level", before.value.yearLevel, decoded.value.yearLevel],
-        ])
-      : [];
-
-    setFlash(
-      cookies,
-      changes.length > 0
-        ? `Student ${decoded.value.firstName} ${decoded.value.surname} (${decoded.value.studentId}) updated.`
-        : `Student ${decoded.value.firstName} ${decoded.value.surname} (${decoded.value.studentId}) saved with no changes.`,
-      { changes, title: "Student updated" }
-    );
 
     return redirect(307, "/admin/students");
   },

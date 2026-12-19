@@ -1,77 +1,61 @@
 import {
-  acceptTerms,
-  getActor,
-  getTermsStatus,
+  builtInTerms,
+  builtInUpdated,
+  builtInVersion,
+  termsAcknowledgement,
 } from "@catalyst-v2/core/identity";
-import { fail, redirect } from "@sveltejs/kit";
-import type { Actions, ServerLoad } from "@sveltejs/kit";
+import type { ApprovedCopy, TermsHold } from "@catalyst-v2/core/identity";
+import type { ServerLoad } from "@sveltejs/kit";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { roleHomeFor } from "#lib/server/role-guard.ts";
+
+const builtInCopy: ApprovedCopy = {
+  body: null,
+  sections: builtInTerms.sections,
+  summary: builtInTerms.summary,
+  title: builtInTerms.title,
+  updated: builtInUpdated,
+  version: builtInVersion,
+};
+
+interface TermsLoadData {
+  readonly copy: ApprovedCopy;
+  readonly error: string | null;
+  readonly hold: TermsHold | null;
+  readonly signedIn: boolean;
+}
+
+const loadData = (
+  copy: ApprovedCopy,
+  error: string | null,
+  hold: TermsHold | null,
+  signedIn: boolean
+) => ({ copy, error, hold, signedIn }) satisfies TermsLoadData;
 
 export const load: ServerLoad = async ({ locals }) => {
   const { session } = locals;
+  const signedIn = session?.user.emailVerified === true;
+  const userId = signedIn ? session.user.id : null;
 
-  if (!session || !session.user.emailVerified) {
-    return { pendingVersion: null, signedIn: false };
-  }
+  const read = await runServerEffect(termsAcknowledgement(userId));
 
-  const status = await runServerEffect(getTermsStatus(session.user.id));
-
-  return {
-    pendingVersion: status.ok ? (status.value.pending?.version ?? null) : null,
-    signedIn: true,
-  };
-};
-
-export const actions = {
-  default: async ({ locals, request }) => {
-    const { session } = locals;
-
-    if (!session) {
-      return fail(401, { error: "Sign in again to accept the Terms." });
-    }
-
-    if (!session.user.emailVerified) {
-      return fail(403, {
-        error: "Verify your email, then sign in again.",
-      });
-    }
-
-    const formData = await request.formData();
-
-    if (formData.get("agree") !== "on") {
-      return fail(400, {
-        error: "Tick the box to accept the Terms and continue.",
-      });
-    }
-
-    const status = await runServerEffect(getTermsStatus(session.user.id));
-
-    const version = status.ok ? status.value.pending?.version : undefined;
-
-    if (!status.ok || version === undefined) {
-      return fail(400, {
-        error: "There is no pending Terms version to accept.",
-      });
-    }
-
-    const actor = await runServerEffect(getActor({ userId: session.user.id }));
-
-    if (!actor.ok || actor.value === null) {
-      return redirect(303, "/login");
-    }
-
-    const accepted = await runServerEffect(
-      acceptTerms({ userId: session.user.id, version })
+  if (!read.ok) {
+    locals.log.error(
+      read.error instanceof Error ? read.error : new Error(String(read.error))
     );
 
-    if (!accepted.ok) {
-      return fail(409, {
-        error: "The Terms changed. Read the current Terms and try again.",
-      });
-    }
+    return loadData(
+      builtInCopy,
+      signedIn ? "Could not load the Terms. Try again later." : null,
+      null,
+      signedIn
+    );
+  }
 
-    return redirect(303, roleHomeFor(actor.value.role));
-  },
-} satisfies Actions;
+  return loadData(
+    signedIn ? read.value.copy : builtInCopy,
+    null,
+    signedIn ? read.value.hold : null,
+    signedIn
+  );
+};
