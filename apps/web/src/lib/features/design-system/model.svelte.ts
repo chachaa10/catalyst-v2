@@ -433,6 +433,8 @@ export class DesignSystemCatalogModel {
         { value: "needs_revision", tone: "warning" },
         { value: "approved", tone: "success" },
         { value: "rejected", tone: "danger" },
+        { value: "superseded", tone: "neutral" },
+        { value: "waived", tone: "neutral" },
       ],
     },
     {

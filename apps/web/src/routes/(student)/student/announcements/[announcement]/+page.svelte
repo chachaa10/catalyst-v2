@@ -247,6 +247,13 @@
 			</div>
 		</article>
 
+		{#if actionForm?.readError}
+			<Alert.Root variant="destructive">
+				<Alert.Title>We could not mark this notice as read</Alert.Title>
+				<Alert.Description>{actionForm.readError}</Alert.Description>
+			</Alert.Root>
+		{/if}
+
 		{#if canAcknowledge}
 			<section
 				class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"

@@ -646,6 +646,7 @@ export const postAnnouncement = async (input: {
   actor: Actor;
   body: string;
   endsAt: string | null;
+  requiresAcknowledgment?: boolean;
   sectionCourseId: string;
   title: string;
 }) =>
@@ -658,6 +659,7 @@ export const updateAnnouncement = async (input: {
   announcementId: string;
   body: string;
   endsAt: string | null;
+  requiresAcknowledgment?: boolean;
   title: string;
 }) =>
   await runOjt(
@@ -666,6 +668,7 @@ export const updateAnnouncement = async (input: {
       announcementId: input.announcementId,
       body: input.body,
       endsAt: input.endsAt,
+      requiresAcknowledgment: input.requiresAcknowledgment,
       title: input.title,
     })
   ).then((result) => (result.ok ? { ok: true, value: null } : result));

@@ -110,6 +110,8 @@
 						{/if}
 						{#if change.reviewerName}
 							<span>Reviewed by {change.reviewerName}</span>
+						{:else}
+							<span>Reviewer: Not recorded</span>
 						{/if}
 					</div>
 				</li>
