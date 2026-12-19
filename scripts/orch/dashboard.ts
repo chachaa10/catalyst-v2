@@ -348,7 +348,7 @@ const readServices = async (now: number) => {
     { id: "dashboard", label: "Dashboard", url: "http://127.0.0.1:4317/" },
     { id: "storage", label: "Storage stub", url: "http://127.0.0.1:9000/" },
     ...offices
-      .filter((office) => office.id !== "m2")
+      .filter((office) => office.id !== "m2" && office.id !== "m3")
       .map((office) => ({
         id: office.id,
         label: `${office.name} app`,

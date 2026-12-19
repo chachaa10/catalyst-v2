@@ -29,11 +29,6 @@ const officeApps = [
     id: "m1",
     port: 5191,
   },
-  {
-    dir: "/home/chalex/projects/wt-student-work-account/apps/web",
-    id: "m3",
-    port: 5193,
-  },
 ];
 
 const services: ServiceDef[] = [
