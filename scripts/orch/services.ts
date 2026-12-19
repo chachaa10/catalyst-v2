@@ -8,7 +8,6 @@ const logsDir = path.join(repoRoot, ".orchestration", "logs");
 mkdirSync(logsDir, { recursive: true });
 
 const bun = "/home/chalex/.bun/bin/bun";
-const bunx = "/usr/bin/bunx";
 const basePath =
   "/home/chalex/.nvm/versions/node/v26.13.1/bin:/home/chalex/.bun/bin:/usr/local/bin:/usr/bin:/bin";
 
@@ -22,14 +21,6 @@ interface ServiceDef {
   restartSec: number;
   unit: string;
 }
-
-const officeApps = [
-  {
-    dir: "/home/chalex/projects/wt-student-recruitment/apps/web",
-    id: "m1",
-    port: 5191,
-  },
-];
 
 const services: ServiceDef[] = [
   {
@@ -50,27 +41,6 @@ const services: ServiceDef[] = [
     restartSec: 3,
     unit: "catalyst-orch-storage.service",
   },
-  ...officeApps.map(
-    (office): ServiceDef => ({
-      command: [
-        bunx,
-        "vp",
-        "dev",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        String(office.port),
-        "--strictPort",
-      ],
-      cwd: office.dir,
-      description: `Catalyst office ${office.id} dev server`,
-      env: { NODE_OPTIONS: "--max-old-space-size=1536" },
-      healthUrl: `http://127.0.0.1:${office.port}/login`,
-      log: `unit-${office.id}-dev.log`,
-      restartSec: 5,
-      unit: `catalyst-orch-${office.id}-dev.service`,
-    })
-  ),
   {
     command: [bun, ".orchestration/supervise.ts"],
     cwd: repoRoot,

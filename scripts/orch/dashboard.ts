@@ -343,17 +343,9 @@ const readServices = async (now: number) => {
     return serviceCache.value;
   }
 
-  const offices = readOffices();
   const defs = [
     { id: "dashboard", label: "Dashboard", url: "http://127.0.0.1:4317/" },
     { id: "storage", label: "Storage stub", url: "http://127.0.0.1:9000/" },
-    ...offices
-      .filter((office) => office.id !== "m2" && office.id !== "m3")
-      .map((office) => ({
-        id: office.id,
-        label: `${office.name} app`,
-        url: `http://127.0.0.1:${office.port}/login`,
-      })),
   ];
 
   const value = await Promise.all(

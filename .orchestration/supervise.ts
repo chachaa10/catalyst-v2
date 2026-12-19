@@ -24,15 +24,15 @@ const WINDOW_MINUTES = 30;
 const INTERVAL_MS = 30_000;
 const startedAt = Date.now();
 
-const offices = [
-  {
-    id: "m1",
-    name: "Recruitment",
-    port: 5191,
-    worktree: "/home/chalex/projects/wt-student-recruitment",
-    agentFile: "665681dd-2659-4ea.output",
-  },
-];
+interface OfficeConfig {
+  agentFile: string;
+  id: string;
+  name: string;
+  port: number;
+  worktree: string;
+}
+
+const offices: OfficeConfig[] = [];
 
 interface Service {
   key: string;
@@ -134,7 +134,7 @@ const warnings = new Set<string>();
 let restartCount = 0;
 const agentFileOwner = new Map<string, string>();
 
-const officeActivity = (office: (typeof offices)[number], now: number) => {
+const officeActivity = (office: OfficeConfig, now: number) => {
   let silence = -1;
   let workers = 0;
   let newest = 0;
