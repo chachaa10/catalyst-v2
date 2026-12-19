@@ -74,7 +74,7 @@ const services: ServiceDef[] = [
       ],
       cwd: office.dir,
       description: `Catalyst office ${office.id} dev server`,
-      env: { NODE_OPTIONS: "--max-old-space-size=768" },
+      env: { NODE_OPTIONS: "--max-old-space-size=1536" },
       healthUrl: `http://127.0.0.1:${office.port}/login`,
       log: `unit-${office.id}-dev.log`,
       restartSec: 5,
