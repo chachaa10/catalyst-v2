@@ -1,0 +1,21 @@
+import type {
+  StudentRecordsPlacementFacts,
+  StudentScheduleFacts,
+} from "@core/modules/placements/domain/records-placement-view";
+import type { AppError } from "@core/shared/errors";
+import { Context } from "effect";
+import type { Effect } from "effect";
+
+export interface RecordsPlacementRepositoryContract {
+  readonly readStudentPlacement: (input: {
+    userId: string;
+  }) => Effect.Effect<StudentRecordsPlacementFacts | null, AppError>;
+  readonly readStudentSchedule: (input: {
+    userId: string;
+  }) => Effect.Effect<StudentScheduleFacts, AppError>;
+}
+
+export class RecordsPlacementRepository extends Context.Service<
+  RecordsPlacementRepository,
+  RecordsPlacementRepositoryContract
+>()("catalyst-v2/placements/RecordsPlacementRepository") {}

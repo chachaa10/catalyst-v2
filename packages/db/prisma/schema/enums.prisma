@@ -78,6 +78,8 @@ enum DocumentSubmissionStatus {
   needs_revision     @map("needs_revision")
   approved           @map("approved")
   rejected           @map("rejected")
+  superseded         @map("superseded")
+  waived             @map("waived")
 }
 
 enum EmployerClaimStatus {
@@ -328,6 +330,7 @@ enum ThreadSubjectType {
   external_placement_request @map("external_placement_request")
   employer_claim             @map("employer_claim")
   posting                    @map("posting")
+  announcement               @map("announcement")
 }
 
 enum TimeRecordStatus {

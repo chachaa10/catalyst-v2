@@ -123,6 +123,7 @@ const profileFiles = new Set<DocumentType>([
 
 const placementFiles = new Set<DocumentType>([
   "narrative_report",
+  "other",
   "weekly_report",
 ]);
 

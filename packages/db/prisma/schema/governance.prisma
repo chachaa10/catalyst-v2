@@ -18,6 +18,7 @@ model Announcement {
   archivedAt    DateTime?             @map("archived_at") @db.Timestamptz(6)
   archivedById  BigInt?               @map("archived_by_id")
   archiveReason String?               @map("archive_reason") @db.Text
+  requiresAcknowledgment Boolean       @default(false) @map("requires_acknowledgment")
   createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -27,6 +28,7 @@ model Announcement {
   archivedBy        User?              @relation("Announcement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   section           Section?           @relation("Announcement_section_id", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   announcementFiles AnnouncementFile[] @relation("AnnouncementFile_announcement_id")
+  announcementReceipts AnnouncementReceipt[] @relation("AnnouncementReceipt_announcement_id")
 
   @@index([status, publishAt, expiresAt], map: "announcements_status_publish_at_expires_at_idx")
   @@index([archivedById], map: "idx_announcements_archived_by_id")
@@ -35,6 +37,23 @@ model Announcement {
   @@index([sectionId], map: "idx_announcements_section_id")
   @@index([termId], map: "idx_announcements_term_id")
   @@map("announcements")
+}
+
+model AnnouncementReceipt {
+  id             BigInt    @id @default(autoincrement()) @map("id")
+  announcementId BigInt    @map("announcement_id")
+  userId         BigInt    @map("user_id")
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  announcement Announcement @relation("AnnouncementReceipt_announcement_id", fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User         @relation("AnnouncementReceipt_user_id", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([announcementId, userId], map: "uq_announcement_receipt")
+  @@index([userId], map: "idx_announcement_receipts_user_id")
+  @@map("announcement_receipts")
 }
 
 model AnnouncementFile {

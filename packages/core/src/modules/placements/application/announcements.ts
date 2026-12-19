@@ -42,6 +42,7 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
     actor: Actor;
     body: string;
     endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
     sectionCourseId: string;
     title: string;
   }) {
@@ -101,6 +102,7 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
       actorRole: input.actor.role,
       body: input.body.trim(),
       endsAt,
+      requiresAcknowledgment: input.requiresAcknowledgment ?? false,
       sectionCourseId: input.sectionCourseId,
       title: input.title.trim(),
     });
@@ -113,6 +115,7 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     announcementId: string;
     body?: string;
     endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
     title?: string;
   }) {
     yield* authorize({
@@ -169,6 +172,13 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
       changed.push("endsAt");
     }
 
+    if (
+      input.requiresAcknowledgment !== undefined &&
+      input.requiresAcknowledgment !== current.requiresAcknowledgment
+    ) {
+      changed.push("requiresAcknowledgment");
+    }
+
     if (changed.length === 0) {
       const failure: AppError = validationError("Change at least one field.");
 
@@ -191,6 +201,9 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
       changed,
       endsAt,
       previousTitle: current.title,
+      ...(input.requiresAcknowledgment === undefined
+        ? {}
+        : { requiresAcknowledgment: input.requiresAcknowledgment }),
       title,
     });
   }

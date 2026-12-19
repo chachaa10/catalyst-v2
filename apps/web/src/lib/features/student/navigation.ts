@@ -202,7 +202,12 @@ export const studentBreadcrumbs = (pathname: string): readonly StudentCrumb[] =>
 		crumbs.push({ href: active.href, label: active.label });
 		remainder = base.length > 0 ? remainder.slice(base.length) : remainder;
 	} else if (active && active.id === "home") {
-		remainder = remainder.replace(/^schedule\/?/u, "");
+		if (within(pathname, "/student/schedule")) {
+			crumbs.push({ label: "Schedule" });
+			remainder = remainder.replace(/^schedule\/?/u, "");
+		} else {
+			remainder = "";
+		}
 	}
 
 	const segments = remainder.split("/").filter(Boolean);

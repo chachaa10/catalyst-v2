@@ -52,6 +52,7 @@ export const postAnnouncementSchema = Schema.Struct({
     )
   ),
   endsAt: Schema.optional(Schema.String.pipe(Schema.check(Schema.isTrimmed()))),
+  requiresAcknowledgment: Schema.optional(Schema.Boolean),
   sectionCourseId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
@@ -80,6 +81,7 @@ export const updateAnnouncementSchema = Schema.Struct({
   endsAt: Schema.optional(
     Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isTrimmed())))
   ),
+  requiresAcknowledgment: Schema.optional(Schema.Boolean),
   title: Schema.optional(
     Schema.String.pipe(
       Schema.check(

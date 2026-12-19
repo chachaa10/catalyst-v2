@@ -311,3 +311,162 @@ export type {
   EndPlacementInput,
   PlacementListQuery,
 } from "./placements.contract";
+
+export {
+  readStudentPlacementDetail,
+  readStudentSchedule,
+} from "./application/records-placement";
+
+export type {
+  ClearanceState,
+  PlacementStageKey,
+  RecordsPlacementAction,
+  RecordsPlacementAttendance,
+  RecordsPlacementBlocker,
+  RecordsPlacementClearance,
+  RecordsPlacementHours,
+  ScheduleItem,
+  ScheduleItemKind,
+  StudentRecordsPlacementView,
+  StudentScheduleView,
+} from "./domain/records-placement-view";
+
+export {
+  acknowledgeStudentAnnouncement,
+  listStudentAnnouncements,
+  markStudentAnnouncementRead,
+  openStudentAnnouncementAttachment,
+  readStudentAnnouncement,
+} from "./application/announcement-feed";
+
+export type {
+  AnnouncementAttachmentAccess,
+  AnnouncementAttachmentSummary,
+  AnnouncementAudience,
+  AnnouncementAvailability,
+  AnnouncementFeedItem,
+  AnnouncementFeedRecord,
+  AnnouncementFeedResult,
+  AnnouncementFilterAudience,
+} from "./domain/announcement-feed-view";
+
+export { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository";
+
+export { RecordsPlacementRepository } from "./application/ports/records-placement-repository";
+
+export {
+  listStudentRequirements,
+  readStudentRequirement,
+} from "./application/requirements-read";
+
+export {
+  openRequirementTemplate,
+  removeRequirementDraft,
+  saveRequirementDraft,
+  submitRequirement,
+  submitRequirementFolder,
+} from "./application/requirements-submit";
+
+export { StudentRequirementsRepository } from "./application/ports/requirements-repository";
+
+export type {
+  InitialFolderItemView,
+  InitialFolderKind,
+  InitialFolderView,
+  RequirementApprovedVersionView,
+  RequirementDetailView,
+  RequirementEnrollmentFacts,
+  RequirementFeedbackView,
+  RequirementGroupView,
+  RequirementHoursView,
+  RequirementListItemView,
+  RequirementNextAction,
+  RequirementPlacementFacts,
+  RequirementStage,
+  RequirementStatusKey,
+  RequirementSubmissionFacts,
+  RequirementTemplateFacts,
+  RequirementTemplateFileFact,
+  RequirementTemplateView,
+  RequirementUploadFileFact,
+  RequirementVersionView,
+  RequirementsListView,
+  StudentRequirementsFacts,
+} from "./domain/requirements-view";
+
+export {
+  buildRequirementDetail,
+  buildRequirementsList,
+  deriveRequirementHours,
+  isPefRequirement,
+  requirementDateKey,
+  requirementFormatProfile,
+  requirementMinutesLabel,
+  requirementStageLabels,
+  requirementStages,
+  requirementStatusLabels,
+  requirementStatuses,
+  uploadErrorForAllowedFormats,
+} from "./domain/requirements-view";
+
+export {
+  requirementSlugFormSchema,
+  requirementSlugSchema,
+  requirementTemplateParamsSchema,
+  requirementVersionSchema,
+  saveRequirementDraftFormSchema,
+} from "./application/requirements-contract";
+
+export type {
+  RequirementSlugForm,
+  RequirementTemplateParams,
+  SaveRequirementDraftForm,
+} from "./application/requirements-contract";
+
+export {
+  readStudentOjtRecordDetail,
+  readStudentOjtRecords,
+} from "./application/ojt-records";
+
+export type {
+  OjtCarryOverView,
+  OjtCompletionState,
+  OjtCompletionSummary,
+  OjtCorrectionView,
+  OjtDailyRecordView,
+  OjtHoursSummary,
+  OjtLinkedPlacementView,
+  OjtPlacementChangeView,
+  OjtPlacementRecordRowView,
+  OjtPlacementStatusKey,
+  OjtRecordsDetailView,
+  OjtRecordsListView,
+  OjtTimeRecordStatusKey,
+  OjtWeekView,
+  OjtWeeklyReportStatusKey,
+} from "./domain/ojt-records-view";
+
+export {
+  deriveOjtRecordsDetailView,
+  deriveOjtRecordsListView,
+  ojtMinutesText,
+  ojtPlacementStatusKeys,
+  ojtPlacementStatusLabels,
+  ojtTimeRecordStatusLabels,
+  ojtWeeklyReportStatusLabels,
+} from "./domain/ojt-records-view";
+
+export { discardRequirementUpload } from "./application/requirements-submit";
+
+export type { DiscardRequirementUploadResult } from "./application/requirements-submit";
+
+export {
+  discardRequirementUploadSchema,
+  requirementDocumentIdSchema,
+} from "./application/requirements-contract";
+
+export type { DiscardRequirementUploadForm } from "./application/requirements-contract";
+
+export { requirementFileProblem } from "./domain/requirements-view";
+
+export type { RequirementScopeFacts } from "./domain/requirements-view";

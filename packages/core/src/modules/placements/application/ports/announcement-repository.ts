@@ -22,6 +22,7 @@ export interface AnnouncementRepositoryContract {
     actorRole: string;
     body: string;
     endsAt: Date | null;
+    requiresAcknowledgment: boolean;
     sectionCourseId: string;
     title: string;
   }) => Effect.Effect<AnnouncementRow, AppError>;
@@ -39,6 +40,7 @@ export interface AnnouncementRepositoryContract {
     changed: readonly string[];
     endsAt: Date | null;
     previousTitle: string;
+    requiresAcknowledgment?: boolean;
     title: string;
   }) => Effect.Effect<AnnouncementRow, AppError>;
 
