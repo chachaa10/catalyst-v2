@@ -28,6 +28,10 @@ export const requirementStatusTone = (
 		return "active";
 	}
 
+	if (statusKey === "superseded" || statusKey === "waived") {
+		return "neutral";
+	}
+
 	return "neutral";
 };
 

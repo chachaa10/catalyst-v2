@@ -8,6 +8,8 @@ export type RequirementStatusKey =
 	| "needs_revision"
 	| "rejected"
 	| "approved"
+	| "superseded"
+	| "waived"
 	| "not_yet_available";
 
 export interface RequirementNextAction {

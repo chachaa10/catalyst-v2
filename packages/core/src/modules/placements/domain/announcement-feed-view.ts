@@ -15,6 +15,7 @@ export interface AnnouncementFeedResult {
 }
 
 export interface AnnouncementFeedRecord {
+  acknowledgedAt: string | null;
   archiveReason: string | null;
   archivedAt: string | null;
   authorId: string;
@@ -25,6 +26,8 @@ export interface AnnouncementFeedRecord {
   programAbbreviation: string | null;
   programName: string | null;
   publishAt: string;
+  readAt: string | null;
+  requiresAcknowledgment: boolean;
   scopeType: string;
   sectionName: string | null;
   slug: string;
@@ -37,6 +40,7 @@ export interface AnnouncementFeedRecord {
 }
 
 export interface AnnouncementFeedItem {
+  acknowledgedAt: string | null;
   archiveReason: string | null;
   archivedAt: string | null;
   attachments: AnnouncementAttachmentSummary[];
@@ -48,6 +52,8 @@ export interface AnnouncementFeedItem {
   expiresAt: string | null;
   filterAudience: AnnouncementFilterAudience;
   publishAt: string;
+  readAt: string | null;
+  requiresAcknowledgment: boolean;
   scopeLabel: string;
   slug: string;
   status: string;
@@ -147,6 +153,7 @@ export const toAnnouncementFeedItem = (
   now: Date,
   assignedAdviserId: string | null = null
 ): AnnouncementFeedItem => ({
+  acknowledgedAt: record.acknowledgedAt,
   archiveReason: record.archiveReason,
   archivedAt: record.archivedAt,
   attachments: record.files,
@@ -162,6 +169,8 @@ export const toAnnouncementFeedItem = (
     authorRole: record.authorRole,
   }),
   publishAt: record.publishAt,
+  readAt: record.readAt,
+  requiresAcknowledgment: record.requiresAcknowledgment,
   scopeLabel: scopeLabelOf(record),
   slug: record.slug,
   status: record.status,

@@ -22,6 +22,18 @@
 		<time class="font-mono" datetime={item.publishAt}>
 			{formatStudentDate(item.publishAt)}
 		</time>
+		<StatusBadge
+			label={item.readAt === null ? "Unread" : "Read"}
+			tone={item.readAt === null ? "neutral" : "success"}
+		/>
+		{#if item.requiresAcknowledgment}
+			<StatusBadge
+				label={item.acknowledgedAt === null
+					? "Acknowledgment required"
+					: "Acknowledged"}
+				tone={item.acknowledgedAt === null ? "attention" : "success"}
+			/>
+		{/if}
 		{#if showArchiveState}
 			<StatusBadge
 				label={announcementAvailabilityLabel(item.availability)}
@@ -47,6 +59,7 @@
 	<h3 class="text-base leading-6 font-semibold break-words">
 		<a
 			href={detailHref}
+			data-sveltekit-preload-data="false"
 			class="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 		>
 			{item.title}

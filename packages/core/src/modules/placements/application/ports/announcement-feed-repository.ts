@@ -16,11 +16,27 @@ export interface StudentAnnouncementDetail {
   record: AnnouncementFeedRecord;
 }
 
+export type StudentAnnouncementAcknowledgeResult =
+  | { kind: "not_found" }
+  | { kind: "not_required" }
+  | { kind: "not_active" }
+  | ({ kind: "acknowledged" } & StudentAnnouncementDetail);
+
 export interface AnnouncementFeedRepositoryContract {
+  readonly acknowledgeStudentAnnouncement: (input: {
+    now: Date;
+    slug: string;
+    userId: string;
+  }) => Effect.Effect<StudentAnnouncementAcknowledgeResult, AppError>;
   readonly listStudentAnnouncementFeed: (input: {
     now: Date;
     userId: string;
   }) => Effect.Effect<StudentAnnouncementFeed, AppError>;
+  readonly markStudentAnnouncementRead: (input: {
+    now: Date;
+    slug: string;
+    userId: string;
+  }) => Effect.Effect<StudentAnnouncementDetail | null, AppError>;
   readonly openStudentAnnouncementAttachment: (input: {
     announcementSlug: string;
     fileSlug: string;

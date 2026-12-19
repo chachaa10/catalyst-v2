@@ -291,6 +291,7 @@ export const renderOjtRecordsCsv = (view: OjtRecordsDetailView) => {
 			"Decided at",
 			"Reason",
 			"Request type",
+			"Reviewer",
 		])
 	);
 	for (const carryOver of view.carryOvers) {
@@ -308,6 +309,7 @@ export const renderOjtRecordsCsv = (view: OjtRecordsDetailView) => {
 					: formatStudentDateTime(carryOver.decidedAt),
 				carryOver.reason ?? "",
 				carryOver.requestLabel ?? "",
+				carryOver.reviewerName ?? "Not recorded",
 			])
 		);
 	}
@@ -342,7 +344,7 @@ export const renderOjtRecordsCsv = (view: OjtRecordsDetailView) => {
 					: formatStudentDateTime(change.decidedAt),
 				change.reason,
 				change.requestedByName ?? "",
-				change.reviewerName ?? "",
+				change.reviewerName ?? "Not recorded",
 			])
 		);
 	}
@@ -403,13 +405,13 @@ export const renderOjtRecordsHtml = (view: OjtRecordsDetailView) => {
 	const carryOverRows = view.carryOvers
 		.map(
 			(carryOver) =>
-				`<tr><td class="nowrap">${carryOver.direction === "in" ? "Into this placement" : "Out of this placement"}</td><td class="num">${escapeHtml(formatStudentMinutes(carryOver.minutes))}</td><td class="text">${escapeHtml(carryOver.relatedPlacement === null ? "Not linked" : `${carryOver.relatedPlacement.companyName} · ${carryOver.relatedPlacement.positionTitle}`)}</td><td class="nowrap">${escapeHtml(carryOver.statusLabel)}</td><td class="nowrap">${escapeHtml(carryOver.decidedAt === null ? "Not recorded" : formatStudentDateTime(carryOver.decidedAt))}</td><td class="text">${escapeHtml(sanitizeExportText(carryOver.reason))}</td></tr>`
+				`<tr><td class="nowrap">${carryOver.direction === "in" ? "Into this placement" : "Out of this placement"}</td><td class="num">${escapeHtml(formatStudentMinutes(carryOver.minutes))}</td><td class="text">${escapeHtml(carryOver.relatedPlacement === null ? "Not linked" : `${carryOver.relatedPlacement.companyName} · ${carryOver.relatedPlacement.positionTitle}`)}</td><td class="nowrap">${escapeHtml(carryOver.statusLabel)}</td><td class="nowrap">${escapeHtml(carryOver.decidedAt === null ? "Not recorded" : formatStudentDateTime(carryOver.decidedAt))}</td><td class="text">${escapeHtml(sanitizeExportText(carryOver.reason))}</td><td class="text">${escapeHtml(sanitizeExportText(carryOver.reviewerName ?? "Not recorded"))}</td></tr>`
 		)
 		.join("");
 	const changeRows = view.changes
 		.map(
 			(change) =>
-				`<tr><td class="nowrap">${escapeHtml(change.typeLabel)}</td><td class="nowrap">${escapeHtml(change.statusLabel)}</td><td class="text">${escapeHtml(change.placement.companyName)}</td><td class="text">${escapeHtml(change.resultingPlacement === null ? "Not linked" : change.resultingPlacement.companyName)}</td><td class="num">${escapeHtml(change.carryOverMinutesApproved === null ? "" : formatStudentMinutes(change.carryOverMinutesApproved))}</td><td class="nowrap">${escapeHtml(change.decidedAt === null ? "Not recorded" : formatStudentDateTime(change.decidedAt))}</td><td class="text">${escapeHtml(sanitizeExportText(change.reason))}</td></tr>`
+				`<tr><td class="nowrap">${escapeHtml(change.typeLabel)}</td><td class="nowrap">${escapeHtml(change.statusLabel)}</td><td class="text">${escapeHtml(change.placement.companyName)}</td><td class="text">${escapeHtml(change.resultingPlacement === null ? "Not linked" : change.resultingPlacement.companyName)}</td><td class="num">${escapeHtml(change.carryOverMinutesApproved === null ? "" : formatStudentMinutes(change.carryOverMinutesApproved))}</td><td class="nowrap">${escapeHtml(change.decidedAt === null ? "Not recorded" : formatStudentDateTime(change.decidedAt))}</td><td class="text">${escapeHtml(sanitizeExportText(change.reason))}</td><td class="text">${escapeHtml(sanitizeExportText(change.reviewerName ?? "Not recorded"))}</td></tr>`
 		)
 		.join("");
 
@@ -511,11 +513,11 @@ ${correctionRows.length > 0 ? `<div class="table-wrap"><table><thead><tr><th>Wor
 </section>
 <section>
 <h2>Carry-over</h2>
-${carryOverRows.length > 0 ? `<div class="table-wrap"><table><thead><tr><th>Direction</th><th>Minutes</th><th>Related placement</th><th>Status</th><th>Decided</th><th>Reason</th></tr></thead><tbody>${carryOverRows}</tbody></table></div>` : `<p class="empty">No carry-over is counted for this placement.</p>`}
+${carryOverRows.length > 0 ? `<div class="table-wrap"><table><thead><tr><th>Direction</th><th>Minutes</th><th>Related placement</th><th>Status</th><th>Decided</th><th>Reason</th><th>Reviewer</th></tr></thead><tbody>${carryOverRows}</tbody></table></div>` : `<p class="empty">No carry-over is counted for this placement.</p>`}
 </section>
 <section>
 <h2>Placement changes</h2>
-${changeRows.length > 0 ? `<div class="table-wrap"><table><thead><tr><th>Type</th><th>Status</th><th>Placement</th><th>Resulting placement</th><th>Carry-over</th><th>Decided</th><th>Reason</th></tr></thead><tbody>${changeRows}</tbody></table></div>` : `<p class="empty">No placement changes recorded for this placement.</p>`}
+${changeRows.length > 0 ? `<div class="table-wrap"><table><thead><tr><th>Type</th><th>Status</th><th>Placement</th><th>Resulting placement</th><th>Carry-over</th><th>Decided</th><th>Reason</th><th>Reviewer</th></tr></thead><tbody>${changeRows}</tbody></table></div>` : `<p class="empty">No placement changes recorded for this placement.</p>`}
 </section>
 </main>
 </body>

@@ -97,6 +97,7 @@ export interface AnnouncementRow {
   id: string;
   postedAt: string;
   removedAt: string | null;
+  requiresAcknowledgment: boolean;
   sectionCourseCode: string;
   sectionCourseId: string;
   status: AnnouncementStatus;

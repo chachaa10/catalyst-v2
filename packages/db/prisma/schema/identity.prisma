@@ -107,6 +107,7 @@ model User {
   weeklyReportsReviewedBy                    WeeklyReport[]              @relation("WeeklyReport_reviewed_by_id")
   announcementsAuthor                        Announcement[]              @relation("Announcement_author_id")
   announcementsArchivedBy                    Announcement[]              @relation("Announcement_archived_by_id")
+  announcementReceipts                       AnnouncementReceipt[]       @relation("AnnouncementReceipt_user_id")
   accountCorrectionRequestsRequester         AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_requester_id")
   accountCorrectionRequestsTargetUser        AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_target_user_id")
   accountCorrectionRequestsReviewer          AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_reviewer_id")

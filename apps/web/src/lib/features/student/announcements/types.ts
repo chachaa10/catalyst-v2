@@ -9,6 +9,7 @@ export interface AnnouncementAttachmentView {
 }
 
 export interface AnnouncementItemView {
+	acknowledgedAt: string | null;
 	archiveReason: string | null;
 	archivedAt: string | null;
 	attachments: AnnouncementAttachmentView[];
@@ -20,6 +21,8 @@ export interface AnnouncementItemView {
 	expiresAt: string | null;
 	filterAudience: AnnouncementFilterAudience;
 	publishAt: string;
+	readAt: string | null;
+	requiresAcknowledgment: boolean;
 	scopeLabel: string;
 	slug: string;
 	status: string;

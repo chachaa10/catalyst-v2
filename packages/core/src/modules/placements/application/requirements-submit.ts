@@ -44,6 +44,14 @@ const uploadBlockedMessage = (statusKey: RequirementStatusKey) => {
     return "This file is under adviser review. Wait for the review decision.";
   }
 
+  if (statusKey === "superseded") {
+    return "This requirement was superseded.";
+  }
+
+  if (statusKey === "waived") {
+    return "This requirement was waived.";
+  }
+
   return "This requirement is not open for a new file.";
 };
 
@@ -82,6 +90,14 @@ const submitBlockedMessage = (input: {
     );
   }
 
+  if (input.statusKey === "superseded") {
+    return conflictError("This requirement was superseded.");
+  }
+
+  if (input.statusKey === "waived") {
+    return conflictError("This requirement was waived.");
+  }
+
   return conflictError("This requirement cannot be submitted now.");
 };
 
@@ -110,6 +126,14 @@ const removeBlockedMessage = (statusKey: RequirementStatusKey) => {
     return conflictError(
       "Submitted files cannot be removed while waiting for review."
     );
+  }
+
+  if (statusKey === "superseded") {
+    return conflictError("This requirement was superseded.");
+  }
+
+  if (statusKey === "waived") {
+    return conflictError("This requirement was waived.");
   }
 
   return conflictError(

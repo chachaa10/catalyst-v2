@@ -82,6 +82,14 @@ const uploadBlockedMessage = (statusKey: string) => {
 		return "This file is under adviser review. Wait for the review decision.";
 	}
 
+	if (statusKey === "superseded") {
+		return "This requirement was superseded.";
+	}
+
+	if (statusKey === "waived") {
+		return "This requirement was waived.";
+	}
+
 	return "This requirement is not open for a new file.";
 };
 

@@ -104,7 +104,11 @@
 				? "Adviser rejected this file"
 				: detail?.statusKey === "needs_revision"
 					? "Adviser requested changes"
-					: "Adviser feedback"
+					: detail?.statusKey === "superseded"
+						? "Requirement superseded"
+						: detail?.statusKey === "waived"
+							? "Requirement waived"
+							: "Adviser feedback"
 	);
 	const feedbackText = $derived.by(() => {
 		if (detail === null) {
@@ -134,6 +138,14 @@
 			}
 
 			return "This file is approved.";
+		}
+
+		if (detail.statusKey === "superseded") {
+			return "This requirement was superseded.";
+		}
+
+		if (detail.statusKey === "waived") {
+			return "This requirement was waived.";
 		}
 
 		return "No reviewer comments were provided. Check the requested correction and upload a new file.";
@@ -172,6 +184,14 @@
 
 		if (detail.statusKey === "approved") {
 			return "This file is approved and stays unchanged when other documents are returned.";
+		}
+
+		if (detail.statusKey === "superseded") {
+			return "This requirement was superseded. No further action is needed.";
+		}
+
+		if (detail.statusKey === "waived") {
+			return "This requirement was waived. No further action is needed.";
 		}
 
 		if (detail.locked) {
@@ -241,7 +261,13 @@
 
 				{#if detail.locked}
 					<Alert.Root>
-						<Alert.Title>This requirement is locked</Alert.Title>
+						<Alert.Title>
+							{detail.statusKey === "superseded"
+								? "This requirement was superseded"
+								: detail.statusKey === "waived"
+									? "This requirement was waived"
+									: "This requirement is locked"}
+						</Alert.Title>
 						<Alert.Description>
 							{detail.lockedReason ??
 								"This requirement is not open for changes."}

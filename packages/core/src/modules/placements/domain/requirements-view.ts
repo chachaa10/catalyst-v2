@@ -20,6 +20,8 @@ export const requirementStatuses = [
   "needs_revision",
   "rejected",
   "approved",
+  "superseded",
+  "waived",
   "not_yet_available",
 ] as const;
 
@@ -33,7 +35,9 @@ export const requirementStatusLabels: Record<RequirementStatusKey, string> = {
   not_yet_available: "Not yet available",
   rejected: "Rejected",
   submitted: "Submitted",
+  superseded: "Superseded",
   under_review: "Under review",
+  waived: "Waived",
 };
 
 export interface RequirementTemplateFacts {
@@ -502,6 +506,8 @@ const submissionStatusKeys: readonly RequirementStatusKey[] = [
   "needs_revision",
   "rejected",
   "approved",
+  "superseded",
+  "waived",
 ];
 
 const isKnownSubmissionStatus = (
@@ -612,7 +618,13 @@ const deriveRequirementCore = (
   let locked = false;
   let lockedReason: string | null = null;
 
-  if (placement === null) {
+  if (statusKey === "superseded") {
+    locked = true;
+    lockedReason = "This requirement was superseded.";
+  } else if (statusKey === "waived") {
+    locked = true;
+    lockedReason = "This requirement was waived.";
+  } else if (placement === null) {
     locked = true;
     lockedReason = "Requirements open after placement confirmation.";
   } else if (placementClosed) {
@@ -630,7 +642,9 @@ const deriveRequirementCore = (
     today > requirement.deadline &&
     statusKey !== "submitted" &&
     statusKey !== "under_review" &&
-    statusKey !== "approved";
+    statusKey !== "approved" &&
+    statusKey !== "superseded" &&
+    statusKey !== "waived";
 
   const actionable = placement !== null && !placementClosed && !locked;
   const canUpload =
@@ -867,6 +881,10 @@ const buildInitialFolder = (
         blockedReasons.push(
           `${slot.label} needs a corrected file after the adviser's feedback.`
         );
+      } else if (slot.statusKey === "superseded") {
+        blockedReasons.push(`${slot.label} was superseded.`);
+      } else if (slot.statusKey === "waived") {
+        blockedReasons.push(`${slot.label} was waived.`);
       } else if (slot.statusKey === "rejected") {
         blockedReasons.push(
           `${slot.label} was rejected. Request a correction through Help and requests.`

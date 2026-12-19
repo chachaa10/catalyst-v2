@@ -51,6 +51,7 @@ const rowSelect = {
   expiresAt: true,
   programId: true,
   publishAt: true,
+  requiresAcknowledgment: true,
   scopeType: true,
   section: { select: { generatedName: true } },
   sectionId: true,
@@ -136,6 +137,7 @@ const toRow: (
   id: record.slug,
   postedAt: record.publishAt.toISOString(),
   removedAt: record.archivedAt?.toISOString() ?? null,
+  requiresAcknowledgment: record.requiresAcknowledgment,
   sectionCourseCode: record.section?.generatedName ?? "",
   sectionCourseId,
   status: statusToDomain(record.status),
@@ -402,6 +404,7 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
                 body: input.body,
                 expiresAt: input.endsAt,
                 programId: section.programId,
+                requiresAcknowledgment: input.requiresAcknowledgment,
                 scopeType: "section",
                 sectionId: section.id,
                 slug: `${slugify(input.title, 32)}-${randomUUID().slice(0, 8)}`,
@@ -501,6 +504,9 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
               data: {
                 body: input.body,
                 expiresAt: input.endsAt,
+                ...(input.requiresAcknowledgment === undefined
+                  ? {}
+                  : { requiresAcknowledgment: input.requiresAcknowledgment }),
                 title: input.title,
               },
               select: rowSelect,

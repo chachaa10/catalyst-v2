@@ -1,9 +1,10 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import type { AnnouncementFeedRepository } from "@core/modules/placements/application/ports/announcement-feed-repository";
-import type {
-  AnnouncementAttachmentAccess,
-  AnnouncementFeedRecord,
+import {
+  availabilityOf,
+  type AnnouncementAttachmentAccess,
+  type AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
@@ -38,9 +39,11 @@ const announcementSelect = {
   author: { select: { name: true, role: true } },
   body: true,
   expiresAt: true,
+  id: true,
   program: { select: { abbreviation: true, name: true } },
   programId: true,
   publishAt: true,
+  requiresAcknowledgment: true,
   scopeType: true,
   section: { select: { generatedName: true } },
   sectionId: true,
@@ -126,7 +129,16 @@ const visibleTo = (
 const isoOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : value.toISOString();
 
-const feedRecordOf = (record: AnnouncementRecord): AnnouncementFeedRecord => ({
+interface ReceiptRecord {
+  acknowledgedAt: Date | null;
+  readAt: Date | null;
+}
+
+const feedRecordOf = (
+  record: AnnouncementRecord,
+  receipt: ReceiptRecord | null = null
+): AnnouncementFeedRecord => ({
+  acknowledgedAt: isoOf(receipt?.acknowledgedAt),
   archiveReason: record.archiveReason,
   archivedAt: isoOf(record.archivedAt),
   authorId: String(record.authorId),
@@ -142,6 +154,8 @@ const feedRecordOf = (record: AnnouncementRecord): AnnouncementFeedRecord => ({
   programAbbreviation: record.program?.abbreviation ?? null,
   programName: record.program?.name ?? null,
   publishAt: record.publishAt.toISOString(),
+  readAt: isoOf(receipt?.readAt),
+  requiresAcknowledgment: record.requiresAcknowledgment,
   scopeType: record.scopeType,
   sectionName: record.section?.generatedName ?? null,
   slug: record.slug,
@@ -255,6 +269,68 @@ const attachmentSelect = {
   yearLevel: true,
 } as const;
 
+const visibleStudentRecord = async (
+  db: Database,
+  input: { now: Date; slug: string; userId: string }
+) => {
+  const studentId = toBigIntId(input.userId);
+
+  if (studentId === null) {
+    return null;
+  }
+
+  const enrollments = await enrollmentsFor(db, studentId);
+
+  if (enrollments.length === 0) {
+    return null;
+  }
+
+  const record = await db.announcement.findFirst({
+    select: announcementSelect,
+    where: {
+      ...visibleAnnouncementWhere(input.now),
+      slug: input.slug,
+    },
+  });
+
+  if (record === null || !visibleTo(record, enrollments)) {
+    return null;
+  }
+
+  return { enrollments, record, studentId };
+};
+
+const receiptFor = async (
+  db: Database,
+  announcementId: bigint,
+  userId: bigint
+) =>
+  await db.announcementReceipt.findUnique({
+    select: { acknowledgedAt: true, readAt: true },
+    where: {
+      announcementId_userId: { announcementId, userId },
+    },
+  });
+
+const detailOf = async (
+  db: Database,
+  found: {
+    enrollments: EnrollmentFacts[];
+    record: AnnouncementRecord;
+    studentId: bigint;
+  }
+) => ({
+  assignedAdviserId: await assignedAdviserIdFor(
+    db,
+    found.studentId,
+    found.enrollments
+  ),
+  record: feedRecordOf(
+    found.record,
+    await receiptFor(db, found.record.id, found.studentId)
+  ),
+});
+
 export const createPrismaAnnouncementFeedRepository = (db: Database) =>
   ({
     listStudentAnnouncementFeed: (input) =>
@@ -279,6 +355,31 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
             select: announcementSelect,
             where: visibleAnnouncementWhere(input.now),
           });
+          const visible = records.filter((record) =>
+            visibleTo(record, enrollments)
+          );
+          const receipts =
+            visible.length === 0
+              ? []
+              : await db.announcementReceipt.findMany({
+                  select: {
+                    acknowledgedAt: true,
+                    announcementId: true,
+                    readAt: true,
+                  },
+                  where: {
+                    announcementId: {
+                      in: visible.map((record) => record.id),
+                    },
+                    userId: studentId,
+                  },
+                });
+          const receiptsById = new Map(
+            receipts.map((receipt) => [
+              String(receipt.announcementId),
+              receipt,
+            ])
+          );
           const assignedAdviserId = await assignedAdviserIdFor(
             db,
             studentId,
@@ -287,10 +388,77 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
 
           return {
             assignedAdviserId,
-            records: records
-              .filter((record) => visibleTo(record, enrollments))
-              .map(feedRecordOf),
+            records: visible.map((record) =>
+              feedRecordOf(
+                record,
+                receiptsById.get(String(record.id)) ?? null
+              )
+            ),
           };
+        },
+      }),
+    acknowledgeStudentAnnouncement: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asAppError(cause, "Could not acknowledge the announcement."),
+        try: async () => {
+          const found = await visibleStudentRecord(db, input);
+
+          if (found === null) {
+            return { kind: "not_found" as const };
+          }
+
+          if (!found.record.requiresAcknowledgment) {
+            return { kind: "not_required" as const };
+          }
+
+          if (
+            availabilityOf(feedRecordOf(found.record), input.now) !== "active"
+          ) {
+            return { kind: "not_active" as const };
+          }
+
+          await db.$executeRaw`
+            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "acknowledged_at", "created_at", "updated_at")
+            VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
+            ON CONFLICT ("announcement_id", "user_id")
+            DO UPDATE SET
+              "acknowledged_at" = COALESCE("announcement_receipts"."acknowledged_at", EXCLUDED."acknowledged_at"),
+              "updated_at" = CASE
+                WHEN "announcement_receipts"."acknowledged_at" IS NULL THEN CURRENT_TIMESTAMP
+                ELSE "announcement_receipts"."updated_at"
+              END
+          `;
+
+          return {
+            ...(await detailOf(db, found)),
+            kind: "acknowledged" as const,
+          };
+        },
+      }),
+    markStudentAnnouncementRead: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asAppError(cause, "Could not read the announcement."),
+        try: async () => {
+          const found = await visibleStudentRecord(db, input);
+
+          if (found === null) {
+            return null;
+          }
+
+          await db.$executeRaw`
+            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "read_at", "created_at", "updated_at")
+            VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
+            ON CONFLICT ("announcement_id", "user_id")
+            DO UPDATE SET
+              "read_at" = COALESCE("announcement_receipts"."read_at", EXCLUDED."read_at"),
+              "updated_at" = CASE
+                WHEN "announcement_receipts"."read_at" IS NULL THEN CURRENT_TIMESTAMP
+                ELSE "announcement_receipts"."updated_at"
+              END
+          `;
+
+          return await detailOf(db, found);
         },
       }),
     openStudentAnnouncementAttachment: (input) =>
@@ -361,38 +529,13 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
         catch: (cause) =>
           asAppError(cause, "Could not read the announcement."),
         try: async () => {
-          const studentId = toBigIntId(input.userId);
+          const found = await visibleStudentRecord(db, input);
 
-          if (studentId === null) {
+          if (found === null) {
             return null;
           }
 
-          const enrollments = await enrollmentsFor(db, studentId);
-
-          if (enrollments.length === 0) {
-            return null;
-          }
-
-          const record = await db.announcement.findFirst({
-            select: announcementSelect,
-            where: {
-              ...visibleAnnouncementWhere(input.now),
-              slug: input.slug,
-            },
-          });
-
-          if (record === null || !visibleTo(record, enrollments)) {
-            return null;
-          }
-
-          return {
-            assignedAdviserId: await assignedAdviserIdFor(
-              db,
-              studentId,
-              enrollments
-            ),
-            record: feedRecordOf(record),
-          };
+          return await detailOf(db, found);
         },
       }),
   }) satisfies Parameters<typeof AnnouncementFeedRepository.of>[0];

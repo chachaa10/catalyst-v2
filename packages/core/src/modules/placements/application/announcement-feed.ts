@@ -8,7 +8,12 @@ import type {
   AnnouncementFeedResult,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import type { Actor } from "@core/shared/actor";
-import { conflictError, forbiddenError, notFoundError } from "@core/shared/errors";
+import {
+  conflictError,
+  forbiddenError,
+  notFoundError,
+  validationError,
+} from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
 import { AnnouncementFeedRepository } from "./ports/announcement-feed-repository";
@@ -50,6 +55,86 @@ export const listStudentAnnouncements = Effect.fn(
     filter: input.audience ?? "all",
     query: input.query ?? "",
   }) satisfies AnnouncementFeedResult;
+});
+
+export const markStudentAnnouncementRead = Effect.fn(
+  "placements.markStudentAnnouncementRead"
+)(function* markStudentAnnouncementRead(input: {
+  actor: Actor;
+  now?: Date;
+  slug: string;
+}) {
+  yield* authorize({
+    action: "read",
+    actor: input.actor,
+    resource: "announcement",
+    targetType: "announcement",
+  });
+  yield* requireStudent(input.actor);
+
+  const repository = yield* AnnouncementFeedRepository;
+  const now = input.now ?? (yield* DateTime.nowAsDate);
+  const found = yield* repository.markStudentAnnouncementRead({
+    now,
+    slug: input.slug,
+    userId: input.actor.userId,
+  });
+
+  if (found === null) {
+    return yield* notFoundError("Announcement not found.");
+  }
+
+  return toAnnouncementFeedItem(
+    found.record,
+    now,
+    found.assignedAdviserId
+  ) satisfies AnnouncementFeedItem;
+});
+
+export const acknowledgeStudentAnnouncement = Effect.fn(
+  "placements.acknowledgeStudentAnnouncement"
+)(function* acknowledgeStudentAnnouncement(input: {
+  actor: Actor;
+  now?: Date;
+  slug: string;
+}) {
+  yield* authorize({
+    action: "read",
+    actor: input.actor,
+    resource: "announcement",
+    targetType: "announcement",
+  });
+  yield* requireStudent(input.actor);
+
+  const repository = yield* AnnouncementFeedRepository;
+  const now = input.now ?? (yield* DateTime.nowAsDate);
+  const result = yield* repository.acknowledgeStudentAnnouncement({
+    now,
+    slug: input.slug,
+    userId: input.actor.userId,
+  });
+
+  if (result.kind === "not_found") {
+    return yield* notFoundError("Announcement not found.");
+  }
+
+  if (result.kind === "not_required") {
+    return yield* validationError(
+      "This notice does not require acknowledgment."
+    );
+  }
+
+  if (result.kind === "not_active") {
+    return yield* conflictError(
+      "This notice is no longer active, so it cannot be acknowledged."
+    );
+  }
+
+  return toAnnouncementFeedItem(
+    result.record,
+    now,
+    result.assignedAdviserId
+  ) satisfies AnnouncementFeedItem;
 });
 
 export const readStudentAnnouncement = Effect.fn(

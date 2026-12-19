@@ -781,6 +781,8 @@ type DocumentSubmissionStatusKey =
   | "needs_revision"
   | "rejected"
   | "approved"
+  | "superseded"
+  | "waived"
   | "missing";
 
 const documentSubmissionStatusKeyOf = (
@@ -807,6 +809,14 @@ const documentSubmissionStatusKeyOf = (
     return "under_review";
   }
 
+  if (status === "superseded") {
+    return "superseded";
+  }
+
+  if (status === "waived") {
+    return "waived";
+  }
+
   if (status === "pending_submission") {
     return hasFile ? "draft" : "missing";
   }
@@ -824,7 +834,9 @@ const documentSubmissionStatusLabels: Record<
   needs_revision: "Needs revision",
   rejected: "Rejected",
   submitted: "Submitted",
+  superseded: "Superseded",
   under_review: "Under review",
+  waived: "Waived",
 };
 
 const requirementStageOrder: Record<string, number> = {

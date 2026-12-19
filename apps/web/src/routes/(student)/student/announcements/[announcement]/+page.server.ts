@@ -1,12 +1,21 @@
-import { error } from "@sveltejs/kit";
+import { error, fail } from "@sveltejs/kit";
 
+import {
+	runAnnouncementAcknowledgeAction,
+	runAnnouncementReadAction,
+} from "#lib/server/student/announcements/actions.server.ts";
 import { loadAnnouncementDetail } from "#lib/server/student/announcements/load.server.ts";
+import { requireStudent } from "#lib/server/student/session.server.ts";
 
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
 
-export const load = (async ({ parent, params }) => {
+export const load = (async ({ isDataRequest, parent, params }) => {
 	const { actor } = await parent();
-	const result = await loadAnnouncementDetail(actor, params.announcement);
+	const result = await loadAnnouncementDetail(
+		actor,
+		params.announcement,
+		!isDataRequest
+	);
 	const retryHref = `/student/announcements/${encodeURIComponent(params.announcement)}`;
 
 	if (result.kind === "not_found") {
@@ -22,3 +31,35 @@ export const load = (async ({ parent, params }) => {
 
 	return { result, retryHref };
 }) satisfies PageServerLoad;
+
+export const actions = {
+	acknowledge: async ({ locals, params }) => {
+		const actor = await requireStudent(locals);
+		const outcome = await runAnnouncementAcknowledgeAction(
+			actor,
+			params.announcement
+		);
+
+		if (!outcome.ok) {
+			return fail(outcome.status, { error: outcome.error });
+		}
+
+		return {
+			acknowledgedAt: outcome.value.acknowledgedAt,
+			title: outcome.value.title,
+		};
+	},
+	read: async ({ locals, params }) => {
+		const actor = await requireStudent(locals);
+		const outcome = await runAnnouncementReadAction(
+			actor,
+			params.announcement
+		);
+
+		if (!outcome.ok) {
+			return fail(outcome.status, { readError: outcome.error });
+		}
+
+		return { readAt: outcome.value.readAt };
+	},
+} satisfies Actions;

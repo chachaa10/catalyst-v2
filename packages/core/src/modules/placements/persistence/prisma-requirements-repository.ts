@@ -534,6 +534,14 @@ const saveDraftTx = async (
     previousStatus = null;
     versionNo = 1;
   } else {
+    if (existing.status === "superseded") {
+      throw failWith(conflictError("This requirement was superseded."));
+    }
+
+    if (existing.status === "waived") {
+      throw failWith(conflictError("This requirement was waived."));
+    }
+
     if (
       existing.status !== "pending_submission" &&
       existing.status !== "needs_revision"
@@ -628,6 +636,14 @@ const submitRequirementTx = async (
     throw failWith(
       validationError("Upload a file before you submit this requirement.")
     );
+  }
+
+  if (existing.status === "superseded") {
+    throw failWith(conflictError("This requirement was superseded."));
+  }
+
+  if (existing.status === "waived") {
+    throw failWith(conflictError("This requirement was waived."));
   }
 
   if (
@@ -740,6 +756,14 @@ const submitFolderTx = async (
       existing.status !== "pending_submission" &&
       existing.status !== "needs_revision"
     ) {
+      if (existing.status === "superseded") {
+        throw failWith(conflictError(`${item.label} was superseded.`));
+      }
+
+      if (existing.status === "waived") {
+        throw failWith(conflictError(`${item.label} was waived.`));
+      }
+
       if (
         existing.status === "submitted" ||
         existing.status === "under_review" ||
@@ -860,6 +884,14 @@ const removeDraftTx = async (
 
   if (existing === null) {
     throw failWith(conflictError("There is no draft to remove."));
+  }
+
+  if (existing.status === "superseded") {
+    throw failWith(conflictError("This requirement was superseded."));
+  }
+
+  if (existing.status === "waived") {
+    throw failWith(conflictError("This requirement was waived."));
   }
 
   const latestVersion = existing.documentSubmissionVersions[0];

@@ -332,7 +332,9 @@ export type {
 } from "./domain/records-placement-view";
 
 export {
+  acknowledgeStudentAnnouncement,
   listStudentAnnouncements,
+  markStudentAnnouncementRead,
   openStudentAnnouncementAttachment,
   readStudentAnnouncement,
 } from "./application/announcement-feed";

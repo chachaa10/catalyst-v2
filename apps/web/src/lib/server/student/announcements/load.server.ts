@@ -1,6 +1,7 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
 	listStudentAnnouncements,
+	markStudentAnnouncementRead,
 	readStudentAnnouncement,
 } from "@catalyst-v2/core/placements";
 
@@ -60,10 +61,13 @@ export const loadAnnouncementsList = async (
 
 export const loadAnnouncementDetail = async (
 	actor: Actor,
-	slug: string
+	slug: string,
+	markRead: boolean
 ): Promise<AnnouncementDetailLoadResult> => {
 	const result = await runServerEffect(
-		readStudentAnnouncement({ actor, slug })
+		markRead
+			? markStudentAnnouncementRead({ actor, slug })
+			: readStudentAnnouncement({ actor, slug })
 	);
 
 	if (result.ok) {

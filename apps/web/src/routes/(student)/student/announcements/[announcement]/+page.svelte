@@ -2,9 +2,11 @@
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { enhance } from "$app/forms";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 	import AnnouncementAttachments from "#lib/features/student/announcements/announcement-attachments.svelte";
 	import {
@@ -16,22 +18,74 @@
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";
 
-	import type { PageData } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
 	interface Props {
 		data: PageData;
+		form: ActionData;
 	}
 
-	let { data }: Props = $props();
+	let { data, form }: Props = $props();
+
+	let ackBusy = $state(false);
+	let readForm = $state<HTMLFormElement | null>(null);
+	let requestedReadSlug = $state<string | null>(null);
 
 	const announcement = $derived(
 		data.result.kind === "ready" ? data.result.value : null
 	);
+	const actionForm = $derived(
+		form as
+			| {
+					acknowledgedAt?: string | null;
+					error?: string;
+					readAt?: string | null;
+					readError?: string;
+					title?: string;
+			  }
+			| null
+	);
+	const actionError = $derived(actionForm?.error ?? null);
+	const acknowledgmentSuccess = $derived(
+		actionForm?.title === undefined
+			? null
+			: actionForm.acknowledgedAt
+				? `Acknowledged ${actionForm.title} on ${formatStudentDateTime(actionForm.acknowledgedAt)}.`
+				: `Acknowledged ${actionForm.title}.`
+	);
+	const canAcknowledge = $derived(
+		announcement !== null &&
+			announcement.availability === "active" &&
+			announcement.requiresAcknowledgment &&
+			announcement.acknowledgedAt === null
+	);
+
+	$effect(() => {
+		if (
+			readForm !== null &&
+			announcement !== null &&
+			announcement.readAt === null &&
+			requestedReadSlug !== announcement.slug
+		) {
+			requestedReadSlug = announcement.slug;
+			readForm.requestSubmit();
+		}
+	});
 </script>
 
 <svelte:head>
 	<title>{announcement?.title ?? "Announcement"} · Student · Catalyst</title>
 </svelte:head>
+
+<form
+	bind:this={readForm}
+	method="POST"
+	action="?/read"
+	hidden
+	use:enhance={() => async ({ update }) => {
+		await update({ reset: false });
+	}}
+></form>
 
 <div class="flex flex-col gap-6">
 	{#if data.result.kind === "error"}
@@ -141,11 +195,42 @@
 				{/if}
 			</dl>
 
+			<div
+				class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-4"
+			>
+				<StatusBadge
+					label={announcement.readAt === null ? "Unread" : "Read"}
+					tone={announcement.readAt === null ? "neutral" : "success"}
+				/>
+				{#if announcement.requiresAcknowledgment}
+					<StatusBadge
+						label={announcement.acknowledgedAt === null
+							? "Acknowledgment required"
+							: "Acknowledged"}
+						tone={announcement.acknowledgedAt === null
+							? "attention"
+							: "success"}
+					/>
+				{/if}
+				{#if announcement.readAt !== null}
+					<span class="text-xs text-muted-foreground break-words">
+						Read {formatStudentDateTime(announcement.readAt)}
+					</span>
+				{/if}
+				{#if announcement.requiresAcknowledgment && announcement.acknowledgedAt !== null}
+					<span class="text-xs text-muted-foreground break-words">
+						Acknowledged {formatStudentDateTime(announcement.acknowledgedAt)}
+					</span>
+				{/if}
+			</div>
+
 			{#if announcement.availability !== "active"}
 				<div class="flex flex-wrap items-center gap-2">
 					<StatusBadge
 						label={announcementAvailabilityLabel(announcement.availability)}
-						tone={announcement.availability === "expired" ? "neutral" : "attention"}
+						tone={announcement.availability === "expired"
+							? "neutral"
+							: "attention"}
 					/>
 					{#if announcement.archiveReason}
 						<p class="text-sm text-muted-foreground break-words">
@@ -161,6 +246,69 @@
 				{announcement.body}
 			</div>
 		</article>
+
+		{#if canAcknowledge}
+			<section
+				class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+				aria-labelledby="announcement-acknowledge-heading"
+			>
+				<div>
+					<h2
+						id="announcement-acknowledge-heading"
+						class="text-lg font-semibold text-foreground"
+					>
+						Acknowledge this notice
+					</h2>
+					<p class="mt-0.5 max-w-2xl text-sm text-muted-foreground">
+						Confirm that you read this notice. The school records the
+						acknowledgment time.
+					</p>
+				</div>
+
+				{#if actionError}
+					<Alert.Root variant="destructive">
+						<Alert.Title>We could not acknowledge the notice</Alert.Title>
+						<Alert.Description>{actionError}</Alert.Description>
+					</Alert.Root>
+				{/if}
+
+				<form
+					method="POST"
+					action="?/acknowledge"
+					novalidate
+					use:enhance={() => {
+						ackBusy = true;
+
+						return async ({ update }) => {
+							try {
+								await update({ reset: false });
+							} finally {
+								ackBusy = false;
+							}
+						};
+					}}
+				>
+					<Button
+						type="submit"
+						class="min-h-11 w-full sm:w-auto"
+						disabled={ackBusy}
+						aria-busy={ackBusy}
+					>
+						{ackBusy ? "Acknowledging notice…" : "Acknowledge notice"}
+					</Button>
+				</form>
+			</section>
+		{:else if acknowledgmentSuccess}
+			<Alert.Root role="status">
+				<Alert.Title>Notice acknowledged</Alert.Title>
+				<Alert.Description>{acknowledgmentSuccess}</Alert.Description>
+			</Alert.Root>
+		{:else if actionError}
+			<Alert.Root variant="destructive">
+				<Alert.Title>We could not acknowledge the notice</Alert.Title>
+				<Alert.Description>{actionError}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
 		<AnnouncementAttachments
 			announcementSlug={announcement.slug}
