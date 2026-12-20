@@ -109,16 +109,21 @@ export {
   inboxAboutSchema,
   inboxAttachmentMetaSchema,
   inboxAttachmentsSchema,
+  inboxCategorySchema,
+  inboxSearchSchema,
   inboxSendSchema,
   inboxStartSchema,
+  inboxViewSchema,
   noticeActionSchema,
   noticeQuerySchema,
+  noticeRetrySchema,
 } from "./inbox-contract";
 
 export type {
   AnnouncementInquiryPayload,
   InboxSendPayload,
   NoticeActionPayload,
+  NoticeRetryPayload,
 } from "./inbox-contract";
 
 export {

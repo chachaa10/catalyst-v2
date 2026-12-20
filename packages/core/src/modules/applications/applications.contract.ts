@@ -32,6 +32,10 @@ export const applySchema = Schema.Struct({
   sharingAcknowledged: Schema.Literal(true),
 });
 
+export const uploadApplyDocumentSchema = Schema.Struct({
+  documentType: Schema.Literals(["resume", "endorsement_letter"]),
+});
+
 export const withdrawApplicationSchema = Schema.Struct({
   applicationId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -146,6 +150,10 @@ export const applicationListQuerySchema = Schema.Struct({
 });
 
 export type ApplyPayload = Schema.Schema.Type<typeof applySchema>;
+
+export type UploadApplyDocumentPayload = Schema.Schema.Type<
+  typeof uploadApplyDocumentSchema
+>;
 
 export type ReviewApplicationPayload = Schema.Schema.Type<
   typeof reviewApplicationSchema

@@ -1,4 +1,5 @@
 import {
+	compareOffersSchema,
 	compareStudentOffers,
 	getStudentOfferDetail,
 	listStudentOffers,
@@ -6,6 +7,7 @@ import {
 	type StudentOfferRow,
 } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
+import { Option, Schema } from "effect";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -58,15 +60,23 @@ export const loadOfferDetailPageData = async (
 	return { kind: "ready", offer: result.value, offerId };
 };
 
-export const parseCompareOfferIds = (url: URL) => [
-	...new Set(
-		url.searchParams
-			.getAll("offers")
-			.flatMap((value) => value.split(","))
-			.map((value) => value.trim())
-			.filter((value) => value.length > 0)
-	),
-];
+export const parseCompareOfferIds = (url: URL) => {
+	const candidate = {
+		offerIds: [
+			...new Set(
+				url.searchParams
+					.getAll("offers")
+					.flatMap((value) => value.split(","))
+					.map((value) => value.trim())
+					.filter((value) => value.length > 0)
+			),
+		],
+	};
+
+	const decoded = Schema.decodeOption(compareOffersSchema)(candidate);
+
+	return Option.isSome(decoded) ? [...decoded.value.offerIds] : [];
+};
 
 export const loadOfferComparePageData = async (
 	locals: App.Locals,

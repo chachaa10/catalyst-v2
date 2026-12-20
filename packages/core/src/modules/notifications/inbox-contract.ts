@@ -2,6 +2,8 @@ import {
   inboxAttachmentLimit,
   inboxAttachmentMimeTypes,
   inboxBodyMaxLength,
+  inboxCategories,
+  inboxViews,
 } from "./domain/inbox-types";
 import { Effect, Schema } from "effect";
 
@@ -82,6 +84,23 @@ export const noticeActionSchema = Schema.Struct({
   noticeId: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
 });
 
+export const noticeRetrySchema = Schema.Struct({
+  id: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1, { message: "No notice was selected." })
+    )
+  ),
+});
+
+export const inboxViewSchema = Schema.Literals(inboxViews);
+
+export const inboxCategorySchema = Schema.Literals(inboxCategories);
+
+export const inboxSearchSchema = Schema.String.pipe(
+  Schema.check(Schema.isMaxLength(120))
+);
+
 export const noticeQuerySchema = Schema.Struct({
   category: Schema.optional(Schema.String),
   from: Schema.optional(Schema.String),
@@ -97,6 +116,8 @@ export type AnnouncementInquiryPayload = Schema.Schema.Type<
 >;
 
 export type NoticeActionPayload = Schema.Schema.Type<typeof noticeActionSchema>;
+
+export type NoticeRetryPayload = Schema.Schema.Type<typeof noticeRetrySchema>;
 
 export const decodeInboxSend = (raw: unknown) =>
   Effect.gen(function* decodeInboxSendEffect() {
