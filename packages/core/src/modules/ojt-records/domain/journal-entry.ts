@@ -29,7 +29,7 @@ export const journalEntryProblems = (input: {
   body: string;
   entryDate: string;
   today: string;
-}): JournalFieldProblem[] => {
+}) => {
   const problems: JournalFieldProblem[] = [];
 
   if (input.body.trim().length === 0) {
@@ -95,7 +95,7 @@ export const journalEntryProblemReasons = (input: {
   body: string;
   entryDate: string;
   today: string;
-}): JournalEntryProblem[] => {
+}) => {
   const problems: JournalEntryProblem[] = [];
 
   if (input.body.trim().length === 0) {
@@ -128,7 +128,7 @@ export interface JournalProblem {
 export const journalProblemReasons = (input: {
   body: string;
   entryDate: Date;
-}): JournalProblem[] => {
+}) => {
   const problems: JournalProblem[] = [];
 
   if (input.body.trim().length === 0) {

@@ -4,7 +4,6 @@ import type {
   RecruitmentReviewKind,
   RecruitmentSubmissionStatus,
 } from "@core/modules/verification/domain/recruitment-review";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -102,84 +101,44 @@ export interface RecruitmentReviewRepositoryContract {
     actorRole: string;
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<
-    RecruitmentReviewRow,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
   readonly claimRequest: (input: {
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<
-    RecruitmentReviewRow,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
   readonly decideRequest: (
     input: DecideRequestInput
-  ) => Effect.Effect<
-    RecruitmentReviewRow,
-    VerificationError,
-    TransactionService
-  >;
+  ) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
   readonly declareConflict: (input: {
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<
-    RecruitmentReviewRow,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
   readonly getRequest: (
     id: string
-  ) => Effect.Effect<
-    RecruitmentReviewRow | null,
-    VerificationError,
-    TransactionService
-  >;
+  ) => Effect.Effect<RecruitmentReviewRow | null, VerificationError>;
   readonly listRequests: (query: {
     actorRole: string;
     company_managerId?: string | null;
     companyId?: string | null;
     openOnly: boolean;
-  }) => Effect.Effect<
-    RecruitmentReviewRow[],
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentReviewRow[], VerificationError>;
   readonly readCompanyManagerDetail: (input: {
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<
-    CompanyManagerReviewDetail | null,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<CompanyManagerReviewDetail | null, VerificationError>;
   readonly readCompanyManagerEvidence: (input: {
     company_managerId: string;
     documentId: string;
     requestId: string;
-  }) => Effect.Effect<
-    RecruitmentEvidenceDownload | null,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentEvidenceDownload | null, VerificationError>;
 
   readonly readClearance: (input: {
     companyId: string;
     userId: string | null;
-  }) => Effect.Effect<
-    RecruitmentClearance,
-    VerificationError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RecruitmentClearance, VerificationError>;
   readonly submitEvidence: (
     input: SubmitEvidenceInput
-  ) => Effect.Effect<
-    SubmitEvidenceResult,
-    VerificationError,
-    TransactionService
-  >;
+  ) => Effect.Effect<SubmitEvidenceResult, VerificationError>;
 }
 
 export class RecruitmentReviewRepository extends Context.Service<

@@ -1,255 +1,264 @@
 import {
-	defaultDiscoveryCriteria,
-	discoverPostings,
-	getDiscoveryPosting,
-	getVerifiedCompanyProfile,
-	listSavedBookmarks,
-	listSavedSearches,
-	listVerifiedCompanies,
+  defaultDiscoveryCriteria,
+  discoverPostings,
+  getDiscoveryPosting,
+  getVerifiedCompanyProfile,
+  listSavedBookmarks,
+  listSavedSearches,
+  listVerifiedCompanies,
 } from "@catalyst-v2/core/internships";
 import { error, redirect } from "@sveltejs/kit";
 
 import type {
-	CompanyProfileData,
-	ExplorePageData,
-	PostingDetailData,
-	SavedPageData,
-	SavedSearchListItem,
+  CompanyProfileData,
+  ExplorePageData,
+  PostingDetailData,
+  SavedPageData,
+  SavedSearchListItem,
 } from "#lib/features/student/recruitment/discovery/types.ts";
 import {
-	buildPostingsHref,
-	buildPostingsQuery,
-	buildSavedSearchRerunHref,
+  buildPostingsHref,
+  buildPostingsQuery,
+  buildSavedSearchRerunHref,
 } from "#lib/features/student/recruitment/discovery/view.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import {
-	parseCompanyDirectoryQuery,
-	parseDiscoveryQuery,
-	returnHrefFrom,
+  parseCompanyDirectoryQuery,
+  parseDiscoveryQuery,
+  returnHrefFrom,
 } from "./query.server.ts";
 
 const messageOf = (cause: unknown) => diagnose(cause).message;
 
-export const loadExploreData = async (
-	url: URL,
-	locals: App.Locals
-): Promise<ExplorePageData> => {
-	const actor = await requireStudent(locals);
-	const query = parseDiscoveryQuery(url);
+export const loadExploreData = async (url: URL, locals: App.Locals) => {
+  const actor = await requireStudent(locals);
+  const query = parseDiscoveryQuery(url);
 
-	if (query.tab === "companies") {
-		const result = await runServerEffect(
-			listVerifiedCompanies({
-				actor,
-				query: parseCompanyDirectoryQuery(url),
-			})
-		);
+  if (query.tab === "companies") {
+    const result = await runServerEffect(
+      listVerifiedCompanies({
+        actor,
+        query: parseCompanyDirectoryQuery(url),
+      })
+    );
 
-		if (!result.ok) {
-			return {
-				kind: "error",
-				message: messageOf(result.error),
-				query,
-			};
-		}
+    if (!result.ok) {
+      return {
+        kind: "error",
+        message: messageOf(result.error),
+        query,
+      } satisfies ExplorePageData;
+    }
 
-		return { kind: "companies", query, result: result.value };
-	}
+    return {
+      kind: "companies",
+      query,
+      result: result.value,
+    } satisfies ExplorePageData;
+  }
 
-	const result = await runServerEffect(discoverPostings({ actor, query }));
+  const result = await runServerEffect(discoverPostings({ actor, query }));
 
-	if (!result.ok) {
-		return {
-			kind: "error",
-			message: messageOf(result.error),
-			query,
-		};
-	}
+  if (!result.ok) {
+    return {
+      kind: "error",
+      message: messageOf(result.error),
+      query,
+    } satisfies ExplorePageData;
+  }
 
-	const activeQuery = {
-		...query,
-		tab: result.value.activeTab,
-	};
+  const activeQuery = {
+    ...query,
+    tab: result.value.activeTab,
+  };
 
-	if (
-		query.posting !== null &&
-		!result.value.items.some((item) => item.slug === query.posting)
-	) {
-		redirect(
-			307,
-			buildPostingsHref({
-				allowance: activeQuery.allowance,
-				closing: activeQuery.closing,
-				eligibility: activeQuery.eligibility,
-				industry: activeQuery.industry,
-				location: activeQuery.location,
-				page: result.value.page,
-				posting: null,
-				program: activeQuery.program,
-				q: activeQuery.q,
-				savedSearch: activeQuery.savedSearch,
-				schedule: activeQuery.schedule,
-				skills: activeQuery.skills,
-				sort: activeQuery.sort,
-				startFrom: activeQuery.startFrom,
-				startTo: activeQuery.startTo,
-				tab: result.value.activeTab,
-			})
-		);
-	}
+  if (
+    query.posting !== null &&
+    !result.value.items.some((item) => item.slug === query.posting)
+  ) {
+    redirect(
+      307,
+      buildPostingsHref({
+        allowance: activeQuery.allowance,
+        closing: activeQuery.closing,
+        eligibility: activeQuery.eligibility,
+        industry: activeQuery.industry,
+        location: activeQuery.location,
+        page: result.value.page,
+        posting: null,
+        program: activeQuery.program,
+        q: activeQuery.q,
+        savedSearch: activeQuery.savedSearch,
+        schedule: activeQuery.schedule,
+        skills: activeQuery.skills,
+        sort: activeQuery.sort,
+        startFrom: activeQuery.startFrom,
+        startTo: activeQuery.startTo,
+        tab: result.value.activeTab,
+      })
+    );
+  }
 
-	const selected =
-		(query.posting !== null
-			? result.value.items.find((item) => item.slug === query.posting)
-			: undefined) ??
-		result.value.items[0] ??
-		null;
+  const selected =
+    (query.posting === null
+      ? undefined
+      : result.value.items.find((item) => item.slug === query.posting)) ??
+    result.value.items[0] ??
+    null;
 
-	return {
-		kind: "postings",
-		query: activeQuery,
-		result: result.value,
-		selected,
-	};
+  return {
+    kind: "postings",
+    query: activeQuery,
+    result: result.value,
+    selected,
+  } satisfies ExplorePageData;
 };
 
 export const loadPostingDetailData = async (
-	postingId: string,
-	url: URL,
-	locals: App.Locals
-): Promise<PostingDetailData> => {
-	const actor = await requireStudent(locals);
-	const returnHref = returnHrefFrom(url.searchParams.get("from"));
-	const result = await runServerEffect(
-		getDiscoveryPosting({ actor, postingId })
-	);
+  postingId: string,
+  url: URL,
+  locals: App.Locals
+) => {
+  const actor = await requireStudent(locals);
+  const returnHref = returnHrefFrom(url.searchParams.get("from"));
 
-	if (!result.ok) {
-		const failure = diagnose(result.error);
+  const result = await runServerEffect(
+    getDiscoveryPosting({ actor, postingId })
+  );
 
-		if (failure.code === "NOT_FOUND") {
-			error(404, "Posting not found.");
-		}
+  if (!result.ok) {
+    const failure = diagnose(result.error);
 
-		return {
-			kind: "error",
-			message: failure.message,
-			returnHref,
-		};
-	}
+    if (failure.code === "NOT_FOUND") {
+      error(404, "Posting not found.");
+    }
 
-	return {
-		kind: "ready",
-		detailHref: `${url.pathname}${url.search}`,
-		posting: result.value,
-		returnHref,
-	};
+    return {
+      kind: "error",
+      message: failure.message,
+      returnHref,
+    } satisfies PostingDetailData;
+  }
+
+  return {
+    kind: "ready",
+    detailHref: `${url.pathname}${url.search}`,
+    posting: result.value,
+    returnHref,
+  } satisfies PostingDetailData;
 };
 
 export const loadCompanyProfileData = async (
-	companyId: string,
-	locals: App.Locals
-): Promise<CompanyProfileData> => {
-	const actor = await requireStudent(locals);
-	const result = await runServerEffect(
-		getVerifiedCompanyProfile({ actor, companyId })
-	);
+  companyId: string,
+  locals: App.Locals
+) => {
+  const actor = await requireStudent(locals);
 
-	if (!result.ok) {
-		const failure = diagnose(result.error);
+  const result = await runServerEffect(
+    getVerifiedCompanyProfile({ actor, companyId })
+  );
 
-		if (failure.code === "NOT_FOUND") {
-			error(404, "Company not found.");
-		}
+  if (!result.ok) {
+    const failure = diagnose(result.error);
 
-		return { kind: "error", message: failure.message };
-	}
+    if (failure.code === "NOT_FOUND") {
+      error(404, "Company not found.");
+    }
 
-	return { kind: "ready", company: result.value };
+    return {
+      kind: "error",
+      message: failure.message,
+    } satisfies CompanyProfileData;
+  }
+
+  return { kind: "ready", company: result.value } satisfies CompanyProfileData;
 };
 
-export const loadSavedPageData = async (
-	locals: App.Locals
-): Promise<SavedPageData> => {
-	const actor = await requireStudent(locals);
-	const [bookmarkResult, searchResult, facetResult] = await Promise.all([
-		runServerEffect(listSavedBookmarks({ actor })),
-		runServerEffect(listSavedSearches({ actor })),
-		runServerEffect(
-			discoverPostings({
-				actor,
-				query: {
-					...defaultDiscoveryCriteria,
-					page: 1,
-					posting: null,
-					savedSearch: null,
-					tab: null,
-				},
-			})
-		)
-	]);
+export const loadSavedPageData = async (locals: App.Locals) => {
+  const actor = await requireStudent(locals);
 
-	const facets = facetResult.ok ? facetResult.value.facets : null;
+  const [bookmarkResult, searchResult, facetResult] = await Promise.all([
+    runServerEffect(listSavedBookmarks({ actor })),
+    runServerEffect(listSavedSearches({ actor })),
+    runServerEffect(
+      discoverPostings({
+        actor,
+        query: {
+          ...defaultDiscoveryCriteria,
+          page: 1,
+          posting: null,
+          savedSearch: null,
+          tab: null,
+        },
+      })
+    ),
+  ]);
 
-	const bookmarks: SavedPageData["bookmarks"] = bookmarkResult.ok
-		? { ok: true, value: bookmarkResult.value }
-		: { message: messageOf(bookmarkResult.error), ok: false };
+  const facets = facetResult.ok ? facetResult.value.facets : null;
 
-	if (!searchResult.ok) {
-		return {
-			bookmarks,
-			facets,
-			searches: { message: messageOf(searchResult.error), ok: false },
-		};
-	}
+  const bookmarks: SavedPageData["bookmarks"] = bookmarkResult.ok
+    ? { ok: true, value: bookmarkResult.value }
+    : { message: messageOf(bookmarkResult.error), ok: false };
 
-	const searches = await Promise.all(
-		searchResult.value.map(async (search): Promise<SavedSearchListItem> => {
-			const preview = await runServerEffect(
-				discoverPostings({
-					actor,
-					query: {
-						...search.criteria,
-						page: 1,
-						posting: null,
-						savedSearch: null,
-					},
-				})
-			);
+  if (!searchResult.ok) {
+    return {
+      bookmarks,
+      facets,
+      searches: { message: messageOf(searchResult.error), ok: false },
+    } satisfies SavedPageData;
+  }
 
-			return {
-				...search,
-				liveCount: preview.ok ? preview.value.resultCount : null,
-				rerunHref: buildSavedSearchRerunHref(search.criteria, search.key),
-			};
-		})
-	);
+  const searches = await Promise.all(
+    searchResult.value.map(async (search) => {
+      const preview = await runServerEffect(
+        discoverPostings({
+          actor,
+          query: {
+            ...search.criteria,
+            page: 1,
+            posting: null,
+            savedSearch: null,
+          },
+        })
+      );
 
-	return { bookmarks, facets, searches: { ok: true, value: searches } };
+      return {
+        ...search,
+        liveCount: preview.ok ? preview.value.resultCount : null,
+        rerunHref: buildSavedSearchRerunHref(search.criteria, search.key),
+      } satisfies SavedSearchListItem;
+    })
+  );
+
+  return {
+    bookmarks,
+    facets,
+    searches: { ok: true, value: searches },
+  } satisfies SavedPageData;
 };
 
 export const listingReturnQuery = (
-	query: Parameters<typeof buildPostingsQuery>[0],
-	postingSlug: string
+  query: Parameters<typeof buildPostingsQuery>[0],
+  postingSlug: string
 ) =>
-	buildPostingsQuery({
-		allowance: query.allowance,
-		closing: query.closing,
-		eligibility: query.eligibility,
-		industry: query.industry,
-		location: query.location,
-		page: query.page,
-		posting: postingSlug,
-		program: query.program,
-		q: query.q,
-		savedSearch: query.savedSearch,
-		schedule: query.schedule,
-		skills: query.skills,
-		sort: query.sort,
-		startFrom: query.startFrom,
-		startTo: query.startTo,
-		tab: query.tab,
-	});
+  buildPostingsQuery({
+    allowance: query.allowance,
+    closing: query.closing,
+    eligibility: query.eligibility,
+    industry: query.industry,
+    location: query.location,
+    page: query.page,
+    posting: postingSlug,
+    program: query.program,
+    q: query.q,
+    savedSearch: query.savedSearch,
+    schedule: query.schedule,
+    skills: query.skills,
+    sort: query.sort,
+    startFrom: query.startFrom,
+    startTo: query.startTo,
+    tab: query.tab,
+  });

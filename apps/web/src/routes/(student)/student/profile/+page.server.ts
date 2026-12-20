@@ -15,9 +15,7 @@ import type { Actions, PageServerLoad } from "./$types";
 
 const sections = ["overview", "personal", "skills"] as const;
 
-type ProfileSection = (typeof sections)[number];
-
-const sectionOf = (value: string | null): ProfileSection =>
+const sectionOf = (value: string | null) =>
   sections.find((section) => section === value) ?? "overview";
 
 export const load = (async ({ parent, url }) => {

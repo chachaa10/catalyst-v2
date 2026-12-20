@@ -17,7 +17,7 @@
 		terminalRequirementTitle,
 		uploadSuccessMessage,
 	} from "#lib/features/student/requirements/display.ts";
-	import type { RequirementDetailActionData } from "#lib/features/student/requirements/types.ts";
+	import type { RequirementDetailActionData, RequirementDetailView } from "#lib/features/student/requirements/types.ts";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
@@ -31,9 +31,11 @@
 	let { data, form }: Props = $props();
 
 	const detail = $derived(
-		data.result.kind === "ready" ? data.result.value : null
+		data.result.kind === "ready" ? (data.result.value ?? null) : null
 	);
-	const actionForm = $derived(form as unknown as RequirementDetailActionData);
+
+	const actionForm: RequirementDetailActionData = $derived(form ?? null);
+
 	const uploadError = $derived(
 		actionForm !== null &&
 			"error" in actionForm &&
@@ -41,6 +43,7 @@
 			? actionForm.error
 			: null
 	);
+
 	const uploadFieldErrors = $derived(
 		actionForm !== null &&
 			"error" in actionForm &&
@@ -48,19 +51,23 @@
 			? actionForm.fieldErrors
 			: {}
 	);
+
 	const uploadResult = $derived(
 		actionForm !== null && "upload" in actionForm ? actionForm.upload : null
 	);
+
 	const uploadSuccess = $derived(
 		detail !== null && uploadResult !== null
 			? uploadSuccessMessage(uploadResult, detail.name)
 			: null
 	);
+
 	const uploadSuccessTitle = $derived(
 		uploadResult?.statusKey === "needs_revision"
 			? "Corrected file saved"
 			: "Draft saved"
 	);
+
 	const submitError = $derived(
 		actionForm !== null &&
 			"error" in actionForm &&
@@ -68,11 +75,13 @@
 			? actionForm.error
 			: null
 	);
+
 	const submitResult = $derived(
 		actionForm !== null && "submission" in actionForm
 			? actionForm.submission
 			: null
 	);
+
 	const submitSuccess = $derived(
 		detail !== null && submitResult !== null
 			? submitSuccessMessage(
@@ -85,9 +94,11 @@
 				)
 			: null
 	);
+
 	const submitSuccessTitle = $derived(
 		submitResult?.isRevision ? "Revision submitted" : "Requirement submitted"
 	);
+
 	const placementClosed = $derived(
 		detail !== null &&
 			(detail.placement?.status === "completed" ||
@@ -95,9 +106,11 @@
 				detail.placement?.status === "terminated" ||
 				(detail.lockedReason?.toLowerCase().includes("read-only") ?? false))
 	);
+
 	const terminalStatus = $derived(
 		detail !== null && isTerminalRequirementStatus(detail.statusKey)
 	);
+
 	const showFeedback = $derived(
 		detail !== null &&
 			!terminalStatus &&
@@ -105,15 +118,23 @@
 				detail.statusKey === "needs_revision" ||
 				detail.statusKey === "rejected")
 	);
-	const feedbackTitle = $derived(
-		detail?.statusKey === "approved"
-			? "Approved by your adviser"
-			: detail?.statusKey === "rejected"
-				? "Adviser rejected this file"
-				: detail?.statusKey === "needs_revision"
-					? "Adviser requested changes"
-					: "Adviser feedback"
-	);
+
+	const feedbackTitle = $derived.by(() => {
+		if (detail?.statusKey === "approved") {
+			return "Approved by your adviser";
+		}
+
+		if (detail?.statusKey === "rejected") {
+			return "Adviser rejected this file";
+		}
+
+		if (detail?.statusKey === "needs_revision") {
+			return "Adviser requested changes";
+		}
+
+		return "Adviser feedback";
+	});
+
 	const feedbackText = $derived.by(() => {
 		if (detail === null) {
 			return "";
@@ -125,6 +146,7 @@
 
 		if (detail.statusKey === "approved") {
 			const reviewer = detail.feedback?.reviewerName;
+
 			const reviewed = detail.feedback?.reviewedAt
 				? formatStudentDateTime(detail.feedback.reviewedAt)
 				: null;
@@ -146,6 +168,7 @@
 
 		return "No reviewer comments were provided. Check the requested correction and upload a new file.";
 	});
+
 	const showFeedbackMeta = $derived(
 		detail !== null &&
 			detail.feedback !== null &&
@@ -153,25 +176,50 @@
 				detail.feedback.reviewedAt !== null) &&
 			!(detail.statusKey === "approved" && detail.feedback.text.length === 0)
 	);
+
+	const lockedNextStep = (
+		value: RequirementDetailView,
+		closed: boolean,
+		fallback: string
+	) =>
+		closed
+			? "This placement is closed. Records are read-only."
+			: (value.lockedReason ?? fallback);
+
+	const revisionNextStep = (
+		value: RequirementDetailView,
+		closed: boolean
+	) => {
+		if (value.locked || closed) {
+			return lockedNextStep(
+				value,
+				closed,
+				"This requirement is not open for changes."
+			);
+		}
+
+		if (!value.canUpload && !value.canSubmit) {
+			return lockedNextStep(
+				value,
+				closed,
+				"This requirement is not open for changes."
+			);
+		}
+
+		if (value.replacementReady && value.canSubmit) {
+			return "The corrected file is uploaded. Submit the revision for adviser review.";
+		}
+
+		return "Upload the corrected file below, then submit the revision for adviser review.";
+	};
+
 	const feedbackNextStep = $derived.by(() => {
 		if (detail === null) {
 			return "";
 		}
 
 		if (detail.statusKey === "needs_revision") {
-			if (detail.locked || placementClosed) {
-				return placementClosed
-					? "This placement is closed. Records are read-only."
-					: (detail.lockedReason ?? "This requirement is not open for changes.");
-			}
-
-			if (!detail.canUpload && !detail.canSubmit) {
-				return detail.lockedReason ?? "This requirement is not open for changes.";
-			}
-
-			return detail.replacementReady && detail.canSubmit
-				? "The corrected file is uploaded. Submit the revision for adviser review."
-				: "Upload the corrected file below, then submit the revision for adviser review.";
+			return revisionNextStep(detail, placementClosed);
 		}
 
 		if (detail.statusKey === "rejected") {
@@ -183,9 +231,7 @@
 		}
 
 		if (detail.locked) {
-			return placementClosed
-				? "This placement is closed. Records are read-only."
-				: (detail.lockedReason ?? "");
+			return lockedNextStep(detail, placementClosed, "");
 		}
 
 		return "";

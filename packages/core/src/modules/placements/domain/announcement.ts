@@ -120,7 +120,7 @@ export interface AnnouncementProblem {
 export const announcementProblemReasons = (
   input: AnnouncementFields,
   now: Date = new Date()
-): AnnouncementProblem[] => {
+) => {
   const problems: AnnouncementProblem[] = [];
   const title = input.title.trim();
   const body = input.body.trim();
@@ -159,9 +159,7 @@ export const announcementProblemReasons = (
   return problems;
 };
 
-export const announcementReasonProblemReason = (
-  reason: string
-): "reason_too_long" | "reason_too_short" | null => {
+export const announcementReasonProblemReason = (reason: string) => {
   const text = reason.trim();
 
   if (text.length < announcementReasonMinLength) {

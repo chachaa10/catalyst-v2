@@ -16,9 +16,7 @@ export const interviewModeSchema = Schema.Literals(interviewModes);
 export const applySchema = Schema.Struct({
   consent: Schema.Literal(true),
   coverNote: Schema.optional(
-    Schema.String.pipe(
-      Schema.check(Schema.isMaxLength(coverNoteMaxLength))
-    )
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(coverNoteMaxLength)))
   ),
   endorsementDocumentId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -102,9 +100,7 @@ export const respondOfferSchema = Schema.Struct({
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
   reason: Schema.optional(
-    Schema.String.pipe(
-      Schema.check(Schema.isMaxLength(reasonMaxLength))
-    )
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(reasonMaxLength)))
   ),
   response: Schema.Literals(["accept", "decline"]),
 });
@@ -143,7 +139,6 @@ export const expireOffersSchema = Schema.Struct({
 export const applicationListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(applicationStatusSchema),

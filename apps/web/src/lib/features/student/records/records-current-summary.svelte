@@ -43,7 +43,7 @@
 					{item.positionTitle}
 				</p>
 				<p class="mt-1 text-xs break-words text-muted-foreground">
-					{item.programName} ({item.programCode}){#if item.sectionName}{" · "}{item.sectionName}{/if}
+					{item.programName} ({item.programCode}){#if item.sectionName} · {item.sectionName}{/if}
 				</p>
 			</div>
 		</div>

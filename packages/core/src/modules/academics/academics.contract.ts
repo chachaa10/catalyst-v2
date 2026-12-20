@@ -11,7 +11,6 @@ export const createTermSchema = Schema.Struct({
   semester: Schema.Literals(["first", "second", "summer"]),
   startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   state: Schema.Literals(["planned", "active"]).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("planned"))
   ),
 });
@@ -21,7 +20,6 @@ export type CreateTermPayload = Schema.Schema.Type<typeof createTermSchema>;
 export const setTermStateSchema = Schema.Struct({
   note: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   state: termStateSchema,
@@ -67,7 +65,6 @@ export const archiveRecordSchema = Schema.Struct({
 export const restoreRecordSchema = Schema.Struct({
   reason: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("Restored by an admin."))
   ),
 });
@@ -120,7 +117,6 @@ export const reassignAdviserSchema = Schema.Struct({
   ),
   reason: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });
@@ -138,7 +134,6 @@ export const bulkReassignAdvisersSchema = Schema.Struct({
   ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
   reason: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });

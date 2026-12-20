@@ -20,11 +20,7 @@
 
 	const detail = $derived(data.detail.kind === "ready" ? data.detail.value : null);
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as RequestActionData)
-	);
+	const actionForm: RequestActionData | undefined = $derived(form ?? undefined);
 
 	const withdrawError = $derived(
 		actionForm?.intent === "withdraw" ? actionForm.error : undefined

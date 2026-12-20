@@ -8,9 +8,9 @@
 	interface Props {
 		kind: "empty" | "error";
 		title: string;
-		description?: string;
-		href?: string;
-		actionLabel?: string;
+		description?: string | undefined;
+		href?: string | undefined;
+		actionLabel?: string | undefined;
 	}
 
 	let { kind, title, description, href, actionLabel }: Props = $props();

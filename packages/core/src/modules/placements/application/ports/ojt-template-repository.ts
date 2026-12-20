@@ -1,10 +1,8 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import type { FileRef } from "@core/modules/placements/domain/placement-views";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { PlacementError } from "../placement-errors";
 
 export interface OjtTemplateRow {
   document: FileRef;
@@ -34,23 +32,19 @@ export interface OjtTemplateRepositoryContract {
   readonly findCurrentTemplate: (input: {
     kind: OjtTemplateKind;
     sectionCourseIds: readonly string[];
-  }) => Effect.Effect<
-    OjtTemplateFile | null,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<OjtTemplateFile | null, PlacementError>;
   readonly listCurrentTemplates: (input: {
     sectionCourseIds: readonly string[];
-  }) => Effect.Effect<OjtTemplateRow[], PlacementError, TransactionService>;
+  }) => Effect.Effect<OjtTemplateRow[], PlacementError>;
 
   readonly publishTemplate: (
     input: PublishTemplateInput
-  ) => Effect.Effect<OjtTemplateRow, PlacementError, TransactionService>;
+  ) => Effect.Effect<OjtTemplateRow, PlacementError>;
 
   readonly scopedSectionCourseIds: (input: {
     role: "adviser" | "student";
     userId: string;
-  }) => Effect.Effect<string[], PlacementError, TransactionService>;
+  }) => Effect.Effect<string[], PlacementError>;
 }
 
 export class OjtTemplateRepository extends Context.Service<

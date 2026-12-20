@@ -287,7 +287,9 @@ describe(decide, () => {
     );
 
     const value = await Effect.runPromise(
-      decide(inputFor(jar.cookies, before, write, termFields, updated, unchanged))
+      decide(
+        inputFor(jar.cookies, before, write, termFields, updated, unchanged)
+      )
     );
 
     expect(value).toBe(afterTerm);

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import { cn } from "#lib/utils.js";
@@ -20,13 +22,17 @@
 
 	let { data }: Props = $props();
 
-	const activeTab = $derived<DiscoveryTab>(
-		data.kind === "postings"
-			? data.result.activeTab
-			: data.kind === "companies"
-				? "companies"
-				: (data.query.tab ?? "recommended")
-	);
+	const activeTab = $derived.by<DiscoveryTab>(() => {
+		if (data.kind === "postings") {
+			return data.result.activeTab;
+		}
+
+		if (data.kind === "companies") {
+			return "companies";
+		}
+
+		return data.query.tab ?? "recommended";
+	});
 
 	const tabHref = (tab: DiscoveryTab) => {
 		if (data.kind === "error") {
@@ -62,7 +68,7 @@
 	<nav aria-label="Internship views" class="flex flex-wrap items-center gap-1 border-b border-border">
 		{#each postingTabOptions as tab (tab.value)}
 			<a
-				href={tabHref(tab.value)}
+				href={resolve(toAppPath(tabHref(tab.value)))}
 				aria-current={activeTab === tab.value ? "page" : undefined}
 				class={cn(
 					"-mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

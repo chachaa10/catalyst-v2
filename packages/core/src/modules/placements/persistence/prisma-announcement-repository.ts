@@ -19,7 +19,7 @@ import type { AnnouncementRow } from "@core/modules/placements/domain/announceme
 import { slugify, toBigIntId } from "@core/shared/keys";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 
@@ -490,15 +490,18 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           requirePublished(current);
 
+          const data: Prisma.AnnouncementUpdateInput = {
+            body: input.body,
+            expiresAt: input.endsAt,
+            title: input.title,
+          };
+
+          if (input.requiresAcknowledgment !== undefined) {
+            data.requiresAcknowledgment = input.requiresAcknowledgment;
+          }
+
           const updated = await db.announcement.update({
-            data: {
-              body: input.body,
-              expiresAt: input.endsAt,
-              ...(input.requiresAcknowledgment === undefined
-                ? {}
-                : { requiresAcknowledgment: input.requiresAcknowledgment }),
-              title: input.title,
-            },
+            data,
             select: rowSelect,
             where: { slug: current.slug },
           });
@@ -521,46 +524,50 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
       }),
 
     removeAnnouncement: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "remove_notice"),
-        try: async () => {
-          const actorId = toBigIntId(input.actorId);
+      DateTime.nowAsDate.pipe(
+        Effect.flatMap((now) =>
+          Effect.tryPromise({
+            catch: (cause) => asPlacementError(cause, "remove_notice"),
+            try: async () => {
+              const actorId = toBigIntId(input.actorId);
 
-          const current = await ownedAnnouncementFor(
-            db,
-            input.announcementId,
-            actorId
-          );
+              const current = await ownedAnnouncementFor(
+                db,
+                input.announcementId,
+                actorId
+              );
 
-          requirePublished(current);
+              requirePublished(current);
 
-          const removed = await db.announcement.update({
-            data: {
-              archiveReason: input.reason,
-              archivedAt: new Date(),
-              archivedById: actorId,
-              status: "archived",
+              const removed = await db.announcement.update({
+                data: {
+                  archiveReason: input.reason,
+                  archivedAt: now,
+                  archivedById: actorId,
+                  status: "archived",
+                },
+                select: rowSelect,
+                where: { slug: current.slug },
+              });
+
+              const row = await rowOf(db, removed);
+
+              await appendAuditRow(db, {
+                action: "announcement.remove",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: { sectionCourseId: row.sectionCourseId },
+                outcome: "done",
+                reason: input.reason,
+                targetId: removed.slug,
+                targetType: "announcement",
+              });
+
+              return row;
             },
-            select: rowSelect,
-            where: { slug: current.slug },
-          });
-
-          const row = await rowOf(db, removed);
-
-          await appendAuditRow(db, {
-            action: "announcement.remove",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { sectionCourseId: row.sectionCourseId },
-            outcome: "done",
-            reason: input.reason,
-            targetId: removed.slug,
-            targetType: "announcement",
-          });
-
-          return row;
-        },
-      }),
+          })
+        )
+      ),
   }) satisfies Parameters<typeof AnnouncementRepository.of>[0];
 
 export const createPrismaAnnouncementRepository = () =>

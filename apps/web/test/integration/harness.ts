@@ -212,7 +212,9 @@ const legacyFailure = Schema.Struct({
   message: Schema.String,
 });
 
-export const failureSummary = (error: unknown) => {
+export const moduleFailureOf = (error: Error) => mapModuleFailure(error);
+
+export const failureSummary = (error: Error) => {
   const mapped = mapModuleFailure(error);
 
   if (mapped !== null) {
@@ -230,7 +232,7 @@ export const failureSummary = (error: unknown) => {
 
 export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
-  E,
+  E extends Error,
   R,
 >(effect: Effect.Effect<A, E, R>) {
   return yield* effect.pipe(

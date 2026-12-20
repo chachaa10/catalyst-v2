@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -121,7 +122,7 @@
 		>
 			{#snippet labelAction()}
 				<a
-					href={resolve("forgot-password")}
+					href={resolve(toAppPath("forgot-password"))}
 					class="inline-flex min-h-9 items-center text-sm font-medium text-state-info-ink underline-offset-4 hover:underline"
 				>
 					Forgot password?
@@ -144,7 +145,7 @@
 
 	<p class="auth-secondary">
 		New employer?
-		<a href={resolve("sign-up/employer")}>
+		<a href={resolve(toAppPath("sign-up/employer"))}>
 			Create an account
 		</a>
 	</p>

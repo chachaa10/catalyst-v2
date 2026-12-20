@@ -65,8 +65,7 @@ vi.mock(import(actionToastPath), () => ({
 vi.mock(import("$app/navigation"), () => ({
   goto: async (url: string | URL) => {
     harness.goto.push(String(url));
-
-    return Promise.resolve();
+    await Promise.resolve();
   },
 }));
 

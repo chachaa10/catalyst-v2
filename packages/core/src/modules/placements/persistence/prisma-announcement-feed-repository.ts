@@ -129,34 +129,35 @@ interface ReceiptRecord {
 const feedRecordOf = (
   record: AnnouncementRecord,
   receipt: ReceiptRecord | null = null
-): AnnouncementFeedRecord => ({
-  acknowledgedAt: isoOf(receipt?.acknowledgedAt),
-  archiveReason: record.archiveReason,
-  archivedAt: isoOf(record.archivedAt),
-  authorId: String(record.authorId),
-  authorName: record.author.name,
-  authorRole: record.author.role,
-  body: record.body,
-  expiresAt: isoOf(record.expiresAt),
-  files: record.announcementFiles.map((link) => ({
-    fileName: link.file.originalFilename,
-    fileSlug: link.file.slug,
-    sizeBytes: Number(link.file.sizeBytes),
-  })),
-  programAbbreviation: record.program?.abbreviation ?? null,
-  programName: record.program?.name ?? null,
-  publishAt: record.publishAt.toISOString(),
-  readAt: isoOf(receipt?.readAt),
-  requiresAcknowledgment: record.requiresAcknowledgment,
-  scopeType: record.scopeType,
-  sectionName: record.section?.generatedName ?? null,
-  slug: record.slug,
-  status: record.status,
-  termCode: record.term?.code ?? null,
-  termName: record.term?.name ?? null,
-  title: record.title,
-  yearLevel: record.yearLevel,
-});
+) =>
+  ({
+    acknowledgedAt: isoOf(receipt?.acknowledgedAt),
+    archiveReason: record.archiveReason,
+    archivedAt: isoOf(record.archivedAt),
+    authorId: String(record.authorId),
+    authorName: record.author.name,
+    authorRole: record.author.role,
+    body: record.body,
+    expiresAt: isoOf(record.expiresAt),
+    files: record.announcementFiles.map((link) => ({
+      fileName: link.file.originalFilename,
+      fileSlug: link.file.slug,
+      sizeBytes: Number(link.file.sizeBytes),
+    })),
+    programAbbreviation: record.program?.abbreviation ?? null,
+    programName: record.program?.name ?? null,
+    publishAt: record.publishAt.toISOString(),
+    readAt: isoOf(receipt?.readAt),
+    requiresAcknowledgment: record.requiresAcknowledgment,
+    scopeType: record.scopeType,
+    sectionName: record.section?.generatedName ?? null,
+    slug: record.slug,
+    status: record.status,
+    termCode: record.term?.code ?? null,
+    termName: record.term?.name ?? null,
+    title: record.title,
+    yearLevel: record.yearLevel,
+  }) satisfies AnnouncementFeedRecord;
 
 const visibleStatuses = ["published", "archived"] as const;
 
@@ -174,7 +175,7 @@ const assignedAdviserIdFor = async (
   db: Database,
   studentId: bigint,
   enrollments: readonly EnrollmentFacts[]
-): Promise<string | null> => {
+) => {
   const ongoingPlacement = await db.placement.findFirst({
     orderBy: { confirmedAt: "desc" },
     select: { adviserId: true },
@@ -326,6 +327,73 @@ const detailOf = async (
   ),
 });
 
+const attachmentOf = async (
+  db: Database,
+  input: {
+    announcementSlug: string;
+    fileSlug: string;
+    now: Date;
+    userId: string;
+  }
+) => {
+  const studentId = toBigIntId(input.userId);
+
+  if (studentId === null) {
+    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+  }
+
+  const enrollments = await enrollmentsFor(db, studentId);
+
+  if (enrollments.length === 0) {
+    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+  }
+
+  const record = await db.announcement.findFirst({
+    select: {
+      ...attachmentSelect,
+      announcementFiles: {
+        select: {
+          file: {
+            select: {
+              originalFilename: true,
+              scanStatus: true,
+              sizeBytes: true,
+              slug: true,
+              storageKey: true,
+            },
+          },
+        },
+        where: { file: { slug: input.fileSlug } },
+      },
+    },
+    where: {
+      ...visibleAnnouncementWhere(input.now),
+      slug: input.announcementSlug,
+    },
+  });
+
+  if (record === null || !visibleTo(record, enrollments)) {
+    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+  }
+
+  const [link] = record.announcementFiles;
+
+  if (link === undefined) {
+    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+  }
+
+  if (link.file.scanStatus === "infected") {
+    return { kind: "infected" } satisfies AnnouncementAttachmentAccess;
+  }
+
+  return {
+    fileName: link.file.originalFilename,
+    kind: "ready",
+    sizeBytes: Number(link.file.sizeBytes),
+    storageKey: link.file.storageKey,
+  } satisfies AnnouncementAttachmentAccess;
+};
+
 const buildPrismaAnnouncementFeedRepository = (db: Database) =>
   ({
     listStudentAnnouncementFeed: (input) =>
@@ -455,64 +523,7 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
     openStudentAnnouncementAttachment: (input) =>
       Effect.tryPromise({
         catch: (cause) => asPlacementError(cause, "read_announcement_file"),
-        try: async (): Promise<AnnouncementAttachmentAccess> => {
-          const studentId = toBigIntId(input.userId);
-
-          if (studentId === null) {
-            return { kind: "not_found" };
-          }
-
-          const enrollments = await enrollmentsFor(db, studentId);
-
-          if (enrollments.length === 0) {
-            return { kind: "not_found" };
-          }
-
-          const record = await db.announcement.findFirst({
-            select: {
-              ...attachmentSelect,
-              announcementFiles: {
-                select: {
-                  file: {
-                    select: {
-                      originalFilename: true,
-                      scanStatus: true,
-                      sizeBytes: true,
-                      slug: true,
-                      storageKey: true,
-                    },
-                  },
-                },
-                where: { file: { slug: input.fileSlug } },
-              },
-            },
-            where: {
-              ...visibleAnnouncementWhere(input.now),
-              slug: input.announcementSlug,
-            },
-          });
-
-          if (record === null || !visibleTo(record, enrollments)) {
-            return { kind: "not_found" };
-          }
-
-          const [link] = record.announcementFiles;
-
-          if (link === undefined) {
-            return { kind: "not_found" };
-          }
-
-          if (link.file.scanStatus === "infected") {
-            return { kind: "infected" };
-          }
-
-          return {
-            fileName: link.file.originalFilename,
-            kind: "ready",
-            sizeBytes: Number(link.file.sizeBytes),
-            storageKey: link.file.storageKey,
-          };
-        },
+        try: async () => await attachmentOf(db, input),
       }),
     readStudentAnnouncementDetail: (input) =>
       Effect.tryPromise({

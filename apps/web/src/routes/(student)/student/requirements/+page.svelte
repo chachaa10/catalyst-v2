@@ -33,7 +33,9 @@
 	const view = $derived(
 		data.result.kind === "ready" ? data.result.value : null
 	);
-	const actionForm = $derived(form as unknown as RequirementListActionData);
+
+	const actionForm: RequirementListActionData = $derived(form ?? null);
+
 	const folderError = $derived(
 		actionForm !== null &&
 			"error" in actionForm &&
@@ -41,11 +43,13 @@
 			? actionForm.error
 			: null
 	);
+
 	const folderSuccess = $derived(
 		actionForm !== null && "folder" in actionForm
 			? folderSuccessMessage(actionForm.folder)
 			: null
 	);
+
 	const folderSlugs = $derived(
 		new Set(
 			(view?.initialFolder.items ?? []).flatMap((item) =>
@@ -53,6 +57,7 @@
 			)
 		)
 	);
+
 	const totalRequirements = $derived(
 		(view?.groups ?? []).reduce((sum, group) => sum + group.items.length, 0)
 	);

@@ -1,18 +1,4 @@
 import type { Database } from "@catalyst-v2/db";
-import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
-
-import type {
-  CompanyMode,
-  DuplicateMatch,
-  EvidenceType,
-  ExternalRequestMetadata,
-  ExternalRequestStatus,
-  FeedbackSection,
-  InternshipInput,
-  NewCompanyInput,
-  SupervisorInput,
-} from "../domain/external-registration";
 import {
   combineAddress,
   companyFingerprint,
@@ -23,19 +9,34 @@ import {
   evidenceTypeLabels,
   publicCompanyOption,
   supervisorContactOf,
-} from "../domain/external-registration";
-import { createPrismaExternalRegistrationRepository } from "../persistence/prisma-external-registration-repository";
+} from "@core/modules/placements/domain/external-registration";
+import type {
+  CompanyMode,
+  DuplicateMatch,
+  EvidenceType,
+  ExternalRequestMetadata,
+  ExternalRequestStatus,
+  FeedbackSection,
+  InternshipInput,
+  NewCompanyInput,
+  SupervisorInput,
+} from "@core/modules/placements/domain/external-registration";
+import { createPrismaExternalRegistrationRepository } from "@core/modules/placements/persistence/prisma-external-registration-repository";
 import type {
   DetailRecord,
   HistoryRecord,
   VerifiedCompanyRecord,
-} from "../persistence/prisma-external-registration-repository";
+} from "@core/modules/placements/persistence/prisma-external-registration-repository";
+import type { Actor } from "@core/shared/actor";
+import { Effect, Predicate } from "effect";
+
 import {
   placementConflictError,
   placementForbiddenError,
   placementNotFoundError,
   placementValidationError,
 } from "./placement-errors";
+import type { PlacementValidationReason } from "./placement-errors";
 import { inPlacementTransaction } from "./transaction";
 
 const allowedProofMimeTypes = new Set([
@@ -61,13 +62,7 @@ const validateProofRecord = (input: {
   scanStatus: string;
   sizeBytes: number;
   uploadedById: string;
-}):
-  | "external_proof_infected"
-  | "external_proof_mime_invalid"
-  | "external_proof_name_missing"
-  | "external_proof_not_owned"
-  | "external_proof_too_large"
-  | null => {
+}) => {
   if (input.uploadedById !== input.actor.userId) {
     return "external_proof_not_owned";
   }
@@ -91,7 +86,7 @@ const validateProofRecord = (input: {
   return null;
 };
 
-const metadataFromDetail = (detail: DetailRecord): ExternalRequestMetadata => ({
+const metadataFromDetail = (detail: DetailRecord) => ({
   ...detail.metadata,
 });
 
@@ -125,7 +120,7 @@ const fingerprintFromDetail = (detail: DetailRecord) =>
     website: detail.companyWebsite ?? "",
   });
 
-const companyInputFromDetail = (detail: DetailRecord): NewCompanyInput => ({
+const companyInputFromDetail = (detail: DetailRecord) => ({
   addressLine: detail.addressLine,
   businessEmail: detail.companyContactEmail,
   businessPhone: detail.companyContactPhone,
@@ -282,15 +277,15 @@ export interface ExternalRequestDetailView {
   readonly workLocation: string;
 }
 
-const metaString = (value: unknown) =>
-  typeof value === "string" ? value : null;
+const metaString = (
+  value: string | number | boolean | string[] | null | undefined
+) => (Predicate.isString(value) ? value : null);
 
-const metaNumber = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) ? value : 0;
+const metaNumber = (
+  value: string | number | boolean | string[] | null | undefined
+) => (Predicate.isNumber(value) && Number.isFinite(value) ? value : 0);
 
-const confirmationFromHistory = (
-  history: readonly HistoryRecord[]
-): ExternalConfirmationView | null => {
+const confirmationFromHistory = (history: readonly HistoryRecord[]) => {
   const entry = history.find((row) => row.action === "external.confirm");
 
   if (entry === undefined) {
@@ -305,21 +300,21 @@ const confirmationFromHistory = (
 
   return {
     adviserName:
-      metaString(meta.adviserName) === "Not assigned"
+      metaString(meta["adviserName"]) === "Not assigned"
         ? null
-        : metaString(meta.adviserName),
-    closedApplicationCount: metaNumber(meta.closedApplicationCount),
-    closedRequestCount: metaNumber(meta.closedRequestCount),
-    companyName: metaString(meta.companyName) ?? "",
-    confirmedAt: metaString(meta.confirmedAt) ?? entry.createdAt,
-    placementSlug: metaString(meta.placementSlug),
-    positionTitle: metaString(meta.positionTitle) ?? "",
-    requiredHoursSnapshot: metaNumber(meta.requiredHoursSnapshot),
-    withdrawnOfferCount: metaNumber(meta.withdrawnOfferCount),
+        : metaString(meta["adviserName"]),
+    closedApplicationCount: metaNumber(meta["closedApplicationCount"]),
+    closedRequestCount: metaNumber(meta["closedRequestCount"]),
+    companyName: metaString(meta["companyName"]) ?? "",
+    confirmedAt: metaString(meta["confirmedAt"]) ?? entry.createdAt,
+    placementSlug: metaString(meta["placementSlug"]),
+    positionTitle: metaString(meta["positionTitle"]) ?? "",
+    requiredHoursSnapshot: metaNumber(meta["requiredHoursSnapshot"]),
+    withdrawnOfferCount: metaNumber(meta["withdrawnOfferCount"]),
   };
 };
 
-const toDetailView = (detail: DetailRecord): ExternalRequestDetailView => ({
+const toDetailView = (detail: DetailRecord) => ({
   address: detail.address,
   addressLine: detail.addressLine,
   adviserReviewReason: detail.adviserReviewReason,
@@ -418,6 +413,12 @@ export interface CompanyStepResult {
   readonly requiresConfirmation: boolean;
 }
 
+interface DraftCompanyState {
+  readonly duplicateMatches: DuplicateMatch[];
+  readonly fingerprint: string;
+  readonly requiresConfirmation: boolean;
+}
+
 export interface SaveCompanyStepServiceInput {
   readonly actor: Actor;
   readonly company: NewCompanyInput | null;
@@ -448,9 +449,7 @@ export interface SaveDocumentsServiceInput {
   readonly requestId: string;
 }
 
-const validateInternshipFields = (
-  internship: InternshipInput
-): "external_date_order_invalid" | null => {
+const validateInternshipFields = (internship: InternshipInput) => {
   const dateProblem = dateOrderProblem(
     internship.expectedStartDate,
     internship.expectedEndDate
@@ -459,12 +458,7 @@ const validateInternshipFields = (
   return dateProblem === null ? null : "external_date_order_invalid";
 };
 
-const validateSupervisorFields = (
-  supervisor: SupervisorInput
-):
-  | "external_supervisor_contact_required"
-  | "external_supervisor_contact_too_long"
-  | null => {
+const validateSupervisorFields = (supervisor: SupervisorInput) => {
   if (
     supervisor.supervisorEmail.trim().length === 0 &&
     supervisor.supervisorPhone.trim().length === 0
@@ -492,24 +486,7 @@ const validateDetailForSubmit = (
     uploadedById: string;
   } | null,
   actor: Actor
-):
-  | "external_date_order_invalid"
-  | "external_evidence_version_required"
-  | "external_internship_location_required"
-  | "external_internship_position_required"
-  | "external_internship_responsibilities_required"
-  | "external_internship_schedule_required"
-  | "external_proof_infected"
-  | "external_proof_mime_invalid"
-  | "external_proof_name_missing"
-  | "external_proof_not_owned"
-  | "external_proof_required"
-  | "external_proof_too_large"
-  | "external_proof_upload_required"
-  | "external_supervisor_contact_required"
-  | "external_supervisor_name_required"
-  | "external_supervisor_position_required"
-  | null => {
+) => {
   if (detail.positionTitle.trim().length === 0) {
     return "external_internship_position_required";
   }
@@ -569,7 +546,8 @@ const validateDetailForSubmit = (
   });
 };
 
-export const createExternalRegistrationService = (_db?: Database) => {
+export const createExternalRegistrationService = (db?: Database) => {
+  db satisfies Database | undefined;
   const repo = createPrismaExternalRegistrationRepository();
 
   const loadOwnedDetail = (actor: Actor, requestId: string) =>
@@ -581,6 +559,344 @@ export const createExternalRegistrationService = (_db?: Database) => {
       }
 
       return detail;
+    });
+
+  const editableRecordOrFail = (actorId: string, requestId: string) =>
+    Effect.gen(function* runEditableRecordOrFail() {
+      const existing = yield* repo.getEditRecord(actorId, requestId);
+
+      if (existing === null) {
+        return yield* placementNotFoundError("registration_request");
+      }
+
+      if (existing.status !== "draft" && existing.status !== "needs_revision") {
+        return yield* placementConflictError("external_request_locked_change");
+      }
+
+      return existing;
+    });
+
+  const ensureDocumentsProof = (actor: Actor, proofFileSlug: string | null) =>
+    Effect.gen(function* runEnsureDocumentsProof() {
+      if (proofFileSlug === null) {
+        return true;
+      }
+
+      const problem = yield* proofProblemFor(actor, proofFileSlug);
+
+      if (problem !== null) {
+        return yield* placementValidationError(problem);
+      }
+
+      return true;
+    });
+
+  const createCompanyStep = (input: SaveCompanyStepServiceInput) =>
+    Effect.gen(function* runCreateCompanyStep() {
+      if (input.companyMode === "verified") {
+        const company = yield* repo.getVerifiedCompanyCandidate(
+          input.companySlug
+        );
+
+        if (company === null) {
+          return yield* placementValidationError(
+            "external_company_verified_required"
+          );
+        }
+
+        return {
+          duplicateMatches: [],
+          requestSlug: null,
+          requiresConfirmation: false,
+        } satisfies CompanyStepResult;
+      }
+
+      if (input.company === null) {
+        return yield* placementValidationError(
+          "external_company_details_required"
+        );
+      }
+
+      const candidates = yield* repo.listVerifiedCompanyCandidates();
+      const matches = duplicateMatchesFor(input.company, candidates);
+
+      if (matches.length > 0 && !input.confirmNewCompany) {
+        return {
+          duplicateMatches: matches,
+          requestSlug: null,
+          requiresConfirmation: true,
+        } satisfies CompanyStepResult;
+      }
+
+      return {
+        duplicateMatches: matches,
+        requestSlug: null,
+        requiresConfirmation: false,
+      } satisfies CompanyStepResult;
+    });
+
+  const saveVerifiedCompanyStep = (
+    input: SaveCompanyStepServiceInput,
+    existing: DetailRecord
+  ) =>
+    Effect.gen(function* runSaveVerifiedCompanyStep() {
+      const company = yield* repo.getVerifiedCompanyCandidate(
+        input.companySlug
+      );
+
+      if (company === null) {
+        return yield* placementValidationError(
+          "external_company_verified_required"
+        );
+      }
+
+      const metadata = metadataFromDetail(existing);
+
+      const nextMetadata: ExternalRequestMetadata = {
+        ...metadata,
+        companyAddressLine: "",
+        companyCity: "",
+        companyFingerprint: "",
+        companyMode: "verified",
+        duplicateConfirmed: false,
+        duplicateMatches: [],
+      };
+
+      yield* inPlacementTransaction(
+        "save_company_details",
+        repo.saveCompanyStep({
+          actor: input.actor,
+          company: null,
+          companyAction: "create",
+          companyFingerprint: "",
+          companyMode: "verified",
+          companySlug: input.companySlug,
+          duplicateConfirmed: false,
+          duplicateMatches: [],
+          metadata: nextMetadata,
+          notes: existing.notes,
+          requestSlug: existing.slug,
+          updateCompanySlug: null,
+        })
+      );
+
+      return {
+        duplicateMatches: [],
+        requestSlug: existing.slug,
+        requiresConfirmation: false,
+      } satisfies CompanyStepResult;
+    });
+
+  const saveNewCompanyStep = (
+    input: SaveCompanyStepServiceInput,
+    existing: DetailRecord
+  ) =>
+    Effect.gen(function* runSaveNewCompanyStep() {
+      if (input.company === null) {
+        return yield* placementValidationError(
+          "external_company_details_required"
+        );
+      }
+
+      const candidates = yield* repo.listVerifiedCompanyCandidates();
+      const matches = duplicateMatchesFor(input.company, candidates);
+
+      if (matches.length > 0 && !input.confirmNewCompany) {
+        return {
+          duplicateMatches: matches,
+          requestSlug: existing.slug,
+          requiresConfirmation: true,
+        } satisfies CompanyStepResult;
+      }
+
+      const fingerprint = fingerprintFromNewCompany(input.company);
+      const metadata = metadataFromDetail(existing);
+
+      const canUpdateExisting =
+        existing.companyMode === "new" &&
+        existing.companySource === "student_submitted" &&
+        existing.companyStatus !== "verified";
+
+      const matchIds = duplicateMatchIds(matches);
+
+      const nextMetadata: ExternalRequestMetadata = {
+        ...metadata,
+        companyAddressLine: input.company.addressLine,
+        companyCity: input.company.cityMunicipality,
+        companyFingerprint: fingerprint,
+        companyMode: "new",
+        duplicateConfirmed: input.confirmNewCompany,
+        duplicateMatches: matchIds,
+      };
+
+      yield* inPlacementTransaction(
+        "save_company_details",
+        repo.saveCompanyStep({
+          actor: input.actor,
+          company: input.company,
+          companyAction: canUpdateExisting ? "update" : "create",
+          companyFingerprint: fingerprint,
+          companyMode: "new",
+          companySlug: input.companySlug,
+          duplicateConfirmed: input.confirmNewCompany,
+          duplicateMatches: matchIds,
+          metadata: nextMetadata,
+          notes: existing.notes,
+          requestSlug: existing.slug,
+          updateCompanySlug: canUpdateExisting ? existing.companySlug : null,
+        })
+      );
+
+      return {
+        duplicateMatches: matches,
+        requestSlug: existing.slug,
+        requiresConfirmation: false,
+      } satisfies CompanyStepResult;
+    });
+
+  const proofProblemFor = (actor: Actor, fileSlug: string) =>
+    Effect.gen(function* runProofProblemFor() {
+      const file = yield* repo.getProofFileRecord(fileSlug);
+
+      if (file === null) {
+        return "external_proof_required" satisfies PlacementValidationReason;
+      }
+
+      return validateProofRecord({
+        actor,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        scanStatus: file.scanStatus,
+        sizeBytes: file.sizeBytes,
+        uploadedById: file.uploadedById,
+      });
+    });
+
+  const ensureDraftInput = (input: CreateDraftServiceInput) =>
+    Effect.gen(function* runEnsureDraftInput() {
+      if (input.evidenceVersion.trim().length === 0) {
+        return yield* placementValidationError(
+          "external_evidence_version_required"
+        );
+      }
+
+      const internshipProblem = validateInternshipFields(input.internship);
+
+      if (internshipProblem !== null) {
+        return yield* placementValidationError(internshipProblem);
+      }
+
+      const supervisorProblem = validateSupervisorFields(input.supervisor);
+
+      if (supervisorProblem !== null) {
+        return yield* placementValidationError(supervisorProblem);
+      }
+
+      const file = yield* repo.getProofFileRecord(input.proofFileSlug);
+
+      if (file === null) {
+        return yield* placementValidationError("external_proof_required");
+      }
+
+      const proofProblem = validateProofRecord({
+        actor: input.actor,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        scanStatus: file.scanStatus,
+        sizeBytes: file.sizeBytes,
+        uploadedById: file.uploadedById,
+      });
+
+      if (proofProblem !== null) {
+        return yield* placementValidationError(proofProblem);
+      }
+
+      return true;
+    });
+
+  const draftCompanyState = (input: CreateDraftServiceInput) =>
+    Effect.gen(function* runDraftCompanyState() {
+      if (input.companyMode === "verified") {
+        const company = yield* repo.getVerifiedCompanyCandidate(
+          input.companySlug
+        );
+
+        if (company === null) {
+          return yield* placementValidationError(
+            "external_company_verified_required"
+          );
+        }
+
+        return {
+          duplicateMatches: [],
+          fingerprint: "",
+          requiresConfirmation: false,
+        } satisfies DraftCompanyState;
+      }
+
+      if (input.company === null) {
+        return yield* placementValidationError(
+          "external_company_details_required"
+        );
+      }
+
+      const candidates = yield* repo.listVerifiedCompanyCandidates();
+      const matches = duplicateMatchesFor(input.company, candidates);
+
+      if (matches.length > 0 && !input.confirmNewCompany) {
+        return {
+          duplicateMatches: matches,
+          fingerprint: "",
+          requiresConfirmation: true,
+        } satisfies DraftCompanyState;
+      }
+
+      return {
+        duplicateMatches: matches,
+        fingerprint: fingerprintFromNewCompany(input.company),
+        requiresConfirmation: false,
+      } satisfies DraftCompanyState;
+    });
+
+  const proofFileForDetail = (detail: DetailRecord) =>
+    Effect.gen(function* runProofFileForDetail() {
+      if (detail.proofFile === null) {
+        return null;
+      }
+
+      return yield* repo
+        .getProofFileRecord(detail.proofFile.slug)
+        .pipe(Effect.orElseSucceed(() => null));
+    });
+
+  const ensureSubmittableCompany = (detail: DetailRecord) =>
+    Effect.gen(function* runEnsureSubmittableCompany() {
+      if (detail.companyMode === "verified") {
+        const company = yield* repo.getVerifiedCompanyCandidate(
+          detail.companySlug
+        );
+
+        if (company === null) {
+          return yield* placementConflictError("external_company_unavailable");
+        }
+
+        return true;
+      }
+
+      const candidates = yield* repo.listVerifiedCompanyCandidates();
+
+      const matches = duplicateMatchesFor(
+        companyInputFromDetail(detail),
+        candidates
+      );
+
+      if (matches.length > 0 && !detail.metadata.duplicateConfirmed) {
+        return yield* placementValidationError(
+          "external_duplicate_unconfirmed"
+        );
+      }
+
+      return true;
     });
 
   return {
@@ -717,46 +1033,7 @@ export const createExternalRegistrationService = (_db?: Database) => {
         yield* requireStudent(input.actor);
 
         if (input.requestId === null) {
-          if (input.companyMode === "verified") {
-            const company = yield* repo.getVerifiedCompanyCandidate(
-              input.companySlug
-            );
-
-            if (company === null) {
-              return yield* placementValidationError(
-                "external_company_verified_required"
-              );
-            }
-
-            return {
-              duplicateMatches: [],
-              requestSlug: null,
-              requiresConfirmation: false,
-            } satisfies CompanyStepResult;
-          }
-
-          if (input.company === null) {
-            return yield* placementValidationError(
-              "external_company_details_required"
-            );
-          }
-
-          const candidates = yield* repo.listVerifiedCompanyCandidates();
-          const matches = duplicateMatchesFor(input.company, candidates);
-
-          if (matches.length > 0 && !input.confirmNewCompany) {
-            return {
-              duplicateMatches: matches,
-              requestSlug: null,
-              requiresConfirmation: true,
-            } satisfies CompanyStepResult;
-          }
-
-          return {
-            duplicateMatches: matches,
-            requestSlug: null,
-            requiresConfirmation: false,
-          } satisfies CompanyStepResult;
+          return yield* createCompanyStep(input);
         }
 
         const existing = yield* repo.getEditRecord(
@@ -777,113 +1054,11 @@ export const createExternalRegistrationService = (_db?: Database) => {
           );
         }
 
-        const metadata = metadataFromDetail(existing);
-
         if (input.companyMode === "verified") {
-          const company = yield* repo.getVerifiedCompanyCandidate(
-            input.companySlug
-          );
-
-          if (company === null) {
-            return yield* placementValidationError(
-              "external_company_verified_required"
-            );
-          }
-
-          const nextMetadata: ExternalRequestMetadata = {
-            ...metadata,
-            companyAddressLine: "",
-            companyCity: "",
-            companyFingerprint: "",
-            companyMode: "verified",
-            duplicateConfirmed: false,
-            duplicateMatches: [],
-          };
-
-          yield* inPlacementTransaction(
-            "save_company_details",
-            repo.saveCompanyStep({
-              actor: input.actor,
-              company: null,
-              companyAction: "create",
-              companyFingerprint: "",
-              companyMode: "verified",
-              companySlug: input.companySlug,
-              duplicateConfirmed: false,
-              duplicateMatches: [],
-              metadata: nextMetadata,
-              notes: existing.notes,
-              requestSlug: existing.slug,
-              updateCompanySlug: null,
-            })
-          );
-
-          return {
-            duplicateMatches: [],
-            requestSlug: existing.slug,
-            requiresConfirmation: false,
-          } satisfies CompanyStepResult;
+          return yield* saveVerifiedCompanyStep(input, existing);
         }
 
-        if (input.company === null) {
-          return yield* placementValidationError(
-            "external_company_details_required"
-          );
-        }
-
-        const candidates = yield* repo.listVerifiedCompanyCandidates();
-        const matches = duplicateMatchesFor(input.company, candidates);
-
-        if (matches.length > 0 && !input.confirmNewCompany) {
-          return {
-            duplicateMatches: matches,
-            requestSlug: existing.slug,
-            requiresConfirmation: true,
-          } satisfies CompanyStepResult;
-        }
-
-        const fingerprint = fingerprintFromNewCompany(input.company);
-
-        const canUpdateExisting =
-          existing.companyMode === "new" &&
-          existing.companySource === "student_submitted" &&
-          existing.companyStatus !== "verified";
-
-        const matchIds = duplicateMatchIds(matches);
-
-        const nextMetadata: ExternalRequestMetadata = {
-          ...metadata,
-          companyAddressLine: input.company.addressLine,
-          companyCity: input.company.cityMunicipality,
-          companyFingerprint: fingerprint,
-          companyMode: "new",
-          duplicateConfirmed: input.confirmNewCompany,
-          duplicateMatches: matchIds,
-        };
-
-        yield* inPlacementTransaction(
-          "save_company_details",
-          repo.saveCompanyStep({
-            actor: input.actor,
-            company: input.company,
-            companyAction: canUpdateExisting ? "update" : "create",
-            companyFingerprint: fingerprint,
-            companyMode: "new",
-            companySlug: input.companySlug,
-            duplicateConfirmed: input.confirmNewCompany,
-            duplicateMatches: matchIds,
-            metadata: nextMetadata,
-            notes: existing.notes,
-            requestSlug: existing.slug,
-            updateCompanySlug: canUpdateExisting ? existing.companySlug : null,
-          })
-        );
-
-        return {
-          duplicateMatches: matches,
-          requestSlug: existing.slug,
-          requiresConfirmation: false,
-        } satisfies CompanyStepResult;
+        return yield* saveNewCompanyStep(input, existing);
       }),
 
     saveInternshipStep: (input: {
@@ -1013,44 +1188,12 @@ export const createExternalRegistrationService = (_db?: Database) => {
           );
         }
 
-        const existing = yield* repo.getEditRecord(
+        const existing = yield* editableRecordOrFail(
           input.actor.userId,
           input.requestId
         );
 
-        if (existing === null) {
-          return yield* placementNotFoundError("registration_request");
-        }
-
-        if (
-          existing.status !== "draft" &&
-          existing.status !== "needs_revision"
-        ) {
-          return yield* placementConflictError(
-            "external_request_locked_change"
-          );
-        }
-
-        if (input.proofFileSlug !== null) {
-          const file = yield* repo.getProofFileRecord(input.proofFileSlug);
-
-          if (file === null) {
-            return yield* placementValidationError("external_proof_required");
-          }
-
-          const problem = validateProofRecord({
-            actor: input.actor,
-            fileName: file.fileName,
-            mimeType: file.mimeType,
-            scanStatus: file.scanStatus,
-            sizeBytes: file.sizeBytes,
-            uploadedById: file.uploadedById,
-          });
-
-          if (problem !== null) {
-            return yield* placementValidationError(problem);
-          }
-        }
+        yield* ensureDocumentsProof(input.actor, input.proofFileSlug);
 
         if (existing.proofFile === null && input.proofFileSlug === null) {
           return yield* placementValidationError("external_proof_required");
@@ -1081,93 +1224,29 @@ export const createExternalRegistrationService = (_db?: Database) => {
     createDraft: (input: CreateDraftServiceInput) =>
       Effect.gen(function* createDraft() {
         yield* requireStudent(input.actor);
+        yield* ensureDraftInput(input);
 
-        if (input.evidenceVersion.trim().length === 0) {
-          return yield* placementValidationError(
-            "external_evidence_version_required"
-          );
+        const companyState = yield* draftCompanyState(input);
+
+        if (companyState.requiresConfirmation) {
+          return {
+            duplicateMatches: companyState.duplicateMatches,
+            requestSlug: null,
+            requiresConfirmation: true,
+          } satisfies CompanyStepResult;
         }
 
-        const internshipProblem = validateInternshipFields(input.internship);
-
-        if (internshipProblem !== null) {
-          return yield* placementValidationError(internshipProblem);
-        }
-
-        const supervisorProblem = validateSupervisorFields(input.supervisor);
-
-        if (supervisorProblem !== null) {
-          return yield* placementValidationError(supervisorProblem);
-        }
-
-        const file = yield* repo.getProofFileRecord(input.proofFileSlug);
-
-        if (file === null) {
-          return yield* placementValidationError("external_proof_required");
-        }
-
-        const proofProblem = validateProofRecord({
-          actor: input.actor,
-          fileName: file.fileName,
-          mimeType: file.mimeType,
-          scanStatus: file.scanStatus,
-          sizeBytes: file.sizeBytes,
-          uploadedById: file.uploadedById,
-        });
-
-        if (proofProblem !== null) {
-          return yield* placementValidationError(proofProblem);
-        }
-
-        let fingerprint = "";
-        let matches: DuplicateMatch[] = [];
-
-        if (input.companyMode === "verified") {
-          const company = yield* repo.getVerifiedCompanyCandidate(
-            input.companySlug
-          );
-
-          if (company === null) {
-            return yield* placementValidationError(
-              "external_company_verified_required"
-            );
-          }
-        } else {
-          if (input.company === null) {
-            return yield* placementValidationError(
-              "external_company_details_required"
-            );
-          }
-
-          const candidates = yield* repo.listVerifiedCompanyCandidates();
-          matches = duplicateMatchesFor(input.company, candidates);
-
-          if (matches.length > 0 && !input.confirmNewCompany) {
-            return {
-              duplicateMatches: matches,
-              requestSlug: null,
-              requiresConfirmation: true,
-            } satisfies CompanyStepResult;
-          }
-
-          fingerprint = fingerprintFromNewCompany(input.company);
-        }
+        const draftCompany = input.companyMode === "new" ? input.company : null;
 
         const metadata: ExternalRequestMetadata = {
           ...emptyExternalRequestMetadata,
           allowance: input.internship.allowance,
-          companyAddressLine:
-            input.companyMode === "new" && input.company !== null
-              ? input.company.addressLine
-              : "",
-          companyCity:
-            input.companyMode === "new" && input.company !== null
-              ? input.company.cityMunicipality
-              : "",
-          companyFingerprint: fingerprint,
+          companyAddressLine: draftCompany?.addressLine ?? "",
+          companyCity: draftCompany?.cityMunicipality ?? "",
+          companyFingerprint: companyState.fingerprint,
           companyMode: input.companyMode,
           duplicateConfirmed: input.confirmNewCompany,
-          duplicateMatches: duplicateMatchIds(matches),
+          duplicateMatches: duplicateMatchIds(companyState.duplicateMatches),
           evidenceType: input.evidenceType,
           evidenceVersion: input.evidenceVersion,
           supervisorAdditionalContact:
@@ -1183,12 +1262,12 @@ export const createExternalRegistrationService = (_db?: Database) => {
           repo.createDraft({
             actor: input.actor,
             company: input.company,
-            companyFingerprint: fingerprint,
+            companyFingerprint: companyState.fingerprint,
             companyMode: input.companyMode,
             companySlug:
               input.companyMode === "verified" ? input.companySlug : null,
             duplicateConfirmed: input.confirmNewCompany,
-            duplicateMatches: duplicateMatchIds(matches),
+            duplicateMatches: duplicateMatchIds(companyState.duplicateMatches),
             evidenceType: input.evidenceType,
             evidenceVersion: input.evidenceVersion,
             internship: input.internship,
@@ -1204,7 +1283,7 @@ export const createExternalRegistrationService = (_db?: Database) => {
         );
 
         return {
-          duplicateMatches: matches,
+          duplicateMatches: companyState.duplicateMatches,
           requestSlug: result.requestSlug,
           requiresConfirmation: false,
         } satisfies CompanyStepResult;
@@ -1221,12 +1300,7 @@ export const createExternalRegistrationService = (_db?: Database) => {
           );
         }
 
-        const proofFile =
-          detail.proofFile === null
-            ? null
-            : yield* repo
-                .getProofFileRecord(detail.proofFile.slug)
-                .pipe(Effect.orElseSucceed(() => null));
+        const proofFile = yield* proofFileForDetail(detail);
 
         const detailProblem = validateDetailForSubmit(
           detail,
@@ -1238,30 +1312,7 @@ export const createExternalRegistrationService = (_db?: Database) => {
           return yield* placementValidationError(detailProblem);
         }
 
-        if (detail.companyMode === "verified") {
-          const company = yield* repo.getVerifiedCompanyCandidate(
-            detail.companySlug
-          );
-
-          if (company === null) {
-            return yield* placementConflictError(
-              "external_company_unavailable"
-            );
-          }
-        } else {
-          const candidates = yield* repo.listVerifiedCompanyCandidates();
-
-          const matches = duplicateMatchesFor(
-            companyInputFromDetail(detail),
-            candidates
-          );
-
-          if (matches.length > 0 && !detail.metadata.duplicateConfirmed) {
-            return yield* placementValidationError(
-              "external_duplicate_unconfirmed"
-            );
-          }
-        }
+        yield* ensureSubmittableCompany(detail);
 
         const fingerprint = fingerprintFromDetail(detail);
 

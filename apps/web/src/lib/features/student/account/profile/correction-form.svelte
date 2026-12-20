@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -27,14 +28,14 @@
 	let { action, form, profile }: Props = $props();
 
 	let busy = $state(false);
-	let givenName = $state(profile.givenName);
-	let middleName = $state(profile.middleName);
-	let surname = $state(profile.surname);
-	let extensionName = $state(profile.extensionName);
-	let studentId = $state(profile.studentId);
-	let birthday = $state(profile.birthday ?? "");
-	let gender = $state(profile.gender ?? "");
-	let email = $state(profile.accountEmail);
+	let givenName = $state(untrack(() => profile.givenName));
+	let middleName = $state(untrack(() => profile.middleName));
+	let surname = $state(untrack(() => profile.surname));
+	let extensionName = $state(untrack(() => profile.extensionName));
+	let studentId = $state(untrack(() => profile.studentId));
+	let birthday = $state(untrack(() => profile.birthday ?? ""));
+	let gender = $state(untrack(() => profile.gender ?? ""));
+	let email = $state(untrack(() => profile.accountEmail));
 	let reason = $state("");
 
 	const active = $derived(form?.intent === "correction" ? form : undefined);

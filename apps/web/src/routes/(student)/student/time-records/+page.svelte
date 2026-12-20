@@ -18,11 +18,8 @@
 	let { data, form }: Props = $props();
 
 	const ready = $derived(data.time.kind === "ready" ? data.time : null);
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as TimeActionData)
-	);
+
+	const actionForm: TimeActionData | undefined = $derived(form ?? undefined);
 </script>
 
 <svelte:head>

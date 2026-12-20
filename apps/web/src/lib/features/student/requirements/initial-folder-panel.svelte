@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -24,11 +26,13 @@
 	let { error = null, folder, success = null }: Props = $props();
 
 	let busy = $state(false);
+
 	const readOnly = $derived(
 		folder.blockedReasons.some((reason) =>
-			/\b(closed|read-only)\b/i.test(reason)
+			/\b(?:closed|read-only)\b/iu.test(reason)
 		)
 	);
+
 	const allDone = $derived(
 		folder.items.every((item) =>
 			["approved", "submitted", "under_review"].includes(item.statusKey)
@@ -54,7 +58,7 @@
 			<li class="min-w-0">
 				{#if item.requirementSlug}
 					<a
-						href={`/student/requirements/${item.requirementSlug}`}
+						href={resolve(toAppPath(`/student/requirements/${item.requirementSlug}`))}
 						class="group flex min-h-11 flex-col gap-1.5 rounded-lg outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 					>
 						<span class="flex items-start justify-between gap-2">

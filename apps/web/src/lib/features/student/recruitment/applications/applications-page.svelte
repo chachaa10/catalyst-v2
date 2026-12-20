@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
@@ -14,12 +16,12 @@
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { cn } from "#lib/utils.js";
 
-	import type { ApplyDraft } from "../apply/draft-store.ts";
+	import type { ApplyDraft } from "#lib/features/student/recruitment/apply/draft-store.ts";
 	import {
 		clearApplyDraft,
 		listApplyDrafts
-	} from "../apply/draft-store.ts";
-	import { formatPhilippineDateTime } from "../shared/format.ts";
+	} from "#lib/features/student/recruitment/apply/draft-store.ts";
+	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 	import type { ApplicationTab, ApplicationsPageData } from "./types.ts";
 	import {
 		applicationStatusLabel,
@@ -53,7 +55,7 @@
 
 	$effect(() => {
 		const key = data.ownerKey;
-		const tab = data.tab;
+		const {tab} = data;
 
 		if (tab === "drafts" || tab === "all") {
 			refreshDrafts(key);
@@ -148,6 +150,7 @@
 	const readyItems = $derived(
 		data.kind === "ready" ? data.items : []
 	);
+
 	const filteredItems = $derived(filterApplicationsByTab(readyItems, data.tab));
 	const empty = $derived(emptyCopy(data.tab));
 </script>
@@ -166,7 +169,7 @@
 	<nav aria-label="Application views" class="flex max-w-full flex-wrap items-center gap-1 border-b border-border">
 		{#each applicationTabOptions as tab (tab.value)}
 			<a
-				href={applicationTabHref(tab.value)}
+				href={resolve(toAppPath(applicationTabHref(tab.value)))}
 				aria-current={data.tab === tab.value ? "page" : undefined}
 				class={cn(
 					"-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

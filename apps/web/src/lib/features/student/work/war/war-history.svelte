@@ -4,7 +4,6 @@
 	import Message02Icon from "@hugeicons/core-free-icons/Message02Icon";
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import type { IconSvgElement } from "@hugeicons/svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -23,7 +22,7 @@
 
 	let { history, report }: Props = $props();
 
-	const iconFor = (entry: StudentWarHistoryEntry): IconSvgElement => {
+	const iconFor = (entry: StudentWarHistoryEntry) => {
 		if (entry.action === "weekly_report.record") {
 			return CheckmarkCircle01Icon;
 		}

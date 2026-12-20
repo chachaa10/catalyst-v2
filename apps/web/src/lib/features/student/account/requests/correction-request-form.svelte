@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
@@ -32,19 +33,19 @@
 		active?.values ?? {}
 	);
 
-	let givenName = $state(textOption(values["givenName"], correction.givenName));
-	let middleName = $state(textOption(values["middleName"], correction.middleName));
-	let surname = $state(textOption(values["surname"], correction.surname));
+	let givenName = $state(untrack(() => textOption(values["givenName"], correction.givenName)));
+	let middleName = $state(untrack(() => textOption(values["middleName"], correction.middleName)));
+	let surname = $state(untrack(() => textOption(values["surname"], correction.surname)));
 
 	let extensionName = $state(
-		textOption(values["extensionName"], correction.extensionName)
+		untrack(() => textOption(values["extensionName"], correction.extensionName))
 	);
 
-	let studentId = $state(textOption(values["studentId"], correction.studentId));
-	let birthday = $state(textOption(values["birthday"], correction.birthday));
-	let gender = $state(textOption(values["gender"], correction.gender));
-	let email = $state(textOption(values["email"], correction.email));
-	let reason = $state(textOption(values["reason"], ""));
+	let studentId = $state(untrack(() => textOption(values["studentId"], correction.studentId)));
+	let birthday = $state(untrack(() => textOption(values["birthday"], correction.birthday)));
+	let gender = $state(untrack(() => textOption(values["gender"], correction.gender)));
+	let email = $state(untrack(() => textOption(values["email"], correction.email)));
+	let reason = $state(untrack(() => textOption(values["reason"], "")));
 	let busy = $state(false);
 
 	const id = $props.id();

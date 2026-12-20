@@ -19,7 +19,7 @@ export const postingFormSchema = Schema.Struct({
     Schema.String.pipe(
       Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
     )
-  ).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(null))),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   description: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
@@ -82,7 +82,6 @@ export const postingIdSchema = Schema.Struct({
 export const postingListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(postingStatusSchema),

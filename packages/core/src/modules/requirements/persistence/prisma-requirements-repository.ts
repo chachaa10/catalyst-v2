@@ -30,15 +30,22 @@ import {
   requirementsNotFoundError,
   requirementsValidationError,
 } from "@core/modules/requirements/application/requirements-errors";
-import { requirementFileProblemFacts, requirementFormatProfile, requirementStageOf } from '@core/modules/requirements/domain/requirements-view';
-import type { RequirementFacts, RequirementSubmissionFacts, RequirementTemplateFileFact, RequirementUploadFileFact, StudentRequirementsFacts } from '@core/modules/requirements/domain/requirements-view';
+import {
+  requirementFileProblemFacts,
+  requirementFormatProfile,
+  requirementStageOf,
+} from "@core/modules/requirements/domain/requirements-view";
+import type {
+  RequirementFacts,
+  RequirementSubmissionFacts,
+  RequirementTemplateFileFact,
+  RequirementUploadFileFact,
+  StudentRequirementsFacts,
+} from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 type TransactionClient = DatabaseClient;
@@ -233,42 +240,53 @@ const requirementsWhereFor = (enrollment: {
   sectionId: bigint | null;
   termId: bigint;
   yearLevel: number;
-}): Prisma.RequirementWhereInput => ({
-  AND: [
-    { isCurrent: true, status: "active" },
-    {
-      NOT: {
-        OR: internalRequirementPrefixes.map((prefix) => ({
-          slug: { startsWith: prefix },
-        })),
-      },
-    },
-    { OR: [{ scopeTermId: null }, { scopeTermId: enrollment.termId }] },
-    {
-      OR: [{ scopeProgramId: null }, { scopeProgramId: enrollment.programId }],
-    },
-    {
-      OR: [{ scopeYearLevel: null }, { scopeYearLevel: enrollment.yearLevel }],
-    },
-    enrollment.sectionId === null
-      ? { scopeSectionId: null }
-      : {
-          OR: [
-            { scopeSectionId: null },
-            { scopeSectionId: enrollment.sectionId },
-          ],
+}) =>
+  ({
+    AND: [
+      { isCurrent: true, status: "active" },
+      {
+        NOT: {
+          OR: internalRequirementPrefixes.map((prefix) => ({
+            slug: { startsWith: prefix },
+          })),
         },
-  ],
-});
+      },
+      { OR: [{ scopeTermId: null }, { scopeTermId: enrollment.termId }] },
+      {
+        OR: [
+          { scopeProgramId: null },
+          { scopeProgramId: enrollment.programId },
+        ],
+      },
+      {
+        OR: [
+          { scopeYearLevel: null },
+          { scopeYearLevel: enrollment.yearLevel },
+        ],
+      },
+      enrollment.sectionId === null
+        ? { scopeSectionId: null }
+        : {
+            OR: [
+              { scopeSectionId: null },
+              { scopeSectionId: enrollment.sectionId },
+            ],
+          },
+    ],
+  }) satisfies Prisma.RequirementWhereInput;
 
 const readStudentRequirements = async (
   db: DatabaseClient,
   input: { userId: string }
-): Promise<StudentRequirementsFacts> => {
+) => {
   const studentId = toBigIntId(input.userId);
 
   if (studentId === null) {
-    return { enrollment: null, placement: null, requirements: [] };
+    return {
+      enrollment: null,
+      placement: null,
+      requirements: [],
+    } satisfies StudentRequirementsFacts;
   }
 
   const placement = await findCurrentPlacement(db, studentId);
@@ -292,7 +310,7 @@ const readStudentRequirements = async (
               status: placement.status,
             },
       requirements: [],
-    };
+    } satisfies StudentRequirementsFacts;
   }
 
   const scopeParts = [
@@ -313,15 +331,15 @@ const readStudentRequirements = async (
     yearLevel: enrollmentRecord.yearLevel,
   };
 
-  const approvedMinutes =
+  const approvedAggregate =
     placement === null
-      ? 0
-      : ((
-          await db.timeRecord.aggregate({
-            _sum: { renderedMinutes: true },
-            where: { placementId: placement.id, status: "approved" },
-          })
-        )._sum.renderedMinutes ?? 0);
+      ? null
+      : await db.timeRecord.aggregate({
+          _sum: { renderedMinutes: true },
+          where: { placementId: placement.id, status: "approved" },
+        });
+
+  const approvedMinutes = approvedAggregate?._sum.renderedMinutes ?? 0;
 
   const placementFacts =
     placement === null
@@ -378,30 +396,31 @@ const readStudentRequirements = async (
       slug: record.slug,
       stage: requirementStageOf(record.stage),
       submissions: record.documentSubmissions.map(
-        (submission): RequirementSubmissionFacts => ({
-          approvedVersionId:
-            submission.approvedVersionId === null
-              ? null
-              : String(submission.approvedVersionId),
-          createdAt: submission.createdAt.toISOString(),
-          id: String(submission.id),
-          reviewFeedback: submission.reviewFeedback,
-          reviewedAt: isoOf(submission.reviewedAt),
-          reviewerName: submission.reviewedBy?.name ?? null,
-          slug: submission.slug,
-          status: submission.status,
-          submittedAt: isoOf(submission.submittedAt),
-          versions: submission.documentSubmissionVersions.map((version) => ({
-            createdAt: version.createdAt.toISOString(),
-            documentId: version.file.slug,
-            fileName: version.file.originalFilename,
-            id: String(version.id),
-            isCurrent: version.isCurrent,
-            notes: version.submissionNotes,
-            sizeBytes: Number(version.file.sizeBytes),
-            versionNo: version.versionNo,
-          })),
-        })
+        (submission) =>
+          ({
+            approvedVersionId:
+              submission.approvedVersionId === null
+                ? null
+                : String(submission.approvedVersionId),
+            createdAt: submission.createdAt.toISOString(),
+            id: String(submission.id),
+            reviewFeedback: submission.reviewFeedback,
+            reviewedAt: isoOf(submission.reviewedAt),
+            reviewerName: submission.reviewedBy?.name ?? null,
+            slug: submission.slug,
+            status: submission.status,
+            submittedAt: isoOf(submission.submittedAt),
+            versions: submission.documentSubmissionVersions.map((version) => ({
+              createdAt: version.createdAt.toISOString(),
+              documentId: version.file.slug,
+              fileName: version.file.originalFilename,
+              id: String(version.id),
+              isCurrent: version.isCurrent,
+              notes: version.submissionNotes,
+              sizeBytes: Number(version.file.sizeBytes),
+              versionNo: version.versionNo,
+            })),
+          }) satisfies RequirementSubmissionFacts
       ),
       templates: record.requirementTemplates.map((template) => ({
         documentId: template.file.slug,
@@ -414,7 +433,11 @@ const readStudentRequirements = async (
     };
   });
 
-  return { enrollment, placement: placementFacts, requirements };
+  return {
+    enrollment,
+    placement: placementFacts,
+    requirements,
+  } satisfies StudentRequirementsFacts;
 };
 
 const resolvePlacement = async (
@@ -467,7 +490,7 @@ const findLatestSubmission = async (
 const saveDraftTx = async (
   tx: TransactionClient,
   input: SaveRequirementDraftRecordInput
-): Promise<SaveRequirementDraftRecordResult> => {
+) => {
   const actorId = requireActorId(input.actorId);
 
   const placement = await resolvePlacement(tx, {
@@ -595,13 +618,13 @@ const saveDraftTx = async (
     fileName: file.originalFilename,
     submissionSlug,
     versionNo,
-  };
+  } satisfies SaveRequirementDraftRecordResult;
 };
 
 const submitRequirementTx = async (
   tx: TransactionClient,
   input: SubmitRequirementRecordInput
-): Promise<SubmitRequirementRecordResult> => {
+) => {
   const actorId = requireActorId(input.actorId);
 
   const placement = await resolvePlacement(tx, {
@@ -621,7 +644,7 @@ const submitRequirementTx = async (
     throw requirementsValidationError("draft_file_required");
   }
 
-  const latestVersion = existing.documentSubmissionVersions[0];
+  const [latestVersion] = existing.documentSubmissionVersions;
 
   if (latestVersion === undefined) {
     throw requirementsValidationError("draft_file_required");
@@ -705,13 +728,189 @@ const submitRequirementTx = async (
     fileName: latestVersion.file.originalFilename,
     submissionSlug: existing.slug,
     versionNo: latestVersion.versionNo,
+  } satisfies SubmitRequirementRecordResult;
+};
+
+type FolderItemInput = SubmitRequirementFolderRecordInput["items"][number];
+
+type FolderItemSubmission = NonNullable<
+  Awaited<ReturnType<typeof findLatestSubmission>>
+>;
+
+type FolderItemVersion = NonNullable<
+  FolderItemSubmission["documentSubmissionVersions"][number]
+>;
+
+const folderSubmissionStatusError = (
+  existing: FolderItemSubmission,
+  label: string
+) => {
+  if (
+    existing.status === "pending_submission" ||
+    existing.status === "needs_revision"
+  ) {
+    return null;
+  }
+
+  if (existing.status === "superseded") {
+    return requirementsConflictError("folder_item_superseded", { label });
+  }
+
+  if (existing.status === "waived") {
+    return requirementsConflictError("folder_item_waived", { label });
+  }
+
+  if (
+    existing.status === "submitted" ||
+    existing.status === "under_review" ||
+    existing.status === "approved"
+  ) {
+    return requirementsConflictError("folder_already_submitted");
+  }
+
+  return requirementsValidationError("folder_draft_missing", { label });
+};
+
+const isStaleRevisionFile = (
+  existing: FolderItemSubmission,
+  latestVersion: FolderItemVersion
+) =>
+  existing.status === "needs_revision" &&
+  existing.reviewedAt !== null &&
+  latestVersion.createdAt.getTime() <= existing.reviewedAt.getTime();
+
+const submitFolderItemTx = async (
+  tx: TransactionClient,
+  input: SubmitRequirementFolderRecordInput,
+  actorId: bigint,
+  placementId: bigint,
+  item: FolderItemInput
+) => {
+  const requirement = await resolveRequirement(tx, item.requirementSlug);
+
+  const existing = await findLatestSubmission(tx, {
+    placementId,
+    requirementId: requirement.id,
+    studentId: actorId,
+  });
+
+  if (existing === null) {
+    throw requirementsValidationError("folder_draft_missing", {
+      label: item.label,
+    });
+  }
+
+  const statusError = folderSubmissionStatusError(existing, item.label);
+
+  if (statusError !== null) {
+    throw statusError;
+  }
+
+  const [latestVersion] = existing.documentSubmissionVersions;
+
+  if (latestVersion === undefined) {
+    throw requirementsValidationError("folder_file_missing", {
+      label: item.label,
+    });
+  }
+
+  if (isStaleRevisionFile(existing, latestVersion)) {
+    throw requirementsValidationError("folder_revision_file_missing", {
+      label: item.label,
+    });
+  }
+
+  const profile = requirementFormatProfile(requirement.allowedFileFormats);
+
+  const fileProblem = requirementFileProblemFacts({
+    acceptedMimeTypes: profile.acceptedMimeTypes,
+    allowedFormatsLabel: profile.allowedFormatsLabel,
+    maxBytes: maxFileBytes,
+    mimeType: latestVersion.file.mimeType,
+    mode: "submit",
+    scanStatus: latestVersion.file.scanStatus,
+    sizeBytes: Number(latestVersion.file.sizeBytes),
+  });
+
+  if (fileProblem !== null) {
+    throw requirementsValidationError("folder_item_file_problem", {
+      allowedFormatsLabel: fileProblem.allowedFormatsLabel,
+      fileProblem: fileProblem.kind,
+      label: item.label,
+    });
+  }
+
+  const updated = await tx.documentSubmission.updateMany({
+    data: {
+      reviewFeedback: null,
+      reviewedAt: null,
+      reviewedById: null,
+      status: "submitted",
+      submittedAt: input.now,
+      updatedAt: input.now,
+    },
+    where: { id: existing.id, status: existing.status },
+  });
+
+  if (updated.count !== 1) {
+    throw requirementsConflictError("folder_already_submitted");
+  }
+
+  await appendAuditRow(tx, {
+    action: "requirement.submit",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: {
+      folder: true,
+      previousFeedback: existing.reviewFeedback,
+      previousStatus: existing.status,
+      requirementSlug: requirement.slug,
+      versionNo: latestVersion.versionNo,
+    },
+    outcome: "done",
+    targetId: existing.slug,
+    targetType: "document_submission",
+  });
+
+  return {
+    label: item.label,
+    requirementSlug: requirement.slug,
+    versionNo: latestVersion.versionNo,
   };
+};
+
+const submitFolderItemsTx = async (
+  tx: TransactionClient,
+  input: SubmitRequirementFolderRecordInput,
+  actorId: bigint,
+  placementId: bigint,
+  submitted: SubmitRequirementFolderRecordResult["submitted"],
+  index: number
+) => {
+  const item = input.items[index];
+
+  if (item === undefined) {
+    return;
+  }
+
+  const row = await submitFolderItemTx(tx, input, actorId, placementId, item);
+
+  submitted.push(row);
+
+  await submitFolderItemsTx(
+    tx,
+    input,
+    actorId,
+    placementId,
+    submitted,
+    index + 1
+  );
 };
 
 const submitFolderTx = async (
   tx: TransactionClient,
   input: SubmitRequirementFolderRecordInput
-): Promise<SubmitRequirementFolderRecordResult> => {
+) => {
   const actorId = requireActorId(input.actorId);
 
   const placement = await resolvePlacement(tx, {
@@ -721,134 +920,15 @@ const submitFolderTx = async (
 
   const submitted: SubmitRequirementFolderRecordResult["submitted"] = [];
 
-  for (const item of input.items) {
-    const requirement = await resolveRequirement(tx, item.requirementSlug);
+  await submitFolderItemsTx(tx, input, actorId, placement.id, submitted, 0);
 
-    const existing = await findLatestSubmission(tx, {
-      placementId: placement.id,
-      requirementId: requirement.id,
-      studentId: actorId,
-    });
-
-    if (existing === null) {
-      throw requirementsValidationError("folder_draft_missing", {
-        label: item.label,
-      });
-    }
-
-    if (
-      existing.status !== "pending_submission" &&
-      existing.status !== "needs_revision"
-    ) {
-      if (existing.status === "superseded") {
-        throw requirementsConflictError("folder_item_superseded", {
-          label: item.label,
-        });
-      }
-
-      if (existing.status === "waived") {
-        throw requirementsConflictError("folder_item_waived", {
-          label: item.label,
-        });
-      }
-
-      if (
-        existing.status === "submitted" ||
-        existing.status === "under_review" ||
-        existing.status === "approved"
-      ) {
-        throw requirementsConflictError("folder_already_submitted");
-      }
-
-      throw requirementsValidationError("folder_draft_missing", {
-        label: item.label,
-      });
-    }
-
-    const latestVersion = existing.documentSubmissionVersions[0];
-
-    if (latestVersion === undefined) {
-      throw requirementsValidationError("folder_file_missing", {
-        label: item.label,
-      });
-    }
-
-    if (
-      existing.status === "needs_revision" &&
-      existing.reviewedAt !== null &&
-      latestVersion.createdAt.getTime() <= existing.reviewedAt.getTime()
-    ) {
-      throw requirementsValidationError("folder_revision_file_missing", {
-        label: item.label,
-      });
-    }
-
-    const profile = requirementFormatProfile(requirement.allowedFileFormats);
-
-    const fileProblem = requirementFileProblemFacts({
-      acceptedMimeTypes: profile.acceptedMimeTypes,
-      allowedFormatsLabel: profile.allowedFormatsLabel,
-      maxBytes: maxFileBytes,
-      mimeType: latestVersion.file.mimeType,
-      mode: "submit",
-      scanStatus: latestVersion.file.scanStatus,
-      sizeBytes: Number(latestVersion.file.sizeBytes),
-    });
-
-    if (fileProblem !== null) {
-      throw requirementsValidationError("folder_item_file_problem", {
-        allowedFormatsLabel: fileProblem.allowedFormatsLabel,
-        fileProblem: fileProblem.kind,
-        label: item.label,
-      });
-    }
-
-    const updated = await tx.documentSubmission.updateMany({
-      data: {
-        reviewFeedback: null,
-        reviewedAt: null,
-        reviewedById: null,
-        status: "submitted",
-        submittedAt: input.now,
-        updatedAt: input.now,
-      },
-      where: { id: existing.id, status: existing.status },
-    });
-
-    if (updated.count !== 1) {
-      throw requirementsConflictError("folder_already_submitted");
-    }
-
-    await appendAuditRow(tx, {
-      action: "requirement.submit",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: {
-        folder: true,
-        previousFeedback: existing.reviewFeedback,
-        previousStatus: existing.status,
-        requirementSlug: requirement.slug,
-        versionNo: latestVersion.versionNo,
-      },
-      outcome: "done",
-      targetId: existing.slug,
-      targetType: "document_submission",
-    });
-
-    submitted.push({
-      label: item.label,
-      requirementSlug: requirement.slug,
-      versionNo: latestVersion.versionNo,
-    });
-  }
-
-  return { submitted };
+  return { submitted } satisfies SubmitRequirementFolderRecordResult;
 };
 
 const removeDraftTx = async (
   tx: TransactionClient,
   input: RemoveRequirementDraftRecordInput
-): Promise<RemoveRequirementDraftRecordResult> => {
+) => {
   const actorId = requireActorId(input.actorId);
 
   const placement = await resolvePlacement(tx, {
@@ -876,7 +956,7 @@ const removeDraftTx = async (
     throw requirementsConflictError("requirement_waived");
   }
 
-  const latestVersion = existing.documentSubmissionVersions[0];
+  const [latestVersion] = existing.documentSubmissionVersions;
 
   if (
     existing.status === "pending_submission" &&
@@ -906,7 +986,7 @@ const removeDraftTx = async (
       fileName,
       mode: "submission",
       requirementSlug: requirement.slug,
-    };
+    } satisfies RemoveRequirementDraftRecordResult;
   }
 
   if (existing.status === "needs_revision") {
@@ -924,7 +1004,7 @@ const removeDraftTx = async (
       where: { id: latestVersion.id },
     });
 
-    const previous = existing.documentSubmissionVersions[1];
+    const [, previous] = existing.documentSubmissionVersions;
 
     if (previous !== undefined) {
       await tx.documentSubmissionVersion.update({
@@ -957,7 +1037,7 @@ const removeDraftTx = async (
       fileName: latestVersion.file.originalFilename,
       mode: "version",
       requirementSlug: requirement.slug,
-    };
+    } satisfies RemoveRequirementDraftRecordResult;
   }
 
   throw requirementsConflictError("remove_not_allowed");
@@ -966,7 +1046,7 @@ const removeDraftTx = async (
 const discardUploadTx = async (
   tx: TransactionClient,
   input: DiscardUploadRecordInput
-): Promise<DiscardUploadRecordResult> => {
+) => {
   const actorId = requireActorId(input.actorId);
 
   const file = await tx.file.findUnique({
@@ -975,7 +1055,7 @@ const discardUploadTx = async (
   });
 
   if (file === null) {
-    return { removed: false };
+    return { removed: false } satisfies DiscardUploadRecordResult;
   }
 
   if (file.uploadedById !== actorId) {
@@ -1002,13 +1082,13 @@ const discardUploadTx = async (
     },
   });
 
-  return { removed: deleted.count === 1 };
+  return { removed: deleted.count === 1 } satisfies DiscardUploadRecordResult;
 };
 
 const findRequirementTemplateFile = async (
   db: DatabaseClient,
   input: { requirementSlug: string; versionNo: number }
-): Promise<RequirementTemplateFileFact | null> => {
+) => {
   const requirement = await db.requirement.findFirst({
     select: { id: true, name: true, slug: true },
     where: { isCurrent: true, slug: input.requirementSlug, status: "active" },
@@ -1043,13 +1123,13 @@ const findRequirementTemplateFile = async (
     scanStatus: template.file.scanStatus,
     storageKey: template.file.storageKey,
     versionNo: template.versionNo,
-  };
+  } satisfies RequirementTemplateFileFact;
 };
 
 const readUploadFile = async (
   db: DatabaseClient,
   input: { fileSlug: string }
-): Promise<RequirementUploadFileFact | null> => {
+) => {
   const file = await db.file.findUnique({
     select: {
       id: true,
@@ -1075,7 +1155,7 @@ const readUploadFile = async (
     sizeBytes: Number(file.sizeBytes),
     slug: file.slug,
     uploadedById: String(file.uploadedById),
-  };
+  } satisfies RequirementUploadFileFact;
 };
 
 const requireBigInt = (value: string) => {
@@ -1591,149 +1671,151 @@ const runWithClient = async <A>(
   run: (tx: DatabaseClient) => Promise<A>
 ) => await run(client);
 
-const createRequirementsRepositoryFor = (
-  db: DatabaseClient
-): RequirementsRepositoryContract => ({
-  deleteFolderDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "delete_folder_draft"),
-      try: async () => {
-        const studentId = requireBigInt(input.actorId);
+const createRequirementsRepositoryFor = (db: DatabaseClient) =>
+  ({
+    deleteFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "delete_folder_draft"),
+        try: async () => {
+          const studentId = requireBigInt(input.actorId);
 
-        const found = await folderDraftsFor(db, studentId);
+          const found = await folderDraftsFor(db, studentId);
 
-        if (found === null || found.submission === null) {
-          return { removed: false };
-        }
+          if (found === null || found.submission === null) {
+            return { removed: false };
+          }
 
-        if (found.submission.status !== "pending_submission") {
-          return { removed: false };
-        }
+          if (found.submission.status !== "pending_submission") {
+            return { removed: false };
+          }
 
-        await db.documentSubmission.delete({
-          where: { id: found.submission.id },
-        });
+          await db.documentSubmission.delete({
+            where: { id: found.submission.id },
+          });
 
-        return { removed: true };
-      },
-    }),
-  discardUpload: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "discard_upload"),
-      try: async () =>
-        await runWithClient(db, async (tx) => await discardUploadTx(tx, input)),
-    }),
-  findRequirementTemplate: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "read_template"),
-      try: async () => await findRequirementTemplateFile(db, input),
-    }),
-  readFolderClearanceState: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "read_folder_clearance"),
-      try: async () => await readFolderClearanceStateFor(db, input),
-    }),
-  readFolderDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "read_folder_draft"),
-      try: async () => {
-        const studentId = requireBigInt(input.actorId);
+          return { removed: true };
+        },
+      }),
+    discardUpload: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "discard_upload"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await discardUploadTx(tx, input)
+          ),
+      }),
+    findRequirementTemplate: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_template"),
+        try: async () => await findRequirementTemplateFile(db, input),
+      }),
+    readFolderClearanceState: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_folder_clearance"),
+        try: async () => await readFolderClearanceStateFor(db, input),
+      }),
+    readFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_folder_draft"),
+        try: async () => {
+          const studentId = requireBigInt(input.actorId);
 
-        const found = await folderDraftsFor(db, studentId);
+          const found = await folderDraftsFor(db, studentId);
 
-        if (found === null || found.submission === null) {
-          return null;
-        }
+          if (found === null || found.submission === null) {
+            return null;
+          }
 
-        if (found.submission.status === "approved") {
-          return null;
-        }
+          if (found.submission.status === "approved") {
+            return null;
+          }
 
-        const row = draftRowOf(found.submission);
+          const row = draftRowOf(found.submission);
 
-        return isEmptyDraft(row) ? null : row;
-      },
-    }),
-  readStudentRequirements: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "read_requirements"),
-      try: async () => await readStudentRequirements(db, input),
-    }),
-  readUploadFile: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "read_upload_file"),
-      try: async () => await readUploadFile(db, input),
-    }),
-  removeDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "remove_draft"),
-      try: async () =>
-        await runWithClient(db, async (tx) => await removeDraftTx(tx, input)),
-    }),
-  saveDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "save_draft"),
-      try: async () =>
-        await runWithClient(db, async (tx) => await saveDraftTx(tx, input)),
-    }),
-  saveFolderDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "save_draft"),
-      try: async () =>
-        await runWithClient(
-          db,
-          async (tx) => await saveFolderDraftTx(tx, input)
-        ),
-    }),
-  submitFolder: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "submit_folder"),
-      try: async () =>
-        await runWithClient(db, async (tx) => await submitFolderTx(tx, input)),
-    }),
-  submitRequirement: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asRequirementsError(cause, "submit_requirement"),
-      try: async () =>
-        await runWithClient(
-          db,
-          async (tx) => await submitRequirementTx(tx, input)
-        ),
-    }),
-});
+          return isEmptyDraft(row) ? null : row;
+        },
+      }),
+    readStudentRequirements: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_requirements"),
+        try: async () => await readStudentRequirements(db, input),
+      }),
+    readUploadFile: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_upload_file"),
+        try: async () => await readUploadFile(db, input),
+      }),
+    removeDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "remove_draft"),
+        try: async () =>
+          await runWithClient(db, async (tx) => await removeDraftTx(tx, input)),
+      }),
+    saveDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(db, async (tx) => await saveDraftTx(tx, input)),
+      }),
+    saveFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await saveFolderDraftTx(tx, input)
+          ),
+      }),
+    submitFolder: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "submit_folder"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await submitFolderTx(tx, input)
+          ),
+      }),
+    submitRequirement: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "submit_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await submitRequirementTx(tx, input)
+          ),
+      }),
+  }) satisfies RequirementsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: RequirementsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: RequirementsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createRequirementsRepositoryFor(db)));
 
 export const createPrismaRequirementsRepository = () => {
-    const repository: RequirementsRepositoryContract = {
-      deleteFolderDraft: (input) =>
-        runOnRepository((repo) => repo.deleteFolderDraft(input)),
-      discardUpload: (input) =>
-        runOnRepository((repo) => repo.discardUpload(input)),
-      findRequirementTemplate: (input) =>
-        runOnRepository((repo) => repo.findRequirementTemplate(input)),
-      readFolderClearanceState: (input) =>
-        runOnRepository((repo) => repo.readFolderClearanceState(input)),
-      readFolderDraft: (input) =>
-        runOnRepository((repo) => repo.readFolderDraft(input)),
-      readStudentRequirements: (input) =>
-        runOnRepository((repo) => repo.readStudentRequirements(input)),
-      readUploadFile: (input) =>
-        runOnRepository((repo) => repo.readUploadFile(input)),
-      removeDraft: (input) =>
-        runOnRepository((repo) => repo.removeDraft(input)),
-      saveDraft: (input) => runOnRepository((repo) => repo.saveDraft(input)),
-      saveFolderDraft: (input) =>
-        runOnRepository((repo) => repo.saveFolderDraft(input)),
-      submitFolder: (input) =>
-        runOnRepository((repo) => repo.submitFolder(input)),
-      submitRequirement: (input) =>
-        runOnRepository((repo) => repo.submitRequirement(input)),
-    };
-
-    return repository;
+  const repository: RequirementsRepositoryContract = {
+    deleteFolderDraft: (input) =>
+      runOnRepository((repo) => repo.deleteFolderDraft(input)),
+    discardUpload: (input) =>
+      runOnRepository((repo) => repo.discardUpload(input)),
+    findRequirementTemplate: (input) =>
+      runOnRepository((repo) => repo.findRequirementTemplate(input)),
+    readFolderClearanceState: (input) =>
+      runOnRepository((repo) => repo.readFolderClearanceState(input)),
+    readFolderDraft: (input) =>
+      runOnRepository((repo) => repo.readFolderDraft(input)),
+    readStudentRequirements: (input) =>
+      runOnRepository((repo) => repo.readStudentRequirements(input)),
+    readUploadFile: (input) =>
+      runOnRepository((repo) => repo.readUploadFile(input)),
+    removeDraft: (input) => runOnRepository((repo) => repo.removeDraft(input)),
+    saveDraft: (input) => runOnRepository((repo) => repo.saveDraft(input)),
+    saveFolderDraft: (input) =>
+      runOnRepository((repo) => repo.saveFolderDraft(input)),
+    submitFolder: (input) =>
+      runOnRepository((repo) => repo.submitFolder(input)),
+    submitRequirement: (input) =>
+      runOnRepository((repo) => repo.submitRequirement(input)),
   };
+
+  return repository;
+};

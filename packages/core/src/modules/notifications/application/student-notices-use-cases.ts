@@ -9,8 +9,11 @@ import {
   studentNoticeMatchesSearch,
 } from "@core/modules/notifications/domain/student-notices-types";
 import type {
+  StudentNoticeCategoryKey,
+  StudentNotificationRecord,
   StudentNoticeItemView,
   StudentNoticeListView,
+  StudentNoticeView,
 } from "@core/modules/notifications/domain/student-notices-types";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
@@ -32,13 +35,50 @@ const accountGuard = (actor: Actor, action: "read" | "update") =>
   }).pipe(Effect.mapError(notificationErrorFromIdentity));
 
 const studentGuard = (actor: Actor, action: "read" | "update") =>
-  Effect.gen(function* studentGuardEffect() {
-    yield* accountGuard(actor, action);
+  accountGuard(actor, action).pipe(
+    Effect.flatMap(() =>
+      actor.role === "student"
+        ? Effect.void
+        : Effect.fail(notificationForbiddenError("student_account_only"))
+    )
+  );
 
-    if (actor.role !== "student") {
-      return yield* notificationForbiddenError("student_account_only");
-    }
-  });
+const studentNoticeInFilter = (input: {
+  bounds: ReturnType<typeof noticeDateBounds>;
+  category: StudentNoticeCategoryKey | null;
+  record: StudentNotificationRecord;
+  search: string;
+  view: StudentNoticeView;
+}) => {
+  const { bounds, category, record, search, view } = input;
+
+  if (view === "unread" && record.isRead) {
+    return false;
+  }
+
+  if (
+    category !== null &&
+    studentNoticeCategoryForType(record.notificationType) !== category
+  ) {
+    return false;
+  }
+
+  if (!studentNoticeMatchesSearch(record, search)) {
+    return false;
+  }
+
+  const createdAtMs = Date.parse(record.createdAt);
+
+  if (bounds.from !== null && createdAtMs < bounds.from.getTime()) {
+    return false;
+  }
+
+  if (bounds.to !== null && createdAtMs > bounds.to.getTime()) {
+    return false;
+  }
+
+  return true;
+};
 
 export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
   function* listStudentNotices(input: {
@@ -79,29 +119,19 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
     const items: StudentNoticeItemView[] = [];
 
     for (const record of records) {
-      if (view === "unread" && record.isRead) {
+      if (
+        !studentNoticeInFilter({
+          bounds,
+          category,
+          record,
+          search,
+          view,
+        })
+      ) {
         continue;
       }
 
       const categoryKey = studentNoticeCategoryForType(record.notificationType);
-
-      if (category !== null && categoryKey !== category) {
-        continue;
-      }
-
-      if (!studentNoticeMatchesSearch(record, search)) {
-        continue;
-      }
-
-      const createdAt = new Date(record.createdAt);
-
-      if (bounds.from !== null && createdAt.getTime() < bounds.from.getTime()) {
-        continue;
-      }
-
-      if (bounds.to !== null && createdAt.getTime() > bounds.to.getTime()) {
-        continue;
-      }
 
       const recordHref = yield* repository.resolveNoticeRecordHref({
         actorId: input.actor.userId,

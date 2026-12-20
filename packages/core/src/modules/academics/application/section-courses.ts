@@ -6,7 +6,7 @@ import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
 
-const reasonOf = (error: AcademicsError) => String(error.reason);
+const reasonOf = (error: AcademicsError) => error.reason;
 
 export const listAdvisers = Effect.fn("academics.listAdvisers")(
   function* listAdvisers(input: { actor: Actor }) {

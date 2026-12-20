@@ -361,15 +361,19 @@ export const liveOfferCountFor = async (
   postingId: bigint,
   now: Date,
   excludeOfferId?: bigint
-) =>
-  await client.offer.count({
-    where: {
-      ...(excludeOfferId === undefined ? {} : { id: { not: excludeOfferId } }),
-      application: { postingId },
-      expiresAt: { gt: now },
-      status: "pending",
-    },
-  });
+) => {
+  const where: Prisma.OfferWhereInput = {
+    application: { postingId },
+    expiresAt: { gt: now },
+    status: "pending",
+  };
+
+  if (excludeOfferId !== undefined) {
+    where.id = { not: excludeOfferId };
+  }
+
+  return await client.offer.count({ where });
+};
 
 export const freeSlotsForPosting = async (
   client: TransactionClient,
@@ -432,7 +436,7 @@ export const resolveAdviserIdFor = async (
     decodeRow(adviserAssignmentScopeSchema, row)
   );
 
-  const ordered = [...assignments].sort(
+  const ordered = assignments.toSorted(
     (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
   );
 

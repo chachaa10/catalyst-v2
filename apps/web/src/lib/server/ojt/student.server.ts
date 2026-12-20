@@ -1,6 +1,16 @@
 import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  deleteJournalEntry as deleteJournalEntryCore,
+  deleteWarDraft as deleteWarDraftCore,
+  listJournal,
+  saveJournalEntry as saveJournalEntryCore,
+  saveWarDraft as saveWarDraftCore,
+  submitNarrativeReport as submitNarrativeReportCore,
+  submitSignedWar as submitSignedWarCore,
+} from "@catalyst-v2/core/ojt-records";
+import type { JournalRow } from "@catalyst-v2/core/ojt-records";
+import {
   clearanceEvidenceKinds,
   isOjtTemplateKind,
   listClearances,
@@ -14,20 +24,6 @@ import {
   readWarWeek,
   requestClearance,
 } from "@catalyst-v2/core/placements";
-import {
-  deleteFolderDraft as deleteFolderDraftCore,
-  readFolderDraft as readFolderDraftCore,
-  saveFolderDraft as saveFolderDraftCore,
-} from "@catalyst-v2/core/requirements";
-import {
-  deleteJournalEntry as deleteJournalEntryCore,
-  deleteWarDraft as deleteWarDraftCore,
-  listJournal,
-  saveJournalEntry as saveJournalEntryCore,
-  saveWarDraft as saveWarDraftCore,
-  submitNarrativeReport as submitNarrativeReportCore,
-  submitSignedWar as submitSignedWarCore,
-} from "@catalyst-v2/core/ojt-records";
 import type {
   FileRef as CoreFileRef,
   PlacementHours,
@@ -35,7 +31,11 @@ import type {
   WarSubmissionHistoryRow,
   WarWeekView,
 } from "@catalyst-v2/core/placements";
-import type { JournalRow } from "@catalyst-v2/core/ojt-records";
+import {
+  deleteFolderDraft as deleteFolderDraftCore,
+  readFolderDraft as readFolderDraftCore,
+  saveFolderDraft as saveFolderDraftCore,
+} from "@catalyst-v2/core/requirements";
 
 import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
 import type {

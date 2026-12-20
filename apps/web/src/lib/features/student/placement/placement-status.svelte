@@ -35,15 +35,22 @@
 	};
 
 	const clearanceTone = $derived(clearanceTones[view.clearance.state]);
-	const attendanceTone = $derived(
-		view.attendance.unlocked
-			? "success"
-			: view.status === "completed" ||
-				  view.status === "cancelled" ||
-				  view.status === "terminated"
-				? "neutral"
-				: "warning"
-	);
+
+	const attendanceTone = $derived.by(() => {
+		if (view.attendance.unlocked) {
+			return "success";
+		}
+
+		if (
+			view.status === "completed" ||
+			view.status === "cancelled" ||
+			view.status === "terminated"
+		) {
+			return "neutral";
+		}
+
+		return "warning";
+	});
 </script>
 
 <div class="flex flex-col gap-4">

@@ -12,9 +12,11 @@ import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/appli
 import type {
   WarHistoryEntry,
   WarJournalEntry,
+  WarFileRef,
   WarPlacementContext,
   WarReportRecord,
   WarRepositoryContract,
+  WarSubmitInput,
   WarSubmitResult,
   WarTimeRecordRow,
 } from "@core/modules/ojt-records/application/ports/war-repository";
@@ -31,7 +33,7 @@ import { warStatusEditable } from "@core/modules/ojt-records/domain/war-report";
 import { toBigIntId } from "@core/shared/keys";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { asOjtRecordsError } from "./persistence-errors";
 
@@ -72,15 +74,16 @@ interface FileRecord {
   slug: string;
 }
 
+const fileRefFromRecord = (row: FileRecord) =>
+  ({
+    checksumSha256: row.checksumSha256,
+    documentId: row.slug,
+    fileName: row.originalFilename,
+    sizeBytes: Number(row.sizeBytes),
+  }) satisfies WarFileRef;
+
 const fileRefOf = (row: FileRecord | null | undefined) =>
-  row === null || row === undefined
-    ? null
-    : {
-        checksumSha256: row.checksumSha256,
-        documentId: row.slug,
-        fileName: row.originalFilename,
-        sizeBytes: Number(row.sizeBytes),
-      };
+  row === null || row === undefined ? null : fileRefFromRecord(row);
 
 const reportSelect = {
   createdAt: true,
@@ -114,21 +117,22 @@ interface ReportRecord {
   weekStartDate: Date;
 }
 
-const reportOf = (row: ReportRecord): WarReportRecord => ({
-  createdAt: row.createdAt.toISOString(),
-  id: String(row.id),
-  reviewFeedback: row.reviewFeedback,
-  reviewedAt: row.reviewedAt?.toISOString() ?? null,
-  reviewedByName: row.reviewedBy?.name ?? null,
-  slug: row.slug,
-  status: row.status,
-  submittedAt: row.submittedAt?.toISOString() ?? null,
-  summary: row.summary,
-  supportingFile: fileRefOf(row.supportingFile),
-  updatedAt: row.updatedAt.toISOString(),
-  weekEnd: utcToDateOnly(row.weekEndDate),
-  weekStart: utcToDateOnly(row.weekStartDate),
-});
+const reportOf = (row: ReportRecord) =>
+  ({
+    createdAt: row.createdAt.toISOString(),
+    id: String(row.id),
+    reviewFeedback: row.reviewFeedback,
+    reviewedAt: row.reviewedAt?.toISOString() ?? null,
+    reviewedByName: row.reviewedBy?.name ?? null,
+    slug: row.slug,
+    status: row.status,
+    submittedAt: row.submittedAt?.toISOString() ?? null,
+    summary: row.summary,
+    supportingFile: fileRefOf(row.supportingFile),
+    updatedAt: row.updatedAt.toISOString(),
+    weekEnd: utcToDateOnly(row.weekEndDate),
+    weekStart: utcToDateOnly(row.weekStartDate),
+  }) satisfies WarReportRecord;
 
 const placementSelect = {
   adviser: { select: { name: true } },
@@ -202,32 +206,33 @@ const endedOnFor = (row: PlacementRecord) => {
   return ended === null ? null : manilaDateOnly(ended);
 };
 
-const placementOf = (row: PlacementRecord): WarPlacementContext => ({
-  adviserName: row.adviser?.name ?? null,
-  companyName: row.company.registeredName,
-  confirmedAt: row.confirmedAt.toISOString(),
-  endedOn: endedOnFor(row),
-  id: row.slug,
-  institutionName: row.program.institution.name,
-  officialCompletionDate:
-    row.officialCompletionDate === null
-      ? null
-      : utcToDateOnly(row.officialCompletionDate),
-  officialStartDate:
-    row.officialStartDate === null
-      ? null
-      : utcToDateOnly(row.officialStartDate),
-  positionTitle: row.positionTitle,
-  programCode: row.program.abbreviation,
-  programName: row.program.name,
-  schedule: row.schedule,
-  sectionName: row.section?.generatedName ?? "",
-  status: row.status,
-  studentId: String(row.studentId),
-  studentName: row.student.name,
-  studentNumber: row.student.studentProfile?.studentId ?? "",
-  supervisorName: row.supervisorName,
-});
+const placementOf = (row: PlacementRecord) =>
+  ({
+    adviserName: row.adviser?.name ?? null,
+    companyName: row.company.registeredName,
+    confirmedAt: row.confirmedAt.toISOString(),
+    endedOn: endedOnFor(row),
+    id: row.slug,
+    institutionName: row.program.institution.name,
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : utcToDateOnly(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null
+        ? null
+        : utcToDateOnly(row.officialStartDate),
+    positionTitle: row.positionTitle,
+    programCode: row.program.abbreviation,
+    programName: row.program.name,
+    schedule: row.schedule,
+    sectionName: row.section?.generatedName ?? "",
+    status: row.status,
+    studentId: String(row.studentId),
+    studentName: row.student.name,
+    studentNumber: row.student.studentProfile?.studentId ?? "",
+    supervisorName: row.supervisorName,
+  }) satisfies WarPlacementContext;
 
 const placementIdFor = async (
   client: TransactionClient | Database,
@@ -293,43 +298,30 @@ const timeRecordRowOf = (row: {
   timeIn: Date;
   timeOut: Date;
   workDate: Date;
-}): WarTimeRecordRow => ({
-  breakMinutes: row.breakMinutes,
-  renderedMinutes: row.renderedMinutes ?? 0,
-  slug: row.slug,
-  status: row.status,
-  timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
-  timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
-  workDate: utcToDateOnly(row.workDate),
+}) =>
+  ({
+    breakMinutes: row.breakMinutes,
+    renderedMinutes: row.renderedMinutes ?? 0,
+    slug: row.slug,
+    status: row.status,
+    timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+    timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+    workDate: utcToDateOnly(row.workDate),
+  }) satisfies WarTimeRecordRow;
+
+const warHistoryMetaSchema = Schema.Struct({
+  changedDays: Schema.optional(Schema.Array(Schema.String)),
+  contentHash: Schema.optional(Schema.String),
+  fileDocumentId: Schema.optional(Schema.String),
+  fileName: Schema.optional(Schema.String),
+  outcome: Schema.optional(Schema.String),
+  recordedMinutes: Schema.optional(Schema.Finite),
+  revision: Schema.optional(Schema.Finite),
 });
 
-const metaObject = (value: Prisma.JsonValue): Record<string, unknown> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return {};
-  }
+type WarHistoryMeta = Schema.Schema.Type<typeof warHistoryMetaSchema>;
 
-  return value;
-};
-
-const metaText = (meta: Record<string, unknown>, key: string) => {
-  const value = meta[key];
-
-  return typeof value === "string" ? value : null;
-};
-
-const metaNumber = (meta: Record<string, unknown>, key: string) => {
-  const value = meta[key];
-
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-};
-
-const metaDays = (meta: Record<string, unknown>, key: string) => {
-  const value = meta[key];
-
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-};
+const emptyWarHistoryMeta: WarHistoryMeta = {};
 
 const historyRowOf = (row: {
   action: string;
@@ -340,405 +332,452 @@ const historyRowOf = (row: {
   id: bigint;
   newValues: Prisma.JsonValue;
   reason: string | null;
-}): WarHistoryEntry => {
-  const meta = metaObject(row.newValues);
+}) => {
+  const parsed = Schema.decodeUnknownOption(warHistoryMetaSchema)(
+    row.newValues
+  );
+
+  const meta: WarHistoryMeta = Option.isSome(parsed)
+    ? parsed.value
+    : emptyWarHistoryMeta;
 
   return {
     action: row.action,
     actorName: row.actor?.name ?? null,
     actorRole: row.actorRole,
-    changedDays: metaDays(meta, "changedDays"),
-    contentSha256: metaText(meta, "contentHash"),
+    changedDays: meta.changedDays ?? [],
+    contentSha256: meta.contentHash ?? null,
     createdAt: row.createdAt.toISOString(),
-    documentId: metaText(meta, "fileDocumentId"),
-    fileName: metaText(meta, "fileName"),
+    documentId: meta.fileDocumentId ?? null,
+    fileName: meta.fileName ?? null,
     id: String(row.id),
-    outcome: metaText(meta, "outcome") ?? "done",
+    outcome: meta.outcome ?? "done",
     reason: row.reason,
-    recordedMinutes: metaNumber(meta, "recordedMinutes"),
-    revision: metaNumber(meta, "revision"),
-  };
+    recordedMinutes: meta.recordedMinutes ?? null,
+    revision: meta.revision ?? null,
+  } satisfies WarHistoryEntry;
 };
 
-const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
-  listJournalEntries: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_journal_notes"),
-      try: async () => {
-        const placementId = await placementIdFor(db, input.placementId);
+const revisionFor = (existing: ReportRecord | null, priorSubmits: number) => {
+  const base =
+    existing === null || existing.submittedAt === null
+      ? priorSubmits
+      : Math.max(1, priorSubmits);
 
-        const rows = await db.dailyJournal.findMany({
-          orderBy: { journalDate: "asc" },
-          select: {
-            accomplishments: true,
-            journalDate: true,
-            slug: true,
-            updatedAt: true,
-          },
-          where: {
-            deletedAt: null,
-            journalDate: {
-              gte: dateOnlyToUtc(input.weekStart),
-              lte: dateOnlyToUtc(input.weekEnd),
-            },
-            placementId,
-          },
-        });
+  return base + 1;
+};
 
-        return rows.map((row): WarJournalEntry => ({
-          body: row.accomplishments,
-          entryDate: utcToDateOnly(row.journalDate),
-          id: row.slug,
-          updatedAt: row.updatedAt.toISOString(),
-        }));
+const writeSubmittedReport = async (
+  tx: DatabaseClient,
+  input: WarSubmitInput,
+  existing: ReportRecord | null,
+  placementId: bigint,
+  studentId: bigint,
+  supportingFileId: bigint,
+  weekStartDate: Date,
+  weekEndDate: Date,
+  submittedAt: Date
+) => {
+  if (existing === null) {
+    return await tx.weeklyReport.create({
+      data: {
+        placementId,
+        slug: randomUUID(),
+        status: "submitted",
+        studentId,
+        submittedAt,
+        summary: input.summary,
+        supportingFileId,
+        weekEndDate,
+        weekStartDate,
       },
-    }),
+      select: reportSelect,
+    });
+  }
 
-  listReportHistory: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_report_history"),
-      try: async () => {
-        const rows = await db.auditLog.findMany({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: {
-            action: true,
-            actor: { select: { name: true } },
-            actorRole: true,
-            createdAt: true,
-            entitySlug: true,
-            id: true,
-            newValues: true,
-            reason: true,
-          },
+  return await tx.weeklyReport.update({
+    data: {
+      reviewFeedback: null,
+      reviewedAt: null,
+      reviewedById: null,
+      status: "submitted",
+      submittedAt,
+      summary: input.summary,
+      supportingFileId,
+      weekEndDate,
+    },
+    select: reportSelect,
+    where: { id: existing.id },
+  });
+};
+
+const submitReportOnClient = async (
+  tx: DatabaseClient,
+  input: WarSubmitInput
+) => {
+  const actorId = requireBigInt(input.actorId, "student_record_missing");
+
+  const placement = await activePlacementFor(
+    tx,
+    input.actorId,
+    input.placementId
+  );
+
+  const weekStartDate = dateOnlyToUtc(input.weekStart);
+  const weekEndDate = dateOnlyToUtc(input.weekEnd);
+
+  const existing = await tx.weeklyReport.findUnique({
+    select: reportSelect,
+    where: {
+      placementId_weekStartDate: {
+        placementId: placement.id,
+        weekStartDate,
+      },
+    },
+  });
+
+  if (existing !== null && !warStatusEditable(existing.status)) {
+    throw conflictError("war_report_locked", {
+      status: existing.status,
+    });
+  }
+
+  const createdFile = await tx.file.create({
+    data: {
+      checksumSha256: input.checksumSha256,
+      mimeType: input.mimeType,
+      originalFilename: input.fileName,
+      scanStatus: "pending",
+      sizeBytes: BigInt(input.sizeBytes),
+      slug: randomUUID(),
+      storageKey: input.storageKey,
+      uploadedById: actorId,
+      visibility: "private",
+    },
+    select: fileSelect,
+  });
+
+  const previousFile = fileRefOf(existing?.supportingFile);
+
+  const priorSubmits =
+    existing === null
+      ? 0
+      : await tx.auditLog.count({
           where: {
-            action: { startsWith: "weekly_report." },
-            entitySlug: input.reportSlug,
+            action: "weekly_report.submit",
+            entitySlug: existing.slug,
             entityType: "weekly_report",
           },
         });
 
-        return rows.map(historyRowOf);
-      },
-    }),
+  const revision = revisionFor(existing, priorSubmits);
+  const now = new Date();
 
-  listReports: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_weekly_reports"),
-      try: async () => {
-        const placementId = await placementIdFor(db, input.placementId);
+  const saved = await writeSubmittedReport(
+    tx,
+    input,
+    existing,
+    placement.id,
+    actorId,
+    createdFile.id,
+    weekStartDate,
+    weekEndDate,
+    now
+  );
 
-        const rows = await db.weeklyReport.findMany({
-          orderBy: { weekStartDate: "asc" },
-          select: reportSelect,
-          where: { placementId },
-        });
+  await appendAuditRow(tx, {
+    action: "document.upload",
+    actorId: input.actorId,
+    actorRole: "student",
+    metadata: {
+      sizeBytes: input.sizeBytes,
+      type: "weekly_report",
+    },
+    outcome: "done",
+    targetId: createdFile.slug,
+    targetType: "file",
+  });
+  await appendAuditRow(tx, {
+    action: "weekly_report.submit",
+    actorId: input.actorId,
+    actorRole: "student",
+    metadata: {
+      checksumSha256: input.checksumSha256,
+      contentHash: input.contentHash,
+      fileName: input.fileName,
+      fileDocumentId: createdFile.slug,
+      revision,
+      sizeBytes: input.sizeBytes,
+    },
+    outcome: "done",
+    targetId: saved.slug,
+    targetType: "weekly_report",
+  });
 
-        return rows.map(reportOf);
-      },
-    }),
+  return {
+    created: existing === null,
+    file: fileRefFromRecord(createdFile),
+    previousFile,
+    report: reportOf(saved),
+    revision,
+  } satisfies WarSubmitResult;
+};
 
-  listTimeRecords: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_time_records"),
-      try: async () => {
-        const placementId = await placementIdFor(db, input.placementId);
-        const range: { gte?: Date; lte?: Date } = {};
+const buildPrismaWarRepository = (db: Database) =>
+  ({
+    listJournalEntries: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_journal_notes"),
+        try: async () => {
+          const placementId = await placementIdFor(db, input.placementId);
 
-        if (
-          input.weekStart !== undefined &&
-          input.weekStart !== null &&
-          input.weekStart.length > 0
-        ) {
-          range.gte = dateOnlyToUtc(input.weekStart);
-        }
+          const rows = await db.dailyJournal.findMany({
+            orderBy: { journalDate: "asc" },
+            select: {
+              accomplishments: true,
+              journalDate: true,
+              slug: true,
+              updatedAt: true,
+            },
+            where: {
+              deletedAt: null,
+              journalDate: {
+                gte: dateOnlyToUtc(input.weekStart),
+                lte: dateOnlyToUtc(input.weekEnd),
+              },
+              placementId,
+            },
+          });
 
-        if (
-          input.weekEnd !== undefined &&
-          input.weekEnd !== null &&
-          input.weekEnd.length > 0
-        ) {
-          range.lte = dateOnlyToUtc(input.weekEnd);
-        }
+          return rows.map(
+            (row) =>
+              ({
+                body: row.accomplishments,
+                entryDate: utcToDateOnly(row.journalDate),
+                id: row.slug,
+                updatedAt: row.updatedAt.toISOString(),
+              }) satisfies WarJournalEntry
+          );
+        },
+      }),
 
-        const rows = await db.timeRecord.findMany({
-          orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-          select: {
-            breakMinutes: true,
-            renderedMinutes: true,
-            slug: true,
-            status: true,
-            timeIn: true,
-            timeOut: true,
-            workDate: true,
-          },
-          where: {
+    listReportHistory: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_report_history"),
+        try: async () => {
+          const rows = await db.auditLog.findMany({
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: {
+              action: true,
+              actor: { select: { name: true } },
+              actorRole: true,
+              createdAt: true,
+              entitySlug: true,
+              id: true,
+              newValues: true,
+              reason: true,
+            },
+            where: {
+              action: { startsWith: "weekly_report." },
+              entitySlug: input.reportSlug,
+              entityType: "weekly_report",
+            },
+          });
+
+          return rows.map(historyRowOf);
+        },
+      }),
+
+    listReports: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_weekly_reports"),
+        try: async () => {
+          const placementId = await placementIdFor(db, input.placementId);
+
+          const rows = await db.weeklyReport.findMany({
+            orderBy: { weekStartDate: "asc" },
+            select: reportSelect,
+            where: { placementId },
+          });
+
+          return rows.map(reportOf);
+        },
+      }),
+
+    listTimeRecords: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_time_records"),
+        try: async () => {
+          const placementId = await placementIdFor(db, input.placementId);
+          const range: Prisma.DateTimeFilter = {};
+
+          if (
+            input.weekStart !== undefined &&
+            input.weekStart !== null &&
+            input.weekStart.length > 0
+          ) {
+            range.gte = dateOnlyToUtc(input.weekStart);
+          }
+
+          if (
+            input.weekEnd !== undefined &&
+            input.weekEnd !== null &&
+            input.weekEnd.length > 0
+          ) {
+            range.lte = dateOnlyToUtc(input.weekEnd);
+          }
+
+          const timeRecordWhere: Prisma.TimeRecordWhereInput = {
             placementId,
             status: { not: "voided" },
-            ...(Object.keys(range).length > 0 ? { workDate: range } : {}),
-          },
-        });
-
-        return rows.map(timeRecordRowOf);
-      },
-    }),
-
-  readPlacementContext: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_placement"),
-      try: async () => {
-        const studentId = requireBigInt(
-          input.actorId,
-          "student_record_missing"
-        );
-
-        const row = await db.placement.findFirst({
-          orderBy: { confirmedAt: "desc" },
-          select: placementSelect,
-          where: { studentId },
-        });
-
-        return row === null ? null : placementOf(row);
-      },
-    }),
-
-  readReport: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "read_weekly_report"),
-      try: async () => {
-        const placementId = await placementIdFor(db, input.placementId);
-
-        const row = await db.weeklyReport.findUnique({
-          select: reportSelect,
-          where: {
-            placementId_weekStartDate: {
-              placementId,
-              weekStartDate: dateOnlyToUtc(input.weekStart),
-            },
-          },
-        });
-
-        return row === null ? null : reportOf(row);
-      },
-    }),
-
-  saveDraft: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "save_report_draft"),
-      try: async () =>
-        await runOnClient(db, async (tx) => {
-          const actorId = requireBigInt(
-            input.actorId,
-            "student_record_missing"
-          );
-
-          const placement = await activePlacementFor(
-            tx,
-            input.actorId,
-            input.placementId
-          );
-
-          const weekStartDate = dateOnlyToUtc(input.weekStart);
-          const weekEndDate = dateOnlyToUtc(input.weekEnd);
-
-          const existing = await tx.weeklyReport.findUnique({
-            select: reportSelect,
-            where: {
-              placementId_weekStartDate: {
-                placementId: placement.id,
-                weekStartDate,
-              },
-            },
-          });
-
-          if (existing !== null && !warStatusEditable(existing.status)) {
-            throw conflictError("war_report_locked", {
-              status: existing.status,
-            });
-          }
-
-          const saved =
-            existing === null
-              ? await tx.weeklyReport.create({
-                  data: {
-                    placementId: placement.id,
-                    slug: randomUUID(),
-                    status: "draft",
-                    studentId: actorId,
-                    summary: input.summary,
-                    weekEndDate,
-                    weekStartDate,
-                  },
-                  select: reportSelect,
-                })
-              : await tx.weeklyReport.update({
-                  data: { summary: input.summary, weekEndDate },
-                  select: reportSelect,
-                  where: { id: existing.id },
-                });
-
-          await appendAuditRow(tx, {
-            action: "weekly_report.draft_save",
-            actorId: input.actorId,
-            actorRole: "student",
-            metadata: {
-              changedDays: [...input.changedDates],
-              weekStart: input.weekStart,
-            },
-            outcome: "done",
-            targetId: saved.slug,
-            targetType: "weekly_report",
-          });
-
-          return {
-            created: existing === null,
-            report: reportOf(saved),
           };
-        }),
-    }),
 
-  submitReport: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asOjtRecordsError(cause, "submit_signed_report"),
-      try: async () =>
-        await runOnClient(db, async (tx) => {
-          const actorId = requireBigInt(
+          if (Object.keys(range).length > 0) {
+            timeRecordWhere.workDate = range;
+          }
+
+          const rows = await db.timeRecord.findMany({
+            orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
+            select: {
+              breakMinutes: true,
+              renderedMinutes: true,
+              slug: true,
+              status: true,
+              timeIn: true,
+              timeOut: true,
+              workDate: true,
+            },
+            where: timeRecordWhere,
+          });
+
+          return rows.map(timeRecordRowOf);
+        },
+      }),
+
+    readPlacementContext: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_placement"),
+        try: async () => {
+          const studentId = requireBigInt(
             input.actorId,
             "student_record_missing"
           );
 
-          const placement = await activePlacementFor(
-            tx,
-            input.actorId,
-            input.placementId
-          );
+          const row = await db.placement.findFirst({
+            orderBy: { confirmedAt: "desc" },
+            select: placementSelect,
+            where: { studentId },
+          });
 
-          const weekStartDate = dateOnlyToUtc(input.weekStart);
-          const weekEndDate = dateOnlyToUtc(input.weekEnd);
+          return row === null ? null : placementOf(row);
+        },
+      }),
 
-          const existing = await tx.weeklyReport.findUnique({
+    readReport: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "read_weekly_report"),
+        try: async () => {
+          const placementId = await placementIdFor(db, input.placementId);
+
+          const row = await db.weeklyReport.findUnique({
             select: reportSelect,
             where: {
               placementId_weekStartDate: {
-                placementId: placement.id,
-                weekStartDate,
+                placementId,
+                weekStartDate: dateOnlyToUtc(input.weekStart),
               },
             },
           });
 
-          if (existing !== null && !warStatusEditable(existing.status)) {
-            throw conflictError("war_report_locked", {
-              status: existing.status,
+          return row === null ? null : reportOf(row);
+        },
+      }),
+
+    saveDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "save_report_draft"),
+        try: async () =>
+          await runOnClient(db, async (tx) => {
+            const actorId = requireBigInt(
+              input.actorId,
+              "student_record_missing"
+            );
+
+            const placement = await activePlacementFor(
+              tx,
+              input.actorId,
+              input.placementId
+            );
+
+            const weekStartDate = dateOnlyToUtc(input.weekStart);
+            const weekEndDate = dateOnlyToUtc(input.weekEnd);
+
+            const existing = await tx.weeklyReport.findUnique({
+              select: reportSelect,
+              where: {
+                placementId_weekStartDate: {
+                  placementId: placement.id,
+                  weekStartDate,
+                },
+              },
             });
-          }
 
-          const createdFile = await tx.file.create({
-            data: {
-              checksumSha256: input.checksumSha256,
-              mimeType: input.mimeType,
-              originalFilename: input.fileName,
-              scanStatus: "pending",
-              sizeBytes: BigInt(input.sizeBytes),
-              slug: randomUUID(),
-              storageKey: input.storageKey,
-              uploadedById: actorId,
-              visibility: "private",
-            },
-            select: fileSelect,
-          });
+            if (existing !== null && !warStatusEditable(existing.status)) {
+              throw conflictError("war_report_locked", {
+                status: existing.status,
+              });
+            }
 
-          const previousFile = fileRefOf(existing?.supportingFile);
+            const saved =
+              existing === null
+                ? await tx.weeklyReport.create({
+                    data: {
+                      placementId: placement.id,
+                      slug: randomUUID(),
+                      status: "draft",
+                      studentId: actorId,
+                      summary: input.summary,
+                      weekEndDate,
+                      weekStartDate,
+                    },
+                    select: reportSelect,
+                  })
+                : await tx.weeklyReport.update({
+                    data: { summary: input.summary, weekEndDate },
+                    select: reportSelect,
+                    where: { id: existing.id },
+                  });
 
-          const priorSubmits =
-            existing === null
-              ? 0
-              : await tx.auditLog.count({
-                  where: {
-                    action: "weekly_report.submit",
-                    entitySlug: existing.slug,
-                    entityType: "weekly_report",
-                  },
-                });
+            await appendAuditRow(tx, {
+              action: "weekly_report.draft_save",
+              actorId: input.actorId,
+              actorRole: "student",
+              metadata: {
+                changedDays: [...input.changedDates],
+                weekStart: input.weekStart,
+              },
+              outcome: "done",
+              targetId: saved.slug,
+              targetType: "weekly_report",
+            });
 
-          const revision =
-            (existing?.submittedAt === null ||
-            existing?.submittedAt === undefined
-              ? priorSubmits
-              : Math.max(1, priorSubmits)) + 1;
+            return {
+              created: existing === null,
+              report: reportOf(saved),
+            };
+          }),
+      }),
 
-          const now = new Date();
-
-          const saved =
-            existing === null
-              ? await tx.weeklyReport.create({
-                  data: {
-                    placementId: placement.id,
-                    slug: randomUUID(),
-                    status: "submitted",
-                    studentId: actorId,
-                    submittedAt: now,
-                    summary: input.summary,
-                    supportingFileId: createdFile.id,
-                    weekEndDate,
-                    weekStartDate,
-                  },
-                  select: reportSelect,
-                })
-              : await tx.weeklyReport.update({
-                  data: {
-                    reviewFeedback: null,
-                    reviewedAt: null,
-                    reviewedById: null,
-                    status: "submitted",
-                    submittedAt: now,
-                    summary: input.summary,
-                    supportingFileId: createdFile.id,
-                    weekEndDate,
-                  },
-                  select: reportSelect,
-                  where: { id: existing.id },
-                });
-
-          await appendAuditRow(tx, {
-            action: "document.upload",
-            actorId: input.actorId,
-            actorRole: "student",
-            metadata: {
-              sizeBytes: input.sizeBytes,
-              type: "weekly_report",
-            },
-            outcome: "done",
-            targetId: createdFile.slug,
-            targetType: "file",
-          });
-          await appendAuditRow(tx, {
-            action: "weekly_report.submit",
-            actorId: input.actorId,
-            actorRole: "student",
-            metadata: {
-              checksumSha256: input.checksumSha256,
-              contentHash: input.contentHash,
-              fileName: input.fileName,
-              fileDocumentId: createdFile.slug,
-              revision,
-              sizeBytes: input.sizeBytes,
-            },
-            outcome: "done",
-            targetId: saved.slug,
-            targetType: "weekly_report",
-          });
-
-          return {
-            created: existing === null,
-            file: fileRefOf(createdFile) as NonNullable<
-              ReturnType<typeof fileRefOf>
-            >,
-            previousFile,
-            report: reportOf(saved),
-            revision,
-          } satisfies WarSubmitResult;
-        }),
-    }),
-});
+    submitReport: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOjtRecordsError(cause, "submit_signed_report"),
+        try: async () =>
+          await runOnClient(
+            db,
+            async (tx) => await submitReportOnClient(tx, input)
+          ),
+      }),
+  }) satisfies WarRepositoryContract;
 
 export const createPrismaWarRepository = () =>
   repositoryOnActiveDatabase(buildPrismaWarRepository);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -27,8 +28,8 @@
 	let { form, profile }: Props = $props();
 
 	let busy = $state(false);
-	let selected = $state(profile.selectedSkills.map((skill) => skill.slug));
-	let preferredLocations = $state(profile.preferredLocations ?? "");
+	let selected = $state(untrack(() => profile.selectedSkills.map((skill) => skill.slug)));
+	let preferredLocations = $state(untrack(() => profile.preferredLocations ?? ""));
 	let search = $state("");
 
 	const active = $derived(form?.intent === "skills" ? form : undefined);

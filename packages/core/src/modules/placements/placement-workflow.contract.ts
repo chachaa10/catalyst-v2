@@ -26,7 +26,6 @@ export const requestClearanceSchema = Schema.Struct({
   ),
   evidence: Schema.Array(clearanceEvidenceSchema).pipe(
     Schema.check(Schema.isMaxLength(6)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed([]))
   ),
   outsideCompanyAddress: Schema.optional(

@@ -16,11 +16,8 @@
 	const security = $derived(
 		data.security.kind === "ready" ? data.security.value : null
 	);
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as SecurityActionData)
-	);
+
+	const actionForm: SecurityActionData | undefined = $derived(form ?? undefined);
 </script>
 
 <svelte:head>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 	import NotebookPenIcon from "@hugeicons/core-free-icons/NotebookPenIcon";
@@ -77,7 +79,7 @@
 				class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground"
 			>
 				No journal notes for this week. Journaling is optional.
-				<a class="underline underline-offset-2" href="/student/journal">Open Daily journal</a>
+				<a class="underline underline-offset-2" href={resolve(toAppPath("/student/journal"))}>Open Daily journal</a>
 			</p>
 		{:else}
 			<ul class="flex flex-col gap-2">

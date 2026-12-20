@@ -198,10 +198,10 @@
 		{:else}
 			<p class="mt-2 text-sm text-muted-foreground">No message added.</p>
 		{/if}
-		{#if fieldErrors.coverNote}
+		{#if fieldErrors["coverNote"]}
 			<p class="mt-2 flex items-start gap-1.5 text-sm text-destructive">
 				<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-				{fieldErrors.coverNote}
+				{fieldErrors["coverNote"]}
 			</p>
 		{/if}
 	</section>
@@ -214,38 +214,38 @@
 			Both confirmations are required. The school records the text and time in the application audit trail.
 		</Field.FieldDescription>
 		<Field.FieldGroup class="mt-2 gap-3">
-			<Field.Field orientation="horizontal" class="items-start" data-invalid={Boolean(fieldErrors.consent)}>
+			<Field.Field orientation="horizontal" class="items-start" data-invalid={Boolean(fieldErrors["consent"])}>
 				<Checkbox
 					id="apply-consent"
 					bind:checked={consentChecked}
-					aria-invalid={Boolean(fieldErrors.consent)}
+					aria-invalid={Boolean(fieldErrors["consent"])}
 					aria-describedby="apply-consent-error"
 				/>
 				<Field.FieldLabel for="apply-consent" class="font-normal">
 					{consentText}
 				</Field.FieldLabel>
 			</Field.Field>
-			{#if fieldErrors.consent}
+			{#if fieldErrors["consent"]}
 				<p id="apply-consent-error" class="flex items-start gap-1.5 text-sm text-destructive">
 					<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					{fieldErrors.consent}
+					{fieldErrors["consent"]}
 				</p>
 			{/if}
-			<Field.Field orientation="horizontal" class="items-start" data-invalid={Boolean(fieldErrors.sharingAcknowledged)}>
+			<Field.Field orientation="horizontal" class="items-start" data-invalid={Boolean(fieldErrors["sharingAcknowledged"])}>
 				<Checkbox
 					id="apply-sharing"
 					bind:checked={sharingChecked}
-					aria-invalid={Boolean(fieldErrors.sharingAcknowledged)}
+					aria-invalid={Boolean(fieldErrors["sharingAcknowledged"])}
 					aria-describedby="apply-sharing-error"
 				/>
 				<Field.FieldLabel for="apply-sharing" class="font-normal">
 					{sharingText}
 				</Field.FieldLabel>
 			</Field.Field>
-			{#if fieldErrors.sharingAcknowledged}
+			{#if fieldErrors["sharingAcknowledged"]}
 				<p id="apply-sharing-error" class="flex items-start gap-1.5 text-sm text-destructive">
 					<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					{fieldErrors.sharingAcknowledged}
+					{fieldErrors["sharingAcknowledged"]}
 				</p>
 			{/if}
 		</Field.FieldGroup>

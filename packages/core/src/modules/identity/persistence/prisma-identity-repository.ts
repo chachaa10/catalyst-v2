@@ -38,10 +38,7 @@ import type {
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -378,13 +375,9 @@ type DirectIdentityRepository = {
     K in keyof IdentityRepository["Service"]
   ]: IdentityRepository["Service"][K] extends (
     ...args: infer A
-  ) => Effect.Effect<infer O, infer E, TransactionService>
+  ) => Effect.Effect<infer O, infer E>
     ? (...args: A) => Effect.Effect<O, E>
-    : IdentityRepository["Service"][K] extends Effect.Effect<
-          infer O,
-          infer E,
-          TransactionService
-        >
+    : IdentityRepository["Service"][K] extends Effect.Effect<infer O, infer E>
       ? Effect.Effect<O, E>
       : never;
 };
@@ -823,12 +816,10 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
   }) satisfies DirectIdentityRepository;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: IdentityRepository["Service"]
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: IdentityRepository["Service"]) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createIdentityRepositoryFor(db)));
 
-const createActiveIdentityRepository = (): IdentityRepository["Service"] => {
+const createActiveIdentityRepository = () => {
   const repository: IdentityRepository["Service"] = {
     createAssignment: (input) =>
       runOnRepository((repo) => repo.createAssignment(input)),

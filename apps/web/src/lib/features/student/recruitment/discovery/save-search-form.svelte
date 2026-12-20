@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { untrack } from "svelte";
+	import { Option, Schema } from "effect";
 
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -17,26 +18,30 @@
 		savedSearchParam: string | null;
 	}
 
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String))
+	});
+
 	let { activeSavedSearch, criteria, savedSearchParam }: Props = $props();
 
 	const updating = $derived(
 		savedSearchParam !== null && activeSavedSearch !== null
 	);
+
 	let name = $state(untrack(() => activeSavedSearch?.name ?? ""));
 	let pending = $state(false);
 	let error = $state("");
 	let fieldErrors = $state<Record<string, string>>({});
 	const inputId = $props.id();
 
-	const submitLabel = $derived(
-		pending
-			? updating
-				? "Updating saved search…"
-				: "Saving search…"
-			: updating
-				? "Update saved search"
-				: "Save this search"
-	);
+	const submitLabel = $derived.by(() => {
+		if (pending) {
+			return updating ? "Updating saved search…" : "Saving search…";
+		}
+
+		return updating ? "Update saved search" : "Save this search";
+	});
 </script>
 
 <form
@@ -50,9 +55,9 @@
 		fieldErrors = {};
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const data = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const data = Option.getOrNull(
+					Schema.decodeUnknownOption(failureSchema)(result.data)
+				);
 				error = data?.error ?? "Could not save the search. Try again.";
 				fieldErrors = data?.fieldErrors ?? {};
 				pending = false;
@@ -81,11 +86,11 @@
 			bind:value={name}
 			maxlength={100}
 			placeholder="Name this search"
-			aria-invalid={fieldErrors.name ? "true" : undefined}
+			aria-invalid={fieldErrors["name"] ? "true" : undefined}
 			class="h-10"
 		/>
-		{#if fieldErrors.name}
-			<Field.FieldError>{fieldErrors.name}</Field.FieldError>
+		{#if fieldErrors["name"]}
+			<Field.FieldError>{fieldErrors["name"]}</Field.FieldError>
 		{/if}
 	</Field.Field>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -24,9 +26,9 @@
 	import type { DiscoveredPosting } from "@catalyst-v2/core/internships";
 
 	import BookmarkButton from "./bookmark-button.svelte";
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
-	import { allowanceSummary } from "../shared/format.ts";
+	import { allowanceSummary } from "#lib/features/student/recruitment/shared/format.ts";
 	import { scheduleCategoryLabels } from "./view.ts";
 
 	interface Props {
@@ -54,26 +56,41 @@
 	const allowance = $derived(
 		allowanceSummary(posting.allowanceCentavos, posting.allowanceContext)
 	);
-	const payLabel = $derived(
-		posting.allowanceCentavos === null
-			? "Not stated"
-			: posting.allowanceCentavos === 0
-				? "Unpaid"
-				: allowance.period === "Pay period not stated"
-					? `${allowance.label} · period not stated`
-					: `${allowance.label} ${allowance.period}`
-	);
-	const programLabel = $derived(
-		posting.eligibleAllPrograms
-			? "All programs"
-			: posting.programs.length > 0
-				? posting.programs.map((program) => program.abbreviation).join(", ")
-				: "Not stated"
-	);
+
+	const payLabel = $derived.by(() => {
+		if (posting.allowanceCentavos === null) {
+			return "Not stated";
+		}
+
+		if (posting.allowanceCentavos === 0) {
+			return "Unpaid";
+		}
+
+		if (allowance.period === "Pay period not stated") {
+			return `${allowance.label} · period not stated`;
+		}
+
+		return `${allowance.label} ${allowance.period}`;
+	});
+
+	const programLabel = $derived.by(() => {
+		if (posting.eligibleAllPrograms) {
+			return "All programs";
+		}
+
+		if (posting.programs.length > 0) {
+			return posting.programs.map((program) => program.abbreviation).join(", ");
+		}
+
+		return "Not stated";
+	});
+
 	const applyHref = $derived(`/student/postings/${posting.slug}/apply`);
+
 	const requirementsHref = $derived(
 		`${page.url.pathname}${page.url.search}#application-requirements`
 	);
+
 	const actionBarClass = $derived(
 		cn(
 			"sticky z-10 -mx-6 flex flex-wrap items-center gap-2 border-y border-border bg-card/95 px-6 py-2 backdrop-blur",
@@ -95,7 +112,7 @@
 			<EmployerMark large name={posting.company.name} />
 			<div class="min-w-0 flex-1">
 				<a
-					href={companyHref}
+					href={resolve(toAppPath(companyHref))}
 					class="inline-flex max-w-full items-center gap-2 rounded-md text-base font-semibold text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
 				>
 					<span class="truncate">{posting.company.name}</span>

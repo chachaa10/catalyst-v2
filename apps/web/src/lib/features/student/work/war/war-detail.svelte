@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
@@ -59,17 +60,19 @@
 			.map((day) => day.date)
 			.join(",")}`;
 
-	let values = $state<Record<string, string>>(seedValues(week));
+	let values = $state<Record<string, string>>(untrack(() => seedValues(week)));
 	let saveBusy = $state(false);
 	let submitBusy = $state(false);
 	let copyNotice = $state<string | null>(null);
-	let lastSyncKey = $state(syncKeyOf(week));
+	let lastSyncKey = $state(untrack(() => syncKeyOf(week)));
 	let lastCopyKey = $state("");
 
 	const syncKey = $derived(syncKeyOf(week));
+
 	const copyKey = $derived(
 		`${week.weekStart}|${week.copyJournal?.id ?? ""}|${week.status}`
 	);
+
 	const dirty = $derived(
 		week.days.some(
 			(day) =>
@@ -78,12 +81,15 @@
 					(week.accomplishments[day.date] ?? "").trim()
 		)
 	);
+
 	const supportingFile = $derived(week.report?.supportingFile ?? null);
+
 	const saveLabel = $derived(
 		week.status === "draft" || week.status === "none"
 			? "Save draft"
 			: "Save changes"
 	);
+
 	const saveBusyLabel = $derived(
 		week.status === "draft" || week.status === "none"
 			? "Saving draft…"

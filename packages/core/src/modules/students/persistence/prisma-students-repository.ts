@@ -24,12 +24,8 @@ import {
 } from "@core/modules/students/application/student-errors";
 import type { StudentDatabaseReason } from "@core/modules/students/application/student-errors";
 import type {
-  AccountCorrectionRow,
-  CorrectionStatus,
   ProfileChange,
-  ProfileResumeLink,
   ProfileSkillOption,
-  StudentProfileSnapshot,
 } from "@core/modules/students/domain/profile";
 import {
   correctionStatuses,
@@ -51,12 +47,9 @@ import type {
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { toBigIntId } from "@core/shared/keys";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 
 import { hashPassword } from "./password-hash.js";
 
@@ -635,17 +628,22 @@ const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
 
 const dateOnlyOf = (date: Date) => date.toISOString().slice(0, 10);
 
+const isJsonObject = (
+  value: Prisma.JsonValue | null
+): value is Prisma.JsonObject =>
+  Predicate.isObject(value) && !Array.isArray(value);
+
 const jsonTextRecord = (value: Prisma.JsonValue | null) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     return null;
   }
 
   const entries: [string, string | null][] = [];
 
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, raw] of Object.entries(value)) {
     if (raw === null) {
       entries.push([key, null]);
-    } else if (typeof raw === "string") {
+    } else if (Predicate.isString(raw)) {
       entries.push([key, raw]);
     }
   }
@@ -653,7 +651,7 @@ const jsonTextRecord = (value: Prisma.JsonValue | null) => {
   return entries.length === 0 ? null : Object.fromEntries(entries);
 };
 
-const statusOfCorrection = (status: string): CorrectionStatus =>
+const statusOfCorrection = (status: string) =>
   correctionStatuses.find((candidate) => candidate === status) ?? "pending";
 
 const toCorrectionRow = (row: {
@@ -665,7 +663,7 @@ const toCorrectionRow = (row: {
   reviewedAt: Date | null;
   slug: string;
   status: string;
-}): AccountCorrectionRow => ({
+}) => ({
   createdAt: row.createdAt.toISOString(),
   id: row.slug,
   previousValues: jsonTextRecord(row.previousValues),
@@ -681,23 +679,29 @@ const toResumeLink = (file: {
   originalFilename: string;
   sizeBytes: bigint;
   slug: string;
-}): ProfileResumeLink => ({
+}) => ({
   fileName: file.originalFilename,
   sizeBytes: Number(file.sizeBytes),
   slug: file.slug,
   uploadedAt: file.createdAt.toISOString(),
 });
 
+const integerPrefix = /^\s*[+-]?\d+/u;
+
 const parseImageMaxBytes = (value: Prisma.JsonValue | null | undefined) => {
-  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+  if (Predicate.isNumber(value) && Number.isInteger(value) && value > 0) {
     return value;
   }
 
-  if (typeof value === "string") {
-    const parsed = Number.parseInt(value, 10);
+  if (Predicate.isString(value)) {
+    const match = integerPrefix.exec(value);
 
-    if (Number.isInteger(parsed) && parsed > 0) {
-      return parsed;
+    if (match !== null) {
+      const parsed = Math.trunc(Number(match[0]));
+
+      if (Number.isInteger(parsed) && parsed > 0) {
+        return parsed;
+      }
     }
   }
 
@@ -785,7 +789,7 @@ type ProfileSnapshotRecord = Prisma.UserGetPayload<{
 const snapshotOf = (
   user: ProfileSnapshotRecord,
   catalog: ProfileSkillOption[]
-): StudentProfileSnapshot | null => {
+) => {
   if (user.studentProfile === null) {
     return null;
   }
@@ -849,6 +853,387 @@ const snapshotOf = (
     },
     skills,
   };
+};
+
+interface SkillsEditorUser {
+  readonly id: bigint;
+  readonly slug: string;
+  readonly studentSkills: readonly {
+    readonly id: bigint;
+    readonly skill: { readonly name: string; readonly slug: string };
+    readonly skillId: bigint;
+  }[];
+}
+
+interface SkillsEditorProfile {
+  readonly id: bigint;
+  readonly preferredLocations: string | null;
+}
+
+interface SkillOptionRow {
+  readonly id: bigint;
+  readonly name: string;
+  readonly slug: string;
+}
+
+interface SkillChangeState {
+  added: SkillOptionRow[];
+  changes: ProfileChange[];
+  desiredSlugs: Set<string>;
+  preferredChanged: boolean;
+  removed: string[];
+}
+
+const cleanProfileText = (value: string | null) =>
+  value === null || value.trim().length === 0 ? null : value;
+
+const recordProfileChange = (
+  changes: ProfileChange[],
+  label: string,
+  before: string | null,
+  after: string | null
+) => {
+  const cleanBefore = cleanProfileText(before);
+  const cleanAfter = cleanProfileText(after);
+
+  if (cleanBefore !== cleanAfter) {
+    changes.push({ after: cleanAfter, before: cleanBefore, label });
+  }
+};
+
+const saveStudentPersonalFor = async (
+  db: DatabaseClient,
+  input: SaveStudentPersonalInput
+) => {
+  const userId = toBigIntId(input.actorId);
+
+  if (userId === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  const user = await db.user.findFirst({
+    select: {
+      address: true,
+      id: true,
+      phoneNumber: true,
+      postalCode: true,
+      slug: true,
+      studentProfile: { select: { bio: true, id: true } },
+    },
+    where: {
+      archivedAt: null,
+      id: userId,
+      role: "student",
+    },
+  });
+
+  if (user === null || user.studentProfile === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  const changes: ProfileChange[] = [];
+
+  recordProfileChange(
+    changes,
+    "Phone number",
+    user.phoneNumber,
+    input.phoneNumber
+  );
+  recordProfileChange(changes, "Address", user.address, input.address);
+  recordProfileChange(
+    changes,
+    "Postal code",
+    user.postalCode,
+    input.postalCode
+  );
+
+  if (input.bio !== undefined) {
+    recordProfileChange(changes, "Bio", user.studentProfile.bio, input.bio);
+  }
+
+  if (changes.length > 0) {
+    await db.user.update({
+      data: {
+        address: input.address,
+        phoneNumber: input.phoneNumber,
+        postalCode: input.postalCode,
+      },
+      where: { id: user.id },
+    });
+
+    if (input.bio !== undefined) {
+      await db.studentProfile.update({
+        data: { bio: input.bio },
+        where: { id: user.studentProfile.id },
+      });
+    }
+
+    await appendAuditRow(db, {
+      action: "profile.personal.update",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        fields: changes.map((change) => change.label),
+      },
+      outcome: "done",
+      targetId: user.slug,
+      targetType: "user",
+    });
+  }
+
+  return {
+    changes,
+  } satisfies SaveStudentPersonalResult;
+};
+
+const collectSkillChanges = (
+  input: SaveStudentSkillsInput,
+  user: SkillsEditorUser,
+  profile: SkillsEditorProfile,
+  desired: readonly SkillOptionRow[]
+) => {
+  const existingSlugs = new Set(
+    user.studentSkills.map((row) => row.skill.slug)
+  );
+
+  const desiredSlugs = new Set(desired.map((skill) => skill.slug));
+
+  const added = desired
+    .filter((skill) => !existingSlugs.has(skill.slug))
+    .toSorted((left, right) => left.name.localeCompare(right.name));
+
+  const removed = user.studentSkills
+    .filter((row) => !desiredSlugs.has(row.skill.slug))
+    .map((row) => row.skill.name)
+    .toSorted((left, right) => left.localeCompare(right));
+
+  const desiredNames = desired
+    .map((skill) => skill.name)
+    .toSorted((left, right) => left.localeCompare(right));
+
+  const existingNames = user.studentSkills
+    .map((row) => row.skill.name)
+    .toSorted((left, right) => left.localeCompare(right));
+
+  const changes: ProfileChange[] = [];
+
+  if (added.length > 0 || removed.length > 0) {
+    changes.push({
+      after: desiredNames.length === 0 ? null : desiredNames.join(", "),
+      before: existingNames.length === 0 ? null : existingNames.join(", "),
+      label: "Skills",
+    });
+  }
+
+  const preferredChanged =
+    input.preferredLocations !== undefined &&
+    (profile.preferredLocations ?? null) !== (input.preferredLocations ?? null);
+
+  if (preferredChanged) {
+    changes.push({
+      after: input.preferredLocations ?? null,
+      before: profile.preferredLocations ?? null,
+      label: "Preferred locations",
+    });
+  }
+
+  return {
+    added,
+    changes,
+    desiredSlugs,
+    preferredChanged,
+    removed,
+  } satisfies SkillChangeState;
+};
+
+const persistSkillChanges = async (
+  db: DatabaseClient,
+  input: SaveStudentSkillsInput,
+  user: SkillsEditorUser,
+  profile: SkillsEditorProfile,
+  desired: readonly SkillOptionRow[],
+  state: SkillChangeState
+) => {
+  if (state.changes.length === 0) {
+    return;
+  }
+
+  const removeIds = user.studentSkills
+    .filter((row) => !state.desiredSlugs.has(row.skill.slug))
+    .map((row) => row.id);
+
+  if (removeIds.length > 0) {
+    await db.studentSkill.deleteMany({
+      where: { id: { in: removeIds } },
+    });
+  }
+
+  const existingIds = new Set(user.studentSkills.map((row) => row.skillId));
+
+  const createRows = desired.flatMap((skill) =>
+    existingIds.has(skill.id) ? [] : [{ skillId: skill.id, studentId: user.id }]
+  );
+
+  if (createRows.length > 0) {
+    await db.studentSkill.createMany({
+      data: createRows,
+      skipDuplicates: true,
+    });
+  }
+
+  if (state.preferredChanged) {
+    await db.studentProfile.update({
+      data: {
+        preferredLocations: input.preferredLocations ?? null,
+      },
+      where: { id: profile.id },
+    });
+  }
+
+  await appendAuditRow(db, {
+    action: "profile.skills.update",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: {
+      added: state.added.map((skill) => skill.name),
+      preferredLocationsChanged: state.preferredChanged,
+      removed: state.removed,
+    },
+    outcome: "done",
+    targetId: user.slug,
+    targetType: "user",
+  });
+};
+
+const saveStudentSkillsFor = async (
+  db: DatabaseClient,
+  input: SaveStudentSkillsInput
+) => {
+  const userId = toBigIntId(input.actorId);
+
+  if (userId === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  const user = await db.user.findFirst({
+    select: {
+      id: true,
+      slug: true,
+      studentProfile: {
+        select: { id: true, preferredLocations: true },
+      },
+      studentSkills: {
+        select: {
+          id: true,
+          skill: { select: { name: true, slug: true } },
+          skillId: true,
+        },
+      },
+    },
+    where: {
+      archivedAt: null,
+      id: userId,
+      role: "student",
+    },
+  });
+
+  if (user === null || user.studentProfile === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  const desired = await db.skill.findMany({
+    select: { id: true, name: true, slug: true },
+    where: {
+      archivedAt: null,
+      slug: { in: input.skillSlugs },
+    },
+  });
+
+  if (desired.length !== input.skillSlugs.length) {
+    throw studentValidationError("choose_skills_from_the_catalog");
+  }
+
+  const state = collectSkillChanges(input, user, user.studentProfile, desired);
+
+  await persistSkillChanges(
+    db,
+    input,
+    user,
+    user.studentProfile,
+    desired,
+    state
+  );
+
+  return {
+    added: state.added.map((skill) => skill.name),
+    changes: state.changes,
+    preferredLocations:
+      input.preferredLocations === undefined
+        ? user.studentProfile.preferredLocations
+        : input.preferredLocations,
+    removed: state.removed,
+    selectedCount: desired.length,
+  } satisfies SaveStudentSkillsResult;
+};
+
+const removeProfilePhotoFor = async (db: DatabaseClient, actorId: string) => {
+  const userId = toBigIntId(actorId);
+
+  if (userId === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  const user = await db.user.findFirst({
+    select: { id: true, image: true, slug: true },
+    where: {
+      archivedAt: null,
+      id: userId,
+      role: "student",
+    },
+  });
+
+  if (user === null) {
+    throw studentNotFoundError("student_record_not_found");
+  }
+
+  if (user.image === null || user.image.length === 0) {
+    return {
+      hadPhoto: false,
+      previousFileName: null,
+    } satisfies RemoveProfilePhotoResult;
+  }
+
+  const previousSlug = profilePhotoSlugFromImage(user.image);
+
+  const previousFile =
+    previousSlug === null
+      ? null
+      : await db.file.findUnique({
+          select: { originalFilename: true },
+          where: { slug: previousSlug },
+        });
+
+  await db.user.update({
+    data: { image: null },
+    where: { id: user.id },
+  });
+
+  await appendAuditRow(db, {
+    action: "profile.photo.remove",
+    actorId,
+    actorRole: "student",
+    metadata: {
+      fileName: previousFile?.originalFilename ?? null,
+    },
+    outcome: "done",
+    targetId: previousSlug ?? user.slug,
+    targetType: previousSlug === null ? "user" : "file",
+  });
+
+  return {
+    hadPhoto: true,
+    previousFileName: previousFile?.originalFilename ?? null,
+  } satisfies RemoveProfilePhotoResult;
 };
 
 const createStudentsRepositoryFor = (db: DatabaseClient) =>
@@ -1269,254 +1654,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) =>
           asStudentError(cause, "could_not_save_your_personal_information"),
-        try: async () =>
-          await (async () => {
-            const userId = toBigIntId(input.actorId);
-
-            if (userId === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const user = await db.user.findFirst({
-              select: {
-                address: true,
-                id: true,
-                phoneNumber: true,
-                postalCode: true,
-                slug: true,
-                studentProfile: { select: { bio: true, id: true } },
-              },
-              where: {
-                archivedAt: null,
-                id: userId,
-                role: "student",
-              },
-            });
-
-            if (user === null || user.studentProfile === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const changes: ProfileChange[] = [];
-
-            const compare = (
-              label: string,
-              before: string | null,
-              after: string | null
-            ) => {
-              const cleanBefore =
-                before === null || before.trim().length === 0 ? null : before;
-
-              const cleanAfter =
-                after === null || after.trim().length === 0 ? null : after;
-
-              if (cleanBefore !== cleanAfter) {
-                changes.push({ after: cleanAfter, before: cleanBefore, label });
-              }
-            };
-
-            compare("Phone number", user.phoneNumber, input.phoneNumber);
-            compare("Address", user.address, input.address);
-            compare("Postal code", user.postalCode, input.postalCode);
-
-            if (input.bio !== undefined) {
-              compare("Bio", user.studentProfile.bio, input.bio);
-            }
-
-            if (changes.length > 0) {
-              await db.user.update({
-                data: {
-                  address: input.address,
-                  phoneNumber: input.phoneNumber,
-                  postalCode: input.postalCode,
-                },
-                where: { id: user.id },
-              });
-
-              if (input.bio !== undefined) {
-                await db.studentProfile.update({
-                  data: { bio: input.bio },
-                  where: { id: user.studentProfile.id },
-                });
-              }
-
-              await appendAuditRow(db, {
-                action: "profile.personal.update",
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: {
-                  fields: changes.map((change) => change.label),
-                },
-                outcome: "done",
-                targetId: user.slug,
-                targetType: "user",
-              });
-            }
-
-            return {
-              changes,
-            } satisfies SaveStudentPersonalResult;
-          })(),
+        try: async () => await saveStudentPersonalFor(db, input),
       }),
 
     saveStudentSkills: (input: SaveStudentSkillsInput) =>
       Effect.tryPromise({
         catch: (cause) => asStudentError(cause, "could_not_save_your_skills"),
-        try: async () =>
-          await (async () => {
-            const userId = toBigIntId(input.actorId);
-
-            if (userId === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const user = await db.user.findFirst({
-              select: {
-                id: true,
-                slug: true,
-                studentProfile: {
-                  select: { id: true, preferredLocations: true },
-                },
-                studentSkills: {
-                  select: {
-                    id: true,
-                    skill: { select: { name: true, slug: true } },
-                    skillId: true,
-                  },
-                },
-              },
-              where: {
-                archivedAt: null,
-                id: userId,
-                role: "student",
-              },
-            });
-
-            if (user === null || user.studentProfile === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const desired = await db.skill.findMany({
-              select: { id: true, name: true, slug: true },
-              where: {
-                archivedAt: null,
-                slug: { in: input.skillSlugs },
-              },
-            });
-
-            if (desired.length !== input.skillSlugs.length) {
-              throw studentValidationError("choose_skills_from_the_catalog");
-            }
-
-            const existingSlugs = new Set(
-              user.studentSkills.map((row) => row.skill.slug)
-            );
-
-            const desiredSlugs = new Set(desired.map((skill) => skill.slug));
-
-            const added = desired
-              .filter((skill) => !existingSlugs.has(skill.slug))
-              .toSorted((left, right) => left.name.localeCompare(right.name));
-
-            const removed = user.studentSkills
-              .filter((row) => !desiredSlugs.has(row.skill.slug))
-              .map((row) => row.skill.name)
-              .toSorted((left, right) => left.localeCompare(right));
-
-            const desiredNames = desired
-              .map((skill) => skill.name)
-              .toSorted((left, right) => left.localeCompare(right));
-
-            const existingNames = user.studentSkills
-              .map((row) => row.skill.name)
-              .toSorted((left, right) => left.localeCompare(right));
-
-            const changes: ProfileChange[] = [];
-
-            if (added.length > 0 || removed.length > 0) {
-              changes.push({
-                after:
-                  desiredNames.length === 0 ? null : desiredNames.join(", "),
-                before:
-                  existingNames.length === 0 ? null : existingNames.join(", "),
-                label: "Skills",
-              });
-            }
-
-            const preferredChanged =
-              input.preferredLocations !== undefined &&
-              (user.studentProfile.preferredLocations ?? null) !==
-                (input.preferredLocations ?? null);
-
-            if (preferredChanged) {
-              changes.push({
-                after: input.preferredLocations ?? null,
-                before: user.studentProfile.preferredLocations ?? null,
-                label: "Preferred locations",
-              });
-            }
-
-            if (changes.length > 0) {
-              const removeIds = user.studentSkills
-                .filter((row) => !desiredSlugs.has(row.skill.slug))
-                .map((row) => row.id);
-
-              if (removeIds.length > 0) {
-                await db.studentSkill.deleteMany({
-                  where: { id: { in: removeIds } },
-                });
-              }
-
-              const existingIds = new Set(
-                user.studentSkills.map((row) => row.skillId)
-              );
-
-              const createRows = desired
-                .filter((skill) => !existingIds.has(skill.id))
-                .map((skill) => ({ skillId: skill.id, studentId: userId }));
-
-              if (createRows.length > 0) {
-                await db.studentSkill.createMany({
-                  data: createRows,
-                  skipDuplicates: true,
-                });
-              }
-
-              if (preferredChanged) {
-                await db.studentProfile.update({
-                  data: {
-                    preferredLocations: input.preferredLocations ?? null,
-                  },
-                  where: { id: user.studentProfile.id },
-                });
-              }
-
-              await appendAuditRow(db, {
-                action: "profile.skills.update",
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: {
-                  added: added.map((skill) => skill.name),
-                  preferredLocationsChanged: preferredChanged,
-                  removed,
-                },
-                outcome: "done",
-                targetId: user.slug,
-                targetType: "user",
-              });
-            }
-
-            return {
-              added: added.map((skill) => skill.name),
-              changes,
-              preferredLocations:
-                input.preferredLocations === undefined
-                  ? user.studentProfile.preferredLocations
-                  : input.preferredLocations,
-              removed,
-              selectedCount: desired.length,
-            } satisfies SaveStudentSkillsResult;
-          })(),
+        try: async () => await saveStudentSkillsFor(db, input),
       }),
 
     createAccountCorrection: (input: CreateAccountCorrectionInput) =>
@@ -1711,66 +1855,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) =>
           asStudentError(cause, "could_not_remove_the_profile_photo"),
-        try: async () =>
-          await (async () => {
-            const userId = toBigIntId(actorId);
-
-            if (userId === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const user = await db.user.findFirst({
-              select: { id: true, image: true, slug: true },
-              where: {
-                archivedAt: null,
-                id: userId,
-                role: "student",
-              },
-            });
-
-            if (user === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            if (user.image === null || user.image.length === 0) {
-              return {
-                hadPhoto: false,
-                previousFileName: null,
-              } satisfies RemoveProfilePhotoResult;
-            }
-
-            const previousSlug = profilePhotoSlugFromImage(user.image);
-
-            const previousFile =
-              previousSlug === null
-                ? null
-                : await db.file.findUnique({
-                    select: { originalFilename: true },
-                    where: { slug: previousSlug },
-                  });
-
-            await db.user.update({
-              data: { image: null },
-              where: { id: user.id },
-            });
-
-            await appendAuditRow(db, {
-              action: "profile.photo.remove",
-              actorId,
-              actorRole: "student",
-              metadata: {
-                fileName: previousFile?.originalFilename ?? null,
-              },
-              outcome: "done",
-              targetId: previousSlug ?? user.slug,
-              targetType: previousSlug === null ? "user" : "file",
-            });
-
-            return {
-              hadPhoto: true,
-              previousFileName: previousFile?.originalFilename ?? null,
-            } satisfies RemoveProfilePhotoResult;
-          })(),
+        try: async () => await removeProfilePhotoFor(db, actorId),
       }),
 
     openProfilePhoto: (input) =>
@@ -1822,9 +1907,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies StudentsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: StudentsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: StudentsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createStudentsRepositoryFor(db)));
 
 export const createPrismaStudentsRepository = () => {

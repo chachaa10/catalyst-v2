@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 
 	import { formatFileSize } from "./display.ts";
@@ -13,6 +15,7 @@
 	const weeklyFiles = $derived(
 		signedFiles.filter((file) => file.kindLabel === "Weekly report")
 	);
+
 	const evidenceFiles = $derived(
 		signedFiles.filter((file) => file.kindLabel === "Requirement evidence")
 	);
@@ -61,7 +64,7 @@
 									<span>{file.kindLabel}</span>
 									<span aria-hidden="true">·</span>
 									<a
-										href={file.href}
+										href={resolve(toAppPath(file.href))}
 										class="inline-flex min-h-11 items-center rounded-md text-sm font-medium break-words text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 									>
 										{file.fileName}
@@ -94,7 +97,7 @@
 									<span>{file.kindLabel}</span>
 									<span aria-hidden="true">·</span>
 									<a
-										href={file.href}
+										href={resolve(toAppPath(file.href))}
 										class="inline-flex min-h-11 items-center rounded-md text-sm font-medium break-words text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 									>
 										{file.fileName}

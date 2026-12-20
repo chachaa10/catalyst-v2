@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
 	import Building03Icon from "@hugeicons/core-free-icons/Building03Icon";
@@ -11,7 +13,7 @@
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Card, CardContent, CardHeader } from "#lib/components/ui/card/index.js";
+	import { Card, CardContent } from "#lib/components/ui/card/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import {
@@ -38,8 +40,9 @@
 			data.kind === "ready" ? data.ongoingPlacement !== null : false,
 		ongoing: data.kind === "ready" ? data.ongoingRequest : null,
 	}));
-	const blocked = initial.blocked;
-	const ongoing = initial.ongoing;
+
+	const {blocked} = initial;
+	const {ongoing} = initial;
 </script>
 
 <div class="flex flex-col gap-6">
@@ -184,7 +187,7 @@
 						{@const review = companyReviewMeta(request.companyReviewStatus)}
 						<li>
 							<a
-								href={`/student/external/${encodeURIComponent(request.slug)}`}
+								href={resolve(toAppPath(`/student/external/${encodeURIComponent(request.slug)}`))}
 								class="block rounded-xl border border-border bg-card p-4 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 							>
 								<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">

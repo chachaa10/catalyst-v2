@@ -60,7 +60,6 @@ export const privateFileSchema = Schema.Struct({
 
 export const signedLinkSecondsSchema = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThan(0)),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(signedLinkSeconds))
 );
 

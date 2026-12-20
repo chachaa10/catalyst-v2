@@ -107,14 +107,16 @@ export const timeRecordLockedMessage = (status: string) => {
 };
 
 export const parseClockToMinutes = (value: string) => {
-  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/u.exec(value.trim());
+  const match = /^(?<hours>\d{1,2}):(?<minutes>\d{2})(?::\d{2})?$/u.exec(
+    value.trim()
+  );
 
   if (match === null) {
     return null;
   }
 
-  const hours = Number(match[1] ?? "");
-  const minutes = Number(match[2] ?? "");
+  const hours = Number(match.groups?.["hours"] ?? "");
+  const minutes = Number(match.groups?.["minutes"] ?? "");
 
   if (
     !Number.isInteger(hours) ||
@@ -141,74 +143,80 @@ export const formatClockTime = (minutes: number) => {
 export const minutesOfUtcDate = (date: Date) =>
   date.getUTCHours() * 60 + date.getUTCMinutes();
 
-const weekdayAliases: Record<string, number> = {
-  fri: 5,
-  friday: 5,
-  mon: 1,
-  monday: 1,
-  sat: 6,
-  saturday: 6,
-  sun: 0,
-  sunday: 0,
-  thu: 4,
-  thur: 4,
-  thurs: 4,
-  thursday: 4,
-  tue: 2,
-  tues: 2,
-  tuesday: 2,
-  wed: 3,
-  wednesday: 3,
-};
+const weekdayAliases = new Map<string, number>([
+  ["fri", 5],
+  ["friday", 5],
+  ["mon", 1],
+  ["monday", 1],
+  ["sat", 6],
+  ["saturday", 6],
+  ["sun", 0],
+  ["sunday", 0],
+  ["thu", 4],
+  ["thur", 4],
+  ["thurs", 4],
+  ["thursday", 4],
+  ["tue", 2],
+  ["tues", 2],
+  ["tuesday", 2],
+  ["wed", 3],
+  ["wednesday", 3],
+]);
 
 const weekdayToken =
-  "(mondays?|mon|monday|tuesdays?|tues|tuesday|wednesdays?|wed|wednesday|thursdays?|thurs|thur|thu|thursday|fridays?|fri|friday|saturdays?|sat|saturday|sundays?|sun|sunday)";
+  "mondays?|mon|monday|tuesdays?|tues|tuesday|wednesdays?|wed|wednesday|thursdays?|thurs|thur|thu|thursday|fridays?|fri|friday|saturdays?|sat|saturday|sundays?|sun|sunday";
 
 const weekdayPattern =
-  /\b(sundays?|saturdays?|tuesdays?|tues|tuesday|wednesdays?|wed|wednesday|thursdays?|thurs|thur|thu|thursday|fridays?|fri|friday|mondays?|mon|monday|sundays?|sun|sunday)\b/gu;
+  /\b(?<weekday>sundays?|saturdays?|tuesdays?|tues|tuesday|wednesdays?|wed|wednesday|thursdays?|thurs|thur|thu|thursday|fridays?|fri|friday|mondays?|mon|monday|sundays?|sun|sunday)\b/gu;
 
 const weekdayOfToken = (token: string) => {
   const normalized = token.toLowerCase().replace(/s$/u, "");
 
-  return weekdayAliases[normalized] ?? weekdayAliases[token.toLowerCase()];
+  return (
+    weekdayAliases.get(normalized) ?? weekdayAliases.get(token.toLowerCase())
+  );
 };
 
-export const parseScheduleWeekdays = (
-  schedule: string | null | undefined
-): readonly number[] => {
+const addWeekdayRange = (days: Set<number>, start: number, end: number) => {
+  if (start <= end) {
+    for (let day = start; day <= end; day += 1) {
+      days.add(day);
+    }
+
+    return;
+  }
+
+  for (let day = start; day <= 6; day += 1) {
+    days.add(day);
+  }
+
+  for (let day = 0; day <= end; day += 1) {
+    days.add(day);
+  }
+};
+
+export const parseScheduleWeekdays = (schedule: string | null | undefined) => {
   const text = (schedule ?? "").toLowerCase();
   const days = new Set<number>();
 
   const rangePattern = new RegExp(
-    `${weekdayToken}s?\\s*(?:to|through|-|–)\\s*${weekdayToken}s?`,
+    `(?<start>${weekdayToken})s?\\s*(?:to|through|-|–)\\s*(?<end>${weekdayToken})s?`,
     "gu"
   );
 
   for (const match of text.matchAll(rangePattern)) {
-    const start = weekdayOfToken(match[1] ?? "");
-    const end = weekdayOfToken(match[2] ?? "");
+    const start = weekdayOfToken(match.groups?.["start"] ?? "");
+    const end = weekdayOfToken(match.groups?.["end"] ?? "");
 
     if (start === undefined || end === undefined) {
       continue;
     }
 
-    if (start <= end) {
-      for (let day = start; day <= end; day += 1) {
-        days.add(day);
-      }
-    } else {
-      for (let day = start; day <= 6; day += 1) {
-        days.add(day);
-      }
-
-      for (let day = 0; day <= end; day += 1) {
-        days.add(day);
-      }
-    }
+    addWeekdayRange(days, start, end);
   }
 
   for (const match of text.matchAll(weekdayPattern)) {
-    const day = weekdayOfToken(match[1] ?? "");
+    const day = weekdayOfToken(match.groups?.["weekday"] ?? "");
 
     if (day !== undefined) {
       days.add(day);
@@ -223,16 +231,17 @@ export const parseScheduleWeekdays = (
 };
 
 export const parseScheduleTimeRange = (schedule: string | null | undefined) => {
-  const match = /(\d{1,2}:\d{2})\s*(?:-|–|to)\s*(\d{1,2}:\d{2})/iu.exec(
-    schedule ?? ""
-  );
+  const match =
+    /(?<start>\d{1,2}:\d{2})\s*(?:-|–|to)\s*(?<end>\d{1,2}:\d{2})/iu.exec(
+      schedule ?? ""
+    );
 
   if (match === null) {
     return null;
   }
 
-  const start = parseClockToMinutes(match[1] ?? "");
-  const end = parseClockToMinutes(match[2] ?? "");
+  const start = parseClockToMinutes(match.groups?.["start"] ?? "");
+  const end = parseClockToMinutes(match.groups?.["end"] ?? "");
 
   if (start === null || end === null) {
     return null;
@@ -250,64 +259,188 @@ interface ParsedIntervals {
   problems: TimeFieldProblem[];
 }
 
+const intervalResult = (
+  explicitBreakMinutes: number,
+  intervals: ParsedInterval[],
+  problems: TimeFieldProblem[]
+) =>
+  ({
+    explicitBreakMinutes,
+    intervals,
+    problems,
+  }) satisfies ParsedIntervals;
+
+const appendIntervalProblems = (
+  interval: TimeIntervalInput,
+  index: number,
+  problems: TimeFieldProblem[],
+  intervals: ParsedInterval[]
+) => {
+  const label = `Interval ${index + 1}`;
+  const start = parseClockToMinutes(interval.start);
+  const end = parseClockToMinutes(interval.end);
+
+  if (start === null) {
+    problems.push({
+      field: "intervals",
+      params: { label },
+      reason: "time_interval_start_invalid",
+    });
+  }
+
+  if (end === null) {
+    problems.push({
+      field: "intervals",
+      params: { label },
+      reason: "time_interval_end_invalid",
+    });
+  }
+
+  if (start === null || end === null) {
+    return;
+  }
+
+  if (start === end) {
+    problems.push({
+      field: "intervals",
+      params: { label },
+      reason: "time_interval_order",
+    });
+
+    return;
+  }
+
+  intervals.push({
+    endMinute: end < start ? end + 1440 : end,
+    startMinute: start,
+  });
+};
+
+const appendMidnightProblems = (
+  sorted: readonly ParsedInterval[],
+  problems: TimeFieldProblem[]
+) => {
+  const crossing = sorted.filter((interval) => interval.endMinute > 1440);
+
+  if (crossing.length > 1) {
+    problems.push({ field: "intervals", reason: "time_midnight_multiple" });
+  }
+
+  const crossingIndex = sorted.findIndex(
+    (interval) => interval.endMinute > 1440
+  );
+
+  if (crossingIndex === -1 || crossingIndex === sorted.length - 1) {
+    return;
+  }
+
+  if (crossing.length === 1) {
+    problems.push({ field: "intervals", reason: "time_midnight_not_last" });
+  }
+};
+
+const appendOverlapProblem = (
+  sorted: readonly ParsedInterval[],
+  problems: TimeFieldProblem[]
+) => {
+  for (let index = 1; index < sorted.length; index += 1) {
+    const previous = sorted[index - 1];
+    const current = sorted[index];
+
+    if (previous === undefined || current === undefined) {
+      continue;
+    }
+
+    if (current.startMinute >= previous.endMinute) {
+      continue;
+    }
+
+    problems.push({
+      field: "intervals",
+      params: { interval: index + 1 },
+      reason: "time_intervals_overlap",
+    });
+
+    break;
+  }
+};
+
+const parseSimpleIntervals = (input: {
+  breakMinutes?: number | null;
+  endTime?: string | null;
+  startTime?: string | null;
+}) => {
+  const problems: TimeFieldProblem[] = [];
+  const intervals: ParsedInterval[] = [];
+  const start = parseClockToMinutes(input.startTime ?? "");
+  const end = parseClockToMinutes(input.endTime ?? "");
+
+  if (start === null) {
+    problems.push({ field: "startTime", reason: "time_start_invalid" });
+  }
+
+  if (end === null) {
+    problems.push({ field: "endTime", reason: "time_end_invalid" });
+  }
+
+  if (start === null || end === null) {
+    return intervalResult(0, intervals, problems);
+  }
+
+  if (start === end) {
+    problems.push({
+      field: "endTime",
+      reason: "time_end_after_start",
+    });
+
+    return intervalResult(0, intervals, problems);
+  }
+
+  const endMinute = end < start ? end + 1440 : end;
+  const duration = endMinute - start;
+  const breakMinutes = input.breakMinutes ?? 0;
+
+  if (breakMinutes < 0) {
+    problems.push({
+      field: "breakMinutes",
+      reason: "time_break_negative",
+    });
+
+    return intervalResult(0, intervals, problems);
+  }
+
+  if (breakMinutes >= duration) {
+    problems.push({
+      field: "breakMinutes",
+      reason: "time_break_too_large",
+    });
+
+    return intervalResult(0, intervals, problems);
+  }
+
+  intervals.push({ endMinute, startMinute: start });
+
+  return intervalResult(breakMinutes, intervals, problems);
+};
+
 const parseIntervals = (input: {
   breakMinutes?: number | null;
   endTime?: string | null;
   intervals: readonly TimeIntervalInput[];
   mode: "intervals" | "simple";
   startTime?: string | null;
-}): ParsedIntervals => {
+}) => {
+  if (input.mode === "simple") {
+    return parseSimpleIntervals(input);
+  }
+
   const problems: TimeFieldProblem[] = [];
   const intervals: ParsedInterval[] = [];
-  let explicitBreakMinutes = 0;
-
-  if (input.mode === "simple") {
-    const start = parseClockToMinutes(input.startTime ?? "");
-    const end = parseClockToMinutes(input.endTime ?? "");
-
-    if (start === null) {
-      problems.push({ field: "startTime", reason: "time_start_invalid" });
-    }
-
-    if (end === null) {
-      problems.push({ field: "endTime", reason: "time_end_invalid" });
-    }
-
-    if (start !== null && end !== null) {
-      if (start === end) {
-        problems.push({
-          field: "endTime",
-          reason: "time_end_after_start",
-        });
-      } else {
-        const endMinute = end < start ? end + 1440 : end;
-        const duration = endMinute - start;
-        const breakMinutes = input.breakMinutes ?? 0;
-
-        if (breakMinutes < 0) {
-          problems.push({
-            field: "breakMinutes",
-            reason: "time_break_negative",
-          });
-        } else if (breakMinutes >= duration) {
-          problems.push({
-            field: "breakMinutes",
-            reason: "time_break_too_large",
-          });
-        } else {
-          explicitBreakMinutes = breakMinutes;
-          intervals.push({ endMinute, startMinute: start });
-        }
-      }
-    }
-
-    return { explicitBreakMinutes, intervals, problems };
-  }
 
   if (input.intervals.length === 0) {
     problems.push({ field: "intervals", reason: "time_intervals_required" });
 
-    return { explicitBreakMinutes, intervals, problems };
+    return intervalResult(0, intervals, problems);
   }
 
   if (input.intervals.length > maxTimeIntervals) {
@@ -319,96 +452,21 @@ const parseIntervals = (input: {
   }
 
   for (const [index, interval] of input.intervals.entries()) {
-    const label = `Interval ${index + 1}`;
-    const start = parseClockToMinutes(interval.start);
-    const end = parseClockToMinutes(interval.end);
-
-    if (start === null) {
-      problems.push({
-        field: "intervals",
-        params: { label },
-        reason: "time_interval_start_invalid",
-      });
-    }
-
-    if (end === null) {
-      problems.push({
-        field: "intervals",
-        params: { label },
-        reason: "time_interval_end_invalid",
-      });
-    }
-
-    if (start === null || end === null) {
-      continue;
-    }
-
-    if (start === end) {
-      problems.push({
-        field: "intervals",
-        params: { label },
-        reason: "time_interval_order",
-      });
-
-      continue;
-    }
-
-    intervals.push({
-      endMinute: end < start ? end + 1440 : end,
-      startMinute: start,
-    });
+    appendIntervalProblems(interval, index, problems, intervals);
   }
 
   if (problems.length > 0) {
-    return { explicitBreakMinutes, intervals, problems };
+    return intervalResult(0, intervals, problems);
   }
 
   const sorted = [...intervals].toSorted(
     (left, right) => left.startMinute - right.startMinute
   );
 
-  const crossing = sorted.filter((interval) => interval.endMinute > 1440);
+  appendMidnightProblems(sorted, problems);
+  appendOverlapProblem(sorted, problems);
 
-  if (crossing.length > 1) {
-    problems.push({ field: "intervals", reason: "time_midnight_multiple" });
-  }
-
-  const crossingIndex = sorted.findIndex(
-    (interval) => interval.endMinute > 1440
-  );
-
-  if (
-    crossingIndex !== -1 &&
-    crossingIndex !== sorted.length - 1 &&
-    crossing.length === 1
-  ) {
-    problems.push({ field: "intervals", reason: "time_midnight_not_last" });
-  }
-
-  for (let index = 1; index < sorted.length; index += 1) {
-    const previous = sorted[index - 1];
-    const current = sorted[index];
-
-    if (
-      previous !== undefined &&
-      current !== undefined &&
-      current.startMinute < previous.endMinute
-    ) {
-      problems.push({
-        field: "intervals",
-        params: { interval: index + 1 },
-        reason: "time_intervals_overlap",
-      });
-
-      break;
-    }
-  }
-
-  return {
-    explicitBreakMinutes,
-    intervals: sorted,
-    problems,
-  };
+  return intervalResult(0, sorted, problems);
 };
 
 const splitIntervals = (intervals: readonly ParsedInterval[]) => {
@@ -449,7 +507,7 @@ export const computeTimeDays = (input: {
   intervals: readonly ParsedInterval[];
   scheduledWeekdays: readonly number[];
   workDate: string;
-}): DayComputation[] => {
+}) => {
   const segments = splitIntervals(input.intervals);
 
   const offsets = [
@@ -526,16 +584,57 @@ export interface TimeValidationResult {
   problems: TimeFieldProblem[];
 }
 
-export const validateTimeEntry = (
-  input: TimeValidationInput
-): TimeValidationResult => {
+const dayTimingProblems = (
+  input: TimeValidationInput,
+  day: DayComputation,
+  dayCount: number
+) => {
+  const problems: TimeFieldProblem[] = [];
+
+  if (input.officialStartDate !== null && day.date < input.officialStartDate) {
+    problems.push({
+      field: "workDate",
+      params: { date: input.officialStartDate },
+      reason: "time_before_start",
+    });
+  }
+
+  if (
+    input.officialCompletionDate !== null &&
+    day.date > input.officialCompletionDate
+  ) {
+    problems.push({
+      field: "workDate",
+      params: { date: input.officialCompletionDate },
+      reason: "time_after_completion",
+    });
+  }
+
+  if (day.date > input.today) {
+    problems.push({
+      field: "workDate",
+      reason: dayCount > 1 ? "time_future_overnight" : "future_date_invalid",
+    });
+  }
+
+  if (day.date === input.today && day.endMinute > input.nowMinute) {
+    problems.push({
+      field: input.mode === "simple" ? "endTime" : "intervals",
+      reason: "time_interval_unfinished",
+    });
+  }
+
+  return problems;
+};
+
+export const validateTimeEntry = (input: TimeValidationInput) => {
   const problems: TimeFieldProblem[] = [];
 
   if (!isValidDateOnly(input.workDate)) {
     return {
       days: [],
       problems: [{ field: "workDate", reason: "time_work_date_invalid" }],
-    };
+    } satisfies TimeValidationResult;
   }
 
   if (input.workDate > input.today) {
@@ -553,7 +652,7 @@ export const validateTimeEntry = (
   problems.push(...parsed.problems);
 
   if (problems.length > 0) {
-    return { days: [], problems };
+    return { days: [], problems } satisfies TimeValidationResult;
   }
 
   const totalWork = parsed.intervals.reduce(
@@ -567,7 +666,7 @@ export const validateTimeEntry = (
       reason: "time_break_too_large",
     });
 
-    return { days: [], problems };
+    return { days: [], problems } satisfies TimeValidationResult;
   }
 
   const scheduledWeekdays = parseScheduleWeekdays(input.schedule);
@@ -590,42 +689,7 @@ export const validateTimeEntry = (
   }
 
   for (const day of days) {
-    if (
-      input.officialStartDate !== null &&
-      day.date < input.officialStartDate
-    ) {
-      problems.push({
-        field: "workDate",
-        params: { date: input.officialStartDate },
-        reason: "time_before_start",
-      });
-    }
-
-    if (
-      input.officialCompletionDate !== null &&
-      day.date > input.officialCompletionDate
-    ) {
-      problems.push({
-        field: "workDate",
-        params: { date: input.officialCompletionDate },
-        reason: "time_after_completion",
-      });
-    }
-
-    if (day.date > input.today) {
-      problems.push({
-        field: "workDate",
-        reason:
-          days.length > 1 ? "time_future_overnight" : "future_date_invalid",
-      });
-    }
-
-    if (day.date === input.today && day.endMinute > input.nowMinute) {
-      problems.push({
-        field: input.mode === "simple" ? "endTime" : "intervals",
-        reason: "time_interval_unfinished",
-      });
-    }
+    problems.push(...dayTimingProblems(input, day, days.length));
   }
 
   if (
@@ -649,30 +713,32 @@ export const validateTimeEntry = (
     });
   }
 
-  return { days, problems };
+  return { days, problems } satisfies TimeValidationResult;
 };
 
-export const parseDailyLimitValue = (value: unknown) => {
-  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
-    return value;
+export type DailyLimitSetting =
+  | { readonly kind: "missing" }
+  | { readonly kind: "number"; readonly minutes: number }
+  | { readonly kind: "object"; readonly minutes: number }
+  | { readonly kind: "text"; readonly text: string };
+
+export const parseDailyLimitValue = (value: DailyLimitSetting) => {
+  if (value.kind === "number") {
+    return Number.isInteger(value.minutes) && value.minutes > 0
+      ? value.minutes
+      : defaultDailyLimitMinutes;
   }
 
-  if (typeof value === "string" && /^\d+$/u.test(value)) {
-    const parsed = Number(value);
+  if (value.kind === "object") {
+    return Number.isInteger(value.minutes) && value.minutes > 0
+      ? value.minutes
+      : defaultDailyLimitMinutes;
+  }
+
+  if (value.kind === "text" && /^\d+$/u.test(value.text)) {
+    const parsed = Number(value.text);
 
     return parsed > 0 ? parsed : defaultDailyLimitMinutes;
-  }
-
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    "minutes" in value &&
-    typeof value.minutes === "number" &&
-    Number.isInteger(value.minutes) &&
-    value.minutes > 0
-  ) {
-    return value.minutes;
   }
 
   return defaultDailyLimitMinutes;

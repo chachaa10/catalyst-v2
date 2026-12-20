@@ -4,7 +4,7 @@
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDateTime, studentStatusLabel } from "#lib/features/student/format.ts";
 
-	import { correctionTone, displayValue, previewValue, protectedFieldLabels } from "./helpers.ts";
+	import { correctionTone, previewValue, protectedFieldLabels } from "./helpers.ts";
 
 	interface Props {
 		corrections: readonly AccountCorrectionRow[];

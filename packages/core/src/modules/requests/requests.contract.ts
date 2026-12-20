@@ -7,7 +7,9 @@ export const placementRequestFormSchema = Schema.Struct({
   category: Schema.String.pipe(Schema.check(Schema.isMaxLength(80))),
   effectiveDate: Schema.String.pipe(Schema.check(Schema.isMaxLength(20))),
   reason: longText,
-  replacementReadiness: Schema.String.pipe(Schema.check(Schema.isMaxLength(80))),
+  replacementReadiness: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(80))
+  ),
   requestType: Schema.String.pipe(Schema.check(Schema.isMaxLength(80))),
 });
 
@@ -41,7 +43,9 @@ export const concernFormSchema = Schema.Struct({
 export type ConcernFormPayload = Schema.Schema.Type<typeof concernFormSchema>;
 
 export const withdrawRequestSchema = Schema.Struct({
-  returnTo: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))),
+  returnTo: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))
+  ),
 });
 
 export type WithdrawRequestPayload = Schema.Schema.Type<

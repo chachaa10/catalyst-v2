@@ -3,4 +3,7 @@ import { loadCompanyProfileData } from "#lib/server/student/recruitment/discover
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals, params }) =>
-	await loadCompanyProfileData(params.company, locals)) satisfies PageServerLoad;
+  await loadCompanyProfileData(
+    params.company,
+    locals
+  )) satisfies PageServerLoad;

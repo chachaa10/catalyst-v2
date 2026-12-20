@@ -17,7 +17,7 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { settle } from "#lib/settle.ts";
 
-	import { displayValue, formatBytes } from "../profile/helpers.ts";
+	import { displayValue, formatBytes } from "#lib/features/student/account/profile/helpers.ts";
 	import FileRow from "./file-row.svelte";
 	import type { DocumentActionData } from "./types.ts";
 

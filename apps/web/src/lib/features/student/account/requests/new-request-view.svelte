@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase02Icon from "@hugeicons/core-free-icons/Briefcase02Icon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -50,7 +52,7 @@
 		<div class="grid gap-3 md:grid-cols-2">
 			{#if placementAvailable && options.placement}
 				<a
-					href="/student/requests/new?type=placement"
+					href={resolve(toAppPath("/student/requests/new?type=placement"))}
 					aria-current={selectedType === "placement" ? "page" : undefined}
 					class={cardClass(selectedType === "placement")}
 				>
@@ -128,7 +130,7 @@
 
 			{#if correctionAvailable && options.correction}
 				<a
-					href="/student/requests/new?type=correction"
+					href={resolve(toAppPath("/student/requests/new?type=correction"))}
 					aria-current={selectedType === "correction" ? "page" : undefined}
 					class={cardClass(selectedType === "correction")}
 				>
@@ -191,7 +193,7 @@
 			{/if}
 
 			<a
-				href="/student/data-requests"
+				href={resolve(toAppPath("/student/data-requests"))}
 				class={cardClass(false)}
 			>
 				<div class="flex items-start gap-3">
@@ -221,7 +223,7 @@
 
 			{#if concernAvailable}
 				<a
-					href="/student/requests/new?type=concern"
+					href={resolve(toAppPath("/student/requests/new?type=concern"))}
 					aria-current={selectedType === "concern" ? "page" : undefined}
 					class={cardClass(selectedType === "concern")}
 				>

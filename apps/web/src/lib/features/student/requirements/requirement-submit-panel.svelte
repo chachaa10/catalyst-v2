@@ -1,11 +1,16 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import { Option, Schema } from "effect";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 
 	import type { RequirementDetailView } from "./types.ts";
+
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+	});
 
 	interface Props {
 		detail: RequirementDetailView;
@@ -32,16 +37,19 @@
 			Boolean(success) ||
 			Boolean(error)
 	);
+
 	const submitLabel = $derived(
 		detail.statusKey === "needs_revision"
 			? "Submit revision"
 			: "Submit requirement"
 	);
+
 	const submitPendingLabel = $derived(
 		detail.statusKey === "needs_revision"
 			? "Submitting revision…"
 			: "Submitting requirement…"
 	);
+
 	const removeDescription = $derived(
 		detail.replacementReady && detail.statusKey === "needs_revision"
 			? `This removes only the corrected file you uploaded after the review for ${detail.name}. Earlier versions and the adviser's feedback stay in the record.`
@@ -154,9 +162,9 @@
 								return async ({ result, update }) => {
 									try {
 										if (result.type === "failure") {
-											const data = result.data as
-												| { error?: string }
-												| undefined;
+											const data = Option.getOrNull(
+												Schema.decodeUnknownOption(failureSchema)(result.data)
+											);
 
 											removeError =
 												data?.error ??

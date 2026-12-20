@@ -1,19 +1,45 @@
 import { maxFileBytes } from "@core/modules/documents/documents.public";
-import { buildRequirementDetail, buildRequirementsList, deriveRequirementHours, requirementDateKey, requirementFileProblemFacts, requirementStatusLabels } from '@core/modules/requirements/domain/requirements-view';
-import type { RequirementDetailView, RequirementHoursView, RequirementStatusKey } from '@core/modules/requirements/domain/requirements-view';
+import {
+  buildRequirementDetail,
+  buildRequirementsList,
+  deriveRequirementHours,
+  requirementDateKey,
+  requirementFileProblemFacts,
+  requirementStatusLabels,
+} from "@core/modules/requirements/domain/requirements-view";
+import type {
+  RequirementDetailView,
+  RequirementHoursView,
+  RequirementStatusKey,
+} from "@core/modules/requirements/domain/requirements-view";
 import { discardRequirementUploadSchema } from "@core/modules/requirements/requirements.contract";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option, Schema } from "effect";
 
 import { authorizeRequirements } from "./authorize";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
+import type {
+  RequirementsDatabaseReason,
+  RequirementsError,
+} from "./requirements-errors";
 import {
   requirementsConflictError,
+  requirementsDatabaseError,
   requirementsForbiddenError,
   requirementsNotFoundError,
   requirementsValidationError,
 } from "./requirements-errors";
 import { inRequirementsTransaction } from "./transaction";
+
+const runRequirementTransaction = <A, R>(
+  reason: RequirementsDatabaseReason,
+  effect: Effect.Effect<A, RequirementsError, R>
+) =>
+  Effect.filterOrFail(
+    inRequirementsTransaction(reason, effect),
+    (value): value is A => value !== undefined,
+    () => requirementsDatabaseError(reason)
+  );
 
 const studentOnly = (actor: Actor) =>
   actor.role === "student"
@@ -257,7 +283,7 @@ export const saveRequirementDraft = Effect.fn(
     return yield* fileProblem;
   }
 
-  const saved = yield* inRequirementsTransaction(
+  const saved = yield* runRequirementTransaction(
     "save_draft",
     repository.saveDraft({
       actorId: input.actor.userId,
@@ -336,7 +362,7 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
       });
     }
 
-    const submitted = yield* inRequirementsTransaction(
+    const submitted = yield* runRequirementTransaction(
       "submit_requirement",
       repository.submitRequirement({
         actorId: input.actor.userId,
@@ -433,7 +459,7 @@ export const submitRequirementFolder = Effect.fn(
     return yield* requirementsValidationError("folder_nothing_to_submit");
   }
 
-  const submitted = yield* inRequirementsTransaction(
+  const submitted = yield* runRequirementTransaction(
     "submit_folder",
     repository.submitFolder({
       actorId: input.actor.userId,
@@ -477,7 +503,7 @@ export const discardRequirementUpload = Effect.fn(
   });
   yield* studentOnly(input.actor);
 
-  const parsed = Schema.decodeUnknownOption(discardRequirementUploadSchema)({
+  const parsed = Schema.decodeOption(discardRequirementUploadSchema)({
     documentId: input.documentId.trim(),
     requirementSlug: input.requirementSlug.trim(),
   });
@@ -488,7 +514,7 @@ export const discardRequirementUpload = Effect.fn(
 
   const repository = yield* StudentRequirementsRepository;
 
-  const result = yield* inRequirementsTransaction(
+  const result = yield* runRequirementTransaction(
     "discard_upload",
     repository.discardUpload({
       actorId: input.actor.userId,
@@ -552,7 +578,7 @@ export const removeRequirementDraft = Effect.fn(
     return yield* removeBlockedError(detail.statusKey);
   }
 
-  const removed = yield* inRequirementsTransaction(
+  const removed = yield* runRequirementTransaction(
     "remove_draft",
     repository.removeDraft({
       actorId: input.actor.userId,

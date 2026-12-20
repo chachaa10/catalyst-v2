@@ -24,7 +24,6 @@ export const studentFormSchema = Schema.Struct({
   email: emailSchema,
   extensionName: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(32)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   firstName: Schema.String.pipe(
@@ -36,7 +35,6 @@ export const studentFormSchema = Schema.Struct({
   ),
   middleName: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   programId: Schema.String.pipe(

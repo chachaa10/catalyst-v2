@@ -49,7 +49,7 @@ const fileFailure = (
   intent: string,
   field: string,
   labels?: Record<string, string>
-): DocumentBridgeFailure => {
+) => {
   const failure = diagnose(cause, labels);
 
   const fieldErrors = {
@@ -72,7 +72,7 @@ const fileFailure = (
     },
     ok: false,
     status,
-  };
+  } satisfies DocumentBridgeFailure;
 };
 
 const savedForUpload = (
@@ -120,16 +120,17 @@ const savedForUpload = (
   } satisfies DocumentSavedData;
 };
 
-export const readLibraryPage = async (input: {
-  actor: Actor;
-}): Promise<LibraryReadResult> => {
+export const readLibraryPage = async (input: { actor: Actor }) => {
   const result = await runServerEffect(readDocumentLibrary(input));
 
   if (!result.ok) {
-    return { kind: "error", message: diagnose(result.error).message };
+    return {
+      kind: "error",
+      message: diagnose(result.error).message,
+    } satisfies LibraryReadResult;
   }
 
-  return { kind: "ready", value: result.value };
+  return { kind: "ready", value: result.value } satisfies LibraryReadResult;
 };
 
 export const uploadLibraryFromForm = async (input: {
@@ -138,7 +139,7 @@ export const uploadLibraryFromForm = async (input: {
   formData: FormData;
   intent: string;
   kind: LibraryKind;
-}): Promise<DocumentOutcome<DocumentSuccess>> => {
+}) => {
   const value = input.formData.get(input.field);
 
   const missingMessage =
@@ -155,7 +156,7 @@ export const uploadLibraryFromForm = async (input: {
       },
       ok: false,
       status: 400,
-    };
+    } satisfies DocumentBridgeFailure;
   }
 
   if (value.size === 0) {
@@ -167,7 +168,7 @@ export const uploadLibraryFromForm = async (input: {
       },
       ok: false,
       status: 400,
-    };
+    } satisfies DocumentBridgeFailure;
   }
 
   const bytes = new Uint8Array(await value.arrayBuffer());
@@ -205,7 +206,7 @@ export const uploadLibraryFromForm = async (input: {
       },
       ok: false,
       status: 503,
-    };
+    } satisfies DocumentBridgeFailure;
   }
 
   const recorded = await runServerEffect(
@@ -234,7 +235,7 @@ export const uploadLibraryFromForm = async (input: {
         recorded.value.replacedResume?.fileName ?? null
       ),
     },
-  };
+  } satisfies DocumentOutcome<DocumentSuccess>;
 };
 
 export const openLibraryFile = async (input: {

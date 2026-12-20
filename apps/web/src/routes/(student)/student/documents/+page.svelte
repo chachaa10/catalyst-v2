@@ -1,7 +1,6 @@
 <script lang="ts">
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import Library from "#lib/features/student/account/documents/library.svelte";
-	import type { DocumentActionData } from "#lib/features/student/account/documents/types.ts";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 
 	import type { ActionData, PageData } from "./$types";

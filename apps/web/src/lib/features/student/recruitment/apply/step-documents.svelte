@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -76,7 +78,7 @@
 	{#if documents.resumes.length === 0 || documents.endorsements.length === 0}
 		<p class="text-sm text-muted-foreground">
 			You can also manage saved files on the
-			<a class="font-medium text-primary underline underline-offset-4" href="/student/documents">documents page</a>.
+			<a class="font-medium text-primary underline underline-offset-4" href={resolve(toAppPath("/student/documents"))}>documents page</a>.
 		</p>
 	{/if}
 

@@ -7,34 +7,34 @@ import { runServerEffect } from "@/lib/server/effect-result.server.ts";
 const downloadSeconds = 300;
 
 export const privateFileDownload = async (document: {
-	fileName: string;
-	storageKey: string;
+  fileName: string;
+  storageKey: string;
 }) => {
-	const result = await runServerEffect(
-		Effect.gen(function* preparePrivateFileDownload() {
-			const storage = yield* FileStorage;
+  const result = await runServerEffect(
+    Effect.gen(function* preparePrivateFileDownload() {
+      const storage = yield* FileStorage;
 
-			return yield* storage.downloadLink({
-				contentType: "application/octet-stream",
-				expiresInSeconds: downloadSeconds,
-				fileName: document.fileName,
-				inline: false,
-				key: document.storageKey
-			});
-		})
-	);
+      return yield* storage.downloadLink({
+        contentType: "application/octet-stream",
+        expiresInSeconds: downloadSeconds,
+        fileName: document.fileName,
+        inline: false,
+        key: document.storageKey,
+      });
+    })
+  );
 
-	if (!result.ok) {
-		error(503, "Could not prepare the document download.");
-	}
+  if (!result.ok) {
+    error(503, "Could not prepare the document download.");
+  }
 
-	return new Response(null, {
-		headers: {
-			"Cache-Control": "private, no-store",
-			Location: result.value,
-			"Referrer-Policy": "no-referrer",
-			"X-Content-Type-Options": "nosniff"
-		},
-		status: 303
-	});
+  return new Response(null, {
+    headers: {
+      "Cache-Control": "private, no-store",
+      Location: result.value,
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+    },
+    status: 303,
+  });
 };

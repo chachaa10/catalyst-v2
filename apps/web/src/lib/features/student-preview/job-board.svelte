@@ -11,6 +11,7 @@
 	import Wallet01Icon from "@hugeicons/core-free-icons/Wallet01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
+	import { SvelteSet } from "svelte/reactivity";
 	import type { Snippet } from "svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -153,7 +154,7 @@
 		}
 
 		if (filter === "companies") {
-			const seen = new Set<string>();
+			const seen = new SvelteSet<string>();
 			items = items.filter((listing) => {
 				if (seen.has(listing.company)) {
 					return false;

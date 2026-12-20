@@ -20,9 +20,7 @@ export type StudentValidationReason =
   | "enter_a_valid_email"
   | "select_the_year_level";
 
-export const validateStudentFieldReasons = (
-  fields: StudentFields
-): StudentValidationReason[] => {
+export const validateStudentFieldReasons = (fields: StudentFields) => {
   const reasons: StudentValidationReason[] = [];
 
   if (!studentIdPattern.test(fields.studentId.trim())) {

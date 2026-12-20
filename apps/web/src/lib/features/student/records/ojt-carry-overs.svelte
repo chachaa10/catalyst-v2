@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDateTime, formatStudentMinutes } from "#lib/features/student/format.ts";
 
@@ -65,7 +67,7 @@
 								To
 							{/if}
 							<a
-								href={carryOver.relatedPlacement.href}
+								href={resolve(toAppPath(carryOver.relatedPlacement.href))}
 								class="font-medium text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 							>
 								{carryOver.relatedPlacement.companyName} · {carryOver.relatedPlacement.positionTitle}

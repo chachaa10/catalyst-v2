@@ -1,7 +1,8 @@
-import type { Actor } from "@core/shared/actor";
-import { DateTime, Effect } from "effect";
-
-import { manilaDateOnly, weekdayOfDateOnly } from "../domain/time-calendar";
+import {
+  manilaDateOnly,
+  weekdayOfDateOnly,
+} from "@core/modules/ojt-records/domain/time-calendar";
+import type { WarDerivedDay } from "@core/modules/ojt-records/domain/war-report";
 import {
   decodeWarSummary,
   deriveWarDays,
@@ -17,10 +18,14 @@ import {
   warWeekDays,
   warWeekEnd,
   warWeekNumber,
-} from "../domain/war-report";
+} from "@core/modules/ojt-records/domain/war-report";
+import type { Actor } from "@core/shared/actor";
+import { DateTime, Effect } from "effect";
+
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import {
   ojtRecordsConflictError,
+  ojtRecordsDatabaseError,
   ojtRecordsForbiddenError,
   ojtRecordsValidationError,
 } from "./ojt-records-errors";
@@ -220,9 +225,7 @@ interface PlacementGateBlocked {
 const placementBlock = (
   placement: WarPlacementContext | null,
   today: string
-):
-  | PlacementGateBlocked
-  | { readonly kind: "ready"; readonly placement: WarPlacementContext } => {
+) => {
   if (placement === null) {
     return {
       blockedCode: "no_placement",
@@ -230,7 +233,7 @@ const placementBlock = (
         "You do not have a placement yet. Weekly reports open when your placement is active.",
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
   if (placement.status === "inactive") {
@@ -240,7 +243,7 @@ const placementBlock = (
         "Your placement is paused. Weekly reports stay read-only until your adviser resumes it.",
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
   if (
@@ -253,7 +256,7 @@ const placementBlock = (
         "Your placement is not active yet. Weekly reports open after your adviser confirms deployment.",
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
   if (placement.status !== "active") {
@@ -263,7 +266,7 @@ const placementBlock = (
         "This placement is completed or ended. Weekly reports are no longer open for editing.",
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
   if (
@@ -276,7 +279,7 @@ const placementBlock = (
         "Your official start date is not set yet. Ask your adviser to confirm the deployment start date.",
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
   const startDate = startDateOf(placement);
@@ -287,10 +290,13 @@ const placementBlock = (
       blockedReason: `Weekly reports open after your official start date on ${dateLabel(startDate)}.`,
       kind: "blocked",
       today,
-    };
+    } satisfies PlacementGateBlocked;
   }
 
-  return { kind: "ready", placement };
+  return { kind: "ready", placement } satisfies {
+    readonly kind: "ready";
+    readonly placement: WarPlacementContext;
+  };
 };
 
 const conflictFromGate = (
@@ -342,19 +348,31 @@ const statusCountsOf = (records: readonly WarTimeRecordRow[]) => {
   return counts;
 };
 
+const compareText = (left: string, right: string) => {
+  if (left < right) {
+    return -1;
+  }
+
+  if (left > right) {
+    return 1;
+  }
+
+  return 0;
+};
+
 const sortHistory = (rows: readonly StudentWarHistoryEntry[]) =>
   rows.toSorted((left, right) => {
     if (left.createdAt !== right.createdAt) {
       return left.createdAt < right.createdAt ? -1 : 1;
     }
 
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    return compareText(left.id, right.id);
   });
 
 const syntheticHistory = (
   report: WarReportRecord,
   creditedMinutes: number | null
-): StudentWarHistoryEntry[] => {
+) => {
   const rows: StudentWarHistoryEntry[] = [];
 
   if (report.submittedAt !== null) {
@@ -380,12 +398,19 @@ const syntheticHistory = (
     const approved = report.status === "approved";
     const rejected = report.status === "rejected";
 
+    let action:
+      | "weekly_report.record"
+      | "weekly_report.reject"
+      | "weekly_report.return" = "weekly_report.return";
+
+    if (approved) {
+      action = "weekly_report.record";
+    } else if (rejected) {
+      action = "weekly_report.reject";
+    }
+
     rows.push({
-      action: approved
-        ? "weekly_report.record"
-        : rejected
-          ? "weekly_report.reject"
-          : "weekly_report.return",
+      action,
       actorName: report.reviewedByName,
       actorRole: "adviser",
       changedDays: [],
@@ -424,13 +449,13 @@ export const readStudentWarOverview = Effect.fn(
 
   const gate = placementBlock(placement, today);
 
-  if ("blockedCode" in gate) {
+  if (gate.kind === "blocked") {
     return {
       blockedCode: gate.blockedCode,
       blockedReason: gate.blockedReason,
       kind: "blocked",
       today,
-    };
+    } satisfies StudentWarOverviewBlocked;
   }
 
   const activePlacement = gate.placement;
@@ -542,7 +567,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
 
     const gate = placementBlock(placement, today);
 
-    if ("blockedCode" in gate) {
+    if (gate.kind === "blocked") {
       return gate satisfies StudentWarWeekBlocked;
     }
 
@@ -696,6 +721,34 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
   }
 );
 
+const mergeDraftAccomplishments = (input: {
+  days: readonly { accomplishments: string; workDate: string }[];
+  oldAccomplishments: Readonly<Record<string, string>>;
+  workedDates: readonly string[];
+}) => {
+  const next: Record<string, string> = {};
+
+  for (const date of input.workedDates) {
+    const oldValue = (input.oldAccomplishments[date] ?? "").trim();
+
+    if (oldValue.length > 0) {
+      next[date] = oldValue;
+    }
+  }
+
+  for (const entry of input.days) {
+    if (!input.workedDates.includes(entry.workDate)) {
+      continue;
+    }
+
+    const value = entry.accomplishments.trim();
+
+    next[entry.workDate] = value.length > 0 ? value : "";
+  }
+
+  return next;
+};
+
 export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
   function* saveStudentWarDraft(input: {
     actor: Actor;
@@ -726,7 +779,7 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
 
     const gate = placementBlock(placement, today);
 
-    if ("blockedCode" in gate) {
+    if (gate.kind === "blocked") {
       return yield* conflictFromGate(placement, gate);
     }
 
@@ -772,29 +825,12 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
       .map((day) => day.date);
 
     const oldDecoded = decodeWarSummary(report?.summary);
-    const next: Record<string, string> = {};
 
-    for (const date of workedDates) {
-      const oldValue = (oldDecoded.accomplishments[date] ?? "").trim();
-
-      if (oldValue.length > 0) {
-        next[date] = oldValue;
-      }
-    }
-
-    for (const entry of input.days) {
-      if (!workedDates.includes(entry.workDate)) {
-        continue;
-      }
-
-      const value = entry.accomplishments.trim();
-
-      if (value.length > 0) {
-        next[entry.workDate] = value;
-      } else {
-        delete next[entry.workDate];
-      }
-    }
+    const next = mergeDraftAccomplishments({
+      days: input.days,
+      oldAccomplishments: oldDecoded.accomplishments,
+      workedDates,
+    });
 
     const allDates = new Set([
       ...workedDates,
@@ -811,13 +847,12 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
       .toSorted();
 
     const weekDays = new Set(warWeekDays(weekStart));
+    const outsideWeek = [...allDates].find((date) => !weekDays.has(date));
 
-    for (const date of allDates) {
-      if (!weekDays.has(date)) {
-        return yield* ojtRecordsValidationError("war_report_day_outside_week", {
-          field: `accomplishment_${date}`,
-        });
-      }
+    if (outsideWeek !== undefined) {
+      return yield* ojtRecordsValidationError("war_report_day_outside_week", {
+        field: `accomplishment_${outsideWeek}`,
+      });
     }
 
     const saved = yield* inOjtRecordsTransaction(
@@ -831,6 +866,10 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
         weekStart,
       })
     );
+
+    if (saved === undefined) {
+      return yield* ojtRecordsDatabaseError("save_report_draft");
+    }
 
     return {
       changedDates,
@@ -846,6 +885,65 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
     } satisfies StudentWarSaveResult;
   }
 );
+
+const submitValidationIssues = (
+  input: {
+    acknowledgment: boolean;
+    file: {
+      checksumSha256: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      storageKey: string;
+    };
+  },
+  records: readonly WarTimeRecordRow[],
+  derivedDays: readonly WarDerivedDay[],
+  accomplishments: Readonly<Record<string, string>>
+) => {
+  const issues: OjtRecordsValidationIssue[] = [];
+
+  if (records.length === 0) {
+    issues.push({
+      field: "timeRecords",
+      reason: "war_report_time_records_missing",
+    });
+  } else if (records.every((record) => record.status === "draft")) {
+    issues.push({
+      field: "timeRecords",
+      reason: "war_report_time_records_draft",
+    });
+  }
+
+  issues.push(...warCompletionIssueReasons(derivedDays, accomplishments));
+
+  if (!input.acknowledgment) {
+    issues.push({
+      field: "acknowledgment",
+      reason: "war_acknowledgment_required",
+    });
+  }
+
+  const { file } = input;
+  const fileName = file.fileName.trim();
+
+  const fileInvalid =
+    fileName.length === 0 ||
+    file.sizeBytes <= 0 ||
+    file.sizeBytes > warSignedFileMaxBytes ||
+    file.mimeType.toLowerCase() !== "application/pdf" ||
+    file.storageKey.trim().length === 0 ||
+    !checksumPattern.test(file.checksumSha256);
+
+  if (fileInvalid) {
+    issues.push({
+      field: "signedFile",
+      reason: "war_signed_pdf_invalid",
+    });
+  }
+
+  return issues;
+};
 
 export const submitStudentWarReport = Effect.fn(
   "ojt-records.submitStudentWarReport"
@@ -886,7 +984,7 @@ export const submitStudentWarReport = Effect.fn(
 
   const gate = placementBlock(placement, today);
 
-  if ("blockedCode" in gate) {
+  if (gate.kind === "blocked") {
     return yield* conflictFromGate(placement, gate);
   }
 
@@ -925,50 +1023,17 @@ export const submitStudentWarReport = Effect.fn(
     });
   }
 
-  const decoded = decodeWarSummary(report?.summary);
-  const derivedDays = deriveWarDays(weekStart, records);
-  const issues: OjtRecordsValidationIssue[] = [];
-
-  if (records.length === 0) {
-    issues.push({
-      field: "timeRecords",
-      reason: "war_report_time_records_missing",
-    });
-  } else if (records.every((record) => record.status === "draft")) {
-    issues.push({
-      field: "timeRecords",
-      reason: "war_report_time_records_draft",
-    });
-  }
-
-  issues.push(
-    ...warCompletionIssueReasons(derivedDays, decoded.accomplishments)
-  );
-
-  if (!input.acknowledgment) {
-    issues.push({
-      field: "acknowledgment",
-      reason: "war_acknowledgment_required",
-    });
-  }
-
   const { file } = input;
   const fileName = file.fileName.trim();
+  const decoded = decodeWarSummary(report?.summary);
+  const derivedDays = deriveWarDays(weekStart, records);
 
-  const fileInvalid =
-    fileName.length === 0 ||
-    file.sizeBytes <= 0 ||
-    file.sizeBytes > warSignedFileMaxBytes ||
-    file.mimeType.toLowerCase() !== "application/pdf" ||
-    file.storageKey.trim().length === 0 ||
-    !checksumPattern.test(file.checksumSha256);
-
-  if (fileInvalid) {
-    issues.push({
-      field: "signedFile",
-      reason: "war_signed_pdf_invalid",
-    });
-  }
+  const issues = submitValidationIssues(
+    input,
+    records,
+    derivedDays,
+    decoded.accomplishments
+  );
 
   if (issues.length > 0) {
     return yield* ojtRecordsValidationError("war_report_invalid", { issues });
@@ -1004,6 +1069,10 @@ export const submitStudentWarReport = Effect.fn(
       weekStart,
     })
   );
+
+  if (saved === undefined) {
+    return yield* ojtRecordsDatabaseError("submit_signed_report");
+  }
 
   return {
     adviserName: activePlacement.adviserName,

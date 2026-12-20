@@ -153,6 +153,147 @@ const markStudentNotificationsReadImpl = (
     },
   });
 
+type NoticeRecordChecker = (input: {
+  actorId: bigint;
+  db: DatabaseClient;
+  subjectSlug: string;
+}) => Promise<boolean>;
+
+const noticeRecordExistsByType = {
+  placement: async ({ actorId, db, subjectSlug }) =>
+    (await db.placement.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  weekly_report: async ({ actorId, db, subjectSlug }) =>
+    (await db.weeklyReport.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  external_placement: async ({ actorId, db, subjectSlug }) =>
+    (await db.externalPlacementRequest.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  external_placement_request: async ({ actorId, db, subjectSlug }) =>
+    (await db.externalPlacementRequest.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  company_complaint: async ({ actorId, db, subjectSlug }) =>
+    (await db.companyComplaint.findFirst({
+      select: { id: true },
+      where: { complainantId: actorId, slug: subjectSlug },
+    })) !== null,
+  account_correction: async ({ actorId, db, subjectSlug }) =>
+    (await db.accountCorrectionRequest.findFirst({
+      select: { id: true },
+      where: {
+        OR: [{ requesterId: actorId }, { targetUserId: actorId }],
+        slug: subjectSlug,
+      },
+    })) !== null,
+  account_correction_request: async ({ actorId, db, subjectSlug }) =>
+    (await db.accountCorrectionRequest.findFirst({
+      select: { id: true },
+      where: {
+        OR: [{ requesterId: actorId }, { targetUserId: actorId }],
+        slug: subjectSlug,
+      },
+    })) !== null,
+  announcement: async ({ db, subjectSlug }) =>
+    (await db.announcement.findFirst({
+      select: { id: true },
+      where: {
+        slug: subjectSlug,
+        status: { in: ["published", "archived"] },
+      },
+    })) !== null,
+  application: async ({ actorId, db, subjectSlug }) =>
+    (await db.application.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  internship_application: async ({ actorId, db, subjectSlug }) =>
+    (await db.application.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+  offer: async ({ actorId, db, subjectSlug }) =>
+    (await db.offer.findFirst({
+      select: { id: true },
+      where: {
+        application: { studentId: actorId },
+        slug: subjectSlug,
+      },
+    })) !== null,
+  requirement: async ({ actorId, db, subjectSlug }) => {
+    const requirement = await db.requirement.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, status: "active" },
+    });
+
+    if (requirement !== null) {
+      return true;
+    }
+
+    const submission = await db.documentSubmission.findFirst({
+      select: { id: true },
+      where: {
+        OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
+        slug: subjectSlug,
+      },
+    });
+
+    return submission !== null;
+  },
+  document_submission: async ({ actorId, db, subjectSlug }) =>
+    (await db.documentSubmission.findFirst({
+      select: { id: true },
+      where: {
+        OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
+        slug: subjectSlug,
+      },
+    })) !== null,
+  privacy_request: async ({ actorId, db, subjectSlug }) =>
+    (await db.privacyRequest.findFirst({
+      select: { id: true },
+      where: { requesterId: actorId, slug: subjectSlug },
+    })) !== null,
+  placement_request: async ({ actorId, db, subjectSlug }) =>
+    (await db.placementChangeRequest.findFirst({
+      select: { id: true },
+      where: {
+        OR: [{ placement: { studentId: actorId } }, { requestedById: actorId }],
+        slug: subjectSlug,
+      },
+    })) !== null,
+  time_record: async ({ actorId, db, subjectSlug }) =>
+    (await db.timeRecord.findFirst({
+      select: { id: true },
+      where: { slug: subjectSlug, studentId: actorId },
+    })) !== null,
+} satisfies Record<string, NoticeRecordChecker>;
+
+const noticeRecordCheckers = new Map<string, NoticeRecordChecker>(
+  Object.entries(noticeRecordExistsByType)
+);
+
+const noticeRecordExists = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  subjectType: string,
+  subjectSlug: string
+) => {
+  const check = noticeRecordCheckers.get(subjectType);
+
+  if (check === undefined) {
+    return false;
+  }
+
+  return await check({ actorId, db, subjectSlug });
+};
+
 const resolveNoticeRecordHrefImpl = (
   db: DatabaseClient,
   input: {
@@ -172,170 +313,18 @@ const resolveNoticeRecordHrefImpl = (
         return null;
       }
 
-      const recordPath = () =>
-        studentNoticeRecordPath(input.subjectType, subjectSlug);
+      const exists = await noticeRecordExists(
+        db,
+        actorId,
+        subjectType,
+        subjectSlug
+      );
 
-      switch (subjectType) {
-        case "placement": {
-          const placement = await db.placement.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, studentId: actorId },
-          });
-
-          return placement === null ? null : recordPath();
-        }
-
-        case "weekly_report": {
-          const report = await db.weeklyReport.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, studentId: actorId },
-          });
-
-          return report === null ? null : recordPath();
-        }
-
-        case "external_placement":
-        case "external_placement_request": {
-          const request = await db.externalPlacementRequest.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, studentId: actorId },
-          });
-
-          return request === null ? null : recordPath();
-        }
-
-        case "company_complaint": {
-          const complaint = await db.companyComplaint.findFirst({
-            select: { id: true },
-            where: { complainantId: actorId, slug: subjectSlug },
-          });
-
-          return complaint === null ? null : recordPath();
-        }
-
-        case "account_correction":
-        case "account_correction_request": {
-          const request = await db.accountCorrectionRequest.findFirst({
-            select: { id: true },
-            where: {
-              OR: [{ requesterId: actorId }, { targetUserId: actorId }],
-              slug: subjectSlug,
-            },
-          });
-
-          return request === null ? null : recordPath();
-        }
-
-        case "announcement": {
-          const announcement = await db.announcement.findFirst({
-            select: { id: true },
-            where: {
-              slug: subjectSlug,
-              status: { in: ["published", "archived"] },
-            },
-          });
-
-          return announcement === null ? null : recordPath();
-        }
-
-        case "application":
-        case "internship_application": {
-          const application = await db.application.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, studentId: actorId },
-          });
-
-          return application === null ? null : recordPath();
-        }
-
-        case "offer": {
-          const offer = await db.offer.findFirst({
-            select: { id: true },
-            where: {
-              application: { studentId: actorId },
-              slug: subjectSlug,
-            },
-          });
-
-          return offer === null ? null : recordPath();
-        }
-
-        case "requirement": {
-          const requirement = await db.requirement.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, status: "active" },
-          });
-
-          if (requirement !== null) {
-            return recordPath();
-          }
-
-          const submission = await db.documentSubmission.findFirst({
-            select: { id: true },
-            where: {
-              OR: [
-                { placement: { studentId: actorId } },
-                { studentId: actorId },
-              ],
-              slug: subjectSlug,
-            },
-          });
-
-          return submission === null ? null : recordPath();
-        }
-
-        case "document_submission": {
-          const submission = await db.documentSubmission.findFirst({
-            select: { id: true },
-            where: {
-              OR: [
-                { placement: { studentId: actorId } },
-                { studentId: actorId },
-              ],
-              slug: subjectSlug,
-            },
-          });
-
-          return submission === null ? null : recordPath();
-        }
-
-        case "privacy_request": {
-          const request = await db.privacyRequest.findFirst({
-            select: { id: true },
-            where: { requesterId: actorId, slug: subjectSlug },
-          });
-
-          return request === null ? null : recordPath();
-        }
-
-        case "placement_request": {
-          const request = await db.placementChangeRequest.findFirst({
-            select: { id: true },
-            where: {
-              OR: [
-                { placement: { studentId: actorId } },
-                { requestedById: actorId },
-              ],
-              slug: subjectSlug,
-            },
-          });
-
-          return request === null ? null : recordPath();
-        }
-
-        case "time_record": {
-          const record = await db.timeRecord.findFirst({
-            select: { id: true },
-            where: { slug: subjectSlug, studentId: actorId },
-          });
-
-          return record === null ? null : recordPath();
-        }
-
-        default: {
-          return null;
-        }
+      if (!exists) {
+        return null;
       }
+
+      return studentNoticeRecordPath(input.subjectType, subjectSlug);
     },
   });
 

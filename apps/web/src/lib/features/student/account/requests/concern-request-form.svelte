@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
@@ -44,12 +45,12 @@
 	);
 
 	let companyId = $state(
-		textOption(values["companyId"], companies[0]?.id ?? "")
+		untrack(() => textOption(values["companyId"], companies[0]?.id ?? ""))
 	);
 
-	let subject = $state(textOption(values["subject"], ""));
-	let details = $state(textOption(values["details"], ""));
-	let acknowledgment = $state(booleanOption(values["acknowledgment"], false));
+	let subject = $state(untrack(() => textOption(values["subject"], "")));
+	let details = $state(untrack(() => textOption(values["details"], "")));
+	let acknowledgment = $state(untrack(() => booleanOption(values["acknowledgment"], false)));
 	let busy = $state(false);
 
 	const id = $props.id();

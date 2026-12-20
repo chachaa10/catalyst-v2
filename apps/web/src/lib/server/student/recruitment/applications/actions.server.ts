@@ -1,210 +1,222 @@
 import {
-	confirmInterviewAttendance,
-	confirmInterviewSchema,
-	requestInterviewReschedule,
-	requestInterviewRescheduleSchema,
-	withdrawApplication,
-	withdrawApplicationSchema,
+  confirmInterviewAttendance,
+  confirmInterviewSchema,
+  requestInterviewReschedule,
+  requestInterviewRescheduleSchema,
+  withdrawApplication,
+  withdrawApplicationSchema,
 } from "@catalyst-v2/core/applications";
-import { fail, redirect, type RequestEvent } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
+import type { RequestEvent } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 const labels = {
-	applicationId: "application",
-	reason: "reason",
+  applicationId: "application",
+  reason: "reason",
 } as const;
 
 const formText = (formData: FormData, key: string, fallback = "") => {
-	const value = formData.get(key);
+  const value = formData.get(key);
 
-	return typeof value === "string" ? value : fallback;
+  return value instanceof File || value === null ? fallback : value;
 };
 
-type ActionInput = Pick<RequestEvent, "cookies" | "locals" | "params" | "request">;
+type ActionInput = Pick<
+  RequestEvent,
+  "cookies" | "locals" | "params" | "request"
+>;
 
 const decodeWith = async <A, E>(
-	schema: Schema.Codec<A, E>,
-	candidate: unknown,
-	fieldLabels: Record<string, string> = labels
+  schema: Schema.Codec<A, E>,
+  candidate: E,
+  fieldLabels: Record<string, string> = labels
 ) => {
-	const result = await runServerEffect(
-		Schema.decodeUnknownEffect(schema, { errors: "all" })(candidate)
-	);
+  const result = await runServerEffect(
+    Schema.decodeEffect(schema, { errors: "all" })(candidate)
+  );
 
-	if (!result.ok) {
-		const failure = diagnose(result.error, fieldLabels);
+  if (!result.ok) {
+    const failure = diagnose(result.error, fieldLabels);
 
-		return {
-			ok: false as const,
-			response: fail(failure.status ?? 400, {
-				error: failure.message,
-				fieldErrors: failure.fieldErrors ?? {},
-				values: candidate,
-			}),
-		};
-	}
+    return {
+      ok: false as const,
+      response: fail(failure.status ?? 400, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
+        values: candidate,
+      }),
+    };
+  }
 
-	return { ok: true as const, value: result.value };
+  return { ok: true as const, value: result.value };
 };
 
-const failureResponse = (cause: unknown, values: unknown) => {
-	const failure = diagnose(cause, labels);
+const failureResponse = <Values>(cause: unknown, values: Values) => {
+  const failure = diagnose(cause, labels);
 
-	return fail(failure.status ?? 400, {
-		error: failure.message,
-		fieldErrors: failure.fieldErrors ?? {},
-		values,
-	});
+  return fail(failure.status ?? 400, {
+    error: failure.message,
+    fieldErrors: failure.fieldErrors ?? {},
+    values,
+  });
 };
 
 const applicationIdOf = (
-	params: { application?: string | undefined },
-	formData: FormData
+  params: { application?: string | undefined },
+  formData: FormData
 ) =>
-	typeof params.application === "string" && params.application.length > 0
-		? params.application
-		: formText(formData, "applicationId");
+  params.application !== undefined && params.application.length > 0
+    ? params.application
+    : formText(formData, "applicationId");
 
 export const withdrawApplicationAction = async ({
-	cookies,
-	locals,
-	params,
-	request,
+  cookies,
+  locals,
+  params,
+  request,
 }: ActionInput) => {
-	const actor = await requireStudent(locals);
-	const formData = await request.formData();
-	const applicationId = applicationIdOf(params, formData);
-	const candidate = {
-		applicationId,
-		reason: formText(formData, "reason"),
-	};
-	const decoded = await decodeWith(withdrawApplicationSchema, candidate);
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
+  const applicationId = applicationIdOf(params, formData);
 
-	if (!decoded.ok) {
-		return decoded.response;
-	}
+  const candidate = {
+    applicationId,
+    reason: formText(formData, "reason"),
+  };
 
-	const result = await runServerEffect(
-		withdrawApplication({
-			actor,
-			applicationId: decoded.value.applicationId,
-			reason: decoded.value.reason ?? null,
-		})
-	);
+  const decoded = await decodeWith(withdrawApplicationSchema, candidate);
 
-	if (!result.ok) {
-		return failureResponse(result.error, candidate);
-	}
+  if (!decoded.ok) {
+    return decoded.response;
+  }
 
-	setStudentFlash(
-		cookies,
-		`${result.value.companyName} — ${result.value.postingTitle}. Pending offers released. History kept.`,
-		{
-			link: {
-				href: `/student/applications/${result.value.applicationId}`,
-				label: "View application",
-			},
-			title: "Application withdrawn",
-			tone: "success",
-		}
-	);
-	redirect(303, `/student/applications/${result.value.applicationId}`);
+  const result = await runServerEffect(
+    withdrawApplication({
+      actor,
+      applicationId: decoded.value.applicationId,
+      reason: decoded.value.reason ?? null,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  setStudentFlash(
+    cookies,
+    `${result.value.companyName} — ${result.value.postingTitle}. Pending offers released. History kept.`,
+    {
+      link: {
+        href: `/student/applications/${result.value.applicationId}`,
+        label: "View application",
+      },
+      title: "Application withdrawn",
+      tone: "success",
+    }
+  );
+
+  return redirect(303, `/student/applications/${result.value.applicationId}`);
 };
 
 export const confirmInterviewAction = async ({
-	cookies,
-	locals,
-	params,
-	request,
+  cookies,
+  locals,
+  params,
+  request,
 }: ActionInput) => {
-	const actor = await requireStudent(locals);
-	const formData = await request.formData();
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
 
-	const candidate = {
-		applicationId: applicationIdOf(params, formData),
-	};
+  const candidate = {
+    applicationId: applicationIdOf(params, formData),
+  };
 
-	const decoded = await decodeWith(confirmInterviewSchema, candidate, {
-		applicationId: "Choose an application first.",
-	});
+  const decoded = await decodeWith(confirmInterviewSchema, candidate, {
+    applicationId: "Choose an application first.",
+  });
 
-	if (!decoded.ok) {
-		return decoded.response;
-	}
+  if (!decoded.ok) {
+    return decoded.response;
+  }
 
-	const result = await runServerEffect(
-		confirmInterviewAttendance({
-			actor,
-			applicationId: decoded.value.applicationId,
-		})
-	);
+  const result = await runServerEffect(
+    confirmInterviewAttendance({
+      actor,
+      applicationId: decoded.value.applicationId,
+    })
+  );
 
-	if (!result.ok) {
-		return failureResponse(result.error, candidate);
-	}
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
 
-	setStudentFlash(
-		cookies,
-		`${result.value.companyName} — ${result.value.postingTitle}. Attendance confirmed.`,
-		{
-			link: {
-				href: `/student/applications/${decoded.value.applicationId}`,
-				label: "View application",
-			},
-			title: "Interview confirmed",
-			tone: "success",
-		}
-	);
-	redirect(303, `/student/applications/${decoded.value.applicationId}`);
+  setStudentFlash(
+    cookies,
+    `${result.value.companyName} — ${result.value.postingTitle}. Attendance confirmed.`,
+    {
+      link: {
+        href: `/student/applications/${decoded.value.applicationId}`,
+        label: "View application",
+      },
+      title: "Interview confirmed",
+      tone: "success",
+    }
+  );
+
+  return redirect(303, `/student/applications/${decoded.value.applicationId}`);
 };
 
 export const rescheduleInterviewAction = async ({
-	cookies,
-	locals,
-	params,
-	request,
+  cookies,
+  locals,
+  params,
+  request,
 }: ActionInput) => {
-	const actor = await requireStudent(locals);
-	const formData = await request.formData();
-	const applicationId = typeof params.application === "string" ? params.application : "";
-	const candidate = {
-		applicationId,
-		reason: formText(formData, "reason"),
-	};
-	const decoded = await decodeWith(requestInterviewRescheduleSchema, candidate);
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
 
-	if (!decoded.ok) {
-		return decoded.response;
-	}
+  const applicationId = params.application ?? "";
 
-	const result = await runServerEffect(
-		requestInterviewReschedule({
-			actor,
-			applicationId: decoded.value.applicationId,
-			reason: decoded.value.reason,
-		})
-	);
+  const candidate = {
+    applicationId,
+    reason: formText(formData, "reason"),
+  };
 
-	if (!result.ok) {
-		return failureResponse(result.error, candidate);
-	}
+  const decoded = await decodeWith(requestInterviewRescheduleSchema, candidate);
 
-	setStudentFlash(
-		cookies,
-		`${result.value.companyName} — ${result.value.postingTitle}. Original schedule remains until the employer approves.`,
-		{
-			link: {
-				href: `/student/applications/${applicationId}`,
-				label: "View application",
-			},
-			title: "Reschedule request sent",
-			tone: "success",
-		}
-	);
-	redirect(303, `/student/applications/${applicationId}`);
+  if (!decoded.ok) {
+    return decoded.response;
+  }
+
+  const result = await runServerEffect(
+    requestInterviewReschedule({
+      actor,
+      applicationId: decoded.value.applicationId,
+      reason: decoded.value.reason,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  setStudentFlash(
+    cookies,
+    `${result.value.companyName} — ${result.value.postingTitle}. Original schedule remains until the employer approves.`,
+    {
+      link: {
+        href: `/student/applications/${applicationId}`,
+        label: "View application",
+      },
+      title: "Reschedule request sent",
+      tone: "success",
+    }
+  );
+
+  return redirect(303, `/student/applications/${applicationId}`);
 };

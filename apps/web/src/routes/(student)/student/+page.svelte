@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
 	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
@@ -36,32 +38,44 @@
 	const firstName = $derived(
 		(data.account.name || data.account.email.split("@")[0] || "Student")
 			.split(/\s+/u)
-			.filter(Boolean)[0] ?? "Student"
+			.find((part) => part.length > 0) ?? "Student"
 	);
 
 	const placement = $derived(
 		data.placement.kind === "ready" ? data.placement.value : null
 	);
 
-	const stageLabel = $derived(
-		placement === null
-			? "Getting started"
-			: placement.status === "active"
-				? "Active OJT"
-				: placement.status === "completed"
-					? "Completed"
-					: "Placement ended"
-	);
+	const stageLabel = $derived.by(() => {
+		if (placement === null) {
+			return "Getting started";
+		}
 
-	const stageHint = $derived(
-		placement === null
-			? "Two equal ways to start. Choose what fits your situation."
-			: placement.status === "active"
-				? "Your next work, hours and deadlines are in one place."
-				: placement.status === "completed"
-					? "Your official record is ready to review."
-					: "Review the placement record and next steps."
-	);
+		if (placement.status === "active") {
+			return "Active OJT";
+		}
+
+		if (placement.status === "completed") {
+			return "Completed";
+		}
+
+		return "Placement ended";
+	});
+
+	const stageHint = $derived.by(() => {
+		if (placement === null) {
+			return "Two equal ways to start. Choose what fits your situation.";
+		}
+
+		if (placement.status === "active") {
+			return "Your next work, hours and deadlines are in one place.";
+		}
+
+		if (placement.status === "completed") {
+			return "Your official record is ready to review.";
+		}
+
+		return "Review the placement record and next steps.";
+	});
 
 	const progress = $derived(
 		placement === null
@@ -84,6 +98,18 @@
 		return { href: "/student/records", label: "View OJT records" };
 	});
 
+	const journeyStateFor = (status: string) => {
+		if (status === "active") {
+			return "current" as const;
+		}
+
+		if (status === "completed" || status === "ended") {
+			return "done" as const;
+		}
+
+		return "upcoming" as const;
+	};
+
 	const journeySteps = $derived.by(() => {
 		const status = placement?.status ?? "none";
 		const done = status === "completed";
@@ -92,12 +118,7 @@
 			{ label: "Placement confirmed", state: "done" as const },
 			{
 				label: "Active work",
-				state:
-					status === "active"
-						? ("current" as const)
-						: status === "completed" || status === "ended"
-							? ("done" as const)
-							: ("upcoming" as const),
+				state: journeyStateFor(status),
 			},
 			{
 				label: "Completion",
@@ -258,7 +279,7 @@
 				<ul class="grid gap-2 sm:grid-cols-3">
 					<li>
 						<a
-							href="/student/profile"
+							href={resolve(toAppPath("/student/profile"))}
 							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							Complete your profile
@@ -271,7 +292,7 @@
 					</li>
 					<li>
 						<a
-							href="/student/documents"
+							href={resolve(toAppPath("/student/documents"))}
 							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							Upload your résumé
@@ -284,7 +305,7 @@
 					</li>
 					<li>
 						<a
-							href="/student/profile"
+							href={resolve(toAppPath("/student/profile"))}
 							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							Add your skills
@@ -471,7 +492,7 @@
 				{#each quickLinks as link (link.href)}
 					<li>
 						<a
-							href={link.href}
+							href={resolve(toAppPath(link.href))}
 							class="flex h-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							<HugeiconsIcon
@@ -527,7 +548,7 @@
 						Announcements
 					</h2>
 					<a
-						href="/student/announcements"
+						href={resolve(toAppPath("/student/announcements"))}
 						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
 					>
 						View all
@@ -537,7 +558,7 @@
 					{#each data.announcements.value as announcement (announcement.id)}
 						<li class="px-4 py-3">
 							<a
-								href="/student/announcements/{announcement.id}"
+								href={resolve(toAppPath(`/student/announcements/${announcement.id}`))}
 								class="font-medium underline-offset-4 hover:underline"
 							>
 								{announcement.title}
@@ -569,7 +590,7 @@
 						Recent activity
 					</h2>
 					<a
-						href="/student/notifications"
+						href={resolve(toAppPath("/student/notifications"))}
 						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
 					>
 						View all

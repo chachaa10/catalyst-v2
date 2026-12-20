@@ -1,7 +1,10 @@
+import {
+  discoveryCriteriaSchema,
+  savedSearchNameSchema,
+} from "@core/modules/internships/discovery.contract";
 import type {
   BookmarkMutationResult,
   BookmarkRecord,
-  CompanyDirectoryItem,
   CompanyDirectoryQuery,
   CompanyDirectoryResult,
   CompanyProfileView,
@@ -9,7 +12,6 @@ import type {
   DeletedSavedSearch,
   DiscoveredPosting,
   DiscoveryCriteria,
-  DiscoveryFacets,
   DiscoveryQuery,
   DiscoveryResult,
   DiscoveryTab,
@@ -35,10 +37,6 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option, Schema } from "effect";
 
-import {
-  discoveryCriteriaSchema,
-  savedSearchNameSchema,
-} from "../discovery.contract";
 import {
   internshipForbiddenError,
   internshipNotFoundError,
@@ -72,7 +70,7 @@ const requireStudent = (actor: Actor) =>
         )
       );
 
-const decodeCriteria = (filters: unknown): DiscoveryCriteria => {
+const decodeCriteria = (filters: SavedSearchRecord["filters"]) => {
   const decoded = Schema.decodeUnknownOption(discoveryCriteriaSchema)(filters);
 
   if (Option.isNone(decoded)) {
@@ -82,7 +80,7 @@ const decodeCriteria = (filters: unknown): DiscoveryCriteria => {
   return normalizeSavedSearchCriteria(decoded.value);
 };
 
-const toSavedSearchView = (record: SavedSearchRecord): SavedSearchView => ({
+const toSavedSearchView = (record: SavedSearchRecord) => ({
   createdAt: record.createdAt,
   criteria: decodeCriteria(record.filters),
   key: record.key,
@@ -113,7 +111,7 @@ const loadDiscoveryState = Effect.fn("internships.loadDiscoveryState")(
 const facetsOf = (
   items: readonly DiscoveredPosting[],
   programs: readonly { readonly label: string; readonly slug: string }[]
-): DiscoveryFacets => {
+) => {
   const industries = [
     ...new Set(items.map((item) => item.company.industry)),
   ].toSorted((left, right) => left.localeCompare(right));
@@ -134,10 +132,7 @@ const facetsOf = (
   };
 };
 
-const criteriaFromQuery = (
-  query: DiscoveryQuery,
-  tab: DiscoveryTab
-): DiscoveryCriteria => ({
+const criteriaFromQuery = (query: DiscoveryQuery, tab: DiscoveryTab) => ({
   allowance: query.allowance,
   closing: query.closing,
   eligibility: query.eligibility,
@@ -153,7 +148,11 @@ const criteriaFromQuery = (
   tab,
 });
 
-const currentTime = Effect.map(DateTime.now, (now) => DateTime.toDateUtc(now));
+const currentTime = Effect.gen(function* currentTimeEffect() {
+  const now = yield* DateTime.now;
+
+  return DateTime.toDateUtc(now);
+});
 
 export const discoverPostings = Effect.fn("internships.discoverPostings")(
   function* discoverPostings(input: { actor: Actor; query: DiscoveryQuery }) {
@@ -256,7 +255,7 @@ const normalizeSearchText = (value: string) =>
 const toCompanyDirectoryItem = (
   company: CompanyPublicInfo,
   activeOpenings: number
-): CompanyDirectoryItem => ({ ...company, activeOpenings });
+) => ({ ...company, activeOpenings });
 
 export const listVerifiedCompanies = Effect.fn(
   "internships.listVerifiedCompanies"
@@ -428,10 +427,7 @@ export const listSavedBookmarks = Effect.fn("internships.listSavedBookmarks")(
   }
 );
 
-const bookmarkResultOf = (
-  record: BookmarkRecord,
-  todayKey: string
-): BookmarkMutationResult => {
+const bookmarkResultOf = (record: BookmarkRecord, todayKey: string) => {
   const bookmarkState = bookmarkStateOf(record, todayKey);
   const available = bookmarkState === "available";
 
@@ -539,7 +535,7 @@ export const listSavedSearches = Effect.fn("internships.listSavedSearches")(
 );
 
 const validName = (name: string) => {
-  const decoded = Schema.decodeUnknownOption(savedSearchNameSchema)(name);
+  const decoded = Schema.decodeOption(savedSearchNameSchema)(name);
 
   if (Option.isNone(decoded)) {
     return null;

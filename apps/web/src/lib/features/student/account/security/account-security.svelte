@@ -42,8 +42,10 @@
 	const passwordForm = $derived(
 		form?.intent === "changePassword" ? form : undefined
 	);
+
 	const passwordError = $derived(passwordForm?.error);
 	const passwordFieldErrors = $derived(passwordForm?.fieldErrors ?? {});
+
 	const passwordSaved = $derived(
 		passwordError === undefined ? passwordForm?.saved : undefined
 	);
@@ -53,9 +55,11 @@
 			? form
 			: undefined
 	);
+
 	const revokeError = $derived(revokeForm?.error);
 
 	const sessions = $derived(security.sessions);
+
 	const otherSessions = $derived(
 		sessions.filter((session) => !session.isCurrent)
 	);

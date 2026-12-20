@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import { enhance } from "$app/forms";
 	import { page } from "$app/state";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import type { SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import File02Icon from "@hugeicons/core-free-icons/File02Icon";
@@ -9,6 +11,7 @@
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { Option, Schema } from "effect";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -53,15 +56,27 @@
 		data: ExternalDetailPageData;
 	}
 
+	const withdrawFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+	});
+
+	const confirmFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
+
 	let { data }: Props = $props();
 
 	const request = $derived(data.kind === "ready" ? data.request : null);
+
 	const requestId = $derived(
 		request?.slug ?? (page.params.request ? String(page.params.request) : "")
 	);
+
 	const detailHref = $derived(
 		`/student/external/${encodeURIComponent(requestId)}`
 	);
+
 	let withdrawOpen = $state(false);
 	let confirmOpen = $state(false);
 	let reason = $state("");
@@ -77,10 +92,12 @@
 				request.status
 			)
 	);
+
 	const canEdit = $derived(
 		request !== null &&
 			(request.status === "draft" || request.status === "needs_revision")
 	);
+
 	const isApproved = $derived(request?.status === "approved");
 	const isConfirmed = $derived(request?.status === "confirmed");
 
@@ -135,18 +152,24 @@
 	const withdrawEnhance: SubmitFunction = () => {
 		pendingAction = "withdraw";
 		withdrawError = "";
+
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as { error?: string } | undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(withdrawFailureSchema)(result.data)
+				);
+
 				withdrawError =
 					payload?.error ?? "Could not withdraw the request. Try again.";
 				pendingAction = "";
+
 				return;
 			}
 
 			if (result.type === "error") {
 				withdrawError = "Could not withdraw the request. Try again.";
 				pendingAction = "";
+
 				return;
 			}
 
@@ -160,21 +183,25 @@
 		pendingAction = "confirm";
 		confirmError = "";
 		fieldErrors = {};
+
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(confirmFailureSchema)(result.data)
+				);
+
 				confirmError =
 					payload?.error ?? "Could not confirm the placement. Try again.";
 				fieldErrors = payload?.fieldErrors ?? {};
 				pendingAction = "";
+
 				return;
 			}
 
 			if (result.type === "error") {
 				confirmError = "Could not confirm the placement. Try again.";
 				pendingAction = "";
+
 				return;
 			}
 
@@ -647,12 +674,12 @@
 						<div class="flex flex-col gap-4 rounded-xl border border-border p-4">
 							<Field.Field
 								orientation="horizontal"
-								data-invalid={fieldErrors.acknowledged ? "true" : undefined}
+								data-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
 							>
 								<Checkbox.Root
 									id="external-confirm-acknowledgment"
 									bind:checked={acknowledged}
-									aria-invalid={fieldErrors.acknowledged ? "true" : undefined}
+									aria-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
 								/>
 								<Field.FieldLabel for="external-confirm-acknowledgment" class="font-normal">
 									I acknowledge the approved terms and that confirming closes the
@@ -660,8 +687,8 @@
 									listed above.
 								</Field.FieldLabel>
 							</Field.Field>
-							{#if fieldErrors.acknowledged}
-								<Field.FieldError>{fieldErrors.acknowledged}</Field.FieldError>
+							{#if fieldErrors["acknowledged"]}
+								<Field.FieldError>{fieldErrors["acknowledged"]}</Field.FieldError>
 							{/if}
 							<div class="flex flex-wrap items-center justify-between gap-3">
 								<p class="max-w-xl text-xs text-muted-foreground">
@@ -804,7 +831,7 @@
 							<dd class="mt-1 text-sm font-medium">
 								{#if websiteHref}
 									<a
-										href={websiteHref}
+										href={resolve(toAppPath(websiteHref))}
 										target="_blank"
 										rel="noopener noreferrer"
 										class="break-all text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"

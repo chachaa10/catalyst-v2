@@ -442,7 +442,9 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
       })
     );
 
-    const offers = expired.map((record) => ({
+    const expiredRecords = expired ?? [];
+
+    const offers = expiredRecords.map((record) => ({
       applicationId: record.applicationId,
       applicationStatus: record.applicationStatus,
       offerId: record.offerId,

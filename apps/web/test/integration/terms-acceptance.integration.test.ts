@@ -12,35 +12,26 @@ import { TransactionService } from "@catalyst-v2/core/transaction";
 import type { Database } from "@catalyst-v2/db";
 import { TermsRepository } from "@core/modules/identity/application/ports/terms-repository";
 import { createInMemoryTermsRepository } from "@core/modules/identity/persistence/in-memory-terms-repository";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
-
-import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import {
   closeTestDatabase,
+  moduleFailureOf,
+  outcomeOf,
   seedAdmin,
   withTestDatabase,
-  failureSummary,
 } from "./harness";
 
 const requestId = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
-const outcomeOf = Effect.fn("test.termsOutcomeOf")(function* outcomeOf<A, E, R>(
-  effect: Effect.Effect<A, E, R>
-) {
-  return yield* effect.pipe(
-    Effect.match({
-      onFailure: failureSummary,
-      onSuccess: () => ({ code: "ok", message: "" }),
-    })
-  );
-});
+const words: string[] = [];
 
-const completeBody = Array.from(
-  { length: completeCopyWordCount },
-  (_, index) => `word${index}`
-).join(" ");
+for (let index = 0; index < completeCopyWordCount; index += 1) {
+  words.push(`word${index}`);
+}
+
+const completeBody = words.join(" ");
 
 interface SeedOptions {
   readonly body?: string;
@@ -49,19 +40,7 @@ interface SeedOptions {
   readonly version?: string;
 }
 
-interface PolicyFixture {
-  readonly privacy: { readonly id: bigint };
-  readonly terms: {
-    readonly effectiveAt: Date;
-    readonly id: bigint;
-    readonly version: string;
-  };
-}
-
-const seedPolicies = async (
-  db: Database,
-  options: SeedOptions = {}
-): Promise<PolicyFixture> => {
+const seedPolicies = async (db: Database, options: SeedOptions = {}) => {
   const body = options.body ?? completeBody;
   const createdAt = options.createdAt ?? new Date("2020-01-01T00:00:00.000Z");
 
@@ -189,8 +168,6 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         acknowledgeTerms({ actor, requestId, token: token ?? "" })
       );
 
-      expect(result).toStrictEqual({ version: terms.version });
-
       const acceptance = await db.policyAcceptance.findFirst({
         where: {
           termsPolicyId: terms.id,
@@ -198,15 +175,10 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         },
       });
 
-      expect(acceptance).not.toBeNull();
-      expect(acceptance?.privacyPolicyId).toBe(privacy.id);
-
       const storedUser = await db.user.findUniqueOrThrow({
         select: { termsPolicyId: true },
         where: { id: BigInt(actor.userId) },
       });
-
-      expect(storedUser.termsPolicyId).toBe(terms.id);
 
       const audit = await db.auditLog.findMany({
         where: {
@@ -215,29 +187,43 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         },
       });
 
-      expect(audit).toHaveLength(1);
-      expect({
-        action: audit[0]?.action,
-        actorRole: audit[0]?.actorRole,
-        outcome: (audit[0]?.newValues as { outcome?: string } | null)?.outcome,
-        requestId: audit[0]?.requestId,
-        targetId:
-          audit[0]?.entityId === null || audit[0]?.entityId === undefined
-            ? null
-            : String(audit[0].entityId),
-      }).toStrictEqual({
-        action: "identity.terms.accept",
-        actorRole: actor.role,
-        outcome: "done",
-        requestId,
-        targetId: actor.userId,
-      });
-
       const after = await run(termsAcknowledgement(actor.userId));
 
-      expect({ hold: after.hold, passes: after.passes }).toStrictEqual({
-        hold: null,
-        passes: true,
+      const decodedAudit = Schema.decodeUnknownOption(
+        Schema.Struct({ outcome: Schema.optional(Schema.String) })
+      )(audit[0]?.newValues);
+
+      expect({
+        acceptancePrivacyPolicyId: acceptance?.privacyPolicyId ?? null,
+        auditCount: audit.length,
+        audit: {
+          action: audit[0]?.action,
+          actorRole: audit[0]?.actorRole,
+          outcome: Option.isSome(decodedAudit)
+            ? (decodedAudit.value.outcome ?? null)
+            : null,
+          requestId: audit[0]?.requestId,
+          targetId:
+            audit[0]?.entityId === null || audit[0]?.entityId === undefined
+              ? null
+              : String(audit[0].entityId),
+        },
+        after: { hold: after.hold, passes: after.passes },
+        result,
+        storedTermsPolicyId: storedUser.termsPolicyId,
+      }).toStrictEqual({
+        acceptancePrivacyPolicyId: privacy.id,
+        auditCount: 1,
+        audit: {
+          action: "identity.terms.accept",
+          actorRole: actor.role,
+          outcome: "done",
+          requestId,
+          targetId: actor.userId,
+        },
+        after: { hold: null, passes: true },
+        result: { version: terms.version },
+        storedTermsPolicyId: terms.id,
       });
     });
   });
@@ -360,7 +346,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
     );
 
     expect(error._tag).toBe("IdentityDatabaseError");
-    expect(mapModuleFailure(error)).toStrictEqual({
+    expect(moduleFailureOf(error)).toStrictEqual({
       code: "DATABASE",
       logCause: error,
       message: "Could not read the Terms.",

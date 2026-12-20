@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
@@ -8,7 +9,6 @@
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Checkbox from "#lib/components/ui/checkbox/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -50,18 +50,18 @@
 	);
 
 	let requestType = $state(
-		textOption(values["requestType"], placement.eligibleTypes[0] ?? "")
+		untrack(() => textOption(values["requestType"], placement.eligibleTypes[0] ?? ""))
 	);
 
-	let category = $state(textOption(values["category"], ""));
-	let reason = $state(textOption(values["reason"], ""));
-	let effectiveDate = $state(textOption(values["effectiveDate"], ""));
+	let category = $state(untrack(() => textOption(values["category"], "")));
+	let reason = $state(untrack(() => textOption(values["reason"], "")));
+	let effectiveDate = $state(untrack(() => textOption(values["effectiveDate"], "")));
 
 	let replacementReadiness = $state(
-		textOption(values["replacementReadiness"], "")
+		untrack(() => textOption(values["replacementReadiness"], ""))
 	);
 
-	let acknowledgment = $state(booleanOption(values["acknowledgment"], false));
+	let acknowledgment = $state(untrack(() => booleanOption(values["acknowledgment"], false)));
 	let busy = $state(false);
 
 	const id = $props.id();

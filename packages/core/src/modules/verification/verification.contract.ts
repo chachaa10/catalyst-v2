@@ -20,7 +20,6 @@ export const verificationStatusSchema = Schema.Literals([
 export const caseListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(verificationStatusSchema),
@@ -132,7 +131,6 @@ export const declareReviewConflictSchema = Schema.Struct({
 
 export const reviewRequestQuerySchema = Schema.Struct({
   openOnly: Schema.Boolean.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(true))
   ),
 });

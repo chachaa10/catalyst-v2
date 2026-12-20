@@ -3,4 +3,4 @@ import { loadExternalList } from "#lib/server/student/recruitment/external/load.
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) =>
-	await loadExternalList(locals)) satisfies PageServerLoad;
+  await loadExternalList(locals)) satisfies PageServerLoad;

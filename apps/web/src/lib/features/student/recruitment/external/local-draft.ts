@@ -1,128 +1,143 @@
+import { companyModes, evidenceTypes } from "@catalyst-v2/core/placements";
+import { Effect, Option, Schema } from "effect";
+
 import { settle } from "#lib/settle.ts";
 
-import type { LocalDraft } from "./types.ts";
+import type { CompanyMode, EvidenceType, LocalDraft } from "./types.ts";
 
 const STORAGE_PREFIX = "catalyst:student-external-draft:v2:";
 
 const storageKey = (ownerKey: string) => `${STORAGE_PREFIX}${ownerKey}`;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
+const defaultCompanyMode: CompanyMode = "new";
+const defaultEvidenceType: EvidenceType = "acceptance_letter";
 
-const stringField = (value: unknown, fallback = "") =>
-	typeof value === "string" ? value : fallback;
+const stringField = Schema.String.pipe(
+  Schema.withDecodingDefault(Effect.succeed("")),
+  Schema.catchDecoding(() => Effect.succeedSome(""))
+);
 
-const optionalCompany = (value: unknown): LocalDraft["selectedCompany"] => {
-	if (!isRecord(value)) {
-		return null;
-	}
+const nullableStringField = Schema.NullOr(Schema.String).pipe(
+  Schema.withDecodingDefault(Effect.succeed(null)),
+  Schema.catchDecoding(() => Effect.succeedSome(null))
+);
 
-	const companyId = stringField(value.companyId);
-	const registeredName = stringField(value.registeredName);
+const requestSlugField = Schema.NullOr(
+  Schema.String.pipe(Schema.check(Schema.isMinLength(1)))
+).pipe(
+  Schema.withDecodingDefault(Effect.succeed(null)),
+  Schema.catchDecoding(() => Effect.succeedSome(null))
+);
 
-	if (companyId.length === 0 || registeredName.length === 0) {
-		return null;
-	}
+const nonEmptyStringField = Schema.String.pipe(
+  Schema.check(Schema.isMinLength(1))
+);
 
-	return {
-		address: stringField(value.address),
-		companyId,
-		description:
-			typeof value.description === "string" ? value.description : null,
-		industry: stringField(value.industry),
-		registeredName,
-		website: typeof value.website === "string" ? value.website : null,
-	};
-};
+const companyModeField = Schema.Literals(companyModes).pipe(
+  Schema.withDecodingDefault(Effect.succeed(defaultCompanyMode)),
+  Schema.catchDecoding(() => Effect.succeedSome(defaultCompanyMode))
+);
 
-const evidenceValue = (value: unknown): LocalDraft["evidenceType"] =>
-	value === "job_offer" ||
-	value === "moa" ||
-	value === "other" ||
-	value === "acceptance_letter"
-		? value
-		: "acceptance_letter";
+const evidenceTypeField = Schema.Literals(evidenceTypes).pipe(
+  Schema.withDecodingDefault(Effect.succeed(defaultEvidenceType)),
+  Schema.catchDecoding(() => Effect.succeedSome(defaultEvidenceType))
+);
 
-const parseDraft = (value: unknown): LocalDraft | null => {
-	if (!isRecord(value)) {
-		return null;
-	}
+const booleanField = Schema.Boolean.pipe(
+  Schema.withDecodingDefault(Effect.succeed(false)),
+  Schema.catchDecoding(() => Effect.succeedSome(false))
+);
 
-	return {
-		allowance: stringField(value.allowance),
-		companyAddressLine: stringField(value.companyAddressLine),
-		companyCity: stringField(value.companyCity),
-		companyDescription: stringField(value.companyDescription),
-		companyEmail: stringField(value.companyEmail),
-		companyIndustry: stringField(value.companyIndustry),
-		companyMode: value.companyMode === "verified" ? "verified" : "new",
-		companyPhone: stringField(value.companyPhone),
-		companyRegisteredName: stringField(value.companyRegisteredName),
-		companyWebsite: stringField(value.companyWebsite),
-		confirmNewCompany: value.confirmNewCompany === true,
-		evidenceType: evidenceValue(value.evidenceType),
-		evidenceVersion: stringField(value.evidenceVersion),
-		expectedEndDate: stringField(value.expectedEndDate),
-		expectedStartDate: stringField(value.expectedStartDate),
-		notes: stringField(value.notes),
-		positionTitle: stringField(value.positionTitle),
-		representativeEmail: stringField(value.representativeEmail),
-		representativeFullName: stringField(value.representativeFullName),
-		representativePhone: stringField(value.representativePhone),
-		representativePosition: stringField(value.representativePosition),
-		requestSlug:
-			typeof value.requestSlug === "string" && value.requestSlug.length > 0
-				? value.requestSlug
-				: null,
-		responsibilities: stringField(value.responsibilities),
-		savedAt: typeof value.savedAt === "number" ? value.savedAt : 0,
-		schedule: stringField(value.schedule),
-		selectedCompany: optionalCompany(value.selectedCompany),
-		step: typeof value.step === "number" ? value.step : 1,
-		supervisorAdditionalContact: stringField(
-			value.supervisorAdditionalContact
-		),
-		supervisorDepartment: stringField(value.supervisorDepartment),
-		supervisorEmail: stringField(value.supervisorEmail),
-		supervisorName: stringField(value.supervisorName),
-		supervisorPhone: stringField(value.supervisorPhone),
-		supervisorPosition: stringField(value.supervisorPosition),
-		workLocation: stringField(value.workLocation),
-	};
-};
+const numberField = (fallback: number) =>
+  Schema.Finite.pipe(
+    Schema.withDecodingDefault(Effect.succeed(fallback)),
+    Schema.catchDecoding(() => Effect.succeedSome(fallback))
+  );
 
-export const loadLocalDraft = async (
-	ownerKey: string
-): Promise<LocalDraft | null> => {
-	if (typeof window === "undefined" || ownerKey.length === 0) {
-		return null;
-	}
+const selectedCompanyField = Schema.NullOr(
+  Schema.Struct({
+    address: stringField,
+    companyId: nonEmptyStringField,
+    description: nullableStringField,
+    industry: stringField,
+    registeredName: nonEmptyStringField,
+    website: nullableStringField,
+  })
+).pipe(
+  Schema.withDecodingDefault(Effect.succeed(null)),
+  Schema.catchDecoding(() => Effect.succeedSome(null))
+);
 
-	const stored = await settle(async () =>
-		window.localStorage.getItem(storageKey(ownerKey))
-	);
+const localDraftSchema = Schema.Struct({
+  allowance: stringField,
+  companyAddressLine: stringField,
+  companyCity: stringField,
+  companyDescription: stringField,
+  companyEmail: stringField,
+  companyIndustry: stringField,
+  companyMode: companyModeField,
+  companyPhone: stringField,
+  companyRegisteredName: stringField,
+  companyWebsite: stringField,
+  confirmNewCompany: booleanField,
+  evidenceType: evidenceTypeField,
+  evidenceVersion: stringField,
+  expectedEndDate: stringField,
+  expectedStartDate: stringField,
+  notes: stringField,
+  positionTitle: stringField,
+  representativeEmail: stringField,
+  representativeFullName: stringField,
+  representativePhone: stringField,
+  representativePosition: stringField,
+  requestSlug: requestSlugField,
+  responsibilities: stringField,
+  savedAt: numberField(0),
+  schedule: stringField,
+  selectedCompany: selectedCompanyField,
+  step: numberField(1),
+  supervisorAdditionalContact: stringField,
+  supervisorDepartment: stringField,
+  supervisorEmail: stringField,
+  supervisorName: stringField,
+  supervisorPhone: stringField,
+  supervisorPosition: stringField,
+  workLocation: stringField,
+});
 
-	if (!stored.ok || stored.value === null) {
-		return null;
-	}
+const decodeLocalDraft = Schema.decodeUnknownOption(
+  Schema.fromJsonString(localDraftSchema)
+);
 
-	const parsed = await settle(async () => JSON.parse(stored.value) as unknown);
+export const loadLocalDraft = async (ownerKey: string) => {
+  if (typeof window === "undefined" || ownerKey.length === 0) {
+    return null;
+  }
 
-	return parsed.ok ? parseDraft(parsed.value) : null;
+  const stored = await settle(
+    async () =>
+      await Promise.resolve(window.localStorage.getItem(storageKey(ownerKey)))
+  );
+
+  if (!stored.ok || stored.value === null) {
+    return null;
+  }
+
+  return Option.getOrNull(decodeLocalDraft(stored.value));
 };
 
 export const saveLocalDraft = (ownerKey: string, draft: LocalDraft) => {
-	if (typeof window === "undefined" || ownerKey.length === 0) {
-		return;
-	}
+  if (typeof window === "undefined" || ownerKey.length === 0) {
+    return;
+  }
 
-	window.localStorage.setItem(storageKey(ownerKey), JSON.stringify(draft));
+  window.localStorage.setItem(storageKey(ownerKey), JSON.stringify(draft));
 };
 
 export const clearLocalDraft = (ownerKey: string) => {
-	if (typeof window === "undefined" || ownerKey.length === 0) {
-		return;
-	}
+  if (typeof window === "undefined" || ownerKey.length === 0) {
+    return;
+  }
 
-	window.localStorage.removeItem(storageKey(ownerKey));
+  window.localStorage.removeItem(storageKey(ownerKey));
 };

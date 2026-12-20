@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -101,7 +102,7 @@
 
 			<p class="text-center text-sm leading-6 text-muted-foreground">
 				<a
-					href={resolve("login")}
+					href={resolve(toAppPath("login"))}
 					class="inline-flex min-h-11 items-center font-medium text-state-info-ink underline-offset-4 hover:underline"
 				>
 					Back to sign in

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -66,7 +68,7 @@
 					{@const selected = selectedSlug === thread.slug}
 					<li>
 						<a
-							href={inboxThreadHref(thread.slug, filters)}
+							href={resolve(toAppPath(inboxThreadHref(thread.slug, filters)))}
 							aria-current={selected ? "page" : undefined}
 							class={cn(
 								"relative flex flex-col gap-1 px-4 py-3.5 no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

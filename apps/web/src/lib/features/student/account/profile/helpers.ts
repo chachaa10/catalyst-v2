@@ -1,6 +1,8 @@
-import type { StatusTone } from "#lib/components/app/types.ts";
+export interface ProtectedFieldLabels {
+  readonly [field: string]: string;
+}
 
-export const protectedFieldLabels: Record<string, string> = {
+export const protectedFieldLabels: ProtectedFieldLabels = {
   birthday: "Birthday",
   email: "Email",
   extensionName: "Extension name",
@@ -11,7 +13,7 @@ export const protectedFieldLabels: Record<string, string> = {
   surname: "Surname",
 };
 
-export const correctionTone = (status: string): StatusTone => {
+export const correctionTone = (status: string) => {
   if (status === "approved") {
     return "success";
   }

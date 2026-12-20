@@ -9,7 +9,6 @@ export const placementStatusSchema = Schema.Literals([
 export const placementListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(placementStatusSchema),

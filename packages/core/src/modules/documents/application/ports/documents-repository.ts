@@ -9,7 +9,6 @@ import type {
   LibraryWorkspaceData,
 } from "@core/modules/documents/domain/library-policy";
 import type { Actor } from "@core/shared/actor";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -68,32 +67,24 @@ export interface CreateLibraryFileResult {
 export interface DocumentsRepositoryContract {
   readonly createDocument: (
     input: DocumentUploadInput
-  ) => Effect.Effect<
-    { id: string; scanStatus: ScanStatus },
-    DocumentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<{ id: string; scanStatus: ScanStatus }, DocumentError>;
   readonly findFile: (
     id: string
-  ) => Effect.Effect<PrivateFile | null, DocumentError, TransactionService>;
+  ) => Effect.Effect<PrivateFile | null, DocumentError>;
   readonly resolveUploadOwner: (
     input: DocumentOwnerQuery
-  ) => Effect.Effect<string | null, DocumentError, TransactionService>;
+  ) => Effect.Effect<string | null, DocumentError>;
 
   readonly resolveAccess: (input: {
     actor: Actor;
     documentId: string;
-  }) => Effect.Effect<FileAccess, DocumentError, TransactionService>;
+  }) => Effect.Effect<FileAccess, DocumentError>;
   readonly listLibrary: (
     actorId: string
-  ) => Effect.Effect<LibraryWorkspaceData, DocumentError, TransactionService>;
+  ) => Effect.Effect<LibraryWorkspaceData, DocumentError>;
   readonly createLibraryFile: (
     input: CreateLibraryFileInput
-  ) => Effect.Effect<
-    CreateLibraryFileResult,
-    DocumentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<CreateLibraryFileResult, DocumentError>;
 }
 
 export class DocumentsRepository extends Context.Service<

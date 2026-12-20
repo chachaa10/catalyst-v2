@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from "svelte";
+	import { Option, Schema } from "effect";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import SendIcon from "@hugeicons/core-free-icons/SendIcon";
@@ -13,9 +15,21 @@
 
 	import { newSendNonce } from "./helpers.ts";
 	import type {
-		InboxSendSuccess,
 		InboxThreadActionData,
 	} from "./types.ts";
+
+	const sendSuccessSchema = Schema.Struct({
+		sent: Schema.optional(
+			Schema.Struct({
+				attachmentCount: Schema.Number,
+				createdAt: Schema.String,
+				duplicate: Schema.Boolean,
+				messageId: Schema.String,
+				text: Schema.String,
+				title: Schema.String,
+			})
+		),
+	});
 
 	interface Props {
 		actionData: InboxThreadActionData | undefined;
@@ -26,11 +40,11 @@
 	let { actionData, sendNonce, threadSlug }: Props = $props();
 
 	let body = $state("");
-	let nonce = $state(sendNonce);
+	let nonce = $state(untrack(() => sendNonce));
 	let busy = $state(false);
 	let fileNames = $state<string[]>([]);
 	let fileResetKey = $state(0);
-	let lastThread = $state(threadSlug);
+	let lastThread = $state(untrack(() => threadSlug));
 
 	const id = $props.id();
 
@@ -48,12 +62,14 @@
 	const sendError = $derived(
 		actionData?.intent === "send" ? actionData.error : undefined
 	);
+
 	const bodyError = $derived(
-		actionData?.intent === "send" ? actionData.fieldErrors?.body : undefined
+		actionData?.intent === "send" ? actionData.fieldErrors?.["body"] : undefined
 	);
+
 	const attachmentsError = $derived(
 		actionData?.intent === "send"
-			? actionData.fieldErrors?.attachments
+			? actionData.fieldErrors?.["attachments"]
 			: undefined
 	);
 
@@ -61,7 +77,7 @@
 		const input = event.currentTarget;
 
 		if (input instanceof HTMLInputElement && input.files !== null) {
-			fileNames = Array.from(input.files).map((file) => file.name);
+			fileNames = [...input.files].map((file) => file.name);
 		}
 	};
 </script>
@@ -86,7 +102,9 @@
 			busy = false;
 			const sent =
 				result.type === "success"
-					? (result.data as { sent?: InboxSendSuccess } | undefined)?.sent
+					? Option.getOrNull(
+							Schema.decodeUnknownOption(sendSuccessSchema)(result.data)
+						)?.sent
 					: undefined;
 
 			if (sent !== undefined) {

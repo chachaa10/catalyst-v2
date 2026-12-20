@@ -301,34 +301,56 @@ const formatLabels: Record<FormatKey, string> = {
   png: "PNG",
 };
 
-const normalizeStage = (value: string): RequirementStage =>
+const normalizeStage = (value: string) =>
   value === "during" || value === "completion" ? value : "pre_deployment";
 
 export const requirementStageOf = normalizeStage;
 
+const formatsLabelOf = (labels: readonly string[]) => {
+  if (labels.length === 0) {
+    return "PDF";
+  }
+
+  if (labels.length === 1) {
+    return labels.at(0) ?? "PDF";
+  }
+
+  if (labels.length === 2) {
+    return labels.join(" or ");
+  }
+
+  const leading = labels.slice(0, -1).join(", ");
+  const last = labels.at(-1) ?? "";
+
+  return `${leading}, or ${last}`;
+};
+
+export const uploadErrorForAllowedFormats = (label: string) =>
+  label === "PDF" ? "Upload a PDF file." : `Upload a ${label} file.`;
+
 export const requirementFormatProfile = (allowedFileFormats: string | null) => {
-  const tokens = new Set((allowedFileFormats ?? "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/u)
-    .filter((token) => token.length > 0));
+  const tokens = new Set(
+    (allowedFileFormats ?? "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/u)
+      .filter((token) => token.length > 0)
+  );
+
   const wantsJpg = tokens.has("jpg") || tokens.has("jpeg");
   const wantsPng = tokens.has("png");
   const wantsPdf = tokens.has("pdf") || (!wantsJpg && !wantsPng);
 
-  const keys = formatKeys.filter((key) =>
-    key === "pdf" ? wantsPdf : key === "jpg" ? wantsJpg : wantsPng
-  );
+  const wantedFormats: Record<FormatKey, boolean> = {
+    jpg: wantsJpg,
+    pdf: wantsPdf,
+    png: wantsPng,
+  };
+
+  const keys = formatKeys.filter((key) => wantedFormats[key]);
 
   const labels = keys.map((key) => formatLabels[key]);
 
-  const label =
-    labels.length === 0
-      ? "PDF"
-      : labels.length === 1
-        ? labels[0]!
-        : labels.length === 2
-          ? `${labels[0]} or ${labels[1]}`
-          : `${labels.slice(0, -1).join(", ")}, or ${labels.at(-1)}`;
+  const label = formatsLabelOf(labels);
 
   return {
     acceptedMimeTypes: keys.map((key) => formatMimes[key]),
@@ -337,10 +359,6 @@ export const requirementFormatProfile = (allowedFileFormats: string | null) => {
     uploadError: uploadErrorForAllowedFormats(label),
   };
 };
-
-export function uploadErrorForAllowedFormats(label: string) {
-  return label === "PDF" ? "Upload a PDF file." : `Upload a ${label} file.`;
-}
 
 export type RequirementFileProblemKind =
   | "file_empty"
@@ -405,7 +423,7 @@ export const requirementFileProblem = (input: {
   mode: "draft" | "submit";
   scanStatus: string;
   sizeBytes: number;
-}): string | null => {
+}) => {
   const problem = requirementFileProblemFacts(input);
 
   if (problem === null) {
@@ -485,7 +503,7 @@ const isClosedPlacement = (status: string) =>
 
 export const deriveRequirementHours = (
   placement: RequirementPlacementFacts | null
-): RequirementHoursView => {
+) => {
   const approvedMinutes = placement?.approvedMinutes ?? 0;
   const carryOverMinutes = placement?.carryOverMinutes ?? 0;
   const officialMinutes = approvedMinutes + carryOverMinutes;
@@ -587,7 +605,7 @@ const nextActionFor = (input: {
   replacementReady: boolean;
   slug: string;
   statusKey: RequirementStatusKey;
-}): RequirementNextAction | null => {
+}) => {
   if (input.locked) {
     if (input.placement !== null && input.statusKey === "not_yet_available") {
       return { href: "/student/records", label: "Wait for approved hours" };
@@ -632,27 +650,33 @@ const nextActionFor = (input: {
   return null;
 };
 
-const deriveRequirementCore = (
-  requirement: RequirementFacts,
-  placement: RequirementPlacementFacts | null,
-  hours: RequirementHoursView,
-  today: string
-): DerivedRequirementCore => {
-  const latestSubmission = requirement.submissions[0] ?? null;
+const lateExemptStatuses: readonly RequirementStatusKey[] = [
+  "approved",
+  "submitted",
+  "superseded",
+  "under_review",
+  "waived",
+];
 
-  const versions = [...(latestSubmission?.versions ?? [])].toSorted(
+const submissionVersionsOf = (submission: RequirementSubmissionFacts | null) =>
+  [...(submission?.versions ?? [])].toSorted(
     (left, right) => left.versionNo - right.versionNo
   );
 
-  const latestVersion = versions.at(-1) ?? null;
+const currentVersionOf = (
+  versions: readonly RequirementVersionFacts[],
+  latestVersion: RequirementVersionFacts | null
+) => versions.find((version) => version.isCurrent) ?? latestVersion;
 
-  const currentVersion =
-    versions.find((version) => version.isCurrent) ?? latestVersion;
-
-  const rawStatus = latestSubmission?.status ?? null;
-
-  const placementClosed =
-    placement !== null && isClosedPlacement(placement.status);
+const requirementStatusKeyOf = (input: {
+  currentVersion: RequirementVersionFacts | null;
+  hours: RequirementHoursView;
+  latestSubmission: RequirementSubmissionFacts | null;
+  placement: RequirementPlacementFacts | null;
+  requirement: RequirementFacts;
+}) => {
+  const { currentVersion, hours, latestSubmission, placement, requirement } =
+    input;
 
   let statusKey: RequirementStatusKey;
 
@@ -670,100 +694,152 @@ const deriveRequirementCore = (
     statusKey = "missing";
   }
 
-  let replacementReady = false;
+  return statusKey;
+};
 
+const replacementReadyOf = (input: {
+  latestSubmission: RequirementSubmissionFacts | null;
+  latestVersion: RequirementVersionFacts | null;
+  statusKey: RequirementStatusKey;
+}) => {
   if (
-    statusKey === "needs_revision" &&
-    latestSubmission !== null &&
-    latestVersion !== null
+    input.statusKey !== "needs_revision" ||
+    input.latestSubmission === null ||
+    input.latestVersion === null
   ) {
-    replacementReady =
-      latestSubmission.reviewedAt === null ||
-      Date.parse(latestVersion.createdAt) >
-        Date.parse(latestSubmission.reviewedAt);
+    return false;
   }
 
-  let locked = false;
-  let lockedReason: string | null = null;
+  return (
+    input.latestSubmission.reviewedAt === null ||
+    Date.parse(input.latestVersion.createdAt) >
+      Date.parse(input.latestSubmission.reviewedAt)
+  );
+};
 
-  if (statusKey === "superseded") {
-    locked = true;
-    lockedReason = "This requirement was superseded.";
-  } else if (statusKey === "waived") {
-    locked = true;
-    lockedReason = "This requirement was waived.";
-  } else if (placement === null) {
-    locked = true;
-    lockedReason = "Requirements open after placement confirmation.";
-  } else if (placementClosed) {
-    locked = true;
-    lockedReason = "This placement is closed. Records are read-only.";
-  } else if (requirement.stage === "completion" && !hours.gateOpen) {
-    locked = true;
-    lockedReason =
-      hours.blockedReason ??
-      "Final requirements open when official approved hours reach the target.";
+const lockedStateOf = (input: {
+  hours: RequirementHoursView;
+  placement: RequirementPlacementFacts | null;
+  placementClosed: boolean;
+  requirement: RequirementFacts;
+  statusKey: RequirementStatusKey;
+}) => {
+  if (input.statusKey === "superseded") {
+    return { locked: true, lockedReason: "This requirement was superseded." };
   }
 
-  const late =
-    requirement.deadline !== null &&
-    today > requirement.deadline &&
-    statusKey !== "submitted" &&
-    statusKey !== "under_review" &&
-    statusKey !== "approved" &&
-    statusKey !== "superseded" &&
-    statusKey !== "waived";
+  if (input.statusKey === "waived") {
+    return { locked: true, lockedReason: "This requirement was waived." };
+  }
 
-  const actionable = placement !== null && !placementClosed && !locked;
+  if (input.placement === null) {
+    return {
+      locked: true,
+      lockedReason: "Requirements open after placement confirmation.",
+    };
+  }
 
+  if (input.placementClosed) {
+    return {
+      locked: true,
+      lockedReason: "This placement is closed. Records are read-only.",
+    };
+  }
+
+  if (input.requirement.stage === "completion" && !input.hours.gateOpen) {
+    return {
+      locked: true,
+      lockedReason:
+        input.hours.blockedReason ??
+        "Final requirements open when official approved hours reach the target.",
+    };
+  }
+
+  return { locked: false, lockedReason: null };
+};
+
+const isRequirementLate = (input: {
+  deadline: string | null;
+  statusKey: RequirementStatusKey;
+  today: string;
+}) =>
+  input.deadline !== null &&
+  input.today > input.deadline &&
+  !lateExemptStatuses.some((status) => status === input.statusKey);
+
+const isPendingSubmission = (submission: RequirementSubmissionFacts | null) =>
+  submission !== null &&
+  submission.status === "pending_submission" &&
+  submission.submittedAt === null;
+
+const requirementPermissionsOf = (input: {
+  actionable: boolean;
+  currentVersion: RequirementVersionFacts | null;
+  latestSubmission: RequirementSubmissionFacts | null;
+  replacementReady: boolean;
+  statusKey: RequirementStatusKey;
+  versionCount: number;
+}) => {
   const canUpload =
-    actionable &&
-    (statusKey === "missing" ||
-      statusKey === "draft" ||
-      statusKey === "needs_revision");
+    input.actionable &&
+    (input.statusKey === "missing" ||
+      input.statusKey === "draft" ||
+      input.statusKey === "needs_revision");
 
-  const canReplace = canUpload && versions.length > 0;
+  const canReplace = canUpload && input.versionCount > 0;
 
   const canRemove =
-    actionable &&
-    ((statusKey === "draft" &&
-      latestSubmission !== null &&
-      latestSubmission.status === "pending_submission" &&
-      latestSubmission.submittedAt === null) ||
-      (statusKey === "needs_revision" && replacementReady));
+    input.actionable &&
+    ((input.statusKey === "draft" &&
+      isPendingSubmission(input.latestSubmission)) ||
+      (input.statusKey === "needs_revision" && input.replacementReady));
 
   const canSubmit =
-    actionable &&
-    ((statusKey === "draft" && currentVersion !== null) ||
-      (statusKey === "needs_revision" && replacementReady));
+    input.actionable &&
+    ((input.statusKey === "draft" && input.currentVersion !== null) ||
+      (input.statusKey === "needs_revision" && input.replacementReady));
 
-  let feedback: RequirementFeedbackView | null = null;
+  return { canRemove, canReplace, canSubmit, canUpload };
+};
 
-  if (latestSubmission !== null) {
-    const feedbackText = latestSubmission.reviewFeedback?.trim() ?? "";
-    const reviewerName = latestSubmission.reviewerName?.trim() ?? "";
-
-    if (
-      feedbackText.length > 0 ||
-      latestSubmission.reviewedAt !== null ||
-      reviewerName.length > 0
-    ) {
-      feedback = {
-        reviewedAt: latestSubmission.reviewedAt,
-        reviewerName: reviewerName.length > 0 ? reviewerName : null,
-        text: feedbackText,
-      };
-    }
+const requirementFeedbackOf = (
+  submission: RequirementSubmissionFacts | null
+) => {
+  if (submission === null) {
+    return null;
   }
 
-  const templates = [...requirement.templates].toSorted(
+  const feedbackText = submission.reviewFeedback?.trim() ?? "";
+  const reviewerName = submission.reviewerName?.trim() ?? "";
+
+  if (
+    feedbackText.length === 0 &&
+    submission.reviewedAt === null &&
+    reviewerName.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    reviewedAt: submission.reviewedAt,
+    reviewerName: reviewerName.length > 0 ? reviewerName : null,
+    text: feedbackText,
+  };
+};
+
+const templateStateOf = (input: {
+  hours: RequirementHoursView;
+  placement: RequirementPlacementFacts | null;
+  requirement: RequirementFacts;
+}) => {
+  const templates = [...input.requirement.templates].toSorted(
     (left, right) => right.versionNo - left.versionNo
   );
 
   const templateVersions: RequirementTemplateView[] = templates.map(
     (template) => ({
       fileName: template.fileName,
-      href: `/student/requirements/${requirement.slug}/template/${template.versionNo}`,
+      href: `/student/requirements/${input.requirement.slug}/template/${template.versionNo}`,
       publishedAt: template.publishedAt,
       ready: template.scanStatus === "clean",
       sizeBytes: template.sizeBytes,
@@ -772,25 +848,96 @@ const deriveRequirementCore = (
   );
 
   const template = templateVersions.find((version) => version.ready) ?? null;
-  const templateLocked = isPefRequirement(requirement) && !hours.gateOpen;
+
+  const templateLocked =
+    isPefRequirement(input.requirement) && !input.hours.gateOpen;
 
   const templateLockedReason = templateLocked
-    ? pefLockedReason(placement, hours)
+    ? pefLockedReason(input.placement, input.hours)
     : null;
 
-  const approvedVersionId = latestSubmission?.approvedVersionId ?? null;
+  return { template, templateLocked, templateLockedReason, templateVersions };
+};
 
-  const approvedVersion =
-    approvedVersionId === null
-      ? null
-      : (versions.find((version) => version.id === approvedVersionId) ?? null);
+const approvedVersionOf = (input: {
+  latestSubmission: RequirementSubmissionFacts | null;
+  versions: readonly RequirementVersionFacts[];
+}) => {
+  const approvedVersionId = input.latestSubmission?.approvedVersionId ?? null;
+
+  if (approvedVersionId === null) {
+    return null;
+  }
+
+  return (
+    input.versions.find((version) => version.id === approvedVersionId) ?? null
+  );
+};
+
+const deriveRequirementCore = (
+  requirement: RequirementFacts,
+  placement: RequirementPlacementFacts | null,
+  hours: RequirementHoursView,
+  today: string
+) => {
+  const latestSubmission = requirement.submissions[0] ?? null;
+  const versions = submissionVersionsOf(latestSubmission);
+  const latestVersion = versions.at(-1) ?? null;
+  const currentVersion = currentVersionOf(versions, latestVersion);
+  const rawStatus = latestSubmission?.status ?? null;
+
+  const placementClosed =
+    placement !== null && isClosedPlacement(placement.status);
+
+  const statusKey = requirementStatusKeyOf({
+    currentVersion,
+    hours,
+    latestSubmission,
+    placement,
+    requirement,
+  });
+
+  const replacementReady = replacementReadyOf({
+    latestSubmission,
+    latestVersion,
+    statusKey,
+  });
+
+  const { locked, lockedReason } = lockedStateOf({
+    hours,
+    placement,
+    placementClosed,
+    requirement,
+    statusKey,
+  });
+
+  const late = isRequirementLate({
+    deadline: requirement.deadline,
+    statusKey,
+    today,
+  });
+
+  const actionable = placement !== null && !placementClosed && !locked;
+
+  const permissions = requirementPermissionsOf({
+    actionable,
+    currentVersion,
+    latestSubmission,
+    replacementReady,
+    statusKey,
+    versionCount: versions.length,
+  });
+
+  const feedback = requirementFeedbackOf(latestSubmission);
+
+  const templateState = templateStateOf({ hours, placement, requirement });
+
+  const approvedVersion = approvedVersionOf({ latestSubmission, versions });
 
   return {
+    ...permissions,
+    ...templateState,
     approvedVersion,
-    canRemove,
-    canReplace,
-    canSubmit,
-    canUpload,
     currentVersion,
     feedback,
     late,
@@ -808,10 +955,6 @@ const deriveRequirementCore = (
     replacementReady,
     statusKey,
     statusLabel: requirementStatusLabels[statusKey],
-    template,
-    templateLocked,
-    templateLockedReason,
-    templateVersions,
     versions: versions.map((version) => ({
       createdAt: version.createdAt,
       documentId: version.documentId,
@@ -835,13 +978,13 @@ const folderSlots = [
   {
     kind: "memorandum_of_agreement",
     label: "Memorandum of Agreement (MOA)",
-    pattern: /(memorandum of agreement|\bmoa\b)/iu,
+    pattern: /(?:memorandum of agreement|\bmoa\b)/iu,
     slug: "moa",
   },
   {
     kind: "statement_of_co_responsibility",
     label: "Statement of Co-Responsibility (SCR)",
-    pattern: /(co[- ]responsibility|\bscr\b)/iu,
+    pattern: /(?:co[- ]responsibility|\bscr\b)/iu,
     slug: "scr",
   },
 ] as const satisfies readonly {
@@ -856,7 +999,7 @@ interface FolderSlotState extends InitialFolderItemView {
   ready: boolean;
 }
 
-const toFolderItemView = (slot: FolderSlotState): InitialFolderItemView => ({
+const toFolderItemView = (slot: FolderSlotState) => ({
   feedback: slot.feedback,
   kind: slot.kind,
   label: slot.label,
@@ -866,73 +1009,140 @@ const toFolderItemView = (slot: FolderSlotState): InitialFolderItemView => ({
   statusLabel: slot.statusLabel,
 });
 
+const folderSlotReady = (core: DerivedRequirementCore) =>
+  core.statusKey === "approved" ||
+  core.statusKey === "submitted" ||
+  core.statusKey === "under_review" ||
+  core.statusKey === "draft" ||
+  (core.statusKey === "needs_revision" && core.replacementReady);
+
+const folderSlotNeedsSubmit = (core: DerivedRequirementCore) =>
+  core.statusKey === "draft" ||
+  (core.statusKey === "needs_revision" && core.replacementReady);
+
+const folderSlotStateOf = (
+  slot: (typeof folderSlots)[number],
+  preDeployment: readonly {
+    requirement: RequirementFacts;
+    core: DerivedRequirementCore;
+  }[],
+  used: Set<string>
+) => {
+  const bySlug = preDeployment.find(
+    (entry) => entry.requirement.slug === slot.slug
+  );
+
+  const match =
+    bySlug ??
+    preDeployment.find(
+      (entry) =>
+        !used.has(entry.requirement.slug) &&
+        slot.pattern.test(entry.requirement.name)
+    );
+
+  if (match === undefined) {
+    const missing: FolderSlotState = {
+      feedback: null,
+      kind: slot.kind,
+      label: slot.label,
+      needsSubmit: false,
+      ready: false,
+      replacementReady: false,
+      requirementSlug: null,
+      statusKey: "missing",
+      statusLabel: requirementStatusLabels.missing,
+    };
+
+    return missing;
+  }
+
+  used.add(match.requirement.slug);
+
+  const { core } = match;
+
+  const state: FolderSlotState = {
+    feedback: core.feedback?.text ?? null,
+    kind: slot.kind,
+    label: slot.label,
+    needsSubmit: folderSlotNeedsSubmit(core),
+    ready: folderSlotReady(core),
+    replacementReady: core.replacementReady,
+    requirementSlug: match.requirement.slug,
+    statusKey: core.statusKey,
+    statusLabel: core.statusLabel,
+  };
+
+  return state;
+};
+
+const folderSlotBlockedReason = (slot: FolderSlotState) => {
+  if (slot.requirementSlug === null || slot.statusKey === "missing") {
+    return `${slot.label} is missing. Upload a draft first.`;
+  }
+
+  if (slot.statusKey === "needs_revision") {
+    return `${slot.label} needs a corrected file after the adviser's feedback.`;
+  }
+
+  if (slot.statusKey === "superseded") {
+    return `${slot.label} was superseded.`;
+  }
+
+  if (slot.statusKey === "waived") {
+    return `${slot.label} was waived.`;
+  }
+
+  if (slot.statusKey === "rejected") {
+    return `${slot.label} was rejected. Request a correction through Help and requests.`;
+  }
+
+  return `${slot.label} is not ready for folder submission.`;
+};
+
+const folderBlockedReasonsOf = (input: {
+  allReady: boolean;
+  anyNeedsSubmit: boolean;
+  closed: boolean;
+  placement: RequirementPlacementFacts | null;
+  slots: readonly FolderSlotState[];
+}) => {
+  if (input.placement === null) {
+    return ["Confirm your placement before submitting the initial folder."];
+  }
+
+  if (input.closed) {
+    return ["This placement is closed. Records are read-only."];
+  }
+
+  const reasons = input.slots.flatMap((slot) =>
+    slot.ready ? [] : [folderSlotBlockedReason(slot)]
+  );
+
+  if (input.allReady && !input.anyNeedsSubmit) {
+    reasons.push(
+      "All three initial documents are already submitted or approved."
+    );
+  }
+
+  return reasons;
+};
+
 const buildInitialFolder = (
   placement: RequirementPlacementFacts | null,
   derived: readonly {
     requirement: RequirementFacts;
     core: DerivedRequirementCore;
   }[]
-): InitialFolderView => {
+) => {
   const preDeployment = derived.filter(
     (entry) => entry.requirement.stage === "pre_deployment"
   );
 
   const used = new Set<string>();
 
-  const slots: FolderSlotState[] = folderSlots.map((slot) => {
-    const bySlug = preDeployment.find(
-      (entry) => entry.requirement.slug === slot.slug
-    );
-
-    const match =
-      bySlug ??
-      preDeployment.find(
-        (entry) =>
-          !used.has(entry.requirement.slug) &&
-          slot.pattern.test(entry.requirement.name)
-      );
-
-    if (match === undefined) {
-      return {
-        feedback: null,
-        kind: slot.kind,
-        label: slot.label,
-        needsSubmit: false,
-        ready: false,
-        replacementReady: false,
-        requirementSlug: null,
-        statusKey: "missing",
-        statusLabel: requirementStatusLabels.missing,
-      };
-    }
-
-    used.add(match.requirement.slug);
-
-    const { core } = match;
-
-    const ready =
-      core.statusKey === "approved" ||
-      core.statusKey === "submitted" ||
-      core.statusKey === "under_review" ||
-      core.statusKey === "draft" ||
-      (core.statusKey === "needs_revision" && core.replacementReady);
-
-    const needsSubmit =
-      core.statusKey === "draft" ||
-      (core.statusKey === "needs_revision" && core.replacementReady);
-
-    return {
-      feedback: core.feedback?.text ?? null,
-      kind: slot.kind,
-      label: slot.label,
-      needsSubmit,
-      ready,
-      replacementReady: core.replacementReady,
-      requirementSlug: match.requirement.slug,
-      statusKey: core.statusKey,
-      statusLabel: core.statusLabel,
-    };
-  });
+  const slots: FolderSlotState[] = folderSlots.map((slot) =>
+    folderSlotStateOf(slot, preDeployment, used)
+  );
 
   const closed = placement !== null && isClosedPlacement(placement.status);
   const readyCount = slots.filter((slot) => slot.ready).length;
@@ -942,47 +1152,13 @@ const buildInitialFolder = (
   const canSubmitFolder =
     placement !== null && !closed && allReady && anyNeedsSubmit;
 
-  const blockedReasons: string[] = [];
-
-  if (placement === null) {
-    blockedReasons.push(
-      "Confirm your placement before submitting the initial folder."
-    );
-  } else if (closed) {
-    blockedReasons.push("This placement is closed. Records are read-only.");
-  } else {
-    for (const slot of slots) {
-      if (slot.ready) {
-        continue;
-      }
-
-      if (slot.requirementSlug === null || slot.statusKey === "missing") {
-        blockedReasons.push(`${slot.label} is missing. Upload a draft first.`);
-      } else if (slot.statusKey === "needs_revision") {
-        blockedReasons.push(
-          `${slot.label} needs a corrected file after the adviser's feedback.`
-        );
-      } else if (slot.statusKey === "superseded") {
-        blockedReasons.push(`${slot.label} was superseded.`);
-      } else if (slot.statusKey === "waived") {
-        blockedReasons.push(`${slot.label} was waived.`);
-      } else if (slot.statusKey === "rejected") {
-        blockedReasons.push(
-          `${slot.label} was rejected. Request a correction through Help and requests.`
-        );
-      } else {
-        blockedReasons.push(
-          `${slot.label} is not ready for folder submission.`
-        );
-      }
-    }
-
-    if (allReady && !anyNeedsSubmit) {
-      blockedReasons.push(
-        "All three initial documents are already submitted or approved."
-      );
-    }
-  }
+  const blockedReasons = folderBlockedReasonsOf({
+    allReady,
+    anyNeedsSubmit,
+    closed,
+    placement,
+    slots,
+  });
 
   const baseSummary = `${readyCount} of ${slots.length} initial documents are ready.`;
 
@@ -995,9 +1171,7 @@ const buildInitialFolder = (
     canSubmitFolder,
     folderSummary,
     items: slots.map(toFolderItemView),
-    missingLabels: slots
-      .filter((slot) => !slot.ready)
-      .map((slot) => slot.label),
+    missingLabels: slots.flatMap((slot) => (slot.ready ? [] : [slot.label])),
     readyCount,
     total: slots.length,
   };
@@ -1006,7 +1180,7 @@ const buildInitialFolder = (
 export const buildRequirementsList = (input: {
   facts: StudentRequirementsFacts;
   today: string;
-}): RequirementsListView => {
+}) => {
   const { facts, today } = input;
   const hours = deriveRequirementHours(facts.placement);
 
@@ -1064,7 +1238,7 @@ export const buildRequirementDetail = (input: {
   facts: StudentRequirementsFacts;
   requirementSlug: string;
   today: string;
-}): RequirementDetailView | null => {
+}) => {
   const { facts, requirementSlug, today } = input;
 
   const requirement = facts.requirements.find(

@@ -1,12 +1,15 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import { enhance } from "$app/forms";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import type { ActionResult, SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { Option, Schema } from "effect";
 	import { onMount, untrack } from "svelte";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -41,6 +44,8 @@
 		DuplicateMatch,
 		EvidenceType,
 		ExternalNewPageData,
+		ExternalNewReadyData,
+		ExternalRequestDetailView,
 		LocalDraft,
 		VerifiedCompanyOption,
 	} from "./types.ts";
@@ -61,12 +66,35 @@
 		data: ExternalNewPageData;
 	}
 
+	const duplicateMatchSchema = Schema.Struct({
+		address: Schema.String,
+		companyId: Schema.String,
+		industry: Schema.String,
+		reasons: Schema.Array(
+			Schema.Literals([
+				"address",
+				"contact_email",
+				"contact_phone",
+				"email_domain",
+				"name",
+			])
+		),
+		registeredName: Schema.String,
+	});
+
+	const stepFailureSchema = Schema.Struct({
+		duplicateMatches: Schema.optional(Schema.Array(duplicateMatchSchema)),
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
+
 	let { data }: Props = $props();
 
 	const initial = untrack(() => {
 		const ready = data.kind === "ready" ? data : null;
 		const request = ready?.request ?? null;
 		const verified = ready?.verifiedCompany ?? request?.verifiedCompany ?? null;
+
 		const companyMode: CompanyMode =
 			ready?.verifiedCompany !== null && ready?.verifiedCompany !== undefined
 				? "verified"
@@ -80,30 +108,37 @@
 			verified,
 		};
 	});
-	const initialReady = initial.ready;
+
 	const initialRequest = initial.request;
 	const initialVerified = initial.verified;
 	const initialCompanyMode = initial.companyMode;
-	const newInitial = initial.newInitial;
+	const {newInitial} = initial;
 
 	let step = $derived(data.step);
+
 	const requestSlug = $derived(
 		data.kind === "ready" ? (data.request?.slug ?? null) : null
 	);
+
 	const currentRequest = $derived(
 		data.kind === "ready" ? data.request : null
 	);
+
 	const query = $derived(data.kind === "ready" ? data.query : "");
 	const draftOwner = $derived(data.kind === "ready" ? data.ownerKey : "");
+
 	const searchResults = $derived(
 		data.kind === "ready" ? data.searchResults : []
 	);
+
 	const existingProof = $derived(currentRequest?.proofFile ?? null);
 
 	let companyMode = $state<CompanyMode>(initialCompanyMode);
+
 	let selectedCompany = $state<VerifiedCompanyOption | null>(
 		initialVerified
 	);
+
 	let confirmNewCompany = $state(false);
 
 	let companyRegisteredName = $state(newInitial?.companyName ?? "");
@@ -114,15 +149,19 @@
 	let companyPhone = $state(newInitial?.companyContactPhone ?? "");
 	let companyWebsite = $state(newInitial?.companyWebsite ?? "");
 	let companyDescription = $state(newInitial?.companyDescription ?? "");
+
 	let representativeFullName = $state(
 		newInitial?.representative?.fullName ?? ""
 	);
+
 	let representativePosition = $state(
 		newInitial?.representative?.position ?? ""
 	);
+
 	let representativeEmail = $state(
 		newInitial?.representative?.email ?? ""
 	);
+
 	let representativePhone = $state(
 		newInitial?.representative?.phoneNumber ?? ""
 	);
@@ -140,9 +179,11 @@
 	let supervisorPosition = $state(initialRequest?.supervisorPosition ?? "");
 	let supervisorEmail = $state(initialRequest?.supervisorEmail ?? "");
 	let supervisorPhone = $state(initialRequest?.supervisorPhone ?? "");
+
 	let supervisorDepartment = $state(
 		initialRequest?.supervisorDepartment ?? ""
 	);
+
 	let supervisorAdditionalContact = $state(
 		initialRequest?.supervisorAdditionalContact ?? ""
 	);
@@ -150,9 +191,10 @@
 	let evidenceType = $state<EvidenceType>(
 		initialRequest?.evidenceType ?? "acceptance_letter"
 	);
+
 	let evidenceVersion = $state(initialRequest?.evidenceVersion ?? "");
 
-	let queryInput = $state(untrack(() => query));
+	let queryInput = $derived(query);
 	let hydrated = $state(false);
 	let pending = $state<"step" | "documents" | "submit" | "discard" | "">("");
 	let error = $state("");
@@ -162,29 +204,29 @@
 	let discardError = $state("");
 	let lastIncomingCompany = initialVerified;
 
-	const duplicateReasonLabels: Record<string, string> = {
+	const duplicateReasonLabels = {
 		address: "same address",
 		contact_email: "same business email",
 		contact_phone: "same business phone",
 		email_domain: "same email domain",
 		name: "similar registered name",
-	};
+	} satisfies Record<string, string>;
 
 	const stepLabels = steps;
+
 	const currentStep = $derived(
 		stepLabels.find((item) => item.number === step) ?? stepLabels[0]
 	);
 
+	const stepSections = [
+		"company",
+		"internship",
+		"supervisor",
+		"documents",
+	] as const;
+
 	const sectionForStep = $derived(
-		step === 1
-			? "company"
-			: step === 2
-				? "internship"
-				: step === 3
-					? "supervisor"
-					: step === 4
-						? "documents"
-						: "general"
+		stepSections[step - 1] ?? "general"
 	);
 
 	const stepFeedback = $derived(
@@ -193,9 +235,7 @@
 			: currentRequest.feedback.filter(
 					(entry) =>
 						entry.sections.includes("general") ||
-						entry.sections.includes(
-							sectionForStep as "company" | "internship" | "supervisor" | "documents"
-						)
+						entry.sections.includes(sectionForStep)
 				)
 	);
 
@@ -207,6 +247,7 @@
 
 		return verified || request || typed || saved;
 	});
+
 	const selectedCompanyAddress = $derived.by(() => {
 		if (companyMode === "verified") {
 			return selectedCompany?.address ?? "";
@@ -218,11 +259,13 @@
 
 		return parts.join(", ");
 	});
+
 	const hasRepresentativeDetails = $derived(
 		companyMode === "new" &&
 			(representativeFullName.trim().length > 0 ||
 				representativePosition.trim().length > 0)
 	);
+
 	const submitBlocked = $derived(
 		pending !== "" ||
 			requestSlug === null ||
@@ -234,10 +277,6 @@
 			currentRequest.status === "withdrawn" ||
 			currentRequest.status === "confirmed"
 	);
-
-	$effect(() => {
-		queryInput = query;
-	});
 
 	$effect(() => {
 		if (data.kind !== "ready") {
@@ -341,6 +380,212 @@
 		saveLocalDraft(draftOwner, draft);
 	});
 
+	const pickDraftValue = (
+		localNewer: boolean,
+		serverValue: string,
+		deviceValue: string
+	) => {
+		if (localNewer) {
+			return deviceValue.trim().length > 0 ? deviceValue : serverValue;
+		}
+
+		return serverValue.trim().length > 0 ? serverValue : deviceValue;
+	};
+
+	const draftCompatible = (local: LocalDraft, currentSlug: string | null) =>
+		currentSlug === null
+			? local.requestSlug === null
+			: local.requestSlug === null || local.requestSlug === currentSlug;
+
+	const applyLocalDraftForNewRequest = (
+		local: LocalDraft,
+		ready: ExternalNewReadyData | null
+	) => {
+		const verifiedCompany = ready?.verifiedCompany ?? null;
+
+		if (verifiedCompany === null) {
+			({ companyMode, selectedCompany } = local);
+		} else {
+			companyMode = "verified";
+			selectedCompany = verifiedCompany;
+		}
+
+		({
+			allowance,
+			companyAddressLine,
+			companyCity,
+			companyDescription,
+			companyEmail,
+			companyIndustry,
+			companyPhone,
+			companyRegisteredName,
+			companyWebsite,
+			confirmNewCompany,
+			evidenceType,
+			evidenceVersion,
+			expectedEndDate,
+			expectedStartDate,
+			notes,
+			positionTitle,
+			representativeEmail,
+			representativeFullName,
+			representativePhone,
+			representativePosition,
+			responsibilities,
+			schedule,
+			supervisorAdditionalContact,
+			supervisorDepartment,
+			supervisorEmail,
+			supervisorName,
+			supervisorPhone,
+			supervisorPosition,
+			workLocation,
+		} = local);
+	};
+
+	const applyLocalDraftForExistingRequest = (
+		local: LocalDraft,
+		request: ExternalRequestDetailView,
+		ready: ExternalNewReadyData | null
+	) => {
+		const localNewer =
+			local.requestSlug === request.slug &&
+			local.savedAt > Date.parse(request.updatedAt);
+
+		({ companyMode } = request);
+		selectedCompany =
+			request.companyMode === "verified"
+				? (ready?.verifiedCompany ??
+					request.verifiedCompany ??
+					local.selectedCompany)
+				: null;
+		companyRegisteredName = pickDraftValue(
+			localNewer,
+			request.companyName,
+			local.companyRegisteredName
+		);
+		companyIndustry = pickDraftValue(
+			localNewer,
+			request.companyIndustry,
+			local.companyIndustry
+		);
+		companyAddressLine = pickDraftValue(
+			localNewer,
+			request.addressLine,
+			local.companyAddressLine
+		);
+		companyCity = pickDraftValue(
+			localNewer,
+			request.companyCity,
+			local.companyCity
+		);
+		companyEmail = pickDraftValue(
+			localNewer,
+			request.companyContactEmail,
+			local.companyEmail
+		);
+		companyPhone = pickDraftValue(
+			localNewer,
+			request.companyContactPhone,
+			local.companyPhone
+		);
+		companyWebsite = pickDraftValue(
+			localNewer,
+			request.companyWebsite ?? "",
+			local.companyWebsite
+		);
+		companyDescription = pickDraftValue(
+			localNewer,
+			request.companyDescription ?? "",
+			local.companyDescription
+		);
+		representativeFullName = pickDraftValue(
+			localNewer,
+			request.representative?.fullName ?? "",
+			local.representativeFullName
+		);
+		representativePosition = pickDraftValue(
+			localNewer,
+			request.representative?.position ?? "",
+			local.representativePosition
+		);
+		representativeEmail = pickDraftValue(
+			localNewer,
+			request.representative?.email ?? "",
+			local.representativeEmail
+		);
+		representativePhone = pickDraftValue(
+			localNewer,
+			request.representative?.phoneNumber ?? "",
+			local.representativePhone
+		);
+		positionTitle = pickDraftValue(
+			localNewer,
+			request.positionTitle,
+			local.positionTitle
+		);
+		responsibilities = pickDraftValue(
+			localNewer,
+			request.responsibilities,
+			local.responsibilities
+		);
+		workLocation = pickDraftValue(
+			localNewer,
+			request.workLocation,
+			local.workLocation
+		);
+		schedule = pickDraftValue(localNewer, request.schedule, local.schedule);
+		expectedStartDate = pickDraftValue(
+			localNewer,
+			request.expectedStartDate,
+			local.expectedStartDate
+		);
+		expectedEndDate = pickDraftValue(
+			localNewer,
+			request.expectedEndDate,
+			local.expectedEndDate
+		);
+		allowance = pickDraftValue(localNewer, request.allowance, local.allowance);
+		notes = pickDraftValue(localNewer, request.notes, local.notes);
+		supervisorName = pickDraftValue(
+			localNewer,
+			request.supervisorName,
+			local.supervisorName
+		);
+		supervisorPosition = pickDraftValue(
+			localNewer,
+			request.supervisorPosition,
+			local.supervisorPosition
+		);
+		supervisorEmail = pickDraftValue(
+			localNewer,
+			request.supervisorEmail,
+			local.supervisorEmail
+		);
+		supervisorPhone = pickDraftValue(
+			localNewer,
+			request.supervisorPhone,
+			local.supervisorPhone
+		);
+		supervisorDepartment = pickDraftValue(
+			localNewer,
+			request.supervisorDepartment,
+			local.supervisorDepartment
+		);
+		supervisorAdditionalContact = pickDraftValue(
+			localNewer,
+			request.supervisorAdditionalContact,
+			local.supervisorAdditionalContact
+		);
+		({ evidenceType } = request);
+		evidenceVersion = pickDraftValue(
+			localNewer,
+			request.evidenceVersion,
+			local.evidenceVersion
+		);
+		({ confirmNewCompany } = local);
+	};
+
 	onMount(async () => {
 		const local = await loadLocalDraft(draftOwner);
 
@@ -348,162 +593,12 @@
 			const ready = data.kind === "ready" ? data : null;
 			const request = ready?.request ?? null;
 			const currentSlug = request?.slug ?? null;
-			const compatible =
-				currentSlug === null
-					? local.requestSlug === null
-					: local.requestSlug === null || local.requestSlug === currentSlug;
 
-			if (compatible) {
+			if (draftCompatible(local, currentSlug)) {
 				if (request === null) {
-					if (ready?.verifiedCompany != null) {
-						companyMode = "verified";
-						selectedCompany = ready.verifiedCompany;
-					} else {
-						companyMode = local.companyMode;
-						selectedCompany = local.selectedCompany;
-					}
-
-					companyRegisteredName = local.companyRegisteredName;
-					companyIndustry = local.companyIndustry;
-					companyAddressLine = local.companyAddressLine;
-					companyCity = local.companyCity;
-					companyEmail = local.companyEmail;
-					companyPhone = local.companyPhone;
-					companyWebsite = local.companyWebsite;
-					companyDescription = local.companyDescription;
-					representativeFullName = local.representativeFullName;
-					representativePosition = local.representativePosition;
-					representativeEmail = local.representativeEmail;
-					representativePhone = local.representativePhone;
-					positionTitle = local.positionTitle;
-					responsibilities = local.responsibilities;
-					workLocation = local.workLocation;
-					schedule = local.schedule;
-					expectedStartDate = local.expectedStartDate;
-					expectedEndDate = local.expectedEndDate;
-					allowance = local.allowance;
-					notes = local.notes;
-					supervisorName = local.supervisorName;
-					supervisorPosition = local.supervisorPosition;
-					supervisorEmail = local.supervisorEmail;
-					supervisorPhone = local.supervisorPhone;
-					supervisorDepartment = local.supervisorDepartment;
-					supervisorAdditionalContact = local.supervisorAdditionalContact;
-					evidenceType = local.evidenceType;
-					evidenceVersion = local.evidenceVersion;
-					confirmNewCompany = local.confirmNewCompany;
+					applyLocalDraftForNewRequest(local, ready);
 				} else {
-					const localNewer =
-						local.requestSlug === currentSlug &&
-						local.savedAt > Date.parse(request.updatedAt);
-					const pick = (serverValue: string, deviceValue: string) => {
-						if (localNewer) {
-							return deviceValue.trim().length > 0
-								? deviceValue
-								: serverValue;
-						}
-
-						return serverValue.trim().length > 0
-							? serverValue
-							: deviceValue;
-					};
-
-					companyMode = request.companyMode;
-					selectedCompany =
-						request.companyMode === "verified"
-							? (ready?.verifiedCompany ??
-								request.verifiedCompany ??
-								local.selectedCompany)
-							: null;
-					companyRegisteredName = pick(
-						request.companyName,
-						local.companyRegisteredName
-					);
-					companyIndustry = pick(
-						request.companyIndustry,
-						local.companyIndustry
-					);
-					companyAddressLine = pick(request.addressLine, local.companyAddressLine);
-					companyCity = pick(request.companyCity, local.companyCity);
-					companyEmail = pick(
-						request.companyContactEmail,
-						local.companyEmail
-					);
-					companyPhone = pick(
-						request.companyContactPhone,
-						local.companyPhone
-					);
-					companyWebsite = pick(
-						request.companyWebsite ?? "",
-						local.companyWebsite
-					);
-					companyDescription = pick(
-						request.companyDescription ?? "",
-						local.companyDescription
-					);
-					representativeFullName = pick(
-						request.representative?.fullName ?? "",
-						local.representativeFullName
-					);
-					representativePosition = pick(
-						request.representative?.position ?? "",
-						local.representativePosition
-					);
-					representativeEmail = pick(
-						request.representative?.email ?? "",
-						local.representativeEmail
-					);
-					representativePhone = pick(
-						request.representative?.phoneNumber ?? "",
-						local.representativePhone
-					);
-					positionTitle = pick(request.positionTitle, local.positionTitle);
-					responsibilities = pick(
-						request.responsibilities,
-						local.responsibilities
-					);
-					workLocation = pick(request.workLocation, local.workLocation);
-					schedule = pick(request.schedule, local.schedule);
-					expectedStartDate = pick(
-						request.expectedStartDate,
-						local.expectedStartDate
-					);
-					expectedEndDate = pick(
-						request.expectedEndDate,
-						local.expectedEndDate
-					);
-					allowance = pick(request.allowance, local.allowance);
-					notes = pick(request.notes, local.notes);
-					supervisorName = pick(
-						request.supervisorName,
-						local.supervisorName
-					);
-					supervisorPosition = pick(
-						request.supervisorPosition,
-						local.supervisorPosition
-					);
-					supervisorEmail = pick(
-						request.supervisorEmail,
-						local.supervisorEmail
-					);
-					supervisorPhone = pick(
-						request.supervisorPhone,
-						local.supervisorPhone
-					);
-					supervisorDepartment = pick(
-						request.supervisorDepartment,
-						local.supervisorDepartment
-					);
-					supervisorAdditionalContact = pick(
-						request.supervisorAdditionalContact,
-						local.supervisorAdditionalContact
-					);
-					evidenceType = request.evidenceType;
-					evidenceVersion = pick(
-						request.evidenceVersion,
-						local.evidenceVersion
-					);
-					confirmNewCompany = local.confirmNewCompany;
+					applyLocalDraftForExistingRequest(local, request, ready);
 				}
 			}
 		}
@@ -511,12 +606,59 @@
 		hydrated = true;
 	});
 
-	const enhanceFor =
-		(
-			kind: "step" | "documents" | "submit" | "discard",
-			clearOnSuccess = false
-		): SubmitFunction =>
-		() => {
+	const applySubmitResult = async (
+		result: ActionResult,
+		update: () => Promise<void>,
+		kind: "step" | "documents" | "submit" | "discard",
+		clearOnSuccess: boolean
+	) => {
+		if (result.type === "failure") {
+			const payload = Option.getOrNull(
+				Schema.decodeUnknownOption(stepFailureSchema)(result.data)
+			);
+
+			error = payload?.error ?? "Could not save this step. Try again.";
+			fieldErrors = payload?.fieldErrors ?? {};
+			duplicateMatches = [...(payload?.duplicateMatches ?? [])];
+
+			if (kind === "discard") {
+				discardError = error;
+			}
+
+			pending = "";
+
+			return;
+		}
+
+		if (result.type === "error") {
+			error = "Could not save this step. Try again.";
+
+			if (kind === "discard") {
+				discardError = error;
+			}
+
+			pending = "";
+
+			return;
+		}
+
+		if (clearOnSuccess) {
+			clearLocalDraft(draftOwner);
+		}
+
+		if (kind === "discard") {
+			discardOpen = false;
+		}
+
+		pending = "";
+		await update();
+	};
+
+	const enhanceFor = (
+		kind: "step" | "documents" | "submit" | "discard",
+		clearOnSuccess = false
+	) => {
+		const submit: SubmitFunction = () => {
 			pending = kind;
 			error = "";
 			fieldErrors = {};
@@ -527,50 +669,12 @@
 			}
 
 			return async ({ result, update }) => {
-				if (result.type === "failure") {
-					const payload = result.data as
-						| {
-								duplicateMatches?: DuplicateMatch[];
-								error?: string;
-								fieldErrors?: Record<string, string>;
-						  }
-						| undefined;
-
-					error = payload?.error ?? "Could not save this step. Try again.";
-					fieldErrors = payload?.fieldErrors ?? {};
-					duplicateMatches = payload?.duplicateMatches ?? [];
-
-					if (kind === "discard") {
-						discardError = error;
-					}
-
-					pending = "";
-					return;
-				}
-
-				if (result.type === "error") {
-					error = "Could not save this step. Try again.";
-
-					if (kind === "discard") {
-						discardError = error;
-					}
-
-					pending = "";
-					return;
-				}
-
-				if (clearOnSuccess) {
-					clearLocalDraft(draftOwner);
-				}
-
-				if (kind === "discard") {
-					discardOpen = false;
-				}
-
-				pending = "";
-				await update();
+				await applySubmitResult(result, update, kind, clearOnSuccess);
 			};
 		};
+
+		return submit;
+	};
 
 	const fillFromRepresentative = () => {
 		supervisorName = representativeFullName;
@@ -764,7 +868,7 @@
 							{@const active = step === item.number}
 							<li>
 								<a
-									href={stepUrl(item.number, requestSlug)}
+									href={resolve(toAppPath(stepUrl(item.number, requestSlug)))}
 									aria-current={active ? "step" : undefined}
 									class={cn(
 										"flex min-h-10 items-center gap-2.5 rounded-lg border px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
@@ -1037,111 +1141,111 @@
 									class="grid gap-4 sm:grid-cols-2"
 									oninput={() => (confirmNewCompany = false)}
 								>
-									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.registeredName ? "true" : undefined}>
+									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["registeredName"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-registered-name">Registered company name</Field.FieldLabel>
 										<Input
 											id="external-registered-name"
 											name="registeredName"
 											bind:value={companyRegisteredName}
-											aria-invalid={fieldErrors.registeredName ? "true" : undefined}
+											aria-invalid={fieldErrors["registeredName"] ? "true" : undefined}
 											maxlength={255}
 										/>
-										{#if fieldErrors.registeredName}
-											<Field.FieldError>{fieldErrors.registeredName}</Field.FieldError>
+										{#if fieldErrors["registeredName"]}
+											<Field.FieldError>{fieldErrors["registeredName"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.industry ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["industry"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-industry">Industry</Field.FieldLabel>
 										<Input
 											id="external-industry"
 											name="industry"
 											bind:value={companyIndustry}
-											aria-invalid={fieldErrors.industry ? "true" : undefined}
+											aria-invalid={fieldErrors["industry"] ? "true" : undefined}
 											maxlength={100}
 										/>
-										{#if fieldErrors.industry}
-											<Field.FieldError>{fieldErrors.industry}</Field.FieldError>
+										{#if fieldErrors["industry"]}
+											<Field.FieldError>{fieldErrors["industry"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.addressLine ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["addressLine"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-address-line">Street address</Field.FieldLabel>
 										<Input
 											id="external-address-line"
 											name="addressLine"
 											bind:value={companyAddressLine}
-											aria-invalid={fieldErrors.addressLine ? "true" : undefined}
+											aria-invalid={fieldErrors["addressLine"] ? "true" : undefined}
 											maxlength={200}
 										/>
-										{#if fieldErrors.addressLine}
-											<Field.FieldError>{fieldErrors.addressLine}</Field.FieldError>
+										{#if fieldErrors["addressLine"]}
+											<Field.FieldError>{fieldErrors["addressLine"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.cityMunicipality ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["cityMunicipality"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-city">City or municipality</Field.FieldLabel>
 										<Input
 											id="external-city"
 											name="cityMunicipality"
 											bind:value={companyCity}
-											aria-invalid={fieldErrors.cityMunicipality ? "true" : undefined}
+											aria-invalid={fieldErrors["cityMunicipality"] ? "true" : undefined}
 											maxlength={100}
 										/>
-										{#if fieldErrors.cityMunicipality}
-											<Field.FieldError>{fieldErrors.cityMunicipality}</Field.FieldError>
+										{#if fieldErrors["cityMunicipality"]}
+											<Field.FieldError>{fieldErrors["cityMunicipality"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.businessEmail ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["businessEmail"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-business-email">Business email address</Field.FieldLabel>
 										<Input
 											id="external-business-email"
 											name="businessEmail"
 											type="email"
 											bind:value={companyEmail}
-											aria-invalid={fieldErrors.businessEmail ? "true" : undefined}
+											aria-invalid={fieldErrors["businessEmail"] ? "true" : undefined}
 											maxlength={254}
 										/>
-										{#if fieldErrors.businessEmail}
-											<Field.FieldError>{fieldErrors.businessEmail}</Field.FieldError>
+										{#if fieldErrors["businessEmail"]}
+											<Field.FieldError>{fieldErrors["businessEmail"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.businessPhone ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["businessPhone"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-business-phone">Business phone number</Field.FieldLabel>
 										<Input
 											id="external-business-phone"
 											name="businessPhone"
 											type="tel"
 											bind:value={companyPhone}
-											aria-invalid={fieldErrors.businessPhone ? "true" : undefined}
+											aria-invalid={fieldErrors["businessPhone"] ? "true" : undefined}
 											maxlength={30}
 										/>
-										{#if fieldErrors.businessPhone}
-											<Field.FieldError>{fieldErrors.businessPhone}</Field.FieldError>
+										{#if fieldErrors["businessPhone"]}
+											<Field.FieldError>{fieldErrors["businessPhone"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.website ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["website"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-website">Website (optional)</Field.FieldLabel>
 										<Input
 											id="external-website"
 											name="website"
 											bind:value={companyWebsite}
-											aria-invalid={fieldErrors.website ? "true" : undefined}
+											aria-invalid={fieldErrors["website"] ? "true" : undefined}
 											maxlength={255}
 										/>
-										{#if fieldErrors.website}
-											<Field.FieldError>{fieldErrors.website}</Field.FieldError>
+										{#if fieldErrors["website"]}
+											<Field.FieldError>{fieldErrors["website"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.description ? "true" : undefined}>
+									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["description"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-description">Company description (optional)</Field.FieldLabel>
 										<Textarea
 											id="external-description"
 											name="description"
 											bind:value={companyDescription}
-											aria-invalid={fieldErrors.description ? "true" : undefined}
+											aria-invalid={fieldErrors["description"] ? "true" : undefined}
 											rows={3}
 											maxlength={2000}
 										/>
-										{#if fieldErrors.description}
-											<Field.FieldError>{fieldErrors.description}</Field.FieldError>
+										{#if fieldErrors["description"]}
+											<Field.FieldError>{fieldErrors["description"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
 									<Field.Field class="sm:col-span-2">
@@ -1154,58 +1258,58 @@
 											channel: email or phone.
 										</Field.FieldDescription>
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.representativeFullName ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["representativeFullName"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-rep-name">Representative full name</Field.FieldLabel>
 										<Input
 											id="external-rep-name"
 											name="representativeFullName"
 											bind:value={representativeFullName}
-											aria-invalid={fieldErrors.representativeFullName ? "true" : undefined}
+											aria-invalid={fieldErrors["representativeFullName"] ? "true" : undefined}
 											maxlength={150}
 										/>
-										{#if fieldErrors.representativeFullName}
-											<Field.FieldError>{fieldErrors.representativeFullName}</Field.FieldError>
+										{#if fieldErrors["representativeFullName"]}
+											<Field.FieldError>{fieldErrors["representativeFullName"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.representativePosition ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["representativePosition"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-rep-position">Representative position</Field.FieldLabel>
 										<Input
 											id="external-rep-position"
 											name="representativePosition"
 											bind:value={representativePosition}
-											aria-invalid={fieldErrors.representativePosition ? "true" : undefined}
+											aria-invalid={fieldErrors["representativePosition"] ? "true" : undefined}
 											maxlength={100}
 										/>
-										{#if fieldErrors.representativePosition}
-											<Field.FieldError>{fieldErrors.representativePosition}</Field.FieldError>
+										{#if fieldErrors["representativePosition"]}
+											<Field.FieldError>{fieldErrors["representativePosition"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.representativeEmail ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["representativeEmail"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-rep-email">Representative email address (optional)</Field.FieldLabel>
 										<Input
 											id="external-rep-email"
 											name="representativeEmail"
 											type="email"
 											bind:value={representativeEmail}
-											aria-invalid={fieldErrors.representativeEmail ? "true" : undefined}
+											aria-invalid={fieldErrors["representativeEmail"] ? "true" : undefined}
 											maxlength={254}
 										/>
-										{#if fieldErrors.representativeEmail}
-											<Field.FieldError>{fieldErrors.representativeEmail}</Field.FieldError>
+										{#if fieldErrors["representativeEmail"]}
+											<Field.FieldError>{fieldErrors["representativeEmail"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field data-invalid={fieldErrors.representativePhone ? "true" : undefined}>
+									<Field.Field data-invalid={fieldErrors["representativePhone"] ? "true" : undefined}>
 										<Field.FieldLabel for="external-rep-phone">Representative phone number (optional)</Field.FieldLabel>
 										<Input
 											id="external-rep-phone"
 											name="representativePhone"
 											type="tel"
 											bind:value={representativePhone}
-											aria-invalid={fieldErrors.representativePhone ? "true" : undefined}
+											aria-invalid={fieldErrors["representativePhone"] ? "true" : undefined}
 											maxlength={30}
 										/>
-										{#if fieldErrors.representativePhone}
-											<Field.FieldError>{fieldErrors.representativePhone}</Field.FieldError>
+										{#if fieldErrors["representativePhone"]}
+											<Field.FieldError>{fieldErrors["representativePhone"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
 								</Field.FieldGroup>
@@ -1292,41 +1396,41 @@
 						</div>
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.positionTitle ? "true" : undefined}>
+							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["positionTitle"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-position-title">Position title</Field.FieldLabel>
 								<Input
 									id="external-position-title"
 									name="positionTitle"
 									bind:value={positionTitle}
-									aria-invalid={fieldErrors.positionTitle ? "true" : undefined}
+									aria-invalid={fieldErrors["positionTitle"] ? "true" : undefined}
 									maxlength={200}
 								/>
-								{#if fieldErrors.positionTitle}
-									<Field.FieldError>{fieldErrors.positionTitle}</Field.FieldError>
+								{#if fieldErrors["positionTitle"]}
+									<Field.FieldError>{fieldErrors["positionTitle"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.responsibilities ? "true" : undefined}>
+							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["responsibilities"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-responsibilities">Responsibilities</Field.FieldLabel>
 								<Textarea
 									id="external-responsibilities"
 									name="responsibilities"
 									bind:value={responsibilities}
-									aria-invalid={fieldErrors.responsibilities ? "true" : undefined}
+									aria-invalid={fieldErrors["responsibilities"] ? "true" : undefined}
 									rows={4}
 									maxlength={5000}
 								/>
-								{#if fieldErrors.responsibilities}
-									<Field.FieldError>{fieldErrors.responsibilities}</Field.FieldError>
+								{#if fieldErrors["responsibilities"]}
+									<Field.FieldError>{fieldErrors["responsibilities"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.workLocation ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["workLocation"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-work-location">Onsite work location</Field.FieldLabel>
 								<div class="flex flex-col gap-2">
 									<Input
 										id="external-work-location"
 										name="workLocation"
 										bind:value={workLocation}
-										aria-invalid={fieldErrors.workLocation ? "true" : undefined}
+										aria-invalid={fieldErrors["workLocation"] ? "true" : undefined}
 										maxlength={200}
 									/>
 									<Button
@@ -1340,8 +1444,8 @@
 										Use company address
 									</Button>
 								</div>
-								{#if fieldErrors.workLocation}
-									<Field.FieldError>{fieldErrors.workLocation}</Field.FieldError>
+								{#if fieldErrors["workLocation"]}
+									<Field.FieldError>{fieldErrors["workLocation"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
 							<Field.Field>
@@ -1351,71 +1455,71 @@
 									This registration supports onsite internships only.
 								</Field.FieldDescription>
 							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.schedule ? "true" : undefined}>
+							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["schedule"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-schedule">Schedule</Field.FieldLabel>
 								<Textarea
 									id="external-schedule"
 									name="schedule"
 									bind:value={schedule}
-									aria-invalid={fieldErrors.schedule ? "true" : undefined}
+									aria-invalid={fieldErrors["schedule"] ? "true" : undefined}
 									rows={2}
 									maxlength={500}
 								/>
-								{#if fieldErrors.schedule}
-									<Field.FieldError>{fieldErrors.schedule}</Field.FieldError>
+								{#if fieldErrors["schedule"]}
+									<Field.FieldError>{fieldErrors["schedule"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.expectedStartDate ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["expectedStartDate"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-start-date">Expected start date (optional)</Field.FieldLabel>
 								<Input
 									id="external-start-date"
 									name="expectedStartDate"
 									type="date"
 									bind:value={expectedStartDate}
-									aria-invalid={fieldErrors.expectedStartDate ? "true" : undefined}
+									aria-invalid={fieldErrors["expectedStartDate"] ? "true" : undefined}
 								/>
-								{#if fieldErrors.expectedStartDate}
-									<Field.FieldError>{fieldErrors.expectedStartDate}</Field.FieldError>
+								{#if fieldErrors["expectedStartDate"]}
+									<Field.FieldError>{fieldErrors["expectedStartDate"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.expectedEndDate ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["expectedEndDate"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-end-date">Expected end date (optional)</Field.FieldLabel>
 								<Input
 									id="external-end-date"
 									name="expectedEndDate"
 									type="date"
 									bind:value={expectedEndDate}
-									aria-invalid={fieldErrors.expectedEndDate ? "true" : undefined}
+									aria-invalid={fieldErrors["expectedEndDate"] ? "true" : undefined}
 								/>
-								{#if fieldErrors.expectedEndDate}
-									<Field.FieldError>{fieldErrors.expectedEndDate}</Field.FieldError>
+								{#if fieldErrors["expectedEndDate"]}
+									<Field.FieldError>{fieldErrors["expectedEndDate"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.allowance ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["allowance"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-allowance">Allowance (optional)</Field.FieldLabel>
 								<Input
 									id="external-allowance"
 									name="allowance"
 									bind:value={allowance}
-									aria-invalid={fieldErrors.allowance ? "true" : undefined}
+									aria-invalid={fieldErrors["allowance"] ? "true" : undefined}
 									maxlength={120}
 									placeholder="For example, ₱300 per day or unpaid"
 								/>
-								{#if fieldErrors.allowance}
-									<Field.FieldError>{fieldErrors.allowance}</Field.FieldError>
+								{#if fieldErrors["allowance"]}
+									<Field.FieldError>{fieldErrors["allowance"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.notes ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["notes"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-notes">Notes for the school (optional)</Field.FieldLabel>
 								<Input
 									id="external-notes"
 									name="notes"
 									bind:value={notes}
-									aria-invalid={fieldErrors.notes ? "true" : undefined}
+									aria-invalid={fieldErrors["notes"] ? "true" : undefined}
 									maxlength={4000}
 								/>
-								{#if fieldErrors.notes}
-									<Field.FieldError>{fieldErrors.notes}</Field.FieldError>
+								{#if fieldErrors["notes"]}
+									<Field.FieldError>{fieldErrors["notes"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
 						</Field.FieldGroup>
@@ -1486,58 +1590,58 @@
 						</div>
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field data-invalid={fieldErrors.supervisorName ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorName"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-name">Supervisor name</Field.FieldLabel>
 								<Input
 									id="external-supervisor-name"
 									name="supervisorName"
 									bind:value={supervisorName}
-									aria-invalid={fieldErrors.supervisorName ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorName"] ? "true" : undefined}
 									maxlength={150}
 								/>
-								{#if fieldErrors.supervisorName}
-									<Field.FieldError>{fieldErrors.supervisorName}</Field.FieldError>
+								{#if fieldErrors["supervisorName"]}
+									<Field.FieldError>{fieldErrors["supervisorName"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.supervisorPosition ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorPosition"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-position">Supervisor position</Field.FieldLabel>
 								<Input
 									id="external-supervisor-position"
 									name="supervisorPosition"
 									bind:value={supervisorPosition}
-									aria-invalid={fieldErrors.supervisorPosition ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorPosition"] ? "true" : undefined}
 									maxlength={100}
 								/>
-								{#if fieldErrors.supervisorPosition}
-									<Field.FieldError>{fieldErrors.supervisorPosition}</Field.FieldError>
+								{#if fieldErrors["supervisorPosition"]}
+									<Field.FieldError>{fieldErrors["supervisorPosition"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.supervisorEmail ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorEmail"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-email">Supervisor email address (optional)</Field.FieldLabel>
 								<Input
 									id="external-supervisor-email"
 									name="supervisorEmail"
 									type="email"
 									bind:value={supervisorEmail}
-									aria-invalid={fieldErrors.supervisorEmail ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorEmail"] ? "true" : undefined}
 									maxlength={254}
 								/>
-								{#if fieldErrors.supervisorEmail}
-									<Field.FieldError>{fieldErrors.supervisorEmail}</Field.FieldError>
+								{#if fieldErrors["supervisorEmail"]}
+									<Field.FieldError>{fieldErrors["supervisorEmail"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.supervisorPhone ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorPhone"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-phone">Supervisor phone number (optional)</Field.FieldLabel>
 								<Input
 									id="external-supervisor-phone"
 									name="supervisorPhone"
 									type="tel"
 									bind:value={supervisorPhone}
-									aria-invalid={fieldErrors.supervisorPhone ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorPhone"] ? "true" : undefined}
 									maxlength={30}
 								/>
-								{#if fieldErrors.supervisorPhone}
-									<Field.FieldError>{fieldErrors.supervisorPhone}</Field.FieldError>
+								{#if fieldErrors["supervisorPhone"]}
+									<Field.FieldError>{fieldErrors["supervisorPhone"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
 							<Field.Field>
@@ -1547,30 +1651,30 @@
 								</Field.FieldDescription>
 							</Field.Field>
 							<Field.Field />
-							<Field.Field data-invalid={fieldErrors.supervisorDepartment ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorDepartment"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-department">Department (optional)</Field.FieldLabel>
 								<Input
 									id="external-supervisor-department"
 									name="supervisorDepartment"
 									bind:value={supervisorDepartment}
-									aria-invalid={fieldErrors.supervisorDepartment ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorDepartment"] ? "true" : undefined}
 									maxlength={100}
 								/>
-								{#if fieldErrors.supervisorDepartment}
-									<Field.FieldError>{fieldErrors.supervisorDepartment}</Field.FieldError>
+								{#if fieldErrors["supervisorDepartment"]}
+									<Field.FieldError>{fieldErrors["supervisorDepartment"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.supervisorAdditionalContact ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["supervisorAdditionalContact"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-supervisor-extra">Additional contact (optional)</Field.FieldLabel>
 								<Input
 									id="external-supervisor-extra"
 									name="supervisorAdditionalContact"
 									bind:value={supervisorAdditionalContact}
-									aria-invalid={fieldErrors.supervisorAdditionalContact ? "true" : undefined}
+									aria-invalid={fieldErrors["supervisorAdditionalContact"] ? "true" : undefined}
 									maxlength={200}
 								/>
-								{#if fieldErrors.supervisorAdditionalContact}
-									<Field.FieldError>{fieldErrors.supervisorAdditionalContact}</Field.FieldError>
+								{#if fieldErrors["supervisorAdditionalContact"]}
+									<Field.FieldError>{fieldErrors["supervisorAdditionalContact"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
 						</Field.FieldGroup>
@@ -1665,18 +1769,18 @@
 						{/if}
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field data-invalid={fieldErrors.evidenceType ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["evidenceType"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-evidence-type">Evidence type</Field.FieldLabel>
 								<Select.Root
 									type="single"
 									name="evidenceType"
 									bind:value={evidenceType}
-									items={evidenceTypeOptions}
+									items={[...evidenceTypeOptions]}
 								>
 									<Select.Trigger
 										id="external-evidence-type"
 										class="h-10 w-full justify-between"
-										aria-invalid={fieldErrors.evidenceType ? "true" : undefined}
+										aria-invalid={fieldErrors["evidenceType"] ? "true" : undefined}
 									>
 										<Select.Value placeholder="Choose evidence type" />
 									</Select.Trigger>
@@ -1690,25 +1794,25 @@
 										</Select.Group>
 									</Select.Content>
 								</Select.Root>
-								{#if fieldErrors.evidenceType}
-									<Field.FieldError>{fieldErrors.evidenceType}</Field.FieldError>
+								{#if fieldErrors["evidenceType"]}
+									<Field.FieldError>{fieldErrors["evidenceType"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={fieldErrors.evidenceVersion ? "true" : undefined}>
+							<Field.Field data-invalid={fieldErrors["evidenceVersion"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-evidence-version">Evidence version label</Field.FieldLabel>
 								<Input
 									id="external-evidence-version"
 									name="evidenceVersion"
 									bind:value={evidenceVersion}
-									aria-invalid={fieldErrors.evidenceVersion ? "true" : undefined}
+									aria-invalid={fieldErrors["evidenceVersion"] ? "true" : undefined}
 									maxlength={100}
 									placeholder="For example, signed copy dated 1 Dec 2026"
 								/>
-								{#if fieldErrors.evidenceVersion}
-									<Field.FieldError>{fieldErrors.evidenceVersion}</Field.FieldError>
+								{#if fieldErrors["evidenceVersion"]}
+									<Field.FieldError>{fieldErrors["evidenceVersion"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors.proofFile ? "true" : undefined}>
+							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["proofFile"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-proof-file">
 									Proof of acceptance file{existingProof ? " (optional)" : ""}
 								</Field.FieldLabel>
@@ -1717,15 +1821,15 @@
 									name="proofFile"
 									type="file"
 									accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-									aria-invalid={fieldErrors.proofFile ? "true" : undefined}
+									aria-invalid={fieldErrors["proofFile"] ? "true" : undefined}
 								/>
 								<Field.FieldDescription>
 									PDF, JPG or PNG up to 10 MB. {existingProof
 										? "Leave empty to keep the current proof or upload a new version to replace it."
 										: "Required before the draft can be sent for review."}
 								</Field.FieldDescription>
-								{#if fieldErrors.proofFile}
-									<Field.FieldError>{fieldErrors.proofFile}</Field.FieldError>
+								{#if fieldErrors["proofFile"]}
+									<Field.FieldError>{fieldErrors["proofFile"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
 						</Field.FieldGroup>
@@ -1819,7 +1923,7 @@
 											</p>
 										{/if}
 										<a
-											href={stepUrl(1, currentRequest.slug)}
+											href={resolve(toAppPath(stepUrl(1, currentRequest.slug)))}
 											class="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
 										>
 											Edit company
@@ -1848,7 +1952,7 @@
 											· Allowance: {currentRequest.allowance || "Not stated"}
 										</p>
 										<a
-											href={stepUrl(2, currentRequest.slug)}
+											href={resolve(toAppPath(stepUrl(2, currentRequest.slug)))}
 											class="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
 										>
 											Edit internship
@@ -1871,7 +1975,7 @@
 											</p>
 										{/if}
 										<a
-											href={stepUrl(3, currentRequest.slug)}
+											href={resolve(toAppPath(stepUrl(3, currentRequest.slug)))}
 											class="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
 										>
 											Edit supervisor
@@ -1890,7 +1994,7 @@
 											</p>
 										{/if}
 										<a
-											href={stepUrl(4, currentRequest.slug)}
+											href={resolve(toAppPath(stepUrl(4, currentRequest.slug)))}
 											class="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
 										>
 											Edit documents and proof

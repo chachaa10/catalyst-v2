@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -298,7 +299,7 @@
 					<Empty.Description>The page you’re looking for doesn’t exist or has moved.</Empty.Description>
 				</Empty.Header>
 				<Empty.Content>
-					<a href={resolve("/")} class={buttonVariants({ variant: "default" })}>Back to home</a>
+					<a href={resolve(toAppPath("/"))} class={buttonVariants({ variant: "default" })}>Back to home</a>
 				</Empty.Content>
 			</Empty.Root>
 		{/snippet}

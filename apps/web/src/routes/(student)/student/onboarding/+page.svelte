@@ -1,6 +1,5 @@
 <script lang="ts">
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import type { ProfileActionData } from "#lib/features/student/account/profile/types.ts";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import PersonalStep from "#lib/features/student/onboarding/personal-step.svelte";
 	import PreferencesStep from "#lib/features/student/onboarding/preferences-step.svelte";

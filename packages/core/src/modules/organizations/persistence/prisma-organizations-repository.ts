@@ -40,10 +40,7 @@ import {
 } from "@core/modules/organizations/domain/company-policy";
 import { slugify, toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Predicate } from "effect";
 
 const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
@@ -1084,42 +1081,40 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies OrganizationsRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: OrganizationsRepositoryPort
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: OrganizationsRepositoryPort) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createOrganizationsRepositoryFor(db)));
 
 export const createPrismaOrganizationsRepository = () => {
-    const repository: OrganizationsRepositoryPort = {
-      actorIsActiveEmployer: (input) =>
-        runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
-      decideCompany: (input) =>
-        runOnRepository((repo) => repo.decideCompany(input)),
-      decideMembership: (input) =>
-        runOnRepository((repo) => repo.decideMembership(input)),
-      findCompaniesByAddress: (input) =>
-        runOnRepository((repo) => repo.findCompaniesByAddress(input)),
-      getCompany: (id, viewer) =>
-        runOnRepository((repo) => repo.getCompany(id, viewer)),
-      listCompanies: (query) =>
-        runOnRepository((repo) => repo.listCompanies(query)),
-      listCompanyPlacements: (input) =>
-        runOnRepository((repo) => repo.listCompanyPlacements(input)),
-      listMemberships: (query) =>
-        runOnRepository((repo) => repo.listMemberships(query)),
-      listOwnMemberships: (input) =>
-        runOnRepository((repo) => repo.listOwnMemberships(input)),
-      membershipIsActive: (input) =>
-        runOnRepository((repo) => repo.membershipIsActive(input)),
-      registerEmployer: (input) =>
-        runOnRepository((repo) => repo.registerEmployer(input)),
-      requestMembership: (input) =>
-        runOnRepository((repo) => repo.requestMembership(input)),
-      resubmitCompany: (input) =>
-        runOnRepository((repo) => repo.resubmitCompany(input)),
-      signupEmployer: (input) =>
-        runOnRepository((repo) => repo.signupEmployer(input)),
-    };
-
-    return repository;
+  const repository: OrganizationsRepositoryPort = {
+    actorIsActiveEmployer: (input) =>
+      runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
+    decideCompany: (input) =>
+      runOnRepository((repo) => repo.decideCompany(input)),
+    decideMembership: (input) =>
+      runOnRepository((repo) => repo.decideMembership(input)),
+    findCompaniesByAddress: (input) =>
+      runOnRepository((repo) => repo.findCompaniesByAddress(input)),
+    getCompany: (id, viewer) =>
+      runOnRepository((repo) => repo.getCompany(id, viewer)),
+    listCompanies: (query) =>
+      runOnRepository((repo) => repo.listCompanies(query)),
+    listCompanyPlacements: (input) =>
+      runOnRepository((repo) => repo.listCompanyPlacements(input)),
+    listMemberships: (query) =>
+      runOnRepository((repo) => repo.listMemberships(query)),
+    listOwnMemberships: (input) =>
+      runOnRepository((repo) => repo.listOwnMemberships(input)),
+    membershipIsActive: (input) =>
+      runOnRepository((repo) => repo.membershipIsActive(input)),
+    registerEmployer: (input) =>
+      runOnRepository((repo) => repo.registerEmployer(input)),
+    requestMembership: (input) =>
+      runOnRepository((repo) => repo.requestMembership(input)),
+    resubmitCompany: (input) =>
+      runOnRepository((repo) => repo.resubmitCompany(input)),
+    signupEmployer: (input) =>
+      runOnRepository((repo) => repo.signupEmployer(input)),
   };
+
+  return repository;
+};

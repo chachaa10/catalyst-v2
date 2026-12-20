@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { Effect, Option } from "effect";
+import { Option, Schema } from "effect";
 
 import { weekNumberFor } from "./records-workflow";
 import {
@@ -56,49 +56,54 @@ export interface WarDerivedDay {
   readonly worked: boolean;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const warSummarySchema = Schema.Struct({
+  accomplishments: Schema.Record(Schema.String, Schema.String),
+  warV: Schema.Literal(warSummaryVersion),
+});
 
-const parseJsonValue = (value: string): unknown =>
-  Option.getOrElse(
-    Effect.runSync(
-      Effect.option(
-        Effect.try({
-          catch: () => null,
-          try: () => JSON.parse(value) as unknown,
-        })
-      )
-    ),
-    () => null
-  );
+const decodeWarSummaryJson = Schema.decodeOption(
+  Schema.fromJsonString(warSummarySchema)
+);
 
-export const decodeWarSummary = (
-  summary: string | null | undefined
-): WarSummaryDecoded => {
+const emptyWarSummary: WarSummaryDecoded = {
+  accomplishments: {},
+  legacySummary: null,
+};
+
+export const decodeWarSummary = (summary: string | null | undefined) => {
   const raw = summary?.trim() ?? "";
 
   if (raw.length === 0) {
-    return { accomplishments: {}, legacySummary: null };
+    return emptyWarSummary;
   }
 
-  const parsed = parseJsonValue(raw);
+  const parsed = decodeWarSummaryJson(raw);
 
-  if (
-    isRecord(parsed) &&
-    parsed["warV"] === warSummaryVersion &&
-    isRecord(parsed["accomplishments"])
-  ) {
-    const entries = Object.entries(parsed["accomplishments"]).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string"
-    );
-
+  if (Option.isSome(parsed)) {
     return {
-      accomplishments: Object.fromEntries(entries),
+      accomplishments: parsed.value.accomplishments,
       legacySummary: null,
-    };
+    } satisfies WarSummaryDecoded;
   }
 
-  return { accomplishments: {}, legacySummary: raw };
+  const legacy: WarSummaryDecoded = {
+    accomplishments: {},
+    legacySummary: raw,
+  };
+
+  return legacy;
+};
+
+const compareText = (left: string, right: string) => {
+  if (left < right) {
+    return -1;
+  }
+
+  if (left > right) {
+    return 1;
+  }
+
+  return 0;
 };
 
 export const encodeWarSummary = (
@@ -107,7 +112,7 @@ export const encodeWarSummary = (
   const entries = Object.entries(accomplishments)
     .map(([date, value]) => [date, value.trim()] as const)
     .filter(([, value]) => value.length > 0)
-    .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    .toSorted(([left], [right]) => compareText(left, right));
 
   return JSON.stringify({
     warV: warSummaryVersion,
@@ -115,7 +120,7 @@ export const encodeWarSummary = (
   });
 };
 
-export const normalizeWarWeek = (value: string): string | null => {
+export const normalizeWarWeek = (value: string) => {
   const trimmed = value.trim();
 
   return isValidDateOnly(trimmed) ? startOfWeekDateOnly(trimmed) : null;
@@ -124,8 +129,15 @@ export const normalizeWarWeek = (value: string): string | null => {
 export const warWeekEnd = (weekStart: string) =>
   addDaysToDateOnly(weekStart, 6);
 
-export const warWeekDays = (weekStart: string): string[] =>
-  Array.from({ length: 7 }, (_, index) => addDaysToDateOnly(weekStart, index));
+export const warWeekDays = (weekStart: string) => {
+  const days: string[] = [];
+
+  for (let index = 0; index < 7; index += 1) {
+    days.push(addDaysToDateOnly(weekStart, index));
+  }
+
+  return days;
+};
 
 export const warWeekNumber = (officialStartDate: string, weekStart: string) =>
   weekNumberFor(dateOnlyToUtc(officialStartDate), dateOnlyToUtc(weekStart));
@@ -149,7 +161,7 @@ export const warUpperDate = (input: {
 export const warAuthorizedWeekStarts = (input: {
   officialStartDate: string;
   upperDate: string;
-}): string[] => {
+}) => {
   const first = startOfWeekDateOnly(input.officialStartDate);
   const last = startOfWeekDateOnly(input.upperDate);
 
@@ -177,7 +189,7 @@ export const warDateAuthorized = (input: {
 export const deriveWarDays = (
   weekStart: string,
   records: readonly WarTimeRecordFact[]
-): WarDerivedDay[] => {
+) => {
   const byDate = new Map<string, WarTimeRecordFact[]>();
 
   for (const record of records) {
@@ -193,10 +205,10 @@ export const deriveWarDays = (
         return left.timeIn < right.timeIn ? -1 : 1;
       }
 
-      return left.slug < right.slug ? -1 : left.slug > right.slug ? 1 : 0;
+      return compareText(left.slug, right.slug);
     });
 
-    const first = dayRecords[0];
+    const [first] = dayRecords;
     const last = dayRecords.at(-1);
 
     return {
@@ -218,7 +230,7 @@ export const deriveWarDays = (
   });
 };
 
-export const warAccomplishmentProblem = (value: string): string | null => {
+export const warAccomplishmentProblem = (value: string) => {
   const text = value.trim();
 
   if (text.length === 0) {
@@ -266,9 +278,7 @@ export const warContentHash = (input: {
       accomplishments: (input.accomplishments[day.date] ?? "").trim(),
       date: day.date,
       timeRecords: day.records
-        .toSorted((left, right) =>
-          left.slug < right.slug ? -1 : left.slug > right.slug ? 1 : 0
-        )
+        .toSorted((left, right) => compareText(left.slug, right.slug))
         .map((record) => ({
           id: record.slug,
           renderedMinutes: record.renderedMinutes,
@@ -286,7 +296,7 @@ export const warContentHash = (input: {
 export const warStatusEditable = (status: string) =>
   editableWarStatuses.some((candidate) => candidate === status);
 
-export const warLockedReason = (status: string): string | null => {
+export const warLockedReason = (status: string) => {
   if (status === "submitted") {
     return "This report is waiting for adviser review. It is locked until your adviser returns it with feedback or approves it.";
   }
@@ -298,7 +308,7 @@ export const warLockedReason = (status: string): string | null => {
   return null;
 };
 
-export const warNotEditableReason = (status: string): string | null => {
+export const warNotEditableReason = (status: string) => {
   if (status === "submitted") {
     return "This report is already waiting for adviser review. Your adviser returns it with feedback or approves it.";
   }
@@ -324,7 +334,7 @@ export const warCanSubmitFrom = (status: string | null) =>
       warSubmitStatuses.some((allowed) => allowed === candidate)
   );
 
-export const warRecordStatusLabel = (status: string): string => {
+export const warRecordStatusLabel = (status: string) => {
   if (status === "approved") {
     return "Approved";
   }
@@ -348,9 +358,7 @@ export type WarAccomplishmentProblemReason =
   | "war_accomplishment_missing"
   | "war_accomplishment_too_short";
 
-export const warAccomplishmentProblemReason = (
-  value: string
-): WarAccomplishmentProblemReason | null => {
+export const warAccomplishmentProblemReason = (value: string) => {
   const text = value.trim();
 
   if (text.length === 0) {
@@ -372,7 +380,7 @@ export interface WarCompletionIssue {
 export const warCompletionIssueReasons = (
   days: readonly WarDerivedDay[],
   accomplishments: Readonly<Record<string, string>>
-): WarCompletionIssue[] => {
+) => {
   const issues: WarCompletionIssue[] = [];
 
   for (const day of days) {

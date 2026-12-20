@@ -1,167 +1,215 @@
 import {
-	formatStudentDate,
-	formatStudentMinutes,
+  formatStudentDate,
+  formatStudentMinutes,
 } from "#lib/features/student/format.ts";
 
-import type { StatusTone } from "#lib/components/app/types.ts";
+export const reportStatusLabel = (status: string) => {
+  if (status === "approved") {
+    return "Approved";
+  }
 
-const statusLabels: Record<string, string> = {
-	approved: "Approved",
-	draft: "Draft",
-	needs_revision: "Needs revision",
-	none: "Not started",
-	rejected: "Rejected",
-	submitted: "Submitted",
+  if (status === "draft") {
+    return "Draft";
+  }
+
+  if (status === "needs_revision") {
+    return "Needs revision";
+  }
+
+  if (status === "rejected") {
+    return "Rejected";
+  }
+
+  if (status === "submitted") {
+    return "Submitted";
+  }
+
+  return "Not started";
 };
 
-const timeStatusLabels: Record<string, string> = {
-	approved: "Approved",
-	draft: "Draft",
-	needs_revision: "Needs revision",
-	rejected: "Rejected",
-	submitted: "Submitted",
-	voided: "Voided",
+export const timeStatusLabel = (status: string) => {
+  if (status === "approved") {
+    return "Approved";
+  }
+
+  if (status === "draft") {
+    return "Draft";
+  }
+
+  if (status === "needs_revision") {
+    return "Needs revision";
+  }
+
+  if (status === "rejected") {
+    return "Rejected";
+  }
+
+  if (status === "submitted") {
+    return "Submitted";
+  }
+
+  if (status === "voided") {
+    return "Voided";
+  }
+
+  return status;
 };
 
-const historyLabels: Record<string, string> = {
-	"weekly_report.draft": "Draft generated",
-	"weekly_report.draft_save": "Draft saved",
-	"weekly_report.record": "Approved for credit",
-	"weekly_report.reject": "Rejected",
-	"weekly_report.rejected": "Rejected",
-	"weekly_report.return": "Returned for revision",
-	"weekly_report.submit": "Signed report submitted",
+export const reportStatusTone = (status: string) => {
+  if (status === "approved") {
+    return "success";
+  }
+
+  if (status === "submitted") {
+    return "active";
+  }
+
+  if (status === "needs_revision") {
+    return "attention";
+  }
+
+  if (status === "rejected") {
+    return "danger";
+  }
+
+  return "neutral";
 };
 
-export const reportStatusLabel = (status: string) =>
-	statusLabels[status] ?? "Not started";
+export const timeStatusTone = (status: string) => {
+  if (status === "approved") {
+    return "success";
+  }
 
-export const timeStatusLabel = (status: string) =>
-	timeStatusLabels[status] ?? status;
+  if (status === "submitted") {
+    return "active";
+  }
 
-export const reportStatusTone = (status: string): StatusTone => {
-	if (status === "approved") {
-		return "success";
-	}
+  if (status === "needs_revision") {
+    return "attention";
+  }
 
-	if (status === "submitted") {
-		return "active";
-	}
+  if (status === "rejected" || status === "voided") {
+    return "danger";
+  }
 
-	if (status === "needs_revision") {
-		return "attention";
-	}
-
-	if (status === "rejected") {
-		return "danger";
-	}
-
-	return "neutral";
+  return "neutral";
 };
 
-export const timeStatusTone = (status: string): StatusTone => {
-	if (status === "approved") {
-		return "success";
-	}
+export const historyEventLabel = (action: string) => {
+  if (action === "weekly_report.draft") {
+    return "Draft generated";
+  }
 
-	if (status === "submitted") {
-		return "active";
-	}
+  if (action === "weekly_report.draft_save") {
+    return "Draft saved";
+  }
 
-	if (status === "needs_revision") {
-		return "attention";
-	}
+  if (action === "weekly_report.record") {
+    return "Approved for credit";
+  }
 
-	if (status === "rejected" || status === "voided") {
-		return "danger";
-	}
+  if (
+    action === "weekly_report.reject" ||
+    action === "weekly_report.rejected"
+  ) {
+    return "Rejected";
+  }
 
-	return "neutral";
+  if (action === "weekly_report.return") {
+    return "Returned for revision";
+  }
+
+  if (action === "weekly_report.submit") {
+    return "Signed report submitted";
+  }
+
+  return action;
 };
-
-export const historyEventLabel = (action: string) =>
-	historyLabels[action] ?? action;
 
 export const formatWeekRange = (weekStart: string, weekEnd: string) =>
-	`${formatStudentDate(weekStart)} – ${formatStudentDate(weekEnd)}`;
+  `${formatStudentDate(weekStart)} – ${formatStudentDate(weekEnd)}`;
 
 export const minuteLabel = formatStudentMinutes;
 
 const weekdayFormat = new Intl.DateTimeFormat("en-PH", {
-	day: "numeric",
-	month: "short",
-	timeZone: "UTC",
-	weekday: "long",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+  weekday: "long",
 });
 
 export const dayLabel = (date: string) => {
-	const [year = 1970, month = 1, day = 1] = date.split("-").map(Number);
+  const [year = 1970, month = 1, day = 1] = date.split("-").map(Number);
 
-	return weekdayFormat.format(new Date(Date.UTC(year, month - 1, day)));
+  return weekdayFormat.format(new Date(Date.UTC(year, month - 1, day)));
 };
 
 export const weekHref = (weekStart: string) => `/student/war/${weekStart}`;
 
 export const printHref = (weekStart: string) =>
-	`/student/war/${weekStart}/print`;
+  `/student/war/${weekStart}/print`;
 
 export const timeHref = (weekStart: string, date: string) =>
-	`/student/time-records?week=${encodeURIComponent(weekStart)}&date=${encodeURIComponent(date)}`;
+  `/student/time-records?week=${encodeURIComponent(weekStart)}&date=${encodeURIComponent(date)}`;
 
 export const fileSizeLabel = (bytes: number) => {
-	if (bytes < 1024) {
-		return `${bytes} B`;
-	}
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
 
-	if (bytes < 1024 * 1024) {
-		return `${(bytes / 1024).toFixed(1)} KB`;
-	}
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
 
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 const statusOrder = [
-	"approved",
-	"submitted",
-	"needs_revision",
-	"rejected",
-	"draft",
+  "approved",
+  "submitted",
+  "needs_revision",
+  "rejected",
+  "draft",
 ] as const;
 
 export const timeRecordSummary = (
-	statusCounts: Readonly<Record<string, number>>,
-	totalMinutes: number,
-	hasTimeRecords: boolean
+  statusCounts: Readonly<Record<string, number>>,
+  totalMinutes: number,
+  hasTimeRecords: boolean
 ) => {
-	if (!hasTimeRecords) {
-		return "No time records";
-	}
+  if (!hasTimeRecords) {
+    return "No time records";
+  }
 
-	const parts = statusOrder
-		.filter((status) => (statusCounts[status] ?? 0) > 0)
-		.map(
-			(status) =>
-				`${statusCounts[status]} ${timeStatusLabel(status).toLowerCase()}`
-		);
+  const parts = statusOrder.flatMap((status) => {
+    const count = statusCounts[status] ?? 0;
 
-	return `${minuteLabel(totalMinutes)} · ${parts.join(", ")}`;
+    return count > 0
+      ? [`${count} ${timeStatusLabel(status).toLowerCase()}`]
+      : [];
+  });
+
+  return `${minuteLabel(totalMinutes)} · ${parts.join(", ")}`;
 };
 
 export const weekActionLabel = (input: {
-	hasTimeRecords: boolean;
-	reportStatus: string | null;
+  hasTimeRecords: boolean;
+  reportStatus: string | null;
 }) => {
-	if (input.reportStatus === "draft") {
-		return "Resume draft";
-	}
+  if (input.reportStatus === "draft") {
+    return "Resume draft";
+  }
 
-	if (input.reportStatus === "needs_revision" || input.reportStatus === "rejected") {
-		return "Revise report";
-	}
+  if (
+    input.reportStatus === "needs_revision" ||
+    input.reportStatus === "rejected"
+  ) {
+    return "Revise report";
+  }
 
-	if (input.reportStatus === "submitted" || input.reportStatus === "approved") {
-		return "View report";
-	}
+  if (input.reportStatus === "submitted" || input.reportStatus === "approved") {
+    return "View report";
+  }
 
-	return input.hasTimeRecords ? "Start report" : "Open week";
+  return input.hasTimeRecords ? "Start report" : "Open week";
 };

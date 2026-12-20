@@ -25,16 +25,23 @@
 	const waitingVersions = $derived(
 		detail.templateVersions.filter((version) => !version.ready)
 	);
+
 	const waitingVersionNumbers = $derived(
 		waitingVersions.map((version) => version.version).join(", ")
 	);
-	const waitingVersionNote = $derived(
-		waitingVersions.length === 0
-			? "The assigned template is being checked."
-			: waitingVersions.length === 1
-				? `Version ${waitingVersionNumbers} is being checked.`
-				: `Versions ${waitingVersionNumbers} are being checked.`
-	);
+
+	const waitingVersionNote = $derived.by(() => {
+		if (waitingVersions.length === 0) {
+			return "The assigned template is being checked.";
+		}
+
+		if (waitingVersions.length === 1) {
+			return `Version ${waitingVersionNumbers} is being checked.`;
+		}
+
+		return `Versions ${waitingVersionNumbers} are being checked.`;
+	});
+
 	const pendingVersions = $derived.by(() => {
 		const current = detail.template;
 
@@ -46,16 +53,22 @@
 			(version) => !version.ready && version.version > current.version
 		);
 	});
+
 	const pendingVersionNumbers = $derived(
 		pendingVersions.map((version) => version.version).join(", ")
 	);
-	const pendingVersionNote = $derived(
-		pendingVersions.length === 0
-			? ""
-			: pendingVersions.length === 1
-				? `Version ${pendingVersionNumbers} is being checked and is not available yet.`
-				: `Versions ${pendingVersionNumbers} are being checked and are not available yet.`
-	);
+
+	const pendingVersionNote = $derived.by(() => {
+		if (pendingVersions.length === 0) {
+			return "";
+		}
+
+		if (pendingVersions.length === 1) {
+			return `Version ${pendingVersionNumbers} is being checked and is not available yet.`;
+		}
+
+		return `Versions ${pendingVersionNumbers} are being checked and are not available yet.`;
+	});
 </script>
 
 <aside

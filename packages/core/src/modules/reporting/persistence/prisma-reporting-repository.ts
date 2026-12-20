@@ -46,10 +46,7 @@ import type {
 import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Predicate, Schema } from "effect";
 
@@ -2065,9 +2062,7 @@ const createReportingRepositoryFor = (db: Db) => {
 };
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: ReportingRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: ReportingRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createReportingRepositoryFor(db)));
 
 export const createPrismaReportingRepository = () => {

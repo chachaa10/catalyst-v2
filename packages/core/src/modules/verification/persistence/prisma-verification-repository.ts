@@ -24,10 +24,7 @@ import {
   caseAgeDays,
 } from "@core/modules/verification/domain/case-policy";
 import { toBigIntId } from "@core/shared/keys";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
@@ -597,9 +594,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
   }) satisfies VerificationRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: VerificationRepositoryPort
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: VerificationRepositoryPort) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createVerificationRepositoryFor(db)));
 
 export const createPrismaVerificationRepository = () => {

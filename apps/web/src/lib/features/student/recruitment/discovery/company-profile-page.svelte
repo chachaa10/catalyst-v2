@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
@@ -11,9 +13,9 @@
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 
 	import type { CompanyProfileData } from "./types.ts";
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
-	import { allowanceSummary } from "../shared/format.ts";
+	import { allowanceSummary } from "#lib/features/student/recruitment/shared/format.ts";
 	import {
 		buildPostingHref,
 		postingKeySkills,
@@ -102,7 +104,7 @@
 						<dd class="mt-1 text-sm font-medium">
 							{#if websiteHref}
 								<a
-									href={websiteHref}
+									href={resolve(toAppPath(websiteHref))}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="inline-flex items-center gap-1 break-all text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -151,7 +153,7 @@
 						).slice(0, 3)}
 						<li>
 							<a
-								href={buildPostingHref(posting.slug)}
+								href={resolve(toAppPath(buildPostingHref(posting.slug)))}
 								class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 							>
 								<div class="flex flex-wrap items-start justify-between gap-2">

@@ -32,47 +32,59 @@ export const isStudentNoticeCategoryKey = (
 ): value is StudentNoticeCategoryKey =>
   studentNoticeCategoryKeys.some((key) => key === value);
 
-export const studentNoticeCategoryLabel = (
-  key: StudentNoticeCategoryKey
-) =>
+export const studentNoticeCategoryLabel = (key: StudentNoticeCategoryKey) =>
   studentNoticeCategoryDefinitions.find((category) => category.key === key)
     ?.label ?? "Support";
 
-export const studentNoticeCategoryForType = (
-  notificationType: string
-): StudentNoticeCategoryKey => {
+export const studentNoticeCategoryForType = (notificationType: string) => {
   switch (notificationType) {
     case "account_activation":
-    case "correction_request":
+    case "correction_request": {
       return "account";
+    }
+
     case "application":
-    case "offer":
+    case "offer": {
       return "applications";
-    case "external_placement":
+    }
+
+    case "external_placement": {
       return "external-internship";
+    }
+
     case "deployment":
-    case "termination":
+    case "termination": {
       return "placement";
+    }
+
     case "document_review":
-    case "deadline":
+    case "deadline": {
       return "requirements";
-    case "time_record_review":
+    }
+
+    case "time_record_review": {
       return "attendance";
-    case "weekly_report_review":
+    }
+
+    case "weekly_report_review": {
       return "weekly-reports";
-    case "completion":
+    }
+
+    case "completion": {
       return "completion";
-    case "new_message":
+    }
+
+    case "new_message": {
       return "messages";
-    case "announcement":
+    }
+
+    case "announcement": {
       return "announcements";
-    case "company_verification":
-    case "company_suspension":
-    case "employer_claim":
-    case "posting_review":
-    case "support":
-    default:
+    }
+
+    default: {
       return "support";
+    }
   }
 };
 
@@ -137,10 +149,7 @@ export const normalizeNoticeDate = (value: string | null | undefined) => {
   return isValidDateOnly(trimmed) ? trimmed : null;
 };
 
-export const noticeDateBounds = (
-  from: string | null,
-  to: string | null
-): { readonly from: Date | null; readonly to: Date | null } => {
+export const noticeDateBounds = (from: string | null, to: string | null) => {
   const normalizedFrom = normalizeNoticeDate(from);
   const normalizedTo = normalizeNoticeDate(to);
 

@@ -5,6 +5,7 @@ import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
+import type { ApplicationValidationReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -36,9 +37,8 @@ import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type { TransactionService } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import {
   applicationSelect,
@@ -333,24 +333,28 @@ const requireLibraryDocument = async (
   if (file === null) {
     const problem = libraryDocumentProblemFor({ file: null, type: input.type });
 
-    throw applicationValidationError(
-      problem?.kind === "validation"
-        ? problem.reason
-        : input.type === "resume"
-          ? "resume_document_missing"
-          : "endorsement_document_missing"
-    );
+    if (problem?.kind === "validation") {
+      throw applicationValidationError(problem.reason);
+    }
+
+    const reason: ApplicationValidationReason =
+      input.type === "resume"
+        ? "resume_document_missing"
+        : "endorsement_document_missing";
+
+    throw applicationValidationError(reason);
   }
 
-  const profileResume =
-    input.type === "resume"
-      ? (
-          await client.studentProfile.findUnique({
-            select: { resumeFileId: true },
-            where: { userId: input.studentId },
-          })
-        )?.resumeFileId === file.id
-      : false;
+  let profileResume = false;
+
+  if (input.type === "resume") {
+    const profile = await client.studentProfile.findUnique({
+      select: { resumeFileId: true },
+      where: { userId: input.studentId },
+    });
+
+    profileResume = profile?.resumeFileId === file.id;
+  }
 
   const uploadType = await fileUploadTypeFor(client, file);
 
@@ -619,6 +623,160 @@ const requireSendable = async (
   }
 };
 
+const withdrawApplicationInTransaction = async (
+  tx: TransactionClient,
+  input: { actor: Actor; applicationId: string; reason: string | null }
+) => {
+  const studentId = await requireStudentProfile(tx, input.actor.userId);
+
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+
+  const current = await readApplication(tx, input.applicationId);
+
+  if (current.studentId !== studentId) {
+    throw applicationNotFoundError("application");
+  }
+
+  if (!canTransition(applicationStatusToDomain(current.status), "withdrawn")) {
+    throw applicationConflictError("application_not_withdrawable");
+  }
+
+  const now = new Date();
+
+  const releasedOffers = await tx.offer.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, slug: true },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  const released = await tx.offer.updateMany({
+    data: { respondedAt: now, status: "withdrawn" },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  const withdrawn = await tx.application.updateMany({
+    data: { status: "withdrawn" },
+    where: {
+      id: current.id,
+      status: { in: withdrawableApplicationStatuses },
+    },
+  });
+
+  if (withdrawn.count !== 1) {
+    throw applicationConflictError("application_not_withdrawable");
+  }
+
+  await appendAuditRow(tx, {
+    action: "application.withdraw",
+    actorId: input.actor.userId,
+    actorRole: "student",
+    metadata: { releasedOffers: released.count },
+    outcome: "done",
+    reason: input.reason,
+    targetId: current.slug,
+    targetType: "application",
+  });
+
+  await Promise.all(
+    releasedOffers.map(async (offer) => {
+      await appendAuditRow(tx, {
+        action: "offer.withdraw",
+        actorId: input.actor.userId,
+        actorRole: "student",
+        metadata: { applicationId: current.slug },
+        outcome: "done",
+        reason: input.reason ?? "Application withdrawn",
+        targetId: offer.slug,
+        targetType: "offer",
+      });
+    })
+  );
+
+  return toRow(await readApplication(tx, current.slug));
+};
+
+const recordStudentDocumentUploadFor = async (
+  db: TransactionClient,
+  input: {
+    actor: Actor;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    storageKey: string;
+    type: "endorsement_letter" | "resume";
+  }
+) => {
+  if (input.actor.role !== "student") {
+    throw applicationNotFoundError("student_record_scope");
+  }
+
+  const maxBytes =
+    input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
+
+  if (input.sizeBytes > maxBytes) {
+    throw applicationValidationError(
+      input.type === "resume" ? "resume_too_large" : "endorsement_too_large"
+    );
+  }
+
+  const actorId = toBigIntId(input.actor.userId);
+
+  if (actorId === null) {
+    throw applicationNotFoundError("student_record_scope");
+  }
+
+  const profile = await db.studentProfile.findUnique({
+    select: { id: true },
+    where: { userId: actorId },
+  });
+
+  if (profile === null) {
+    throw applicationNotFoundError("student_profile");
+  }
+
+  return await runWithClient(db, async (tx) => {
+    const created = await tx.file.create({
+      data: {
+        mimeType: input.mimeType,
+        originalFilename: input.fileName,
+        scanStatus: "pending",
+        sizeBytes: BigInt(input.sizeBytes),
+        slug: randomUUID(),
+        storageKey: input.storageKey,
+        uploadedById: actorId,
+      },
+      select: { slug: true },
+    });
+
+    await appendAuditRow(tx, {
+      action: "document.upload",
+      actorId: String(actorId),
+      actorRole: "student",
+      metadata: { sizeBytes: input.sizeBytes, type: input.type },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "file",
+    });
+
+    return {
+      documentId: created.slug,
+      scanStatus: "pending",
+    } satisfies { documentId: string; scanStatus: "pending" };
+  });
+};
+
+interface DocumentMetaSource {
+  createdAt: Date;
+  originalFilename: string;
+  slug: string;
+}
+
+const documentMeta = (file: DocumentMetaSource) => ({
+  fileName: file.originalFilename,
+  slug: file.slug,
+  uploadedAt: file.createdAt.toISOString(),
+});
+
 const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
     ...prismaOfferExpiryRepository,
@@ -715,16 +873,6 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
             const created = await readApplication(tx, createdRow.slug);
 
-            const documentMeta = (file: {
-              createdAt: Date;
-              originalFilename: string;
-              slug: string;
-            }) => ({
-              fileName: file.originalFilename,
-              slug: file.slug,
-              uploadedAt: file.createdAt.toISOString(),
-            });
-
             await appendAuditRow(tx, {
               action: "application.submit",
               actorId: input.actorId,
@@ -812,25 +960,47 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     respondOffer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "answer_offer"),
-        try: async () => {
-          if (input.response === "accept" && input.acknowledged !== true) {
-            throw applicationValidationError(
-              "offer_acceptance_acknowledgment_required"
-            );
-          }
+      Effect.gen(function* respondOfferEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          const now = new Date();
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "answer_offer"),
+          try: async () => {
+            if (input.response === "accept" && input.acknowledged !== true) {
+              throw applicationValidationError(
+                "offer_acceptance_acknowledgment_required"
+              );
+            }
 
-          await expireDueOffers(db, now);
+            await expireDueOffers(db, now);
 
-          if (input.response === "decline") {
-            const outcome = await declineStudentOffer(db, {
+            if (input.response === "decline") {
+              const outcome = await declineStudentOffer(db, {
+                actor: input.actor,
+                now,
+                offerId: input.offerId,
+                reason: trimmedOrNull(input.reason),
+              });
+
+              const application = await readApplication(
+                db,
+                outcome.applicationSlug
+              );
+
+              return {
+                application: toRow(application),
+                confirmation: null,
+                offer: toOffer({
+                  applicationSlug: outcome.applicationSlug,
+                  ...outcome.offer,
+                }),
+              };
+            }
+
+            const outcome = await acceptStudentOffer(db, {
               actor: input.actor,
               now,
               offerId: input.offerId,
-              reason: trimmedOrNull(input.reason),
             });
 
             const application = await readApplication(
@@ -840,34 +1010,14 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
             return {
               application: toRow(application),
-              confirmation: null,
+              confirmation: outcome.confirmation,
               offer: toOffer({
                 applicationSlug: outcome.applicationSlug,
                 ...outcome.offer,
               }),
             };
-          }
-
-          const outcome = await acceptStudentOffer(db, {
-            actor: input.actor,
-            now,
-            offerId: input.offerId,
-          });
-
-          const application = await readApplication(
-            db,
-            outcome.applicationSlug
-          );
-
-          return {
-            application: toRow(application),
-            confirmation: outcome.confirmation,
-            offer: toOffer({
-              applicationSlug: outcome.applicationSlug,
-              ...outcome.offer,
-            }),
-          };
-        },
+          },
+        });
       }),
 
     reviewApplication: (input) =>
@@ -984,81 +1134,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
     withdrawApplication: (input) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "withdraw_application"),
-        try: async () =>
-          await runWithClient(db, async (tx) => {
-            const studentId = await requireStudentProfile(
-              tx,
-              input.actor.userId
-            );
-
-            await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
-
-            const current = await readApplication(tx, input.applicationId);
-
-            if (current.studentId !== studentId) {
-              throw applicationNotFoundError("application");
-            }
-
-            if (
-              !canTransition(
-                applicationStatusToDomain(current.status),
-                "withdrawn"
-              )
-            ) {
-              throw applicationConflictError("application_not_withdrawable");
-            }
-
-            const now = new Date();
-
-            const releasedOffers = await tx.offer.findMany({
-              orderBy: { createdAt: "asc" },
-              select: { id: true, slug: true },
-              where: { applicationId: current.id, status: "pending" },
-            });
-
-            const released = await tx.offer.updateMany({
-              data: { respondedAt: now, status: "withdrawn" },
-              where: { applicationId: current.id, status: "pending" },
-            });
-
-            const withdrawn = await tx.application.updateMany({
-              data: { status: "withdrawn" },
-              where: {
-                id: current.id,
-                status: { in: withdrawableApplicationStatuses },
-              },
-            });
-
-            if (withdrawn.count !== 1) {
-              throw applicationConflictError("application_not_withdrawable");
-            }
-
-            await appendAuditRow(tx, {
-              action: "application.withdraw",
-              actorId: input.actor.userId,
-              actorRole: "student",
-              metadata: { releasedOffers: released.count },
-              outcome: "done",
-              reason: input.reason,
-              targetId: current.slug,
-              targetType: "application",
-            });
-
-            for (const offer of releasedOffers) {
-              await appendAuditRow(tx, {
-                action: "offer.withdraw",
-                actorId: input.actor.userId,
-                actorRole: "student",
-                metadata: { applicationId: current.slug },
-                outcome: "done",
-                reason: input.reason ?? "Application withdrawn",
-                targetId: offer.slug,
-                targetType: "offer",
-              });
-            }
-
-            return toRow(await readApplication(tx, current.slug));
-          }),
+        try: async () => await withdrawApplicationInTransaction(db, input),
       }),
 
     confirmInterview: (input) =>
@@ -1076,27 +1152,35 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     compareStudentOffers: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "compare_offers"),
-        try: async () => {
-          await expireDueOffers(db, new Date());
+      Effect.gen(function* compareStudentOffersEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          return await loadOfferComparison(db, input.actor, input.offerIds);
-        },
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "compare_offers"),
+          try: async () => {
+            await expireDueOffers(db, now);
+
+            return await loadOfferComparison(db, input.actor, input.offerIds);
+          },
+        });
       }),
 
     getStudentApplicationDetail: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "read_application"),
-        try: async () => {
-          await expireDueOffers(db, new Date());
+      Effect.gen(function* getStudentApplicationDetailEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          return await loadStudentApplicationDetail(
-            db,
-            input.actor,
-            input.applicationId
-          );
-        },
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "read_application"),
+          try: async () => {
+            await expireDueOffers(db, now);
+
+            return await loadStudentApplicationDetail(
+              db,
+              input.actor,
+              input.applicationId
+            );
+          },
+        });
       }),
 
     getStudentApplicationDocument: (input) =>
@@ -1114,13 +1198,17 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     getStudentOfferDetail: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "read_offer"),
-        try: async () => {
-          await expireDueOffers(db, new Date());
+      Effect.gen(function* getStudentOfferDetailEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          return await loadStudentOfferDetail(db, input.actor, input.offerId);
-        },
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "read_offer"),
+          try: async () => {
+            await expireDueOffers(db, now);
+
+            return await loadStudentOfferDetail(db, input.actor, input.offerId);
+          },
+        });
       }),
 
     getStudentPublicKey: (input) =>
@@ -1147,13 +1235,17 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     listStudentApplications: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "read_your_applications"),
-        try: async () => {
-          await expireDueOffers(db, new Date());
+      Effect.gen(function* listStudentApplicationsEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          return await loadStudentApplicationList(db, input.actor);
-        },
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "read_your_applications"),
+          try: async () => {
+            await expireDueOffers(db, now);
+
+            return await loadStudentApplicationList(db, input.actor);
+          },
+        });
       }),
 
     listStudentDocuments: (input) =>
@@ -1163,76 +1255,23 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     listStudentOffers: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "read_your_offers"),
-        try: async () => {
-          await expireDueOffers(db, new Date());
+      Effect.gen(function* listStudentOffersEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-          return await loadStudentOffers(db, input.actor);
-        },
+        return yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "read_your_offers"),
+          try: async () => {
+            await expireDueOffers(db, now);
+
+            return await loadStudentOffers(db, input.actor);
+          },
+        });
       }),
 
     recordStudentDocumentUpload: (input) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "record_uploaded_file"),
-        try: async () => {
-          if (input.actor.role !== "student") {
-            throw applicationNotFoundError("student_record_scope");
-          }
-
-          const maxBytes =
-            input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
-
-          if (input.sizeBytes > maxBytes) {
-            throw applicationValidationError(
-              input.type === "resume"
-                ? "resume_too_large"
-                : "endorsement_too_large"
-            );
-          }
-
-          const actorId = toBigIntId(input.actor.userId);
-
-          if (actorId === null) {
-            throw applicationNotFoundError("student_record_scope");
-          }
-
-          const profile = await db.studentProfile.findUnique({
-            select: { id: true },
-            where: { userId: actorId },
-          });
-
-          if (profile === null) {
-            throw applicationNotFoundError("student_profile");
-          }
-
-          return await runWithClient(db, async (tx) => {
-            const created = await tx.file.create({
-              data: {
-                mimeType: input.mimeType,
-                originalFilename: input.fileName,
-                scanStatus: "pending",
-                sizeBytes: BigInt(input.sizeBytes),
-                slug: randomUUID(),
-                storageKey: input.storageKey,
-                uploadedById: actorId,
-              },
-              select: { slug: true },
-            });
-
-            await appendAuditRow(tx, {
-              action: "document.upload",
-              actorId: String(actorId),
-              actorRole: "student",
-              metadata: { sizeBytes: input.sizeBytes, type: input.type },
-              outcome: "done",
-              targetId: created.slug,
-              targetType: "file",
-            });
-
-            return { documentId: created.slug, scanStatus: "pending" as const };
-          });
-        },
+        try: async () => await recordStudentDocumentUploadFor(db, input),
       }),
 
     requestInterviewReschedule: (input) =>
@@ -1312,7 +1351,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 const runOnRepository = <A, E>(
   use: (
     repository: ApplicationsCapabilityAdapterContract
-  ) => Effect.Effect<A, E, TransactionService>
+  ) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createApplicationsRepositoryFor(db)));
 
 export const createPrismaApplicationsAdapter = () => {

@@ -1,9 +1,7 @@
+import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { DayComputation } from "@core/modules/ojt-records/domain/time-record";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { OjtRecordsError } from "../ojt-records-errors";
 
 export interface TimePlacementView {
   adviserName: string | null;
@@ -93,21 +91,21 @@ export interface TimeRecordRepositoryContract {
     placementId: string;
     weekEnd: string;
     weekStart: string;
-  }) => Effect.Effect<TimeRecordRowView[], OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<TimeRecordRowView[], OjtRecordsError>;
   readonly readContext: (input: {
     actorId: string;
-  }) => Effect.Effect<TimeContextRead, OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<TimeContextRead, OjtRecordsError>;
   readonly saveRecord: (
     input: TimeSaveInput
-  ) => Effect.Effect<TimeSaveResult, OjtRecordsError, TransactionService>;
+  ) => Effect.Effect<TimeSaveResult, OjtRecordsError>;
   readonly submitRecord: (input: {
     actorId: string;
     slug: string;
-  }) => Effect.Effect<TimeActionRecord, OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<TimeActionRecord, OjtRecordsError>;
   readonly voidRecord: (input: {
     actorId: string;
     slug: string;
-  }) => Effect.Effect<TimeActionRecord, OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<TimeActionRecord, OjtRecordsError>;
 }
 
 export class TimeRecordRepository extends Context.Service<

@@ -21,10 +21,7 @@ import type { VerificationDatabaseReason } from "@core/modules/verification/appl
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -832,9 +829,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
   }) satisfies RecruitmentReviewRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: RecruitmentReviewRepositoryPort
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: RecruitmentReviewRepositoryPort) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createRecruitmentReviewRepositoryFor(db)));
 
 export const createPrismaRecruitmentReviewRepository = () => {

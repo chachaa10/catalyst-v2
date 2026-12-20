@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
@@ -10,9 +12,9 @@
 	import type { DiscoveredPosting } from "@catalyst-v2/core/internships";
 
 	import BookmarkButton from "./bookmark-button.svelte";
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
-	import { allowanceSummary } from "../shared/format.ts";
+	import { allowanceSummary } from "#lib/features/student/recruitment/shared/format.ts";
 	import { postingKeySkills } from "./view.ts";
 
 	interface Props {
@@ -38,13 +40,19 @@
 	const allowance = $derived(
 		allowanceSummary(posting.allowanceCentavos, posting.allowanceContext)
 	);
-	const payLabel = $derived(
-		posting.allowanceCentavos === null
-			? "Allowance not stated"
-			: posting.allowanceCentavos === 0
-				? "Unpaid"
-				: `${allowance.label} · ${allowance.period}`
-	);
+
+	const payLabel = $derived.by(() => {
+		if (posting.allowanceCentavos === null) {
+			return "Allowance not stated";
+		}
+
+		if (posting.allowanceCentavos === 0) {
+			return "Unpaid";
+		}
+
+		return `${allowance.label} · ${allowance.period}`;
+	});
+
 	const keySkills = $derived(
 		postingKeySkills(posting.requiredSkills, posting.preferredSkills).slice(0, 3)
 	);
@@ -82,7 +90,7 @@
 			: "border-border bg-card hover:bg-muted/40"
 	)}>
 	<a
-		{href}
+		href={resolve(toAppPath(href))}
 		onclick={handleClick}
 		aria-current={selected ? "true" : undefined}
 		class="block rounded-xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"

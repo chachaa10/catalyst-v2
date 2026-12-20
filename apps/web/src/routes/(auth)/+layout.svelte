@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import Moon01Icon from "@hugeicons/core-free-icons/Moon01Icon";
 	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -100,8 +101,8 @@
 
 		<footer class="auth-pane-footer">
 			<div class="auth-footer-links">
-				<a href={resolve("/privacy")}>Privacy</a>
-				<a href={resolve("/terms-and-conditions")}>Terms</a>
+				<a href={resolve(toAppPath("/privacy"))}>Privacy</a>
+				<a href={resolve(toAppPath("/terms-and-conditions"))}>Terms</a>
 			</div>
 		</footer>
 	</section>

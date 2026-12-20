@@ -25,13 +25,18 @@
 	const Icon = $derived(
 		completion.state === "completed" ? CheckmarkCircle02Icon : Clock01Icon
 	);
-	const targetState = $derived(
-		completion.state === "no_target"
-			? "Not set"
-			: completion.targetReached
-				? "Reached"
-				: "Not reached"
-	);
+
+	const targetState = $derived.by(() => {
+		if (completion.state === "no_target") {
+			return "Not set";
+		}
+
+		if (completion.targetReached) {
+			return "Reached";
+		}
+
+		return "Not reached";
+	});
 </script>
 
 <section

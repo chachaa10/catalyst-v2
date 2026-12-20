@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import BellIcon from "@hugeicons/core-free-icons/Notification01Icon";
 	import ChevronDownIcon from "@hugeicons/core-free-icons/ChevronDownIcon";
@@ -70,7 +72,8 @@
 	const flashChanges = $derived(data.flash?.changes ?? []);
 
 	const showChangesAlert = $derived(
-		data.flash != null &&
+		data.flash !== null &&
+			data.flash !== undefined &&
 			flashKey !== dismissedFlashKey &&
 			data.flash.surface === "alert"
 	);
@@ -87,7 +90,7 @@
 	});
 
 	const signOut = () => {
-		const form = document.getElementById("student-signout-form");
+		const form = document.querySelector("#student-signout-form");
 
 		if (form instanceof HTMLFormElement) {
 			form.requestSubmit();
@@ -126,7 +129,7 @@
 				{#each group.items as entry (entry.id)}
 					<li>
 						<a
-							href={entry.href}
+							href={resolve(toAppPath(entry.href))}
 							aria-current={isActive(entry.id) ? "page" : undefined}
 							class="relative flex h-10 items-center gap-2.5 rounded-lg px-3 text-sm no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 {isActive(
 								entry.id
@@ -192,7 +195,7 @@
 			<DropdownMenu.Label>{displayName}</DropdownMenu.Label>
 			<DropdownMenu.Separator />
 			{#each studentAccountLinks as link (link.href)}
-				<DropdownMenu.Item onSelect={() => goto(link.href)}>
+				<DropdownMenu.Item onSelect={() => goto(resolve(toAppPath(link.href)))}>
 					{link.label}
 				</DropdownMenu.Item>
 			{/each}
@@ -221,7 +224,7 @@
 		{/if}
 
 		<a
-			href="#student-content"
+			href={resolve(toAppPath("#student-content"))}
 			class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold"
 		>
 			Skip to content
@@ -298,7 +301,7 @@
 										</span>
 									{:else if crumb.href}
 										<a
-											href={crumb.href}
+											href={resolve(toAppPath(crumb.href))}
 											class="inline-flex h-11 max-w-48 items-center truncate rounded-md underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 										>
 											{crumb.label}
@@ -313,7 +316,7 @@
 
 					<div class="ms-auto flex shrink-0 items-center gap-1">
 						<a
-							href="/student/inbox"
+							href={resolve(toAppPath("/student/inbox"))}
 							class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 							aria-label="Inbox"
 							aria-current={pathname.startsWith("/student/inbox") ? "page" : undefined}
@@ -321,7 +324,7 @@
 							<HugeiconsIcon icon={InboxIcon} class="size-5" aria-hidden="true" />
 						</a>
 						<a
-							href="/student/notifications"
+							href={resolve(toAppPath("/student/notifications"))}
 							class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 							aria-label={data.unreadNotices > 0
 								? `Notifications, ${data.unreadNotices} unread`

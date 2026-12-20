@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import File02Icon from "@hugeicons/core-free-icons/File02Icon";
 	import FileCheckIcon from "@hugeicons/core-free-icons/FileCheckIcon";
@@ -52,7 +54,7 @@
 		{#each links as link (link.href)}
 			<li>
 				<a
-					href={link.href}
+					href={resolve(toAppPath(link.href))}
 					class="flex h-full min-h-11 items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 				>
 					<span class="flex min-w-0 items-center gap-2.5">

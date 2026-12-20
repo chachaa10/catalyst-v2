@@ -13,6 +13,11 @@ interface StoredObject {
   lastModified: Date;
 }
 
+interface StubState {
+  failWrites: boolean;
+  objects: Map<string, StoredObject>;
+}
+
 const keyOf = (url: string | undefined) => {
   if (url === undefined) {
     return "/";
@@ -36,33 +41,171 @@ const respond = (
 const etagOf = (body: Buffer) =>
   `"${createHash("md5").update(body).digest("hex")}"`;
 
-export const startStorageStub = async () => {
-  const objects = new Map<string, StoredObject>();
-  let failWrites = process.env["E2E_STORAGE_FAIL"] === "1";
+const parseByteRange = (range: string | undefined, total: number) => {
+  if (range === undefined || !range.startsWith("bytes=")) {
+    return null;
+  }
 
-  const handler = (request: IncomingMessage, response: ServerResponse) => {
-    const parsed = new URL(request.url ?? "/", "http://storage-stub");
+  const [startRaw, endRaw] = range.slice(6).split("-");
+  const start = Number(startRaw ?? "0");
 
-    if (parsed.pathname === "/__stub__/fail") {
-      failWrites = parsed.searchParams.get("on") === "1";
-      request.resume();
-      request.on("end", () =>
-        respond(
-          response,
-          200,
-          { "content-type": "application/json" },
-          Buffer.from(JSON.stringify({ failWrites }))
-        )
+  const end =
+    endRaw === undefined || endRaw === ""
+      ? total - 1
+      : Math.min(Number(endRaw), total - 1);
+
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    start > end ||
+    start >= total
+  ) {
+    return null;
+  }
+
+  return { end, start };
+};
+
+const sendStored = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  stored: StoredObject
+) => {
+  const total = stored.body.length;
+
+  const headers = {
+    "accept-ranges": "bytes",
+    "content-length": total,
+    "content-type": stored.contentType,
+    etag: etagOf(stored.body),
+    "last-modified": stored.lastModified.toUTCString(),
+  };
+
+  const bytes = parseByteRange(request.headers.range, total);
+
+  if (bytes === null) {
+    if (request.method === "HEAD") {
+      respond(response, 200, headers);
+    } else {
+      respond(response, 200, headers, stored.body);
+    }
+
+    return;
+  }
+
+  const slice = stored.body.subarray(bytes.start, bytes.end + 1);
+
+  const rangeHeaders = {
+    ...headers,
+    "content-length": slice.length,
+    "content-range": `bytes ${bytes.start}-${bytes.end}/${total}`,
+  };
+
+  if (request.method === "HEAD") {
+    respond(response, 206, rangeHeaders);
+  } else {
+    respond(response, 206, rangeHeaders, slice);
+  }
+};
+
+const handleFailToggle = (
+  parsed: URL,
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: StubState
+) => {
+  state.failWrites = parsed.searchParams.get("on") === "1";
+  request.resume();
+  request.on("end", () => {
+    respond(
+      response,
+      200,
+      { "content-type": "application/json" },
+      Buffer.from(JSON.stringify({ failWrites: state.failWrites }))
+    );
+  });
+};
+
+const handleReset = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: StubState
+) => {
+  state.objects.clear();
+  state.failWrites = false;
+  request.resume();
+  request.on("end", () => {
+    respond(response, 200, { "content-length": "0" });
+  });
+};
+
+const handlePut = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: StubState,
+  key: string
+) => {
+  const chunks: Buffer[] = [];
+
+  request.on("data", (chunk: Buffer) => {
+    chunks.push(chunk);
+  });
+  request.on("end", () => {
+    if (state.failWrites) {
+      respond(
+        response,
+        500,
+        { "content-type": "text/plain" },
+        Buffer.from("Storage stub forced failure")
       );
 
       return;
     }
 
+    const body = Buffer.concat(chunks);
+
+    const contentType =
+      request.headers["content-type"] ?? "application/octet-stream";
+
+    state.objects.set(key, { body, contentType, lastModified: new Date() });
+    respond(response, 200, {
+      "content-length": "0",
+      etag: etagOf(body),
+    });
+  });
+};
+
+const handleDelete = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  state: StubState,
+  key: string
+) => {
+  request.resume();
+  request.on("end", () => {
+    state.objects.delete(key);
+    respond(response, 204, {});
+  });
+};
+
+export const startStorageStub = async () => {
+  const state: StubState = {
+    failWrites: process.env["E2E_STORAGE_FAIL"] === "1",
+    objects: new Map(),
+  };
+
+  const handler = (request: IncomingMessage, response: ServerResponse) => {
+    const parsed = new URL(request.url ?? "/", "http://storage-stub");
+
+    if (parsed.pathname === "/__stub__/fail") {
+      handleFailToggle(parsed, request, response, state);
+
+      return;
+    }
+
     if (parsed.pathname === "/__stub__/reset") {
-      objects.clear();
-      failWrites = false;
-      request.resume();
-      request.on("end", () => respond(response, 200, { "content-length": "0" }));
+      handleReset(request, response, state);
 
       return;
     }
@@ -70,109 +213,31 @@ export const startStorageStub = async () => {
     const key = keyOf(request.url);
 
     if (request.method === "GET" || request.method === "HEAD") {
-      const stored = objects.get(key);
+      const stored = state.objects.get(key);
 
       if (stored === undefined) {
-        const headers = {
+        respond(response, 200, {
           etag: '"e2e-storage-stub"',
           "content-length": "0",
           "last-modified": new Date().toUTCString(),
-        };
-
-        respond(response, 200, headers);
+        });
 
         return;
       }
 
-      const total = stored.body.length;
-      const headers = {
-        "accept-ranges": "bytes",
-        "content-length": total,
-        "content-type": stored.contentType,
-        etag: etagOf(stored.body),
-        "last-modified": stored.lastModified.toUTCString(),
-      };
-      const range = request.headers["range"];
-
-      if (typeof range === "string" && range.startsWith("bytes=")) {
-        const [startRaw, endRaw] = range.slice(6).split("-");
-        const start = Number(startRaw ?? "0");
-        const end =
-          endRaw === undefined || endRaw === ""
-            ? total - 1
-            : Math.min(Number(endRaw), total - 1);
-
-        if (
-          Number.isFinite(start) &&
-          Number.isFinite(end) &&
-          start >= 0 &&
-          start <= end &&
-          start < total
-        ) {
-          const slice = stored.body.subarray(start, end + 1);
-          const rangeHeaders = {
-            ...headers,
-            "content-length": slice.length,
-            "content-range": `bytes ${start}-${end}/${total}`,
-          };
-
-          if (request.method === "HEAD") {
-            respond(response, 206, rangeHeaders);
-          } else {
-            respond(response, 206, rangeHeaders, slice);
-          }
-
-          return;
-        }
-      }
-
-      if (request.method === "HEAD") {
-        respond(response, 200, headers);
-      } else {
-        respond(response, 200, headers, stored.body);
-      }
+      sendStored(request, response, stored);
 
       return;
     }
 
     if (request.method === "PUT") {
-      const chunks: Buffer[] = [];
-
-      request.on("data", (chunk: Buffer) => chunks.push(chunk));
-      request.on("end", () => {
-        if (failWrites) {
-          respond(
-            response,
-            500,
-            { "content-type": "text/plain" },
-            Buffer.from("Storage stub forced failure")
-          );
-
-          return;
-        }
-
-        const body = Buffer.concat(chunks);
-        const contentType =
-          typeof request.headers["content-type"] === "string"
-            ? request.headers["content-type"]
-            : "application/octet-stream";
-
-        objects.set(key, { body, contentType, lastModified: new Date() });
-        respond(response, 200, {
-          "content-length": "0",
-          etag: etagOf(body),
-        });
-      });
+      handlePut(request, response, state, key);
 
       return;
     }
 
     if (request.method === "DELETE") {
-      request.resume();
-      request.on("end", () => {
-        objects.delete(key);
-        respond(response, 204, {});
-      });
+      handleDelete(request, response, state, key);
 
       return;
     }

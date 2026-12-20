@@ -17,7 +17,6 @@ import type {
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -119,111 +118,74 @@ export interface ProfilePhotoGrant {
 export interface StudentsRepositoryPort {
   readonly listStudents: (
     viewer: StudentViewer
-  ) => Effect.Effect<StudentRow[], StudentError, TransactionService>;
+  ) => Effect.Effect<StudentRow[], StudentError>;
   readonly getStudent: (
     id: string,
     viewer: StudentViewer
-  ) => Effect.Effect<StudentDetail | null, StudentError, TransactionService>;
-  readonly listOptions: Effect.Effect<
-    StudentOptions,
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<StudentDetail | null, StudentError>;
+  readonly listOptions: Effect.Effect<StudentOptions, StudentError>;
   readonly findProgram: (
     code: string
-  ) => Effect.Effect<ProgramOption | null, StudentError, TransactionService>;
+  ) => Effect.Effect<ProgramOption | null, StudentError>;
   readonly findSectionCourse: (
     input: FindSectionCourseInput
-  ) => Effect.Effect<
-    SectionCourseOption | null,
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<SectionCourseOption | null, StudentError>;
   readonly findActiveStudent: (
     studentId: string
   ) => Effect.Effect<
     { id: string; userId: string | null } | null,
-    StudentError,
-    TransactionService
+    StudentError
   >;
   readonly findStudentByEmail: (
     email: string
-  ) => Effect.Effect<{ id: string } | null, StudentError, TransactionService>;
+  ) => Effect.Effect<{ id: string } | null, StudentError>;
   readonly countLivePlacements: (
     profileId: string
-  ) => Effect.Effect<number, StudentError, TransactionService>;
+  ) => Effect.Effect<number, StudentError>;
   readonly saveStudent: (
     record: SaveStudentRecord
-  ) => Effect.Effect<{ id: string }, StudentError, TransactionService>;
+  ) => Effect.Effect<{ id: string }, StudentError>;
   readonly saveImportRows: (
     input: SaveImportInput
-  ) => Effect.Effect<void, StudentError, TransactionService>;
+  ) => Effect.Effect<void, StudentError>;
   readonly selectAccountCandidates: (
     profileIds: string[]
-  ) => Effect.Effect<
-    StudentAccountCandidate[],
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<StudentAccountCandidate[], StudentError>;
   readonly createAccounts: (
     input: NewStudentAccounts
-  ) => Effect.Effect<
-    { profileId: string; userId: string }[],
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<{ profileId: string; userId: string }[], StudentError>;
   readonly findProfileByUser: (
     userId: string
-  ) => Effect.Effect<{ id: string } | null, StudentError, TransactionService>;
+  ) => Effect.Effect<{ id: string } | null, StudentError>;
   readonly listDataRequests: (
     profileId: string
-  ) => Effect.Effect<DataRequestRow[], StudentError, TransactionService>;
+  ) => Effect.Effect<DataRequestRow[], StudentError>;
   readonly createDataRequest: (
     input: CreateDataRequestInput
-  ) => Effect.Effect<DataRequestRow, StudentError, TransactionService>;
+  ) => Effect.Effect<DataRequestRow, StudentError>;
   readonly readProfileSnapshot: (
     actorId: string
-  ) => Effect.Effect<
-    StudentProfileSnapshot | null,
-    StudentError,
-    TransactionService
-  >;
-  readonly readImageMaxBytes: Effect.Effect<
-    number,
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<StudentProfileSnapshot | null, StudentError>;
+  readonly readImageMaxBytes: Effect.Effect<number, StudentError>;
   readonly saveStudentPersonal: (
     input: SaveStudentPersonalInput
-  ) => Effect.Effect<
-    SaveStudentPersonalResult,
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<SaveStudentPersonalResult, StudentError>;
   readonly saveStudentSkills: (
     input: SaveStudentSkillsInput
-  ) => Effect.Effect<SaveStudentSkillsResult, StudentError, TransactionService>;
+  ) => Effect.Effect<SaveStudentSkillsResult, StudentError>;
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
-  ) => Effect.Effect<AccountCorrectionRow, StudentError, TransactionService>;
+  ) => Effect.Effect<AccountCorrectionRow, StudentError>;
   readonly saveProfilePhoto: (
     input: SaveProfilePhotoInput
-  ) => Effect.Effect<SaveProfilePhotoResult, StudentError, TransactionService>;
+  ) => Effect.Effect<SaveProfilePhotoResult, StudentError>;
   readonly removeProfilePhoto: (
     actorId: string
-  ) => Effect.Effect<
-    RemoveProfilePhotoResult,
-    StudentError,
-    TransactionService
-  >;
+  ) => Effect.Effect<RemoveProfilePhotoResult, StudentError>;
   readonly openProfilePhoto: (input: {
     actorId: string;
     fileSlug: string;
-  }) => Effect.Effect<
-    ProfilePhotoGrant | null,
-    StudentError,
-    TransactionService
-  >;
+  }) => Effect.Effect<ProfilePhotoGrant | null, StudentError>;
 }
 
 export class StudentsRepository extends Context.Service<

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -34,25 +36,23 @@
 	const announcement = $derived(
 		data.result.kind === "ready" ? data.result.value : null
 	);
-	const actionForm = $derived(
-		form as
-			| {
-					acknowledgedAt?: string | null;
-					error?: string;
-					readAt?: string | null;
-					readError?: string;
-					title?: string;
-			  }
-			| null
-	);
+
+	const actionForm = $derived(form);
+
 	const actionError = $derived(actionForm?.error ?? null);
-	const acknowledgmentSuccess = $derived(
-		actionForm?.title === undefined
-			? null
-			: actionForm.acknowledgedAt
-				? `Acknowledged ${actionForm.title} on ${formatStudentDateTime(actionForm.acknowledgedAt)}.`
-				: `Acknowledged ${actionForm.title}.`
-	);
+
+	const acknowledgmentSuccess = $derived.by(() => {
+		if (actionForm?.title === undefined) {
+			return null;
+		}
+
+		if (actionForm.acknowledgedAt) {
+			return `Acknowledged ${actionForm.title} on ${formatStudentDateTime(actionForm.acknowledgedAt)}.`;
+		}
+
+		return `Acknowledged ${actionForm.title}.`;
+	});
+
 	const canAcknowledge = $derived(
 		announcement !== null &&
 			announcement.availability === "active" &&
@@ -120,7 +120,7 @@
 				Back to announcements
 			</Button>
 			<a
-				href={`/student/requests/new?announcement=${encodeURIComponent(announcement.slug)}`}
+				href={resolve(toAppPath(`/student/requests/new?announcement=${encodeURIComponent(announcement.slug)}`))}
 				class={cn(buttonVariants(), "min-h-11")}
 			>
 				<HugeiconsIcon

@@ -1,3 +1,4 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type {
   ClearanceDecision,
   ClearanceEvidenceKind,
@@ -6,11 +7,8 @@ import type {
 } from "@core/modules/placements/domain/lcc-workflow";
 import type { PlacementOverview } from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { PlacementError } from "../placement-errors";
 
 export interface ClearanceEvidenceInput {
   documentId: string;
@@ -74,24 +72,24 @@ export interface PlacementWorkflowRepositoryContract {
     reason: string;
     startsAt: string | null;
     supervisorName: string;
-  }) => Effect.Effect<ClearanceDetail, PlacementError, TransactionService>;
+  }) => Effect.Effect<ClearanceDetail, PlacementError>;
   readonly listClearances: (input: {
     actor: Actor;
     status?: ClearanceStatus;
-  }) => Effect.Effect<ClearanceRow[], PlacementError, TransactionService>;
+  }) => Effect.Effect<ClearanceRow[], PlacementError>;
   readonly reassignAdviser: (input: {
     actorId: string;
     actorRole: string;
     adviserId: string;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<PlacementOverview, PlacementError, TransactionService>;
+  }) => Effect.Effect<PlacementOverview, PlacementError>;
   readonly requestClearance: (input: {
     actorId: string;
     applicationId: string | null;
     evidence: readonly ClearanceEvidenceInput[];
     outsideHost: OutsideHostInput | null;
-  }) => Effect.Effect<ClearanceDetail, PlacementError, TransactionService>;
+  }) => Effect.Effect<ClearanceDetail, PlacementError>;
 }
 
 export class PlacementWorkflowRepository extends Context.Service<

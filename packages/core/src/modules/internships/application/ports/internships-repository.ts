@@ -15,7 +15,6 @@ import type {
   PostingFacts,
   PostingStatus,
 } from "@core/modules/internships/domain/posting-policy";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -50,99 +49,85 @@ export interface InternshipsRepositoryContract {
     companyId: string;
     postingId: string;
     reason: string;
-  }) => Effect.Effect<PostingDetail, InternshipError, TransactionService>;
+  }) => Effect.Effect<PostingDetail, InternshipError>;
   readonly createPosting: (
     input: PostingWriteInput
-  ) => Effect.Effect<PostingDetail, InternshipError, TransactionService>;
+  ) => Effect.Effect<PostingDetail, InternshipError>;
 
   readonly getPostingFacts: (
     id: string
-  ) => Effect.Effect<PostingFacts | null, InternshipError, TransactionService>;
+  ) => Effect.Effect<PostingFacts | null, InternshipError>;
   readonly getPosting: (
     id: string
-  ) => Effect.Effect<PostingDetail | null, InternshipError, TransactionService>;
+  ) => Effect.Effect<PostingDetail | null, InternshipError>;
 
-  readonly listProgramOptions: Effect.Effect<
-    ProgramOption[],
-    InternshipError,
-    TransactionService
-  >;
+  readonly listProgramOptions: Effect.Effect<ProgramOption[], InternshipError>;
   readonly listPostings: (
     query: PostingsQuery
-  ) => Effect.Effect<PostingRow[], InternshipError, TransactionService>;
+  ) => Effect.Effect<PostingRow[], InternshipError>;
   readonly readDiscoveryProfile: (input: {
     now: Date;
     userId: string;
-  }) => Effect.Effect<DiscoveryProfile, InternshipError, TransactionService>;
+  }) => Effect.Effect<DiscoveryProfile, InternshipError>;
   readonly listDiscoveryPostings: (input: {
     now: Date;
-  }) => Effect.Effect<
-    DiscoveryPostingRecord[],
-    InternshipError,
-    TransactionService
-  >;
+  }) => Effect.Effect<DiscoveryPostingRecord[], InternshipError>;
   readonly listDiscoveryPrograms: Effect.Effect<
     { label: string; slug: string }[],
-    InternshipError,
-    TransactionService
+    InternshipError
   >;
   readonly listPublicCompanies: Effect.Effect<
     CompanyPublicInfo[],
-    InternshipError,
-    TransactionService
+    InternshipError
   >;
   readonly getPublicCompany: (
     companyId: string
-  ) => Effect.Effect<
-    CompanyPublicInfo | null,
-    InternshipError,
-    TransactionService
-  >;
+  ) => Effect.Effect<CompanyPublicInfo | null, InternshipError>;
   readonly listBookmarkRecords: (input: {
     now: Date;
     userId: string;
-  }) => Effect.Effect<BookmarkRecord[], InternshipError, TransactionService>;
+  }) => Effect.Effect<BookmarkRecord[], InternshipError>;
   readonly addBookmark: (input: {
     postingId: string;
     studentId: string;
-  }) => Effect.Effect<void, InternshipError, TransactionService>;
+  }) => Effect.Effect<void, InternshipError>;
   readonly removeBookmark: (input: {
     postingId: string;
     studentId: string;
-  }) => Effect.Effect<boolean, InternshipError, TransactionService>;
+  }) => Effect.Effect<boolean, InternshipError>;
   readonly listSavedSearches: (input: {
     studentId: string;
-  }) => Effect.Effect<SavedSearchRecord[], InternshipError, TransactionService>;
+  }) => Effect.Effect<SavedSearchRecord[], InternshipError>;
   readonly createSavedSearch: (input: {
     filters: unknown;
     name: string;
     studentId: string;
-  }) => Effect.Effect<SavedSearchRecord, InternshipError, TransactionService>;
+  }) => Effect.Effect<SavedSearchRecord, InternshipError>;
   readonly updateSavedSearch: (input: {
     filters: unknown;
     key: string;
     name: string;
     studentId: string;
-  }) => Effect.Effect<SavedSearchRecord, InternshipError, TransactionService>;
+  }) => Effect.Effect<SavedSearchRecord, InternshipError>;
   readonly deleteSavedSearch: (input: {
     key: string;
     studentId: string;
-  }) => Effect.Effect<boolean, InternshipError, TransactionService>;
+  }) => Effect.Effect<boolean, InternshipError>;
   readonly publishPosting: (input: {
     actorId: string;
     actorRole: string;
     companyId: string;
     postingId: string;
-  }) => Effect.Effect<PostingDetail, InternshipError, TransactionService>;
+  }) => Effect.Effect<PostingDetail, InternshipError>;
   readonly reopenPosting: (input: {
     actorId: string;
     actorRole: string;
     companyId: string;
     postingId: string;
-  }) => Effect.Effect<PostingDetail, InternshipError, TransactionService>;
+  }) => Effect.Effect<PostingDetail, InternshipError>;
   readonly updatePosting: (
     input: PostingWriteInput & { postingId: string }
-  ) => Effect.Effect<PostingDetail, InternshipError, TransactionService>;
+  ) => Effect.Effect<PostingDetail, InternshipError>;
 }
 
 export class InternshipsRepository extends Context.Service<

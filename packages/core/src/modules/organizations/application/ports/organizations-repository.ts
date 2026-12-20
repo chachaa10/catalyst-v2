@@ -1,20 +1,14 @@
+import type { OrganizationsError } from "@core/modules/organizations/application/organizations-errors";
 import type {
   CompanyDecision,
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
 } from "@core/modules/organizations/domain/company-policy";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { OrganizationsError } from "@core/modules/organizations/application/organizations-errors";
-
-type RepositoryEffect<A> = Effect.Effect<
-  A,
-  OrganizationsError,
-  TransactionService
->;
+type RepositoryEffect<A> = Effect.Effect<A, OrganizationsError>;
 
 export type CompanyAccreditation = "active" | "expired" | "pending";
 

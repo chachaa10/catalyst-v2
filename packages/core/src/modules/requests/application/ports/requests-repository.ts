@@ -8,7 +8,6 @@ import type {
   RequestKind,
   RequestListRow,
 } from "@core/modules/requests/domain/requests";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -78,62 +77,38 @@ export type WithdrawRepositoryResult =
 export interface RequestsRepositoryContract {
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
-  ) => Effect.Effect<
-    CreateAccountCorrectionResult,
-    RequestError,
-    TransactionService
-  >;
+  ) => Effect.Effect<CreateAccountCorrectionResult, RequestError>;
   readonly createConcern: (
     input: CreateConcernInput
-  ) => Effect.Effect<CreateConcernResult, RequestError, TransactionService>;
+  ) => Effect.Effect<CreateConcernResult, RequestError>;
   readonly createPlacementRequest: (
     input: CreatePlacementRequestInput
-  ) => Effect.Effect<
-    CreatePlacementRequestResult,
-    RequestError,
-    TransactionService
-  >;
+  ) => Effect.Effect<CreatePlacementRequestResult, RequestError>;
   readonly listOwnRequests: (input: {
     actorId: string;
-  }) => Effect.Effect<RequestListRow[], RequestError, TransactionService>;
+  }) => Effect.Effect<RequestListRow[], RequestError>;
   readonly readConcernDetail: (input: {
     actorId: string;
     slug: string;
-  }) => Effect.Effect<ConcernDetail | null, RequestError, TransactionService>;
+  }) => Effect.Effect<ConcernDetail | null, RequestError>;
   readonly readCorrectionPrefill: (input: {
     actorId: string;
-  }) => Effect.Effect<
-    CorrectionPrefill | null,
-    RequestError,
-    TransactionService
-  >;
+  }) => Effect.Effect<CorrectionPrefill | null, RequestError>;
   readonly readDetail: (input: {
     actorId: string;
     slug: string;
-  }) => Effect.Effect<
-    RequestDetailResolution | null,
-    RequestError,
-    TransactionService
-  >;
+  }) => Effect.Effect<RequestDetailResolution | null, RequestError>;
   readonly readNewRequestOptions: (input: {
     actorId: string;
-  }) => Effect.Effect<NewRequestOptions, RequestError, TransactionService>;
+  }) => Effect.Effect<NewRequestOptions, RequestError>;
   readonly readPlacementContext: (input: {
     actorId: string;
-  }) => Effect.Effect<
-    PlacementContextRecord | null,
-    RequestError,
-    TransactionService
-  >;
+  }) => Effect.Effect<PlacementContextRecord | null, RequestError>;
   readonly withdrawRequest: (input: {
     actorId: string;
     actorRole: string;
     slug: string;
-  }) => Effect.Effect<
-    WithdrawRepositoryResult,
-    RequestError,
-    TransactionService
-  >;
+  }) => Effect.Effect<WithdrawRepositoryResult, RequestError>;
 }
 
 export class RequestsRepository extends Context.Service<

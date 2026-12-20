@@ -42,12 +42,9 @@ import {
   canReopenPosting,
 } from "@core/modules/internships/domain/posting-policy";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 const ongoingPlacementStatuses: DbPlacementStatus[] = [
   "pending_requirements",
@@ -485,10 +482,14 @@ const listPostingsWith = async (
   return rows;
 };
 
-const liveOfferWhere = (now: Date): Prisma.OfferWhereInput => ({
-  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-  status: "pending",
-});
+const liveOfferWhere = (now: Date) => {
+  const where: Prisma.OfferWhereInput = {
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    status: "pending",
+  };
+
+  return where;
+};
 
 const discoveryPostingSelect = (now: Date) =>
   ({
@@ -567,48 +568,49 @@ const liveOffersIn = (
     0
   );
 
-const toDiscoveryPostingRecord = (
-  record: DiscoveryPostingPayload
-): DiscoveryPostingRecord => ({
-  allowanceCentavos:
-    record.allowanceCentavos === null ? null : Number(record.allowanceCentavos),
-  allowReapply: record.allowReapply,
-  capacity: record.availableSlots,
-  company: {
-    address: record.company.address,
-    description: record.company.description,
-    industry: record.company.industry,
-    name: record.company.registeredName,
-    slug: record.company.slug,
-    verified: record.company.status === "verified",
-    website: record.company.website,
-  },
-  deadline: record.deadline.toISOString().slice(0, 10),
-  description: record.description,
-  eligibleAllPrograms: record.eligibleAllPrograms,
-  expectedStartDate:
-    record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
-  location: record.location,
-  preferredSkills: record.postingSkills
-    .filter((row) => row.skillType === "preferred")
-    .map((row) => row.skill),
-  programs: record.postingPrograms.map((row) => row.program),
-  publishedAt: record.publishedAt?.toISOString() ?? null,
-  qualifications: record.qualifications,
-  remainingSlots: remainingAfterReservations(
-    record.availableSlots,
-    record._count.placements,
-    liveOffersIn(record.applications)
-  ),
-  requiredSkills: record.postingSkills
-    .filter((row) => row.skillType === "required")
-    .map((row) => row.skill),
-  responsibilities: record.responsibilities,
-  schedule: record.schedule,
-  slug: record.slug,
-  title: record.positionTitle,
-  workArrangement: record.workArrangement,
-});
+const toDiscoveryPostingRecord = (record: DiscoveryPostingPayload) =>
+  ({
+    allowanceCentavos:
+      record.allowanceCentavos === null
+        ? null
+        : Number(record.allowanceCentavos),
+    allowReapply: record.allowReapply,
+    capacity: record.availableSlots,
+    company: {
+      address: record.company.address,
+      description: record.company.description,
+      industry: record.company.industry,
+      name: record.company.registeredName,
+      slug: record.company.slug,
+      verified: record.company.status === "verified",
+      website: record.company.website,
+    },
+    deadline: record.deadline.toISOString().slice(0, 10),
+    description: record.description,
+    eligibleAllPrograms: record.eligibleAllPrograms,
+    expectedStartDate:
+      record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
+    location: record.location,
+    preferredSkills: record.postingSkills
+      .filter((row) => row.skillType === "preferred")
+      .map((row) => row.skill),
+    programs: record.postingPrograms.map((row) => row.program),
+    publishedAt: record.publishedAt?.toISOString() ?? null,
+    qualifications: record.qualifications,
+    remainingSlots: remainingAfterReservations(
+      record.availableSlots,
+      record._count.placements,
+      liveOffersIn(record.applications)
+    ),
+    requiredSkills: record.postingSkills
+      .filter((row) => row.skillType === "required")
+      .map((row) => row.skill),
+    responsibilities: record.responsibilities,
+    schedule: record.schedule,
+    slug: record.slug,
+    title: record.positionTitle,
+    workArrangement: record.workArrangement,
+  }) satisfies DiscoveryPostingRecord;
 
 const publicCompanySelect = {
   address: true,
@@ -623,15 +625,16 @@ type PublicCompanyPayload = Prisma.CompanyGetPayload<{
   select: typeof publicCompanySelect;
 }>;
 
-const toPublicCompany = (record: PublicCompanyPayload): CompanyPublicInfo => ({
-  address: record.address,
-  description: record.description,
-  industry: record.industry,
-  name: record.registeredName,
-  slug: record.slug,
-  verified: true,
-  website: record.website,
-});
+const toPublicCompany = (record: PublicCompanyPayload) =>
+  ({
+    address: record.address,
+    description: record.description,
+    industry: record.industry,
+    name: record.registeredName,
+    slug: record.slug,
+    verified: true,
+    website: record.website,
+  }) satisfies CompanyPublicInfo;
 
 const emptyDiscoveryProfile: DiscoveryProfile = {
   activeEnrolled: false,
@@ -660,7 +663,7 @@ const enrollmentDiscoverySelect = {
 const readDiscoveryProfileFromDb = async (
   db: DatabaseClient,
   input: { now: Date; userId: string }
-): Promise<DiscoveryProfile> => {
+) => {
   const studentId = toBigIntId(input.userId);
 
   if (studentId === null) {
@@ -735,7 +738,7 @@ const readDiscoveryProfileFromDb = async (
     program: latestEnrollment?.program ?? null,
     skills,
     yearLevel: latestEnrollment?.yearLevel ?? null,
-  };
+  } satisfies DiscoveryProfile;
 };
 
 const bookmarkRecordSelect = (now: Date) =>
@@ -770,7 +773,7 @@ type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
   select: ReturnType<typeof bookmarkRecordSelect>;
 }>;
 
-const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
+const toBookmarkRecord = (record: BookmarkPayload) => {
   const { posting } = record;
 
   return {
@@ -789,7 +792,7 @@ const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
       liveOffersIn(posting.applications)
     ),
     title: posting.positionTitle,
-  };
+  } satisfies BookmarkRecord;
 };
 
 const savedSearchKeyOf = (id: bigint) =>
@@ -801,13 +804,14 @@ const toSavedSearchRecord = (record: {
   id: bigint;
   name: string | null;
   updatedAt: Date;
-}): SavedSearchRecord => ({
-  createdAt: record.createdAt.toISOString(),
-  filters: record.filters,
-  key: savedSearchKeyOf(record.id),
-  name: record.name ?? "Untitled search",
-  updatedAt: record.updatedAt.toISOString(),
-});
+}) =>
+  ({
+    createdAt: record.createdAt.toISOString(),
+    filters: record.filters,
+    key: savedSearchKeyOf(record.id),
+    name: record.name ?? "Untitled search",
+    updatedAt: record.updatedAt.toISOString(),
+  }) satisfies SavedSearchRecord;
 
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
@@ -1122,9 +1126,17 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             throw internshipValidationError("sign_in_to_save_searches");
           }
 
+          const decodedFilters = Schema.decodeUnknownOption(Schema.JsonObject)(
+            input.filters
+          );
+
+          const filters: Prisma.InputJsonValue = Option.isSome(decodedFilters)
+            ? decodedFilters.value
+            : {};
+
           const record = await db.studentSavedSearch.create({
             data: {
-              filters: input.filters as Prisma.InputJsonValue,
+              filters,
               name: input.name,
               studentId,
             },
@@ -1165,9 +1177,17 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             throw internshipNotFoundError("saved_search_not_found");
           }
 
+          const decodedFilters = Schema.decodeUnknownOption(Schema.JsonObject)(
+            input.filters
+          );
+
+          const filters: Prisma.InputJsonValue = Option.isSome(decodedFilters)
+            ? decodedFilters.value
+            : {};
+
           const record = await db.studentSavedSearch.update({
             data: {
-              filters: input.filters as Prisma.InputJsonValue,
+              filters,
               name: input.name,
             },
             select: {
@@ -1351,9 +1371,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies InternshipsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: InternshipsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: InternshipsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createInternshipsRepositoryFor(db)));
 
 export const createPrismaInternshipsRepository = () => {

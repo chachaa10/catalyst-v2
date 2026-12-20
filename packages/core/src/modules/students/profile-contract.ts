@@ -2,7 +2,6 @@ import { Effect, Schema } from "effect";
 
 const textField = Schema.String.pipe(
   Schema.check(Schema.isMaxLength(4000)),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(""))
 );
 
@@ -39,12 +38,15 @@ export const profileCorrectionSchema = Schema.Struct({
 export type ProfilePersonalPayload = Schema.Schema.Type<
   typeof profilePersonalSchema
 >;
+
 export type OnboardingPersonalPayload = Schema.Schema.Type<
   typeof onboardingPersonalSchema
 >;
+
 export type ProfileSkillsPayload = Schema.Schema.Type<
   typeof profileSkillsSchema
 >;
+
 export type ProfileCorrectionPayload = Schema.Schema.Type<
   typeof profileCorrectionSchema
 >;

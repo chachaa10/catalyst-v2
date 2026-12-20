@@ -1,12 +1,10 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type {
   AnnouncementAttachmentAccess,
   AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { PlacementError } from "../placement-errors";
 
 export interface StudentAnnouncementFeed {
   assignedAdviserId: string | null;
@@ -29,47 +27,27 @@ export interface AnnouncementFeedRepositoryContract {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<
-    StudentAnnouncementAcknowledgeResult,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<StudentAnnouncementAcknowledgeResult, PlacementError>;
   readonly listStudentAnnouncementFeed: (input: {
     now: Date;
     userId: string;
-  }) => Effect.Effect<
-    StudentAnnouncementFeed,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<StudentAnnouncementFeed, PlacementError>;
   readonly markStudentAnnouncementRead: (input: {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<
-    StudentAnnouncementDetail | null,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<StudentAnnouncementDetail | null, PlacementError>;
   readonly openStudentAnnouncementAttachment: (input: {
     announcementSlug: string;
     fileSlug: string;
     now: Date;
     userId: string;
-  }) => Effect.Effect<
-    AnnouncementAttachmentAccess,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<AnnouncementAttachmentAccess, PlacementError>;
   readonly readStudentAnnouncementDetail: (input: {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<
-    StudentAnnouncementDetail | null,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<StudentAnnouncementDetail | null, PlacementError>;
 }
 
 export class AnnouncementFeedRepository extends Context.Service<

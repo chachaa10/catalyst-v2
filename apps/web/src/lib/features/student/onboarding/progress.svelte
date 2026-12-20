@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import type { OnboardingStep } from "@catalyst-v2/core/students";
 
 	interface Props {
@@ -32,7 +34,7 @@
 		{#each steps as item, index (item.id)}
 			<li>
 				<a
-					href={`/student/onboarding?step=${item.id}`}
+					href={resolve(toAppPath(`/student/onboarding?step=${item.id}`))}
 					aria-current={step === item.id ? "step" : undefined}
 					class="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring {step ===
 					item.id

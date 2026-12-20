@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 	import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
@@ -18,7 +20,7 @@
 </script>
 
 <a
-	href={`/student/requirements/${item.slug}`}
+	href={resolve(toAppPath(`/student/requirements/${item.slug}`))}
 	class="flex min-h-11 flex-col gap-3 px-4 py-4 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-start sm:justify-between sm:px-5"
 >
 	<div class="min-w-0 flex-1">

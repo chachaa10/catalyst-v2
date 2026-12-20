@@ -8,16 +8,18 @@
 
 	const initials = $derived.by(() => {
 		const words = name.trim().split(/\s+/u).filter(Boolean);
+		const first = words[0] ?? "";
+		const second = words[1] ?? "";
 
 		if (words.length === 0) {
 			return "?";
 		}
 
 		if (words.length === 1) {
-			return words[0]!.slice(0, 2).toUpperCase();
+			return first.slice(0, 2).toUpperCase();
 		}
 
-		return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase();
+		return `${first.slice(0, 1)}${second.slice(0, 1)}`.toUpperCase();
 	});
 
 	const palette = [
@@ -31,12 +33,13 @@
 
 	const hash = $derived(
 		[...name.toLowerCase()].reduce(
-			(total, character) => (total * 31 + character.charCodeAt(0)) % 9973,
+			(total, character) =>
+				(total * 31 + (character.codePointAt(0) ?? 0)) % 9973,
 			7
 		)
 	);
 
-	const tone = $derived(palette[hash % palette.length]!);
+	const tone = $derived(palette[hash % palette.length] ?? palette[0]);
 	const size = $derived(large ? 54 : 44);
 </script>
 
