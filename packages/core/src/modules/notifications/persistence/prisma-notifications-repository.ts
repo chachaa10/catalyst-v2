@@ -23,6 +23,7 @@ import {
   renderNoticeSubject,
 } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
+import { TransactionService } from "@core/shared/transaction";
 import { Effect, Predicate } from "effect";
 
 import { createPrismaInboxRepository } from "./inbox-prisma-repository.js";
@@ -452,20 +453,21 @@ const createNotificationImpl = (db: Database, input: PendingNotification) =>
       }),
   });
 
-const enqueueNoticeImpl = (
-  db: Database,
-  input: {
-    availableAt: Date;
-    payload: NoticeOutboxPayload;
-  }
-) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "queue_notice"),
-    try: async () =>
-      await appendNoticeOutbox(db, {
-        availableAt: input.availableAt,
-        payload: input.payload,
-      }),
+const enqueueNoticeImpl = (input: {
+  availableAt: Date;
+  payload: NoticeOutboxPayload;
+}) =>
+  Effect.gen(function* enqueueNoticeEffect() {
+    const { db } = yield* TransactionService;
+
+    return yield* Effect.tryPromise({
+      catch: (cause) => asNotificationError(cause, "queue_notice"),
+      try: async () =>
+        await appendNoticeOutbox(db, {
+          availableAt: input.availableAt,
+          payload: input.payload,
+        }),
+    });
   });
 
 const failedCountImpl = (db: Database) =>
@@ -684,7 +686,7 @@ export const createPrismaNotificationsRepository = (db: Database) =>
     claimOutboxEvents: (input) => claimOutboxEventsImpl(db, input),
     completeOutboxEvent: (id) => completeOutboxEventImpl(db, id),
     createNotification: (input) => createNotificationImpl(db, input),
-    enqueueNotice: (input) => enqueueNoticeImpl(db, input),
+    enqueueNotice: (input) => enqueueNoticeImpl(input),
     failedCount: failedCountImpl(db),
     listNotifications: (input) => listNotificationsImpl(db, input),
     markAllRead: (input) => markAllReadImpl(db, input),

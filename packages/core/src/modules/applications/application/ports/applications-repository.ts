@@ -16,6 +16,7 @@ import type {
   InterviewMode,
 } from "@core/modules/applications/domain/application-policy";
 import type { Actor } from "@core/shared/actor";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -49,6 +50,11 @@ export interface ExpiredOfferResult {
   responseDeadline: string;
 }
 
+export interface ExpiredOfferRecord extends ExpiredOfferResult {
+  recipientEmail: string;
+  recipientUserId: string;
+}
+
 export interface OfferResponseValue {
   application: ApplicationRow;
   confirmation: OfferAcceptanceConfirmation | null;
@@ -60,7 +66,11 @@ export interface ApplicationsRepositoryContract {
     actorId: string;
     actorRole: string;
     now: Date;
-  }) => Effect.Effect<ExpiredOfferResult[], ApplicationError>;
+  }) => Effect.Effect<
+    ExpiredOfferRecord[],
+    ApplicationError,
+    TransactionService
+  >;
 
   readonly addInterview: (input: {
     actor: Actor;
