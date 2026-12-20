@@ -4,6 +4,10 @@ import { DateTime, Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
 import {
+  queueOrganizationNotices,
+  recordOrganizationAudits,
+} from "./organization-events";
+import {
   organizationsDatabaseError,
   organizationsForbiddenError,
   organizationsValidationError,
@@ -76,7 +80,7 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
           return yield* organizationsForbiddenError("active_employer_only");
         }
 
-        return yield* repository.requestMembership({
+        const outcome = yield* repository.requestMembership({
           actorId: input.actor.userId,
           actorName: input.actorName?.trim() ?? "",
           actorRole: input.actor.role,
@@ -84,6 +88,17 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
           now: yield* DateTime.nowAsDate,
           proofFileId,
         });
+
+        yield* recordOrganizationAudits(
+          outcome.auditEvents,
+          "request_membership"
+        );
+        yield* queueOrganizationNotices(
+          outcome.noticeEvents,
+          "request_membership"
+        );
+
+        return outcome.membership;
       })
     );
   }
