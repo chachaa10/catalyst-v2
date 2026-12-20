@@ -63,15 +63,7 @@ export type UploadProblemCode = (typeof uploadProblemCodes)[number];
 export interface UploadCheck {
   allowed: boolean;
   codes: UploadProblemCode[];
-  problems: string[];
 }
-
-const uploadProblemCopy: Record<UploadProblemCode, string> = {
-  file_empty: "The file is empty.",
-  file_too_large: "The file is larger than 10 MB.",
-  file_type_pdf: "Upload a PDF file.",
-  file_type_scan: "Upload a PDF, JPG, or PNG file.",
-};
 
 export const checkUpload = (facts: UploadFacts) => {
   const codes: UploadProblemCode[] = [];
@@ -96,7 +88,6 @@ export const checkUpload = (facts: UploadFacts) => {
   return {
     allowed: codes.length === 0,
     codes,
-    problems: codes.map((code) => uploadProblemCopy[code]),
   };
 };
 

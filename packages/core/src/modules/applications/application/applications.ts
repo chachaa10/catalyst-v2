@@ -19,7 +19,7 @@ import {
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
-import { TransactionError, withTransaction } from "@core/shared/transaction";
+import { mapTransactionFailure } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
 
 import type {
@@ -35,6 +35,7 @@ import {
 } from "./application-errors";
 import { ApplicationReviewPort } from "./ports/application-review-port";
 import { ApplicationSubmissionPort } from "./ports/application-submission-port";
+import type { ApplicationAuditEvent } from "./ports/applications-ports";
 import { OfferManagementPort } from "./ports/offer-management-port";
 import { StudentApplicationPort } from "./ports/student-application-port";
 import { StudentDocumentPort } from "./ports/student-document-port";
@@ -47,13 +48,74 @@ const inApplicationTransaction = <A, R>(
   reason: ApplicationDatabaseReason,
   effect: Effect.Effect<A, ApplicationError, R>
 ) =>
-  withTransaction(effect).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof TransactionError
-        ? applicationDatabaseError(reason, cause)
-        : cause
-    )
+  mapTransactionFailure(effect, (cause) =>
+    applicationDatabaseError(reason, cause)
   );
+
+const recordApplicationAudits = (
+  events: readonly ApplicationAuditEvent[],
+  reason: ApplicationDatabaseReason
+) =>
+  Effect.forEach(
+    events,
+    (event) =>
+      recordAuditEvent(event).pipe(
+        Effect.mapError((cause) => applicationDatabaseError(reason, cause))
+      ),
+    { discard: true }
+  );
+
+const expireDueOffersInTransaction = (input: {
+  actorId: string | null;
+  actorRole: string | null;
+  now: Date;
+  reason: ApplicationDatabaseReason;
+}) =>
+  Effect.gen(function* expireDueOffersEffect() {
+    const repository = yield* OfferManagementPort;
+
+    const records = yield* repository.expireOffers({
+      actorId: input.actorId ?? "",
+      actorRole: input.actorRole ?? "system",
+      now: input.now,
+    });
+
+    for (const record of records) {
+      yield* recordAuditEvent({
+        action: "offer.expire",
+        actorId: input.actorId,
+        actorRole: input.actorRole ?? "system",
+        metadata: {
+          applicationId: record.applicationId,
+          responseDeadline: record.responseDeadline,
+        },
+        outcome: "done",
+        targetId: record.offerId,
+        targetType: "offer",
+      }).pipe(
+        Effect.mapError((cause) =>
+          applicationDatabaseError(input.reason, cause)
+        )
+      );
+
+      yield* queueStudentNotice({
+        recipient: {
+          email: record.recipientEmail,
+          userId: record.recipientUserId,
+        },
+        relatedId: record.offerId,
+        relatedType: "offer",
+        template: studentNoticeTemplates.offerExpired,
+        variables: { status: "expired" },
+      }).pipe(
+        Effect.mapError((cause) =>
+          applicationDatabaseError(input.reason, cause)
+        )
+      );
+    }
+
+    return records;
+  });
 
 const companyScope = (actor: Actor) =>
   actor.scopeType === "company" &&
@@ -117,14 +179,23 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
 
     return yield* inApplicationTransaction(
       "submit_application",
-      repository.apply({
-        actorId: input.actor.userId,
-        consent: true,
-        coverNote: coverNote.length === 0 ? null : coverNote,
-        endorsementDocumentId: input.endorsementDocumentId.trim(),
-        postingId: input.postingId.trim(),
-        resumeDocumentId: input.resumeDocumentId.trim(),
-        sharingAcknowledged: true,
+      Effect.gen(function* submitApplicationEffect() {
+        const outcome = yield* repository.apply({
+          actorId: input.actor.userId,
+          consent: true,
+          coverNote: coverNote.length === 0 ? null : coverNote,
+          endorsementDocumentId: input.endorsementDocumentId.trim(),
+          postingId: input.postingId.trim(),
+          resumeDocumentId: input.resumeDocumentId.trim(),
+          sharingAcknowledged: true,
+        });
+
+        yield* recordApplicationAudits(
+          outcome.auditEvents,
+          "submit_application"
+        );
+
+        return outcome.application;
       })
     );
   }
@@ -148,10 +219,19 @@ export const withdrawApplication = Effect.fn(
 
   return yield* inApplicationTransaction(
     "withdraw_application",
-    repository.withdrawApplication({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      reason: trimmedOrNull(input.reason),
+    Effect.gen(function* withdrawApplicationEffect() {
+      const outcome = yield* repository.withdrawApplication({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        reason: trimmedOrNull(input.reason),
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "withdraw_application"
+      );
+
+      return outcome.application;
     })
   );
 });
@@ -185,11 +265,17 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
 
     return yield* inApplicationTransaction(
       "save_review",
-      repository.reviewApplication({
-        actor: input.actor,
-        applicationId: input.applicationId,
-        note: trimmedOrNull(input.note),
-        status: input.status,
+      Effect.gen(function* reviewApplicationEffect() {
+        const outcome = yield* repository.reviewApplication({
+          actor: input.actor,
+          applicationId: input.applicationId,
+          note: trimmedOrNull(input.note),
+          status: input.status,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "save_review");
+
+        return outcome.application;
       })
     );
   }
@@ -229,14 +315,20 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
 
     return yield* inApplicationTransaction(
       "record_interview",
-      repository.addInterview({
-        actor: input.actor,
-        interview: {
-          applicationId: input.applicationId,
-          mode: input.mode,
-          notes: trimmedOrNull(input.notes),
-          scheduledAt,
-        },
+      Effect.gen(function* scheduleInterviewEffect() {
+        const outcome = yield* repository.addInterview({
+          actor: input.actor,
+          interview: {
+            applicationId: input.applicationId,
+            mode: input.mode,
+            notes: trimmedOrNull(input.notes),
+            scheduledAt,
+          },
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "record_interview");
+
+        return outcome.application;
       })
     );
   }
@@ -279,10 +371,16 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
 
     return yield* inApplicationTransaction(
       "send_offer",
-      repository.sendOffer({
-        actor: input.actor,
-        applicationId: input.applicationId,
-        responseDeadline,
+      Effect.gen(function* sendOfferEffect() {
+        const outcome = yield* repository.sendOffer({
+          actor: input.actor,
+          applicationId: input.applicationId,
+          responseDeadline,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "send_offer");
+
+        return { application: outcome.application, offer: outcome.offer };
       })
     );
   }
@@ -317,10 +415,16 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
 
     return yield* inApplicationTransaction(
       "withdraw_offer",
-      repository.withdrawOffer({
-        actor: input.actor,
-        offerId: input.offerId,
-        reason: reason.slice(0, reasonMaxLength),
+      Effect.gen(function* withdrawOfferEffect() {
+        const outcome = yield* repository.withdrawOffer({
+          actor: input.actor,
+          offerId: input.offerId,
+          reason: reason.slice(0, reasonMaxLength),
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "withdraw_offer");
+
+        return { application: outcome.application, offer: outcome.offer };
       })
     );
   }
@@ -358,12 +462,31 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
 
     return yield* inApplicationTransaction(
       "answer_offer",
-      repository.respondOffer({
-        acknowledged: input.acknowledged === true,
-        actor: input.actor,
-        offerId: input.offerId,
-        reason: reason.length === 0 ? null : reason,
-        response: input.response,
+      Effect.gen(function* respondToOfferEffect() {
+        const now = yield* DateTime.nowAsDate;
+
+        yield* expireDueOffersInTransaction({
+          actorId: null,
+          actorRole: "system",
+          now,
+          reason: "answer_offer",
+        });
+
+        const outcome = yield* repository.respondOffer({
+          acknowledged: input.acknowledged === true,
+          actor: input.actor,
+          offerId: input.offerId,
+          reason: reason.length === 0 ? null : reason,
+          response: input.response,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "answer_offer");
+
+        return {
+          application: outcome.application,
+          confirmation: outcome.confirmation,
+          offer: outcome.offer,
+        };
       })
     );
   }
@@ -395,50 +518,11 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
 
     const expired = yield* inApplicationTransaction(
       "expire_offers",
-      Effect.gen(function* expireOffersTransaction() {
-        const repository = yield* OfferManagementPort;
-
-        const records = yield* repository.expireOffers({
-          actorId: input.actor.userId,
-          actorRole: input.actor.role,
-          now: cutoff,
-        });
-
-        for (const record of records) {
-          yield* recordAuditEvent({
-            action: "offer.expire",
-            actorId: input.actor.userId,
-            actorRole: input.actor.role,
-            metadata: {
-              applicationId: record.applicationId,
-              responseDeadline: record.responseDeadline,
-            },
-            outcome: "done",
-            targetId: record.offerId,
-            targetType: "offer",
-          }).pipe(
-            Effect.mapError((cause) =>
-              applicationDatabaseError("expire_offers", cause)
-            )
-          );
-
-          yield* queueStudentNotice({
-            recipient: {
-              email: record.recipientEmail,
-              userId: record.recipientUserId,
-            },
-            relatedId: record.offerId,
-            relatedType: "offer",
-            template: studentNoticeTemplates.offerExpired,
-            variables: { status: "expired" },
-          }).pipe(
-            Effect.mapError((cause) =>
-              applicationDatabaseError("expire_offers", cause)
-            )
-          );
-        }
-
-        return records;
+      expireDueOffersInTransaction({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        now: cutoff,
+        reason: "expire_offers",
       })
     );
 
@@ -525,7 +609,18 @@ export const listStudentApplications = Effect.fn(
 
   return yield* inApplicationTransaction(
     "read_your_applications",
-    repository.listStudentApplications({ actor: input.actor })
+    Effect.gen(function* listStudentApplicationsEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_your_applications",
+      });
+
+      return yield* repository.listStudentApplications({ actor: input.actor });
+    })
   );
 });
 
@@ -562,9 +657,20 @@ export const getStudentApplicationDetail = Effect.fn(
 
   return yield* inApplicationTransaction(
     "read_application",
-    repository.getStudentApplicationDetail({
-      actor: input.actor,
-      applicationId: input.applicationId,
+    Effect.gen(function* getStudentApplicationDetailEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_application",
+      });
+
+      return yield* repository.getStudentApplicationDetail({
+        actor: input.actor,
+        applicationId: input.applicationId,
+      });
     })
   );
 });
@@ -621,9 +727,15 @@ export const confirmInterviewAttendance = Effect.fn(
 
   return yield* inApplicationTransaction(
     "confirm_interview",
-    repository.confirmInterview({
-      actor: input.actor,
-      applicationId: input.applicationId,
+    Effect.gen(function* confirmInterviewEffect() {
+      const outcome = yield* repository.confirmInterview({
+        actor: input.actor,
+        applicationId: input.applicationId,
+      });
+
+      yield* recordApplicationAudits(outcome.auditEvents, "confirm_interview");
+
+      return outcome.application;
     })
   );
 });
@@ -657,10 +769,19 @@ export const requestInterviewReschedule = Effect.fn(
 
   return yield* inApplicationTransaction(
     "request_interview_time",
-    repository.requestInterviewReschedule({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      reason,
+    Effect.gen(function* requestInterviewRescheduleEffect() {
+      const outcome = yield* repository.requestInterviewReschedule({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        reason,
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "request_interview_time"
+      );
+
+      return outcome.application;
     })
   );
 });
@@ -678,7 +799,18 @@ export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
 
     return yield* inApplicationTransaction(
       "read_your_offers",
-      repository.listStudentOffers({ actor: input.actor })
+      Effect.gen(function* listStudentOffersEffect() {
+        const now = yield* DateTime.nowAsDate;
+
+        yield* expireDueOffersInTransaction({
+          actorId: null,
+          actorRole: "system",
+          now,
+          reason: "read_your_offers",
+        });
+
+        return yield* repository.listStudentOffers({ actor: input.actor });
+      })
     );
   }
 );
@@ -698,9 +830,20 @@ export const getStudentOfferDetail = Effect.fn(
 
   return yield* inApplicationTransaction(
     "read_offer",
-    repository.getStudentOfferDetail({
-      actor: input.actor,
-      offerId: input.offerId,
+    Effect.gen(function* getStudentOfferDetailEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_offer",
+      });
+
+      return yield* repository.getStudentOfferDetail({
+        actor: input.actor,
+        offerId: input.offerId,
+      });
     })
   );
 });
@@ -724,9 +867,20 @@ export const compareStudentOffers = Effect.fn(
 
   return yield* inApplicationTransaction(
     "compare_offers",
-    repository.compareStudentOffers({
-      actor: input.actor,
-      offerIds: input.offerIds,
+    Effect.gen(function* compareStudentOffersEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "compare_offers",
+      });
+
+      return yield* repository.compareStudentOffers({
+        actor: input.actor,
+        offerIds: input.offerIds,
+      });
     })
   );
 });
@@ -799,6 +953,15 @@ export const recordStudentDocumentUpload = Effect.fn(
 
   return yield* inApplicationTransaction(
     "record_uploaded_file",
-    repository.recordStudentDocumentUpload(input)
+    Effect.gen(function* recordStudentDocumentUploadEffect() {
+      const outcome = yield* repository.recordStudentDocumentUpload(input);
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "record_uploaded_file"
+      );
+
+      return { documentId: outcome.documentId, scanStatus: outcome.scanStatus };
+    })
   );
 });

@@ -1,5 +1,5 @@
-import { TransactionError, withTransaction } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { mapTransactionFailure } from "@core/shared/transaction";
+import type { Effect } from "effect";
 
 import type {
   NotificationDatabaseReason,
@@ -11,10 +11,6 @@ export const inNotificationTransaction = <A, R>(
   reason: NotificationDatabaseReason,
   effect: Effect.Effect<A, NotificationError, R>
 ) =>
-  withTransaction(effect).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof TransactionError
-        ? notificationDatabaseError(reason, cause)
-        : cause
-    )
+  mapTransactionFailure(effect, (cause) =>
+    notificationDatabaseError(reason, cause)
   );

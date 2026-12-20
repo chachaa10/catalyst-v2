@@ -27,7 +27,7 @@ import {
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   canWithdrawApplicationStatus,
-  eligibilityProblemsForEnrollment,
+  eligibilityProblemReasonsFor,
   nextActorFor,
   philippineDeadlineEndMs,
 } from "@core/modules/applications/domain/application-rules";
@@ -1087,6 +1087,13 @@ const decodeEnrollmentRecord = (record: EnrollmentRecord) =>
 
 type EnrollmentFacts = ReturnType<typeof decodeEnrollmentRecord>;
 
+const eligibilityProblemCopy = {
+  enrollment_required: "You must be enrolled in the active term.",
+  ongoing_placement_exists: "You already hold an ongoing placement.",
+  posting_program_mismatch: "This posting is for another program.",
+  posting_year_level_too_low: "This posting needs a higher year level.",
+} satisfies Record<string, string>;
+
 const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   const blocked: StudentDocumentBlocker[] = [];
 
@@ -1177,14 +1184,14 @@ const eligibilityBlockersFor = (input: {
   freeSlots: number;
   posting: StudentPostingFacts;
 }) => {
-  const blocked = eligibilityProblemsForEnrollment({
+  const blocked = eligibilityProblemReasonsFor({
     enrollment: input.activeEnrollment,
     hasPlacement: false,
     posting: input.posting,
-  }).map((message) =>
+  }).map((reason) =>
     blockedProblemOf({
       code: "not_eligible",
-      message,
+      message: eligibilityProblemCopy[reason],
       nextStep: "Check your enrollment details or look for another posting.",
       href: "/student/profile",
       actionLabel: "Open profile",

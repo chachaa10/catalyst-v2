@@ -1,7 +1,6 @@
 import type {
   StudentApplicationStatus,
   StudentInterviewSummary,
-  StudentReapplyState,
 } from "./application";
 import { canTransition } from "./application-policy";
 
@@ -90,7 +89,6 @@ export type EligibilityProblemReason =
   | "posting_year_level_too_low";
 
 export interface EligibilityProblemRecord {
-  message: string;
   reason: EligibilityProblemReason;
   requiredYearLevel?: number;
 }
@@ -104,10 +102,7 @@ export const eligibilityProblemRecordsFor = (input: {
   const problems: EligibilityProblemRecord[] = [];
 
   if (input.hasPlacement) {
-    problems.push({
-      message: "You already hold an ongoing placement.",
-      reason: "ongoing_placement_exists",
-    });
+    problems.push({ reason: "ongoing_placement_exists" });
   }
 
   if (
@@ -115,10 +110,7 @@ export const eligibilityProblemRecordsFor = (input: {
     enrollment.status !== "enrolled" ||
     enrollment.term.status !== "active"
   ) {
-    problems.push({
-      message: "You must be enrolled in the active term.",
-      reason: "enrollment_required",
-    });
+    problems.push({ reason: "enrollment_required" });
 
     return problems;
   }
@@ -128,10 +120,7 @@ export const eligibilityProblemRecordsFor = (input: {
   );
 
   if (!posting.eligibleAllPrograms && matched === undefined) {
-    problems.push({
-      message: "This posting is for another program.",
-      reason: "posting_program_mismatch",
-    });
+    problems.push({ reason: "posting_program_mismatch" });
   }
 
   const startYear =
@@ -139,7 +128,6 @@ export const eligibilityProblemRecordsFor = (input: {
 
   if (enrollment.yearLevel < startYear) {
     problems.push({
-      message: `This posting needs year level ${startYear} or higher.`,
       reason: "posting_year_level_too_low",
       requiredYearLevel: startYear,
     });
@@ -148,11 +136,11 @@ export const eligibilityProblemRecordsFor = (input: {
   return problems;
 };
 
-export const eligibilityProblemsForEnrollment = (input: {
+export const eligibilityProblemReasonsFor = (input: {
   enrollment: EligibilityEnrollmentFacts | null;
   hasPlacement: boolean;
   posting: EligibilityPostingFacts;
-}) => eligibilityProblemRecordsFor(input).map((problem) => problem.message);
+}) => eligibilityProblemRecordsFor(input).map((problem) => problem.reason);
 
 export const firstEligibilityProblemFor = (input: {
   enrollment: EligibilityEnrollmentFacts | null;
@@ -311,55 +299,55 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
   ongoingPlacement: boolean;
   posting: PostingOpenFacts & EligibilityPostingFacts;
 }) => {
-  const blockedReasons: string[] = [];
+  const blockedReasons: OfferAcceptanceProblemReason[] = [];
   const { posting } = input;
 
   if (input.offerStatus !== "pending") {
-    blockedReasons.push("The offer is not open.");
+    blockedReasons.push("offer_no_longer_open");
   }
 
   if (
     input.offerExpiresAt !== null &&
     input.offerExpiresAt.getTime() <= input.now.getTime()
   ) {
-    blockedReasons.push("The offer expired.");
+    blockedReasons.push("offer_expired");
   }
 
   if (input.applicationStatus !== "offered") {
-    blockedReasons.push("The application is no longer open.");
+    blockedReasons.push("application_no_longer_open");
   }
 
   if (posting.archivedAt !== null) {
-    blockedReasons.push("The posting is no longer open.");
+    blockedReasons.push("posting_archived");
   }
 
   if (posting.status !== "published" && posting.status !== "closed") {
-    blockedReasons.push("The posting is not open.");
+    blockedReasons.push("posting_not_open");
   }
 
   if (
     posting.company.suspendedAt !== null ||
     posting.company.status === "suspended"
   ) {
-    blockedReasons.push("The school suspended recruitment for this company.");
+    blockedReasons.push("company_suspended");
   } else if (posting.company.status !== "verified") {
-    blockedReasons.push("The company is not verified for recruitment.");
+    blockedReasons.push("company_unverified");
   }
 
   if (posting.company.archivedAt !== null) {
-    blockedReasons.push("The company is no longer available.");
+    blockedReasons.push("company_unavailable");
   }
 
   if (input.freeSlots < 1) {
-    blockedReasons.push("The posting holds no free slot.");
+    blockedReasons.push("posting_no_free_slot");
   }
 
   if (input.ongoingPlacement) {
-    blockedReasons.push("You already hold an ongoing placement.");
+    blockedReasons.push("ongoing_placement_exists");
   }
 
   blockedReasons.push(
-    ...eligibilityProblemsForEnrollment({
+    ...eligibilityProblemReasonsFor({
       enrollment: input.enrollment,
       hasPlacement: input.ongoingPlacement,
       posting,
@@ -374,7 +362,7 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
     !Number.isInteger(requiredHours) ||
     requiredHours <= 0
   ) {
-    blockedReasons.push("The program has no required hours target.");
+    blockedReasons.push("program_required_hours_missing");
   }
 
   return [...new Set(blockedReasons)];
@@ -392,21 +380,32 @@ const withdrawableApplicationStatuses: readonly StudentApplicationStatus[] = [
 export const canWithdrawApplicationStatus = (status: string) =>
   withdrawableApplicationStatuses.some((candidate) => candidate === status);
 
+export type NextActorCode =
+  | "employer_another_offer"
+  | "employer_interview"
+  | "employer_next_step"
+  | "employer_review"
+  | "employer_review_reschedule"
+  | "no_further_action"
+  | "school_prepare_clearance"
+  | "student_confirm_interview"
+  | "student_respond_offer";
+
 const initialNextActorFor = (status: StudentApplicationStatus) => {
   if (status === "offered") {
-    return "You — respond to the offer";
+    return "student_respond_offer";
   }
 
   if (status === "offer_accepted") {
-    return "School — prepare clearance";
+    return "school_prepare_clearance";
   }
 
   if (status === "offer_declined" || status === "expired") {
-    return "Employer — another offer may follow";
+    return "employer_another_offer";
   }
 
   if (status === "rejected" || status === "withdrawn" || status === "closed") {
-    return "No further action";
+    return "no_further_action";
   }
 
   return null;
@@ -423,7 +422,7 @@ export const nextActorFor = (input: {
   }
 
   if (input.interview !== null && input.interview.pendingReschedule) {
-    return "Employer — review the reschedule request";
+    return "employer_review_reschedule";
   }
 
   if (
@@ -431,7 +430,7 @@ export const nextActorFor = (input: {
     !input.interview.confirmed &&
     withdrawableApplicationStatuses.includes(input.dbStatus)
   ) {
-    return "You — confirm interview attendance";
+    return "student_confirm_interview";
   }
 
   if (
@@ -441,22 +440,41 @@ export const nextActorFor = (input: {
       input.dbStatus === "under_review" ||
       input.dbStatus === "shortlisted")
   ) {
-    return "Employer — interview";
+    return "employer_interview";
   }
 
   if (input.dbStatus === "shortlisted") {
-    return "Employer — next step";
+    return "employer_next_step";
   }
 
-  return "Employer — review";
+  return "employer_review";
 };
+
+export type ReapplyDenialReason =
+  | "company_unavailable"
+  | "deadline_passed"
+  | "enrollment_required"
+  | "ongoing_placement_exists"
+  | "posting_closed"
+  | "posting_program_mismatch"
+  | "posting_year_level_too_low"
+  | "reapply_not_allowed";
+
+export type ReapplyLabelCode = "apply_again" | "reapply";
+
+export type ReapplyReasonCode =
+  | ""
+  | "application_already_open"
+  | "posting_no_free_slot"
+  | "reapply_allowed"
+  | ReapplyDenialReason;
 
 export type ReapplyEligibilityOutcome =
   | { kind: "not_applicable" }
-  | { kind: "denied"; reason: string }
+  | { kind: "denied"; reason: ReapplyDenialReason }
   | { kind: "needs_availability" };
 
-const reapplyDenied = (reason: string) =>
+const reapplyDenied = (reason: ReapplyDenialReason) =>
   ({ kind: "denied", reason }) satisfies ReapplyEligibilityOutcome;
 
 const reapplyNotApplicable = () =>
@@ -480,7 +498,7 @@ export const reapplyEligibilityOutcomeFor = (input: {
   const { posting } = input;
 
   if (posting.archivedAt !== null || posting.status !== "published") {
-    return reapplyDenied("The posting is closed.");
+    return reapplyDenied("posting_closed");
   }
 
   if (
@@ -488,31 +506,29 @@ export const reapplyEligibilityOutcomeFor = (input: {
     posting.company.archivedAt !== null ||
     posting.company.suspendedAt !== null
   ) {
-    return reapplyDenied("The company cannot accept applications right now.");
+    return reapplyDenied("company_unavailable");
   }
 
   if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return reapplyDenied("The application deadline passed.");
+    return reapplyDenied("deadline_passed");
   }
 
   if (!posting.allowReapply) {
-    return reapplyDenied(
-      "This employer does not accept reapplication after a rejected or withdrawn attempt."
-    );
+    return reapplyDenied("reapply_not_allowed");
   }
 
   if (input.ongoingPlacement) {
-    return reapplyDenied("You already hold an ongoing placement.");
+    return reapplyDenied("ongoing_placement_exists");
   }
 
-  const [firstProblem] = eligibilityProblemsForEnrollment({
+  const [firstProblem] = eligibilityProblemRecordsFor({
     enrollment: input.enrollment,
     hasPlacement: false,
     posting,
   });
 
   if (firstProblem !== undefined) {
-    return reapplyDenied(firstProblem);
+    return reapplyDenied(firstProblem.reason);
   }
 
   return reapplyNeedsAvailability();
@@ -527,35 +543,34 @@ export const reapplyAvailabilityOutcomeFor = (input: {
     return {
       allowed: false,
       href: null,
-      label: "Reapply",
-      reason: "You already have an ongoing application for this posting.",
-    } satisfies StudentReapplyState;
+      label: "reapply" satisfies ReapplyLabelCode,
+      reason: "application_already_open" satisfies ReapplyReasonCode,
+    };
   }
 
   if (input.freeSlots < 1) {
     return {
       allowed: false,
       href: null,
-      label: "Reapply",
-      reason: "The posting holds no free slot.",
-    } satisfies StudentReapplyState;
+      label: "reapply" satisfies ReapplyLabelCode,
+      reason: "posting_no_free_slot" satisfies ReapplyReasonCode,
+    };
   }
 
   return {
     allowed: true,
     href: `/student/postings/${input.postingSlug}/apply`,
-    label: "Apply again",
-    reason: "You may submit a new application for this posting.",
-  } satisfies StudentReapplyState;
+    label: "apply_again" satisfies ReapplyLabelCode,
+    reason: "reapply_allowed" satisfies ReapplyReasonCode,
+  };
 };
 
-export const notApplicableReapplyStateFor = () =>
-  ({
-    allowed: false,
-    href: null,
-    label: "Reapply",
-    reason: "",
-  }) satisfies StudentReapplyState;
+export const notApplicableReapplyStateFor = () => ({
+  allowed: false,
+  href: null,
+  label: "reapply" satisfies ReapplyLabelCode,
+  reason: "" satisfies ReapplyReasonCode,
+});
 
 type LibraryDocumentValidationReason =
   | "resume_document_missing"

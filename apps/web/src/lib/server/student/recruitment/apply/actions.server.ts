@@ -25,6 +25,7 @@ import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import { readFormFile } from "#lib/server/student/recruitment/shared/upload.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 const labels = {
   coverNote: "message",
@@ -145,12 +146,14 @@ export const uploadApplyDocumentAction = async ({
     declaredType,
     sizeBytes: read.file.sizeBytes,
     type: documentType,
-  }).problems;
+  }).codes;
 
-  if (uploadProblem !== undefined && uploadProblem !== "") {
+  if (uploadProblem !== undefined) {
+    const message = uploadProblemMessageOf(uploadProblem);
+
     return fail(400, {
-      error: uploadProblem,
-      fieldErrors: { file: uploadProblem },
+      error: message,
+      fieldErrors: { file: message },
       values: { documentType },
     });
   }

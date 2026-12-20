@@ -5,6 +5,7 @@ import {
   applicationConflictError,
   applicationNotFoundError,
 } from "@core/modules/applications/application/application-errors";
+import type { ApplicationAuditEvent } from "@core/modules/applications/application/ports/applications-ports";
 import type {
   OfferAcceptanceConfirmation,
   OfferAcceptancePreview,
@@ -14,12 +15,6 @@ import {
   offerAcceptanceProblemFor,
   offerResponseConflictFor,
 } from "@core/modules/applications/domain/application-rules";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
@@ -29,7 +24,6 @@ import {
   adviserNameRowSchema,
   competingApplicationRowSchema,
   competingOfferRowSchema,
-  expiredOfferRowSchema,
   externalRequestSummaryRowSchema,
   offerStudentInitialRowSchema,
   outstandingExternalRequestRowSchema,
@@ -55,6 +49,7 @@ const runWithClient = async <A>(
 
 export interface OfferMutationOutcome {
   applicationSlug: string;
+  auditEvents: readonly ApplicationAuditEvent[];
   confirmation: OfferAcceptanceConfirmation | null;
   offer: {
     createdAt: Date;
@@ -63,83 +58,6 @@ export interface OfferMutationOutcome {
     status: DbOfferStatus;
   };
 }
-
-export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
-  await runWithClient(db, async (tx) => {
-    const dueInputs = await tx.offer.findMany({
-      orderBy: { expiresAt: "asc" },
-      select: {
-        application: {
-          select: {
-            id: true,
-            slug: true,
-            student: { select: { email: true, id: true } },
-          },
-        },
-        expiresAt: true,
-        id: true,
-        slug: true,
-      },
-      where: {
-        application: { status: "offered" },
-        expiresAt: { lt: now },
-        status: "pending",
-      },
-    });
-
-    if (dueInputs.length === 0) {
-      return 0;
-    }
-
-    const due = dueInputs.map((row) => decodeRow(expiredOfferRowSchema, row));
-
-    const expiredCounts: number[] = await Promise.all(
-      due.map(async (row) => {
-        const updated = await tx.offer.updateMany({
-          data: { respondedAt: now, status: "expired" },
-          where: { id: row.id, status: "pending" },
-        });
-
-        if (updated.count === 0) {
-          return 0;
-        }
-
-        await tx.application.updateMany({
-          data: { status: "expired" },
-          where: { id: row.application.id, status: "offered" },
-        });
-        await appendAuditRow(tx, {
-          action: "offer.expire",
-          actorId: null,
-          actorRole: "system",
-          metadata: {
-            applicationId: row.application.slug,
-            responseDeadline: row.expiresAt?.toISOString() ?? "",
-          },
-          outcome: "done",
-          targetId: row.slug,
-          targetType: "offer",
-        });
-
-        const event = studentNoticeEvent({
-          recipient: {
-            email: row.application.student.email,
-            userId: String(row.application.student.id),
-          },
-          relatedId: row.slug,
-          relatedType: "offer",
-          template: studentNoticeTemplates.offerExpired,
-          variables: { status: "expired" },
-        });
-
-        await appendNoticeOutbox(tx, { payload: event.payload });
-
-        return 1;
-      })
-    );
-
-    return expiredCounts.reduce((total, count) => total + count, 0);
-  });
 
 const readOfferForStudent = async (
   client: TransactionClient,
@@ -378,6 +296,7 @@ const closeCompetingRecordsFor = async (
     acceptedApplicationId: string;
     actorId: string;
     companySlug: string;
+    events: ApplicationAuditEvent[];
     excludeApplicationId: bigint;
     now: Date;
     studentId: bigint;
@@ -447,23 +366,21 @@ const closeCompetingRecordsFor = async (
       },
     });
 
-    await Promise.all(
-      pendingCompetingOffers.map(async (pendingOffer) => {
-        await appendAuditRow(tx, {
-          action: "offer.withdrawn",
-          actorId: input.actorId,
-          actorRole: "student",
-          metadata: {
-            acceptedApplicationId: input.acceptedApplicationId,
-            applicationId: pendingOffer.application.slug,
-          },
-          outcome: "done",
-          reason: "Another offer was accepted",
-          targetId: pendingOffer.slug,
-          targetType: "offer",
-        });
-      })
-    );
+    for (const pendingOffer of pendingCompetingOffers) {
+      input.events.push({
+        action: "offer.withdrawn",
+        actorId: input.actorId,
+        actorRole: "student",
+        metadata: {
+          acceptedApplicationId: input.acceptedApplicationId,
+          applicationId: pendingOffer.application.slug,
+        },
+        outcome: "done",
+        reason: "Another offer was accepted",
+        targetId: pendingOffer.slug,
+        targetType: "offer",
+      });
+    }
   }
 
   if (competingApplications.length > 0) {
@@ -475,24 +392,22 @@ const closeCompetingRecordsFor = async (
       },
     });
 
-    await Promise.all(
-      competingApplications.map(async (competing) => {
-        await appendAuditRow(tx, {
-          action: "application.closed",
-          actorId: input.actorId,
-          actorRole: "student",
-          metadata: {
-            acceptedApplicationId: input.acceptedApplicationId,
-            companyId: input.companySlug,
-            previousStatus: competing.status,
-          },
-          outcome: "done",
-          reason: "Another offer was accepted",
-          targetId: competing.slug,
-          targetType: "application",
-        });
-      })
-    );
+    for (const competing of competingApplications) {
+      input.events.push({
+        action: "application.closed",
+        actorId: input.actorId,
+        actorRole: "student",
+        metadata: {
+          acceptedApplicationId: input.acceptedApplicationId,
+          companyId: input.companySlug,
+          previousStatus: competing.status,
+        },
+        outcome: "done",
+        reason: "Another offer was accepted",
+        targetId: competing.slug,
+        targetType: "application",
+      });
+    }
   }
 
   return { competingApplications, pendingCompetingOffers };
@@ -503,6 +418,7 @@ const closeOutstandingExternalRequestsFor = async (
   input: {
     acceptedApplicationId: string;
     actorId: string;
+    events: ApplicationAuditEvent[];
     now: Date;
     studentId: bigint;
   }
@@ -538,23 +454,21 @@ const closeOutstandingExternalRequestsFor = async (
     },
   });
 
-  await Promise.all(
-    outstandingRequests.map(async (request) => {
-      await appendAuditRow(tx, {
-        action: "external_request.close",
-        actorId: input.actorId,
-        actorRole: "student",
-        metadata: {
-          acceptedApplicationId: input.acceptedApplicationId,
-          previousStatus: request.status,
-        },
-        outcome: "done",
-        reason: "Another placement was confirmed",
-        targetId: request.slug,
-        targetType: "external_placement_request",
-      });
-    })
-  );
+  for (const request of outstandingRequests) {
+    input.events.push({
+      action: "external_request.close",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        acceptedApplicationId: input.acceptedApplicationId,
+        previousStatus: request.status,
+      },
+      outcome: "done",
+      reason: "Another placement was confirmed",
+      targetId: request.slug,
+      targetType: "external_placement_request",
+    });
+  }
 
   return outstandingRequests;
 };
@@ -570,6 +484,8 @@ export const acceptStudentOffer = async (
   }
 
   return await runWithClient(db, async (tx) => {
+    const auditEvents: ApplicationAuditEvent[] = [];
+
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
     const initialInput = await tx.offer.findFirst({
@@ -625,6 +541,7 @@ export const acceptStudentOffer = async (
         acceptedApplicationId: applicationSlug,
         actorId: input.actor.userId,
         companySlug: posting.company.slug,
+        events: auditEvents,
         excludeApplicationId: offer.applicationId,
         now: input.now,
         studentId,
@@ -633,6 +550,7 @@ export const acceptStudentOffer = async (
     const outstandingRequests = await closeOutstandingExternalRequestsFor(tx, {
       acceptedApplicationId: applicationSlug,
       actorId: input.actor.userId,
+      events: auditEvents,
       now: input.now,
       studentId,
     });
@@ -666,7 +584,7 @@ export const acceptStudentOffer = async (
       externalRequestsClosed: outstandingRequests.length,
     };
 
-    await appendAuditRow(tx, {
+    auditEvents.push({
       action: "offer.accept",
       actorId: input.actor.userId,
       actorRole: "student",
@@ -719,6 +637,7 @@ export const acceptStudentOffer = async (
 
     const outcome: OfferMutationOutcome = {
       applicationSlug,
+      auditEvents,
       confirmation,
       offer: {
         createdAt: offer.createdAt,
@@ -743,6 +662,8 @@ export const declineStudentOffer = async (
   }
 
   return await runWithClient(db, async (tx) => {
+    const auditEvents: ApplicationAuditEvent[] = [];
+
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);
@@ -776,7 +697,7 @@ export const declineStudentOffer = async (
       throw applicationConflictError("application_no_longer_open");
     }
 
-    await appendAuditRow(tx, {
+    auditEvents.push({
       action: "offer.decline",
       actorId: input.actor.userId,
       actorRole: "student",
@@ -792,6 +713,7 @@ export const declineStudentOffer = async (
 
     const outcome: OfferMutationOutcome = {
       applicationSlug: offer.application.slug,
+      auditEvents,
       confirmation: null,
       offer: {
         createdAt: offer.createdAt,

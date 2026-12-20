@@ -28,11 +28,7 @@ import {
   jobsByNotification,
   notificationSelect,
 } from "./notification-queries";
-import type {
-  JobRecord,
-  JobRecordWithSubject,
-  NotificationRecord,
-} from "./notification-queries";
+import type { JobRecord, NotificationRecord } from "./notification-queries";
 import {
   notificationRowOf,
   outboxEventOf,
@@ -42,78 +38,101 @@ import {
 import { asNotificationError } from "./persistence-errors";
 import { appendNoticeOutbox } from "./prisma-notice-outbox";
 
-type TxClient = DatabaseClient;
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
 
-const requireRow = async (client: TxClient, id: string) => {
-  const record = await findNotification(client, id);
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
 
-  if (record === null) {
-    throw notificationNotFoundError("notice");
-  }
+const decode = <A>(reason: NotificationDatabaseReason, run: () => A) =>
+  Effect.try({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
 
-  const jobs = await jobsByNotification(client, [record.id]);
-  const job = jobs.get(String(record.id)) ?? null;
+const requireRow = (client: DatabaseClient, id: string) =>
+  Effect.gen(function* requireRowEffect() {
+    const record = yield* dbCall(
+      "read_notices",
+      async () => await findNotification(client, id)
+    );
 
-  return notificationRowOf(record, job);
-};
+    if (record === null) {
+      return yield* notificationNotFoundError("notice");
+    }
 
-const latestJobFor = async (client: TxClient, notificationId: bigint) => {
-  const jobs = await jobsByNotification(client, [notificationId]);
+    const jobs = yield* dbCall(
+      "read_notices",
+      async () => await jobsByNotification(client, [record.id])
+    );
 
-  return jobs.get(String(notificationId)) ?? null;
-};
+    const job = jobs.get(String(record.id)) ?? null;
 
-const createJobFor = async (
-  client: TxClient,
+    return yield* decode("read_notices", () => notificationRowOf(record, job));
+  });
+
+const createJobFor = (
+  client: DatabaseClient,
   notification: Pick<NotificationRecord, "id" | "slug">,
   input: { template: string; variables: Record<string, string> }
 ) =>
-  await client.job.create({
-    data: {
-      idempotencyKey: `notification:${notification.slug}:${randomUUID()}`,
-      jobType: "email_notification",
-      nextAttemptAt: new Date(),
-      payload: { template: input.template, variables: input.variables },
-      status: "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
-    },
-    select: jobSelect,
-  });
+  dbCall(
+    "create_notice",
+    async () =>
+      await client.job.create({
+        data: {
+          idempotencyKey: `notification:${notification.slug}:${randomUUID()}`,
+          jobType: "email_notification",
+          nextAttemptAt: new Date(),
+          payload: { template: input.template, variables: input.variables },
+          status: "pending",
+          subjectId: notification.id,
+          subjectSlug: notification.slug,
+          subjectType: "notification",
+        },
+        select: jobSelect,
+      })
+  );
 
-const createNotificationRow = async (
-  client: TxClient,
+const createNotificationRow = (
+  client: DatabaseClient,
   input: PendingNotification
-) => {
-  const recipientId = toBigIntId(input.userId);
+) =>
+  Effect.gen(function* createNotificationRowEffect() {
+    const recipientId = toBigIntId(input.userId);
 
-  if (recipientId === null) {
-    throw notificationValidationError("notice_recipient_invalid");
-  }
+    if (recipientId === null) {
+      return yield* notificationValidationError("notice_recipient_invalid");
+    }
 
-  const content = noticeContentOf({
-    template: input.template,
-    variables: input.variables,
+    const content = noticeContentOf({
+      template: input.template,
+      variables: input.variables,
+    });
+
+    const notification = yield* dbCall(
+      "create_notice",
+      async () =>
+        await client.notification.create({
+          data: {
+            body: content.body,
+            notificationType: content.notificationType,
+            recipientId,
+            slug: randomUUID(),
+            subjectSlug: input.relatedId,
+            subjectType: input.relatedType,
+            title: content.title,
+          },
+          select: notificationSelect,
+        })
+    );
+
+    yield* createJobFor(client, notification, input);
+
+    return { ...notification, recipient: { email: input.recipientEmail } };
   });
-
-  const notification = await client.notification.create({
-    data: {
-      body: content.body,
-      notificationType: content.notificationType,
-      recipientId,
-      slug: randomUUID(),
-      subjectSlug: input.relatedId,
-      subjectType: input.relatedType,
-      title: content.title,
-    },
-    select: notificationSelect,
-  });
-
-  await createJobFor(client, notification, input);
-
-  return { ...notification, recipient: { email: input.recipientEmail } };
-};
 
 const claimOutboxEventsImpl = (
   db: DatabaseClient,
@@ -121,106 +140,131 @@ const claimOutboxEventsImpl = (
 ) => {
   const leaseExpiresAt = new Date(input.now.getTime() + 5 * 60_000);
 
-  return Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_notice_queue"),
-    try: async () => {
-      const jobs = await db.job.findMany({
-        orderBy: { createdAt: "asc" },
-        select: { ...jobSelect, subjectId: true },
-        take: input.limit,
-        where: {
-          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: input.now } }],
-          jobType: "email_notification",
-          status: { in: ["pending", "retry"] },
-          subjectType: "notification",
-        },
-      });
+  return Effect.gen(function* claimOutboxEventsEffect() {
+    const jobs = yield* dbCall(
+      "read_notice_queue",
+      async () =>
+        await db.job.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { ...jobSelect, subjectId: true },
+          take: input.limit,
+          where: {
+            OR: [
+              { nextAttemptAt: null },
+              { nextAttemptAt: { lte: input.now } },
+            ],
+            jobType: "email_notification",
+            status: { in: ["pending", "retry"] },
+            subjectType: "notification",
+          },
+        })
+    );
 
-      if (jobs.length === 0) {
-        return [] satisfies NoticeOutboxEvent[];
+    if (jobs.length === 0) {
+      return [] satisfies NoticeOutboxEvent[];
+    }
+
+    yield* dbCall(
+      "read_notice_queue",
+      async () =>
+        await db.job.updateMany({
+          data: { leaseExpiresAt, status: "processing" },
+          where: { id: { in: jobs.map((job) => job.id) } },
+        })
+    );
+
+    const notifications = yield* dbCall(
+      "read_notice_queue",
+      async () =>
+        await db.notification.findMany({
+          select: notificationSelect,
+          where: { id: { in: jobs.map((job) => job.subjectId) } },
+        })
+    );
+
+    const byId = new Map(notifications.map((row) => [String(row.id), row]));
+    const events: NoticeOutboxEvent[] = [];
+
+    for (const job of jobs) {
+      const event = yield* decode("read_notice_queue", () =>
+        outboxEventOf(job, byId.get(String(job.subjectId)))
+      );
+
+      if (event !== null) {
+        events.push(event);
       }
+    }
 
-      await db.job.updateMany({
-        data: { leaseExpiresAt, status: "processing" },
-        where: { id: { in: jobs.map((job) => job.id) } },
-      });
-
-      const notifications = await db.notification.findMany({
-        select: notificationSelect,
-        where: { id: { in: jobs.map((job) => job.subjectId) } },
-      });
-
-      const byId = new Map(notifications.map((row) => [String(row.id), row]));
-
-      return jobs
-        .map((job: JobRecordWithSubject) =>
-          outboxEventOf(job, byId.get(String(job.subjectId)))
-        )
-        .filter((event) => event !== null);
-    },
+    return events;
   });
 };
 
 const completeOutboxEventImpl = (db: DatabaseClient, id: string) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "close_notice_event"),
-    try: async () => {
-      const jobId = toBigIntId(id);
+  Effect.gen(function* completeOutboxEventEffect() {
+    const jobId = toBigIntId(id);
 
-      if (jobId === null) {
-        return;
-      }
+    if (jobId === null) {
+      return;
+    }
 
-      await db.job.updateMany({
-        data: { leaseExpiresAt: null, status: "pending" },
-        where: { id: jobId, jobType: "email_notification" },
-      });
-    },
-  }).pipe(Effect.asVoid);
+    yield* dbCall(
+      "close_notice_event",
+      async () =>
+        await db.job.updateMany({
+          data: { leaseExpiresAt: null, status: "pending" },
+          where: { id: jobId, jobType: "email_notification" },
+        })
+    );
+  });
 
 const createNotificationImpl = (
   db: DatabaseClient,
   input: PendingNotification
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "create_notice"),
-    try: async () => {
-      const recipientId = toBigIntId(input.userId);
+  Effect.gen(function* createNotificationEffect() {
+    const recipientId = toBigIntId(input.userId);
 
-      if (recipientId === null) {
-        throw notificationValidationError("notice_recipient_invalid");
-      }
+    if (recipientId === null) {
+      return yield* notificationValidationError("notice_recipient_invalid");
+    }
 
-      const content = noticeContentOf({
-        template: input.template,
-        variables: input.variables,
-      });
+    const content = noticeContentOf({
+      template: input.template,
+      variables: input.variables,
+    });
 
-      const existing = await db.notification.findFirst({
-        orderBy: { createdAt: "desc" },
-        select: notificationSelect,
-        where: {
-          body: content.body,
-          recipientId,
-          subjectSlug: input.relatedId,
-          subjectType: input.relatedType,
-          title: content.title,
-        },
-      });
+    const existing = yield* dbCall(
+      "create_notice",
+      async () =>
+        await db.notification.findFirst({
+          orderBy: { createdAt: "desc" },
+          select: notificationSelect,
+          where: {
+            body: content.body,
+            recipientId,
+            subjectSlug: input.relatedId,
+            subjectType: input.relatedType,
+            title: content.title,
+          },
+        })
+    );
 
-      if (existing !== null) {
-        const jobs = await jobsByNotification(db, [existing.id]);
+    if (existing !== null) {
+      const jobs = yield* dbCall(
+        "create_notice",
+        async () => await jobsByNotification(db, [existing.id])
+      );
 
-        return notificationRowOf(
-          existing,
-          jobs.get(String(existing.id)) ?? null
-        );
-      }
+      return yield* decode("create_notice", () =>
+        notificationRowOf(existing, jobs.get(String(existing.id)) ?? null)
+      );
+    }
 
-      const notification = await createNotificationRow(db, input);
+    const notification = yield* createNotificationRow(db, input);
 
-      return notificationRowOf(notification, null);
-    },
+    return yield* decode("create_notice", () =>
+      notificationRowOf(notification, null)
+    );
   });
 
 const enqueueNoticeImpl = (
@@ -230,52 +274,60 @@ const enqueueNoticeImpl = (
     payload: NoticeOutboxPayload;
   }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "queue_notice"),
-    try: async () =>
+  dbCall(
+    "queue_notice",
+    async () =>
       await appendNoticeOutbox(db, {
         availableAt: input.availableAt,
         payload: input.payload,
-      }),
-  });
+      })
+  );
 
-const createDeliveryJob = async (
-  client: TxClient,
+const createDeliveryJob = (
+  client: DatabaseClient,
   notification: NotificationRecord,
   input: { error?: string | null; now: Date },
   failed: boolean
 ) =>
-  await client.job.create({
-    data: {
-      attempts: 1,
-      completedAt: failed ? null : input.now,
-      idempotencyKey: `notification:${notification.slug}:delivery:${randomUUID()}`,
-      jobType: "email_notification",
-      lastError: failed ? (input.error ?? "unknown") : null,
-      payload: { template: notification.notificationType },
-      status: failed ? "failed" : "completed",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
-    },
-  });
+  dbCall(
+    "record_notice_delivery",
+    async () =>
+      await client.job.create({
+        data: {
+          attempts: 1,
+          completedAt: failed ? null : input.now,
+          idempotencyKey: `notification:${notification.slug}:delivery:${randomUUID()}`,
+          jobType: "email_notification",
+          lastError: failed ? (input.error ?? "unknown") : null,
+          payload: { template: notification.notificationType },
+          status: failed ? "failed" : "completed",
+          subjectId: notification.id,
+          subjectSlug: notification.slug,
+          subjectType: "notification",
+        },
+      })
+  );
 
-const updateDeliveryJob = async (
-  client: TxClient,
+const updateDeliveryJob = (
+  client: DatabaseClient,
   job: JobRecord,
   input: { error?: string | null; now: Date },
   failed: boolean
 ) =>
-  await client.job.update({
-    data: {
-      attempts: { increment: 1 },
-      completedAt: failed ? null : input.now,
-      lastError: failed ? (input.error ?? "unknown") : null,
-      leaseExpiresAt: null,
-      status: failed ? "failed" : "completed",
-    },
-    where: { id: job.id },
-  });
+  dbCall(
+    "record_notice_delivery",
+    async () =>
+      await client.job.update({
+        data: {
+          attempts: { increment: 1 },
+          completedAt: failed ? null : input.now,
+          lastError: failed ? (input.error ?? "unknown") : null,
+          leaseExpiresAt: null,
+          status: failed ? "failed" : "completed",
+        },
+        where: { id: job.id },
+      })
+  );
 
 const recordDeliveryImpl = (
   db: DatabaseClient,
@@ -286,24 +338,29 @@ const recordDeliveryImpl = (
     status: "failed" | "sent";
   }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "record_notice_delivery"),
-    try: async () => {
-      const current = await findNotification(db, input.id);
+  Effect.gen(function* recordDeliveryEffect() {
+    const current = yield* dbCall(
+      "record_notice_delivery",
+      async () => await findNotification(db, input.id)
+    );
 
-      if (current === null) {
-        throw notificationNotFoundError("notice");
-      }
+    if (current === null) {
+      return yield* notificationNotFoundError("notice");
+    }
 
-      const job = await latestJobFor(db, current.id);
-      const failed = input.status === "failed";
+    const jobs = yield* dbCall(
+      "record_notice_delivery",
+      async () => await jobsByNotification(db, [current.id])
+    );
 
-      await (job === null
-        ? createDeliveryJob(db, current, input, failed)
-        : updateDeliveryJob(db, job, input, failed));
+    const job = jobs.get(String(current.id)) ?? null;
+    const failed = input.status === "failed";
 
-      return await requireRow(db, current.slug);
-    },
+    yield* job === null
+      ? createDeliveryJob(db, current, input, failed)
+      : updateDeliveryJob(db, job, input, failed);
+
+    return yield* requireRow(db, current.slug);
   });
 
 const retryNotificationImpl = (
@@ -315,44 +372,54 @@ const retryNotificationImpl = (
     now: Date;
   }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "resend_notice"),
-    try: async () => {
-      const current = await findNotification(db, input.id);
+  Effect.gen(function* retryNotificationEffect() {
+    const current = yield* dbCall(
+      "resend_notice",
+      async () => await findNotification(db, input.id)
+    );
 
-      if (current === null) {
-        throw notificationNotFoundError("notice");
-      }
+    if (current === null) {
+      return yield* notificationNotFoundError("notice");
+    }
 
-      const jobs = await jobsByNotification(db, [current.id]);
-      const job = jobs.get(String(current.id)) ?? null;
+    const jobs = yield* dbCall(
+      "resend_notice",
+      async () => await jobsByNotification(db, [current.id])
+    );
 
-      const status =
-        job === null ? "queued" : notificationStatusForJob(job.status);
+    const job = jobs.get(String(current.id)) ?? null;
 
-      if (!canRetryNotice(status)) {
-        throw notificationConflictError("notice_not_failed");
-      }
+    const status =
+      job === null ? "queued" : notificationStatusForJob(job.status);
 
-      const template = templateOfJob(job, current.notificationType);
+    if (!canRetryNotice(status)) {
+      return yield* notificationConflictError("notice_not_failed");
+    }
 
-      const copied = await db.notification.create({
-        data: {
-          body: current.body,
-          notificationType: current.notificationType,
-          recipientId: current.recipientId,
-          slug: randomUUID(),
-          subjectSlug: current.subjectSlug,
-          subjectType: current.subjectType,
-          title: current.title,
-        },
-        select: notificationSelect,
-      });
+    const template = templateOfJob(job, current.notificationType);
 
-      await createJobFor(db, copied, {
-        template,
-        variables: variablesOfJobPayload(job?.payload),
-      });
+    const copied = yield* dbCall(
+      "resend_notice",
+      async () =>
+        await db.notification.create({
+          data: {
+            body: current.body,
+            notificationType: current.notificationType,
+            recipientId: current.recipientId,
+            slug: randomUUID(),
+            subjectSlug: current.subjectSlug,
+            subjectType: current.subjectType,
+            title: current.title,
+          },
+          select: notificationSelect,
+        })
+    );
+
+    yield* createJobFor(db, copied, {
+      template,
+      variables: variablesOfJobPayload(job?.payload),
+    });
+    yield* dbCall("resend_notice", async () => {
       await appendAuditRow(db, {
         action: "notice.resend",
         actorId: input.actorId,
@@ -362,13 +429,16 @@ const retryNotificationImpl = (
         targetId: String(current.recipientId),
         targetType: "user",
       });
-      const refreshed = await jobsByNotification(db, [copied.id]);
+    });
 
-      return notificationRowOf(
-        copied,
-        refreshed.get(String(copied.id)) ?? null
-      );
-    },
+    const refreshed = yield* dbCall(
+      "resend_notice",
+      async () => await jobsByNotification(db, [copied.id])
+    );
+
+    return yield* decode("resend_notice", () =>
+      notificationRowOf(copied, refreshed.get(String(copied.id)) ?? null)
+    );
   });
 
 export const createPrismaNoticeOutboxRepository = () =>

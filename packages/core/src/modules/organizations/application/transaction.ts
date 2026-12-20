@@ -1,5 +1,5 @@
-import { TransactionError, withTransaction } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { mapTransactionFailure } from "@core/shared/transaction";
+import type { Effect } from "effect";
 
 import type {
   OrganizationsDatabaseReason,
@@ -11,10 +11,6 @@ export const inOrganizationsTransaction = <A, R>(
   reason: OrganizationsDatabaseReason,
   effect: Effect.Effect<A, OrganizationsError, R>
 ) =>
-  withTransaction(effect).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof TransactionError
-        ? organizationsDatabaseError(reason, cause)
-        : cause
-    )
+  mapTransactionFailure(effect, (cause) =>
+    organizationsDatabaseError(reason, cause)
   );

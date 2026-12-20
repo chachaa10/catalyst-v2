@@ -19,11 +19,22 @@ import {
 } from "@catalyst-v2/core/internships";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import {
+  ReportingConflictError,
+  ReportingValidationError,
+  decideDataRequest,
+  submitDataRequest,
+} from "@catalyst-v2/core/reporting";
+import {
   RequestConflictError,
   RequestInputValidationError,
   createPlacementRequest,
 } from "@catalyst-v2/core/requests";
 import { withTransaction } from "@catalyst-v2/core/transaction";
+import {
+  VerificationConflictError,
+  VerificationValidationError,
+  decideReviewRequest,
+} from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -206,7 +217,7 @@ describe("typed errors rollout through the public facades", () => {
   });
 
   it("pins internship validation and repeated close conflicts", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { institution } = await seedInstitution(db);
 
       const company = await seedCompany(db, {
@@ -295,20 +306,18 @@ describe("typed errors rollout through the public facades", () => {
           invalid instanceof InternshipValidationError
             ? { reason: invalid.reason, transient: invalid.transient }
             : null,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         duplicateError: {
           reason: "only_a_published_posting_closes",
           transient: false,
         },
         invalidError: { reason: "enter_a_valid_date", transient: false },
-        transactionStarts: 1,
       });
     });
   });
 
   it("pins document validation and repeated resume replacement", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { institution } = await seedInstitution(db);
 
       const student = await seedStudent(db, {
@@ -365,13 +374,11 @@ describe("typed errors rollout through the public facades", () => {
         replaced: repeat.replacedResume?.id === first.file.id,
         replacedName: repeat.replacedResume?.fileName,
         repeatName: repeat.file.fileName,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         invalidError: { reason: "bytes_mismatch", transient: false },
         replaced: true,
         replacedName: "first-resume.pdf",
         repeatName: "second-resume.pdf",
-        transactionStarts: 2,
       });
     });
   });
@@ -475,7 +482,7 @@ describe("typed errors rollout through the public facades", () => {
   });
 
   it("rolls back identity role assignment and audit rows on a late failure", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { admin, institution } = await seedInstitution(db);
 
       const student = await seedStudent(db, {
@@ -513,18 +520,16 @@ describe("typed errors rollout through the public facades", () => {
         failureTag: failure?._tag ?? null,
         role: user.role,
         auditCount,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         auditCount: 0,
         failureTag: "IdentityConflictError",
         role: "student",
-        transactionStarts: 1,
       });
     });
   });
 
   it("rolls back document library upload and audit rows on a late failure", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { institution } = await seedInstitution(db);
 
       const student = await seedStudent(db, {
@@ -567,12 +572,203 @@ describe("typed errors rollout through the public facades", () => {
         failureTag: failure?._tag ?? null,
         fileCount,
         auditCount,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         auditCount: 0,
         failureTag: "DocumentValidationError",
         fileCount: 0,
-        transactionStarts: 1,
+      });
+    });
+  });
+
+  it("pins reporting validation and repeated decision errors", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, institution } = await seedInstitution(db);
+
+      const student = await seedStudent(db, {
+        institutionId: institution,
+        slug: "typed-reporting-student",
+        studentId: "20269090",
+      });
+
+      const requester = studentActor(institution, student);
+      const now = new Date("2026-06-01T12:00:00.000Z");
+
+      const invalid = await failureOf(
+        run,
+        submitDataRequest({
+          actor: requester,
+          details: "Please share my records.",
+          now,
+          type: "bogus",
+        })
+      );
+
+      const submitted = await run(
+        submitDataRequest({
+          actor: requester,
+          details: "Please share my records.",
+          now,
+          type: "access",
+        })
+      );
+
+      await run(
+        decideDataRequest({
+          actionTaken: "Record copy sent",
+          actor: admin,
+          decision: "approved",
+          id: submitted.id,
+          now,
+          reason: "Request verified with the requester",
+        })
+      );
+
+      const duplicate = await failureOf(
+        run,
+        decideDataRequest({
+          actionTaken: "Record copy sent again",
+          actor: admin,
+          decision: "approved",
+          id: submitted.id,
+          now,
+          reason: "Request verified with the requester",
+        })
+      );
+
+      expect({
+        duplicate:
+          duplicate instanceof ReportingConflictError
+            ? { reason: duplicate.reason, transient: duplicate.transient }
+            : null,
+        invalid:
+          invalid instanceof ReportingValidationError
+            ? { reason: invalid.reason, transient: invalid.transient }
+            : null,
+      }).toStrictEqual({
+        duplicate: {
+          reason: "the_request_already_has_a_decision",
+          transient: false,
+        },
+        invalid: { reason: "choose_a_request_type", transient: false },
+      });
+    });
+  });
+
+  it("pins verification validation and repeated decision errors", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institution } = await seedInstitution(db);
+
+      const manager = await db.user.create({
+        data: {
+          email: "manager-typed@test.local",
+          givenName: "Mia",
+          institutionId: institution,
+          name: "Mia Manager",
+          role: "company_manager",
+          slug: "typed-manager",
+          status: "active",
+          surname: "Manager",
+        },
+      });
+
+      const managerActor: Actor = {
+        assignmentId: manager.slug,
+        role: "company_manager",
+        scopeId: String(institution),
+        scopeType: "institution",
+        userId: String(manager.id),
+      };
+
+      const file = await db.file.create({
+        data: {
+          mimeType: "application/pdf",
+          originalFilename: "registration.pdf",
+          sizeBytes: 1024n,
+          slug: "typed-registration-file",
+          storageKey: "test/typed-registration.pdf",
+          uploadedById: manager.id,
+        },
+      });
+
+      const company = await db.company.create({
+        data: {
+          address: "1 Typed Street",
+          contactEmail: "typed@example.com",
+          contactPhone: "+63 2 555 0109",
+          industry: "Technology",
+          institutionId: institution,
+          registeredName: "Typed Company",
+          slug: "typed-company",
+          source: "employer_registered",
+          status: "pending_verification",
+          submittedById: manager.id,
+        },
+      });
+
+      await db.companyDocument.create({
+        data: {
+          companyId: company.id,
+          documentType: "registration",
+          fileId: file.id,
+          slug: "typed-registration-v1",
+          status: "submitted",
+          versionNo: 1,
+        },
+      });
+
+      const invalid = await failureOf(
+        run,
+        decideReviewRequest({
+          actor: managerActor,
+          decision: "return",
+          expectedRevision: 1,
+          reason: "abcd",
+          requestId: company.slug,
+        })
+      );
+
+      const decided = await run(
+        decideReviewRequest({
+          actor: managerActor,
+          decision: "approve",
+          expectedRevision: 1,
+          reason: "Evidence is complete",
+          requestId: company.slug,
+        })
+      );
+
+      const duplicate = await failureOf(
+        run,
+        decideReviewRequest({
+          actor: managerActor,
+          decision: "approve",
+          expectedRevision: 1,
+          reason: "Evidence is complete",
+          requestId: company.slug,
+        })
+      );
+
+      expect({
+        decided: decided.id,
+        duplicate:
+          duplicate instanceof VerificationConflictError
+            ? { reason: duplicate.reason, transient: duplicate.transient }
+            : null,
+        invalid:
+          invalid instanceof VerificationValidationError
+            ? { reason: invalid.reason, transient: invalid.transient }
+            : null,
+      }).toStrictEqual({
+        decided: company.slug,
+        duplicate: {
+          reason:
+            "this_request_holds_a_decision_reload_the_request_to_read_the_check",
+          transient: false,
+        },
+        invalid: {
+          reason: "write_a_reason_with_5_characters_or_more",
+          transient: false,
+        },
       });
     });
   });

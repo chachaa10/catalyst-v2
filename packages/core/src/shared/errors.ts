@@ -1,4 +1,4 @@
-import { Data } from "effect";
+import { Data, Predicate } from "effect";
 
 export const errorCodes = [
   "VALIDATION",
@@ -37,3 +37,8 @@ export const databaseError = (message: string) =>
 
 export const unavailableError = (message: string) =>
   new AppError({ code: "UNAVAILABLE", message });
+
+export const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));

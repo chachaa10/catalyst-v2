@@ -1,9 +1,21 @@
-import { Predicate } from "effect";
-
 import type { StatusTone } from "#lib/components/app/types.ts";
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
 import type { ExternalRequestDetailView } from "./types.ts";
+
+type HistoryMetadataValue = string | number | boolean | string[] | null;
+
+const isHistoryString = (
+  value: HistoryMetadataValue | undefined
+): value is string => typeof value === "string";
+
+const isHistoryNumber = (
+  value: HistoryMetadataValue | undefined
+): value is number => typeof value === "number";
+
+const isHistoryBoolean = (
+  value: HistoryMetadataValue | undefined
+): value is boolean => typeof value === "boolean";
 
 export const evidenceTypeOptions = [
   { label: "Acceptance letter", value: "acceptance_letter" },
@@ -83,7 +95,7 @@ export const withdrawPreviousStatus = (request: ExternalRequestDetailView) => {
 
   const value = entry?.metadata?.["previousStatus"];
 
-  return Predicate.isString(value) ? value : null;
+  return isHistoryString(value) ? value : null;
 };
 
 const withdrawnAdviserMeta = (
@@ -773,8 +785,6 @@ const historyLabels = {
 export const historyLabel = (action: string) =>
   labelFrom(historyLabels, action) ?? "Registration updated";
 
-type HistoryMetadataValue = string | number | boolean | string[] | null;
-
 type HistoryMetadata = Record<string, HistoryMetadataValue> | null;
 
 const evidenceLabel = (
@@ -802,7 +812,7 @@ const draftEvidenceLines = (action: string, meta: HistoryMetadata) => {
 
   const version = meta["evidenceVersion"];
 
-  if (!Predicate.isString(version)) {
+  if (!isHistoryString(version)) {
     return [];
   }
 
@@ -819,19 +829,19 @@ const submitHistoryLines = (action: string, meta: HistoryMetadata) => {
   const lines: string[] = [];
   const { resubmission } = meta;
 
-  if (Predicate.isBoolean(resubmission) && resubmission) {
+  if (isHistoryBoolean(resubmission) && resubmission) {
     lines.push("Resubmitted after corrections");
   }
 
   const version = meta["evidenceVersion"];
 
-  if (Predicate.isString(version)) {
+  if (isHistoryString(version)) {
     lines.push(`Evidence version: ${version}`);
   }
 
   const status = meta["companyReviewStatus"];
 
-  if (Predicate.isString(status)) {
+  if (isHistoryString(status)) {
     lines.push(`Company review: ${companyReviewMeta(status).label}`);
   }
 
@@ -846,18 +856,18 @@ const proofReplaceLines = (action: string, meta: HistoryMetadata) => {
   const lines: string[] = [];
   const previousVersion = meta["previousEvidenceVersion"];
 
-  if (Predicate.isString(previousVersion) && previousVersion !== "none") {
+  if (isHistoryString(previousVersion) && previousVersion !== "none") {
     const label = evidenceLabel(meta["previousEvidenceType"]);
     lines.push(versionLine("Previous version: ", label, previousVersion));
   }
 
   const version = meta["evidenceVersion"];
 
-  if (Predicate.isString(version)) {
+  if (isHistoryString(version)) {
     lines.push(`New version: ${version}`);
   }
 
-  if (Predicate.isString(meta["previousFileSlug"])) {
+  if (isHistoryString(meta["previousFileSlug"])) {
     lines.push(
       "Earlier versions stay in the file history and can be downloaded below"
     );
@@ -873,7 +883,7 @@ const withdrawHistoryLines = (action: string, meta: HistoryMetadata) => {
 
   const { previousStatus } = meta;
 
-  return Predicate.isString(previousStatus)
+  return isHistoryString(previousStatus)
     ? [`Withdrawn from: ${externalStatusMeta(previousStatus).label}`]
     : [];
 };
@@ -886,7 +896,7 @@ const confirmHistoryLines = (action: string, meta: HistoryMetadata) => {
   const lines: string[] = [];
   const closedApplications = meta["closedApplicationCount"];
 
-  if (Predicate.isNumber(closedApplications)) {
+  if (isHistoryNumber(closedApplications)) {
     lines.push(
       `Closed ${closedApplications} competing ${closedApplications === 1 ? "application" : "applications"}`
     );
@@ -894,7 +904,7 @@ const confirmHistoryLines = (action: string, meta: HistoryMetadata) => {
 
   const withdrawnOffers = meta["withdrawnOfferCount"];
 
-  if (Predicate.isNumber(withdrawnOffers)) {
+  if (isHistoryNumber(withdrawnOffers)) {
     lines.push(
       `Withdrew ${withdrawnOffers} pending ${withdrawnOffers === 1 ? "offer" : "offers"}`
     );
@@ -902,7 +912,7 @@ const confirmHistoryLines = (action: string, meta: HistoryMetadata) => {
 
   const requiredHours = meta["requiredHoursSnapshot"];
 
-  if (Predicate.isNumber(requiredHours)) {
+  if (isHistoryNumber(requiredHours)) {
     lines.push(`Required hours: ${requiredHours}`);
   }
 

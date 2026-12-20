@@ -9,7 +9,11 @@ import type {
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 
-import type { ApplicationsQuery } from "./applications-ports";
+import type {
+  ApplicationsQuery,
+  ApplicationAuditEvent,
+  ReviewedApplication,
+} from "./applications-ports";
 import type { ApplicationsRepositoryEffect } from "./repository-effect";
 
 export interface ApplicationReviewPortContract {
@@ -21,7 +25,10 @@ export interface ApplicationReviewPortContract {
       notes: string | null;
       scheduledAt: Date;
     };
-  }) => ApplicationsRepositoryEffect<ApplicationDetail>;
+  }) => ApplicationsRepositoryEffect<{
+    application: ApplicationDetail;
+    auditEvents: readonly ApplicationAuditEvent[];
+  }>;
   readonly getApplication: (input: {
     actor: Actor;
     applicationId: string;
@@ -34,7 +41,7 @@ export interface ApplicationReviewPortContract {
     applicationId: string;
     note: string | null;
     status: ApplicationStatus;
-  }) => ApplicationsRepositoryEffect<ApplicationDetail>;
+  }) => ApplicationsRepositoryEffect<ReviewedApplication>;
 }
 
 export class ApplicationReviewPort extends Context.Service<

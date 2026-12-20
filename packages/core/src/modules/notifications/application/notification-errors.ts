@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { NotificationConflictError } from "./errors/conflict";
 import {
@@ -72,11 +72,6 @@ export const isNotificationError = (
   value instanceof NotificationConflictError ||
   value instanceof NotificationDatabaseError ||
   value instanceof NotificationUnavailableError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const notificationErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

@@ -8,48 +8,6 @@ export interface WarDayInput {
 export const warDayMaxMinutes = 1440;
 export const warWeekMaxMinutes = 7 * warDayMaxMinutes;
 
-export const warDayProblems = (day: WarDayInput, weekStart: Date) => {
-  const problems: string[] = [];
-  const workDate = new Date(day.workDate);
-
-  if (Number.isNaN(workDate.getTime())) {
-    problems.push("Enter the day date.");
-
-    return problems;
-  }
-
-  const offset = workDate.getTime() - weekStart.getTime();
-  const dayIndex = Math.round(offset / 86_400_000);
-
-  if (dayIndex < 0 || dayIndex > 6) {
-    problems.push("Each day must fall inside the report week.");
-  }
-
-  if (day.accomplishments.trim().length === 0) {
-    problems.push("Write the work for each day.");
-  }
-
-  if (
-    !Number.isInteger(day.netMinutes) ||
-    day.netMinutes < 0 ||
-    day.netMinutes > warDayMaxMinutes
-  ) {
-    problems.push(`Enter each day between 0 and ${warDayMaxMinutes} minutes.`);
-  }
-
-  for (const range of day.ranges) {
-    if (range.startMinute < 0 || range.endMinute > warDayMaxMinutes) {
-      problems.push("Each time range must fall inside one day.");
-    }
-
-    if (range.endMinute <= range.startMinute) {
-      problems.push("Each time range must end after it starts.");
-    }
-  }
-
-  return problems;
-};
-
 export const weekMinutes = (days: readonly { netMinutes: number }[]) =>
   days.reduce((total, day) => total + day.netMinutes, 0);
 
@@ -148,6 +106,20 @@ export type WarDayProblemReason =
 export interface WarDayProblem {
   readonly reason: WarDayProblemReason;
 }
+
+const warDayProblemCopy: Record<WarDayProblemReason, string> = {
+  war_day_accomplishment_required: "Write the work for each day.",
+  war_day_date_required: "Enter the day date.",
+  war_day_minutes_invalid: `Enter each day between 0 and ${warDayMaxMinutes} minutes.`,
+  war_day_outside_week: "Each day must fall inside the report week.",
+  war_day_range_order: "Each time range must end after it starts.",
+  war_day_range_outside: "Each time range must fall inside one day.",
+};
+
+export const warDayProblems = (day: WarDayInput, weekStart: Date) =>
+  warDayProblemReasons(day, weekStart).map(
+    (problem) => warDayProblemCopy[problem.reason]
+  );
 
 export const warDayProblemReasons = (day: WarDayInput, weekStart: Date) => {
   const problems: WarDayProblem[] = [];

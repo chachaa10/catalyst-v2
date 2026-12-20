@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { untrack } from "svelte";
-	import { Option, Schema } from "effect";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorsOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -16,11 +20,6 @@
 	import CriteriaFields from "./criteria-fields.svelte";
 	import type { SavedSearchListItem } from "./types.ts";
 	import { criteriaSummary } from "./view.ts";
-
-	const failureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	});
 
 	interface Props {
 		facets: DiscoveryFacets | null;
@@ -121,12 +120,9 @@
 						renameFieldErrors = {};
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-								const data = Option.getOrNull(
-									Schema.decodeUnknownOption(failureSchema)(result.data)
-								);
 								renameError =
-									data?.error ?? "Could not rename the saved search. Try again.";
-								renameFieldErrors = data?.fieldErrors ?? {};
+									actionErrorOf(isActionRecord(result.data) ? result.data : undefined) ?? "Could not rename the saved search. Try again.";
+								renameFieldErrors = actionFieldErrorsOf(isActionRecord(result.data) ? result.data : undefined);
 								renamePending = false;
 								return;
 							}
@@ -204,12 +200,9 @@
 						editFieldErrors = {};
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-								const data = Option.getOrNull(
-									Schema.decodeUnknownOption(failureSchema)(result.data)
-								);
 								editError =
-									data?.error ?? "Could not update the saved search. Try again.";
-								editFieldErrors = data?.fieldErrors ?? {};
+									actionErrorOf(isActionRecord(result.data) ? result.data : undefined) ?? "Could not update the saved search. Try again.";
+								editFieldErrors = actionFieldErrorsOf(isActionRecord(result.data) ? result.data : undefined);
 								editPending = false;
 								return;
 							}
@@ -300,11 +293,8 @@
 						deleteError = "";
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-									const data = Option.getOrNull(
-									Schema.decodeUnknownOption(failureSchema)(result.data)
-								);
-								deleteError =
-									data?.error ?? "Could not delete the saved search. Try again.";
+									deleteError =
+									actionErrorOf(isActionRecord(result.data) ? result.data : undefined) ?? "Could not delete the saved search. Try again.";
 								deletePending = false;
 								return;
 							}

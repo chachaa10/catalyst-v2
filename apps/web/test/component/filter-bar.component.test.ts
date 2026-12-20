@@ -36,7 +36,7 @@ describe("FilterBar search label", () => {
     await view.rerender({ search: "ada" });
 
     const clear = screen.getByRole("link", { name: "Clear filters" });
-    expect(clear.getAttribute("href")).toBe("?");
+    expect(clear.getAttribute("href")).toBe("/admin");
     expect(clear.textContent).toBe(" Clear");
   });
 });

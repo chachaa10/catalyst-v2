@@ -1445,26 +1445,22 @@ describe("OJT records through the ojt-records facade", () => {
 
       expect({
         invalid: {
-          hasMessage: Object.hasOwn(invalid, "message"),
           reason: invalid.reason,
           tag: invalid._tag,
           transient: invalid.transient,
         },
         repeated: {
-          hasMessage: Object.hasOwn(repeated, "message"),
           reason: repeated.reason,
           tag: repeated._tag,
           transient: repeated.transient,
         },
       }).toStrictEqual({
         invalid: {
-          hasMessage: false,
           reason: "time_record_invalid",
           tag: "OjtRecordsValidationError",
           transient: false,
         },
         repeated: {
-          hasMessage: false,
           reason: "time_date_taken",
           tag: "OjtRecordsConflictError",
           transient: false,

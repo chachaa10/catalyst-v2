@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { OjtRecordsConflictError } from "./errors/conflict";
 import {
@@ -63,11 +63,6 @@ export const isOjtRecordsError = (value: unknown): value is OjtRecordsError =>
   value instanceof OjtRecordsForbiddenError ||
   value instanceof OjtRecordsConflictError ||
   value instanceof OjtRecordsDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const ojtRecordsErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

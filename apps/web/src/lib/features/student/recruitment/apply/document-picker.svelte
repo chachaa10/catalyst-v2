@@ -3,9 +3,13 @@
 	import FileUploadIcon from "@hugeicons/core-free-icons/FileUploadIcon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 	import type { SubmitFunction } from "$app/forms";
 
+	import {
+		actionErrorOf,
+		isActionRecord,
+		uploadedDocumentOf,
+	} from "#lib/action-payload.ts";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -33,23 +37,6 @@ import type { DocumentKind } from './view.ts';
 		uploadHint: string;
 		uploadLabel: string;
 	}
-
-	const documentSchema = Schema.Struct({
-		fileName: Schema.String,
-		id: Schema.String,
-		isProfileResume: Schema.Boolean,
-		sizeBytes: Schema.Number,
-		type: Schema.Literals(["resume", "endorsement_letter"]),
-		uploadedAt: Schema.String,
-	});
-
-	const uploadSuccessSchema = Schema.Struct({
-		document: Schema.optional(documentSchema),
-	});
-
-	const uploadFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-	});
 
 	let {
 		accept,
@@ -80,13 +67,11 @@ import type { DocumentKind } from './view.ts';
 			uploading = false;
 
 			if (result.type === "success") {
-				const data = Option.getOrNull(
-					Schema.decodeUnknownOption(uploadSuccessSchema)(result.data)
-				);
+				const document = isActionRecord(result.data)
+					? uploadedDocumentOf(result.data)
+					: null;
 
-				const document = data?.document;
-
-				if (document !== undefined) {
+				if (document !== null) {
 					onUploaded(document);
 					selected = document.id;
 					uploadNotice = `Added ${document.fileName}.`;
@@ -98,11 +83,13 @@ import type { DocumentKind } from './view.ts';
 			}
 
 			if (result.type === "failure") {
-				const data = Option.getOrNull(
-					Schema.decodeUnknownOption(uploadFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
-				uploadError = data?.error ?? "Could not upload the file. Try again.";
+				uploadError =
+					actionErrorOf(payload) ??
+					"Could not upload the file. Try again.";
 
 				return;
 			}

@@ -14,6 +14,7 @@ import {
 import { Effect } from "effect";
 
 import type { UploadedFormFile } from "#lib/server/student/recruitment/shared/upload.server.ts";
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import { externalRegistrationService } from "./service.server.ts";
 
@@ -53,10 +54,10 @@ export const uploadExternalProof = (input: {
       declaredType,
       sizeBytes: input.file.sizeBytes,
       type: "company_acceptance",
-    }).problems;
+    }).codes;
 
-    if (problem !== undefined && problem !== "") {
-      return yield* validationError(problem);
+    if (problem !== undefined) {
+      return yield* validationError(uploadProblemMessageOf(problem));
     }
 
     if (

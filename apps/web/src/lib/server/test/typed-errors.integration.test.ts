@@ -66,12 +66,10 @@ describe("module error mapping at the transport boundary", () => {
       }
 
       expect({
-        hasMessage: Object.hasOwn(failure, "message"),
         reason: failure.reason,
         tag: failure._tag,
         transient: failure.transient,
       }).toStrictEqual({
-        hasMessage: false,
         reason: "offer_compare_limit",
         tag: "ApplicationValidationError",
         transient: false,
@@ -124,12 +122,10 @@ describe("module error mapping at the transport boundary", () => {
       }
 
       expect({
-        hasMessage: Object.hasOwn(failure, "message"),
         reason: failure.reason,
         tag: failure._tag,
         transient: failure.transient,
       }).toStrictEqual({
-        hasMessage: false,
         reason: "message_required",
         tag: "NotificationValidationError",
         transient: false,

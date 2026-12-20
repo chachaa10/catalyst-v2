@@ -1,1 +1,1 @@
-export const resolve = () => "?";
+export const resolve = (path: string) => `/${path}`;

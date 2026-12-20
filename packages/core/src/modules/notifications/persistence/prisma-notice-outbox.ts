@@ -5,7 +5,7 @@ import type { NoticeOutboxPayload } from "@core/modules/notifications/domain/not
 import { noticeContentOf } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
 
-export type NoticeClient = Pick<Database, "job" | "notification">;
+type NoticeClient = Pick<Database, "job" | "notification">;
 
 export const appendNoticeOutbox = async (
   client: NoticeClient,

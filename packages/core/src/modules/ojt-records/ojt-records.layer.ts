@@ -1,5 +1,4 @@
-import { TransactionService } from "@core/shared/transaction";
-import { Effect, Layer, Option } from "effect";
+import { Layer } from "effect";
 
 import { JournalRepository } from "./application/ports/journal-repository";
 import { OjtRecordsRepository } from "./application/ports/ojt-records-repository";
@@ -12,23 +11,6 @@ import { createPrismaRecordsWorkflowRepository } from "./persistence/prisma-reco
 import { createPrismaTimeRecordRepository } from "./persistence/prisma-time-record-repository";
 import { createPrismaWarRepository } from "./persistence/prisma-war-repository";
 
-const inActiveTransaction = <A, E>(
-  effect: Effect.Effect<A, E, TransactionService>
-) =>
-  Effect.gen(function* runActiveTransaction() {
-    const transaction = yield* Effect.serviceOption(TransactionService);
-
-    if (Option.isNone(transaction)) {
-      return yield* Effect.die("TransactionService unavailable");
-    }
-
-    return yield* Effect.provideService(
-      effect,
-      TransactionService,
-      transaction.value
-    );
-  });
-
 const JournalRepositoryLive = Layer.succeed(
   JournalRepository,
   JournalRepository.of(
@@ -36,10 +18,9 @@ const JournalRepositoryLive = Layer.succeed(
       const source = createPrismaJournalRepository();
 
       const repository: Parameters<typeof JournalRepository.of>[0] = {
-        deleteEntry: (input) => inActiveTransaction(source.deleteEntry(input)),
-        readWorkspace: (input) =>
-          inActiveTransaction(source.readWorkspace(input)),
-        saveEntry: (input) => inActiveTransaction(source.saveEntry(input)),
+        deleteEntry: (input) => source.deleteEntry(input),
+        readWorkspace: (input) => source.readWorkspace(input),
+        saveEntry: (input) => source.saveEntry(input),
       };
 
       return repository;
@@ -54,12 +35,11 @@ const TimeRecordRepositoryLive = Layer.succeed(
       const source = createPrismaTimeRecordRepository();
 
       const repository: Parameters<typeof TimeRecordRepository.of>[0] = {
-        listWeek: (input) => inActiveTransaction(source.listWeek(input)),
-        readContext: (input) => inActiveTransaction(source.readContext(input)),
-        saveRecord: (input) => inActiveTransaction(source.saveRecord(input)),
-        submitRecord: (input) =>
-          inActiveTransaction(source.submitRecord(input)),
-        voidRecord: (input) => inActiveTransaction(source.voidRecord(input)),
+        listWeek: (input) => source.listWeek(input),
+        readContext: (input) => source.readContext(input),
+        saveRecord: (input) => source.saveRecord(input),
+        submitRecord: (input) => source.submitRecord(input),
+        voidRecord: (input) => source.voidRecord(input),
       };
 
       return repository;
@@ -74,19 +54,14 @@ const WarRepositoryLive = Layer.succeed(
       const source = createPrismaWarRepository();
 
       const repository: Parameters<typeof WarRepository.of>[0] = {
-        listJournalEntries: (input) =>
-          inActiveTransaction(source.listJournalEntries(input)),
-        listReportHistory: (input) =>
-          inActiveTransaction(source.listReportHistory(input)),
-        listReports: (input) => inActiveTransaction(source.listReports(input)),
-        listTimeRecords: (input) =>
-          inActiveTransaction(source.listTimeRecords(input)),
-        readPlacementContext: (input) =>
-          inActiveTransaction(source.readPlacementContext(input)),
-        readReport: (input) => inActiveTransaction(source.readReport(input)),
-        saveDraft: (input) => inActiveTransaction(source.saveDraft(input)),
-        submitReport: (input) =>
-          inActiveTransaction(source.submitReport(input)),
+        listJournalEntries: (input) => source.listJournalEntries(input),
+        listReportHistory: (input) => source.listReportHistory(input),
+        listReports: (input) => source.listReports(input),
+        listTimeRecords: (input) => source.listTimeRecords(input),
+        readPlacementContext: (input) => source.readPlacementContext(input),
+        readReport: (input) => source.readReport(input),
+        saveDraft: (input) => source.saveDraft(input),
+        submitReport: (input) => source.submitReport(input),
       };
 
       return repository;
@@ -102,9 +77,9 @@ const OjtRecordsRepositoryLive = Layer.succeed(
 
       const repository: Parameters<typeof OjtRecordsRepository.of>[0] = {
         readStudentRecordsDetail: (input) =>
-          inActiveTransaction(source.readStudentRecordsDetail(input)),
+          source.readStudentRecordsDetail(input),
         readStudentRecordsOverview: (input) =>
-          inActiveTransaction(source.readStudentRecordsOverview(input)),
+          source.readStudentRecordsOverview(input),
       };
 
       return repository;
@@ -119,29 +94,19 @@ const RecordsWorkflowRepositoryLive = Layer.succeed(
       const source = createPrismaRecordsWorkflowRepository();
 
       const repository: Parameters<typeof RecordsWorkflowRepository.of>[0] = {
-        decideNarrative: (input) =>
-          inActiveTransaction(source.decideNarrative(input)),
-        decideWar: (input) => inActiveTransaction(source.decideWar(input)),
-        deleteJournalEntry: (input) =>
-          inActiveTransaction(source.deleteJournalEntry(input)),
-        deleteWarDraft: (input) =>
-          inActiveTransaction(source.deleteWarDraft(input)),
-        getProgress: (input) => inActiveTransaction(source.getProgress(input)),
-        listJournal: (input) => inActiveTransaction(source.listJournal(input)),
-        listNarratives: (input) =>
-          inActiveTransaction(source.listNarratives(input)),
-        listWarQueue: (input) =>
-          inActiveTransaction(source.listWarQueue(input)),
-        listWarReports: (input) =>
-          inActiveTransaction(source.listWarReports(input)),
-        saveJournalEntry: (input) =>
-          inActiveTransaction(source.saveJournalEntry(input)),
-        saveWarDraft: (input) =>
-          inActiveTransaction(source.saveWarDraft(input)),
-        submitNarrative: (input) =>
-          inActiveTransaction(source.submitNarrative(input)),
-        submitSignedWar: (input) =>
-          inActiveTransaction(source.submitSignedWar(input)),
+        decideNarrative: (input) => source.decideNarrative(input),
+        decideWar: (input) => source.decideWar(input),
+        deleteJournalEntry: (input) => source.deleteJournalEntry(input),
+        deleteWarDraft: (input) => source.deleteWarDraft(input),
+        getProgress: (input) => source.getProgress(input),
+        listJournal: (input) => source.listJournal(input),
+        listNarratives: (input) => source.listNarratives(input),
+        listWarQueue: (input) => source.listWarQueue(input),
+        listWarReports: (input) => source.listWarReports(input),
+        saveJournalEntry: (input) => source.saveJournalEntry(input),
+        saveWarDraft: (input) => source.saveWarDraft(input),
+        submitNarrative: (input) => source.submitNarrative(input),
+        submitSignedWar: (input) => source.submitSignedWar(input),
       };
 
       return repository;

@@ -5,6 +5,21 @@ export { AuditRepository } from "./application/ports/audit-repository";
 export type AuditRepositoryPort = typeof AuditRepositoryKey.Service;
 
 export {
+  AuditDatabaseError,
+  AuditForbiddenError,
+  auditDatabaseError,
+  auditErrorFromIdentity,
+  auditForbiddenError,
+  isAuditError,
+} from "./application/audit-errors";
+
+export type {
+  AuditDatabaseReason,
+  AuditError,
+  AuditForbiddenReason,
+} from "./application/audit-errors";
+
+export {
   archiveOldAuditRows,
   auditForTarget,
   listAudit,
@@ -33,9 +48,6 @@ export {
   trimReason,
 } from "./domain/audit";
 
-export {
-  appendAuditRow,
-  toAuditRow,
-} from "./persistence/prisma-audit-repository";
+export { appendAuditRow } from "./persistence/prisma-audit-repository";
 
-export type { AuditClient } from "./persistence/prisma-audit-repository";
+export { toAuditRow } from "./persistence/audit-row-mappers";

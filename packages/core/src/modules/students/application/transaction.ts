@@ -1,6 +1,6 @@
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
-import { TransactionError, withTransaction } from "@core/shared/transaction";
+import { mapTransactionFailure } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import {
@@ -16,10 +16,4 @@ export const inStudentTransaction = <A, R>(
   reason: StudentDatabaseReason,
   effect: Effect.Effect<A, StudentError, R>
 ) =>
-  withTransaction(effect).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof TransactionError
-        ? studentDatabaseError(reason, cause)
-        : cause
-    )
-  );
+  mapTransactionFailure(effect, (cause) => studentDatabaseError(reason, cause));

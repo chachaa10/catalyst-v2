@@ -189,11 +189,11 @@ describe("offer acceptance preview rule", () => {
         posting,
       })
     ).toStrictEqual([
-      "The offer expired.",
-      "The posting holds no free slot.",
-      "You already hold an ongoing placement.",
-      "You must be enrolled in the active term.",
-      "The program has no required hours target.",
+      "offer_expired",
+      "posting_no_free_slot",
+      "ongoing_placement_exists",
+      "enrollment_required",
+      "program_required_hours_missing",
     ]);
   });
 });
@@ -201,7 +201,7 @@ describe("offer acceptance preview rule", () => {
 describe("next actor rule", () => {
   it("asks the student to answer an open offer", () => {
     expect(nextActorFor({ dbStatus: "offered", interview: null })).toBe(
-      "You — respond to the offer"
+      "student_respond_offer"
     );
   });
 
@@ -219,6 +219,6 @@ describe("next actor rule", () => {
           scheduledAt: "2026-06-03T00:00:00.000Z",
         },
       })
-    ).toBe("You — confirm interview attendance");
+    ).toBe("student_confirm_interview");
   });
 });

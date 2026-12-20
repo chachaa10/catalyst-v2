@@ -15,6 +15,8 @@ import {
 import type { AppError } from "@catalyst-v2/core/shared/errors";
 import { Effect } from "effect";
 
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
+
 import type { UploadedFile } from "./result.server";
 
 const newFileKey = () => {
@@ -34,10 +36,12 @@ export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
       declaredType,
       sizeBytes: file.sizeBytes,
       type,
-    }).problems;
+    }).codes;
 
-    if (problem !== undefined && problem !== "") {
-      return yield* validationError(problem) satisfies AppError;
+    if (problem !== undefined) {
+      return yield* validationError(
+        uploadProblemMessageOf(problem)
+      ) satisfies AppError;
     }
 
     if (

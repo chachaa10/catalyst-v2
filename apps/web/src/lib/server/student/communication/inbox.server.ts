@@ -46,6 +46,7 @@ import type {
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import {
   failureOf,
@@ -469,10 +470,10 @@ const prepareUpload = (file: File) =>
       declaredType: mimeType,
       sizeBytes: file.size,
       type: "other",
-    }).problems;
+    }).codes;
 
     if (problem !== undefined) {
-      return yield* validationError(problem);
+      return yield* validationError(uploadProblemMessageOf(problem));
     }
 
     const bytes = yield* Effect.tryPromise({

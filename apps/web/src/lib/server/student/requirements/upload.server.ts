@@ -15,6 +15,8 @@ import {
 } from "@catalyst-v2/core/shared/errors";
 import { Effect, Result } from "effect";
 
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
+
 export interface RequirementUploadInput {
   actor: Actor;
   allowedMimeTypes: readonly string[];
@@ -58,10 +60,12 @@ export const storeRequirementUpload = Effect.fn("web.storeRequirementUpload")(
       declaredType,
       sizeBytes: input.sizeBytes,
       type: "other",
-    }).problems;
+    }).codes;
 
-    if (problem !== undefined && problem !== "") {
-      return yield* validationError(problem) satisfies AppError;
+    if (problem !== undefined) {
+      return yield* validationError(
+        uploadProblemMessageOf(problem)
+      ) satisfies AppError;
     }
 
     if (

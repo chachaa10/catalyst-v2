@@ -11,8 +11,12 @@
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorsOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -55,15 +59,6 @@
 	interface Props {
 		data: ExternalDetailPageData;
 	}
-
-	const withdrawFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-	});
-
-	const confirmFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	});
 
 	let { data }: Props = $props();
 
@@ -155,12 +150,13 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(withdrawFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				withdrawError =
-					payload?.error ?? "Could not withdraw the request. Try again.";
+					actionErrorOf(payload) ??
+					"Could not withdraw the request. Try again.";
 				pendingAction = "";
 
 				return;
@@ -186,13 +182,14 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(confirmFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				confirmError =
-					payload?.error ?? "Could not confirm the placement. Try again.";
-				fieldErrors = payload?.fieldErrors ?? {};
+					actionErrorOf(payload) ??
+					"Could not confirm the placement. Try again.";
+				fieldErrors = actionFieldErrorsOf(payload);
 				pendingAction = "";
 
 				return;

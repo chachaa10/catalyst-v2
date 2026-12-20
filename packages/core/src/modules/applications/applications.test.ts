@@ -10,10 +10,14 @@ import type {
   ApplicationRow,
   ApplicationsQuery,
 } from "@core/modules/applications/applications.public";
-import { DenialAuditWriter } from "@core/modules/identity/application/ports/denial-audit-writer";
-import { IdentityRepository } from "@core/modules/identity/application/ports/identity-repository";
-import type { IdentityRepositoryContract } from "@core/modules/identity/application/ports/identity-repository";
-import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
+import {
+  DenialAuditWriter,
+  IdentityRepository,
+} from "@core/modules/identity/identity.public";
+import type {
+  IdentityRepositoryContract,
+  PermissionGrantRow,
+} from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { DatabaseService } from "@core/shared/database";
 import { TransactionService } from "@core/shared/transaction";

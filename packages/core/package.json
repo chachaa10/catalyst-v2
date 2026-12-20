@@ -18,6 +18,7 @@
     "./notifications": "./src/modules/notifications/notifications.public.ts",
     "./organizations": "./src/modules/organizations/organizations.public.ts",
     "./placements": "./src/modules/placements/placements.public.ts",
+    "./placements-client": "./src/modules/placements/placements.client.ts",
     "./requirements": "./src/modules/requirements/requirements.public.ts",
     "./ojt-records": "./src/modules/ojt-records/ojt-records.public.ts",
     "./reporting": "./src/modules/reporting/reporting.public.ts",

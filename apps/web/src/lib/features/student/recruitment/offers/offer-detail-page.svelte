@@ -11,9 +11,13 @@
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { onMount } from "svelte";
-	import { Option, Schema } from "effect";
 	import type { SubmitFunction } from "$app/forms";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -44,11 +48,6 @@
 	interface Props {
 		data: OfferDetailPageData;
 	}
-
-	const failureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String))
-	});
 
 	let { data }: Props = $props();
 
@@ -83,14 +82,16 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(failureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				acceptBusy = false;
 				acceptError =
-					payload?.error ?? "Could not accept the offer. Review the offer and try again.";
-				acceptFieldError = payload?.fieldErrors?.["acknowledged"] ?? null;
+					actionErrorOf(payload) ??
+					"Could not accept the offer. Review the offer and try again.";
+				acceptFieldError =
+					actionFieldErrorOf(payload, "acknowledged") ?? null;
 
 				return;
 			}
@@ -115,14 +116,15 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(failureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				declineBusy = false;
 				declineError =
-					payload?.error ?? "Could not decline the offer. Try again.";
-				declineFieldError = payload?.fieldErrors?.["reason"] ?? null;
+					actionErrorOf(payload) ??
+					"Could not decline the offer. Try again.";
+				declineFieldError = actionFieldErrorOf(payload, "reason") ?? null;
 
 				return;
 			}

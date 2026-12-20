@@ -1,5 +1,5 @@
 import { ProfileValidationError } from "@core/modules/students/domain/profile";
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { StudentConflictError } from "./errors/conflict";
 import { StudentDatabaseError, studentDatabaseError } from "./errors/database";
@@ -51,11 +51,6 @@ export const isStudentError = (value: unknown): value is StudentError =>
   value instanceof StudentNotFoundError ||
   value instanceof StudentConflictError ||
   value instanceof StudentDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const studentErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

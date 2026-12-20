@@ -468,7 +468,7 @@ describe("notice outbox relay", () => {
     );
   });
 
-  it("resumes after a crash following the mailer call without a duplicate or lost notice", async () => {
+  it("does not send twice when the relay crashes after the mailer call", async () => {
     const deliveredKeys = new Set<string>();
     const receivedKeys: string[] = [];
     const sentTo: string[] = [];
@@ -528,6 +528,7 @@ describe("notice outbox relay", () => {
           callsWhileLeased,
           crashed: {
             attempts: crashedJob.attempts,
+            completedAt: crashedJob.completedAt?.toISOString(),
             leaseHeld:
               crashedJob.leaseExpiresAt !== null &&
               crashedJob.leaseExpiresAt.getTime() > now.getTime(),
@@ -551,25 +552,26 @@ describe("notice outbox relay", () => {
           })),
         }).toStrictEqual({
           blocked: { failed: 0, sent: 0 },
-          calls: 2,
+          calls: 1,
           callsWhileLeased: 1,
           crashed: {
             attempts: 1,
+            completedAt: now.toISOString(),
             leaseHeld: true,
-            status: "processing",
+            status: "completed",
           },
           delivered: 1,
           firstFailed: true,
-          receivedKeys: ["notification:crash", "notification:crash"],
-          resumed: { failed: 0, sent: 1 },
+          receivedKeys: ["notification:crash"],
+          resumed: { failed: 0, sent: 0 },
           resumedJob: {
-            attempts: 2,
-            completedAt: resumedAt.toISOString(),
+            attempts: 1,
+            completedAt: now.toISOString(),
             leaseExpiresAt: null,
             status: "completed",
           },
-          sentTo: ["student@test.local", "student@test.local"],
-          sent: [{ attempts: 2, id: "relay-crash", status: "sent" }],
+          sentTo: ["student@test.local"],
+          sent: [{ attempts: 1, id: "relay-crash", status: "sent" }],
         });
       },
       { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
