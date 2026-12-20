@@ -11,12 +11,19 @@ import {
   reasonMinLength,
   resumeMaxBytes,
 } from "@core/modules/applications/domain/application-policy";
+import { recordAuditEvent } from "@core/modules/audit/audit.public";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
+import {
+  queueStudentNotice,
+  studentNoticeTemplates,
+} from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
+import { TransactionError, withTransaction } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
 
 import {
+  applicationDatabaseError,
   applicationErrorFromIdentity,
   applicationForbiddenError,
   applicationNotFoundError,
@@ -344,13 +351,66 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
 
     const cutoff = DateTime.toDate(now.value);
 
-    const repository = yield* ApplicationsRepository;
+    const expired = yield* withTransaction(
+      Effect.gen(function* expireOffersTransaction() {
+        const repository = yield* ApplicationsRepository;
 
-    const offers = yield* repository.expireOffers({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      now: cutoff,
-    });
+        const records = yield* repository.expireOffers({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          now: cutoff,
+        });
+
+        for (const record of records) {
+          yield* recordAuditEvent({
+            action: "offer.expire",
+            actorId: input.actor.userId,
+            actorRole: input.actor.role,
+            metadata: {
+              applicationId: record.applicationId,
+              responseDeadline: record.responseDeadline,
+            },
+            outcome: "done",
+            targetId: record.offerId,
+            targetType: "offer",
+          }).pipe(
+            Effect.mapError((cause) =>
+              applicationDatabaseError("expire_offers", cause)
+            )
+          );
+
+          yield* queueStudentNotice({
+            recipient: {
+              email: record.recipientEmail,
+              userId: record.recipientUserId,
+            },
+            relatedId: record.offerId,
+            relatedType: "offer",
+            template: studentNoticeTemplates.offerExpired,
+            variables: { status: "expired" },
+          }).pipe(
+            Effect.mapError((cause) =>
+              applicationDatabaseError("expire_offers", cause)
+            )
+          );
+        }
+
+        return records;
+      })
+    ).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof TransactionError
+          ? applicationDatabaseError("expire_offers", cause)
+          : cause
+      )
+    );
+
+    const offers = expired.map((record) => ({
+      applicationId: record.applicationId,
+      applicationStatus: record.applicationStatus,
+      offerId: record.offerId,
+      responseDeadline: record.responseDeadline,
+    }));
 
     return { expired: offers.length, now: cutoff.toISOString(), offers };
   }

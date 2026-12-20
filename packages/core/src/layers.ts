@@ -21,6 +21,7 @@ import { RequirementsLayer } from "./modules/requirements/requirements.layer";
 import { StudentsLayer } from "./modules/students/students.layer";
 import { VerificationLayer } from "./modules/verification/verification.layer";
 import { DatabaseService } from "./shared/database";
+import { TransactionService } from "./shared/transaction";
 
 export interface AppLayerOptions {
   readonly noticeMailer?: Layer.Layer<NoticeMailer>;
@@ -30,9 +31,12 @@ export const createAppLayer = (
   database: Database,
   options: AppLayerOptions = {}
 ) => {
-  const databaseLayer = Layer.succeed(
-    DatabaseService,
-    DatabaseService.of({ db: database })
+  const databaseLayer = Layer.mergeAll(
+    Layer.succeed(DatabaseService, DatabaseService.of({ db: database })),
+    Layer.succeed(
+      TransactionService,
+      TransactionService.of({ active: false, db: database })
+    )
   );
 
   const notifications = options.noticeMailer
@@ -57,7 +61,7 @@ export const createAppLayer = (
     VerificationLayer
   );
 
-  return appLayer.pipe(Layer.provide(databaseLayer));
+  return appLayer.pipe(Layer.provideMerge(databaseLayer));
 };
 
 export type AppLayer = ReturnType<typeof createAppLayer>;
