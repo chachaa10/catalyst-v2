@@ -1,4 +1,7 @@
 import type { Database } from "@catalyst-v2/db";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
+import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import {
   defaultGrantsFor,
   grantKey,
@@ -70,6 +73,19 @@ const isDatabase = (value: unknown): value is Database =>
 const toDatabase = Schema.decodeUnknownSync(
   Schema.declare<Database>(isDatabase)
 );
+
+const auditDataFor = (input: AuditInput) =>
+  ({
+    action: input.action,
+    actorId: input.actorId === null ? null : BigInt(input.actorId),
+    actorRole: input.actorRole ?? "",
+    entityId: null,
+    entitySlug: input.targetId ?? null,
+    entityType: input.targetType,
+    newValues: { ...input.metadata, outcome: input.outcome },
+    reason: input.reason ?? null,
+    requestId: input.requestId ?? null,
+  }) satisfies AuditCreateData;
 
 const makeRepository = () => {
   const controls = { failAudit: false };
@@ -159,7 +175,39 @@ const makeRepository = () => {
 
   const repository = createPrismaIdentityRepository(toDatabase(client));
 
-  return { auditRows, client, controls, repository, stored };
+  const replay = <A extends { auditEvents: readonly AuditInput[] }>(
+    effect: Effect.Effect<A, IdentityError>
+  ) =>
+    Effect.tap(effect, (outcome) =>
+      Effect.forEach(
+        outcome.auditEvents,
+        (event) =>
+          controls.failAudit
+            ? Effect.fail(
+                identityDatabaseError("could_not_save_the_permissions")
+              )
+            : Effect.sync(() => {
+                auditRows.push(auditDataFor(event));
+              }),
+        { discard: true }
+      )
+    );
+
+  const withAuditReplay = {
+    ...repository,
+    saveGrants: (input: Parameters<typeof repository.saveGrants>[0]) =>
+      Effect.map(
+        replay(repository.saveGrants(input)),
+        (outcome) => outcome.rows
+      ),
+    publishGrants: (input: Parameters<typeof repository.publishGrants>[0]) =>
+      Effect.map(replay(repository.publishGrants(input)), (outcome) => ({
+        rows: outcome.rows,
+        status: outcome.status,
+      })),
+  };
+
+  return { auditRows, client, controls, repository: withAuditReplay, stored };
 };
 
 const rowFor = (

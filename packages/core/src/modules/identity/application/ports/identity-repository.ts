@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
 import type {
@@ -21,6 +22,26 @@ import type { Role } from "@core/shared/roles";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+export interface AuditEvents {
+  readonly auditEvents: readonly AuditInput[];
+}
+
+export interface RoleAssignmentOutcome extends AuditEvents {
+  readonly assignment: RoleAssignment;
+}
+
+export interface StaffInvitationOutcome extends AuditEvents {
+  readonly invitation: StaffInvitation;
+}
+
+export interface SessionRevocationOutcome extends AuditEvents {
+  readonly revocation: RevokedSessionSummary;
+}
+
+export interface SessionsRevocationOutcome extends AuditEvents {
+  readonly revocation: RevokeOthersSummary;
+}
+
 interface SetAccountActiveInput {
   active: boolean;
   actorId: string;
@@ -41,7 +62,7 @@ export interface IdentityRepositoryContract {
   ) => Effect.Effect<boolean, IdentityError>;
   readonly createAssignment: (
     input: NewRoleAssignment
-  ) => Effect.Effect<RoleAssignment, IdentityError>;
+  ) => Effect.Effect<RoleAssignmentOutcome, IdentityError>;
 
   readonly grantsForRole: (
     role: Role
@@ -53,14 +74,21 @@ export interface IdentityRepositoryContract {
     actorId: string;
     actorRole: string;
     rows: PermissionGrantRow[];
-  }) => Effect.Effect<PermissionGrantRow[], IdentityError>;
+  }) => Effect.Effect<
+    { rows: PermissionGrantRow[] } & AuditEvents,
+    IdentityError
+  >;
 
   readonly publishGrants: (input: {
     actorId: string;
     actorRole: string;
     rows: PermissionGrantRow[];
   }) => Effect.Effect<
-    { rows: PermissionGrantRow[]; status: "changed" | "unchanged" | "lockout" },
+    {
+      auditEvents: readonly AuditInput[];
+      rows: PermissionGrantRow[];
+      status: "changed" | "unchanged" | "lockout";
+    },
     IdentityError
   >;
 
@@ -79,10 +107,10 @@ export interface IdentityRepositoryContract {
   ) => Effect.Effect<boolean, IdentityError>;
   readonly createInvitation: (
     input: NewInvitation
-  ) => Effect.Effect<StaffInvitation, IdentityError>;
+  ) => Effect.Effect<StaffInvitationOutcome, IdentityError>;
   readonly setAccountActive: (
     input: SetAccountActiveInput
-  ) => Effect.Effect<void, IdentityError>;
+  ) => Effect.Effect<AuditEvents, IdentityError>;
   readonly getAccountSecurity: (input: {
     currentSessionToken: string;
     now: Date;
@@ -94,12 +122,12 @@ export interface IdentityRepositoryContract {
     currentSessionToken: string;
     now: Date;
     sessionId: string;
-  }) => Effect.Effect<RevokedSessionSummary, IdentityError>;
+  }) => Effect.Effect<SessionRevocationOutcome, IdentityError>;
   readonly revokeOtherAccountSessions: (input: {
     actorId: string;
     actorRole: string;
     currentSessionToken: string;
-  }) => Effect.Effect<RevokeOthersSummary, IdentityError>;
+  }) => Effect.Effect<SessionsRevocationOutcome, IdentityError>;
 }
 
 export class IdentityRepository extends Context.Service<

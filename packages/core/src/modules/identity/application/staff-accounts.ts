@@ -17,6 +17,7 @@ import {
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
@@ -97,13 +98,22 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
 
     const invitation = yield* inIdentityTransaction(
       "could_not_create_the_invitation",
-      repository.createInvitation({
-        email,
-        expiresAt,
-        invitedBy: input.actor.userId,
-        name,
-        role: input.role,
-        tokenHash,
+      Effect.gen(function* createInvitationTransaction() {
+        const outcome = yield* repository.createInvitation({
+          email,
+          expiresAt,
+          invitedBy: input.actor.userId,
+          name,
+          role: input.role,
+          tokenHash,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_create_the_invitation"
+        );
+
+        return outcome.invitation;
       })
     );
 
@@ -190,12 +200,19 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
 
     yield* inIdentityTransaction(
       "could_not_change_the_account",
-      repository.setAccountActive({
-        active: false,
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        reason,
-        userId: input.userId,
+      Effect.gen(function* deactivateAccountTransaction() {
+        const outcome = yield* repository.setAccountActive({
+          active: false,
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          reason,
+          userId: input.userId,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_change_the_account"
+        );
       })
     );
 
@@ -226,12 +243,19 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
 
     yield* inIdentityTransaction(
       "could_not_change_the_account",
-      repository.setAccountActive({
-        active: true,
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        reason: null,
-        userId: input.userId,
+      Effect.gen(function* reactivateAccountTransaction() {
+        const outcome = yield* repository.setAccountActive({
+          active: true,
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          reason: null,
+          userId: input.userId,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_change_the_account"
+        );
       })
     );
 
