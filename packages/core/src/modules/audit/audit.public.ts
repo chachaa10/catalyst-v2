@@ -17,6 +17,7 @@ export type { SensitiveReadInput } from "./application/recording";
 export type {
   AuditFilter,
   AuditInput,
+  AuditMetadata,
   AuditOutcome,
   AuditPage,
   AuditRow,

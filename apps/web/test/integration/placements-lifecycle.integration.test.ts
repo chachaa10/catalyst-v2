@@ -1,5 +1,7 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  PlacementConflictError,
+  PlacementValidationError,
   decideClearance,
   endPlacement,
   getPlacement,
@@ -14,6 +16,7 @@ import {
   saveFolderDraft,
 } from "@catalyst-v2/core/requirements";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -1593,6 +1596,97 @@ describe("placement lifecycle through the placements facade", () => {
         secondEnd: {
           code: "CONFLICT",
           message: "Only an active placement can end.",
+        },
+      });
+    });
+  });
+
+  it("returns typed placement errors for invalid and repeated actions", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Tess Typed",
+        n: 19,
+        studentCode: "20260019",
+      });
+
+      const placement = await makePlacement(db, base, {
+        slug: "placement-typed-errors",
+        status: "active",
+        student,
+      });
+
+      const invalid = await run(
+        endPlacement({
+          actor: base.actor,
+          effectiveDate: "2026-12-01",
+          placementId: placement.slug,
+          reason: "   ",
+        }).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      if (!(invalid instanceof PlacementValidationError)) {
+        throw new TypeError("Expected a placement validation error.");
+      }
+
+      await run(
+        endPlacement({
+          actor: base.actor,
+          effectiveDate: "2026-12-01",
+          placementId: placement.slug,
+          reason: "Student withdrew from OJT",
+        })
+      );
+
+      const repeated = await run(
+        endPlacement({
+          actor: base.actor,
+          effectiveDate: "2026-12-02",
+          placementId: placement.slug,
+          reason: "Ending again",
+        }).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      if (!(repeated instanceof PlacementConflictError)) {
+        throw new TypeError("Expected a placement conflict error.");
+      }
+
+      expect({
+        invalid: {
+          hasMessage: Object.hasOwn(invalid, "message"),
+          reason: invalid.reason,
+          tag: invalid._tag,
+          transient: invalid.transient,
+        },
+        repeated: {
+          hasMessage: Object.hasOwn(repeated, "message"),
+          reason: repeated.reason,
+          tag: repeated._tag,
+          transient: repeated.transient,
+        },
+      }).toStrictEqual({
+        invalid: {
+          hasMessage: false,
+          reason: "end_reason_required",
+          tag: "PlacementValidationError",
+          transient: false,
+        },
+        repeated: {
+          hasMessage: false,
+          reason: "placement_not_active_end",
+          tag: "PlacementConflictError",
+          transient: false,
         },
       });
     });

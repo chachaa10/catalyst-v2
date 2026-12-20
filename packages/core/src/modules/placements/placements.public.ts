@@ -3,6 +3,31 @@ import type { OjtTemplateRepository } from "./application/ports/ojt-template-rep
 import type { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
 import type { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
 
+export {
+  PlacementConflictError,
+  PlacementDatabaseError,
+  PlacementForbiddenError,
+  PlacementNotFoundError,
+  PlacementValidationError,
+  isPlacementError,
+  placementConflictError,
+  placementDatabaseError,
+  placementErrorFromIdentity,
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./application/placement-errors";
+
+export type {
+  PlacementConflictReason,
+  PlacementDatabaseReason,
+  PlacementError,
+  PlacementForbiddenReason,
+  PlacementNotFoundReason,
+  PlacementValidationIssue,
+  PlacementValidationReason,
+} from "./application/placement-errors";
+
 export type AnnouncementRepositoryContract =
   typeof AnnouncementRepository.Service;
 

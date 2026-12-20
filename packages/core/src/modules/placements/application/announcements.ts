@@ -1,19 +1,19 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
 import {
-  announcementProblems,
-  announcementReasonProblem,
+  announcementProblemReasons,
+  announcementReasonProblemReason,
 } from "@core/modules/placements/domain/announcement";
 import type { Actor } from "@core/shared/actor";
-import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./placement-errors";
 import { AnnouncementRepository } from "./ports/announcement-repository";
+import { inPlacementTransaction } from "./transaction";
 
 const toAnnouncementDate = (value: string) => {
   const parsed = DateTime.make(value);
@@ -26,11 +26,7 @@ const toAnnouncementDate = (value: string) => {
 const requireAdviser = Effect.fn("placements.requireAdviser")(
   function* requireAdviser(actor: Actor) {
     if (actor.role !== "adviser") {
-      const failure: AppError = forbiddenError(
-        "The notice belongs to the adviser account."
-      );
-
-      return yield* failure;
+      return yield* placementForbiddenError("notice_adviser_only");
     }
 
     return actor;
@@ -60,16 +56,18 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
         ? null
         : toAnnouncementDate(input.endsAt);
 
-    const [firstProblem] = announcementProblems({
+    const problems = announcementProblemReasons({
       body: input.body,
       endsAt,
       title: input.title,
     });
 
-    if (firstProblem !== undefined) {
-      const failure: AppError = validationError(firstProblem);
+    const [firstProblem] = problems;
 
-      return yield* failure;
+    if (firstProblem !== undefined) {
+      return yield* placementValidationError(firstProblem.reason, {
+        issues: problems,
+      });
     }
 
     const repository = yield* AnnouncementRepository;
@@ -90,22 +88,21 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
         targetType: "announcement",
       });
 
-      const failure: AppError = forbiddenError(
-        "The section course belongs to another adviser."
-      );
-
-      return yield* failure;
+      return yield* placementForbiddenError("section_course_other_adviser");
     }
 
-    return yield* repository.postAnnouncement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      body: input.body.trim(),
-      endsAt,
-      requiresAcknowledgment: input.requiresAcknowledgment ?? false,
-      sectionCourseId: input.sectionCourseId,
-      title: input.title.trim(),
-    });
+    return yield* inPlacementTransaction(
+      "post_notice",
+      repository.postAnnouncement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        body: input.body.trim(),
+        endsAt,
+        requiresAcknowledgment: input.requiresAcknowledgment ?? false,
+        sectionCourseId: input.sectionCourseId,
+        title: input.title.trim(),
+      })
+    );
   }
 );
 
@@ -134,9 +131,7 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     });
 
     if (!current) {
-      const failure: AppError = notFoundError("Notice not found.");
-
-      return yield* failure;
+      return yield* placementNotFoundError("notice");
     }
 
     const title = (input.title ?? current.title).trim();
@@ -180,32 +175,34 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     }
 
     if (changed.length === 0) {
-      const failure: AppError = validationError("Change at least one field.");
-
-      return yield* failure;
+      return yield* placementValidationError("announcement_no_changes");
     }
 
-    const [firstProblem] = announcementProblems({ body, endsAt, title });
+    const problems = announcementProblemReasons({ body, endsAt, title });
+    const [firstProblem] = problems;
 
     if (firstProblem !== undefined) {
-      const failure: AppError = validationError(firstProblem);
-
-      return yield* failure;
+      return yield* placementValidationError(firstProblem.reason, {
+        issues: problems,
+      });
     }
 
-    return yield* repository.updateAnnouncement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      announcementId: input.announcementId,
-      body,
-      changed,
-      endsAt,
-      previousTitle: current.title,
-      ...(input.requiresAcknowledgment === undefined
-        ? {}
-        : { requiresAcknowledgment: input.requiresAcknowledgment }),
-      title,
-    });
+    return yield* inPlacementTransaction(
+      "save_notice",
+      repository.updateAnnouncement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        announcementId: input.announcementId,
+        body,
+        changed,
+        endsAt,
+        previousTitle: current.title,
+        ...(input.requiresAcknowledgment === undefined
+          ? {}
+          : { requiresAcknowledgment: input.requiresAcknowledgment }),
+        title,
+      })
+    );
   }
 );
 
@@ -238,11 +235,7 @@ export const listSectionAnnouncements = Effect.fn(
   });
 
   if (input.actor.role !== "student") {
-    const failure: AppError = forbiddenError(
-      "The section board belongs to the student account."
-    );
-
-    return yield* failure;
+    return yield* placementForbiddenError("section_board_student_only");
   }
 
   const repository = yield* AnnouncementRepository;
@@ -267,21 +260,22 @@ export const removeAnnouncement = Effect.fn("placements.removeAnnouncement")(
       targetType: "announcement",
     });
     yield* requireAdviser(input.actor);
-    const problem = announcementReasonProblem(input.reason);
+    const problem = announcementReasonProblemReason(input.reason);
 
     if (problem !== null) {
-      const failure: AppError = validationError(problem);
-
-      return yield* failure;
+      return yield* placementValidationError(problem, { field: "reason" });
     }
 
     const repository = yield* AnnouncementRepository;
 
-    return yield* repository.removeAnnouncement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      announcementId: input.announcementId,
-      reason: input.reason.trim(),
-    });
+    return yield* inPlacementTransaction(
+      "remove_notice",
+      repository.removeAnnouncement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        announcementId: input.announcementId,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );

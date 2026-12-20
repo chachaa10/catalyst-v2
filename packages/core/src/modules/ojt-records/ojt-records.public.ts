@@ -1,4 +1,29 @@
 export {
+  OjtRecordsConflictError,
+  OjtRecordsDatabaseError,
+  OjtRecordsForbiddenError,
+  OjtRecordsNotFoundError,
+  OjtRecordsValidationError,
+  isOjtRecordsError,
+  ojtRecordsConflictError,
+  ojtRecordsDatabaseError,
+  ojtRecordsErrorFromIdentity,
+  ojtRecordsForbiddenError,
+  ojtRecordsNotFoundError,
+  ojtRecordsValidationError,
+} from "./application/ojt-records-errors";
+
+export type {
+  OjtRecordsConflictReason,
+  OjtRecordsDatabaseReason,
+  OjtRecordsError,
+  OjtRecordsForbiddenReason,
+  OjtRecordsNotFoundReason,
+  OjtRecordsValidationIssue,
+  OjtRecordsValidationReason,
+} from "./application/ojt-records-errors";
+
+export {
   deleteJournalEntry,
   listJournal,
   saveJournalEntry,
@@ -27,7 +52,6 @@ export type {
 } from "./application/ports/journal-repository";
 
 export {
-  JournalValidationError,
   journalEntryProblems,
   journalMatchesSearch,
   journalPreview,
@@ -92,7 +116,6 @@ export {
   parseScheduleWeekdays,
   timeRecordLockedMessage,
   timeRecordStatuses,
-  TimeRecordValidationError,
   validateTimeEntry,
 } from "./domain/time-record";
 
@@ -252,7 +275,6 @@ export {
   readStudentWarWeek,
   saveStudentWarDraft,
   submitStudentWarReport,
-  WarValidationError,
 } from "./application/war-reports";
 
 export type {

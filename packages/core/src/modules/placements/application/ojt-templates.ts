@@ -1,33 +1,29 @@
 import { signedLinkSeconds } from "@core/modules/documents/documents.public";
-import { authorize } from "@core/modules/identity/identity.public";
-import {
-  hoursGate,
-  minutesLabel,
-} from "@core/modules/ojt-records/ojt-records.public";
+import { hoursGate } from "@core/modules/ojt-records/ojt-records.public";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import {
   ojtTemplateLabels,
   requiresHoursTarget,
-  templateInstructionsProblem,
+  templateInstructionsProblemReason,
 } from "@core/modules/placements/domain/ojt-template";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementConflictError,
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./placement-errors";
 import { OjtTemplateRepository } from "./ports/ojt-template-repository";
 import { PlacementReadsRepository } from "./ports/placement-reads-repository";
+import { inPlacementTransaction } from "./transaction";
 
 const sectionCourseIdsFor = Effect.fn("placements.sectionCourseIdsFor")(
   function* sectionCourseIdsFor(actor: Actor) {
     if (actor.role !== "student" && actor.role !== "adviser") {
-      return yield* forbiddenError(
-        "The templates belong to a student or an adviser account."
-      );
+      return yield* placementForbiddenError("templates_role_account");
     }
 
     const repository = yield* OjtTemplateRepository;
@@ -38,7 +34,7 @@ const sectionCourseIdsFor = Effect.fn("placements.sectionCourseIdsFor")(
     });
 
     if (ids.length === 0) {
-      return yield* notFoundError("The account holds no section course.");
+      return yield* placementNotFoundError("no_section_course");
     }
 
     return ids;
@@ -81,11 +77,11 @@ export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
     });
 
     if (!template) {
-      return yield* notFoundError("Template not found.");
+      return yield* placementNotFoundError("template");
     }
 
     if (template.scanStatus !== "ready") {
-      return yield* conflictError("The template file is not ready.");
+      return yield* placementConflictError("template_file_not_ready");
     }
 
     if (input.actor.role === "student" && requiresHoursTarget(input.kind)) {
@@ -96,17 +92,22 @@ export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
       });
 
       if (!placement) {
-        return yield* conflictError(
-          "The PEF opens after the adviser clears a placement and records hours."
-        );
+        return yield* placementConflictError("pef_unavailable");
       }
 
       const gate = hoursGate(placement.hours);
 
       if (!gate.open) {
-        return yield* conflictError(
-          `${gate.reason} Recorded ${minutesLabel(placement.hours.recordedMinutes)}.`
-        );
+        const gateReason =
+          placement.hours.targetMinutes === null ||
+          placement.hours.targetMinutes <= 0
+            ? "hours_target_missing"
+            : "hours_short";
+
+        return yield* placementConflictError("pef_hours_gate", {
+          gate: gateReason,
+          recordedMinutes: placement.hours.recordedMinutes,
+        });
       }
     }
 
@@ -143,29 +144,36 @@ export const publishOjtTemplate = Effect.fn("placements.publishOjtTemplate")(
     });
 
     if (input.actor.role !== "adviser") {
-      return yield* forbiddenError("Only the adviser publishes a template.");
+      return yield* placementForbiddenError("publish_adviser_only");
     }
 
-    const problem = templateInstructionsProblem(input.instructions);
+    const problem = templateInstructionsProblemReason(input.instructions);
 
     if (problem !== null) {
-      return yield* validationError(problem);
+      return yield* placementValidationError(problem, {
+        field: "instructions",
+      });
     }
 
     if (input.documentId.trim().length === 0) {
-      return yield* validationError("Attach the template file.");
+      return yield* placementValidationError("template_file_required", {
+        field: "file",
+      });
     }
 
     const repository = yield* OjtTemplateRepository;
 
-    const row = yield* repository.publishTemplate({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      documentId: input.documentId.trim(),
-      instructions: input.instructions.trim(),
-      kind: input.kind,
-      sectionCourseId: input.sectionCourseId,
-    });
+    const row = yield* inPlacementTransaction(
+      "publish_template",
+      repository.publishTemplate({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        documentId: input.documentId.trim(),
+        instructions: input.instructions.trim(),
+        kind: input.kind,
+        sectionCourseId: input.sectionCourseId,
+      })
+    );
 
     return { ...row, label: ojtTemplateLabels[row.kind] };
   }
