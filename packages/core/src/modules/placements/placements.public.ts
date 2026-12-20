@@ -345,13 +345,13 @@ export {
   requirementTemplateParamsSchema,
   requirementVersionSchema,
   saveRequirementDraftFormSchema,
-} from "./application/requirements-contract";
+} from "./requirements.contract";
 
 export type {
   RequirementSlugForm,
   RequirementTemplateParams,
   SaveRequirementDraftForm,
-} from "./application/requirements-contract";
+} from "./requirements.contract";
 
 export { discardRequirementUpload } from "./application/requirements-submit";
 
@@ -360,9 +360,9 @@ export type { DiscardRequirementUploadResult } from "./application/requirements-
 export {
   discardRequirementUploadSchema,
   requirementDocumentIdSchema,
-} from "./application/requirements-contract";
+} from "./requirements.contract";
 
-export type { DiscardRequirementUploadForm } from "./application/requirements-contract";
+export type { DiscardRequirementUploadForm } from "./requirements.contract";
 
 export { requirementFileProblem } from "./domain/requirements-view";
 

@@ -609,9 +609,11 @@ const clearanceSubmittedAtOf = (
   record: SubmissionRecord,
   latest: { group: VersionRecord[] } | undefined
 ) =>
-  record.submittedAt?.toISOString() ??
-  latest?.group[0]?.createdAt.toISOString() ??
-  null;
+  record.status === "pending_submission"
+    ? null
+    : (record.submittedAt?.toISOString() ??
+      latest?.group[0]?.createdAt.toISOString() ??
+      null);
 
 const toClearanceRow = (record: SubmissionRecord) => {
   const groups = revisionGroupsOf(record.documentSubmissionVersions);
