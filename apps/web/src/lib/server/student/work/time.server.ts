@@ -9,11 +9,11 @@ import {
 	timeEntrySchema,
 	timeRecordActionSchema,
 	voidTimeRecord,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 import type {
 	SavedTimeRecordView,
 	TimeWorkspaceView,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 import { Schema } from "effect";
 
 import {

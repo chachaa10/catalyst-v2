@@ -2,7 +2,7 @@ import { authorize } from "@core/modules/identity/identity.public";
 import {
   hoursGate,
   minutesLabel,
-} from "@core/modules/placements/domain/lcc-workflow";
+} from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
 import type { AppError } from "@core/shared/errors";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@core/shared/errors";
 import { Effect } from "effect";
 
-import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
+import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 
 const fail = (error: AppError) => Effect.fail(error);
 
@@ -29,7 +29,7 @@ export const readPlacementProgress = Effect.fn(
     targetId: input.placementId,
     targetType: "placement",
   });
-  const repository = yield* PlacementWorkflowRepository;
+  const repository = yield* RecordsWorkflowRepository;
 
   const progress = yield* repository.getProgress({
     actor: input.actor,
@@ -56,7 +56,7 @@ export const openPefForm = Effect.fn("placements.openPefForm")(
       targetId: input.placementId,
       targetType: "placement",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     const progress = yield* repository.getProgress({
       actor: input.actor,
@@ -104,7 +104,7 @@ export const submitNarrativeReport = Effect.fn(
     return yield* fail(validationError("Attach the finished report."));
   }
 
-  const repository = yield* PlacementWorkflowRepository;
+  const repository = yield* RecordsWorkflowRepository;
 
   return yield* repository.submitNarrative({
     actorId: input.actor.userId,
@@ -135,7 +135,7 @@ export const decideNarrativeReport = Effect.fn(
     );
   }
 
-  const repository = yield* PlacementWorkflowRepository;
+  const repository = yield* RecordsWorkflowRepository;
 
   return yield* repository.decideNarrative({
     actor: input.actor,
@@ -153,7 +153,7 @@ export const listNarrativeQueue = Effect.fn("placements.listNarrativeQueue")(
       resource: "narrative_report",
       targetType: "narrative_report",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listNarratives({ actor: input.actor });
   }

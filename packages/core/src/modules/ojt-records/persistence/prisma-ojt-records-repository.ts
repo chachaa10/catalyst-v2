@@ -1,6 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import type { OjtRecordsRepository } from "@core/modules/placements/application/ports/ojt-records-repository";
+import type { OjtRecordsRepository } from "@core/modules/ojt-records/application/ports/ojt-records-repository";
 import type {
   OjtLinkedPlacementFacts,
   OjtPlacementChangeFacts,
@@ -9,7 +9,7 @@ import type {
   OjtRecordsOverviewFacts,
   OjtTimeRecordFacts,
   OjtWeeklyReportFacts,
-} from "@core/modules/placements/domain/ojt-records-view";
+} from "@core/modules/ojt-records/domain/ojt-records-view";
 import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
@@ -199,6 +199,17 @@ const changeRequestFactOf = (
   status: record.status,
 });
 
+const detailTimeRecordOrderBy: Prisma.TimeRecordOrderByWithRelationInput[] = [
+  { workDate: "asc" },
+  { timeIn: "asc" },
+  { id: "asc" },
+];
+
+const detailWeeklyReportOrderBy: Prisma.WeeklyReportOrderByWithRelationInput[] = [
+  { weekStartDate: "asc" },
+  { id: "asc" },
+];
+
 const detailPlacementSelect = {
   adviser: { select: { name: true } },
   carryOverMinutes: true,
@@ -253,7 +264,7 @@ const detailPlacementSelect = {
   supervisorContact: true,
   supervisorName: true,
   timeRecords: {
-    orderBy: [{ workDate: "asc" as const }, { timeIn: "asc" as const }, { id: "asc" as const }],
+    orderBy: detailTimeRecordOrderBy,
     select: {
       breakMinutes: true,
       createdAt: true,
@@ -279,7 +290,7 @@ const detailPlacementSelect = {
     },
   },
   weeklyReports: {
-    orderBy: [{ weekStartDate: "asc" as const }, { id: "asc" as const }],
+    orderBy: detailWeeklyReportOrderBy,
     select: {
       reviewFeedback: true,
       reviewedAt: true,

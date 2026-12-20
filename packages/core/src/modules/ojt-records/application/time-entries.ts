@@ -4,8 +4,8 @@ import {
 	parseScheduleWeekdays,
 	TimeRecordValidationError,
 	validateTimeEntry,
-} from "@core/modules/placements/domain/time-record";
-import type { TimeIntervalInput } from "@core/modules/placements/domain/time-record";
+} from "@core/modules/ojt-records/domain/time-record";
+import type { TimeIntervalInput } from "@core/modules/ojt-records/domain/time-record";
 import {
 	addDaysToDateOnly,
 	dateOnlyToUtc,
@@ -15,10 +15,10 @@ import {
 	manilaDateTimeParts,
 	startOfWeekDateOnly,
 	weekdayOfDateOnly,
-} from "@core/modules/placements/domain/time-calendar";
+} from "@core/modules/ojt-records/domain/time-calendar";
 import type { Actor } from "@core/shared/actor";
 import { conflictError } from "@core/shared/errors";
-import { weekNumberFor } from "@core/modules/placements/domain/lcc-workflow";
+import { weekNumberFor } from "@core/modules/ojt-records/domain/records-workflow";
 import { DateTime, Effect } from "effect";
 
 import { TimeRecordRepository } from "./ports/time-record-repository";

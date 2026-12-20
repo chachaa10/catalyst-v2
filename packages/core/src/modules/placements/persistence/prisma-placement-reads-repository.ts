@@ -1,10 +1,10 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import type { PlacementReadsRepository } from "@core/modules/placements/application/ports/placement-reads-repository";
 import {
   hoursGate,
   weekNumberFor,
-} from "@core/modules/placements/domain/lcc-workflow";
+} from "@core/modules/ojt-records/ojt-records.public";
+import type { PlacementReadsRepository } from "@core/modules/placements/application/ports/placement-reads-repository";
 import type {
   NarrativeStatusView,
   PlacementStatusView,

@@ -21,20 +21,22 @@ import {
   NotificationsLayer,
   notificationsLayer,
 } from "./modules/notifications/notifications.layer";
+import type { JournalRepository } from "./modules/ojt-records/application/ports/journal-repository";
+import type { OjtRecordsRepository } from "./modules/ojt-records/application/ports/ojt-records-repository";
+import type { RecordsWorkflowRepository } from "./modules/ojt-records/application/ports/records-workflow-repository";
+import type { TimeRecordRepository } from "./modules/ojt-records/application/ports/time-record-repository";
+import type { WarRepository } from "./modules/ojt-records/application/ports/war-repository";
+import { OjtRecordsLayer } from "./modules/ojt-records/ojt-records.layer";
 import type { OrganizationsRepository } from "./modules/organizations/application/ports/organizations-repository";
 import { OrganizationsLayer } from "./modules/organizations/organizations.layer";
-import type { AnnouncementRepository } from "./modules/placements/application/ports/announcement-repository";
 import type { AnnouncementFeedRepository } from "./modules/placements/application/ports/announcement-feed-repository";
-import type { JournalRepository } from "./modules/placements/application/ports/journal-repository";
-import type { OjtRecordsRepository } from "./modules/placements/application/ports/ojt-records-repository";
+import type { AnnouncementRepository } from "./modules/placements/application/ports/announcement-repository";
 import type { OjtTemplateRepository } from "./modules/placements/application/ports/ojt-template-repository";
 import type { PlacementReadsRepository } from "./modules/placements/application/ports/placement-reads-repository";
 import type { PlacementWorkflowRepository } from "./modules/placements/application/ports/placement-workflow-repository";
 import type { PlacementsRepository } from "./modules/placements/application/ports/placements-repository";
 import type { RecordsPlacementRepository } from "./modules/placements/application/ports/records-placement-repository";
 import type { StudentRequirementsRepository } from "./modules/placements/application/ports/requirements-repository";
-import type { TimeRecordRepository } from "./modules/placements/application/ports/time-record-repository";
-import type { WarRepository } from "./modules/placements/application/ports/war-repository";
 import { PlacementsLayer } from "./modules/placements/placements.layer";
 import type { ReportingRepository } from "./modules/reporting/application/ports/reporting-repository";
 import { ReportingLayer } from "./modules/reporting/reporting.layer";
@@ -74,6 +76,7 @@ export const createAppLayer = (
     OrganizationsLayer,
     InternshipsLayer,
     PlacementsLayer,
+    OjtRecordsLayer,
     RequestsLayer,
     VerificationLayer
   );
@@ -109,6 +112,7 @@ export type AppServices =
   | JournalRepository
   | TimeRecordRepository
   | WarRepository
+  | RecordsWorkflowRepository
   | RequestsRepository
   | RecruitmentReviewRepository
   | VerificationRepository;

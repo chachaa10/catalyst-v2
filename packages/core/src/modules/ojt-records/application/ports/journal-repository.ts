@@ -58,4 +58,4 @@ export interface JournalRepositoryContract {
 export class JournalRepository extends Context.Service<
 	JournalRepository,
 	JournalRepositoryContract
->()("catalyst-v2/placements/JournalRepository") {}
+>()("catalyst-v2/ojt-records/JournalRepository") {}

@@ -2,7 +2,7 @@ import type { Actor } from "@catalyst-v2/core/identity";
 import {
 	readStudentOjtRecordDetail,
 	readStudentOjtRecords,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 
 import type {
 	OjtRecordsDetailView,

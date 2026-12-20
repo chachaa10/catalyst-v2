@@ -2,7 +2,7 @@ import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { WarTimeRecordFact } from "../domain/war-report";
+import type { WarTimeRecordFact } from "../../domain/war-report";
 
 export interface WarPlacementContext {
 	readonly adviserName: string | null;
@@ -144,4 +144,4 @@ export interface WarRepositoryContract {
 export class WarRepository extends Context.Service<
 	WarRepository,
 	WarRepositoryContract
->()("catalyst-v2/placements/WarRepository") {}
+>()("catalyst-v2/ojt-records/WarRepository") {}

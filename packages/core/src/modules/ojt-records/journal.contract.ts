@@ -1,5 +1,6 @@
-import { journalBodyMaxLength } from "./domain/lcc-workflow";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
+
+import { journalBodyMaxLength } from "./domain/journal-entry";
 
 export const journalNoteSchema = Schema.Struct({
 	body: Schema.String.pipe(
@@ -46,4 +47,24 @@ export type JournalDeletePayload = Schema.Schema.Type<
 
 export type JournalSearchPayload = Schema.Schema.Type<
 	typeof journalSearchSchema
+>;
+
+export const journalEntrySchema = Schema.Struct({
+	body: Schema.String.pipe(
+		Schema.check(
+			Schema.isTrimmed(),
+			Schema.isMinLength(1),
+			Schema.isMaxLength(4000)
+		)
+	),
+	entryDate: Schema.String.pipe(
+		Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+	),
+	entryId: Schema.optional(
+		Schema.String.pipe(Schema.check(Schema.isTrimmed()))
+	),
+});
+
+export type JournalEntryPayload = Schema.Schema.Type<
+	typeof journalEntrySchema
 >;
