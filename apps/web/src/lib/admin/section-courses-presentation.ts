@@ -1,6 +1,10 @@
 import type { StatusTone } from "#lib/components/app/types.ts";
 
 import { formatCount, matchCount } from "./format.ts";
+import type {
+  ArchiveConfirmation,
+  BaseTableColumn,
+} from "./presentation-types.ts";
 import { sectionStatusBadge } from "./sections-presentation.ts";
 import type { SectionStatusBadge } from "./sections-presentation.ts";
 
@@ -27,12 +31,7 @@ export interface SectionCourseDetailFact extends SectionCourseListRow {
   students: SectionCourseStudentRow[];
 }
 
-export interface SectionCourseTableColumn<Row> {
-  align?: "right";
-  id: string;
-  label: string;
-  value: (row: Row) => string | number;
-}
+export type SectionCourseTableColumn<Row> = BaseTableColumn<Row>;
 
 export const sectionCourseListColumns: readonly SectionCourseTableColumn<SectionCourseListRow>[] =
   [
@@ -278,16 +277,7 @@ export const sectionCourseDetailStudentCell = (
   }
 };
 
-export interface SectionCourseArchiveConfirmation {
-  action: string;
-  description: string;
-  label: string;
-  reasonLabel: string;
-  reasonRequired: boolean;
-  submitLabel: string;
-  title: string;
-  variant: "default" | "destructive";
-}
+export type SectionCourseArchiveConfirmation = ArchiveConfirmation;
 
 export const sectionCourseArchiveConfirmation = (archived: boolean) =>
   (archived

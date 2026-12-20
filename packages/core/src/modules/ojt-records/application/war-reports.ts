@@ -375,7 +375,7 @@ const syntheticHistory = (
 };
 
 export const readStudentWarOverview = Effect.fn(
-	"placements.readStudentWarOverview"
+	"ojt-records.readStudentWarOverview"
 )(function* readStudentWarOverview(input: { actor: Actor }) {
 	yield* authorize({
 		action: "read",
@@ -474,7 +474,7 @@ export const readStudentWarOverview = Effect.fn(
 	} satisfies StudentWarOverviewReady;
 });
 
-export const readStudentWarWeek = Effect.fn("placements.readStudentWarWeek")(
+export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
 	function* readStudentWarWeek(input: {
 		actor: Actor;
 		copyJournalSlug: string | null;
@@ -654,7 +654,7 @@ const validationErrorFor = (
 	});
 
 export const saveStudentWarDraft = Effect.fn(
-	"placements.saveStudentWarDraft"
+	"ojt-records.saveStudentWarDraft"
 )(function* saveStudentWarDraft(input: {
 	actor: Actor;
 	days: readonly { accomplishments: string; workDate: string }[];
@@ -799,7 +799,7 @@ export const saveStudentWarDraft = Effect.fn(
 });
 
 export const submitStudentWarReport = Effect.fn(
-	"placements.submitStudentWarReport"
+	"ojt-records.submitStudentWarReport"
 )(function* submitStudentWarReport(input: {
 	actor: Actor;
 	acknowledgment: boolean;

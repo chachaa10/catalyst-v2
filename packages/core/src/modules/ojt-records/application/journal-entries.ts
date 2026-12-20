@@ -40,7 +40,7 @@ export type JournalWorkspaceView =
 	| JournalWorkspaceBlocked
 	| JournalWorkspaceReady;
 
-export const readJournalWorkspace = Effect.fn("placements.readJournalWorkspace")(
+export const readJournalWorkspace = Effect.fn("ojt-records.readJournalWorkspace")(
 	function* readJournalWorkspace(input: {
 		actor: Actor;
 		date: string | null;
@@ -108,7 +108,7 @@ export const readJournalWorkspace = Effect.fn("placements.readJournalWorkspace")
 	}
 );
 
-export const saveJournalNote = Effect.fn("placements.saveJournalNote")(
+export const saveJournalNote = Effect.fn("ojt-records.saveJournalNote")(
 	function* saveJournalNote(input: {
 		actor: Actor;
 		body: string;
@@ -165,7 +165,7 @@ export const saveJournalNote = Effect.fn("placements.saveJournalNote")(
 	}
 );
 
-export const deleteJournalNote = Effect.fn("placements.deleteJournalNote")(
+export const deleteJournalNote = Effect.fn("ojt-records.deleteJournalNote")(
 	function* deleteJournalNote(input: { actor: Actor; entryId: string }) {
 		yield* authorize({
 			action: "delete",

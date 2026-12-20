@@ -20,6 +20,10 @@ import {
   matchCount,
   toneForStatus,
 } from "./format.ts";
+import type {
+  ArchiveConfirmation,
+  BaseTableColumn,
+} from "./presentation-types.ts";
 
 export interface TermOption {
   label: string;
@@ -82,12 +86,7 @@ export interface TermDetailFact extends TermListRow {
   updatedAt: string;
 }
 
-export interface TermTableColumn<Row> {
-  align?: "right";
-  id: string;
-  label: string;
-  value: (row: Row) => string | number;
-}
+export type TermTableColumn<Row> = BaseTableColumn<Row>;
 
 export interface TermStatusBadge {
   label: string;
@@ -508,16 +507,7 @@ export const termDetailSummary = (term: TermDetailFact) => {
   return summary;
 };
 
-export interface TermArchiveConfirmation {
-  action: string;
-  description: string;
-  label: string;
-  reasonLabel: string;
-  reasonRequired: boolean;
-  submitLabel: string;
-  title: string;
-  variant: "default" | "destructive";
-}
+export type TermArchiveConfirmation = ArchiveConfirmation;
 
 export const termArchiveConfirmation = (archived: boolean) =>
   (archived

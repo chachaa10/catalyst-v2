@@ -17,7 +17,7 @@ import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 const fail = (error: AppError) => Effect.fail(error);
 
 export const readPlacementProgress = Effect.fn(
-  "placements.readPlacementProgress"
+  "ojt-records.readPlacementProgress"
 )(function* readPlacementProgress(input: {
   actor: Actor;
   placementId: string;
@@ -47,7 +47,7 @@ export const readPlacementProgress = Effect.fn(
   };
 });
 
-export const openPefForm = Effect.fn("placements.openPefForm")(
+export const openPefForm = Effect.fn("ojt-records.openPefForm")(
   function* openPefForm(input: { actor: Actor; placementId: string }) {
     yield* authorize({
       action: "read",
@@ -86,7 +86,7 @@ export const openPefForm = Effect.fn("placements.openPefForm")(
 );
 
 export const submitNarrativeReport = Effect.fn(
-  "placements.submitNarrativeReport"
+  "ojt-records.submitNarrativeReport"
 )(function* submitNarrativeReport(input: {
   actor: Actor;
   documentId: string;
@@ -114,7 +114,7 @@ export const submitNarrativeReport = Effect.fn(
 });
 
 export const decideNarrativeReport = Effect.fn(
-  "placements.decideNarrativeReport"
+  "ojt-records.decideNarrativeReport"
 )(function* decideNarrativeReport(input: {
   actor: Actor;
   decision: "accept" | "return";
@@ -145,7 +145,7 @@ export const decideNarrativeReport = Effect.fn(
   });
 });
 
-export const listNarrativeQueue = Effect.fn("placements.listNarrativeQueue")(
+export const listNarrativeQueue = Effect.fn("ojt-records.listNarrativeQueue")(
   function* listNarrativeQueue(input: { actor: Actor }) {
     yield* authorize({
       action: "read",

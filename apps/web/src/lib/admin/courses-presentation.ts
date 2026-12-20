@@ -1,3 +1,5 @@
+import type { DescribedTableColumn } from "./presentation-types.ts";
+
 export interface CourseListRow {
   id: string;
   livePlacementCount: number | null;
@@ -8,15 +10,7 @@ export interface CourseListRow {
   studentCount: number | null;
 }
 
-export interface CourseTableColumn<Row> {
-  align?: "right";
-  description?: string;
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type CourseTableColumn<Row> = DescribedTableColumn<Row>;
 
 export type CourseCell =
   | { id: string; kind: "course"; name: string }

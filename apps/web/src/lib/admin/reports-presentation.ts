@@ -13,18 +13,11 @@ import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
 import type { IconSvgElement } from "@hugeicons/svelte";
 
 import { formatCount, formatDate, formatDateTime } from "./format.ts";
+import type { BaseTableColumn, FilterOption } from "./presentation-types.ts";
 
-export interface ReportTableColumn<Row> {
-  align?: "right";
-  id: string;
-  label: string;
-  value: (row: Row) => string | number;
-}
+export type ReportTableColumn<Row> = BaseTableColumn<Row>;
 
-export interface ReportFilterOption {
-  label: string;
-  value: string;
-}
+export type ReportFilterOption = FilterOption;
 
 export interface ReportFilterValues {
   program: string;
@@ -181,38 +174,43 @@ export const ojtSummaryCards = (totals: OjtStatusTotals) => {
 export const ojtRecordedSummary = (aggregate: OjtAggregate) =>
   `${formatCount(aggregate.totals.recordedMinutes, "minute")} recorded across the selected scope.`;
 
+const ojtTotalColumns = () =>
+  [
+    {
+      align: "right",
+      id: "placements",
+      label: "Placements",
+      value: (row: OjtStatusTotals) => row.placements,
+    },
+    {
+      align: "right",
+      id: "active",
+      label: "Active",
+      value: (row: OjtStatusTotals) => row.active,
+    },
+    {
+      align: "right",
+      id: "completed",
+      label: "Completed",
+      value: (row: OjtStatusTotals) => row.completed,
+    },
+    {
+      align: "right",
+      id: "ended",
+      label: "Ended",
+      value: (row: OjtStatusTotals) => row.ended,
+    },
+    {
+      align: "right",
+      id: "recordedMinutes",
+      label: "Recorded minutes",
+      value: (row: OjtStatusTotals) => row.recordedMinutes,
+    },
+  ] as const satisfies readonly ReportTableColumn<OjtStatusTotals>[];
+
 export const ojtProgramColumns: readonly ReportTableColumn<OjtProgramRow>[] = [
   { id: "program", label: "Program", value: (row) => row.programCode },
-  {
-    align: "right",
-    id: "placements",
-    label: "Placements",
-    value: (row) => row.placements,
-  },
-  {
-    align: "right",
-    id: "active",
-    label: "Active",
-    value: (row) => row.active,
-  },
-  {
-    align: "right",
-    id: "completed",
-    label: "Completed",
-    value: (row) => row.completed,
-  },
-  {
-    align: "right",
-    id: "ended",
-    label: "Ended",
-    value: (row) => row.ended,
-  },
-  {
-    align: "right",
-    id: "recordedMinutes",
-    label: "Recorded minutes",
-    value: (row) => row.recordedMinutes,
-  },
+  ...ojtTotalColumns(),
   {
     align: "right",
     id: "targetMinutes",
@@ -223,36 +221,7 @@ export const ojtProgramColumns: readonly ReportTableColumn<OjtProgramRow>[] = [
 
 export const ojtTermColumns: readonly ReportTableColumn<OjtTermRow>[] = [
   { id: "term", label: "Term", value: (row) => row.termCode },
-  {
-    align: "right",
-    id: "placements",
-    label: "Placements",
-    value: (row) => row.placements,
-  },
-  {
-    align: "right",
-    id: "active",
-    label: "Active",
-    value: (row) => row.active,
-  },
-  {
-    align: "right",
-    id: "completed",
-    label: "Completed",
-    value: (row) => row.completed,
-  },
-  {
-    align: "right",
-    id: "ended",
-    label: "Ended",
-    value: (row) => row.ended,
-  },
-  {
-    align: "right",
-    id: "recordedMinutes",
-    label: "Recorded minutes",
-    value: (row) => row.recordedMinutes,
-  },
+  ...ojtTotalColumns(),
 ];
 
 export interface ReportCellDisplay {
@@ -260,81 +229,67 @@ export interface ReportCellDisplay {
   text: string;
 }
 
-export const ojtProgramCell = (row: OjtProgramRow, columnId: string) => {
+const ojtTotalCellText = (row: OjtStatusTotals, columnId: string) => {
   switch (columnId) {
-    case "program": {
-      return { className: "font-medium", text: row.programCode };
-    }
-
     case "placements": {
-      return { className: "tabular-nums", text: String(row.placements) };
+      return String(row.placements);
     }
 
     case "active": {
-      return { className: "tabular-nums", text: String(row.active) };
+      return String(row.active);
     }
 
     case "completed": {
-      return { className: "tabular-nums", text: String(row.completed) };
+      return String(row.completed);
     }
 
     case "ended": {
-      return { className: "tabular-nums", text: String(row.ended) };
+      return String(row.ended);
     }
 
     case "recordedMinutes": {
-      return {
-        className: "tabular-nums",
-        text: String(row.recordedMinutes),
-      };
-    }
-
-    case "targetMinutes": {
-      return {
-        className: "tabular-nums",
-        text: String(row.targetMinutes ?? "Not set"),
-      };
+      return String(row.recordedMinutes);
     }
 
     default: {
-      return { className: "tabular-nums", text: "" };
+      return "";
     }
   }
 };
 
-export const ojtTermCell = (row: OjtTermRow, columnId: string) => {
-  switch (columnId) {
-    case "term": {
-      return { className: "font-medium", text: row.termCode };
-    }
-
-    case "placements": {
-      return { className: "tabular-nums", text: String(row.placements) };
-    }
-
-    case "active": {
-      return { className: "tabular-nums", text: String(row.active) };
-    }
-
-    case "completed": {
-      return { className: "tabular-nums", text: String(row.completed) };
-    }
-
-    case "ended": {
-      return { className: "tabular-nums", text: String(row.ended) };
-    }
-
-    case "recordedMinutes": {
-      return {
-        className: "tabular-nums",
-        text: String(row.recordedMinutes),
-      };
-    }
-
-    default: {
-      return { className: "tabular-nums", text: "" };
-    }
+export const ojtProgramCell = (row: OjtProgramRow, columnId: string) => {
+  if (columnId === "program") {
+    return {
+      className: "font-medium",
+      text: row.programCode,
+    } satisfies ReportCellDisplay;
   }
+
+  if (columnId === "targetMinutes") {
+    return {
+      className: "tabular-nums",
+      text: String(row.targetMinutes ?? "Not set"),
+    } satisfies ReportCellDisplay;
+  }
+
+  return {
+    className: "tabular-nums",
+    text: ojtTotalCellText(row, columnId),
+  } satisfies ReportCellDisplay;
+};
+
+export const ojtTermCell = (row: OjtTermRow, columnId: string) => {
+  if (columnId === "term") {
+    return {
+      className: "font-medium",
+      text: row.termCode,
+    } satisfies ReportCellDisplay;
+  }
+
+  return {
+    className: "tabular-nums",
+    text: ojtTotalCellText(row, columnId),
+  } satisfies ReportCellDisplay;
 };
 
 export interface ReportListInput {

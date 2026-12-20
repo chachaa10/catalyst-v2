@@ -13,7 +13,7 @@ import { DateTime, Effect } from "effect";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 
 export const listStudentRequirements = Effect.fn(
-  "placements.listStudentRequirements"
+  "requirements.listStudentRequirements"
 )(function* listStudentRequirements(input: { actor: Actor; now?: Date }) {
   yield* authorize({
     action: "read",
@@ -41,7 +41,7 @@ export const listStudentRequirements = Effect.fn(
 });
 
 export const readStudentRequirement = Effect.fn(
-  "placements.readStudentRequirement"
+  "requirements.readStudentRequirement"
 )(function* readStudentRequirement(input: {
   actor: Actor;
   now?: Date;

@@ -13,15 +13,9 @@ import type { IconSvgElement } from "@hugeicons/svelte";
 import { formatDateTime } from "./format.ts";
 import { adminSetupChecks, nextAdminAction } from "./home.ts";
 import type { AdminSetupFacts, AdminTermFact } from "./home.ts";
+import type { TableColumn } from "./presentation-types.ts";
 
-export interface AdminTableColumn<Row> {
-  align?: "right";
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type AdminTableColumn<Row> = TableColumn<Row>;
 
 export type SetupFactsRead =
   | { message?: string; ok: false }

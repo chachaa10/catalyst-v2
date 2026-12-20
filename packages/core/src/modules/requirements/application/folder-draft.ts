@@ -64,7 +64,7 @@ const routeOf = (value: string | null) =>
     ? (value satisfies FolderDraftRoute)
     : null;
 
-export const readFolderDraft = Effect.fn("placements.readFolderDraft")(
+export const readFolderDraft = Effect.fn("requirements.readFolderDraft")(
   function* readFolderDraft(input: { actor: Actor }) {
     yield* authorize({
       action: "read",
@@ -89,7 +89,7 @@ export const readFolderDraft = Effect.fn("placements.readFolderDraft")(
   }
 );
 
-export const saveFolderDraft = Effect.fn("placements.saveFolderDraft")(
+export const saveFolderDraft = Effect.fn("requirements.saveFolderDraft")(
   function* saveFolderDraft(input: {
     actor: Actor;
     files: FolderDraftFiles;
@@ -130,7 +130,7 @@ export const saveFolderDraft = Effect.fn("placements.saveFolderDraft")(
   }
 );
 
-export const deleteFolderDraft = Effect.fn("placements.deleteFolderDraft")(
+export const deleteFolderDraft = Effect.fn("requirements.deleteFolderDraft")(
   function* deleteFolderDraft(input: { actor: Actor }) {
     yield* authorize({
       action: "create",

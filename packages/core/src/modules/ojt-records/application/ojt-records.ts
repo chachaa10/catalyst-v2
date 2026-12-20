@@ -18,7 +18,7 @@ const placementSlugSchema = Schema.String.pipe(
 const isStudent = (actor: Actor) => actor.role === "student";
 
 export const readStudentOjtRecords = Effect.fn(
-  "placements.readStudentOjtRecords"
+  "ojt-records.readStudentOjtRecords"
 )(function* readStudentOjtRecords(input: { actor: Actor }) {
   yield* authorize({
     action: "read",
@@ -40,7 +40,7 @@ export const readStudentOjtRecords = Effect.fn(
 });
 
 export const readStudentOjtRecordDetail = Effect.fn(
-  "placements.readStudentOjtRecordDetail"
+  "ojt-records.readStudentOjtRecordDetail"
 )(function* readStudentOjtRecordDetail(input: {
   actor: Actor;
   placementSlug: string;

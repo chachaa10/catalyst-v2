@@ -32,7 +32,7 @@ const trimmedOrNull = (value: string | null | undefined) => {
   return text.length > 0 ? text : null;
 };
 
-export const listWarReports = Effect.fn("placements.listWarReports")(
+export const listWarReports = Effect.fn("ojt-records.listWarReports")(
   function* listWarReports(input: { actor: Actor }) {
     yield* authorize({
       action: "read",
@@ -46,7 +46,7 @@ export const listWarReports = Effect.fn("placements.listWarReports")(
   }
 );
 
-export const saveWarDraft = Effect.fn("placements.saveWarDraft")(
+export const saveWarDraft = Effect.fn("ojt-records.saveWarDraft")(
   function* saveWarDraft(input: {
     actor: Actor;
     days: readonly WarDayInput[];
@@ -103,7 +103,7 @@ export const saveWarDraft = Effect.fn("placements.saveWarDraft")(
   }
 );
 
-export const deleteWarDraft = Effect.fn("placements.deleteWarDraft")(
+export const deleteWarDraft = Effect.fn("ojt-records.deleteWarDraft")(
   function* deleteWarDraft(input: { actor: Actor; weekStart: string }) {
     yield* authorize({
       action: "delete",
@@ -121,7 +121,7 @@ export const deleteWarDraft = Effect.fn("placements.deleteWarDraft")(
   }
 );
 
-export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
+export const submitSignedWar = Effect.fn("ojt-records.submitSignedWar")(
   function* submitSignedWar(input: {
     actor: Actor;
     contentSha256: string;
@@ -161,7 +161,7 @@ export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
   }
 );
 
-export const decideWar = Effect.fn("placements.decideWar")(
+export const decideWar = Effect.fn("ojt-records.decideWar")(
   function* decideWar(input: {
     actor: Actor;
     decision: "record" | "return";
@@ -206,7 +206,7 @@ export const decideWar = Effect.fn("placements.decideWar")(
   }
 );
 
-export const listWarQueue = Effect.fn("placements.listWarQueue")(
+export const listWarQueue = Effect.fn("ojt-records.listWarQueue")(
   function* listWarQueue(input: { actor: Actor }) {
     yield* authorize({
       action: "read",

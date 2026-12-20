@@ -142,7 +142,7 @@ const removeBlockedMessage = (statusKey: RequirementStatusKey) => {
 };
 
 export const saveRequirementDraft = Effect.fn(
-  "placements.saveRequirementDraft"
+  "requirements.saveRequirementDraft"
 )(function* saveRequirementDraft(input: {
   actor: Actor;
   documentId: string;
@@ -258,7 +258,7 @@ export const saveRequirementDraft = Effect.fn(
   };
 });
 
-export const submitRequirement = Effect.fn("placements.submitRequirement")(
+export const submitRequirement = Effect.fn("requirements.submitRequirement")(
   function* submitRequirement(input: {
     actor: Actor;
     now?: Date;
@@ -332,7 +332,7 @@ export const submitRequirement = Effect.fn("placements.submitRequirement")(
 );
 
 export const submitRequirementFolder = Effect.fn(
-  "placements.submitRequirementFolder"
+  "requirements.submitRequirementFolder"
 )(function* submitRequirementFolder(input: { actor: Actor; now?: Date }) {
   yield* authorize({
     action: "upload",
@@ -444,7 +444,7 @@ export interface DiscardRequirementUploadResult {
 }
 
 export const discardRequirementUpload = Effect.fn(
-  "placements.discardRequirementUpload"
+  "requirements.discardRequirementUpload"
 )(function* discardRequirementUpload(input: {
   actor: Actor;
   documentId: string;
@@ -481,7 +481,7 @@ export const discardRequirementUpload = Effect.fn(
 });
 
 export const removeRequirementDraft = Effect.fn(
-  "placements.removeRequirementDraft"
+  "requirements.removeRequirementDraft"
 )(function* removeRequirementDraft(input: {
   actor: Actor;
   now?: Date;
@@ -554,7 +554,7 @@ export const removeRequirementDraft = Effect.fn(
 });
 
 export const openRequirementTemplate = Effect.fn(
-  "placements.openRequirementTemplate"
+  "requirements.openRequirementTemplate"
 )(function* openRequirementTemplate(input: {
   actor: Actor;
   now?: Date;
