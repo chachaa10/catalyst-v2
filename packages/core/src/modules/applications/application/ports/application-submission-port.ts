@@ -1,10 +1,11 @@
-import type {
-  ApplicationRow,
-  StudentApplyContext,
-} from "@core/modules/applications/domain/application";
+import type { StudentApplyContext } from "@core/modules/applications/domain/application";
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 
+import type {
+  AppliedApplication,
+  WithdrawnApplication,
+} from "./applications-ports";
 import type { ApplicationsRepositoryEffect } from "./repository-effect";
 
 export interface ApplicationSubmissionPortContract {
@@ -16,7 +17,7 @@ export interface ApplicationSubmissionPortContract {
     postingId: string;
     resumeDocumentId: string;
     sharingAcknowledged?: boolean;
-  }) => ApplicationsRepositoryEffect<ApplicationRow>;
+  }) => ApplicationsRepositoryEffect<AppliedApplication>;
   readonly getStudentApplyContext: (input: {
     actor: Actor;
     postingId: string;
@@ -25,7 +26,7 @@ export interface ApplicationSubmissionPortContract {
     actor: Actor;
     applicationId: string;
     reason: string | null;
-  }) => ApplicationsRepositoryEffect<ApplicationRow>;
+  }) => ApplicationsRepositoryEffect<WithdrawnApplication>;
 }
 
 export class ApplicationSubmissionPort extends Context.Service<

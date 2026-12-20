@@ -3,12 +3,12 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
+import type { ApplicationAuditEvent } from "@core/modules/applications/application/ports/applications-ports";
 import {
   reasonMaxLength,
   reasonMinLength,
 } from "@core/modules/applications/domain/application-policy";
 import { canWithdrawApplicationStatus } from "@core/modules/applications/domain/application-rules";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
@@ -87,7 +87,7 @@ const requireActiveInterviewApplication = async (
 export const confirmStudentInterview = async (
   db: DatabaseClient,
   input: { actor: Actor; applicationId: string }
-) => {
+) =>
   await runWithClient(db, async (tx) => {
     const { application, interview } = await requireActiveInterviewApplication(
       tx,
@@ -110,26 +110,27 @@ export const confirmStudentInterview = async (
 
     const metadata = metadataOf(interview.newValues);
 
-    await appendAuditRow(tx, {
-      action: "application.interview_confirm",
-      actorId: input.actor.userId,
-      actorRole: "student",
-      metadata: {
-        applicationId: application.slug,
-        mode: stringField(metadata, "mode"),
-        scheduledAt: stringField(metadata, "scheduledAt"),
+    return [
+      {
+        action: "application.interview_confirm",
+        actorId: input.actor.userId,
+        actorRole: "student",
+        metadata: {
+          applicationId: application.slug,
+          mode: stringField(metadata, "mode"),
+          scheduledAt: stringField(metadata, "scheduledAt"),
+        },
+        outcome: "done",
+        targetId: application.slug,
+        targetType: "application",
       },
-      outcome: "done",
-      targetId: application.slug,
-      targetType: "application",
-    });
+    ] satisfies ApplicationAuditEvent[];
   });
-};
 
 export const requestStudentInterviewReschedule = async (
   db: DatabaseClient,
   input: { actor: Actor; applicationId: string; reason: string }
-) => {
+) =>
   await runWithClient(db, async (tx) => {
     const reason = input.reason.trim();
 
@@ -160,20 +161,21 @@ export const requestStudentInterviewReschedule = async (
 
     const metadata = metadataOf(interview.newValues);
 
-    await appendAuditRow(tx, {
-      action: "application.interview_reschedule_request",
-      actorId: input.actor.userId,
-      actorRole: "student",
-      metadata: {
-        applicationId: application.slug,
-        mode: stringField(metadata, "mode"),
-        originalScheduledAt: stringField(metadata, "scheduledAt"),
+    return [
+      {
+        action: "application.interview_reschedule_request",
+        actorId: input.actor.userId,
+        actorRole: "student",
+        metadata: {
+          applicationId: application.slug,
+          mode: stringField(metadata, "mode"),
+          originalScheduledAt: stringField(metadata, "scheduledAt"),
+          reason: trimmedReason,
+        },
+        outcome: "done",
         reason: trimmedReason,
+        targetId: application.slug,
+        targetType: "application",
       },
-      outcome: "done",
-      reason: trimmedReason,
-      targetId: application.slug,
-      targetType: "application",
-    });
+    ] satisfies ApplicationAuditEvent[];
   });
-};

@@ -1,10 +1,11 @@
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { DocumentConflictError } from "./errors/conflict";
 import {
   DocumentDatabaseError,
   documentDatabaseError,
 } from "./errors/database";
+import { FileStorageError } from "./errors/file-storage";
 import {
   DocumentForbiddenError,
   documentForbiddenError,
@@ -52,19 +53,16 @@ export type DocumentError =
   | DocumentNotFoundError
   | DocumentForbiddenError
   | DocumentConflictError
-  | DocumentDatabaseError;
+  | DocumentDatabaseError
+  | FileStorageError;
 
 export const isDocumentError = (value: unknown): value is DocumentError =>
   value instanceof DocumentValidationError ||
   value instanceof DocumentNotFoundError ||
   value instanceof DocumentForbiddenError ||
   value instanceof DocumentConflictError ||
-  value instanceof DocumentDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+  value instanceof DocumentDatabaseError ||
+  value instanceof FileStorageError;
 
 export const documentErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

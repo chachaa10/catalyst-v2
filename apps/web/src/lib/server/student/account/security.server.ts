@@ -1,4 +1,12 @@
-import type { AccountSecurityView, Actor } from "@catalyst-v2/core/identity";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_POLICY_MESSAGE,
+} from "@catalyst-v2/auth/password-policy";
+import type {
+  AccountSecurityView,
+  Actor,
+  PasswordChangeFieldReason,
+} from "@catalyst-v2/core/identity";
 import {
   readAccountSecurity,
   revokeAccountSession,
@@ -183,6 +191,26 @@ export const readSecurityPage = async (input: {
   return { kind: "ready", value: result.value } satisfies SecurityReadResult;
 };
 
+const passwordChangeFieldMessage = (reason: PasswordChangeFieldReason) => {
+  if (reason === "current_password_required") {
+    return "Enter your current password.";
+  }
+
+  if (reason === "new_password_required") {
+    return "Enter a new password.";
+  }
+
+  if (reason === "new_password_too_long") {
+    return `Keep the new password to ${PASSWORD_MAX_LENGTH} characters.`;
+  }
+
+  if (reason === "new_password_policy_invalid") {
+    return PASSWORD_POLICY_MESSAGE;
+  }
+
+  return "The new passwords do not match.";
+};
+
 export const changePasswordFromForm = async (input: {
   actor: Actor;
   formData: FormData;
@@ -207,10 +235,17 @@ export const changePasswordFromForm = async (input: {
   const validation = checked.value;
 
   if (!validation.ok) {
+    const fieldErrors = Object.fromEntries(
+      Object.entries(validation.fieldErrors).map(([field, reason]) => [
+        field,
+        passwordChangeFieldMessage(reason),
+      ])
+    );
+
     return {
       failure: {
-        error: validation.message,
-        fieldErrors: validation.fieldErrors,
+        error: Object.values(fieldErrors).join(" "),
+        fieldErrors,
         intent: input.intent,
       },
       ok: false,

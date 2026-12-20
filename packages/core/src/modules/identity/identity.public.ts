@@ -169,9 +169,18 @@ export {
   revokeOtherAccountSessions,
 } from "./application/security-account";
 
+export { DenialAuditWriter } from "./application/ports/denial-audit-writer";
+
+export type { DenialAuditWriterContract } from "./application/ports/denial-audit-writer";
+
+export { IdentityRepository } from "./application/ports/identity-repository";
+
+export type { IdentityRepositoryContract } from "./application/ports/identity-repository";
+
 export { validatePasswordChange } from "./application/security-password";
 
 export type {
+  PasswordChangeFieldReason,
   PasswordChangeFields,
   PasswordChangeProblem,
   PasswordChangeReady,

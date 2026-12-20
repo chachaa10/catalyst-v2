@@ -84,19 +84,19 @@ export const eligibilityProblems = (facts: EligibilityFacts) => {
   const problems: string[] = [];
 
   if (facts.profileProgramId !== facts.postingProgramId) {
-    problems.push("The posting is for another program.");
+    problems.push("posting_program_mismatch");
   }
 
   if (facts.yearLevel < facts.ojtStartYear) {
-    problems.push("The posting needs a higher year level.");
+    problems.push("posting_year_level_too_low");
   }
 
   if (!facts.enrolledInTerm) {
-    problems.push("The student is not enrolled in the active term.");
+    problems.push("enrollment_required");
   }
 
   if (facts.activePlacement) {
-    problems.push("The student already holds an active placement.");
+    problems.push("ongoing_placement_exists");
   }
 
   return problems;

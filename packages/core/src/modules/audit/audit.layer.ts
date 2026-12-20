@@ -1,14 +1,9 @@
-import { DatabaseService } from "@core/shared/database";
-import { Effect, Layer } from "effect";
+import { Layer } from "effect";
 
 import { AuditRepository } from "./application/ports/audit-repository";
 import { createPrismaAuditRepository } from "./persistence/prisma-audit-repository";
 
-export const AuditLayer = Layer.effect(
+export const AuditLayer = Layer.succeed(
   AuditRepository,
-  Effect.gen(function* buildRepository() {
-    const { db } = yield* DatabaseService;
-
-    return AuditRepository.of(createPrismaAuditRepository(db));
-  })
+  AuditRepository.of(createPrismaAuditRepository())
 );

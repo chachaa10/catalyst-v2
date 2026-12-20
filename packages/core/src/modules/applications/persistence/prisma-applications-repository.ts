@@ -13,10 +13,16 @@ import {
 } from "@core/modules/applications/application/application-errors";
 import type { ApplicationReviewPortContract } from "@core/modules/applications/application/ports/application-review-port";
 import type { ApplicationSubmissionPortContract } from "@core/modules/applications/application/ports/application-submission-port";
-import type { ApplicationsQuery } from "@core/modules/applications/application/ports/applications-ports";
+import type {
+  ApplicationAuditEvent,
+  ApplicationsQuery,
+} from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
 import type { StudentApplicationPortContract } from "@core/modules/applications/application/ports/student-application-port";
-import type { StudentDocumentPortContract } from "@core/modules/applications/application/ports/student-document-port";
+import type {
+  RecordedDocumentUpload,
+  StudentDocumentPortContract,
+} from "@core/modules/applications/application/ports/student-document-port";
 import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
@@ -33,7 +39,6 @@ import {
   postingOpenProblemFor,
   sendOfferProblemFor,
 } from "@core/modules/applications/domain/application-rules";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
@@ -74,7 +79,6 @@ import {
 import {
   acceptStudentOffer,
   declineStudentOffer,
-  expireDueOffers,
 } from "./student-offer-actions";
 import {
   activeEnrollmentFor as loadActiveEnrollmentFor,
@@ -666,33 +670,36 @@ const withdrawApplicationInTransaction = async (
     throw applicationConflictError("application_not_withdrawable");
   }
 
-  await appendAuditRow(tx, {
-    action: "application.withdraw",
-    actorId: input.actor.userId,
-    actorRole: "student",
-    metadata: { releasedOffers: released.count },
-    outcome: "done",
-    reason: input.reason,
-    targetId: current.slug,
-    targetType: "application",
-  });
+  const auditEvents: ApplicationAuditEvent[] = [
+    {
+      action: "application.withdraw",
+      actorId: input.actor.userId,
+      actorRole: "student",
+      metadata: { releasedOffers: released.count },
+      outcome: "done",
+      reason: input.reason,
+      targetId: current.slug,
+      targetType: "application",
+    },
+  ];
 
-  await Promise.all(
-    releasedOffers.map(async (offer) => {
-      await appendAuditRow(tx, {
-        action: "offer.withdraw",
-        actorId: input.actor.userId,
-        actorRole: "student",
-        metadata: { applicationId: current.slug },
-        outcome: "done",
-        reason: input.reason ?? "Application withdrawn",
-        targetId: offer.slug,
-        targetType: "offer",
-      });
-    })
-  );
+  for (const offer of releasedOffers) {
+    auditEvents.push({
+      action: "offer.withdraw",
+      actorId: input.actor.userId,
+      actorRole: "student",
+      metadata: { applicationId: current.slug },
+      outcome: "done",
+      reason: input.reason ?? "Application withdrawn",
+      targetId: offer.slug,
+      targetType: "offer",
+    });
+  }
 
-  return toRow(await readApplication(tx, current.slug));
+  return {
+    application: toRow(await readApplication(tx, current.slug)),
+    auditEvents,
+  };
 };
 
 const recordStudentDocumentUploadFor = async (
@@ -748,20 +755,21 @@ const recordStudentDocumentUploadFor = async (
       select: { slug: true },
     });
 
-    await appendAuditRow(tx, {
-      action: "document.upload",
-      actorId: String(actorId),
-      actorRole: "student",
-      metadata: { sizeBytes: input.sizeBytes, type: input.type },
-      outcome: "done",
-      targetId: created.slug,
-      targetType: "file",
-    });
-
     return {
+      auditEvents: [
+        {
+          action: "document.upload",
+          actorId: String(actorId),
+          actorRole: "student",
+          metadata: { sizeBytes: input.sizeBytes, type: input.type },
+          outcome: "done",
+          targetId: created.slug,
+          targetType: "file",
+        },
+      ] satisfies ApplicationAuditEvent[],
       documentId: created.slug,
       scanStatus: "pending",
-    } satisfies { documentId: string; scanStatus: "pending" };
+    } satisfies RecordedDocumentUpload;
   });
 };
 
@@ -805,21 +813,24 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               );
             }
 
-            await appendAuditRow(tx, {
-              action: "application.interview",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: {
-                mode: input.interview.mode,
-                notes: input.interview.notes,
-                scheduledAt: input.interview.scheduledAt.toISOString(),
-              },
-              outcome: "done",
-              targetId: current.slug,
-              targetType: "application",
-            });
-
-            return toDetail(current);
+            return {
+              application: toDetail(current),
+              auditEvents: [
+                {
+                  action: "application.interview",
+                  actorId: input.actor.userId,
+                  actorRole: input.actor.role,
+                  metadata: {
+                    mode: input.interview.mode,
+                    notes: input.interview.notes,
+                    scheduledAt: input.interview.scheduledAt.toISOString(),
+                  },
+                  outcome: "done",
+                  targetId: current.slug,
+                  targetType: "application",
+                },
+              ] satisfies ApplicationAuditEvent[],
+            };
           }),
       }),
 
@@ -873,31 +884,33 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
             const created = await readApplication(tx, createdRow.slug);
 
-            await appendAuditRow(tx, {
-              action: "application.submit",
-              actorId: input.actorId,
-              actorRole: "student",
-              metadata: {
-                acknowledgedAt: now.toISOString(),
-                acknowledgmentText: sharingAcknowledgmentText,
-                acknowledgmentVersion: applicationAcknowledgmentVersion,
-                consentAt: now.toISOString(),
-                consentText,
-                coverNote: coverNote.length === 0 ? null : coverNote,
-                documents: {
-                  endorsement: documentMeta(endorsementFile),
-                  resume: documentMeta(resumeFile),
+            const auditEvents: ApplicationAuditEvent[] = [
+              {
+                action: "application.submit",
+                actorId: input.actorId,
+                actorRole: "student",
+                metadata: {
+                  acknowledgedAt: now.toISOString(),
+                  acknowledgmentText: sharingAcknowledgmentText,
+                  acknowledgmentVersion: applicationAcknowledgmentVersion,
+                  consentAt: now.toISOString(),
+                  consentText,
+                  coverNote: coverNote.length === 0 ? null : coverNote,
+                  documents: {
+                    endorsement: documentMeta(endorsementFile),
+                    resume: documentMeta(resumeFile),
+                  },
+                  postingId: posting.slug,
+                  sharingAcknowledged: true,
                 },
-                postingId: posting.slug,
-                sharingAcknowledged: true,
+                outcome: "done",
+                targetId: created.slug,
+                targetType: "application",
               },
-              outcome: "done",
-              targetId: created.slug,
-              targetType: "application",
-            });
+            ];
 
             if (priorAttempt !== null) {
-              await appendAuditRow(tx, {
+              auditEvents.push({
                 action: "application.reapply",
                 actorId: input.actorId,
                 actorRole: "student",
@@ -911,7 +924,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               });
             }
 
-            return toRow(created);
+            return { application: toRow(created), auditEvents };
           });
         },
       }),
@@ -972,8 +985,6 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               );
             }
 
-            await expireDueOffers(db, now);
-
             if (input.response === "decline") {
               const outcome = await declineStudentOffer(db, {
                 actor: input.actor,
@@ -989,6 +1000,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
               return {
                 application: toRow(application),
+                auditEvents: outcome.auditEvents,
                 confirmation: null,
                 offer: toOffer({
                   applicationSlug: outcome.applicationSlug,
@@ -1010,6 +1022,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
             return {
               application: toRow(application),
+              auditEvents: outcome.auditEvents,
               confirmation: outcome.confirmation,
               offer: toOffer({
                 applicationSlug: outcome.applicationSlug,
@@ -1053,18 +1066,21 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               });
             }
 
-            await appendAuditRow(tx, {
-              action: "application.review",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { from: domainStatus, to: input.status },
-              outcome: "done",
-              reason: input.note,
-              targetId: current.slug,
-              targetType: "application",
-            });
-
-            return toDetail(await readApplication(tx, current.slug));
+            return {
+              application: toDetail(await readApplication(tx, current.slug)),
+              auditEvents: [
+                {
+                  action: "application.review",
+                  actorId: input.actor.userId,
+                  actorRole: input.actor.role,
+                  metadata: { from: domainStatus, to: input.status },
+                  outcome: "done",
+                  reason: input.note,
+                  targetId: current.slug,
+                  targetType: "application",
+                },
+              ] satisfies ApplicationAuditEvent[],
+            };
           }),
       }),
 
@@ -1108,18 +1124,20 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               data: { status: "offered" },
               where: { slug: current.slug },
             });
-            await appendAuditRow(tx, {
-              action: "offer.send",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { applicationId: current.slug },
-              outcome: "done",
-              targetId: offer.slug,
-              targetType: "offer",
-            });
 
             return {
               application: toRow(await readApplication(tx, current.slug)),
+              auditEvents: [
+                {
+                  action: "offer.send",
+                  actorId: input.actor.userId,
+                  actorRole: input.actor.role,
+                  metadata: { applicationId: current.slug },
+                  outcome: "done",
+                  targetId: offer.slug,
+                  targetType: "offer",
+                },
+              ] satisfies ApplicationAuditEvent[],
               offer: toOffer({
                 applicationSlug: current.slug,
                 createdAt: offer.createdAt,
@@ -1141,46 +1159,35 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "confirm_interview"),
         try: async () => {
-          await confirmStudentInterview(db, input);
+          const auditEvents = await confirmStudentInterview(db, input);
 
-          return await loadStudentApplicationDetail(
-            db,
-            input.actor,
-            input.applicationId
-          );
+          return {
+            application: await loadStudentApplicationDetail(
+              db,
+              input.actor,
+              input.applicationId
+            ),
+            auditEvents,
+          };
         },
       }),
 
     compareStudentOffers: (input) =>
-      Effect.gen(function* compareStudentOffersEffect() {
-        const now = yield* DateTime.nowAsDate;
-
-        return yield* Effect.tryPromise({
-          catch: (cause) => asApplicationError(cause, "compare_offers"),
-          try: async () => {
-            await expireDueOffers(db, now);
-
-            return await loadOfferComparison(db, input.actor, input.offerIds);
-          },
-        });
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "compare_offers"),
+        try: async () =>
+          await loadOfferComparison(db, input.actor, input.offerIds),
       }),
 
     getStudentApplicationDetail: (input) =>
-      Effect.gen(function* getStudentApplicationDetailEffect() {
-        const now = yield* DateTime.nowAsDate;
-
-        return yield* Effect.tryPromise({
-          catch: (cause) => asApplicationError(cause, "read_application"),
-          try: async () => {
-            await expireDueOffers(db, now);
-
-            return await loadStudentApplicationDetail(
-              db,
-              input.actor,
-              input.applicationId
-            );
-          },
-        });
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "read_application"),
+        try: async () =>
+          await loadStudentApplicationDetail(
+            db,
+            input.actor,
+            input.applicationId
+          ),
       }),
 
     getStudentApplicationDocument: (input) =>
@@ -1198,17 +1205,10 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     getStudentOfferDetail: (input) =>
-      Effect.gen(function* getStudentOfferDetailEffect() {
-        const now = yield* DateTime.nowAsDate;
-
-        return yield* Effect.tryPromise({
-          catch: (cause) => asApplicationError(cause, "read_offer"),
-          try: async () => {
-            await expireDueOffers(db, now);
-
-            return await loadStudentOfferDetail(db, input.actor, input.offerId);
-          },
-        });
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "read_offer"),
+        try: async () =>
+          await loadStudentOfferDetail(db, input.actor, input.offerId),
       }),
 
     getStudentPublicKey: (input) =>
@@ -1235,17 +1235,9 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     listStudentApplications: (input) =>
-      Effect.gen(function* listStudentApplicationsEffect() {
-        const now = yield* DateTime.nowAsDate;
-
-        return yield* Effect.tryPromise({
-          catch: (cause) => asApplicationError(cause, "read_your_applications"),
-          try: async () => {
-            await expireDueOffers(db, now);
-
-            return await loadStudentApplicationList(db, input.actor);
-          },
-        });
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "read_your_applications"),
+        try: async () => await loadStudentApplicationList(db, input.actor),
       }),
 
     listStudentDocuments: (input) =>
@@ -1255,17 +1247,9 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       }),
 
     listStudentOffers: (input) =>
-      Effect.gen(function* listStudentOffersEffect() {
-        const now = yield* DateTime.nowAsDate;
-
-        return yield* Effect.tryPromise({
-          catch: (cause) => asApplicationError(cause, "read_your_offers"),
-          try: async () => {
-            await expireDueOffers(db, now);
-
-            return await loadStudentOffers(db, input.actor);
-          },
-        });
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "read_your_offers"),
+        try: async () => await loadStudentOffers(db, input.actor),
       }),
 
     recordStudentDocumentUpload: (input) =>
@@ -1278,13 +1262,19 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "request_interview_time"),
         try: async () => {
-          await requestStudentInterviewReschedule(db, input);
-
-          return await loadStudentApplicationDetail(
+          const auditEvents = await requestStudentInterviewReschedule(
             db,
-            input.actor,
-            input.applicationId
+            input
           );
+
+          return {
+            application: await loadStudentApplicationDetail(
+              db,
+              input.actor,
+              input.applicationId
+            ),
+            auditEvents,
+          };
         },
       }),
 
@@ -1322,20 +1312,22 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
               data: { status: "shortlisted" },
               where: { slug: offer.application.slug },
             });
-            await appendAuditRow(tx, {
-              action: "offer.withdraw",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              outcome: "done",
-              reason: input.reason,
-              targetId: offer.slug,
-              targetType: "offer",
-            });
 
             return {
               application: toRow(
                 await readApplication(tx, offer.application.slug)
               ),
+              auditEvents: [
+                {
+                  action: "offer.withdraw",
+                  actorId: input.actor.userId,
+                  actorRole: input.actor.role,
+                  outcome: "done",
+                  reason: input.reason,
+                  targetId: offer.slug,
+                  targetType: "offer",
+                },
+              ] satisfies ApplicationAuditEvent[],
               offer: toOffer({
                 applicationSlug: offer.application.slug,
                 createdAt: offer.createdAt,

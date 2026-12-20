@@ -13,7 +13,7 @@ import type {
 } from "@core/modules/documents/domain/library-policy";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { TransactionError, withTransaction } from "@core/shared/transaction";
+import { mapTransactionFailure } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import {
@@ -31,12 +31,8 @@ const inDocumentTransaction = <A, R>(
   reason: DocumentDatabaseReason,
   effect: Effect.Effect<A, DocumentError, R>
 ) =>
-  withTransaction(effect).pipe(
-    Effect.mapError((cause) =>
-      cause instanceof TransactionError
-        ? documentDatabaseError(reason, cause)
-        : cause
-    )
+  mapTransactionFailure(effect, (cause) =>
+    documentDatabaseError(reason, cause)
   );
 
 const pathSeparator = /[/\\]/u;

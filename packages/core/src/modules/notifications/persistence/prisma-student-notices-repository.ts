@@ -77,42 +77,53 @@ const markStudentNotificationReadImpl = (
   db: DatabaseClient,
   input: { noticeId: string; now: Date; userId: string }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "mark_notification_read"),
-    try: async () => {
-      const userId = toBigIntId(input.userId);
+  Effect.gen(function* markStudentNotificationReadEffect() {
+    const userId = toBigIntId(input.userId);
 
-      if (userId === null) {
-        throw notificationNotFoundError("notification");
-      }
+    if (userId === null) {
+      return yield* notificationNotFoundError("notification");
+    }
 
-      const current = await findOwnedNotification(db, {
-        noticeId: input.noticeId,
-        userId,
-      });
+    const current = yield* Effect.tryPromise({
+      catch: (cause) => asNotificationError(cause, "mark_notification_read"),
+      try: async () =>
+        await findOwnedNotification(db, {
+          noticeId: input.noticeId,
+          userId,
+        }),
+    });
 
-      if (current === null) {
-        throw notificationNotFoundError("notification");
-      }
+    if (current === null) {
+      return yield* notificationNotFoundError("notification");
+    }
 
-      if (current.isRead) {
-        return {
+    if (current.isRead) {
+      return yield* Effect.try({
+        catch: (cause) => asNotificationError(cause, "mark_notification_read"),
+        try: () => ({
           changed: false,
           notification: studentNotificationRecordOf(current),
-        };
-      }
-
-      const updated = await db.notification.update({
-        data: { isRead: true, readAt: input.now },
-        select: notificationSelect,
-        where: { id: current.id },
+        }),
       });
+    }
 
-      return {
+    const updated = yield* Effect.tryPromise({
+      catch: (cause) => asNotificationError(cause, "mark_notification_read"),
+      try: async () =>
+        await db.notification.update({
+          data: { isRead: true, readAt: input.now },
+          select: notificationSelect,
+          where: { id: current.id },
+        }),
+    });
+
+    return yield* Effect.try({
+      catch: (cause) => asNotificationError(cause, "mark_notification_read"),
+      try: () => ({
         changed: true,
         notification: studentNotificationRecordOf(updated),
-      };
-    },
+      }),
+    });
   });
 
 const markStudentNotificationsReadImpl = (

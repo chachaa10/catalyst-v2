@@ -1,12 +1,12 @@
 import type { AuditFilter } from "@core/modules/audit/domain/audit";
-import { authorize } from "@core/modules/identity/application/authorize";
+import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { auditErrorFromIdentity } from "./audit-errors";
 import { AuditRepository } from "./ports/audit-repository";
 
 const guarded = (input: {
-  action?: "read";
   actor: Actor;
   targetId: string;
   targetType: string;
@@ -17,7 +17,7 @@ const guarded = (input: {
     resource: "audit",
     targetId: input.targetId,
     targetType: input.targetType,
-  });
+  }).pipe(Effect.mapError(auditErrorFromIdentity));
 
 export const listAudit = Effect.fn("audit.listAudit")(
   function* listAudit(input: {

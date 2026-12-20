@@ -2,7 +2,14 @@ import type { StudentDocumentLibrary } from "@core/modules/applications/domain/a
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 
+import type { ApplicationAuditEvent } from "./applications-ports";
 import type { ApplicationsRepositoryEffect } from "./repository-effect";
+
+export interface RecordedDocumentUpload {
+  documentId: string;
+  scanStatus: "pending";
+  auditEvents: readonly ApplicationAuditEvent[];
+}
 
 export interface StudentDocumentPortContract {
   readonly getStudentApplicationDocument: (input: {
@@ -24,10 +31,7 @@ export interface StudentDocumentPortContract {
     sizeBytes: number;
     storageKey: string;
     type: "endorsement_letter" | "resume";
-  }) => ApplicationsRepositoryEffect<{
-    documentId: string;
-    scanStatus: "pending";
-  }>;
+  }) => ApplicationsRepositoryEffect<RecordedDocumentUpload>;
 }
 
 export class StudentDocumentPort extends Context.Service<

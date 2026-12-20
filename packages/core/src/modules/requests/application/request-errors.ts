@@ -1,5 +1,5 @@
 import { RequestValidationError } from "@core/modules/requests/domain/requests";
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { RequestConflictError } from "./errors/conflict";
 import { RequestDatabaseError, requestDatabaseError } from "./errors/database";
@@ -51,11 +51,6 @@ export const isRequestError = (value: unknown): value is RequestError =>
   value instanceof RequestNotFoundError ||
   value instanceof RequestConflictError ||
   value instanceof RequestDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const requestErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

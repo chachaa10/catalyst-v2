@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { VerificationConflictError } from "./errors/conflict";
 import {
@@ -62,11 +62,6 @@ export const isVerificationError = (
   value instanceof VerificationNotFoundError ||
   value instanceof VerificationConflictError ||
   value instanceof VerificationDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const verificationErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)

@@ -27,6 +27,7 @@ import { Effect, Schema } from "effect";
 import { formatStudentDate } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import { failureOf, trimmedTextOf } from "./form.server.ts";
 
@@ -355,10 +356,10 @@ export const submitWarFromForm = async (input: {
     declaredType,
     sizeBytes: bytes.byteLength,
     type: "weekly_report",
-  }).problems;
+  }).codes;
 
-  if (uploadProblem !== undefined && uploadProblem.length > 0) {
-    return fileFailure(uploadProblem);
+  if (uploadProblem !== undefined) {
+    return fileFailure(uploadProblemMessageOf(uploadProblem));
   }
 
   if (bytes.byteLength > maxFileBytes || bytes.byteLength === 0) {

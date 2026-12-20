@@ -66,9 +66,7 @@ const isRepositoryMethod = (value: unknown): value is RepositoryMethod =>
   typeof value === "function";
 
 const unknownRepositoryMethod = (property: string) =>
-  Effect.sync(() => {
-    throw new TypeError(`Unknown repository method: ${property}`);
-  });
+  Effect.die(new TypeError(`Unknown repository method: ${property}`));
 
 const repositoryMethodEffect = <T extends object>(
   build: RepositoryBuilder<T>,
@@ -160,7 +158,15 @@ export const withTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             if (Exit.isFailure(exit)) {
               state.cause = exit.cause;
 
-              throw new TypeError("Transaction rollback");
+              return await Effect.runPromiseWith(context)(
+                Effect.fail(
+                  new TransactionError({
+                    cause: exit.cause,
+                    reason: "transaction_failed",
+                    transient: true,
+                  })
+                )
+              );
             }
 
             return exit.value;
@@ -178,3 +184,13 @@ export const withTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
     return outcome.success;
   });
+
+export const mapTransactionFailure = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  mapError: (cause: TransactionError) => E
+) =>
+  withTransaction(effect).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof TransactionError ? mapError(cause) : cause
+    )
+  );

@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
 import { OrganizationsConflictError } from "./errors/conflict";
 import {
@@ -62,11 +62,6 @@ export const isOrganizationsError = (
   value instanceof OrganizationsForbiddenError ||
   value instanceof OrganizationsConflictError ||
   value instanceof OrganizationsDatabaseError;
-
-const isDatabaseIdentityFailure = (cause: unknown) =>
-  Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === "DATABASE") ||
-    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
 
 export const organizationsErrorFromIdentity = (cause: unknown) =>
   isDatabaseIdentityFailure(cause)
