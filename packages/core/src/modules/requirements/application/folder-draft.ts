@@ -1,15 +1,15 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizeRequirements } from "./authorize";
 import type {
   FolderDraftFiles,
   FolderDraftRoute,
   FolderDraftRow,
 } from "./ports/requirements-repository";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
+import { requirementsValidationError } from "./requirements-errors";
+import { inRequirementsTransaction } from "./transaction";
 
 export type FolderDraftHeldReason = "cleared" | "in_review";
 
@@ -66,7 +66,7 @@ const routeOf = (value: string | null) =>
 
 export const readFolderDraft = Effect.fn("requirements.readFolderDraft")(
   function* readFolderDraft(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeRequirements({
       action: "read",
       actor: input.actor,
       resource: "clearance_folder",
@@ -97,7 +97,7 @@ export const saveFolderDraft = Effect.fn("requirements.saveFolderDraft")(
     outsideCompanyName?: string | null;
     route?: string | null;
   }) {
-    yield* authorize({
+    yield* authorizeRequirements({
       action: "create",
       actor: input.actor,
       resource: "clearance_folder",
@@ -113,26 +113,27 @@ export const saveFolderDraft = Effect.fn("requirements.saveFolderDraft")(
       (outsideCompanyName?.length ?? 0) > draftFieldMaxLength ||
       (outsideCompanyAddress?.length ?? 0) > draftFieldMaxLength
     ) {
-      return yield* validationError(
-        "Keep the company name and the address under 200 characters."
-      ) satisfies AppError;
+      return yield* requirementsValidationError("folder_draft_field_too_long");
     }
 
     const repository = yield* StudentRequirementsRepository;
 
-    return yield* repository.saveFolderDraft({
-      actorId: input.actor.userId,
-      files: input.files,
-      outsideCompanyAddress,
-      outsideCompanyName,
-      route: routeOf(input.route ?? null),
-    });
+    return yield* inRequirementsTransaction(
+      "save_draft",
+      repository.saveFolderDraft({
+        actorId: input.actor.userId,
+        files: input.files,
+        outsideCompanyAddress,
+        outsideCompanyName,
+        route: routeOf(input.route ?? null),
+      })
+    );
   }
 );
 
 export const deleteFolderDraft = Effect.fn("requirements.deleteFolderDraft")(
   function* deleteFolderDraft(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeRequirements({
       action: "create",
       actor: input.actor,
       resource: "clearance_folder",
@@ -140,8 +141,11 @@ export const deleteFolderDraft = Effect.fn("requirements.deleteFolderDraft")(
     });
     const repository = yield* StudentRequirementsRepository;
 
-    return yield* repository.deleteFolderDraft({
-      actorId: input.actor.userId,
-    });
+    return yield* inRequirementsTransaction(
+      "delete_folder_draft",
+      repository.deleteFolderDraft({
+        actorId: input.actor.userId,
+      })
+    );
   }
 );

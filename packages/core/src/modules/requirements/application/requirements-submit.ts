@@ -1,144 +1,170 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import { maxFileBytes } from "@core/modules/documents/documents.public";
-import {
-  buildRequirementDetail,
-  buildRequirementsList,
-  requirementDateKey,
-  requirementFileProblem,
-  requirementStatusLabels,
-  type RequirementStatusKey,
-} from "@core/modules/requirements/domain/requirements-view";
+import { buildRequirementDetail, buildRequirementsList, deriveRequirementHours, requirementDateKey, requirementFileProblemFacts, requirementStatusLabels } from '@core/modules/requirements/domain/requirements-view';
+import type { RequirementDetailView, RequirementHoursView, RequirementStatusKey } from '@core/modules/requirements/domain/requirements-view';
+import { discardRequirementUploadSchema } from "@core/modules/requirements/requirements.contract";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { DateTime, Effect, Option, Schema } from "effect";
 
-import { discardRequirementUploadSchema } from "@core/modules/requirements/requirements.contract";
+import { authorizeRequirements } from "./authorize";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
+import {
+  requirementsConflictError,
+  requirementsForbiddenError,
+  requirementsNotFoundError,
+  requirementsValidationError,
+} from "./requirements-errors";
+import { inRequirementsTransaction } from "./transaction";
 
 const studentOnly = (actor: Actor) =>
   actor.role === "student"
     ? Effect.void
-    : Effect.fail(
-        forbiddenError("The requirements belong to the student account.")
-      );
+    : Effect.fail(requirementsForbiddenError("student_account_only"));
 
-const uploadBlockedMessage = (statusKey: RequirementStatusKey) => {
+const isClosedPlacement = (status: string) =>
+  status === "completed" || status === "cancelled" || status === "terminated";
+
+const lockedError = (
+  detail: RequirementDetailView,
+  hours: RequirementHoursView
+) => {
+  if (detail.placement === null) {
+    return requirementsConflictError("placement_required");
+  }
+
+  if (isClosedPlacement(detail.placement.status)) {
+    return requirementsConflictError("placement_closed");
+  }
+
+  if (detail.statusKey === "superseded") {
+    return requirementsConflictError("requirement_superseded");
+  }
+
+  if (detail.statusKey === "waived") {
+    return requirementsConflictError("requirement_waived");
+  }
+
+  if (detail.statusKey === "not_yet_available") {
+    if (hours.targetMinutes === null) {
+      return requirementsConflictError("hours_target_missing");
+    }
+
+    return requirementsConflictError("hours_gate_locked", {
+      approvedMinutes: hours.officialMinutes,
+      targetMinutes: hours.targetMinutes,
+    });
+  }
+
+  return requirementsConflictError("requirement_locked");
+};
+
+const fileProblemError = (
+  input: Parameters<typeof requirementFileProblemFacts>[0]
+) => {
+  const problem = requirementFileProblemFacts(input);
+
+  if (problem === null) {
+    return null;
+  }
+
+  return requirementsValidationError(problem.kind, {
+    allowedFormatsLabel: problem.allowedFormatsLabel,
+    fileProblem: problem.kind,
+  });
+};
+
+const uploadBlockedError = (statusKey: RequirementStatusKey) => {
   if (statusKey === "approved") {
-    return "Approved files cannot be replaced. Request a correction through Help and requests.";
+    return requirementsConflictError("approved_cannot_replace");
   }
 
   if (statusKey === "rejected") {
-    return "Rejected files cannot be replaced. Request a correction through Help and requests.";
+    return requirementsConflictError("rejected_cannot_replace");
   }
 
   if (statusKey === "submitted") {
-    return "This file is already submitted for adviser review.";
+    return requirementsConflictError("file_already_submitted");
   }
 
   if (statusKey === "under_review") {
-    return "This file is under adviser review. Wait for the review decision.";
+    return requirementsConflictError("file_under_review");
   }
 
   if (statusKey === "superseded") {
-    return "This requirement was superseded.";
+    return requirementsConflictError("requirement_superseded");
   }
 
   if (statusKey === "waived") {
-    return "This requirement was waived.";
+    return requirementsConflictError("requirement_waived");
   }
 
-  return "This requirement is not open for a new file.";
+  return requirementsConflictError("file_not_open");
 };
 
-const submitBlockedMessage = (input: {
+const submitBlockedError = (input: {
   replacementReady: boolean;
   statusKey: RequirementStatusKey;
 }) => {
   if (input.statusKey === "needs_revision" && !input.replacementReady) {
-    return validationError(
-      "Upload the corrected file before you submit the revision."
-    );
+    return requirementsValidationError("revision_file_required");
   }
 
   if (input.statusKey === "missing") {
-    return validationError(
-      "Upload a file before you submit this requirement."
-    );
+    return requirementsValidationError("draft_file_required");
   }
 
   if (input.statusKey === "rejected") {
-    return conflictError(
-      "Rejected files cannot be submitted. Request a correction through Help and requests."
-    );
+    return requirementsConflictError("submit_rejected_file");
   }
 
   if (input.statusKey === "approved") {
-    return conflictError("This requirement is already approved.");
+    return requirementsConflictError("already_approved");
   }
 
-  if (
-    input.statusKey === "submitted" ||
-    input.statusKey === "under_review"
-  ) {
-    return conflictError(
-      "This requirement is already submitted for adviser review."
-    );
+  if (input.statusKey === "submitted" || input.statusKey === "under_review") {
+    return requirementsConflictError("already_submitted_review");
   }
 
   if (input.statusKey === "superseded") {
-    return conflictError("This requirement was superseded.");
+    return requirementsConflictError("requirement_superseded");
   }
 
   if (input.statusKey === "waived") {
-    return conflictError("This requirement was waived.");
+    return requirementsConflictError("requirement_waived");
   }
 
-  return conflictError("This requirement cannot be submitted now.");
+  return requirementsConflictError("submit_not_allowed_status");
 };
 
-const removeBlockedMessage = (statusKey: RequirementStatusKey) => {
+const removeBlockedError = (statusKey: RequirementStatusKey) => {
   if (statusKey === "missing") {
-    return conflictError("There is no draft to remove.");
+    return requirementsConflictError("no_draft");
   }
 
   if (statusKey === "needs_revision") {
-    return conflictError(
-      "Only the corrected file uploaded after the review can be removed."
-    );
+    return requirementsConflictError("revision_file_only_removable");
   }
 
   if (statusKey === "approved") {
-    return conflictError(
-      "Approved files cannot be removed. Request a correction through Help and requests."
-    );
+    return requirementsConflictError("approved_cannot_remove");
   }
 
   if (statusKey === "rejected") {
-    return conflictError("Rejected files cannot be removed.");
+    return requirementsConflictError("rejected_cannot_remove");
   }
 
   if (statusKey === "submitted" || statusKey === "under_review") {
-    return conflictError(
-      "Submitted files cannot be removed while waiting for review."
-    );
+    return requirementsConflictError("submitted_cannot_remove");
   }
 
   if (statusKey === "superseded") {
-    return conflictError("This requirement was superseded.");
+    return requirementsConflictError("requirement_superseded");
   }
 
   if (statusKey === "waived") {
-    return conflictError("This requirement was waived.");
+    return requirementsConflictError("requirement_waived");
   }
 
-  return conflictError(
-    "Only a draft or a corrected replacement can be removed."
-  );
+  return requirementsConflictError("remove_not_allowed");
 };
 
 export const saveRequirementDraft = Effect.fn(
@@ -150,7 +176,7 @@ export const saveRequirementDraft = Effect.fn(
   now?: Date;
   requirementSlug: string;
 }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -163,28 +189,26 @@ export const saveRequirementDraft = Effect.fn(
   const documentId = input.documentId.trim();
 
   if (requirementSlug.length === 0) {
-    return yield* notFoundError("Requirement not found.");
+    return yield* requirementsNotFoundError("requirement");
   }
 
   if (documentId.length === 0) {
-    return yield* validationError(
-      "Choose the file again. We could not find your upload."
-    );
+    return yield* requirementsValidationError("choose_file_again");
   }
 
   const notes = (input.notes ?? "").trim();
 
   if (notes.length > 1000) {
-    return yield* validationError(
-      "Keep the submission notes to 1000 characters or fewer."
-    );
+    return yield* requirementsValidationError("notes_too_long");
   }
 
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const detail = buildRequirementDetail({
     facts,
     requirementSlug,
@@ -192,38 +216,34 @@ export const saveRequirementDraft = Effect.fn(
   });
 
   if (detail === null) {
-    return yield* notFoundError("Requirement not found.");
+    return yield* requirementsNotFoundError("requirement");
   }
 
+  const hours = deriveRequirementHours(facts.placement);
+
   if (detail.placement === null) {
-    return yield* conflictError(
-      detail.lockedReason ?? "Requirements open after placement confirmation."
-    );
+    return yield* lockedError(detail, hours);
   }
 
   if (detail.locked) {
-    return yield* conflictError(
-      detail.lockedReason ?? "This requirement is not open for changes."
-    );
+    return yield* lockedError(detail, hours);
   }
 
   if (!detail.canUpload) {
-    return yield* conflictError(uploadBlockedMessage(detail.statusKey));
+    return yield* uploadBlockedError(detail.statusKey);
   }
 
   const file = yield* repository.readUploadFile({ fileSlug: documentId });
 
   if (file === null) {
-    return yield* validationError(
-      "Choose the file again. We could not find your upload."
-    );
+    return yield* requirementsValidationError("choose_file_again");
   }
 
   if (file.uploadedById !== input.actor.userId) {
-    return yield* forbiddenError("You can only use a file you uploaded.");
+    return yield* requirementsForbiddenError("file_not_owned");
   }
 
-  const fileProblem = requirementFileProblem({
+  const fileProblem = fileProblemError({
     acceptedMimeTypes: detail.acceptedMimeTypes,
     allowedFormatsLabel: detail.allowedFormatsLabel,
     maxBytes: maxFileBytes,
@@ -234,18 +254,22 @@ export const saveRequirementDraft = Effect.fn(
   });
 
   if (fileProblem !== null) {
-    return yield* validationError(fileProblem);
+    return yield* fileProblem;
   }
 
-  const saved = yield* repository.saveDraft({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    fileSlug: file.slug,
-    notes: notes.length > 0 ? notes : null,
-    now,
-    placementSlug: detail.placement.slug,
-    requirementSlug: detail.slug,
-  });
+  const saved = yield* inRequirementsTransaction(
+    "save_draft",
+    repository.saveDraft({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      fileSlug: file.slug,
+      notes: notes.length > 0 ? notes : null,
+      now,
+      placementSlug: detail.placement.slug,
+      requirementSlug: detail.slug,
+    })
+  );
+
   const statusKey: RequirementStatusKey =
     detail.statusKey === "needs_revision" ? "needs_revision" : "draft";
 
@@ -264,7 +288,7 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
     now?: Date;
     requirementSlug: string;
   }) {
-    yield* authorize({
+    yield* authorizeRequirements({
       action: "upload",
       actor: input.actor,
       resource: "document",
@@ -275,14 +299,16 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
     const requirementSlug = input.requirementSlug.trim();
 
     if (requirementSlug.length === 0) {
-      return yield* notFoundError("Requirement not found.");
+      return yield* requirementsNotFoundError("requirement");
     }
 
     const repository = yield* StudentRequirementsRepository;
     const now = input.now ?? (yield* DateTime.nowAsDate);
+
     const facts = yield* repository.readStudentRequirements({
       userId: input.actor.userId,
     });
+
     const detail = buildRequirementDetail({
       facts,
       requirementSlug,
@@ -290,35 +316,36 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
     });
 
     if (detail === null) {
-      return yield* notFoundError("Requirement not found.");
+      return yield* requirementsNotFoundError("requirement");
     }
 
+    const hours = deriveRequirementHours(facts.placement);
+
     if (detail.placement === null) {
-      return yield* conflictError(
-        detail.lockedReason ?? "Requirements open after placement confirmation."
-      );
+      return yield* lockedError(detail, hours);
     }
 
     if (detail.locked) {
-      return yield* conflictError(
-        detail.lockedReason ?? "This requirement is not open for changes."
-      );
+      return yield* lockedError(detail, hours);
     }
 
     if (!detail.canSubmit) {
-      return yield* submitBlockedMessage({
+      return yield* submitBlockedError({
         replacementReady: detail.replacementReady,
         statusKey: detail.statusKey,
       });
     }
 
-    const submitted = yield* repository.submitRequirement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      now,
-      placementSlug: detail.placement.slug,
-      requirementSlug: detail.slug,
-    });
+    const submitted = yield* inRequirementsTransaction(
+      "submit_requirement",
+      repository.submitRequirement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        now,
+        placementSlug: detail.placement.slug,
+        requirementSlug: detail.slug,
+      })
+    );
 
     return {
       fileName: submitted.fileName,
@@ -334,7 +361,7 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
 export const submitRequirementFolder = Effect.fn(
   "requirements.submitRequirementFolder"
 )(function* submitRequirementFolder(input: { actor: Actor; now?: Date }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -344,29 +371,22 @@ export const submitRequirementFolder = Effect.fn(
 
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const view = buildRequirementsList({
     facts,
     today: requirementDateKey(now),
   });
 
   if (view.placement === null) {
-    return yield* conflictError(
-      view.initialFolder.blockedReasons[0] ??
-        "Confirm your placement before submitting the initial folder."
-    );
+    return yield* requirementsConflictError("folder_placement_required");
   }
 
-  if (
-    view.placement.status === "completed" ||
-    view.placement.status === "cancelled" ||
-    view.placement.status === "terminated"
-  ) {
-    return yield* conflictError(
-      "This placement is closed. Records are read-only."
-    );
+  if (isClosedPlacement(view.placement.status)) {
+    return yield* requirementsConflictError("placement_closed");
   }
 
   const folder = view.initialFolder;
@@ -381,15 +401,13 @@ export const submitRequirementFolder = Effect.fn(
     );
 
     if (alreadySubmitted) {
-      return yield* conflictError(
-        "The initial folder was already submitted. Reload the page to see the current status."
-      );
+      return yield* requirementsConflictError("folder_already_submitted");
     }
 
-    return yield* validationError(
-      folder.blockedReasons.join(" ") ||
-        "The initial folder is not ready to submit."
-    );
+    return yield* requirementsValidationError("folder_not_ready", {
+      reasons:
+        folder.blockedReasons.length > 0 ? folder.blockedReasons : undefined,
+    });
   }
 
   const toSubmit = folder.items.flatMap((item) => {
@@ -401,6 +419,7 @@ export const submitRequirementFolder = Effect.fn(
       ? [{ label: item.label, requirementSlug: item.requirementSlug }]
       : [];
   });
+
   const retainedApproved = folder.items.flatMap((item) => {
     const retained =
       item.statusKey === "approved" ||
@@ -411,23 +430,22 @@ export const submitRequirementFolder = Effect.fn(
   });
 
   if (toSubmit.length === 0) {
-    return yield* validationError(
-      "All three initial documents are already submitted or approved."
-    );
+    return yield* requirementsValidationError("folder_nothing_to_submit");
   }
 
-  const submitted = yield* repository.submitFolder({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    items: toSubmit,
-    now,
-    placementSlug: view.placement.slug,
-  });
+  const submitted = yield* inRequirementsTransaction(
+    "submit_folder",
+    repository.submitFolder({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      items: toSubmit,
+      now,
+      placementSlug: view.placement.slug,
+    })
+  );
 
   if (submitted.submitted.length === 0) {
-    return yield* conflictError(
-      "The initial folder was already submitted. Reload the page to see the current status."
-    );
+    return yield* requirementsConflictError("folder_already_submitted");
   }
 
   return {
@@ -450,7 +468,7 @@ export const discardRequirementUpload = Effect.fn(
   documentId: string;
   requirementSlug: string;
 }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -465,17 +483,19 @@ export const discardRequirementUpload = Effect.fn(
   });
 
   if (Option.isNone(parsed)) {
-    return yield* validationError(
-      "Choose the uploaded file again. We could not find your upload."
-    );
+    return yield* requirementsValidationError("choose_uploaded_file_again");
   }
 
   const repository = yield* StudentRequirementsRepository;
-  const result = yield* repository.discardUpload({
-    actorId: input.actor.userId,
-    fileSlug: parsed.value.documentId,
-    requirementSlug: parsed.value.requirementSlug,
-  });
+
+  const result = yield* inRequirementsTransaction(
+    "discard_upload",
+    repository.discardUpload({
+      actorId: input.actor.userId,
+      fileSlug: parsed.value.documentId,
+      requirementSlug: parsed.value.requirementSlug,
+    })
+  );
 
   return { removed: result.removed } satisfies DiscardRequirementUploadResult;
 });
@@ -487,7 +507,7 @@ export const removeRequirementDraft = Effect.fn(
   now?: Date;
   requirementSlug: string;
 }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -498,14 +518,16 @@ export const removeRequirementDraft = Effect.fn(
   const requirementSlug = input.requirementSlug.trim();
 
   if (requirementSlug.length === 0) {
-    return yield* notFoundError("Requirement not found.");
+    return yield* requirementsNotFoundError("requirement");
   }
 
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const detail = buildRequirementDetail({
     facts,
     requirementSlug,
@@ -513,32 +535,33 @@ export const removeRequirementDraft = Effect.fn(
   });
 
   if (detail === null) {
-    return yield* notFoundError("Requirement not found.");
+    return yield* requirementsNotFoundError("requirement");
   }
 
+  const hours = deriveRequirementHours(facts.placement);
+
   if (detail.placement === null) {
-    return yield* conflictError(
-      detail.lockedReason ?? "Requirements open after placement confirmation."
-    );
+    return yield* lockedError(detail, hours);
   }
 
   if (detail.locked) {
-    return yield* conflictError(
-      detail.lockedReason ?? "This requirement is not open for changes."
-    );
+    return yield* lockedError(detail, hours);
   }
 
   if (!detail.canRemove) {
-    return yield* removeBlockedMessage(detail.statusKey);
+    return yield* removeBlockedError(detail.statusKey);
   }
 
-  const removed = yield* repository.removeDraft({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    now,
-    placementSlug: detail.placement.slug,
-    requirementSlug: detail.slug,
-  });
+  const removed = yield* inRequirementsTransaction(
+    "remove_draft",
+    repository.removeDraft({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      now,
+      placementSlug: detail.placement.slug,
+      requirementSlug: detail.slug,
+    })
+  );
 
   return {
     fileName: removed.fileName,
@@ -561,7 +584,7 @@ export const openRequirementTemplate = Effect.fn(
   requirementSlug: string;
   versionNo: number;
 }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "download",
     actor: input.actor,
     resource: "document",
@@ -570,20 +593,22 @@ export const openRequirementTemplate = Effect.fn(
   yield* studentOnly(input.actor);
 
   if (!Number.isInteger(input.versionNo) || input.versionNo < 1) {
-    return yield* validationError("Choose a valid template version.");
+    return yield* requirementsValidationError("template_version_invalid");
   }
 
   const requirementSlug = input.requirementSlug.trim();
 
   if (requirementSlug.length === 0) {
-    return yield* notFoundError("Template not found.");
+    return yield* requirementsNotFoundError("template");
   }
 
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const detail = buildRequirementDetail({
     facts,
     requirementSlug,
@@ -591,13 +616,11 @@ export const openRequirementTemplate = Effect.fn(
   });
 
   if (detail === null) {
-    return yield* notFoundError("Template not found.");
+    return yield* requirementsNotFoundError("template");
   }
 
   if (detail.templateLocked) {
-    return yield* conflictError(
-      "The evaluation form opens after approved hours reach the target."
-    );
+    return yield* requirementsConflictError("template_locked");
   }
 
   const template = yield* repository.findRequirementTemplate({
@@ -606,11 +629,11 @@ export const openRequirementTemplate = Effect.fn(
   });
 
   if (template === null) {
-    return yield* notFoundError("Template not found.");
+    return yield* requirementsNotFoundError("template");
   }
 
   if (template.scanStatus !== "clean") {
-    return yield* conflictError("The template file is not ready.");
+    return yield* requirementsConflictError("template_not_ready");
   }
 
   return {

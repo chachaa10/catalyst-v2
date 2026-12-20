@@ -1,13 +1,13 @@
 import { PRACTICUM_COURSES, PROGRAMS } from "@core/modules/academics/catalog";
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const getCatalog = Effect.fn("academics.getCatalog")(
   function* getCatalog(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "course",

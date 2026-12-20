@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+	FileStorage,
 	checkUpload,
 	detectFileType,
 	maxFileBytes,
@@ -28,7 +29,6 @@ import {
 	formatStudentDateTime,
 	formatStudentMinutes,
 } from "#lib/features/student/format.ts";
-import { getStorage } from "@/lib/neon.server";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
@@ -344,13 +344,19 @@ export const submitWarFromForm = async (input: {
 	const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
 	const storageKey = fileKey();
 	const uploaded = await runServerEffect(
-		Effect.tryPromise({
-			catch: () => databaseError("Could not store the signed report PDF."),
-			try: async () =>
-				await getStorage().upload(storageKey, bytes, {
-					contentType: declaredType,
-				}),
-		})
+		Effect.gen(function* storeWarPdf() {
+			const storage = yield* FileStorage;
+
+			return yield* storage.upload({
+				bytes,
+				contentType: declaredType,
+				key: storageKey,
+			});
+		}).pipe(
+			Effect.mapError(() =>
+				databaseError("Could not store the signed report PDF.")
+			)
+		)
 	);
 
 	if (!uploaded.ok) {

@@ -13,8 +13,10 @@ import {
   saveStudentSkills,
   validateProfilePhotoUpload,
 } from "@catalyst-v2/core/students";
+import { FileStorage } from "@catalyst-v2/core/documents";
 import type { Actor, StudentProfileView } from "@catalyst-v2/core/students";
 import { createAccountCorrection } from "@catalyst-v2/core/requests";
+import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { Effect, Schema } from "effect";
 
 import type {
@@ -24,7 +26,6 @@ import type {
 } from "#lib/features/student/account/profile/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
-import { getStorage } from "@/lib/neon.server";
 
 export type ProfileReadResult =
   | { kind: "error"; message: string }
@@ -201,14 +202,16 @@ export const storeBytes = async (
   contentType: string
 ) => {
   const stored = await runServerEffect(
-    Effect.tryPromise({
-      catch: () => new Error("Could not store the uploaded file."),
-      try: async () => {
-        await getStorage().upload(storageKey, bytes, { contentType });
+    Effect.gen(function* storeProfileBytes() {
+      const storage = yield* FileStorage;
 
-        return true;
-      },
-    })
+      return yield* storage.upload({ bytes, contentType, key: storageKey });
+    }).pipe(
+      Effect.as(true),
+      Effect.mapError(() =>
+        databaseError("Could not store the uploaded file.")
+      )
+    )
   );
 
   return stored.ok;

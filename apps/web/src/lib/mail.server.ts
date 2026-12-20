@@ -1,4 +1,4 @@
-import { Effect, Predicate, Schedule } from "effect";
+import { Effect, Predicate } from "effect";
 import { createTransport } from "nodemailer";
 import type { Transporter } from "nodemailer";
 
@@ -109,13 +109,6 @@ const assertMessage = ({
   }
 };
 
-const retrySchedule = Schedule.exponential("500 millis").pipe(
-  Schedule.jittered,
-  Schedule.upTo({ times: 2 }),
-  Schedule.setInputType<MailError>(),
-  Schedule.while(({ input }) => input.retryable)
-);
-
 let transport: Transporter | null = null;
 let verified = false;
 
@@ -202,7 +195,7 @@ export const sendMail = async ({ html, subject, text, to }: MailMessage) => {
             to,
           }),
       });
-    }).pipe(Effect.retry(retrySchedule))
+    })
   );
 
   return info.messageId;

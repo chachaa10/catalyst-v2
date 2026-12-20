@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type {
   CompanyStatus as DbCompanyStatus,
@@ -11,8 +10,16 @@ import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   adminNoticeEvent,
   adminNoticeTemplates,
+  appendNoticeOutbox,
 } from "@core/modules/notifications/notifications.public";
-import { appendNoticeOutbox } from "@core/modules/notifications/persistence/prisma-notice-outbox";
+import type { OrganizationsDatabaseReason } from "@core/modules/organizations/application/organizations-errors";
+import {
+  isOrganizationsError,
+  organizationsConflictError,
+  organizationsDatabaseError,
+  organizationsNotFoundError,
+  organizationsValidationError,
+} from "@core/modules/organizations/application/organizations-errors";
 import type {
   CompanyAccreditation,
   CompanyDetail,
@@ -31,14 +38,12 @@ import {
   membershipTransition,
   resubmitTransition,
 } from "@core/modules/organizations/domain/company-policy";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { slugify, toBigIntId } from "@core/shared/keys";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
 import { Effect, Predicate } from "effect";
 
 const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
@@ -261,34 +266,54 @@ const claimSelect = {
 const companySlug = (name: string) =>
   `${slugify(name, 32)}-${randomUUID().slice(0, 8)}`;
 
-const requireAccountId = (userId: string, message: string) => {
+const asOrganizationsError = (
+  cause: unknown,
+  reason: OrganizationsDatabaseReason
+) => {
+  if (isOrganizationsError(cause)) {
+    return cause;
+  }
+
+  if (cause instanceof Error && isOrganizationsError(cause.cause)) {
+    return cause.cause;
+  }
+
+  return organizationsDatabaseError(reason, cause);
+};
+
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
+
+const requireAccountId = (
+  userId: string,
+  reason: "employer_account_invalid" | "reviewer_account_invalid"
+) => {
   const id = toBigIntId(userId);
 
   if (id === null) {
-    throw validationError(message);
+    throw organizationsValidationError(reason);
   }
 
   return id;
 };
 
-const loadClaimCompany = async (
-  tx: Prisma.TransactionClient,
-  companyId: string
-) => {
+const loadClaimCompany = async (tx: DatabaseClient, companyId: string) => {
   const company = await tx.company.findFirst({
     select: { id: true, registeredName: true, slug: true },
     where: { archivedAt: null, slug: companyId },
   });
 
   if (company === null) {
-    throw new Error("Company not found");
+    throw organizationsNotFoundError("company");
   }
 
   return company;
 };
 
 const loadCompanyForDecision = async (
-  tx: Prisma.TransactionClient,
+  tx: DatabaseClient,
   companyId: string
 ) => {
   const company = await tx.company.findFirst({
@@ -297,7 +322,7 @@ const loadCompanyForDecision = async (
   });
 
   if (company === null) {
-    throw notFoundError("Company not found.");
+    throw organizationsNotFoundError("company");
   }
 
   return company;
@@ -347,21 +372,23 @@ const hasPrismaCode = (cause: unknown, code: string) =>
   Predicate.isObject(cause) && "code" in cause && cause["code"] === code;
 
 const membershipDecisionError = (cause: unknown) => {
-  if (cause instanceof AppError) {
+  if (isOrganizationsError(cause)) {
     return cause;
   }
 
-  if (hasPrismaCode(cause, "P2002")) {
-    return conflictError(
-      "This employer already belongs to another company in this institution."
-    );
+  if (cause instanceof Error && isOrganizationsError(cause.cause)) {
+    return cause.cause;
   }
 
-  return databaseError("Could not decide the membership.");
+  if (hasPrismaCode(cause, "P2002")) {
+    return organizationsConflictError("employer_holds_another_company");
+  }
+
+  return organizationsDatabaseError("decide_membership", cause);
 };
 
 const applyMembershipCompanyEffect = async (
-  tx: Prisma.TransactionClient,
+  tx: DatabaseClient,
   input: {
     claimantId: bigint;
     companyId: bigint;
@@ -385,9 +412,7 @@ const applyMembershipCompanyEffect = async (
       });
 
       if (holder !== null) {
-        throw conflictError(
-          "This employer already belongs to another company in this institution."
-        );
+        throw organizationsConflictError("employer_holds_another_company");
       }
     }
 
@@ -409,7 +434,7 @@ const applyMembershipCompanyEffect = async (
 };
 
 const notifyMembershipAdmins = async (
-  tx: Prisma.TransactionClient,
+  tx: DatabaseClient,
   input: {
     actorName: string;
     claimSlug: string;
@@ -485,11 +510,11 @@ const claimsWhere = (query: {
   return where;
 };
 
-export const createPrismaOrganizationsRepository = (db: Database) =>
+const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   ({
     actorIsActiveEmployer: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the account."),
+        catch: (cause) => asOrganizationsError(cause, "read_account"),
         try: async () => {
           const userId = toBigIntId(input.userId);
 
@@ -508,7 +533,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     findCompaniesByAddress: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the companies."),
+        catch: (cause) => asOrganizationsError(cause, "read_companies"),
         try: async () => {
           const rows = await db.company.findMany({
             select: { address: true, registeredName: true, slug: true },
@@ -528,7 +553,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     listCompanyPlacements: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the placements."),
+        catch: (cause) => asOrganizationsError(cause, "read_placements"),
         try: async () => {
           const rows = await db.placement.findMany({
             include: {
@@ -572,7 +597,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     listOwnMemberships: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the memberships."),
+        catch: (cause) => asOrganizationsError(cause, "read_memberships"),
         try: async () => {
           const userId = toBigIntId(input.userId);
 
@@ -592,7 +617,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     membershipIsActive: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the membership."),
+        catch: (cause) => asOrganizationsError(cause, "read_membership"),
         try: async () => {
           const userId = toBigIntId(input.userId);
 
@@ -624,9 +649,9 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     requestMembership: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not request the membership."),
+        catch: (cause) => asOrganizationsError(cause, "request_membership"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const company = await loadClaimCompany(tx, input.companyId);
 
             const claimantId = toBigIntId(input.actorId);
@@ -637,7 +662,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
             });
 
             if (claimantId === null || proof === null) {
-              throw new Error("Attach proof of authority for this company.");
+              throw organizationsValidationError("proof_file_missing");
             }
 
             const existing = await tx.employerClaim.findFirst({
@@ -650,7 +675,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
             });
 
             if (existing !== null) {
-              throw new Error("A claim for this company is already pending.");
+              throw organizationsConflictError("membership_claim_pending");
             }
 
             const active = await tx.employerClaim.findFirst({
@@ -696,26 +721,23 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     decideCompany: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not decide the company."),
+        catch: (cause) => asOrganizationsError(cause, "decide_company"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const company = await loadCompanyForDecision(tx, input.companyId);
 
             const from = companyStatusToDomain(company.status);
             const to = companyTransition(from, input.decision);
 
             if (to === null) {
-              throw conflictError("This company cannot take that decision.");
+              throw organizationsConflictError("company_decision_invalid");
             }
 
             const status = databaseStatusForDecision(to);
 
             const reviewerId = requireAccountId(
               input.actorId,
-              "The reviewer account is invalid."
+              "reviewer_account_invalid"
             );
 
             const companyData = companyDecisionData(
@@ -759,21 +781,21 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: membershipDecisionError,
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const claim = await tx.employerClaim.findFirst({
               select: { ...claimSelect, companyId: true },
               where: { slug: input.membershipId },
             });
 
             if (claim === null) {
-              throw notFoundError("Membership not found.");
+              throw organizationsNotFoundError("membership");
             }
 
             const from = membershipStatusToDomain(claim.status);
             const to = membershipTransition(from, input.decision);
 
             if (to === null) {
-              throw conflictError("This membership cannot take that decision.");
+              throw organizationsConflictError("membership_decision_invalid");
             }
 
             const status = membershipDecisionStatus(to, input.decision);
@@ -816,7 +838,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     getCompany: (id, viewer) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the company."),
+        catch: (cause) => asOrganizationsError(cause, "read_company"),
         try: async () => {
           const record = await db.company.findFirst({
             select: companySelect,
@@ -829,7 +851,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     listCompanies: (query) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the companies."),
+        catch: (cause) => asOrganizationsError(cause, "read_companies"),
         try: async () => {
           const rows = await db.company.findMany({
             orderBy: { registeredName: "asc" },
@@ -843,7 +865,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     listMemberships: (query) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the memberships."),
+        catch: (cause) => asOrganizationsError(cause, "read_memberships"),
         try: async () => {
           const rows = await db.employerClaim.findMany({
             orderBy: { createdAt: "desc" },
@@ -866,24 +888,22 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     resubmitCompany: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not resubmit the company."),
+        catch: (cause) => asOrganizationsError(cause, "resubmit_company"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const company = await tx.company.findFirst({
               select: companySelect,
               where: { archivedAt: null, slug: input.companyId },
             });
 
             if (company === null) {
-              throw notFoundError("Company not found.");
+              throw organizationsNotFoundError("company");
             }
 
             if (
               resubmitTransition(companyStatusToDomain(company.status)) === null
             ) {
-              throw conflictError(
-                "Only a rejected company can be resubmitted."
-              );
+              throw organizationsConflictError("company_not_rejected");
             }
 
             const updated = await tx.company.update({
@@ -916,13 +936,13 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     signupEmployer: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not create the company."),
+        catch: (cause) => asOrganizationsError(cause, "create_company"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const actorId = toBigIntId(input.actorId);
 
             if (actorId === null) {
-              throw validationError("The employer account is invalid.");
+              throw organizationsValidationError("employer_account_invalid");
             }
 
             const account = await tx.user.findUnique({
@@ -939,9 +959,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               account?.institutionId ?? fallbackInstitution?.id;
 
             if (institution === undefined || institution === null) {
-              throw databaseError(
-                "No institution is available for the company."
-              );
+              throw organizationsDatabaseError("institution_missing");
             }
 
             const company = await tx.company.create({
@@ -987,16 +1005,13 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
 
     registerEmployer: (input) =>
       Effect.tryPromise({
-        catch: (error) =>
-          error instanceof AppError
-            ? error
-            : databaseError("Could not create the company."),
+        catch: (cause) => asOrganizationsError(cause, "create_company"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const actorId = toBigIntId(input.actorId);
 
             if (actorId === null) {
-              throw validationError("The employer account is invalid.");
+              throw organizationsValidationError("employer_account_invalid");
             }
 
             const account = await tx.user.findUnique({
@@ -1005,7 +1020,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
             });
 
             if (account === null) {
-              throw validationError("The employer account is invalid.");
+              throw organizationsValidationError("employer_account_invalid");
             }
 
             const fallbackInstitution = await tx.institution.findFirst({
@@ -1017,9 +1032,7 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
               account.institutionId ?? fallbackInstitution?.id;
 
             if (institution === undefined || institution === null) {
-              throw databaseError(
-                "No institution is available for the company."
-              );
+              throw organizationsDatabaseError("institution_missing");
             }
 
             const company = await tx.company.create({
@@ -1069,3 +1082,44 @@ export const createPrismaOrganizationsRepository = (db: Database) =>
           }),
       }),
   }) satisfies OrganizationsRepositoryPort;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: OrganizationsRepositoryPort
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createOrganizationsRepositoryFor(db)));
+
+export const createPrismaOrganizationsRepository = () => {
+    const repository: OrganizationsRepositoryPort = {
+      actorIsActiveEmployer: (input) =>
+        runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
+      decideCompany: (input) =>
+        runOnRepository((repo) => repo.decideCompany(input)),
+      decideMembership: (input) =>
+        runOnRepository((repo) => repo.decideMembership(input)),
+      findCompaniesByAddress: (input) =>
+        runOnRepository((repo) => repo.findCompaniesByAddress(input)),
+      getCompany: (id, viewer) =>
+        runOnRepository((repo) => repo.getCompany(id, viewer)),
+      listCompanies: (query) =>
+        runOnRepository((repo) => repo.listCompanies(query)),
+      listCompanyPlacements: (input) =>
+        runOnRepository((repo) => repo.listCompanyPlacements(input)),
+      listMemberships: (query) =>
+        runOnRepository((repo) => repo.listMemberships(query)),
+      listOwnMemberships: (input) =>
+        runOnRepository((repo) => repo.listOwnMemberships(input)),
+      membershipIsActive: (input) =>
+        runOnRepository((repo) => repo.membershipIsActive(input)),
+      registerEmployer: (input) =>
+        runOnRepository((repo) => repo.registerEmployer(input)),
+      requestMembership: (input) =>
+        runOnRepository((repo) => repo.requestMembership(input)),
+      resubmitCompany: (input) =>
+        runOnRepository((repo) => repo.resubmitCompany(input)),
+      signupEmployer: (input) =>
+        runOnRepository((repo) => repo.signupEmployer(input)),
+    };
+
+    return repository;
+  };

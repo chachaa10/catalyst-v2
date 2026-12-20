@@ -42,6 +42,7 @@ export { queueStudentNotice } from "./application/notice-outbox";
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
 export type {
+  NoticeMailerContract,
   NoticeMessage,
   NoticeSendOptions,
 } from "./application/ports/notice-mailer";

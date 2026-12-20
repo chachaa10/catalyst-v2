@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+	FileStorage,
 	authorizePrivateUpload,
 	checkUpload,
 	detectFileType,
@@ -13,8 +14,6 @@ import {
 	validationError,
 } from "@catalyst-v2/core/shared/errors";
 import { Effect, Result } from "effect";
-
-import { getStorage } from "@/lib/neon.server";
 
 export interface RequirementUploadInput {
 	actor: Actor;
@@ -34,10 +33,16 @@ const newFileKey = () => {
 };
 
 const deleteStoredObject = (storageKey: string) =>
-	Effect.tryPromise({
-		catch: () => databaseError("Could not remove the uploaded file."),
-		try: async () => await getStorage().delete(storageKey),
-	}).pipe(Effect.ignore);
+	Effect.gen(function* deleteRequirementObject() {
+		const storage = yield* FileStorage;
+
+		return yield* storage.delete(storageKey);
+	}).pipe(
+		Effect.mapError(() =>
+			databaseError("Could not remove the uploaded file.")
+		),
+		Effect.ignore
+	);
 
 export const removeRequirementStoredObject = (storageKey: string) =>
 	deleteStoredObject(storageKey);
@@ -79,14 +84,19 @@ export const storeRequirementUpload = Effect.fn(
 	};
 	const ownerId = yield* authorizePrivateUpload(owner);
 	const storageKey = newFileKey();
+	const storage = yield* FileStorage;
 
-	yield* Effect.tryPromise({
-		catch: () => databaseError("Could not store the uploaded file."),
-		try: async () =>
-			await getStorage().upload(storageKey, input.bytes, {
-				contentType: declaredType,
-			}),
-	});
+	yield* storage
+		.upload({
+			bytes: input.bytes,
+			contentType: declaredType,
+			key: storageKey,
+		})
+		.pipe(
+			Effect.mapError(() =>
+				databaseError("Could not store the uploaded file.")
+			)
+		);
 
 	const recordResult = yield* recordCheckedUpload({
 		actor: input.actor,
