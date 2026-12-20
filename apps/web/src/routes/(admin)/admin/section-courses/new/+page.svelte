@@ -11,6 +11,10 @@
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { settle } from "#lib/settle.ts";
+	import {
+		initialSectionCourseCreateValues,
+		sectionCourseCreateSubmitLabel,
+	} from "#lib/admin/section-courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -21,9 +25,11 @@
 
 	let { data, form }: Props = $props();
 
-	let selectedSectionId = $state(untrack(() => data.sections[0]?.value ?? ""));
-	let selectedCourseCode = $state(untrack(() => data.courses[0]?.value ?? ""));
-	let selectedAdviserId = $state(untrack(() => data.advisers[0]?.value ?? ""));
+	const initialValues = untrack(() => initialSectionCourseCreateValues(data));
+
+	let selectedSectionId = $state(initialValues.sectionId);
+	let selectedCourseCode = $state(initialValues.courseCode);
+	let selectedAdviserId = $state(initialValues.adviserId);
 	let busy = $state(false);
 </script>
 
@@ -114,7 +120,7 @@
 			<div class="border-t border-border pt-4">
 				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 					<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
-					{busy ? "Creating section course…" : "Create section course"}
+					{sectionCourseCreateSubmitLabel(busy)}
 				</Button>
 			</div>
 		</form>

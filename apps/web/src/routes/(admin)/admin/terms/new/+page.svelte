@@ -5,7 +5,6 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
-	import { overlapsAnyTerm, termIdentityFor, termOverlapMessage, termRangeTooShort, termRangeTooShortMessage } from "@catalyst-v2/core/academics-client";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -13,8 +12,14 @@
 	import { untrack } from "svelte";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
-
-	import type { TermSemester } from "@catalyst-v2/core/academics-client";
+	import {
+		initialTermCreateValues,
+		sanitizeTermFormValues,
+		termCreateStateOptions,
+		termCreateSubmitLabel,
+		termFormModel,
+		termSemesterOptions,
+	} from "#lib/admin/terms-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -25,79 +30,33 @@
 
 	let { data, form }: Props = $props();
 
-	let selectedState = $state("planned");
-	let selectedSemester = $state("first");
-	let startsAt = $state("");
-	let endsAt = $state("");
+	let formValues = $state(untrack(() => initialTermCreateValues()));
 	let busy = $state(false);
 	let submittedValues: Record<string, string> = $state({});
 
-	const stateOptions = [
-		{ label: "Planned", value: "planned" },
-		{ label: "Active", value: "active" },
-	];
-
-	const semesterOptions: { label: string; value: TermSemester }[] = [
-		{ label: "First Semester", value: "first" },
-		{ label: "Second Semester", value: "second" },
-		{ label: "Mid Year", value: "summer" },
-	];
-
-	const validSemester = $derived(
-		semesterOptions.find((option) => option.value === selectedSemester)?.value
+	const model = $derived(
+		termFormModel({
+			fieldErrors: form?.fieldErrors,
+			mode: "create",
+			submittedValues,
+			termRanges: data.termRanges,
+			values: formValues,
+		})
 	);
 
-	const identity = $derived(validSemester ? termIdentityFor(startsAt, validSemester) : null);
-
-	const rangeTooShort = $derived(startsAt !== "" && endsAt !== "" && termRangeTooShort(startsAt, endsAt));
-
-	const overlapError = $derived(overlapsAnyTerm(startsAt, endsAt, data.termRanges));
-
-	const dateErrorId = $derived.by(() => {
-		if (rangeTooShort) {
-			return "endsAt-range-error";
-		}
-
-		if (overlapError) {
-			return "endsAt-overlap-error";
-		}
-
-		return null;
-	});
-
-	const currentValues: Record<string, string> = $derived({
-		startsAt,
-		endsAt,
-		semester: selectedSemester,
-		state: selectedState,
-	});
-
-	const fieldErrors = $derived.by(() => {
-		const errors = form?.fieldErrors;
-
-		if (!errors) {
-			return;
-		}
-
-		return Object.fromEntries(
-			Object.entries(errors).filter(([field]) => {
-				const submitted = submittedValues[field];
-
-				return submitted === undefined || submitted === currentValues[field];
-			})
-		);
-	});
-
 	$effect(() => {
-		const semester = selectedSemester;
-		const state = selectedState;
+		const sanitized = sanitizeTermFormValues(
+			formValues,
+			termCreateStateOptions
+		);
+
 		untrack(() => {
-			if (semester !== "" && !validSemester) {
-				selectedSemester = "";
+			if (sanitized.semester !== formValues.semester) {
+				formValues.semester = sanitized.semester;
 			}
 
-			if (state !== "" && !stateOptions.some((option) => option.value === state)) {
-				selectedState = "";
+			if (sanitized.state !== formValues.state) {
+				formValues.state = sanitized.state;
 			}
 		});
 	});
@@ -133,7 +92,7 @@
 			method="POST"
 			use:enhance={() => {
 				busy = true;
-				submittedValues = { ...currentValues };
+				submittedValues = { ...formValues };
 				return async ({ update }) => {
 					const outcome = await settle(() => update());
 					busy = false;
@@ -146,75 +105,71 @@
 		>
 			<Field>
 				<FieldLabel for="startsAt">Start date</FieldLabel>
-				<Input id="startsAt" name="startsAt" type="date" required bind:value={startsAt} class="tabular-nums" />
-				{#if fieldErrors?.["startsAt"]}
-					<FieldError>{fieldErrors["startsAt"]}</FieldError>
+				<Input id="startsAt" name="startsAt" type="date" required bind:value={formValues.startsAt} class="tabular-nums" />
+				{#if model.startsAtError}
+					<FieldError>{model.startsAtError}</FieldError>
 				{/if}
 			</Field>
 
 			<Field>
 				<FieldLabel for="endsAt">End date</FieldLabel>
-				<Input id="endsAt" name="endsAt" type="date" required bind:value={endsAt} class="tabular-nums" aria-describedby={dateErrorId} />
-				{#if rangeTooShort}
-					<FieldError id="endsAt-range-error">{termRangeTooShortMessage}</FieldError>
-				{:else if overlapError}
-					<FieldError id="endsAt-overlap-error">{termOverlapMessage}</FieldError>
-				{:else if fieldErrors?.["endsAt"]}
-					<FieldError>{fieldErrors["endsAt"]}</FieldError>
+				<Input id="endsAt" name="endsAt" type="date" required bind:value={formValues.endsAt} class="tabular-nums" aria-describedby={model.dateErrorId} />
+				{#if model.endsAtError}
+					<FieldError id={model.endsAtError.id}>{model.endsAtError.message}</FieldError>
 				{/if}
 			</Field>
 
 			<Field>
 				<FieldLabel for="semester">Semester</FieldLabel>
-				<Select.Root type="single" name="semester" required bind:value={selectedSemester} items={semesterOptions}>
+				<Select.Root type="single" name="semester" required bind:value={formValues.semester} items={termSemesterOptions}>
 					<Select.Trigger id="semester" aria-label="Semester">
 						<Select.Value placeholder="Choose a semester" />
 					</Select.Trigger>
 					<Select.Content>
-						{#each semesterOptions as option (option.value)}
+						{#each termSemesterOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				{#if fieldErrors?.["semester"]}
-					<FieldError>{fieldErrors["semester"]}</FieldError>
+				{#if model.semesterError}
+					<FieldError>{model.semesterError}</FieldError>
 				{/if}
 			</Field>
 
 			<Field>
 				<FieldLabel for="state">State</FieldLabel>
-				<Select.Root type="single" name="state" bind:value={selectedState} items={stateOptions}>
+				<Select.Root type="single" name="state" bind:value={formValues.state} items={termCreateStateOptions}>
 					<Select.Trigger id="state" aria-label="State">
 						<Select.Value placeholder="Choose a state" />
 					</Select.Trigger>
 					<Select.Content>
-						{#each stateOptions as option (option.value)}
+						{#each termCreateStateOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				{#if fieldErrors?.["state"]}
-					<FieldError>{fieldErrors["state"]}</FieldError>
+				{#if model.stateError}
+					<FieldError>{model.stateError}</FieldError>
 				{/if}
 				<FieldDescription>Defaults to Planned.</FieldDescription>
 			</Field>
 
 			<div class="rounded-xl border border-border bg-muted/40 px-4 py-3 sm:col-span-2" aria-live="polite">
 				<p class="text-xs font-medium text-muted-foreground">Generated term name</p>
-				{#if identity}
-					<p class="mt-1 text-base font-semibold">{identity.name}</p>
-					<p class="mt-0.5 text-sm text-muted-foreground tabular-nums">{identity.code}</p>
+				{#if model.identity}
+					<p class="mt-1 text-base font-semibold">{model.identity.name}</p>
+					<p class="mt-0.5 text-sm text-muted-foreground tabular-nums">{model.identity.code}</p>
 				{:else}
 					<p class="mt-1 text-sm text-muted-foreground">
-						{validSemester ? "Enter a start date to preview the term name" : "Choose a semester to preview the term name"}
+						{model.identityPlaceholder}
 					</p>
 				{/if}
 			</div>
 
 			<div class="border-t border-border pt-4 sm:col-span-2">
-				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy || rangeTooShort} aria-busy={busy} aria-describedby={dateErrorId}>
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy || model.submitDisabled} aria-busy={busy} aria-describedby={model.dateErrorId}>
 					<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
-					{busy ? "Creating term…" : "Create term"}
+					{termCreateSubmitLabel(busy)}
 				</Button>
 			</div>
 		</form>

@@ -4,7 +4,6 @@
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
-	import { sectionCodeFor } from "@catalyst-v2/core/academics-client";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -12,6 +11,14 @@
 	import { untrack } from "svelte";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import {
+		initialSectionCreateValues,
+		sectionCreateModel,
+		sectionCreateSubmitLabel,
+		sectionLetterOptions,
+		sectionLetterState,
+		sectionNextLetter,
+	} from "#lib/admin/sections-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -22,80 +29,44 @@
 
 	let { data, form }: Props = $props();
 
-	let selectedProgramCode = $state(untrack(() => data.programs[0]?.value ?? ""));
-	let selectedTermCode = $state(untrack(() => data.terms[0]?.value ?? ""));
-	let selectedLetter = $state("A");
+	const initialValues = untrack(() => initialSectionCreateValues(data));
+
+	let selectedProgramCode = $state(initialValues.programCode);
+	let selectedTermCode = $state(initialValues.termCode);
+	let selectedLetter = $state(initialValues.sectionLetter);
 	let busy = $state(false);
 
-	const letterOptions = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => ({
-		label: letter,
-		value: letter,
-	}));
-
-	const selectedProgram = $derived(
-		data.programs.find((program) => program.value === selectedProgramCode)
+	const letterState = $derived(
+		sectionLetterState({
+			existingSections: data.existingSections,
+			programs: data.programs,
+			selectedProgramCode,
+			selectedTermCode,
+		})
 	);
 
-	const selectedTerm = $derived(data.terms.find((term) => term.value === selectedTermCode));
-
-	const existingInCombo = $derived(
-		data.existingSections.filter(
-			(section) =>
-				section.programCode === selectedProgramCode && section.termCode === selectedTermCode
-		)
-	);
-
-	const codesInCombo = $derived(new Set(existingInCombo.map((section) => section.code.toUpperCase())));
-
-	const generatedCode = $derived(
-		selectedProgram
-			? sectionCodeFor(selectedProgram.abbreviation, selectedProgram.ojtStartYear, selectedLetter)
-			: ""
-	);
-
-	const firstFreeLetter = $derived.by(() => {
-		if (!selectedProgram) {
-			return "";
-		}
-
-		for (const option of letterOptions) {
-			const code = sectionCodeFor(
-				selectedProgram.abbreviation,
-				selectedProgram.ojtStartYear,
-				option.value
-			);
-
-			if (!codesInCombo.has(code)) {
-				return option.value;
-			}
-		}
-
-		return "";
-	});
-
-	const isDuplicate = $derived(generatedCode !== "" && codesInCombo.has(generatedCode));
-
-	const existingHeading = $derived(
-		selectedProgram && selectedTerm
-			? `Existing sections · ${selectedProgram.label} · ${selectedTerm.label}`
-			: "Existing sections"
+	const model = $derived(
+		sectionCreateModel({
+			existingSections: data.existingSections,
+			programs: data.programs,
+			selectedLetter,
+			selectedProgramCode,
+			selectedTermCode,
+			terms: data.terms,
+		})
 	);
 
 	$effect(() => {
-		const freeLetter = firstFreeLetter;
+		const next = sectionNextLetter({
+			codesInCombo: letterState.codesInCombo,
+			firstFreeLetter: letterState.firstFreeLetter,
+			program: letterState.program,
+			selectedLetter: untrack(() => selectedLetter),
+		});
+
 		untrack(() => {
-			if (freeLetter === "" || selectedLetter === freeLetter || !selectedProgram) {
-				return;
-			}
-
-			const currentCode = sectionCodeFor(
-				selectedProgram.abbreviation,
-				selectedProgram.ojtStartYear,
-				selectedLetter
-			);
-
-			if (codesInCombo.has(currentCode)) {
-				selectedLetter = freeLetter;
+			if (next !== null) {
+				selectedLetter = next;
 			}
 		});
 	});
@@ -171,34 +142,34 @@
 
 			<Field>
 				<FieldLabel for="sectionLetter">Section letter</FieldLabel>
-				<Select.Root type="single" name="sectionLetter" required bind:value={selectedLetter} items={letterOptions}>
+				<Select.Root type="single" name="sectionLetter" required bind:value={selectedLetter} items={sectionLetterOptions}>
 					<Select.Trigger
 						id="sectionLetter"
 						aria-label="Section letter"
-						aria-describedby={isDuplicate ? "section-letter-error" : undefined}
+						aria-describedby={model.duplicateMessage === null ? undefined : "section-letter-error"}
 					>
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						{#each letterOptions as option (option.value)}
+						{#each sectionLetterOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				{#if isDuplicate}
+				{#if model.duplicateMessage !== null}
 					<p id="section-letter-error" class="text-sm font-medium text-state-danger-ink">
-						{generatedCode} already exists for this program and term. Choose another letter.
+						{model.duplicateMessage}
 					</p>
 				{/if}
 			</Field>
 
 			<div class="rounded-xl border border-border bg-muted/40 px-4 py-3 sm:col-span-2" aria-live="polite">
-				<h3 class="text-sm font-semibold">{existingHeading}</h3>
-				{#if existingInCombo.length === 0}
+				<h3 class="text-sm font-semibold">{model.existingHeading}</h3>
+				{#if model.existingInCombo.length === 0}
 					<p class="mt-2 text-sm text-muted-foreground">No sections yet for this program and term.</p>
 				{:else}
 					<ul class="mt-3 flex flex-wrap gap-2">
-						{#each existingInCombo as section (section.code)}
+						{#each model.existingInCombo as section (section.code)}
 							<li>
 								<span class="inline-flex items-center rounded-md border border-border bg-card px-2 py-1 text-sm font-medium tabular-nums">
 									{section.code}{section.archived ? " (archived)" : ""}
@@ -212,18 +183,14 @@
 			<div class="rounded-xl border border-border bg-muted/40 px-4 py-3 sm:col-span-2">
 				<p class="text-sm font-medium">Generated section code</p>
 				<p class="mt-1 text-base font-semibold tabular-nums">
-					{#if selectedProgram}
-						{generatedCode}
-					{:else}
-						Choose a program to preview the code.
-					{/if}
+					{model.generatedCodeText}
 				</p>
 			</div>
 
 			<div class="border-t border-border pt-4 sm:col-span-2">
-				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy || isDuplicate} aria-busy={busy}>
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy || model.isDuplicate} aria-busy={busy}>
 					<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
-					{busy ? "Creating section…" : "Create section"}
+					{sectionCreateSubmitLabel(busy)}
 				</Button>
 			</div>
 		</form>
