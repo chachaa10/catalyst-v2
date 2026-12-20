@@ -18,8 +18,16 @@
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { formatCount } from "#lib/admin/format.ts";
 	import { settle } from "#lib/settle.ts";
+	import {
+		initialSectionCourseDetailValues,
+		sectionCourseArchiveConfirmation,
+		sectionCourseDetailHeading,
+		sectionCourseDetailStudentCell,
+		sectionCourseDetailStudentColumns,
+		sectionCourseDetailSummary,
+		sectionCourseReassignSubmitLabel,
+	} from "#lib/admin/section-courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -32,31 +40,31 @@
 
 	type CourseStudentRow = Extract<PageData["sectionCourse"], { ok: true }>["value"]["students"][number];
 
-	const studentColumns = [
-		{ id: "name", label: "Name", value: (student: CourseStudentRow) => student.name },
-		{ id: "studentId", label: "Student ID", value: (student: CourseStudentRow) => student.studentId || "Not set" },
-	] as const;
+	const loadedCourse = $derived(
+		data.sectionCourse.ok ? data.sectionCourse.value : null
+	);
 
-	const sectionId = $derived(data.sectionCourse.ok ? data.sectionCourse.value.sectionId : "");
+	const heading = $derived(sectionCourseDetailHeading(loadedCourse));
 
-	let selectedAdviserId = $state(untrack(() => data.sectionCourse.ok ? data.sectionCourse.value.adviserId : ""));
+	let selectedAdviserId = $state(
+		untrack(() => initialSectionCourseDetailValues(loadedCourse).adviserId)
+	);
+
 	let busy = $state(false);
 </script>
 
 <svelte:head>
-	<title>{data.sectionCourse.ok ? `${data.sectionCourse.value.sectionCode} · ${data.sectionCourse.value.courseCode}` : "Section course"} · Catalyst</title>
+	<title>{heading.pageTitle}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader
-		title={data.sectionCourse.ok ? data.sectionCourse.value.sectionCode : "Section course"}
-		description={data.sectionCourse.ok
-			? `${data.sectionCourse.value.courseName} (${data.sectionCourse.value.courseCode}) · ${data.sectionCourse.value.programCode} · ${data.sectionCourse.value.termCode}.`
-			: "Section course details did not load."}
+		title={heading.title}
+		description={heading.description}
 	>
 		<Button href="/admin/section-courses" variant="outline" class="min-h-11">All section courses</Button>
-		{#if data.sectionCourse.ok}
-			<Button href={`/admin/sections/${sectionId}`} variant="outline" class="min-h-11">Section</Button>
+		{#if heading.sectionHref}
+			<Button href={heading.sectionHref} variant="outline" class="min-h-11">Section</Button>
 		{/if}
 	</PageHeader>
 
@@ -72,22 +80,24 @@
 
 	{#if data.sectionCourse.ok}
 		{@const course = data.sectionCourse.value}
+		{@const summary = sectionCourseDetailSummary(course)}
+		{@const confirmation = sectionCourseArchiveConfirmation(course.archived)}
 		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Section course summary">
 			<div class="flex flex-wrap items-center gap-3">
-				<StatusBadge label={course.archived ? "Archived" : "Active"} tone={course.archived ? "neutral" : "success"} />
+				<StatusBadge label={summary.status.label} tone={summary.status.tone} />
 			</div>
 			<ul class="mt-4 grid gap-3 sm:grid-cols-2">
 				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
 					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
 						<HugeiconsIcon icon={UserRoundIcon} class="size-4" />
 					</span>
-					<span class="truncate text-sm font-medium">Adviser {course.adviserName}</span>
+					<span class="truncate text-sm font-medium">{summary.adviserLabel}</span>
 				</li>
 				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
 					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
 						<HugeiconsIcon icon={UsersRoundIcon} class="size-4" />
 					</span>
-					<span class="truncate text-sm font-medium tabular-nums">{formatCount(course.studentCount, "student")}</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.studentCountLabel}</span>
 				</li>
 			</ul>
 		</section>
@@ -139,7 +149,7 @@
 				<div class="border-t border-border pt-4">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 						<HugeiconsIcon icon={RefreshCwIcon} data-icon="inline-start" aria-hidden="true" />
-						{busy ? "Reassigning adviser…" : "Reassign adviser"}
+						{sectionCourseReassignSubmitLabel(busy)}
 					</Button>
 				</div>
 			</form>
@@ -158,17 +168,18 @@
 				<div class="mt-4">
 					<FlexibleTable
 						rows={course.students}
-						columns={studentColumns}
+						columns={sectionCourseDetailStudentColumns}
 						rowKey={(student: CourseStudentRow) => student.studentId || student.name}
 						{cell}
 						label="Course students"
 					/>
 
 					{#snippet cell(student: CourseStudentRow, columnId: string)}
-						{#if columnId === "name"}
-							<span class="font-medium">{student.name}</span>
-						{:else if columnId === "studentId"}
-							<span class="tabular-nums">{student.studentId || "Not set"}</span>
+						{@const display = sectionCourseDetailStudentCell(student, columnId)}
+						{#if display.kind === "strong"}
+							<span class="font-medium">{display.text}</span>
+						{:else if display.kind === "numeric"}
+							<span class="tabular-nums">{display.text}</span>
 						{/if}
 					{/snippet}
 				</div>
@@ -186,27 +197,7 @@
 				Archiving hides the section course from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				{#if course.archived}
-					<ConfirmAction
-						action="?/restore"
-						label="Restore section course"
-						title="Restore this section course?"
-						description="The section course will return to active lists."
-						submitLabel="Restore section course"
-						reasonLabel="Reason"
-					/>
-				{:else}
-					<ConfirmAction
-						action="?/archive"
-						label="Archive section course"
-						title="Archive this section course?"
-						description="The section course will be hidden from active lists."
-						submitLabel="Archive section course"
-						reasonLabel="Reason"
-						reasonRequired={true}
-						variant="destructive"
-					/>
-				{/if}
+				<ConfirmAction {...confirmation} />
 			</div>
 		</section>
 	{:else}

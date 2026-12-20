@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -18,8 +19,15 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { formatCount, matchCount } from "#lib/admin/format.ts";
 	import { settle } from "#lib/settle.ts";
+	import {
+		initialBulkReassignValues,
+		sectionCourseBulkErrors,
+		sectionCourseBulkSubmitLabel,
+		sectionCourseListCell,
+		sectionCourseListColumns,
+		sectionCourseListResultLabel,
+	} from "#lib/admin/section-courses-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -30,20 +38,15 @@
 
 	let { data, form }: Props = $props();
 
-	let selectedAdviser = $state(untrack(() => data.adviserOptions[0]?.value ?? ""));
+	let selectedAdviser = $state(
+		untrack(() => initialBulkReassignValues(data.adviserOptions).adviserId)
+	);
+
 	let busy = $state(false);
 
-	type SectionCourseRow = (typeof data.page.rows)[number];
+	const bulkErrors = $derived(sectionCourseBulkErrors(form));
 
-	const columns = [
-		{ id: "section", label: "Section", value: (course: SectionCourseRow) => course.sectionCode },
-		{ id: "course", label: "Course", value: (course: SectionCourseRow) => `${course.courseName} (${course.courseCode})` },
-		{ id: "program", label: "Program", value: (course: SectionCourseRow) => course.programCode },
-		{ id: "term", label: "Term", value: (course: SectionCourseRow) => course.termCode },
-		{ id: "adviser", label: "Adviser", value: (course: SectionCourseRow) => course.adviserName },
-		{ id: "status", label: "Status", value: (course: SectionCourseRow) => (course.archived ? "Archived" : "Active") },
-		{ id: "students", label: "Students", align: "right", value: (course: SectionCourseRow) => course.studentCount },
-	] as const;
+	type SectionCourseRow = (typeof data.page.rows)[number];
 </script>
 
 <svelte:head>
@@ -96,17 +99,17 @@
 				}}
 				class="flex flex-col gap-4"
 			>
-				{#if form?.fieldErrors?.["ids"]}
-					<FieldError>{form.fieldErrors["ids"]}</FieldError>
+				{#if bulkErrors.ids}
+					<FieldError>{bulkErrors.ids}</FieldError>
 				{/if}
 
 				<FlexibleTable
 					rows={data.page.rows}
-					{columns}
+					columns={sectionCourseListColumns}
 					rowKey={(course: SectionCourseRow) => course.id}
 					{cell}
 					label="Section courses"
-					resultLabel={matchCount(data.page.total, "section course")}
+					resultLabel={sectionCourseListResultLabel(data.page.total)}
 					manual
 					statusColumn="status"
 					selectionName="sectionCourseId"
@@ -114,25 +117,20 @@
 				/>
 
 				{#snippet cell(course: SectionCourseRow, columnId: string)}
-					{#if columnId === "section"}
+					{@const display = sectionCourseListCell(course, columnId)}
+					{#if display.kind === "link"}
 						<a
 							class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
-							href={resolve("/(admin)/admin/section-courses/[id]", { id: course.id })}
+							href={resolve(toAppPath(display.href))}
 						>
-							{course.sectionCode}
+							{display.text}
 						</a>
-					{:else if columnId === "course"}
-						{course.courseName} ({course.courseCode})
-					{:else if columnId === "program"}
-						{course.programCode}
-					{:else if columnId === "term"}
-						{course.termCode}
-					{:else if columnId === "adviser"}
-						{course.adviserName}
-					{:else if columnId === "status"}
-						<StatusBadge label={course.archived ? "Archived" : "Active"} tone={course.archived ? "neutral" : "success"} />
-					{:else if columnId === "students"}
-						<span class="tabular-nums">{formatCount(course.studentCount, "student")}</span>
+					{:else if display.kind === "badge"}
+						<StatusBadge label={display.label} tone={display.tone} />
+					{:else if display.kind === "numeric"}
+						<span class="tabular-nums">{display.text}</span>
+					{:else if display.kind === "text"}
+						{display.text}
 					{/if}
 				{/snippet}
 
@@ -160,16 +158,16 @@
 										{/each}
 									</Select.Content>
 								</Select.Root>
-								{#if form?.fieldErrors?.["adviserId"]}
-									<FieldError>{form.fieldErrors["adviserId"]}</FieldError>
+								{#if bulkErrors.adviserId}
+									<FieldError>{bulkErrors.adviserId}</FieldError>
 								{/if}
 							</Field>
 
 							<Field>
 								<FieldLabel for="reason">Reason (optional)</FieldLabel>
 								<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
-								{#if form?.fieldErrors?.["reason"]}
-									<FieldError>{form.fieldErrors["reason"]}</FieldError>
+								{#if bulkErrors.reason}
+									<FieldError>{bulkErrors.reason}</FieldError>
 								{/if}
 							</Field>
 						</div>
@@ -177,7 +175,7 @@
 						<div class="border-t border-border pt-4">
 							<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 								<HugeiconsIcon icon={RefreshCwIcon} data-icon="inline-start" aria-hidden="true" />
-								{busy ? "Reassigning advisers…" : "Reassign selected advisers"}
+								{sectionCourseBulkSubmitLabel(busy)}
 							</Button>
 						</div>
 					</div>
