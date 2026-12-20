@@ -1,4 +1,3 @@
-import type { Database } from "@catalyst-v2/db";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
@@ -24,12 +23,12 @@ import {
   publicCompanyOption,
   supervisorContactOf,
 } from "../domain/external-registration";
-import { createPrismaExternalRegistrationRepository } from "../persistence/prisma-external-registration-repository";
 import type {
   DetailRecord,
+  ExternalRegistrationRepository,
   HistoryRecord,
   VerifiedCompanyRecord,
-} from "../persistence/prisma-external-registration-repository";
+} from "./ports/external-registration-repository";
 import {
   placementConflictError,
   placementForbiddenError,
@@ -569,9 +568,9 @@ const validateDetailForSubmit = (
   });
 };
 
-export const createExternalRegistrationService = (_db?: Database) => {
-  const repo = createPrismaExternalRegistrationRepository();
-
+export const createExternalRegistrationServiceWith = (
+  repo: ExternalRegistrationRepository
+) => {
   const loadOwnedDetail = (actor: Actor, requestId: string) =>
     Effect.gen(function* loadOwned() {
       const detail = yield* repo.getDetail(actor.userId, requestId);

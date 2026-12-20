@@ -1733,7 +1733,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
   ({
     archiveSection: (input) =>
       dbCall("archive_section", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await archiveSectionInTransaction(tx, input)
         )
@@ -1741,7 +1741,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     archiveSectionCourse: (input) =>
       dbCall("archive_section_course", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await archiveSectionCourseInTransaction(tx, input)
         )
@@ -1749,7 +1749,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     archiveTerm: (input) =>
       dbCall("archive_term", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await archiveTermInTransaction(tx, input)
         )
@@ -1757,7 +1757,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     assignSectionCourse: (input) =>
       dbCall("assign_section_course", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await assignSectionCourseInTransaction(tx, input)
         )
@@ -1800,7 +1800,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       dbCall(
         "create_section",
         async () =>
-          runWithClient(
+          await runWithClient(
             db,
             async (tx) => await createSectionInTransaction(tx, input)
           ),
@@ -1809,7 +1809,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     createSectionCourse: (input) =>
       dbCall("create_section_course", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await createSectionCourseInTransaction(tx, input)
         )
@@ -1819,7 +1819,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       dbCall(
         "create_term",
         async () =>
-          runWithClient(
+          await runWithClient(
             db,
             async (tx) => await createTermInTransaction(tx, input)
           ),
@@ -2042,7 +2042,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     reassignAdviser: (input) =>
       dbCall("reassign_adviser", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await reassignAdviserInTransaction(tx, input)
         )
@@ -2050,7 +2050,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     restoreSection: (input) =>
       dbCall("restore_section", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await restoreSectionInTransaction(tx, input)
         )
@@ -2058,7 +2058,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     restoreSectionCourse: (input) =>
       dbCall("restore_section_course", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await restoreSectionCourseInTransaction(tx, input)
         )
@@ -2066,7 +2066,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     restoreTerm: (input) =>
       dbCall("restore_term", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await restoreTermInTransaction(tx, input)
         )
@@ -2074,7 +2074,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     setProgramHoursTarget: (input) =>
       dbCall("set_program_hours_target", async () =>
-        runWithClient(db, async (tx) => {
+        await runWithClient(db, async (tx) => {
           const programRow = await tx.program.findFirst({
             select: programSelect,
             where: { slug: input.id },
@@ -2175,7 +2175,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     setTermState: (input) =>
       dbCall("set_term_state", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await setTermStateInTransaction(tx, input)
         )
@@ -2232,7 +2232,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     updateSection: (input) =>
       dbCall("update_section", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await updateSectionInTransaction(tx, input)
         )
@@ -2240,7 +2240,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     updateTerm: (input) =>
       dbCall("update_term", async () =>
-        runWithClient(
+        await runWithClient(
           db,
           async (tx) => await updateTermInTransaction(tx, input)
         )
