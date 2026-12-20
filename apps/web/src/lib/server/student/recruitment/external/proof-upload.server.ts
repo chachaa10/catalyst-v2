@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
+	FileStorage,
 	authorizePrivateUpload,
 	checkUpload,
 	detectFileType,
@@ -14,7 +15,6 @@ import type { UploadedFormFile } from "#lib/server/student/recruitment/shared/up
 import { Effect } from "effect";
 
 import { externalRegistrationService } from "./service.server.ts";
-import { getStorage } from "@/lib/neon.server";
 
 const pathSeparator = /[/\\]/u;
 const unsafeName = /[\p{Cc}\p{Cf}]/gu;
@@ -74,13 +74,19 @@ export const uploadExternalProof = (input: {
 		});
 		const storageKey = newFileKey();
 
-		yield* Effect.tryPromise({
-			catch: () => databaseError("Could not store the uploaded file."),
-			try: async () =>
-				await getStorage().upload(storageKey, input.file.bytes, {
-					contentType: declaredType,
-				}),
-		});
+		const storage = yield* FileStorage;
+
+		yield* storage
+			.upload({
+				bytes: input.file.bytes,
+				contentType: declaredType,
+				key: storageKey,
+			})
+			.pipe(
+				Effect.mapError(() =>
+					databaseError("Could not store the uploaded file.")
+				)
+			);
 
 		const recorded = yield* externalRegistrationService.recordProofUpload({
 			actor: input.actor,

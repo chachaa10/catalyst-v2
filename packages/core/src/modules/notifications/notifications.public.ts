@@ -39,7 +39,10 @@ export { queueStudentNotice } from "./application/notice-outbox";
 
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
-export type { NoticeMessage } from "./application/ports/notice-mailer";
+export type {
+  NoticeMailerContract,
+  NoticeMessage,
+} from "./application/ports/notice-mailer";
 
 export {
   listFailedNotices,
