@@ -72,6 +72,17 @@ per-feature Passive View and Presentation Model folders. From outside in:
    generated client only — never a home for business adapters. Generated
    Prisma types never escape into public results.
 
+### Domain effect boundary
+
+The original wording said domain functions return `Effect<Out, DomainError>`.
+Pure decision helpers are an allowed exception. A deterministic helper that
+maps facts to a typed code, reason, or problem record stays synchronous. It
+has no failure channel and no port. A domain operation that can fail or needs
+a port still returns `Effect<Out, DomainError>` with a tagged error union.
+Callers lift pure results into the Effect model at the application boundary.
+This keeps one typed-error vocabulary wherever an error can occur without
+wrapping rule evaluation in gratuitous Effect ceremony.
+
 Contracts (`*.contract.ts` per slice) are the wire DTOs: Effect Schema
 defines `Encoded` (wire) and `Type` (decoded); transport decodes, use cases
 consume the decoded type, and Presentation Models share only contract types —
@@ -107,11 +118,12 @@ here were removed after acceptance. A minimal boilerplate now exists in
   coupling the vertical slices removed; roles sharing use cases is the point
   of the current structure.
 - **Effect-free Domain** (pure sync functions, `Result` values, Effect only
-  from Application up) — rejected in favour of one error model everywhere:
-  `Effect<Out, DomainError>` signatures from Domain outward. The cost is
-  `runSync` ceremony in domain tests; the gain is a single typed-error
-  vocabulary across all layers and no lift/translate step at the application
-  boundary.
+  from Application up) — rejected for fallible domain operations in favour of
+  one error model everywhere: `Effect<Out, DomainError>` signatures from Domain
+  outward. Pure decision helpers remain synchronous under the clarification
+  above. The cost is `runSync` ceremony in domain tests for fallible rules; the
+  gain is a single typed-error vocabulary across all layers and no
+  lift/translate step at the application boundary.
 - **Effect Atom for presentation state** — rejected for the rebuild: runes
   classes do the same job with no new dependency and no Effect runtime in the
   browser.
@@ -131,7 +143,8 @@ here were removed after acceptance. A minimal boilerplate now exists in
   this shape: new code follows it, rewritten code converges to it. Existing
   deviations are debt (applications cross-module adapter write; Zod contracts
   pending the Effect Schema migration; the `+server.ts` endpoints that
-  survived at acceptance have since been removed).
+  survived at acceptance have since been removed). Pure domain decision
+  helpers are no longer debt after the clarification above.
 - Effect guidance now lives in the Effect first section of `AGENTS.md`. The
   earlier `refs/effect.md` note was removed.
 - `AGENTS.md` carries the layer summary for day-to-day reference;
