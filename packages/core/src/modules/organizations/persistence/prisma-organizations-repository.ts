@@ -1023,15 +1023,23 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     requestMembership: (input) =>
-      dbResultCall("request_membership", async () =>
-        runWithClient(db, async (tx) =>
-          requestMembershipInTransaction(tx, input)
-        )
+      dbResultCall(
+        "request_membership",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await requestMembershipInTransaction(tx, input)
+          )
       ),
 
     decideCompany: (input) =>
-      dbResultCall("decide_company", async () =>
-        runWithClient(db, async (tx) => decideCompanyInTransaction(tx, input))
+      dbResultCall(
+        "decide_company",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await decideCompanyInTransaction(tx, input)
+          )
       ),
 
     decideMembership: (input) =>
@@ -1039,8 +1047,9 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         const result = yield* Effect.tryPromise({
           catch: membershipDecisionError,
           try: async () =>
-            runWithClient(db, async (tx) =>
-              decideMembershipInTransaction(tx, input)
+            await runWithClient(
+              db,
+              async (tx) => await decideMembershipInTransaction(tx, input)
             ),
         });
 
