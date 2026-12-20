@@ -7,19 +7,11 @@ import type {
   StudentScheduleFacts,
   WeeklyReportFact,
 } from "@core/modules/placements/domain/records-placement-view";
-import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
+import { asPlacementError } from "./persistence-errors";
 
 const ongoingStatuses = [
   "pending_requirements",
@@ -32,8 +24,10 @@ const ongoingStatuses = [
 const terminalStatuses = ["completed", "cancelled", "terminated"] as const;
 
 const dateKeyOf = (value: Date) => value.toISOString().slice(0, 10);
+
 const nullableDateKeyOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : dateKeyOf(value);
+
 const isoOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : value.toISOString();
 
@@ -294,12 +288,11 @@ const weeklyReportsFor = async (
   }));
 };
 
-export const createPrismaRecordsPlacementRepository = (db: Database) =>
+const buildPrismaRecordsPlacementRepository = (db: Database) =>
   ({
     readStudentPlacement: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the placement."),
+        catch: (cause) => asPlacementError(cause, "read_placement"),
         try: async () => {
           const studentId = toBigIntId(input.userId);
 
@@ -314,7 +307,7 @@ export const createPrismaRecordsPlacementRepository = (db: Database) =>
       }),
     readStudentSchedule: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the schedule."),
+        catch: (cause) => asPlacementError(cause, "read_schedule"),
         try: async (): Promise<StudentScheduleFacts> => {
           const studentId = toBigIntId(input.userId);
 
@@ -347,3 +340,6 @@ export const createPrismaRecordsPlacementRepository = (db: Database) =>
         },
       }),
   }) satisfies Parameters<typeof RecordsPlacementRepository.of>[0];
+
+export const createPrismaRecordsPlacementRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaRecordsPlacementRepository);

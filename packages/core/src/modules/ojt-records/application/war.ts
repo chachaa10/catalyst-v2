@@ -1,18 +1,19 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   contentHashPattern,
   endOfWeek,
   startOfWeek,
-  warDayProblems,
+  warDayProblemReasons,
   warWeekMaxMinutes,
   weekMinutes,
 } from "@core/modules/ojt-records/domain/records-workflow";
 import type { WarDayInput } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
+import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
+import { inOjtRecordsTransaction } from "./transaction";
 
 const weekStartOf = (value: string) => {
   const parsed = DateTime.make(value);
@@ -64,42 +65,43 @@ export const saveWarDraft = Effect.fn("ojt-records.saveWarDraft")(
     const weekStart = weekStartOf(input.weekStart);
 
     if (weekStart === null) {
-      return yield* validationError("Enter the week start date.");
+      return yield* ojtRecordsValidationError("war_week_start_required", {
+        field: "weekStart",
+      });
     }
 
     if (input.days.length === 0) {
-      return yield* validationError("Enter at least one day.");
+      return yield* ojtRecordsValidationError("war_days_required");
     }
 
     for (const day of input.days) {
-      const [firstProblem] = warDayProblems(day, weekStart);
+      const [firstProblem] = warDayProblemReasons(day, weekStart);
 
-      if (
-        firstProblem !== null &&
-        firstProblem !== undefined &&
-        firstProblem.length > 0
-      ) {
-        return yield* validationError(firstProblem);
+      if (firstProblem !== undefined) {
+        return yield* ojtRecordsValidationError(firstProblem.reason);
       }
     }
 
     if (weekMinutes(input.days) > warWeekMaxMinutes) {
-      return yield* validationError("The week total is too large.");
+      return yield* ojtRecordsValidationError("war_week_total_too_large");
     }
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.saveWarDraft({
-      actorId: input.actor.userId,
-      days: input.days.map((day) => ({
-        ...day,
-        workDate: new Date(day.workDate).toISOString(),
-      })),
-      department: trimmedOrNull(input.department),
-      supervisorContact: trimmedOrNull(input.supervisorContact),
-      supervisorName: trimmedOrNull(input.supervisorName),
-      weekStart: weekStart.toISOString(),
-    });
+    return yield* inOjtRecordsTransaction(
+      "save_draft",
+      repository.saveWarDraft({
+        actorId: input.actor.userId,
+        days: input.days.map((day) => ({
+          ...day,
+          workDate: new Date(day.workDate).toISOString(),
+        })),
+        department: trimmedOrNull(input.department),
+        supervisorContact: trimmedOrNull(input.supervisorContact),
+        supervisorName: trimmedOrNull(input.supervisorName),
+        weekStart: weekStart.toISOString(),
+      })
+    );
   }
 );
 
@@ -114,10 +116,14 @@ export const deleteWarDraft = Effect.fn("ojt-records.deleteWarDraft")(
     const repository = yield* RecordsWorkflowRepository;
     const weekStart = weekStartOf(input.weekStart);
 
-    return yield* repository.deleteWarDraft({
-      actorId: input.actor.userId,
-      weekStart: weekStart === null ? "Invalid Date" : weekStart.toISOString(),
-    });
+    return yield* inOjtRecordsTransaction(
+      "delete_draft",
+      repository.deleteWarDraft({
+        actorId: input.actor.userId,
+        weekStart:
+          weekStart === null ? "Invalid Date" : weekStart.toISOString(),
+      })
+    );
   }
 );
 
@@ -137,27 +143,36 @@ export const submitSignedWar = Effect.fn("ojt-records.submitSignedWar")(
     const hash = input.contentSha256.trim().toLowerCase();
 
     if (!contentHashPattern.test(hash)) {
-      return yield* validationError("The file hash is not valid.");
+      return yield* ojtRecordsValidationError("war_hash_invalid", {
+        field: "contentSha256",
+      });
     }
 
     const weekStart = weekStartOf(input.weekStart);
 
     if (weekStart === null) {
-      return yield* validationError("Enter the week start date.");
+      return yield* ojtRecordsValidationError("war_week_start_required", {
+        field: "weekStart",
+      });
     }
 
     if (input.documentId.trim().length === 0) {
-      return yield* validationError("Attach the signed report.");
+      return yield* ojtRecordsValidationError("signed_report_required", {
+        field: "documentId",
+      });
     }
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.submitSignedWar({
-      actorId: input.actor.userId,
-      contentSha256: hash,
-      documentId: input.documentId.trim(),
-      weekStart: weekStart.toISOString(),
-    });
+    return yield* inOjtRecordsTransaction(
+      "submit_signed_report",
+      repository.submitSignedWar({
+        actorId: input.actor.userId,
+        contentSha256: hash,
+        documentId: input.documentId.trim(),
+        weekStart: weekStart.toISOString(),
+      })
+    );
   }
 );
 
@@ -181,28 +196,35 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
       const minutes = input.recordedMinutes ?? -1;
 
       if (!Number.isInteger(minutes) || minutes < 0) {
-        return yield* validationError("Enter the signed minutes.");
+        return yield* ojtRecordsValidationError("signed_minutes_required", {
+          field: "recordedMinutes",
+        });
       }
 
       if (minutes > warWeekMaxMinutes) {
-        return yield* validationError("The signed minutes are too large.");
+        return yield* ojtRecordsValidationError("signed_minutes_too_large", {
+          field: "recordedMinutes",
+        });
       }
     } else if ((input.reason ?? "").trim().length < 5) {
-      return yield* validationError(
-        "Write a reason with 5 characters or more."
-      );
+      return yield* ojtRecordsValidationError("reason_too_short", {
+        field: "reason",
+      });
     }
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.decideWar({
-      actor: input.actor,
-      decision: input.decision,
-      reason: input.reason?.trim() ?? "",
-      recordedMinutes:
-        input.decision === "record" ? (input.recordedMinutes ?? null) : null,
-      submissionId: input.submissionId,
-    });
+    return yield* inOjtRecordsTransaction(
+      "save_report_decision",
+      repository.decideWar({
+        actor: input.actor,
+        decision: input.decision,
+        reason: input.reason?.trim() ?? "",
+        recordedMinutes:
+          input.decision === "record" ? (input.recordedMinutes ?? null) : null,
+        submissionId: input.submissionId,
+      })
+    );
   }
 );
 

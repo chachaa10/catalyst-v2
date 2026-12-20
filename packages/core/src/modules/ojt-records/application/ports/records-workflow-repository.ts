@@ -1,8 +1,3 @@
-import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { Context } from "effect";
-import type { Effect } from "effect";
-
 import type {
   HoursProgress,
   NarrativeDecision,
@@ -11,6 +6,12 @@ import type {
   WarDecision,
   WarSubmissionStatus,
 } from "@core/modules/ojt-records/domain/records-workflow";
+import type { Actor } from "@core/shared/actor";
+import type { TransactionService } from "@core/shared/transaction";
+import { Context } from "effect";
+import type { Effect } from "effect";
+
+import type { OjtRecordsError } from "../ojt-records-errors";
 
 export interface JournalRow {
   body: string;
@@ -77,44 +78,52 @@ export interface RecordsWorkflowRepositoryContract {
     decision: NarrativeDecision;
     reason: string;
     submissionId: string;
-  }) => Effect.Effect<NarrativeRow, AppError>;
+  }) => Effect.Effect<NarrativeRow, OjtRecordsError, TransactionService>;
   readonly decideWar: (input: {
     actor: Actor;
     decision: WarDecision;
     reason: string;
     recordedMinutes: number | null;
     submissionId: string;
-  }) => Effect.Effect<WarSubmissionRow, AppError>;
+  }) => Effect.Effect<WarSubmissionRow, OjtRecordsError, TransactionService>;
   readonly deleteJournalEntry: (input: {
     actorId: string;
     entryId: string;
-  }) => Effect.Effect<{ id: string }, AppError>;
+  }) => Effect.Effect<{ id: string }, OjtRecordsError, TransactionService>;
   readonly deleteWarDraft: (input: {
     actorId: string;
     weekStart: string;
-  }) => Effect.Effect<{ placementId: string }, AppError>;
+  }) => Effect.Effect<
+    { placementId: string },
+    OjtRecordsError,
+    TransactionService
+  >;
   readonly getProgress: (input: {
     actor: Actor;
     placementId: string;
-  }) => Effect.Effect<PlacementProgress | null, AppError>;
+  }) => Effect.Effect<
+    PlacementProgress | null,
+    OjtRecordsError,
+    TransactionService
+  >;
   readonly listJournal: (input: {
     actorId: string;
-  }) => Effect.Effect<JournalRow[], AppError>;
+  }) => Effect.Effect<JournalRow[], OjtRecordsError, TransactionService>;
   readonly listNarratives: (input: {
     actor: Actor;
-  }) => Effect.Effect<NarrativeRow[], AppError>;
+  }) => Effect.Effect<NarrativeRow[], OjtRecordsError, TransactionService>;
   readonly listWarQueue: (input: {
     actor: Actor;
-  }) => Effect.Effect<WarQueueRow[], AppError>;
+  }) => Effect.Effect<WarQueueRow[], OjtRecordsError, TransactionService>;
   readonly listWarReports: (input: {
     actorId: string;
-  }) => Effect.Effect<WarReportRow[], AppError>;
+  }) => Effect.Effect<WarReportRow[], OjtRecordsError, TransactionService>;
   readonly saveJournalEntry: (input: {
     actorId: string;
     body: string;
     entryDate: string;
     entryId: string | null;
-  }) => Effect.Effect<JournalRow, AppError>;
+  }) => Effect.Effect<JournalRow, OjtRecordsError, TransactionService>;
   readonly saveWarDraft: (input: {
     actorId: string;
     days: readonly WarDayInput[];
@@ -122,18 +131,18 @@ export interface RecordsWorkflowRepositoryContract {
     supervisorContact: string | null;
     supervisorName: string | null;
     weekStart: string;
-  }) => Effect.Effect<WarReportRow, AppError>;
+  }) => Effect.Effect<WarReportRow, OjtRecordsError, TransactionService>;
   readonly submitNarrative: (input: {
     actorId: string;
     documentId: string;
     placementId: string;
-  }) => Effect.Effect<NarrativeRow, AppError>;
+  }) => Effect.Effect<NarrativeRow, OjtRecordsError, TransactionService>;
   readonly submitSignedWar: (input: {
     actorId: string;
     contentSha256: string;
     documentId: string;
     weekStart: string;
-  }) => Effect.Effect<WarSubmissionRow, AppError>;
+  }) => Effect.Effect<WarSubmissionRow, OjtRecordsError, TransactionService>;
 }
 
 export class RecordsWorkflowRepository extends Context.Service<

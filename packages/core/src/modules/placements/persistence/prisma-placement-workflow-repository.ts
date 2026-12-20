@@ -8,6 +8,12 @@ import {
   studentNoticeEvent,
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
+import {
+  placementConflictError,
+  placementNotFoundError,
+  placementValidationError,
+} from "@core/modules/placements/application/placement-errors";
+import type { PlacementValidationReason } from "@core/modules/placements/application/placement-errors";
 import type {
   ClearanceEvidenceInput,
   ClearanceRow,
@@ -18,52 +24,29 @@ import type {
   ClearanceEvidenceKind,
 } from "@core/modules/placements/domain/lcc-workflow";
 import {
-  clearanceDecisionIsComplete,
+  clearanceDecisionProblemReason,
   clearanceEvidenceKinds,
 } from "@core/modules/placements/domain/lcc-workflow";
 import type { PlacementStatusView } from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
-import {
-  AppError,
-  conflictError as appConflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+import { asPlacementError } from "./persistence-errors";
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
+type TransactionClient = DatabaseClient;
 
-const conflictError = (message: string) => failWith(appConflictError(message));
+const conflictError = placementConflictError;
+const notFoundError = placementNotFoundError;
+const validationError = placementValidationError;
 
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
-
-const validationError = (message: string) =>
-  failWith(appValidationError(message));
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
-
-const requireBigInt = (value: string, message: string) => {
+const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   const parsed = toBigIntId(value);
 
   if (parsed === null) {
-    throw validationError(message);
+    throw validationError(reason);
   }
 
   return parsed;
@@ -136,7 +119,7 @@ const resolveFile = async (client: TransactionClient, slug: string) => {
   });
 
   if (file === null) {
-    throw validationError("Choose the file again.");
+    throw validationError("evidence_file_invalid");
   }
 
   return file;
@@ -149,11 +132,11 @@ const requireOwnedCleanFile = async (
   const file = await resolveFile(client, input.slug);
 
   if (file.uploadedById !== input.uploaderId) {
-    throw validationError("Each file must belong to you.");
+    throw validationError("evidence_not_owned");
   }
 
   if (file.scanStatus !== "clean") {
-    throw conflictError("The file is not ready for review.");
+    throw conflictError("file_not_ready_review");
   }
 
   return file;
@@ -212,7 +195,7 @@ const readPlacementBySlug = async (client: TransactionClient, slug: string) => {
   });
 
   if (placement === null) {
-    throw notFoundError("Placement not found.");
+    throw notFoundError("placement");
   }
 
   return placement;
@@ -256,7 +239,7 @@ const latestEnrollmentFor = async (
   });
 
   if (enrollment === null) {
-    throw conflictError("The student holds no active enrollment.");
+    throw conflictError("student_no_active_enrollment");
   }
 
   return enrollment;
@@ -675,7 +658,7 @@ const readSubmission = async (client: TransactionClient, slug: string) => {
   });
 
   if (record === null) {
-    throw notFoundError("Submission not found.");
+    throw notFoundError("submission");
   }
 
   return record;
@@ -705,7 +688,7 @@ const validateEvidence = async (
 
   for (const kind of clearanceEvidenceKinds) {
     if (!kinds.has(kind)) {
-      throw validationError(`Attach the ${kind.replaceAll("_", " ")} file.`);
+      throw validationError("evidence_required", { kind });
     }
   }
 
@@ -760,7 +743,7 @@ const createPortalPlacement = async (
         });
 
   if (enrollment === null) {
-    throw validationError("The student record is missing.");
+    throw validationError("student_record_missing");
   }
 
   const programId =
@@ -768,7 +751,7 @@ const createPortalPlacement = async (
     input.application.posting.postingPrograms[0]?.programId;
 
   if (programId === undefined || programId === null) {
-    throw validationError("The student record is missing.");
+    throw validationError("student_record_missing");
   }
 
   const program = await client.program.findUnique({
@@ -777,7 +760,7 @@ const createPortalPlacement = async (
   });
 
   if (program === null) {
-    throw validationError("The student record is missing.");
+    throw validationError("student_record_missing");
   }
 
   const adviserId = await adviserIdForScope(client, {
@@ -836,11 +819,11 @@ const placementForApplication = async (
   });
 
   if (application === null || application.studentId !== input.studentId) {
-    throw notFoundError("Application not found.");
+    throw notFoundError("application");
   }
 
   if (application.status !== "offer_accepted") {
-    throw conflictError("The offer is not accepted yet.");
+    throw conflictError("placement_offer_not_accepted");
   }
 
   const existing = await client.placement.findUnique({
@@ -987,7 +970,7 @@ const receiptForExistingClearance = (existing: SubmissionRecord | null) => {
   }
 
   if (existing.status === "approved") {
-    throw conflictError("The folder already holds a clearance.");
+    throw conflictError("clearance_already_exists");
   }
 
   return null;
@@ -1190,10 +1173,7 @@ const requestClearanceTx = async (
   tx: TransactionClient,
   input: RequestClearanceInput
 ) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const files = await validateEvidence(tx, {
     evidence: input.evidence,
@@ -1203,7 +1183,7 @@ const requestClearanceTx = async (
   const acceptance = files.find((row) => row.kind === "company_acceptance");
 
   if (acceptance === undefined) {
-    throw validationError("Attach the company acceptance file.");
+    throw validationError("evidence_required", { kind: "company_acceptance" });
   }
 
   const applicationSlug = optionalText(input.applicationId);
@@ -1401,7 +1381,7 @@ const decideClearanceTx = async (
   const record = await readSubmission(tx, input.clearanceId);
 
   if (!record.requirement.slug.startsWith("clearance-folder")) {
-    throw notFoundError("Clearance folder not found.");
+    throw notFoundError("clearance_folder");
   }
 
   const actorId = actorBigInt(input.actor);
@@ -1411,25 +1391,23 @@ const decideClearanceTx = async (
     record.placement.adviserId === null ||
     record.placement.adviserId !== actorId
   ) {
-    throw notFoundError("Clearance folder not found.");
+    throw notFoundError("clearance_folder");
   }
 
   if (record.status !== "submitted" && record.status !== "under_review") {
-    throw conflictError("The folder holds no copy that waits for a check.");
+    throw conflictError("clearance_no_pending_copy");
   }
 
   const latestRevision = latestRevisionOf(record);
 
   if (input.expectedRevision !== latestRevision) {
-    throw conflictError(
-      `A newer copy arrived. Revision ${latestRevision} waits for a check.`
-    );
+    throw conflictError("clearance_revision_newer", { latestRevision });
   }
 
   const startsAt = optionalDate(input.startsAt);
   const endsAt = optionalDate(input.endsAt);
 
-  const problem = clearanceDecisionIsComplete({
+  const problem = clearanceDecisionProblemReason({
     decision: input.decision,
     endsAt,
     reason: input.reason,
@@ -1454,9 +1432,7 @@ const decideClearanceTx = async (
   }
 
   if (startsAt === null || endsAt === null) {
-    throw validationError(
-      "Enter the start and end dates from the acceptance form."
-    );
+    throw validationError("clearance_dates_required");
   }
 
   return await clearClearanceDecisionTx(tx, {
@@ -1481,18 +1457,18 @@ const reassignAdviserTx = async (
   }
 ) => {
   const placement = await readPlacementBySlug(tx, input.placementId);
-  const adviserId = requireBigInt(input.adviserId, "Choose the new adviser.");
+  const adviserId = requireBigInt(input.adviserId, "reassign_adviser_required");
 
   if (
     placement.status === "completed" ||
     placement.status === "cancelled" ||
     placement.status === "terminated"
   ) {
-    throw conflictError("Only an active placement moves.");
+    throw conflictError("placement_not_active_move");
   }
 
   if (placement.adviserId === adviserId) {
-    throw conflictError("The placement already holds this adviser.");
+    throw conflictError("placement_adviser_unchanged");
   }
 
   const adviser = await tx.user.findUnique({
@@ -1513,7 +1489,7 @@ const reassignAdviserTx = async (
     adviser.status !== "active" ||
     !hasScopeAssignment
   ) {
-    throw validationError("Choose an adviser of this school.");
+    throw validationError("adviser_scope_invalid");
   }
 
   const fromAdviserId =
@@ -1603,38 +1579,32 @@ const listClearancesFor = async (
   return records.map(toClearanceRow);
 };
 
-export const createPrismaPlacementWorkflowRepository = (db: Database) =>
+const buildPrismaPlacementWorkflowRepository = (db: Database) =>
   ({
     decideClearance: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the folder check."),
-        try: async () =>
-          await db.$transaction(
-            async (tx) => await decideClearanceTx(tx, input)
-          ),
+        catch: (cause) => asPlacementError(cause, "save_folder_check"),
+        try: async () => await decideClearanceTx(db, input),
       }),
 
     reassignAdviser: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not reassign the adviser."),
-        try: async () =>
-          await db.$transaction(
-            async (tx) => await reassignAdviserTx(tx, input)
-          ),
+        catch: (cause) => asPlacementError(cause, "reassign_adviser"),
+        try: async () => await reassignAdviserTx(db, input),
       }),
 
     requestClearance: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not submit the folder."),
-        try: async () =>
-          await db.$transaction(
-            async (tx) => await requestClearanceTx(tx, input)
-          ),
+        catch: (cause) => asPlacementError(cause, "submit_folder"),
+        try: async () => await requestClearanceTx(db, input),
       }),
 
     listClearances: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the folders."),
+        catch: (cause) => asPlacementError(cause, "read_folders"),
         try: async () => await listClearancesFor(db, input),
       }),
   }) satisfies PlacementWorkflowRepositoryContract;
+
+export const createPrismaPlacementWorkflowRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaPlacementWorkflowRepository);

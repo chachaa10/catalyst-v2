@@ -3,7 +3,14 @@ import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { AppLayerOptions, AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Data, Effect, ManagedRuntime, Option, Predicate, Schema } from "effect";
+import {
+  Data,
+  Effect,
+  ManagedRuntime,
+  Option,
+  Predicate,
+  Schema,
+} from "effect";
 
 import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 

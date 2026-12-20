@@ -10,25 +10,19 @@ import type {
   OjtTimeRecordFacts,
   OjtWeeklyReportFacts,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
-import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
+import { asOjtRecordsError } from "./persistence-errors";
 
 const isoOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : value.toISOString();
 
 const dateKeyOf = (value: Date | null | undefined) =>
-  value === null || value === undefined ? null : value.toISOString().slice(0, 10);
+  value === null || value === undefined
+    ? null
+    : value.toISOString().slice(0, 10);
 
 const requiredDateKeyOf = (value: Date) => value.toISOString().slice(0, 10);
 
@@ -122,6 +116,7 @@ const hoursFromGrouped = (
       approvedMinutes: 0,
       pendingMinutes: 0,
     };
+
     const minutes = row._sum.renderedMinutes ?? 0;
 
     if (row.status === "approved") {
@@ -205,10 +200,8 @@ const detailTimeRecordOrderBy: Prisma.TimeRecordOrderByWithRelationInput[] = [
   { id: "asc" },
 ];
 
-const detailWeeklyReportOrderBy: Prisma.WeeklyReportOrderByWithRelationInput[] = [
-  { weekStartDate: "asc" },
-  { id: "asc" },
-];
+const detailWeeklyReportOrderBy: Prisma.WeeklyReportOrderByWithRelationInput[] =
+  [{ weekStartDate: "asc" }, { id: "asc" }];
 
 const detailPlacementSelect = {
   adviser: { select: { name: true } },
@@ -314,7 +307,9 @@ type DetailPlacementRecord = Prisma.PlacementGetPayload<{
 }>;
 
 type DetailTimeRecord = DetailPlacementRecord["timeRecords"][number];
+
 type DetailWeeklyReport = DetailPlacementRecord["weeklyReports"][number];
+
 type DetailSubmission = DetailPlacementRecord["documentSubmissions"][number];
 
 const documentFileFactOf = (
@@ -397,6 +392,7 @@ const detailFactOf = (input: {
 }): OjtRecordsDetailFacts => {
   const { record } = input;
   const hours = hoursFromRows(record.timeRecords);
+
   const priorPlacements = input.priorRecords.map((prior) =>
     overviewFactOf(prior, input.priorHours.get(prior.id) ?? emptyHours)
   );
@@ -437,12 +433,11 @@ const detailFactOf = (input: {
   };
 };
 
-export const createPrismaOjtRecordsRepository = (db: Database) =>
+const buildPrismaOjtRecordsRepository = (db: Database) =>
   ({
     readStudentRecordsDetail: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the placement records."),
+        catch: (cause) => asOjtRecordsError(cause, "read_placement_records"),
         try: async (): Promise<OjtRecordsDetailFacts | null> => {
           const studentId = toBigIntId(input.userId);
 
@@ -478,6 +473,7 @@ export const createPrismaOjtRecordsRepository = (db: Database) =>
           ]);
 
           const priorIds = priorRecords.map((prior) => prior.id);
+
           const grouped =
             priorIds.length === 0
               ? []
@@ -486,6 +482,7 @@ export const createPrismaOjtRecordsRepository = (db: Database) =>
                   by: ["placementId", "status"],
                   where: { placementId: { in: priorIds } },
                 });
+
           const priorHours = hoursFromGrouped(grouped);
 
           return detailFactOf({
@@ -498,8 +495,7 @@ export const createPrismaOjtRecordsRepository = (db: Database) =>
       }),
     readStudentRecordsOverview: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the OJT records."),
+        catch: (cause) => asOjtRecordsError(cause, "read_ojt_records"),
         try: async (): Promise<OjtRecordsOverviewFacts> => {
           const studentId = toBigIntId(input.userId);
 
@@ -523,6 +519,7 @@ export const createPrismaOjtRecordsRepository = (db: Database) =>
               where: { studentId },
             }),
           ]);
+
           const hours = hoursFromGrouped(grouped);
 
           return {
@@ -534,3 +531,6 @@ export const createPrismaOjtRecordsRepository = (db: Database) =>
         },
       }),
   }) satisfies Parameters<typeof OjtRecordsRepository.of>[0];
+
+export const createPrismaOjtRecordsRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaOjtRecordsRepository);

@@ -33,6 +33,39 @@ export const withActiveDatabase = <A, E, R>(
     return yield* use(db);
   });
 
+type RepositoryMethod = (
+  ...args: readonly unknown[]
+) => Effect.Effect<unknown, unknown>;
+
+export const repositoryOnActiveDatabase = <T extends object>(
+  build: (db: Database) => T
+): T =>
+  new Proxy({} as T, {
+    get(_target, property) {
+      if (typeof property !== "string" || property === "then") {
+        return;
+      }
+
+      return (...args: readonly unknown[]) =>
+        withActiveDatabase((db) => {
+          const methods = build(db as Database) as Record<
+            string,
+            RepositoryMethod
+          >;
+
+          const method = methods[property];
+
+          if (method === undefined) {
+            return Effect.sync(() => {
+              throw new TypeError(`Unknown repository method: ${property}`);
+            });
+          }
+
+          return method(...args);
+        });
+    },
+  });
+
 class RollbackSignal extends Error {}
 
 export const withTransaction = <A, E, R>(

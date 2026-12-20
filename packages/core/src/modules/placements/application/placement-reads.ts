@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import { hoursGate } from "@core/modules/ojt-records/ojt-records.public";
 import {
   redactDraftText,
@@ -13,19 +12,17 @@ import type {
   WarWeekView,
 } from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
-import {
-  forbiddenError as forbiddenAppError,
-  notFoundError as notFoundAppError,
-} from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementForbiddenError,
+  placementNotFoundError,
+} from "./placement-errors";
 import { PlacementReadsRepository } from "./ports/placement-reads-repository";
 
-const forbiddenError = (message: string) =>
-  Effect.fail(forbiddenAppError(message));
-
-const notFoundError = (message: string) =>
-  Effect.fail(notFoundAppError(message));
+const forbiddenError = placementForbiddenError;
+const notFoundError = placementNotFoundError;
 
 const isAdviser = (actor: Actor) => actor.role === "adviser";
 const isStudent = (actor: Actor) => actor.role === "student";
@@ -41,9 +38,7 @@ export const readStudentPlacement = Effect.fn(
   });
 
   if (!isStudent(input.actor)) {
-    return yield* forbiddenError(
-      "The student placement read belongs to the student account."
-    );
+    return yield* forbiddenError("student_placement_read_student_only");
   }
 
   const repository = yield* PlacementReadsRepository;
@@ -53,7 +48,7 @@ export const readStudentPlacement = Effect.fn(
   });
 
   if (!placement) {
-    return yield* notFoundError("The student holds no placement.");
+    return yield* notFoundError("student_no_placement");
   }
 
   return placement satisfies StudentPlacementView;
@@ -81,9 +76,7 @@ export const readSectionContexts = Effect.fn("placements.readSectionContexts")(
       })) satisfies SectionCourseContext[];
     }
 
-    return yield* forbiddenError(
-      "The section context belongs to a role account."
-    );
+    return yield* forbiddenError("section_context_role_account");
   }
 );
 
@@ -103,12 +96,12 @@ export const listWarWeeks = Effect.fn("placements.listWarWeeks")(
       const own = yield* ownPlacement(input.actor);
 
       if (own.id !== input.placementId) {
-        return yield* notFoundError("Placement not found.");
+        return yield* notFoundError("placement");
       }
     }
 
     if (!(isAdviser(input.actor) || isStudent(input.actor))) {
-      return yield* forbiddenError("The week list belongs to a role account.");
+      return yield* forbiddenError("week_list_role_account");
     }
 
     const weeks = yield* repository.listWarWeeks({
@@ -122,7 +115,7 @@ export const listWarWeeks = Effect.fn("placements.listWarWeeks")(
       });
 
       if (!placements.some((row) => row.id === input.placementId)) {
-        return yield* notFoundError("Placement not found.");
+        return yield* notFoundError("placement");
       }
     }
 
@@ -141,7 +134,7 @@ export const readWarWeek = Effect.fn("placements.readWarWeek")(
     });
 
     if (!(isAdviser(input.actor) || isStudent(input.actor))) {
-      return yield* forbiddenError("The week read belongs to a role account.");
+      return yield* forbiddenError("week_read_role_account");
     }
 
     const repository = yield* PlacementReadsRepository;
@@ -152,14 +145,14 @@ export const readWarWeek = Effect.fn("placements.readWarWeek")(
     });
 
     if (!week) {
-      return yield* notFoundError("Weekly report not found.");
+      return yield* notFoundError("weekly_report");
     }
 
     if (isStudent(input.actor)) {
       const own = yield* ownPlacement(input.actor);
 
       if (week.placementId !== own.id) {
-        return yield* notFoundError("Weekly report not found.");
+        return yield* notFoundError("weekly_report");
       }
     }
 
@@ -178,9 +171,7 @@ export const listWarSubmissions = Effect.fn("placements.listWarSubmissions")(
     });
 
     if (!(isAdviser(input.actor) || isStudent(input.actor))) {
-      return yield* forbiddenError(
-        "The revision history belongs to a role account."
-      );
+      return yield* forbiddenError("revision_history_role_account");
     }
 
     const repository = yield* PlacementReadsRepository;
@@ -191,7 +182,7 @@ export const listWarSubmissions = Effect.fn("placements.listWarSubmissions")(
     });
 
     if (rows.length === 0) {
-      return yield* notFoundError("Weekly report not found.");
+      return yield* notFoundError("weekly_report");
     }
 
     if (isStudent(input.actor)) {
@@ -203,7 +194,7 @@ export const listWarSubmissions = Effect.fn("placements.listWarSubmissions")(
       });
 
       if (!week || week.placementId !== own.id) {
-        return yield* notFoundError("Weekly report not found.");
+        return yield* notFoundError("weekly_report");
       }
     }
 
@@ -223,16 +214,14 @@ export const listNarrativeHistory = Effect.fn(
   });
 
   if (!(isAdviser(input.actor) || isStudent(input.actor))) {
-    return yield* forbiddenError(
-      "The report history belongs to a role account."
-    );
+    return yield* forbiddenError("report_history_role_account");
   }
 
   if (isStudent(input.actor)) {
     const own = yield* ownPlacement(input.actor);
 
     if (own.id !== input.placementId) {
-      return yield* notFoundError("Placement not found.");
+      return yield* notFoundError("placement");
     }
   }
 
@@ -255,9 +244,7 @@ export const listAdviserPlacements = Effect.fn(
   });
 
   if (!isAdviser(input.actor)) {
-    return yield* forbiddenError(
-      "The adviser list belongs to the adviser account."
-    );
+    return yield* forbiddenError("adviser_list_adviser_only");
   }
 
   const repository = yield* PlacementReadsRepository;
@@ -279,9 +266,7 @@ export const readAdviserPlacement = Effect.fn(
   });
 
   if (!isAdviser(input.actor)) {
-    return yield* forbiddenError(
-      "The adviser detail belongs to the adviser account."
-    );
+    return yield* forbiddenError("adviser_detail_adviser_only");
   }
 
   const repository = yield* PlacementReadsRepository;
@@ -293,7 +278,7 @@ export const readAdviserPlacement = Effect.fn(
   const placement = rows.find((row) => row.id === input.placementId);
 
   if (!placement) {
-    return yield* notFoundError("Placement not found.");
+    return yield* notFoundError("placement");
   }
 
   const warWeeks = yield* repository.listWarWeeks({
@@ -324,7 +309,7 @@ export const readAdviserQueue = Effect.fn("placements.readAdviserQueue")(
     });
 
     if (!isAdviser(input.actor)) {
-      return yield* forbiddenError("The queue belongs to the adviser account.");
+      return yield* forbiddenError("queue_adviser_only");
     }
 
     yield* authorize({
@@ -359,7 +344,7 @@ const ownPlacement = Effect.fn("placements.ownPlacement")(
     });
 
     if (!placement) {
-      return yield* notFoundError("The student holds no placement.");
+      return yield* notFoundError("student_no_placement");
     }
 
     return placement;

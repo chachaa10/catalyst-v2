@@ -10,6 +10,11 @@ import {
   inboxSendSchema,
   notificationValidationError,
 } from "@catalyst-v2/core/notifications";
+import {
+  ojtRecordsConflictError,
+  ojtRecordsDatabaseError,
+} from "@catalyst-v2/core/ojt-records";
+import { placementValidationError } from "@catalyst-v2/core/placements";
 import { isHttpError, redirect } from "@sveltejs/kit";
 import { Data, Effect, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -776,5 +781,51 @@ describe("OJT failure transport", () => {
 
     expect(isHttpError(thrown)).toBeTruthy();
     expect(isHttpError(thrown) ? thrown.status : null).toBe(404);
+  });
+});
+
+describe("placement and ojt-records module failure mapping", () => {
+  it("maps a placement validation error with field errors", () => {
+    expect(
+      diagnose(
+        placementValidationError("reason_too_short", { field: "reason" })
+      )
+    ).toStrictEqual({
+      case: "fail",
+      code: "VALIDATION",
+      fieldErrors: { reason: "Write a reason with 5 characters or more." },
+      message: "Write a reason with 5 characters or more.",
+      status: 400,
+    });
+  });
+
+  it("maps an ojt-records conflict error to its presentation copy", () => {
+    expect(diagnose(ojtRecordsConflictError("time_date_taken"))).toStrictEqual({
+      case: "fail",
+      code: "CONFLICT",
+      message:
+        "This date already has a time record. Edit the existing record instead.",
+      status: 409,
+    });
+  });
+
+  it("logs an ojt-records database cause and keeps a plain message", () => {
+    const logged = vi.spyOn(console, "error");
+
+    try {
+      const cause = new Error("raw database detail");
+
+      const failure = diagnose(
+        ojtRecordsDatabaseError("save_time_record", cause)
+      );
+
+      expect(failure.code).toBe("DATABASE");
+      expect(failure.status).toBe(500);
+      expect(failure.message).toBe("Could not save the time record.");
+      expect(failure.message).not.toContain("raw database detail");
+      expect(logged).toHaveBeenCalledWith("[humanize-error]", cause);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

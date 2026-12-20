@@ -14,15 +14,16 @@ import type {
 } from "@core/modules/placements/application/ports/placements-repository";
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
 import { canEndPlacement } from "@core/modules/placements/domain/placement-policy";
-import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import { asPlacementError } from "./persistence-errors";
 
 type PlacementsRepositoryPort = typeof PlacementsRepositoryKey.Service;
 
-type PlacementTransaction = Parameters<
-  Parameters<Database["$transaction"]>[0]
->[0];
+type PlacementTransaction = DatabaseClient;
 
 type Client = Pick<
   Database,
@@ -280,32 +281,31 @@ const getPlacementFor = async (
   db: Database,
   id: string,
   viewer: PlacementViewer
-) =>
-  await db.$transaction(async (tx) => {
-    const scope = await scopeFor(db, viewer);
+) => {
+  const scope = await scopeFor(db, viewer);
 
-    const row = await tx.placement.findFirst({
-      select: placementSelect,
-      where: { ...scope, slug: id },
-    });
-
-    if (row === null) {
-      return null;
-    }
-
-    const names = await adviserNamesFor(
-      tx,
-      row.adviserId === null ? [] : [row.adviserId]
-    );
-
-    return await toDetail(
-      tx,
-      row,
-      row.adviserId === null
-        ? "Unknown adviser"
-        : (names.get(row.adviserId) ?? "Unknown adviser")
-    );
+  const row = await db.placement.findFirst({
+    select: placementSelect,
+    where: { ...scope, slug: id },
   });
+
+  if (row === null) {
+    return null;
+  }
+
+  const names = await adviserNamesFor(
+    db,
+    row.adviserId === null ? [] : [row.adviserId]
+  );
+
+  return await toDetail(
+    db,
+    row,
+    row.adviserId === null
+      ? "Unknown adviser"
+      : (names.get(row.adviserId) ?? "Unknown adviser")
+  );
+};
 
 const listAdvisersFor = async (db: Database) => {
   const rows = await db.user.findMany({
@@ -383,38 +383,32 @@ const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
   );
 };
 
-export const createPrismaPlacementsRepository = (db: Database) =>
+const buildPrismaPlacementsRepository = (db: Database) =>
   ({
     endPlacement: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not write the placement."),
-        try: async () =>
-          await db.$transaction(async (tx) => await endPlacementTx(tx, input)),
+        catch: (cause) => asPlacementError(cause, "write_placement"),
+        try: async () => await endPlacementTx(db, input),
       }),
 
     getPlacement: (id, viewer) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the placement."),
+        catch: (cause) => asPlacementError(cause, "read_placement"),
         try: async () => await getPlacementFor(db, id, viewer),
       }),
 
-    listAdvisers: Effect.tryPromise({
-      catch: () => databaseError("Could not read the advisers."),
-      try: async () => await listAdvisersFor(db),
-    }),
+    listAdvisers: () =>
+      Effect.tryPromise({
+        catch: (cause) => asPlacementError(cause, "read_advisers"),
+        try: async () => await listAdvisersFor(db),
+      }),
 
     listPlacements: (query) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read placements."),
+        catch: (cause) => asPlacementError(cause, "read_placements"),
         try: async () => await listPlacementsFor(db, query),
       }),
   }) satisfies PlacementsRepositoryPort;
+
+export const createPrismaPlacementsRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaPlacementsRepository);

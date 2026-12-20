@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   buildAnnouncementFeed,
   toAnnouncementFeedItem,
@@ -8,22 +7,22 @@ import type {
   AnnouncementFeedResult,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementConflictError,
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./placement-errors";
 import { AnnouncementFeedRepository } from "./ports/announcement-feed-repository";
+import { inPlacementTransaction } from "./transaction";
 
 const requireStudent = (actor: Actor) =>
   actor.role === "student"
     ? Effect.succeed(actor)
-    : Effect.fail(
-        forbiddenError("The announcement belongs to the student account.")
-      );
+    : Effect.fail(placementForbiddenError("announcement_student_only"));
 
 export const listStudentAnnouncements = Effect.fn(
   "placements.listStudentAnnouncements"
@@ -44,6 +43,7 @@ export const listStudentAnnouncements = Effect.fn(
 
   const repository = yield* AnnouncementFeedRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const { assignedAdviserId, records } =
     yield* repository.listStudentAnnouncementFeed({
       now,
@@ -74,14 +74,18 @@ export const markStudentAnnouncementRead = Effect.fn(
 
   const repository = yield* AnnouncementFeedRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
-  const found = yield* repository.markStudentAnnouncementRead({
-    now,
-    slug: input.slug,
-    userId: input.actor.userId,
-  });
+
+  const found = yield* inPlacementTransaction(
+    "read_announcement",
+    repository.markStudentAnnouncementRead({
+      now,
+      slug: input.slug,
+      userId: input.actor.userId,
+    })
+  );
 
   if (found === null) {
-    return yield* notFoundError("Announcement not found.");
+    return yield* placementNotFoundError("announcement");
   }
 
   return toAnnouncementFeedItem(
@@ -108,26 +112,28 @@ export const acknowledgeStudentAnnouncement = Effect.fn(
 
   const repository = yield* AnnouncementFeedRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
-  const result = yield* repository.acknowledgeStudentAnnouncement({
-    now,
-    slug: input.slug,
-    userId: input.actor.userId,
-  });
+
+  const result = yield* inPlacementTransaction(
+    "acknowledge_announcement",
+    repository.acknowledgeStudentAnnouncement({
+      now,
+      slug: input.slug,
+      userId: input.actor.userId,
+    })
+  );
 
   if (result.kind === "not_found") {
-    return yield* notFoundError("Announcement not found.");
+    return yield* placementNotFoundError("announcement");
   }
 
   if (result.kind === "not_required") {
-    return yield* validationError(
-      "This notice does not require acknowledgment."
+    return yield* placementValidationError(
+      "announcement_acknowledgment_not_required"
     );
   }
 
   if (result.kind === "not_active") {
-    return yield* conflictError(
-      "This notice is no longer active, so it cannot be acknowledged."
-    );
+    return yield* placementConflictError("announcement_not_active");
   }
 
   return toAnnouncementFeedItem(
@@ -154,6 +160,7 @@ export const readStudentAnnouncement = Effect.fn(
 
   const repository = yield* AnnouncementFeedRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const found = yield* repository.readStudentAnnouncementDetail({
     now,
     slug: input.slug,
@@ -161,7 +168,7 @@ export const readStudentAnnouncement = Effect.fn(
   });
 
   if (found === null) {
-    return yield* notFoundError("Announcement not found.");
+    return yield* placementNotFoundError("announcement");
   }
 
   return toAnnouncementFeedItem(
@@ -196,6 +203,7 @@ export const openStudentAnnouncementAttachment = Effect.fn(
 
   const repository = yield* AnnouncementFeedRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const access = yield* repository.openStudentAnnouncementAttachment({
     announcementSlug: input.announcementSlug,
     fileSlug: input.fileSlug,
@@ -204,13 +212,11 @@ export const openStudentAnnouncementAttachment = Effect.fn(
   });
 
   if (access.kind === "not_found") {
-    return yield* notFoundError("File not available.");
+    return yield* placementNotFoundError("announcement_file");
   }
 
   if (access.kind === "infected") {
-    return yield* conflictError(
-      "The file failed the safety scan and is not available."
-    );
+    return yield* placementConflictError("announcement_file_infected");
   }
 
   return {

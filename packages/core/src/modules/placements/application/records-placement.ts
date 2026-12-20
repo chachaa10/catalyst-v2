@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   deriveStudentRecordsPlacementView,
   deriveStudentScheduleView,
@@ -8,9 +7,10 @@ import type {
   StudentScheduleView,
 } from "@core/modules/placements/domain/records-placement-view";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError } from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import { placementForbiddenError } from "./placement-errors";
 import { RecordsPlacementRepository } from "./ports/records-placement-repository";
 
 const isStudent = (actor: Actor) => actor.role === "student";
@@ -26,12 +26,11 @@ export const readStudentPlacementDetail = Effect.fn(
   });
 
   if (!isStudent(input.actor)) {
-    return yield* forbiddenError(
-      "The student placement belongs to the student account."
-    );
+    return yield* placementForbiddenError("student_placement_student_only");
   }
 
   const repository = yield* RecordsPlacementRepository;
+
   const facts = yield* repository.readStudentPlacement({
     userId: input.actor.userId,
   });
@@ -58,15 +57,15 @@ export const readStudentSchedule = Effect.fn("placements.readStudentSchedule")(
     });
 
     if (!isStudent(input.actor)) {
-      return yield* forbiddenError(
-        "The student schedule belongs to the student account."
-      );
+      return yield* placementForbiddenError("student_schedule_student_only");
     }
 
     const repository = yield* RecordsPlacementRepository;
+
     const facts = yield* repository.readStudentSchedule({
       userId: input.actor.userId,
     });
+
     const now = input.now ?? (yield* DateTime.nowAsDate);
 
     return deriveStudentScheduleView(facts, now) satisfies StudentScheduleView;

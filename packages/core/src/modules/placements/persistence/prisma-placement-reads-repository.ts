@@ -12,9 +12,11 @@ import type {
   FileRef,
 } from "@core/modules/placements/domain/placement-views";
 import { warWeekStatus } from "@core/modules/placements/domain/placement-views";
-import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import { asPlacementError } from "./persistence-errors";
 
 type PlacementReadsRepositoryContract = PlacementReadsRepository["Service"];
 
@@ -28,16 +30,6 @@ type Client = Pick<
   | "timeRecord"
   | "weeklyReport"
 >;
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
 
 const placementStatusToDomain: (status: string) => PlacementStatusView = (
   status
@@ -859,66 +851,62 @@ const listAdviserQueueFor = async (db: Database, adviserId: string) => {
   };
 };
 
-export const createPrismaPlacementReadsRepository = (db: Database) =>
+const buildPrismaPlacementReadsRepository = (db: Database) =>
   ({
     listAdviserPlacements: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the adviser placements."),
+        catch: (cause) => asPlacementError(cause, "read_adviser_placements"),
         try: async () => await listAdviserPlacementsFor(db, input.adviserId),
       }),
 
     listAdviserSectionContexts: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the section courses."),
+        catch: (cause) => asPlacementError(cause, "read_section_courses"),
         try: async () => await listAdviserSectionContextsFor(db, input.userId),
       }),
 
     listAdviserQueue: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the adviser queue."),
+        catch: (cause) => asPlacementError(cause, "read_adviser_queue"),
         try: async () => await listAdviserQueueFor(db, input.adviserId),
       }),
 
     listNarrativeHistory: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the report history."),
+        catch: (cause) => asPlacementError(cause, "read_report_history"),
         try: async () => await listNarrativeHistoryFor(db, input),
       }),
 
     listStudentSectionContexts: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the section courses."),
+        catch: (cause) => asPlacementError(cause, "read_section_courses"),
         try: async () => await listStudentSectionContextsFor(db, input.userId),
       }),
 
     listWarSubmissions: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the signed revisions."),
+        catch: (cause) => asPlacementError(cause, "read_signed_revisions"),
         try: async () => await listWarSubmissionsFor(db, input),
       }),
 
     listWarWeeks: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the signed weeks."),
+        catch: (cause) => asPlacementError(cause, "read_signed_weeks"),
         try: async () => await listWarWeeksFor(db, input),
       }),
 
     readStudentPlacement: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the placement."),
+        catch: (cause) => asPlacementError(cause, "read_placement"),
         try: async () => await readStudentPlacementFor(db, input.userId),
       }),
 
     readWarWeek: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the weekly report."),
+        catch: (cause) => asPlacementError(cause, "read_weekly_report"),
         try: async () => await readWarWeekFor(db, input),
       }),
   }) satisfies PlacementReadsRepositoryContract;
+
+export const createPrismaPlacementReadsRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaPlacementReadsRepository);
