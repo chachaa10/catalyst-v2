@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import ToggleOnIcon from "@hugeicons/core-free-icons/ToggleOnIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
@@ -12,7 +14,14 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { formatCount, formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
+	import {
+		termFilterValues,
+		termListCell,
+		termListColumns,
+		termListResultLabel,
+		termListView,
+		syncTermFilterValues,
+	} from "#lib/admin/terms-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -23,33 +32,18 @@
 
 	let { data }: Props = $props();
 
-	let selectedState = $derived(data.state);
+	const view = $derived(termListView(data));
+
+	let selectedFilters = $state(untrack(() => termFilterValues(data)));
+
+	$effect(() => {
+		const next = termFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncTermFilterValues(selectedFilters, next);
+		});
+	});
 
 	type TermRow = (typeof data.page.rows)[number];
-
-	const columns = [
-		{ id: "name", label: "Name", value: (term: TermRow) => term.name },
-		{ id: "code", label: "Code", value: (term: TermRow) => term.code },
-		{ id: "state", label: "State", value: (term: TermRow) => (term.archived ? "Archived" : formatStatus(term.state)) },
-		{ id: "starts", label: "Starts", value: (term: TermRow) => formatDate(term.startsAt) },
-		{ id: "ends", label: "Ends", value: (term: TermRow) => formatDate(term.endsAt) },
-		{ id: "sections", label: "Sections", align: "right", value: (term: TermRow) => term.sectionCount },
-		{ id: "courses", label: "Courses", align: "right", value: (term: TermRow) => term.courseCount },
-		{ id: "students", label: "Students", align: "right", value: (term: TermRow) => term.studentCount },
-	] as const;
-
-	const archiveOptions = [
-		{ label: "Not archived", value: "" },
-		{ label: "Archived", value: "archived" },
-		{ label: "All", value: "all" },
-	];
-
-	const stateOptions = [
-		{ label: "All states", value: "" },
-		{ label: "Planned", value: "planned" },
-		{ label: "Active", value: "active" },
-		{ label: "Closed", value: "closed" },
-	];
 </script>
 
 <svelte:head>
@@ -69,15 +63,15 @@
 		searchLabel="Search terms (optional)"
 		searchPlaceholder="Search terms…"
 		status={data.archive}
-		statuses={archiveOptions}
-		hasActiveFilters={Boolean(data.state)}
+		statuses={view.archiveOptions}
+		hasActiveFilters={view.hasActiveFilters}
 	>
 		<FilterSelect
 			name="state"
 			label="Term state"
 			icon={ToggleOnIcon}
-			options={stateOptions}
-			bind:value={selectedState}
+			options={view.stateOptions}
+			bind:value={selectedFilters.state}
 		/>
 	</FilterBar>
 
@@ -87,41 +81,32 @@
 		{:else}
 			<FlexibleTable
 				rows={data.page.rows}
-				{columns}
+				columns={termListColumns}
 				rowKey={(term: TermRow) => term.id}
 				{cell}
 				label="Terms"
-				resultLabel={matchCount(data.page.total, "term")}
+				resultLabel={termListResultLabel(data.page.total)}
 				manual
 				statusColumn="state"
 			/>
 
 			{#snippet cell(term: TermRow, columnId: string)}
-				{#if columnId === "name"}
+				{@const display = termListCell(term, columnId)}
+				{#if display.kind === "link"}
 					<a
 						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
-						href={resolve("/(admin)/admin/terms/[id]", { id: term.id })}
+						href={resolve(toAppPath(display.href))}
 					>
-						{term.name}
+						{display.text}
 					</a>
-				{:else if columnId === "code"}
-					{term.code}
-				{:else if columnId === "state"}
-					{#if term.archived}
-						<StatusBadge label="Archived" tone="neutral" />
-					{:else}
-						<StatusBadge label={formatStatus(term.state)} />
-					{/if}
-				{:else if columnId === "starts"}
-					<span class="whitespace-nowrap tabular-nums">{formatDate(term.startsAt)}</span>
-				{:else if columnId === "ends"}
-					<span class="whitespace-nowrap tabular-nums">{formatDate(term.endsAt)}</span>
-				{:else if columnId === "sections"}
-					<span class="tabular-nums">{formatCount(term.sectionCount, "section")}</span>
-				{:else if columnId === "courses"}
-					<span class="tabular-nums">{formatCount(term.courseCount, "course")}</span>
-				{:else if columnId === "students"}
-					<span class="tabular-nums">{formatCount(term.studentCount, "student")}</span>
+				{:else if display.kind === "badge"}
+					<StatusBadge label={display.label} tone={display.tone} />
+				{:else if display.kind === "tabular"}
+					<span class="whitespace-nowrap tabular-nums">{display.text}</span>
+				{:else if display.kind === "numeric"}
+					<span class="tabular-nums">{display.text}</span>
+				{:else if display.kind === "text"}
+					{display.text}
 				{/if}
 			{/snippet}
 		{/if}

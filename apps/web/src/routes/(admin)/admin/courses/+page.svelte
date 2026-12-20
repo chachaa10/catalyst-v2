@@ -15,6 +15,14 @@
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import {
+		courseCell,
+		courseColumns,
+		courseEditButtonId,
+		courseEditorView,
+		courseSettingsOutcome,
+		courseSettingsSubmitLabel,
+	} from "#lib/admin/courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -27,65 +35,19 @@
 
 	type CourseRow = Extract<PageData["courses"], { ok: true }>["value"][number];
 
-	const columns = [
-		{
-			id: "course",
-			label: "Course",
-			fixed: true,
-			value: (course: CourseRow) => `${course.name} ${course.id}`,
-		},
-		{
-			id: "sections",
-			label: "Sections",
-			align: "right",
-			value: (course: CourseRow) => course.sectionCount ?? "",
-		},
-		{
-			id: "students",
-			label: "Students",
-			align: "right",
-			value: (course: CourseRow) => course.studentCount ?? "",
-		},
-		{
-			id: "livePlacements",
-			label: "Placements",
-			description: "Live placements",
-			align: "right",
-			value: (course: CourseRow) => course.livePlacementCount ?? "",
-		},
-		{
-			id: "requiredHours",
-			label: "Hours",
-			description: "Required OJT hours",
-			align: "right",
-			value: (course: CourseRow) => course.requiredHours ?? "",
-		},
-		{
-			id: "ojtStart",
-			label: "OJT start",
-			align: "right",
-			value: (course: CourseRow) =>
-				course.ojtStartYear === null ? "" : `Year ${course.ojtStartYear}`,
-		},
-		{
-			id: "edit",
-			label: "Edit",
-			align: "right",
-			fixed: true,
-			sortable: false,
-			value: () => "",
-		},
-	] as const;
-
 	let dialogOpen = $state(false);
 	let busySettings = $state(false);
 	let editingCourse = $state<CourseRow | null>(null);
 	let errorCourseId = $state<string | null>(null);
 
-	const visibleError = $derived(
-		editingCourse !== null && errorCourseId === editingCourse.id
-			? form?.error
-			: undefined
+	const editor = $derived(
+		editingCourse === null
+			? null
+			: courseEditorView({
+					course: editingCourse,
+					errorCourseId,
+					formError: form?.error,
+				})
 	);
 
 	const restoreFocus = async () => {
@@ -93,7 +55,9 @@
 		await tick();
 
 		if (courseId !== undefined) {
-			document.querySelector<HTMLElement>(`#${CSS.escape(`edit-${courseId}`)}`)?.focus();
+			document.querySelector<HTMLElement>(
+				`#${CSS.escape(courseEditButtonId(courseId))}`
+			)?.focus();
 		}
 	};
 
@@ -133,57 +97,32 @@
 		{:else}
 			<FlexibleTable
 				rows={data.courses.value}
-				{columns}
+				columns={courseColumns}
 				rowKey={(course: CourseRow) => course.id}
 				{cell}
 				label="Courses"
 			/>
 
 			{#snippet cell(course: CourseRow, columnId: string)}
-				{#if columnId === "course"}
+				{@const display = courseCell(course, columnId)}
+				{#if display.kind === "course"}
 					<span class="flex flex-col min-w-40 max-w-60 whitespace-normal text-left leading-snug">
-						<span class="font-semibold">{course.name}</span>
-						<span class="text-xs uppercase tracking-wide text-muted-foreground">{course.id}</span>
+						<span class="font-semibold">{display.name}</span>
+						<span class="text-xs uppercase tracking-wide text-muted-foreground">{display.id}</span>
 					</span>
-				{:else if columnId === "sections"}
-					{#if course.sectionCount === null}
-						<span class="text-muted-foreground">—</span>
-					{:else}
-						<span class="tabular-nums">{course.sectionCount}</span>
-					{/if}
-				{:else if columnId === "students"}
-					{#if course.studentCount === null}
-						<span class="text-muted-foreground">—</span>
-					{:else}
-						<span class="tabular-nums">{course.studentCount}</span>
-					{/if}
-				{:else if columnId === "livePlacements"}
-					{#if course.livePlacementCount === null}
-						<span class="text-muted-foreground">—</span>
-					{:else}
-						<span class="tabular-nums">{course.livePlacementCount}</span>
-					{/if}
-				{:else if columnId === "requiredHours"}
-					{#if course.requiredHours === null}
-						<span class="text-muted-foreground">—</span>
-					{:else}
-						<span class="tabular-nums">{course.requiredHours}</span>
-					{/if}
-				{:else if columnId === "ojtStart"}
-					{#if course.ojtStartYear === null}
-						<span class="text-muted-foreground">—</span>
-					{:else}
-						<span class="tabular-nums">Year {course.ojtStartYear}</span>
-					{/if}
-				{:else if columnId === "edit"}
+				{:else if display.kind === "muted"}
+					<span class="text-muted-foreground">{display.text}</span>
+				{:else if display.kind === "numeric"}
+					<span class="tabular-nums">{display.text}</span>
+				{:else if display.kind === "edit"}
 					<Button
 						type="button"
 						variant="outline"
 						size="sm"
-						id={`edit-${course.id}`}
+						id={display.buttonId}
 						class="min-h-11"
-						aria-label={`Edit ${course.name}`}
-						onclick={() => openEditor(course)}>Edit</Button
+						aria-label={display.ariaLabel}
+						onclick={() => openEditor(course)}>{display.label}</Button
 					>
 				{/if}
 			{/snippet}
@@ -198,25 +137,23 @@
 		/>
 	{/if}
 
-	{#if editingCourse}
+	{#if editor}
 		<Dialog.Root bind:open={dialogOpen} onOpenChange={handleOpenChange}>
 			<Dialog.Content
 				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
 			>
 				<Dialog.Header>
-					<Dialog.Title>Edit {editingCourse.name}</Dialog.Title>
-					<Dialog.Description
-						>Required OJT hours and start year for {editingCourse.id.toUpperCase()}</Dialog.Description
-					>
+					<Dialog.Title>{editor.title}</Dialog.Title>
+					<Dialog.Description>{editor.description}</Dialog.Description>
 				</Dialog.Header>
 
-				{#if visibleError}
+				{#if editor.error}
 					<p
 						class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
 						role="alert"
 					>
 						<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-						<span>{visibleError}</span>
+						<span>{editor.error}</span>
 					</p>
 				{/if}
 
@@ -228,12 +165,10 @@
 						busySettings = true;
 						return ({ result, update }) => {
 							busySettings = false;
-							if (result.type === "failure") {
+							const outcome = courseSettingsOutcome(result.type);
+							if (outcome === "failure") {
 								errorCourseId = editingCourse?.id ?? null;
-							} else if (
-								result.type === "redirect" ||
-								result.type === "success"
-							) {
+							} else if (outcome === "saved") {
 								errorCourseId = null;
 								dialogOpen = false;
 								void restoreFocus();
@@ -243,14 +178,12 @@
 						};
 					}}
 				>
-					<input type="hidden" name="id" value={editingCourse.id} />
+					<input type="hidden" name="id" value={editor.id} />
 					<div class="grid gap-4 sm:grid-cols-2">
 						<Field>
-							<FieldLabel for={`required-hours-${editingCourse.id}`}
-								>Required hours</FieldLabel
-							>
+							<FieldLabel for={editor.requiredHoursId}>Required hours</FieldLabel>
 							<Input
-								id={`required-hours-${editingCourse.id}`}
+								id={editor.requiredHoursId}
 								name="hours"
 								type="number"
 								inputmode="numeric"
@@ -258,19 +191,15 @@
 								max="1000"
 								step="1"
 								required
-								value={editingCourse.requiredHours === null
-									? ""
-									: String(editingCourse.requiredHours)}
+								value={editor.requiredHoursValue}
 								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 							/>
 							<FieldDescription>Total OJT hours a student must complete.</FieldDescription>
 						</Field>
 						<Field>
-							<FieldLabel for={`ojt-start-year-${editingCourse.id}`}
-								>OJT start year</FieldLabel
-							>
+							<FieldLabel for={editor.ojtStartYearId}>OJT start year</FieldLabel>
 							<Input
-								id={`ojt-start-year-${editingCourse.id}`}
+								id={editor.ojtStartYearId}
 								name="ojtStartYear"
 								type="number"
 								inputmode="numeric"
@@ -278,9 +207,7 @@
 								max="4"
 								step="1"
 								required
-								value={editingCourse.ojtStartYear === null
-									? ""
-									: String(editingCourse.ojtStartYear)}
+								value={editor.ojtStartYearValue}
 								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 							/>
 							<FieldDescription>First year level that takes OJT.</FieldDescription>
@@ -300,7 +227,7 @@
 							disabled={busySettings}
 							aria-busy={busySettings}
 						>
-							{busySettings ? "Saving…" : "Save changes"}
+							{courseSettingsSubmitLabel(busySettings)}
 						</Button>
 					</div>
 				</form>
