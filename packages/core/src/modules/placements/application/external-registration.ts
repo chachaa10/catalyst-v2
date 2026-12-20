@@ -29,13 +29,13 @@ import {
   placementNotFoundError,
   placementValidationError,
 } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import type {
   DetailRecord,
   ExternalRegistrationRepository,
   HistoryRecord,
   VerifiedCompanyRecord,
 } from "./ports/external-registration-repository";
-import { inPlacementTransaction } from "./transaction";
 
 const allowedProofMimeTypes = new Set([
   "application/pdf",
@@ -644,7 +644,7 @@ const commitNewCompanyStep = (
       duplicateMatches: matchIds,
     };
 
-    yield* inPlacementTransaction(
+    yield* commitPlacementWrite(
       "save_company_details",
       repo.saveCompanyStep({
         actor: input.actor,
@@ -688,7 +688,7 @@ const saveExistingCompanyStep = (
         duplicateMatches: [],
       };
 
-      yield* inPlacementTransaction(
+      yield* commitPlacementWrite(
         "save_company_details",
         repo.saveCompanyStep({
           actor: input.actor,
@@ -1034,7 +1034,7 @@ export const createExternalRegistrationServiceWith = (
       Effect.gen(function* recordProofUpload() {
         yield* requireStudent(input.actor);
 
-        return yield* inPlacementTransaction(
+        return yield* commitPlacementWrite(
           "record_proof",
           repo.recordProofFile({
             actor: input.actor,
@@ -1104,7 +1104,7 @@ export const createExternalRegistrationServiceWith = (
           allowance: input.internship.allowance,
         };
 
-        yield* inPlacementTransaction(
+        yield* commitPlacementWrite(
           "save_internship_details",
           repo.saveInternshipStep({
             actor: input.actor,
@@ -1163,7 +1163,7 @@ export const createExternalRegistrationServiceWith = (
           supervisorPosition: input.supervisor.supervisorPosition,
         };
 
-        yield* inPlacementTransaction(
+        yield* commitPlacementWrite(
           "save_supervisor_details",
           repo.saveSupervisorStep({
             actor: input.actor,
@@ -1209,7 +1209,7 @@ export const createExternalRegistrationServiceWith = (
           evidenceVersion: input.evidenceVersion,
         };
 
-        yield* inPlacementTransaction(
+        yield* commitPlacementWrite(
           "save_acceptance_evidence",
           repo.saveDocumentsStep({
             actor: input.actor,
@@ -1248,7 +1248,7 @@ export const createExternalRegistrationServiceWith = (
           company.matches
         );
 
-        const result = yield* inPlacementTransaction(
+        const result = yield* commitPlacementWrite(
           "save_draft",
           repo.createDraft({
             actor: input.actor,
@@ -1311,7 +1311,7 @@ export const createExternalRegistrationServiceWith = (
         yield* validateSubmitCompany(repo, detail);
         const metadata = submitMetadataOf(detail);
 
-        return yield* inPlacementTransaction(
+        return yield* commitPlacementWrite(
           "submit_registration",
           repo.submitRequest({
             actor: input.actor,
@@ -1330,7 +1330,7 @@ export const createExternalRegistrationServiceWith = (
       Effect.gen(function* withdrawRequest() {
         yield* requireStudent(input.actor);
 
-        return yield* inPlacementTransaction(
+        return yield* commitPlacementWrite(
           "withdraw_request",
           repo.withdrawRequest({
             actor: input.actor,
@@ -1354,7 +1354,7 @@ export const createExternalRegistrationServiceWith = (
           );
         }
 
-        return yield* inPlacementTransaction(
+        return yield* commitPlacementWrite(
           "confirm_external_placement",
           repo.confirmPlacement({
             actor: input.actor,
@@ -1367,7 +1367,7 @@ export const createExternalRegistrationServiceWith = (
       Effect.gen(function* discardDraft() {
         yield* requireStudent(input.actor);
 
-        return yield* inPlacementTransaction(
+        return yield* commitPlacementWrite(
           "discard_draft",
           repo.discardDraft({
             actor: input.actor,

@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   placementNotFoundError,
   placementValidationError,
 } from "@core/modules/placements/application/placement-errors";
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import { toPlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type { OjtTemplateRepository as OjtTemplateRepositoryService } from "@core/modules/placements/application/ports/ojt-template-repository";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import {
@@ -576,22 +576,27 @@ const publishTemplateTx = async (
 
   const created = createdResult.success;
 
-  await appendAuditRow(tx, {
-    action: "ojt_template.publish",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      documentId: input.documentId,
-      kind: input.kind,
-      previousVersion: current?.versionNo ?? null,
-      version: created.versionNo,
-    },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "requirement_template",
-  });
-
-  return toRow(created, input.kind);
+  return Result.map(toRow(created, input.kind), (template) =>
+    toPlacementWriteOutcome(template, {
+      audits: [
+        {
+          action: "ojt_template.publish",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          metadata: {
+            documentId: input.documentId,
+            kind: input.kind,
+            previousVersion: current?.versionNo ?? null,
+            version: created.versionNo,
+          },
+          outcome: "done",
+          targetId: created.slug,
+          targetType: "requirement_template",
+        },
+      ],
+      notices: [],
+    })
+  );
 };
 
 const adviserSectionCourseIdsFor = async (db: Database, userId: bigint) => {

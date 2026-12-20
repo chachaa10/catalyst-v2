@@ -1,4 +1,5 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -25,7 +26,7 @@ export interface AnnouncementRepositoryContract {
     requiresAcknowledgment: boolean;
     sectionCourseId: string;
     title: string;
-  }) => Effect.Effect<AnnouncementRow, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<AnnouncementRow>, PlacementError>;
 
   readonly readAdviserAnnouncement: (input: {
     adviserId: string;
@@ -42,14 +43,14 @@ export interface AnnouncementRepositoryContract {
     previousTitle: string;
     requiresAcknowledgment?: boolean;
     title: string;
-  }) => Effect.Effect<AnnouncementRow, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<AnnouncementRow>, PlacementError>;
 
   readonly removeAnnouncement: (input: {
     actorId: string;
     actorRole: string;
     announcementId: string;
     reason: string;
-  }) => Effect.Effect<AnnouncementRow, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<AnnouncementRow>, PlacementError>;
 }
 
 export class AnnouncementRepository extends Context.Service<

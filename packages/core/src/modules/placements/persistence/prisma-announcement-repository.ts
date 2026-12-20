@@ -2,18 +2,17 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
+import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
   placementDatabaseError,
   placementNotFoundError,
 } from "@core/modules/placements/application/placement-errors";
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import {
+  createPlacementRecordedEvents,
+  toPlacementWriteOutcome,
+} from "@core/modules/placements/application/placement-writes";
 import type { AnnouncementRepository } from "@core/modules/placements/application/ports/announcement-repository";
 import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import { slugify, toBigIntId } from "@core/shared/keys";
@@ -524,7 +523,9 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
         const created = createdResult.success;
 
-        await appendAuditRow(db, {
+        const events = createPlacementRecordedEvents();
+
+        events.audits.push({
           action: "announcement.post",
           actorId: input.actorId,
           actorRole: input.actorRole,
@@ -554,27 +555,25 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.fail(studentsResult.failure);
         }
 
-        await Promise.all(
-          studentsResult.success.map(async (enrollment) => {
-            const event = studentNoticeEvent({
-              recipient: {
-                email: enrollment.student.email,
-                userId: String(enrollment.student.id),
-              },
-              relatedId: created.slug,
-              relatedType: "announcement",
-              template: studentNoticeTemplates.studentAnnouncement,
-              variables: {
-                sectionCode: section.generatedName,
-                title: created.title,
-              },
-            });
+        for (const enrollment of studentsResult.success) {
+          events.notices.push({
+            recipient: {
+              email: enrollment.student.email,
+              userId: String(enrollment.student.id),
+            },
+            relatedId: created.slug,
+            relatedType: "announcement",
+            template: studentNoticeTemplates.studentAnnouncement,
+            variables: {
+              sectionCode: section.generatedName,
+              title: created.title,
+            },
+          });
+        }
 
-            await appendNoticeOutbox(db, { payload: event.payload });
-          })
+        return Result.map(await rowOf(db, created), (row) =>
+          toPlacementWriteOutcome(row, events)
         );
-
-        return await rowOf(db, created);
       }),
 
     readAdviserAnnouncement: (input) =>
@@ -644,7 +643,9 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
         const updated = updatedResult.success;
 
-        await appendAuditRow(db, {
+        const events = createPlacementRecordedEvents();
+
+        events.audits.push({
           action: "announcement.update",
           actorId: input.actorId,
           actorRole: input.actorRole,
@@ -657,7 +658,9 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           targetType: "announcement",
         });
 
-        return await rowOf(db, updated);
+        return Result.map(await rowOf(db, updated), (row) =>
+          toPlacementWriteOutcome(row, events)
+        );
       }),
 
     removeAnnouncement: (input) =>
@@ -711,7 +714,9 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           const row = rowResult.success;
 
-          await appendAuditRow(db, {
+          const events = createPlacementRecordedEvents();
+
+          events.audits.push({
             action: "announcement.remove",
             actorId: input.actorId,
             actorRole: input.actorRole,
@@ -722,7 +727,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             targetType: "announcement",
           });
 
-          return Result.succeed(row);
+          return Result.succeed(toPlacementWriteOutcome(row, events));
         });
       }),
   }) satisfies Parameters<typeof AnnouncementRepository.of>[0];

@@ -3,7 +3,11 @@ import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
+import {
+  createPlacementRecordedEvents,
+  toPlacementWriteOutcome,
+} from "@core/modules/placements/application/placement-writes";
 import type {
   AdviserOption,
   PlacementWrite,
@@ -315,17 +319,22 @@ const endPlacementTx: (
   tx: PlacementTransaction,
   input: EndPlacementInput
 ) => Promise<
-  Result.Result<PlacementWrite<PlacementEnd>, RowDecodeError>
+  Result.Result<
+    PlacementWriteOutcome<PlacementWrite<PlacementEnd>>,
+    RowDecodeError
+  >
 > = async (tx, input) => {
+  const events = createPlacementRecordedEvents();
+
   const currentRow = await tx.placement.findFirst({
     select: { endedAt: true, endReason: true, slug: true, status: true },
     where: { slug: input.placementId },
   });
 
   if (currentRow === null) {
-    return Result.succeed<PlacementWrite<PlacementEnd>>({
-      failure: "not_found",
-    });
+    return Result.succeed<PlacementWriteOutcome<PlacementWrite<PlacementEnd>>>(
+      toPlacementWriteOutcome({ failure: "not_found" }, events)
+    );
   }
 
   const currentResult = decodeRowResult(
@@ -340,9 +349,9 @@ const endPlacementTx: (
   const current = currentResult.success;
 
   if (!canEndPlacement(placementStatusToDomain(current.status))) {
-    return Result.succeed<PlacementWrite<PlacementEnd>>({
-      failure: "state_blocked",
-    });
+    return Result.succeed<PlacementWriteOutcome<PlacementWrite<PlacementEnd>>>(
+      toPlacementWriteOutcome({ failure: "state_blocked" }, events)
+    );
   }
 
   const updatedRow = await tx.placement.update({
@@ -363,7 +372,7 @@ const endPlacementTx: (
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "placement.end",
     actorId: input.actorId,
     actorRole: "admin",
@@ -374,15 +383,20 @@ const endPlacementTx: (
     targetType: "placement",
   });
 
-  return Result.succeed<PlacementWrite<PlacementEnd>>({
-    value: {
-      endedAt:
-        updated.endedAt?.toISOString() ?? input.effectiveDate.toISOString(),
-      endedReason: updated.endReason ?? input.reason,
-      id: updated.slug,
-      status: "ended",
-    },
-  });
+  return Result.succeed<PlacementWriteOutcome<PlacementWrite<PlacementEnd>>>(
+    toPlacementWriteOutcome(
+      {
+        value: {
+          endedAt:
+            updated.endedAt?.toISOString() ?? input.effectiveDate.toISOString(),
+          endedReason: updated.endReason ?? input.reason,
+          id: updated.slug,
+          status: "ended",
+        },
+      },
+      events
+    )
+  );
 };
 
 const getPlacementFor = async (

@@ -3,12 +3,12 @@ import { Effect } from "effect";
 
 import { authorizePlacement as authorize } from "./placement-authorize";
 import { placementValidationError } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import type {
   ClearanceEvidenceInput,
   OutsideHostInput,
 } from "./ports/placement-workflow-repository";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
-import { inPlacementTransaction } from "./transaction";
 
 const isRevisionCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
@@ -54,7 +54,7 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
 
     const repository = yield* PlacementWorkflowRepository;
 
-    return yield* inPlacementTransaction(
+    return yield* commitPlacementWrite(
       "submit_folder",
       repository.requestClearance({
         actorId: input.actor.userId,
@@ -100,7 +100,7 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
 
     const repository = yield* PlacementWorkflowRepository;
 
-    return yield* inPlacementTransaction(
+    return yield* commitPlacementWrite(
       "save_folder_check",
       repository.decideClearance({
         actor: input.actor,
