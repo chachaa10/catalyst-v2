@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import type { Prisma, ThreadSubjectType } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
+  AuditOutcome,
   CreateAccountCorrectionInput,
   CreateAccountCorrectionResult,
   CreateConcernInput,
@@ -96,6 +97,12 @@ import {
 type TransactionClient = DatabaseClient;
 
 type ThreadClient = Pick<DatabaseClient, "communicationThread">;
+
+const audited = <T>(value: T, auditEvents: readonly AuditInput[]) =>
+  ({
+    auditEvents,
+    value,
+  }) satisfies AuditOutcome<T>;
 
 const ongoingPlacementStatuses = [
   "pending_requirements",
@@ -301,20 +308,22 @@ const createThreadForSubject = async (
 
   const decodedThread = decodedThreadResult.success;
 
-  await appendAuditRow(db, {
-    action: "inbox.thread.start",
-    actorId: String(input.actorId),
-    actorRole: input.actorRole,
-    metadata: {
-      subjectSlug: input.subjectSlug,
-      subjectType: input.subjectType,
-    },
-    outcome: "done",
-    targetId: decodedThread.slug,
-    targetType: "communication_thread",
-  });
-
-  return Result.succeed(decodedThread.slug);
+  return Result.succeed(
+    audited(decodedThread.slug, [
+      {
+        action: "inbox.thread.start",
+        actorId: String(input.actorId),
+        actorRole: input.actorRole,
+        metadata: {
+          subjectSlug: input.subjectSlug,
+          subjectType: input.subjectType,
+        },
+        outcome: "done",
+        targetId: decodedThread.slug,
+        targetType: "communication_thread",
+      },
+    ])
+  );
 };
 
 const officeForAdviser = (adviserName: string | null) => {
@@ -1322,15 +1331,17 @@ const createPlacementRequestImpl = async (
 
     const request = requestResult.success;
 
-    await appendAuditRow(db, {
-      action: "placement_request.create",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { requestType: input.draft.requestType },
-      outcome: "done",
-      targetId: request.slug,
-      targetType: "placement_change_request",
-    });
+    const auditEvents: AuditInput[] = [
+      {
+        action: "placement_request.create",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: { requestType: input.draft.requestType },
+        outcome: "done",
+        targetId: request.slug,
+        targetType: "placement_change_request",
+      },
+    ];
 
     const { adviser } = placement;
 
@@ -1350,14 +1361,21 @@ const createPlacementRequestImpl = async (
       if (Result.isFailure(threadResult)) {
         return Result.fail(threadResult.failure);
       }
+
+      auditEvents.push(...threadResult.success.auditEvents);
     }
 
-    return Result.succeed({
-      adviserName: adviser?.name ?? null,
-      companyName: placement.company.registeredName,
-      slug: request.slug,
-      typeLabel: placementChangeTypeLabelOf(input.draft.requestType),
-    } satisfies CreatePlacementRequestResult);
+    return Result.succeed(
+      audited(
+        {
+          adviserName: adviser?.name ?? null,
+          companyName: placement.company.registeredName,
+          slug: request.slug,
+          typeLabel: placementChangeTypeLabelOf(input.draft.requestType),
+        } satisfies CreatePlacementRequestResult,
+        auditEvents
+      )
+    );
   })();
 
 const createAccountCorrectionImpl = async (
@@ -1412,15 +1430,17 @@ const createAccountCorrectionImpl = async (
 
   const request = requestResult.success;
 
-  await appendAuditRow(db, {
-    action: "account_correction_request.create",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { fields: Object.keys(input.proposedChanges) },
-    outcome: "done",
-    targetId: request.slug,
-    targetType: "account_correction_request",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "account_correction_request.create",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { fields: Object.keys(input.proposedChanges) },
+      outcome: "done",
+      targetId: request.slug,
+      targetType: "account_correction_request",
+    },
+  ];
 
   const admin = await db.user.findFirst({
     orderBy: { id: "asc" },
@@ -1452,11 +1472,16 @@ const createAccountCorrectionImpl = async (
     if (Result.isFailure(threadResult)) {
       return Result.fail(threadResult.failure);
     }
+
+    auditEvents.push(...threadResult.success.auditEvents);
   }
 
-  return Result.succeed({
-    slug: request.slug,
-  } satisfies CreateAccountCorrectionResult);
+  return Result.succeed(
+    audited(
+      { slug: request.slug } satisfies CreateAccountCorrectionResult,
+      auditEvents
+    )
+  );
 };
 
 const createConcernImpl = async (
@@ -1522,21 +1547,26 @@ const createConcernImpl = async (
 
     const complaint = complaintResult.success;
 
-    await appendAuditRow(db, {
-      action: "company_complaint.create",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { companyId: input.companyId },
-      outcome: "done",
-      targetId: complaint.slug,
-      targetType: "company_complaint",
-    });
-
-    return Result.succeed({
-      companyName: complaint.company.registeredName,
-      slug: complaint.slug,
-      subject: complaint.subject,
-    } satisfies CreateConcernResult);
+    return Result.succeed(
+      audited(
+        {
+          companyName: complaint.company.registeredName,
+          slug: complaint.slug,
+          subject: complaint.subject,
+        } satisfies CreateConcernResult,
+        [
+          {
+            action: "company_complaint.create",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { companyId: input.companyId },
+            outcome: "done",
+            targetId: complaint.slug,
+            targetType: "company_complaint",
+          },
+        ]
+      )
+    );
   })();
 
 const withdrawPlacementRequest = async (
@@ -1553,28 +1583,38 @@ const withdrawPlacementRequest = async (
   });
 
   if (updated.count === 0) {
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "placement_change",
-      status: placementRequest.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "placement_change",
+          status: placementRequest.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
-  await appendAuditRow(db, {
-    action: "placement_request.withdraw",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: placementRequest.slug,
-    targetType: "placement_change_request",
-  });
-
-  return Result.succeed({
-    kind: "withdrawn",
-    requestKind: "placement_change",
-    slug: placementRequest.slug,
-    subjectLabel: `${placementChangeTypeLabelOf(placementRequest.requestType).toLowerCase()} request for ${placementRequest.placement.company.registeredName}`,
-  } satisfies WithdrawRepositoryResult);
+  return Result.succeed(
+    audited(
+      {
+        kind: "withdrawn",
+        requestKind: "placement_change",
+        slug: placementRequest.slug,
+        subjectLabel: `${placementChangeTypeLabelOf(placementRequest.requestType).toLowerCase()} request for ${placementRequest.placement.company.registeredName}`,
+      } satisfies WithdrawRepositoryResult,
+      [
+        {
+          action: "placement_request.withdraw",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          outcome: "done",
+          targetId: placementRequest.slug,
+          targetType: "placement_change_request",
+        },
+      ]
+    )
+  );
 };
 
 const withdrawCorrectionRequest = async (
@@ -1591,28 +1631,38 @@ const withdrawCorrectionRequest = async (
   });
 
   if (updated.count === 0) {
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "account_correction",
-      status: correction.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "account_correction",
+          status: correction.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
-  await appendAuditRow(db, {
-    action: "account_correction_request.withdraw",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: correction.slug,
-    targetType: "account_correction_request",
-  });
-
-  return Result.succeed({
-    kind: "withdrawn",
-    requestKind: "account_correction",
-    slug: correction.slug,
-    subjectLabel: "account correction request",
-  } satisfies WithdrawRepositoryResult);
+  return Result.succeed(
+    audited(
+      {
+        kind: "withdrawn",
+        requestKind: "account_correction",
+        slug: correction.slug,
+        subjectLabel: "account correction request",
+      } satisfies WithdrawRepositoryResult,
+      [
+        {
+          action: "account_correction_request.withdraw",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          outcome: "done",
+          targetId: correction.slug,
+          targetType: "account_correction_request",
+        },
+      ]
+    )
+  );
 };
 
 const withdrawPlacementResultFor = async (
@@ -1621,11 +1671,16 @@ const withdrawPlacementResultFor = async (
   placementRequest: Schema.Schema.Type<typeof withdrawPlacementRowSchema>
 ) => {
   if (!canWithdrawRequest("placement_change", placementRequest.status)) {
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "placement_change",
-      status: placementRequest.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "placement_change",
+          status: placementRequest.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
   return await withdrawPlacementRequest(db, input, placementRequest);
@@ -1637,11 +1692,16 @@ const withdrawCorrectionResultFor = async (
   correction: Schema.Schema.Type<typeof withdrawCorrectionRowSchema>
 ) => {
   if (!canWithdrawRequest("account_correction", correction.status)) {
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "account_correction",
-      status: correction.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "account_correction",
+          status: correction.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
   return await withdrawCorrectionRequest(db, input, correction);
@@ -1654,9 +1714,9 @@ const withdrawRequestImpl = async (
   const actorBig = toBigIntId(input.actorId);
 
   if (actorBig === null) {
-    return Result.succeed({
-      kind: "not_found",
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited({ kind: "not_found" } satisfies WithdrawRepositoryResult, [])
+    );
   }
 
   const placementRequestRow = await db.placementChangeRequest.findFirst({
@@ -1720,11 +1780,16 @@ const withdrawRequestImpl = async (
       return Result.fail(privacyResult.failure);
     }
 
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "privacy",
-      status: privacyResult.success.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "privacy",
+          status: privacyResult.success.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
   const complaint = await db.companyComplaint.findFirst({
@@ -1742,16 +1807,21 @@ const withdrawRequestImpl = async (
       return Result.fail(complaintResult.failure);
     }
 
-    return Result.succeed({
-      kind: "not_withdrawable",
-      requestKind: "concern",
-      status: complaintResult.success.status,
-    } satisfies WithdrawRepositoryResult);
+    return Result.succeed(
+      audited(
+        {
+          kind: "not_withdrawable",
+          requestKind: "concern",
+          status: complaintResult.success.status,
+        } satisfies WithdrawRepositoryResult,
+        []
+      )
+    );
   }
 
-  return Result.succeed({
-    kind: "not_found",
-  } satisfies WithdrawRepositoryResult);
+  return Result.succeed(
+    audited({ kind: "not_found" } satisfies WithdrawRepositoryResult, [])
+  );
 };
 
 const createRequestsRepositoryFor = (db: DatabaseClient) =>
@@ -1835,7 +1905,7 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
       );
     },
     withdrawRequest: (input) =>
-      dbResultCall<WithdrawRepositoryResult>(
+      dbResultCall<AuditOutcome<WithdrawRepositoryResult>>(
         "could_not_withdraw_the_request",
         async () => await withdrawRequestImpl(db, input)
       ),

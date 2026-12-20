@@ -1,3 +1,4 @@
+import type { AuditOutcome } from "@core/modules/verification/application/audit-outcome";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
 import { Context } from "effect";
@@ -36,11 +37,11 @@ export interface VerificationRepositoryContract {
     actorRole: string;
     company_managerId: string;
     caseId: string;
-  }) => Effect.Effect<VerificationCaseDetail, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
 
   readonly closeCasesForTerm: (
     termId: string
-  ) => Effect.Effect<number, VerificationError>;
+  ) => Effect.Effect<AuditOutcome<number>, VerificationError>;
   readonly getCase: (
     input: { company_managerId?: string },
     id: string
@@ -61,13 +62,13 @@ export interface VerificationRepositoryContract {
     company_managerId: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
   readonly reopenCase: (input: {
     actorId: string;
     actorRole: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
 }
 
 export class VerificationRepository extends Context.Service<

@@ -2,7 +2,7 @@ import type {
   CompanyStatus as DbCompanyStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerOption,
   VerificationCaseDetail,
@@ -43,6 +43,7 @@ import type {
   CompanyFacts,
   ReviewClient,
 } from "./prisma-recruitment-review-guards.js";
+import { audited } from "./verification-audit";
 import {
   companyFactsSchema,
   latestReopenRowSchema,
@@ -379,21 +380,24 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               })
             );
 
-            await appendAuditRow(db, {
-              action: "case.assign",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { company_managerId: input.company_managerId },
-              outcome: "done",
-              targetId: company.slug,
-              targetType: "company",
-            });
-
-            return await transientDetail(
-              db,
-              updated,
-              input.company_managerId,
-              new Date()
+            return audited(
+              await transientDetail(
+                db,
+                updated,
+                input.company_managerId,
+                new Date()
+              ),
+              [
+                {
+                  action: "case.assign",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: { company_managerId: input.company_managerId },
+                  outcome: "done",
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ]
             );
           })(),
       }),
@@ -424,25 +428,17 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
           (cause) => verificationDatabaseError(reason, cause)
         );
 
-        yield* Effect.tryPromise({
-          catch: () => verificationDatabaseError(reason),
-          try: async () =>
-            await Promise.all(
-              companies.map(async (company) => {
-                await appendAuditRow(db, {
-                  action: "case.close",
-                  actorId: null,
-                  actorRole: null,
-                  outcome: "done",
-                  reason: "The term ended before the decision.",
-                  targetId: company.slug,
-                  targetType: "company",
-                });
-              })
-            ),
-        });
+        const auditEvents: AuditInput[] = companies.map((company) => ({
+          action: "case.close",
+          actorId: null,
+          actorRole: null,
+          outcome: "done",
+          reason: "The term ended before the decision.",
+          targetId: company.slug,
+          targetType: "company",
+        }));
 
-        return companies.length;
+        return audited(companies.length, auditEvents);
       }),
 
     getCase: (input: { company_managerId?: string }, id: string) =>
@@ -585,26 +581,29 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               })
             );
 
-            await appendAuditRow(db, {
-              action: "case.reassign",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                fromCompanyManagerId:
-                  reviewerId === null ? null : String(reviewerId),
-                toCompanyManagerId: input.company_managerId,
-              },
-              outcome: "done",
-              reason: input.reason,
-              targetId: company.slug,
-              targetType: "company",
-            });
-
-            return await transientDetail(
-              db,
-              updated,
-              input.company_managerId,
-              new Date()
+            return audited(
+              await transientDetail(
+                db,
+                updated,
+                input.company_managerId,
+                new Date()
+              ),
+              [
+                {
+                  action: "case.reassign",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: {
+                    fromCompanyManagerId:
+                      reviewerId === null ? null : String(reviewerId),
+                    toCompanyManagerId: input.company_managerId,
+                  },
+                  outcome: "done",
+                  reason: input.reason,
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ]
             );
           })(),
       }),
@@ -636,20 +635,24 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
             );
 
             const now = new Date();
-            await appendAuditRow(db, {
-              action: "case.reopen",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              reason: input.reason,
-              targetId: company.slug,
-              targetType: "company",
-            });
 
-            return await transientDetail(db, updated, null, now, {
-              reopenedAt: now.toISOString(),
-              reopenedById: input.actorId,
-            });
+            return audited(
+              await transientDetail(db, updated, null, now, {
+                reopenedAt: now.toISOString(),
+                reopenedById: input.actorId,
+              }),
+              [
+                {
+                  action: "case.reopen",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  outcome: "done",
+                  reason: input.reason,
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
           })(),
       }),
   }) satisfies VerificationRepositoryPort;

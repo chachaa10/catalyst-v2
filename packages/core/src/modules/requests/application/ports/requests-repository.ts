@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { RequestError } from "@core/modules/requests/application/request-errors";
 import type {
   ConcernDetail,
@@ -10,6 +11,11 @@ import type {
 } from "@core/modules/requests/domain/requests";
 import { Context } from "effect";
 import type { Effect } from "effect";
+
+export interface AuditOutcome<T> {
+  readonly auditEvents: readonly AuditInput[];
+  readonly value: T;
+}
 
 export interface PlacementContextRecord {
   readonly placementId: string;
@@ -77,13 +83,13 @@ export type WithdrawRepositoryResult =
 export interface RequestsRepositoryContract {
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
-  ) => Effect.Effect<CreateAccountCorrectionResult, RequestError>;
+  ) => Effect.Effect<AuditOutcome<CreateAccountCorrectionResult>, RequestError>;
   readonly createConcern: (
     input: CreateConcernInput
-  ) => Effect.Effect<CreateConcernResult, RequestError>;
+  ) => Effect.Effect<AuditOutcome<CreateConcernResult>, RequestError>;
   readonly createPlacementRequest: (
     input: CreatePlacementRequestInput
-  ) => Effect.Effect<CreatePlacementRequestResult, RequestError>;
+  ) => Effect.Effect<AuditOutcome<CreatePlacementRequestResult>, RequestError>;
   readonly listOwnRequests: (input: {
     actorId: string;
   }) => Effect.Effect<RequestListRow[], RequestError>;
@@ -108,7 +114,7 @@ export interface RequestsRepositoryContract {
     actorId: string;
     actorRole: string;
     slug: string;
-  }) => Effect.Effect<WithdrawRepositoryResult, RequestError>;
+  }) => Effect.Effect<AuditOutcome<WithdrawRepositoryResult>, RequestError>;
 }
 
 export class RequestsRepository extends Context.Service<

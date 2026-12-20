@@ -1,3 +1,4 @@
+import type { AuditOutcome } from "@core/modules/verification/application/audit-outcome";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type {
   RecruitmentDecision,
@@ -101,18 +102,18 @@ export interface RecruitmentReviewRepositoryContract {
     actorRole: string;
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly claimRequest: (input: {
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly decideRequest: (
     input: DecideRequestInput
-  ) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
+  ) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly declareConflict: (input: {
     company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, VerificationError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly getRequest: (
     id: string
   ) => Effect.Effect<RecruitmentReviewRow | null, VerificationError>;
@@ -130,7 +131,10 @@ export interface RecruitmentReviewRepositoryContract {
     company_managerId: string;
     documentId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentEvidenceDownload | null, VerificationError>;
+  }) => Effect.Effect<
+    AuditOutcome<RecruitmentEvidenceDownload | null>,
+    VerificationError
+  >;
 
   readonly readClearance: (input: {
     companyId: string;
@@ -138,7 +142,7 @@ export interface RecruitmentReviewRepositoryContract {
   }) => Effect.Effect<RecruitmentClearance, VerificationError>;
   readonly submitEvidence: (
     input: SubmitEvidenceInput
-  ) => Effect.Effect<SubmitEvidenceResult, VerificationError>;
+  ) => Effect.Effect<AuditOutcome<SubmitEvidenceResult>, VerificationError>;
 }
 
 export class RecruitmentReviewRepository extends Context.Service<

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   DecideRequestInput,
   RecruitmentClearance,
@@ -45,6 +44,7 @@ import type {
   RecruitmentSubject,
   RepresentativeFacts,
 } from "./prisma-recruitment-review-guards.js";
+import { audited } from "./verification-audit";
 import {
   actorIdentityRowSchema,
   companyDocumentVersionRowSchema,
@@ -646,20 +646,24 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const subject = await requireSubject(db, input.requestId);
             await openSubject(db, subject);
             await requireManager(db, input.company_managerId);
-            await appendAuditRow(db, {
-              action: "recruitment.assign",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                company_managerId: input.company_managerId,
-                kind: subject.kind,
-              },
-              outcome: "done",
-              targetId: subject.company.slug,
-              targetType: "company",
-            });
 
-            return await rowForSubject(db, subject, input.company_managerId);
+            return audited(
+              await rowForSubject(db, subject, input.company_managerId),
+              [
+                {
+                  action: "recruitment.assign",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: {
+                    company_managerId: input.company_managerId,
+                    kind: subject.kind,
+                  },
+                  outcome: "done",
+                  targetId: subject.company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
           })(),
       }),
 
@@ -671,17 +675,21 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           await (async () => {
             const subject = await requireSubject(db, input.requestId);
             await openSubject(db, subject);
-            await appendAuditRow(db, {
-              action: "recruitment.claim",
-              actorId: input.company_managerId,
-              actorRole: "company_manager",
-              metadata: { kind: subject.kind },
-              outcome: "done",
-              targetId: subject.company.slug,
-              targetType: "company",
-            });
 
-            return await rowForSubject(db, subject, input.company_managerId);
+            return audited(
+              await rowForSubject(db, subject, input.company_managerId),
+              [
+                {
+                  action: "recruitment.claim",
+                  actorId: input.company_managerId,
+                  actorRole: "company_manager",
+                  metadata: { kind: subject.kind },
+                  outcome: "done",
+                  targetId: subject.company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
           })(),
       }),
 
@@ -706,24 +714,24 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
                 ? await decideCompany(db, subject, input)
                 : await decideRepresentative(db, subject, input);
 
-            await appendAuditRow(db, {
-              action: "recruitment.decide",
-              actorId: input.company_managerId,
-              actorRole: input.actorRole,
-              metadata: {
-                decision: input.decision,
-                decisionItem: input.decisionItem,
-                kind: subject.kind,
-                revision: row.latestRevision ?? revision,
-                status,
+            return audited(await rowForSubject(db, subject), [
+              {
+                action: "recruitment.decide",
+                actorId: input.company_managerId,
+                actorRole: input.actorRole,
+                metadata: {
+                  decision: input.decision,
+                  decisionItem: input.decisionItem,
+                  kind: subject.kind,
+                  revision: row.latestRevision ?? revision,
+                  status,
+                },
+                outcome: "done",
+                reason: input.reason,
+                targetId: subject.company.slug,
+                targetType: "company",
               },
-              outcome: "done",
-              reason: input.reason,
-              targetId: subject.company.slug,
-              targetType: "company",
-            });
-
-            return await rowForSubject(db, subject);
+            ]);
           })(),
       }),
 
@@ -737,17 +745,18 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
         try: async () =>
           await (async () => {
             const subject = await requireSubject(db, input.requestId);
-            await appendAuditRow(db, {
-              action: "recruitment.conflict",
-              actorId: input.company_managerId,
-              actorRole: "company_manager",
-              metadata: { kind: subject.kind },
-              outcome: "done",
-              targetId: subject.company.slug,
-              targetType: "company",
-            });
 
-            return await rowForSubject(db, subject);
+            return audited(await rowForSubject(db, subject), [
+              {
+                action: "recruitment.conflict",
+                actorId: input.company_managerId,
+                actorRole: "company_manager",
+                metadata: { kind: subject.kind },
+                outcome: "done",
+                targetId: subject.company.slug,
+                targetType: "company",
+              },
+            ]);
           })(),
       }),
 
@@ -846,26 +855,29 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
               membership
             );
 
-            await appendAuditRow(db, {
-              action: "recruitment.submit",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                documentCount: input.documentIds.length,
-                kind: input.kind,
+            return audited(
+              {
+                requestId,
                 revision: linked.revision,
-              },
-              outcome: "done",
-              targetId: company.slug,
-              targetType: "company",
-            });
-
-            return {
-              requestId,
-              revision: linked.revision,
-              status: "in_review",
-              submissionId: linked.lastSlug,
-            } satisfies SubmitEvidenceResult;
+                status: "in_review",
+                submissionId: linked.lastSlug,
+              } satisfies SubmitEvidenceResult,
+              [
+                {
+                  action: "recruitment.submit",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: {
+                    documentCount: input.documentIds.length,
+                    kind: input.kind,
+                    revision: linked.revision,
+                  },
+                  outcome: "done",
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
           })(),
       }),
   }) satisfies RecruitmentReviewRepositoryPort;
