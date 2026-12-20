@@ -265,6 +265,10 @@ const sentenceFor = (fact: IssueFacts, label: string | undefined) => {
     return ensureSentence(polishMessage(fact.custom));
   }
 
+  if (label !== undefined && isFullSentenceLabel(label)) {
+    return ensureSentence(label);
+  }
+
   if (fact.tag === "MissingKey" || expected.includes("length of at least 1")) {
     return missingSentence(label, noun);
   }
@@ -446,12 +450,16 @@ const logUnknown = (cause: unknown) => {
   console.error("[humanize-error]", cause);
 };
 
-export const humanizeError = (cause: unknown, context?: string) => {
+export const humanizeError = (
+  cause: unknown,
+  context?: string,
+  labels?: Record<string, string>
+) => {
   if (Schema.isSchemaError(cause)) {
     const sentences = uniqueSentences(
       collectIssues(cause)
         .filter((fact) => fact.field !== "")
-        .map((fact) => sentenceFor(fact, undefined))
+        .map((fact) => sentenceFor(fact, labels?.[fact.field]))
     ).filter((sentence) => sentence !== "");
 
     return sentences.length > 0
@@ -503,7 +511,7 @@ export const diagnose = (cause: unknown, labels?: Record<string, string>) => {
       case: "fail",
       code: "VALIDATION",
       fieldErrors: humanizeFieldErrors(cause, labels ?? {}),
-      message: humanizeError(cause),
+      message: humanizeError(cause, undefined, labels),
       status: failureStatus.VALIDATION,
     };
 

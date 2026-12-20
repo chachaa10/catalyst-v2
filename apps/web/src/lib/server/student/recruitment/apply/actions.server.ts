@@ -7,6 +7,7 @@ import {
 	recordStudentDocumentUpload,
 	resumeMaxBytes,
 	type StudentDocumentRef,
+	uploadApplyDocumentSchema,
 } from "@catalyst-v2/core/applications";
 import { checkUpload, detectFileType } from "@catalyst-v2/core/documents";
 import { databaseError } from "@catalyst-v2/core/shared/errors";
@@ -24,6 +25,7 @@ import { readFormFile } from "#lib/server/student/recruitment/shared/upload.serv
 
 const labels = {
 	coverNote: "message",
+	documentType: "Choose résumé or endorsement letter before uploading.",
 	endorsementDocumentId: "endorsement letter",
 	postingId: "internship",
 	resumeDocumentId: "résumé",
@@ -38,12 +40,12 @@ const formText = (formData: FormData, key: string, fallback = "") => {
 
 type ActionInput = Pick<RequestEvent, "cookies" | "locals" | "request" | "params">;
 
-const decodeWith = async <A, I>(
-	schema: Schema.Schema<A, I>,
+const decodeWith = async <A, E>(
+	schema: Schema.Codec<A, E>,
 	candidate: unknown
 ) => {
 	const result = await runServerEffect(
-		Schema.decodeUnknownEffect(schema)(candidate)
+		Schema.decodeUnknownEffect(schema, { errors: "all" })(candidate)
 	);
 
 	if (!result.ok) {
@@ -72,9 +74,6 @@ const failureResponse = (cause: unknown, values: unknown) => {
 	});
 };
 
-const documentTypeOf = (value: string): value is "resume" | "endorsement_letter" =>
-	value === "resume" || value === "endorsement_letter";
-
 const pathSeparator = /[/\\]/u;
 const unsafeFileName = /[\p{Cc}\p{Cf}]/gu;
 
@@ -101,17 +100,21 @@ export const uploadApplyDocumentAction = async ({
 }: ActionInput) => {
 	const actor = await requireStudent(locals);
 	const formData = await request.formData();
-	const documentType = formText(formData, "documentType");
 
-	if (!documentTypeOf(documentType)) {
-		return fail(400, {
-			error: "Choose résumé or endorsement letter before uploading.",
-			fieldErrors: {
-				documentType: "Choose résumé or endorsement letter before uploading.",
-			},
-			values: { documentType },
-		});
+	const documentCandidate = {
+		documentType: formText(formData, "documentType"),
+	};
+
+	const documentDecoded = await decodeWith(
+		uploadApplyDocumentSchema,
+		documentCandidate
+	);
+
+	if (!documentDecoded.ok) {
+		return documentDecoded.response;
 	}
+
+	const documentType = documentDecoded.value.documentType;
 
 	const read = await readFormFile(formData, "file");
 
@@ -212,7 +215,7 @@ export const uploadApplyDocumentAction = async ({
 			error: failure.message,
 			fieldErrors: {
 				...(failure.fieldErrors ?? {}),
-				file: failure.fieldErrors?.file ?? failure.message,
+				file: failure.fieldErrors?.["file"] ?? failure.message,
 			},
 			values: { documentType },
 		});

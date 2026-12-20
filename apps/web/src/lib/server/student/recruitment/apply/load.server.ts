@@ -6,6 +6,7 @@ import {
 	type StudentApplyContext,
 } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
+import { Option, Schema } from "effect";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -31,14 +32,16 @@ export type ApplyPageData =
 			step: ApplyStep;
 	  };
 
-const parseStep = (value: string | null): ApplyStep => {
-	const parsed = Number(value ?? "1");
+const applyStepSchema = Schema.Literals(["2", "3"]);
 
-	if (parsed === 2 || parsed === 3) {
-		return parsed;
+const parseStep = (value: string | null): ApplyStep => {
+	const decoded = Schema.decodeUnknownOption(applyStepSchema)(value ?? "");
+
+	if (Option.isNone(decoded)) {
+		return 1;
 	}
 
-	return 1;
+	return decoded.value === "2" ? 2 : 3;
 };
 
 export const loadApplyPageData = async (

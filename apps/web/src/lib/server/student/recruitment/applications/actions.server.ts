@@ -1,5 +1,6 @@
 import {
 	confirmInterviewAttendance,
+	confirmInterviewSchema,
 	requestInterviewReschedule,
 	requestInterviewRescheduleSchema,
 	withdrawApplication,
@@ -26,16 +27,17 @@ const formText = (formData: FormData, key: string, fallback = "") => {
 
 type ActionInput = Pick<RequestEvent, "cookies" | "locals" | "params" | "request">;
 
-const decodeWith = async <A, I>(
-	schema: Schema.Schema<A, I>,
-	candidate: unknown
+const decodeWith = async <A, E>(
+	schema: Schema.Codec<A, E>,
+	candidate: unknown,
+	fieldLabels: Record<string, string> = labels
 ) => {
 	const result = await runServerEffect(
-		Schema.decodeUnknownEffect(schema)(candidate)
+		Schema.decodeUnknownEffect(schema, { errors: "all" })(candidate)
 	);
 
 	if (!result.ok) {
-		const failure = diagnose(result.error, labels);
+		const failure = diagnose(result.error, fieldLabels);
 
 		return {
 			ok: false as const,
@@ -60,7 +62,10 @@ const failureResponse = (cause: unknown, values: unknown) => {
 	});
 };
 
-const applicationIdOf = (params: { application?: string }, formData: FormData) =>
+const applicationIdOf = (
+	params: { application?: string | undefined },
+	formData: FormData
+) =>
 	typeof params.application === "string" && params.application.length > 0
 		? params.application
 		: formText(formData, "applicationId");
@@ -115,20 +120,32 @@ export const confirmInterviewAction = async ({
 	cookies,
 	locals,
 	params,
+	request,
 }: ActionInput) => {
 	const actor = await requireStudent(locals);
-	const applicationId = typeof params.application === "string" ? params.application : "";
+	const formData = await request.formData();
 
-	if (applicationId.length === 0) {
-		return fail(400, { error: "Choose an application first." });
+	const candidate = {
+		applicationId: applicationIdOf(params, formData),
+	};
+
+	const decoded = await decodeWith(confirmInterviewSchema, candidate, {
+		applicationId: "Choose an application first.",
+	});
+
+	if (!decoded.ok) {
+		return decoded.response;
 	}
 
 	const result = await runServerEffect(
-		confirmInterviewAttendance({ actor, applicationId })
+		confirmInterviewAttendance({
+			actor,
+			applicationId: decoded.value.applicationId,
+		})
 	);
 
 	if (!result.ok) {
-		return failureResponse(result.error, { applicationId });
+		return failureResponse(result.error, candidate);
 	}
 
 	setStudentFlash(
@@ -136,14 +153,14 @@ export const confirmInterviewAction = async ({
 		`${result.value.companyName} — ${result.value.postingTitle}. Attendance confirmed.`,
 		{
 			link: {
-				href: `/student/applications/${applicationId}`,
+				href: `/student/applications/${decoded.value.applicationId}`,
 				label: "View application",
 			},
 			title: "Interview confirmed",
 			tone: "success",
 		}
 	);
-	redirect(303, `/student/applications/${applicationId}`);
+	redirect(303, `/student/applications/${decoded.value.applicationId}`);
 };
 
 export const rescheduleInterviewAction = async ({
