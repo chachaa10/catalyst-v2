@@ -5,7 +5,8 @@ import {
 import { Effect } from "effect";
 
 import { NoticeMailer } from "./ports/notice-mailer";
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
+import { NoticeReadsRepository } from "./ports/notice-reads-repository";
 import { inNotificationTransaction } from "./transaction";
 
 export interface NoticeSendResult {
@@ -20,10 +21,11 @@ const reasonMaxLength = 200;
 
 export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
   function* sendQueuedNotices(input: { limit?: number; now: Date }) {
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeOutboxRepository;
+    const reads = yield* NoticeReadsRepository;
     const mailer = yield* NoticeMailer;
 
-    const rows = yield* repository.listNotifications({
+    const rows = yield* reads.listNotifications({
       limit: Math.min(
         Math.max(input.limit ?? noticeSendLimit, 1),
         noticeSendLimit
