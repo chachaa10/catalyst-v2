@@ -1,4 +1,3 @@
-import { DatabaseService } from "@core/shared/database";
 import { Effect, Layer } from "effect";
 
 import { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository.js";
@@ -74,32 +73,20 @@ const withWarStatus = <T extends { status: string }>(row: T) => ({
   status: warStatusViewOf(row.status),
 });
 
-const PlacementsRepositoryLive = Layer.effect(
+const PlacementsRepositoryLive = Layer.succeed(
   PlacementsRepository,
-  Effect.gen(function* PlacementsRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return PlacementsRepository.of(createPrismaPlacementsRepository(db));
-  })
+  PlacementsRepository.of(createPrismaPlacementsRepository())
 );
 
-const PlacementWorkflowRepositoryLive = Layer.effect(
+const PlacementWorkflowRepositoryLive = Layer.succeed(
   PlacementWorkflowRepository,
-  Effect.gen(function* PlacementWorkflowRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return PlacementWorkflowRepository.of(
-      createPrismaPlacementWorkflowRepository(db)
-    );
-  })
+  PlacementWorkflowRepository.of(createPrismaPlacementWorkflowRepository())
 );
 
 const PlacementReadsRepositoryLive = Layer.effect(
   PlacementReadsRepository,
-  Effect.gen(function* PlacementReadsRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    const source = createPrismaPlacementReadsRepository(db);
+  Effect.sync(() => {
+    const source = createPrismaPlacementReadsRepository();
 
     const repository: PlacementReadsRepositoryContract = {
       ...source,
@@ -168,44 +155,24 @@ const PlacementReadsRepositoryLive = Layer.effect(
   })
 );
 
-const OjtTemplateRepositoryLive = Layer.effect(
+const OjtTemplateRepositoryLive = Layer.succeed(
   OjtTemplateRepository,
-  Effect.gen(function* OjtTemplateRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return OjtTemplateRepository.of(createPrismaOjtTemplateRepository(db));
-  })
+  OjtTemplateRepository.of(createPrismaOjtTemplateRepository())
 );
 
-const AnnouncementRepositoryLive = Layer.effect(
+const AnnouncementRepositoryLive = Layer.succeed(
   AnnouncementRepository,
-  Effect.gen(function* AnnouncementRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return AnnouncementRepository.of(createPrismaAnnouncementRepository(db));
-  })
+  AnnouncementRepository.of(createPrismaAnnouncementRepository())
 );
 
-const AnnouncementFeedRepositoryLive = Layer.effect(
+const AnnouncementFeedRepositoryLive = Layer.succeed(
   AnnouncementFeedRepository,
-  Effect.gen(function* AnnouncementFeedRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return AnnouncementFeedRepository.of(
-      createPrismaAnnouncementFeedRepository(db)
-    );
-  })
+  AnnouncementFeedRepository.of(createPrismaAnnouncementFeedRepository())
 );
 
-const RecordsPlacementRepositoryLive = Layer.effect(
+const RecordsPlacementRepositoryLive = Layer.succeed(
   RecordsPlacementRepository,
-  Effect.gen(function* RecordsPlacementRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return RecordsPlacementRepository.of(
-      createPrismaRecordsPlacementRepository(db)
-    );
-  })
+  RecordsPlacementRepository.of(createPrismaRecordsPlacementRepository())
 );
 
 export const PlacementsLayer = Layer.mergeAll(

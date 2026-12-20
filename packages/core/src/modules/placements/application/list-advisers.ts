@@ -1,7 +1,7 @@
-import { authorize } from "@catalyst-v2/core/identity";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
 import { PlacementsRepository } from "./ports/placements-repository";
 
 export const listAdvisers = Effect.fn("placements.listAdvisers")(
@@ -15,6 +15,6 @@ export const listAdvisers = Effect.fn("placements.listAdvisers")(
     });
     const repository = yield* PlacementsRepository;
 
-    return yield* repository.listAdvisers;
+    return yield* repository.listAdvisers({});
   }
 );

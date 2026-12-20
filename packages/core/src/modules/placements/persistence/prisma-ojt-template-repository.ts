@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import {
+  placementNotFoundError,
+  placementValidationError,
+} from "@core/modules/placements/application/placement-errors";
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type { OjtTemplateRepository as OjtTemplateRepositoryService } from "@core/modules/placements/application/ports/ojt-template-repository";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import {
@@ -10,14 +15,12 @@ import {
   nextTemplateVersion,
   ojtTemplateKinds,
 } from "@core/modules/placements/domain/ojt-template";
-import {
-  AppError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import { asPlacementError } from "./persistence-errors";
 
 type OjtTemplateRepositoryContract = Parameters<
   typeof OjtTemplateRepositoryService.of
@@ -27,29 +30,17 @@ type PublishInput = Parameters<
   OjtTemplateRepositoryContract["publishTemplate"]
 >[0];
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TransactionClient = DatabaseClient;
 
 type Client = Pick<
   Database,
   "adviserAssignment" | "enrollment" | "file" | "section"
 >;
 
-const failWith = (failure: AppError) =>
-  new Error(failure.message, { cause: failure });
+const failWith = (failure: PlacementError) => failure;
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
+const notFoundError = placementNotFoundError;
+const validationError = placementValidationError;
 
 interface KindRequirement {
   name: string;
@@ -243,7 +234,7 @@ const requirePublishable = async (
   const actorId = toBigIntId(input.actorId);
 
   if (actorId === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   const assignment = await client.adviserAssignment.findFirst({
@@ -257,7 +248,7 @@ const requirePublishable = async (
 
   if (assignment !== null && assignment.sectionId !== null) {
     if (assignment.adviserId !== actorId || assignment.section === null) {
-      throw failWith(notFoundError("Section course not found."));
+      throw failWith(notFoundError("section_course"));
     }
 
     return assignment.section;
@@ -269,7 +260,7 @@ const requirePublishable = async (
   });
 
   if (section === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   const owned = await client.adviserAssignment.findFirst({
@@ -278,7 +269,7 @@ const requirePublishable = async (
   });
 
   if (owned === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   return section;
@@ -395,7 +386,7 @@ const publishTemplateTx = async (
   const actorId = toBigIntId(input.actorId);
 
   if (actorId === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   const file = await tx.file.findFirst({
@@ -404,15 +395,15 @@ const publishTemplateTx = async (
   });
 
   if (file === null) {
-    throw failWith(validationError("Choose the template file again."));
+    throw failWith(validationError("template_file_choose_again"));
   }
 
   if (file.scanStatus !== "clean") {
-    throw failWith(validationError("The template file is not ready."));
+    throw failWith(validationError("template_file_not_ready"));
   }
 
   if (!isOjtTemplateKind(input.kind)) {
-    throw failWith(validationError("Choose a known template kind."));
+    throw failWith(validationError("template_kind_unknown"));
   }
 
   const requirement = await requirementFor(tx, input, section, actorId);
@@ -535,36 +526,35 @@ const scopedSectionCourseIdsFor = async (
   return await studentSectionCourseIdsFor(db, userId);
 };
 
-export const createPrismaOjtTemplateRepository = (db: Database) => {
+const buildPrismaOjtTemplateRepository = (db: Database) => {
   const repository: OjtTemplateRepositoryContract = {
     findCurrentTemplate: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the template."),
+        catch: (cause) => asPlacementError(cause, "read_template"),
         try: async () => await findCurrentTemplateFor(db, input),
       }),
 
     listCurrentTemplates: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the templates."),
+        catch: (cause) => asPlacementError(cause, "read_templates"),
         try: async () => await listCurrentTemplatesFor(db, input),
       }),
 
     publishTemplate: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not publish the template."),
-        try: async () =>
-          await db.$transaction(
-            async (tx) => await publishTemplateTx(tx, input)
-          ),
+        catch: (cause) => asPlacementError(cause, "publish_template"),
+        try: async () => await publishTemplateTx(db, input),
       }),
 
     scopedSectionCourseIds: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the section courses."),
+        catch: (cause) => asPlacementError(cause, "read_section_courses"),
         try: async () => await scopedSectionCourseIdsFor(db, input),
       }),
   };
 
   return repository;
 };
+
+export const createPrismaOjtTemplateRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaOjtTemplateRepository);

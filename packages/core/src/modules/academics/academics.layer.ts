@@ -1,14 +1,9 @@
-import { DatabaseService } from "@core/shared/database";
-import { Effect, Layer } from "effect";
+import { Layer } from "effect";
 
 import { AcademicsRepository } from "./application/ports/academics-repository";
 import { createPrismaAcademicsRepository } from "./persistence/prisma-academics-repository";
 
-export const AcademicsLayer = Layer.effect(
+export const AcademicsLayer = Layer.succeed(
   AcademicsRepository,
-  Effect.gen(function* buildRepository() {
-    const { db } = yield* DatabaseService;
-
-    return AcademicsRepository.of(createPrismaAcademicsRepository(db));
-  })
+  AcademicsRepository.of(createPrismaAcademicsRepository())
 );

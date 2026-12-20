@@ -1,14 +1,13 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { notFoundError } from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
+import { organizationsNotFoundError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const getCompany = Effect.fn("organizations.getCompany")(
   function* getCompany(input: { actor: Actor; companyId: string }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "read",
       actor: input.actor,
       resource: "company",
@@ -23,9 +22,7 @@ export const getCompany = Effect.fn("organizations.getCompany")(
     });
 
     if (row === null) {
-      const failure: AppError = notFoundError("Company not found.");
-
-      return yield* failure;
+      return yield* organizationsNotFoundError("company");
     }
 
     return row;

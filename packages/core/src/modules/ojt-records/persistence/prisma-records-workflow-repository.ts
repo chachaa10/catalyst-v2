@@ -8,6 +8,12 @@ import {
   studentNoticeEvent,
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
+import {
+  ojtRecordsConflictError,
+  ojtRecordsNotFoundError,
+  ojtRecordsValidationError,
+} from "@core/modules/ojt-records/application/ojt-records-errors";
+import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type {
   PlacementProgress,
   RecordsWorkflowRepositoryContract,
@@ -25,47 +31,37 @@ import {
   weekNumberFor,
 } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
-import {
-  AppError,
-  conflictError as appConflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+import { asOjtRecordsError } from "./persistence-errors";
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
+type TransactionClient = DatabaseClient;
 
-const conflictError = (message: string) => failWith(appConflictError(message));
+const conflictError = ojtRecordsConflictError;
+const notFoundError = ojtRecordsNotFoundError;
+const validationError = ojtRecordsValidationError;
 
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
+const runOnClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
-const validationError = (message: string) =>
-  failWith(appValidationError(message));
+const gateConflict = (targetMinutes: number | null) =>
+  conflictError("gated_progress", {
+    gate:
+      targetMinutes === null || targetMinutes <= 0
+        ? "hours_target_missing"
+        : "hours_short",
+  });
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
-
-const requireBigInt = (value: string, message: string) => {
+const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   const parsed = toBigIntId(value);
 
   if (parsed === null) {
-    throw validationError(message);
+    throw validationError(reason);
   }
 
   return parsed;
@@ -123,7 +119,7 @@ const resolveFile = async (client: TransactionClient, slug: string) => {
   });
 
   if (file === null) {
-    throw validationError("Choose the file again.");
+    throw validationError("file_choose_again");
   }
 
   return file;
@@ -136,11 +132,11 @@ const requireOwnedCleanFile = async (
   const file = await resolveFile(client, input.slug);
 
   if (file.uploadedById !== input.uploaderId) {
-    throw validationError("Each file must belong to you.");
+    throw validationError("file_not_owned");
   }
 
   if (file.scanStatus !== "clean") {
-    throw conflictError("The file is not ready for review.");
+    throw conflictError("file_not_ready_review");
   }
 
   return file;
@@ -223,7 +219,7 @@ const activePlacementFor = async (
   });
 
   if (placement === null) {
-    throw conflictError("The student holds no active placement.");
+    throw conflictError("student_no_active_placement");
   }
 
   return placement;
@@ -444,7 +440,7 @@ const readSubmission = async (client: TransactionClient, slug: string) => {
   });
 
   if (record === null) {
-    throw notFoundError("Submission not found.");
+    throw notFoundError("submission");
   }
 
   return record;
@@ -632,7 +628,7 @@ const decideNarrativeTx = async (
   const record = await readSubmission(tx, input.submissionId);
 
   if (!record.requirement.slug.startsWith("narrative-report")) {
-    throw notFoundError("Report not found.");
+    throw notFoundError("report");
   }
 
   const actorId = actorBigInt(input.actor);
@@ -642,11 +638,11 @@ const decideNarrativeTx = async (
     record.placement.adviserId === null ||
     record.placement.adviserId !== actorId
   ) {
-    throw notFoundError("Report not found.");
+    throw notFoundError("report");
   }
 
   if (record.status !== "submitted" && record.status !== "under_review") {
-    throw conflictError("The report holds a decision.");
+    throw conflictError("report_holds_decision");
   }
 
   const { placement } = record;
@@ -688,11 +684,11 @@ const decideNarrativeTx = async (
   const gate = hoursGate({ recordedMinutes, targetMinutes });
 
   if (!gate.open) {
-    throw conflictError(gate.reason ?? "The report cannot be accepted.");
+    throw gateConflict(targetMinutes);
   }
 
   if (placement.status !== "active") {
-    throw conflictError("The placement is not active.");
+    throw conflictError("report_not_active");
   }
 
   const latestVersion = record.documentSubmissionVersions.at(-1);
@@ -746,7 +742,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
   });
 
   if (record === null) {
-    throw notFoundError("Signed report not found.");
+    throw notFoundError("signed_report");
   }
 
   const actorId = actorBigInt(input.actor);
@@ -756,15 +752,15 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
     record.placement.adviserId === null ||
     record.placement.adviserId !== actorId
   ) {
-    throw notFoundError("Signed report not found.");
+    throw notFoundError("signed_report");
   }
 
   if (record.status === "approved") {
-    throw conflictError("The report already counts.");
+    throw conflictError("report_already_counts");
   }
 
   if (record.status !== "submitted") {
-    throw conflictError("The report is not under review.");
+    throw conflictError("report_not_under_review");
   }
 
   const now = new Date();
@@ -886,10 +882,7 @@ const saveWarDraftTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"saveWarDraft">
 ) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const placement = await activePlacementFor(tx, studentId);
   const weekStart = weekStartOf(input.weekStart);
@@ -908,7 +901,7 @@ const saveWarDraftTx = async (
     overlap !== null &&
     overlap.weekStartDate.getTime() !== weekStart.getTime()
   ) {
-    throw conflictError("The week overlaps another report.");
+    throw conflictError("report_week_overlaps");
   }
 
   const existing = await tx.weeklyReport.findUnique({
@@ -922,11 +915,11 @@ const saveWarDraftTx = async (
   });
 
   if (existing?.status === "submitted") {
-    throw conflictError("The adviser holds the signed copy.");
+    throw conflictError("signed_copy_adviser_holds");
   }
 
   if (existing?.status === "approved") {
-    throw conflictError("The report already counts.");
+    throw conflictError("report_already_counts");
   }
 
   const locked = await tx.timeRecord.findFirst({
@@ -939,7 +932,7 @@ const saveWarDraftTx = async (
   });
 
   if (locked !== null) {
-    throw conflictError("A signed copy is on file for this week.");
+    throw conflictError("signed_copy_on_file");
   }
 
   const weekly =
@@ -1052,10 +1045,7 @@ const submitSignedWarTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitSignedWar">
 ) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const placement = await activePlacementFor(tx, studentId);
 
@@ -1068,7 +1058,7 @@ const submitSignedWarTx = async (
     file.checksumSha256 !== null &&
     file.checksumSha256 !== input.contentSha256
   ) {
-    throw validationError("The file hash does not match the signed report.");
+    throw validationError("hash_mismatch");
   }
 
   if (file.checksumSha256 === null) {
@@ -1101,9 +1091,7 @@ const submitSignedWarTx = async (
       });
     }
 
-    throw conflictError(
-      "This signed report is already on file for another week. It counts once."
-    );
+    throw conflictError("signed_report_already_on_file");
   }
 
   const overlap = await tx.weeklyReport.findFirst({
@@ -1119,7 +1107,7 @@ const submitSignedWarTx = async (
     overlap !== null &&
     overlap.weekStartDate.getTime() !== weekStart.getTime()
   ) {
-    throw conflictError("The week overlaps another report.");
+    throw conflictError("report_week_overlaps");
   }
 
   const existing = await tx.weeklyReport.findUnique({
@@ -1133,11 +1121,11 @@ const submitSignedWarTx = async (
   });
 
   if (existing?.status === "approved") {
-    throw conflictError("The report already counts.");
+    throw conflictError("report_already_counts");
   }
 
   if (existing?.status === "submitted") {
-    throw conflictError("The adviser holds the signed copy.");
+    throw conflictError("signed_copy_adviser_holds");
   }
 
   const now = new Date();
@@ -1196,15 +1184,12 @@ const submitNarrativeTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitNarrative">
 ) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const placement = await activePlacementFor(tx, studentId);
 
   if (placement.slug !== input.placementId) {
-    throw notFoundError("Placement not found.");
+    throw notFoundError("placement");
   }
 
   const recordedMinutes = await approvedMinutesFor(tx, placement);
@@ -1212,7 +1197,7 @@ const submitNarrativeTx = async (
   const gate = hoursGate({ recordedMinutes, targetMinutes });
 
   if (!gate.open) {
-    throw conflictError(gate.reason ?? "The report cannot be submitted.");
+    throw gateConflict(targetMinutes);
   }
 
   const file = await requireOwnedCleanFile(tx, {
@@ -1240,9 +1225,7 @@ const submitNarrativeTx = async (
       existing.status === "under_review" ||
       existing.status === "approved")
   ) {
-    throw conflictError(
-      "A report on file waits for the adviser or holds an acceptance."
-    );
+    throw conflictError("report_on_file_awaits_review");
   }
 
   const now = new Date();
@@ -1448,10 +1431,7 @@ const listWarReportsFor = async (
   client: TransactionClient,
   input: WorkflowInput<"listWarReports">
 ) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const placement = await activePlacementFor(client, studentId);
 
@@ -1536,32 +1516,31 @@ const listWarReportsFor = async (
 type WorkflowInput<K extends keyof RecordsWorkflowRepositoryContract> =
   Parameters<RecordsWorkflowRepositoryContract[K]>[0];
 
-export const createPrismaRecordsWorkflowRepository = (db: Database) =>
+const buildPrismaRecordsWorkflowRepository = (db: Database) =>
   ({
     decideNarrative: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not save the report decision."),
+        catch: (cause) => asOjtRecordsError(cause, "save_report_decision"),
         try: async () =>
-          await db.$transaction(
+          await runOnClient(
+            db,
             async (tx) => await decideNarrativeTx(tx, input)
           ),
       }),
     decideWar: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not save the report decision."),
+        catch: (cause) => asOjtRecordsError(cause, "save_report_decision"),
         try: async () =>
-          await db.$transaction(async (tx) => await decideWarTx(tx, input)),
+          await runOnClient(db, async (tx) => await decideWarTx(tx, input)),
       }),
     deleteJournalEntry: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not delete the note."),
+        catch: (cause) => asOjtRecordsError(cause, "delete_note"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
-              "The student record is missing."
+              "student_record_missing"
             );
 
             const entry = await tx.dailyJournal.findFirst({
@@ -1570,7 +1549,7 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
             });
 
             if (entry === null) {
-              throw notFoundError("Note not found.");
+              throw notFoundError("note");
             }
 
             await tx.dailyJournal.update({
@@ -1591,11 +1570,11 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     listJournal: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the notes."),
+        catch: (cause) => asOjtRecordsError(cause, "read_notes"),
         try: async () => {
           const studentId = requireBigInt(
             input.actorId,
-            "The student record is missing."
+            "student_record_missing"
           );
 
           const entries = await db.dailyJournal.findMany({
@@ -1619,12 +1598,12 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     saveJournalEntry: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the note."),
+        catch: (cause) => asOjtRecordsError(cause, "save_note"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
-              "The student record is missing."
+              "student_record_missing"
             );
 
             const placement = await activePlacementFor(tx, studentId);
@@ -1642,7 +1621,7 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
               });
 
               if (owned === null) {
-                throw notFoundError("Note not found.");
+                throw notFoundError("note");
               }
 
               const updated = await tx.dailyJournal.update({
@@ -1702,12 +1681,12 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     deleteWarDraft: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not delete the draft."),
+        catch: (cause) => asOjtRecordsError(cause, "delete_draft"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
-              "The student record is missing."
+              "student_record_missing"
             );
 
             const placement = await activePlacementFor(tx, studentId);
@@ -1724,13 +1703,11 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
             });
 
             if (record === null) {
-              throw notFoundError("Draft not found.");
+              throw notFoundError("draft");
             }
 
             if (record.status === "submitted" || record.status === "approved") {
-              throw conflictError(
-                "A signed copy is on file. The draft stays in the history."
-              );
+              throw conflictError("war_draft_signed_copy_on_file");
             }
 
             await tx.timeRecord.deleteMany({
@@ -1755,47 +1732,49 @@ export const createPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     saveWarDraft: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the draft."),
+        catch: (cause) => asOjtRecordsError(cause, "save_draft"),
         try: async () =>
-          await db.$transaction(async (tx) => await saveWarDraftTx(tx, input)),
+          await runOnClient(db, async (tx) => await saveWarDraftTx(tx, input)),
       }),
     submitSignedWar: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not submit the signed report."),
+        catch: (cause) => asOjtRecordsError(cause, "submit_signed_report"),
         try: async () =>
-          await db.$transaction(
+          await runOnClient(
+            db,
             async (tx) => await submitSignedWarTx(tx, input)
           ),
       }),
     submitNarrative: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not submit the report."),
+        catch: (cause) => asOjtRecordsError(cause, "submit_report"),
         try: async () =>
-          await db.$transaction(
+          await runOnClient(
+            db,
             async (tx) => await submitNarrativeTx(tx, input)
           ),
       }),
     getProgress: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the placement."),
+        catch: (cause) => asOjtRecordsError(cause, "read_placement"),
         try: async () => await getProgressFor(db, input),
       }),
     listNarratives: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the reports."),
+        catch: (cause) => asOjtRecordsError(cause, "read_reports"),
         try: async () => await listNarrativesFor(db, input),
       }),
     listWarQueue: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the signed reports."),
+        catch: (cause) => asOjtRecordsError(cause, "read_signed_reports"),
         try: async () => await listWarQueueFor(db, input),
       }),
     listWarReports: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the weekly reports."),
+        catch: (cause) => asOjtRecordsError(cause, "read_weekly_reports"),
         try: async () => await listWarReportsFor(db, input),
       }),
   }) satisfies RecordsWorkflowRepositoryContract;
+
+export const createPrismaRecordsWorkflowRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaRecordsWorkflowRepository);

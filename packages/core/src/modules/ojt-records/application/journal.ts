@@ -1,11 +1,11 @@
-import { authorize } from "@core/modules/identity/identity.public";
-import { journalProblems } from "@core/modules/ojt-records/domain/journal-entry";
+import { journalProblemReasons } from "@core/modules/ojt-records/domain/journal-entry";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
+import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
+import { inOjtRecordsTransaction } from "./transaction";
 
 const toJournalDate = (value: string) => {
   const parsed = DateTime.make(value);
@@ -48,25 +48,28 @@ export const saveJournalEntry = Effect.fn("ojt-records.saveJournalEntry")(
     });
     const entryDate = toJournalDate(input.entryDate);
 
-    const [firstProblem] = journalProblems({
+    const problems = journalProblemReasons({
       body: input.body,
       entryDate,
     });
 
-    if (firstProblem !== undefined) {
-      const failure: AppError = validationError(firstProblem);
-
-      return yield* failure;
+    if (problems.length > 0) {
+      return yield* ojtRecordsValidationError("journal_entry_invalid", {
+        issues: problems,
+      });
     }
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.saveJournalEntry({
-      actorId: input.actor.userId,
-      body: input.body.trim(),
-      entryDate: entryDate.toISOString(),
-      entryId: input.entryId ?? null,
-    });
+    return yield* inOjtRecordsTransaction(
+      "save_note",
+      repository.saveJournalEntry({
+        actorId: input.actor.userId,
+        body: input.body.trim(),
+        entryDate: entryDate.toISOString(),
+        entryId: input.entryId ?? null,
+      })
+    );
   }
 );
 
@@ -81,9 +84,12 @@ export const deleteJournalEntry = Effect.fn("ojt-records.deleteJournalEntry")(
     });
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.deleteJournalEntry({
-      actorId: input.actor.userId,
-      entryId: input.entryId,
-    });
+    return yield* inOjtRecordsTransaction(
+      "delete_note",
+      repository.deleteJournalEntry({
+        actorId: input.actor.userId,
+        entryId: input.entryId,
+      })
+    );
   }
 );

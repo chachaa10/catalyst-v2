@@ -1,5 +1,7 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  OjtRecordsConflictError,
+  OjtRecordsValidationError,
   addDaysToDateOnly,
   decideWar,
   deleteJournalEntry,
@@ -27,6 +29,7 @@ import {
   voidTimeRecord,
 } from "@catalyst-v2/core/ojt-records";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -1357,6 +1360,114 @@ describe("OJT records through the ojt-records facade", () => {
           editable: true,
           kind: "ready",
           status: "needs_revision",
+        },
+      });
+    });
+  });
+
+  it("returns typed ojt-records errors for invalid and duplicate time records", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const officialStart = addDaysToDateOnly(weekStart, -14);
+
+      await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-typed-time",
+      });
+
+      const invalid = await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: null,
+          endTime: null,
+          entryId: null,
+          excessExplanation: null,
+          intervals: [
+            { end: "11:00", start: "09:00" },
+            { end: "12:00", start: "10:00" },
+          ],
+          mode: "intervals",
+          offScheduleExplanation: null,
+          startTime: null,
+          workDate: weekStart,
+        }).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      if (!(invalid instanceof OjtRecordsValidationError)) {
+        throw new TypeError("Expected an ojt-records validation error.");
+      }
+
+      await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: 0,
+          endTime: "11:00",
+          entryId: null,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: weekStart,
+        })
+      );
+
+      const repeated = await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: 0,
+          endTime: "11:00",
+          entryId: null,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: weekStart,
+        }).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      if (!(repeated instanceof OjtRecordsConflictError)) {
+        throw new TypeError("Expected an ojt-records conflict error.");
+      }
+
+      expect({
+        invalid: {
+          hasMessage: Object.hasOwn(invalid, "message"),
+          reason: invalid.reason,
+          tag: invalid._tag,
+          transient: invalid.transient,
+        },
+        repeated: {
+          hasMessage: Object.hasOwn(repeated, "message"),
+          reason: repeated.reason,
+          tag: repeated._tag,
+          transient: repeated.transient,
+        },
+      }).toStrictEqual({
+        invalid: {
+          hasMessage: false,
+          reason: "time_record_invalid",
+          tag: "OjtRecordsValidationError",
+          transient: false,
+        },
+        repeated: {
+          hasMessage: false,
+          reason: "time_date_taken",
+          tag: "OjtRecordsConflictError",
+          transient: false,
         },
       });
     });

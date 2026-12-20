@@ -1,20 +1,15 @@
-import { authorize } from "@core/modules/identity/identity.public";
-import {
-  hoursGate,
-  minutesLabel,
-} from "@core/modules/ojt-records/domain/records-workflow";
+import { hoursGate } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
+import {
+  ojtRecordsConflictError,
+  ojtRecordsNotFoundError,
+  ojtRecordsValidationError,
+} from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
-
-const fail = (error: AppError) => Effect.fail(error);
+import { inOjtRecordsTransaction } from "./transaction";
 
 export const readPlacementProgress = Effect.fn(
   "ojt-records.readPlacementProgress"
@@ -37,7 +32,7 @@ export const readPlacementProgress = Effect.fn(
   });
 
   if (!progress) {
-    return yield* fail(notFoundError("Placement not found."));
+    return yield* ojtRecordsNotFoundError("placement");
   }
 
   return {
@@ -64,17 +59,22 @@ export const openPefForm = Effect.fn("ojt-records.openPefForm")(
     });
 
     if (!progress) {
-      return yield* fail(notFoundError("Placement not found."));
+      return yield* ojtRecordsNotFoundError("placement");
     }
 
     const gate = hoursGate(progress.hours);
 
     if (!gate.open) {
-      return yield* fail(
-        conflictError(
-          `${gate.reason} Recorded ${minutesLabel(progress.hours.recordedMinutes)}.`
-        )
-      );
+      const gateReason =
+        progress.hours.targetMinutes === null ||
+        progress.hours.targetMinutes <= 0
+          ? "hours_target_missing"
+          : "hours_short";
+
+      return yield* ojtRecordsConflictError("gated_progress", {
+        gate: gateReason,
+        recordedMinutes: progress.hours.recordedMinutes,
+      });
     }
 
     return {
@@ -101,16 +101,21 @@ export const submitNarrativeReport = Effect.fn(
   });
 
   if (input.documentId.trim().length === 0) {
-    return yield* fail(validationError("Attach the finished report."));
+    return yield* ojtRecordsValidationError("narrative_report_required", {
+      field: "documentId",
+    });
   }
 
   const repository = yield* RecordsWorkflowRepository;
 
-  return yield* repository.submitNarrative({
-    actorId: input.actor.userId,
-    documentId: input.documentId.trim(),
-    placementId: input.placementId,
-  });
+  return yield* inOjtRecordsTransaction(
+    "submit_report",
+    repository.submitNarrative({
+      actorId: input.actor.userId,
+      documentId: input.documentId.trim(),
+      placementId: input.placementId,
+    })
+  );
 });
 
 export const decideNarrativeReport = Effect.fn(
@@ -130,19 +135,22 @@ export const decideNarrativeReport = Effect.fn(
   });
 
   if (input.decision === "return" && (input.reason ?? "").trim().length < 5) {
-    return yield* fail(
-      validationError("Write a reason with 5 characters or more.")
-    );
+    return yield* ojtRecordsValidationError("reason_too_short", {
+      field: "reason",
+    });
   }
 
   const repository = yield* RecordsWorkflowRepository;
 
-  return yield* repository.decideNarrative({
-    actor: input.actor,
-    decision: input.decision,
-    reason: input.reason?.trim() ?? "",
-    submissionId: input.submissionId,
-  });
+  return yield* inOjtRecordsTransaction(
+    "save_report_decision",
+    repository.decideNarrative({
+      actor: input.actor,
+      decision: input.decision,
+      reason: input.reason?.trim() ?? "",
+      submissionId: input.submissionId,
+    })
+  );
 });
 
 export const listNarrativeQueue = Effect.fn("ojt-records.listNarrativeQueue")(

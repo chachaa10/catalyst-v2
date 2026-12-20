@@ -2,16 +2,20 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
-import type { AuditMetadata } from "@core/modules/audit/domain/audit";
-import type { Actor } from "@core/shared/actor";
+import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import {
-  AppError,
-  conflictError as appConflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
+  placementConflictError,
+  placementNotFoundError,
+  placementValidationError,
+} from "@core/modules/placements/application/placement-errors";
+import type {
+  PlacementDatabaseReason,
+  PlacementValidationReason,
+} from "@core/modules/placements/application/placement-errors";
+import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import type {
@@ -37,22 +41,20 @@ import {
   ongoingRequestStatuses,
   withdrawableRequestStatuses,
 } from "../domain/external-registration";
+import { asPlacementError } from "./persistence-errors";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TransactionClient = DatabaseClient;
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
+const runOnClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
-const conflictError = (message: string) =>
-  failWith(appConflictError(message));
+const conflictError = placementConflictError;
+const notFoundError = placementNotFoundError;
+const validationError = placementValidationError;
 
-const notFoundError = (message: string) =>
-  failWith(appNotFoundError(message));
-
-const validationError = (message: string) =>
-  failWith(appValidationError(message));
-
-const errorCodeOf = (value: unknown) => {
+const errorCodeOf = (value: unknown): string | null => {
   if (value === null || typeof value !== "object") {
     return null;
   }
@@ -68,31 +70,16 @@ const errorCodeOf = (value: unknown) => {
   return null;
 };
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
+const asAppError = (cause: unknown, reason: PlacementDatabaseReason) =>
+  errorCodeOf(cause) === "P2002"
+    ? conflictError("external_concurrent_confirmation")
+    : asPlacementError(cause, reason);
 
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  if (errorCodeOf(cause) === "P2002") {
-    return conflictError(
-      "Another placement or registration was confirmed at the same time. Reload and check your records."
-    );
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
-
-const requireBigInt = (value: string, message: string) => {
+const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   const parsed = toBigIntId(value);
 
   if (parsed === null) {
-    throw validationError(message);
+    throw validationError(reason);
   }
 
   return parsed;
@@ -149,7 +136,7 @@ const historyMetadataOf = (value: unknown) => {
       Array.isArray(item) &&
       item.every((entry) => typeof entry === "string")
     ) {
-      return [[key, item as string[]]];
+      return [[key, item]];
     }
 
     return [];
@@ -157,10 +144,10 @@ const historyMetadataOf = (value: unknown) => {
 
   return entries.length === 0
     ? null
-    : Object.fromEntries(entries) as Record<
+    : (Object.fromEntries(entries) as Record<
         string,
         string | number | boolean | string[] | null
-      >;
+      >);
 };
 
 const metaString = (value: unknown) =>
@@ -423,8 +410,14 @@ const mapVerifiedCompany = (row: {
   website: row.website,
 });
 
-const insetAddressParts = (address: string, metadata: ExternalRequestMetadata) => {
-  if (metadata.companyAddressLine.length > 0 || metadata.companyCity.length > 0) {
+const insetAddressParts = (
+  address: string,
+  metadata: ExternalRequestMetadata
+) => {
+  if (
+    metadata.companyAddressLine.length > 0 ||
+    metadata.companyCity.length > 0
+  ) {
     return {
       addressLine: metadata.companyAddressLine,
       city: metadata.companyCity,
@@ -455,8 +448,8 @@ const mapDetail = async (
   const decoded = decodeStudentNotes(row.studentNotes);
   const rep = row.company.companyRepresentatives[0] ?? null;
   const addressParts = insetAddressParts(row.company.address, decoded.metadata);
-  const companyMode = decoded.metadata.companyMode;
-  const supervisorPosition = decoded.metadata.supervisorPosition;
+  const { companyMode } = decoded.metadata;
+  const { supervisorPosition } = decoded.metadata;
 
   return {
     address: row.company.address,
@@ -521,7 +514,7 @@ const mapDetail = async (
     proofFileId:
       row.proofOfAcceptanceFileId === null
         ? null
-        : row.proofOfAcceptanceFile?.slug ?? null,
+        : (row.proofOfAcceptanceFile?.slug ?? null),
     proofVersions,
     representative:
       rep === null || companyMode !== "new"
@@ -535,7 +528,7 @@ const mapDetail = async (
     responsibilities: row.responsibilities ?? "",
     schedule: row.schedule ?? "",
     slug: row.slug,
-    status: row.status as ExternalRequestStatus,
+    status: row.status,
     submittedAt: iso(row.submittedAt),
     supervisorAdditionalContact: decoded.metadata.supervisorAdditionalContact,
     supervisorContact: row.supervisorContact ?? "",
@@ -645,13 +638,11 @@ const requireEditableRequest = async (
   const request = await loadOwnedRequestBasicRow(client, studentId, slug);
 
   if (request === null) {
-    throw notFoundError("Registration request not found.");
+    throw notFoundError("registration_request");
   }
 
   if (!isOneOf(editableRequestStatuses, request.status)) {
-    throw conflictError(
-      "This request is locked for review. Only drafts and returned requests can change."
-    );
+    throw conflictError("external_request_locked_change");
   }
 
   return request;
@@ -661,7 +652,8 @@ const verifiedCompanyData = (input: NewCompanyInput) => ({
   address: combineAddress(input.addressLine, input.cityMunicipality),
   contactEmail: input.businessEmail,
   contactPhone: input.businessPhone,
-  description: input.description.trim().length > 0 ? input.description.trim() : null,
+  description:
+    input.description.trim().length > 0 ? input.description.trim() : null,
   industry: input.industry,
   registeredName: input.registeredName,
   website: input.website.trim().length > 0 ? input.website.trim() : null,
@@ -690,6 +682,7 @@ const updateRepresentativeFor = async (
     select: { id: true },
     where: { companyId, isAuthorizedRepresentative: true, status: "active" },
   });
+
   const data = {
     email: input.representativeEmail,
     fullName: input.representativeFullName,
@@ -708,6 +701,7 @@ const updateRepresentativeFor = async (
       },
       select: { id: true },
     });
+
     return;
   }
 
@@ -765,7 +759,14 @@ const cleanupDraftCompanyIfOrphan = async (
   ]);
 
   if (
-    requests + placements + postings + documents + reviews + claims + changes + complaints >
+    requests +
+      placements +
+      postings +
+      documents +
+      reviews +
+      claims +
+      changes +
+      complaints >
     0
   ) {
     return false;
@@ -817,23 +818,23 @@ const requireProofFile = async (
   });
 
   if (file === null) {
-    throw validationError("Upload a proof of acceptance file.");
+    throw validationError("external_proof_required");
   }
 
   if (file.uploadedById !== input.studentId) {
-    throw validationError("The proof of acceptance file must be your upload.");
+    throw validationError("external_proof_not_owned");
   }
 
   if (!allowedProofMimeTypes.has(file.mimeType)) {
-    throw validationError("Upload a PDF, JPG, or PNG file.");
+    throw validationError("external_proof_mime_invalid");
   }
 
   if (file.scanStatus === "infected") {
-    throw validationError("The file did not pass the safety check.");
+    throw validationError("external_proof_infected_save");
   }
 
   if (file.sizeBytes > BigInt(10 * 1024 * 1024)) {
-    throw validationError("The file is larger than 10 MB.");
+    throw validationError("external_proof_too_large");
   }
 
   return file;
@@ -976,12 +977,13 @@ export interface ConfirmSummaryRecord {
   readonly withdrawnOfferSlugs: readonly string[];
 }
 
-export const createPrismaExternalRegistrationRepository = (db: Database) => ({
+const buildPrismaExternalRegistrationRepository = (db: Database) => ({
   listRequests: (studentId: string) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read your external requests."),
+      catch: (cause) => asAppError(cause, "read_external_requests"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const rows = await db.externalPlacementRequest.findMany({
           orderBy: { updatedAt: "desc" },
           select: {
@@ -1003,7 +1005,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               companyReviewStatus: row.companyReviewStatus,
               positionTitle: row.positionTitle,
               slug: row.slug,
-              status: row.status as ExternalRequestStatus,
+              status: row.status,
               submittedAt: iso(row.submittedAt),
               updatedAt: row.updatedAt.toISOString(),
             }) satisfies RequestListRecord
@@ -1013,9 +1015,10 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   findOngoingPlacement: (studentId: string) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not check your placement."),
+      catch: (cause) => asAppError(cause, "check_placement"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.placement.findFirst({
           orderBy: { confirmedAt: "desc" },
           select: {
@@ -1039,10 +1042,10 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   findOngoingRequest: (studentId: string) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not check your ongoing registration."),
+      catch: (cause) => asAppError(cause, "check_ongoing_registration"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.externalPlacementRequest.findFirst({
           orderBy: { updatedAt: "desc" },
           select: {
@@ -1065,17 +1068,17 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               companyReviewStatus: row.companyReviewStatus,
               positionTitle: row.positionTitle,
               slug: row.slug,
-              status: row.status as ExternalRequestStatus,
+              status: row.status,
             } satisfies OngoingRequestRecord);
       },
     }),
 
   studentPublicKey: (studentId: string) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read your account key."),
+      catch: (cause) => asAppError(cause, "read_account_key"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.user.findUnique({
           select: { slug: true },
           where: { id },
@@ -1087,8 +1090,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   listVerifiedCompanyCandidates: () =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not search verified companies."),
+      catch: (cause) => asAppError(cause, "search_verified_companies"),
       try: async () => {
         const rows = await db.company.findMany({
           orderBy: { registeredName: "asc" },
@@ -1111,8 +1113,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   getVerifiedCompanyCandidate: (companySlug: string) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read the verified company."),
+      catch: (cause) => asAppError(cause, "read_verified_company"),
       try: async () => {
         const row = await db.company.findFirst({
           select: {
@@ -1134,7 +1135,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   getProofFileRecord: (fileSlug: string) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the uploaded file."),
+      catch: (cause) => asAppError(cause, "read_uploaded_file"),
       try: async () => {
         const file = await db.file.findUnique({
           select: {
@@ -1172,12 +1173,14 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
     storageKey: string;
   }) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not record the proof of acceptance."),
+      catch: (cause) => asAppError(cause, "record_proof"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
+        return await runOnClient(db, async (tx) => {
           const created = await tx.file.create({
             data: {
               checksumSha256: input.checksumSha256,
@@ -1212,10 +1215,10 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   getDetail: (studentId: string, requestSlug: string) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read the registration request."),
+      catch: (cause) => asAppError(cause, "read_registration_request"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.externalPlacementRequest.findFirst({
           select: requestSelect,
           where: { slug: requestSlug, studentId: id },
@@ -1299,7 +1302,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           }),
           db.user.findUnique({
             select: { institutionId: true },
-            where: { id: id },
+            where: { id },
           }),
         ]);
 
@@ -1312,19 +1315,27 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
         }));
 
         const currentProofSlug = row.proofOfAcceptanceFile?.slug ?? null;
+
         const versionEntries = new Map<
           string,
           { evidenceType: string; versionLabel: string }
         >();
 
         for (const entry of history) {
-          if (entry.action !== "external.proof.replace" || entry.metadata === null) {
+          if (
+            entry.action !== "external.proof.replace" ||
+            entry.metadata === null
+          ) {
             continue;
           }
 
           const previousSlug = metaString(entry.metadata.previousFileSlug);
           const newSlug = metaString(entry.metadata.newFileSlug);
-          const previousVersion = metaString(entry.metadata.previousEvidenceVersion);
+
+          const previousVersion = metaString(
+            entry.metadata.previousEvidenceVersion
+          );
+
           const previousType = metaString(entry.metadata.previousEvidenceType);
           const newVersion = metaString(entry.metadata.evidenceVersion);
           const newType = metaString(entry.metadata.evidenceType);
@@ -1358,6 +1369,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
         }
 
         const versionSlugs = [...versionEntries.keys()];
+
         const versionFiles =
           versionSlugs.length === 0
             ? []
@@ -1375,9 +1387,11 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
                   uploadedById: id,
                 },
               });
+
         const versionFileBySlug = new Map(
           versionFiles.map((file) => [file.slug, file])
         );
+
         const proofVersions: ProofVersionRecord[] = versionSlugs.flatMap(
           (fileSlug) => {
             const file = versionFileBySlug.get(fileSlug);
@@ -1421,7 +1435,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           otherRequestRows.map((other) => ({
             companyName: other.company.registeredName,
             slug: other.slug,
-            status: other.status as ExternalRequestStatus,
+            status: other.status,
           })),
           activeEnrollment?.program.requiredHoursDefault ?? null,
           proofVersions
@@ -1430,7 +1444,8 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
         return {
           ...detail,
           institutionId:
-            userRow?.institutionId === null || userRow?.institutionId === undefined
+            userRow?.institutionId === null ||
+            userRow?.institutionId === undefined
               ? null
               : String(userRow.institutionId),
         };
@@ -1443,9 +1458,10 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
     fileSlug: string | null = null
   ) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the proof file."),
+      catch: (cause) => asAppError(cause, "read_proof_file"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.externalPlacementRequest.findFirst({
           select: {
             proofOfAcceptanceFile: {
@@ -1499,6 +1515,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             entityType: "external_placement_request",
           },
         });
+
         const allowedSlugs = new Set<string>();
 
         if (row.proofOfAcceptanceFile !== null) {
@@ -1552,11 +1569,14 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   createDraft: (input: CreateDraftRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not save the draft."),
+      catch: (cause) => asAppError(cause, "save_draft"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
+        return await runOnClient(db, async (tx) => {
           const ongoingPlacement = await tx.placement.findFirst({
             select: { id: true },
             where: {
@@ -1567,7 +1587,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
           if (ongoingPlacement !== null) {
             throw conflictError(
-              "You already have an ongoing placement. New registration stays blocked while a placement is in progress."
+              "external_ongoing_placement_blocks_registration"
             );
           }
 
@@ -1580,9 +1600,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           });
 
           if (ongoingRequest !== null) {
-            throw conflictError(
-              "You already have an ongoing external registration. Resume or view that request instead."
-            );
+            throw conflictError("external_ongoing_registration_exists");
           }
 
           const user = await tx.user.findUnique({
@@ -1590,10 +1608,12 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             where: { id: actorId },
           });
 
-          if (user === null || user.role !== "student" || user.institutionId === null) {
-            throw validationError(
-              "Your student account needs a school record before you can register an external internship."
-            );
+          if (
+            user === null ||
+            user.role !== "student" ||
+            user.institutionId === null
+          ) {
+            throw validationError("external_student_school_record_internship");
           }
 
           const proofFile = await requireProofFile(tx, {
@@ -1625,7 +1645,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             });
 
             if (company === null) {
-              throw validationError("Choose a verified company from the directory.");
+              throw validationError("external_company_verified_required");
             }
 
             companyId = company.id;
@@ -1633,7 +1653,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             companyName = company.registeredName;
           } else {
             if (input.company === null) {
-              throw validationError("Enter the company details.");
+              throw validationError("external_company_details_required");
             }
 
             const created = await tx.company.create({
@@ -1647,6 +1667,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               },
               select: { id: true, registeredName: true, status: true },
             });
+
             await tx.companyRepresentative.create({
               data: {
                 ...representativeData(input.company),
@@ -1667,7 +1688,8 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             duplicateMatches: [...input.duplicateMatches],
             evidenceType: input.evidenceType,
             evidenceVersion: input.evidenceVersion,
-            supervisorAdditionalContact: input.supervisor.supervisorAdditionalContact,
+            supervisorAdditionalContact:
+              input.supervisor.supervisorAdditionalContact,
             supervisorDepartment: input.supervisor.supervisorDepartment,
             supervisorEmail: input.supervisor.supervisorEmail,
             supervisorPhone: input.supervisor.supervisorPhone,
@@ -1722,12 +1744,20 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   saveCompanyStep: (input: SaveCompanyRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not save the company details."),
+      catch: (cause) => asAppError(cause, "save_company_details"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
+
           const oldCompanyId = request.companyId;
           let companyId: bigint;
           let companyName: string;
@@ -1743,7 +1773,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             });
 
             if (company === null) {
-              throw validationError("Choose a verified company from the directory.");
+              throw validationError("external_company_verified_required");
             }
 
             companyId = company.id;
@@ -1751,7 +1781,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             companyReviewStatus = "not_required";
           } else {
             if (input.company === null) {
-              throw validationError("Enter the company details.");
+              throw validationError("external_company_details_required");
             }
 
             if (
@@ -1759,7 +1789,12 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               input.updateCompanySlug !== null
             ) {
               const current = await tx.company.findFirst({
-                select: { id: true, source: true, status: true, submittedById: true },
+                select: {
+                  id: true,
+                  source: true,
+                  status: true,
+                  submittedById: true,
+                },
                 where: { slug: input.updateCompanySlug },
               });
 
@@ -1770,9 +1805,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
                 current.status === "verified" ||
                 current.submittedById !== actorId
               ) {
-                throw conflictError(
-                  "This company record can no longer be edited. Choose a verified company or propose a new company."
-                );
+                throw conflictError("external_company_edit_locked");
               }
 
               const updated = await tx.company.update({
@@ -1780,6 +1813,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
                 select: { id: true, registeredName: true },
                 where: { id: current.id },
               });
+
               await updateRepresentativeFor(tx, updated.id, input.company);
               companyId = updated.id;
               companyName = updated.registeredName;
@@ -1790,9 +1824,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               });
 
               if (user === null || user.institutionId === null) {
-                throw validationError(
-                  "Your student account needs a school record before you can register an external company."
-                );
+                throw validationError("external_student_school_record_company");
               }
 
               const created = await tx.company.create({
@@ -1806,6 +1838,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
                 },
                 select: { id: true, registeredName: true },
               });
+
               await tx.companyRepresentative.create({
                 data: {
                   ...representativeData(input.company),
@@ -1873,13 +1906,20 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   saveInternshipStep: (input: SaveInternshipRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not save the internship details."),
+      catch: (cause) => asAppError(cause, "save_internship_details"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
+
           const metadata: ExternalRequestMetadata = {
             ...input.metadata,
             allowance: input.internship.allowance,
@@ -1920,13 +1960,20 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   saveSupervisorStep: (input: SaveSupervisorRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not save the supervisor details."),
+      catch: (cause) => asAppError(cause, "save_supervisor_details"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
+
           const metadata: ExternalRequestMetadata = {
             ...input.metadata,
             supervisorAdditionalContact:
@@ -1964,24 +2011,34 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   saveDocumentsStep: (input: SaveDocumentsRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not save the acceptance evidence."),
+      catch: (cause) => asAppError(cause, "save_acceptance_evidence"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
+
           const previousDecoded = decodeStudentNotes(request.studentNotes);
           const previousEvidenceType = previousDecoded.metadata.evidenceType;
+
           const previousEvidenceVersion =
             previousDecoded.metadata.evidenceVersion.length > 0
               ? previousDecoded.metadata.evidenceVersion
               : "none";
+
           const metadata: ExternalRequestMetadata = {
             ...input.metadata,
             evidenceType: input.evidenceType,
             evidenceVersion: input.evidenceVersion,
           };
+
           let previousFileSlug = request.proofOfAcceptanceFile?.slug ?? null;
           let nextFileId = request.proofOfAcceptanceFileId;
 
@@ -1990,6 +2047,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               fileSlug: input.proofFileSlug,
               studentId: actorId,
             });
+
             nextFileId = proofFile.id;
           }
 
@@ -2045,12 +2103,20 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   submitRequest: (input: SubmitRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not submit the registration."),
+      catch: (cause) => asAppError(cause, "submit_registration"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
+
           const proofFile = await requireProofFile(tx, {
             fileSlug: request.proofOfAcceptanceFile?.slug ?? "",
             studentId: actorId,
@@ -2066,7 +2132,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
           if (ongoingPlacement !== null) {
             throw conflictError(
-              "You already have an ongoing placement. New registration stays blocked while a placement is in progress."
+              "external_ongoing_placement_blocks_registration"
             );
           }
 
@@ -2080,18 +2146,21 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           });
 
           if (otherRequest !== null) {
-            throw conflictError(
-              "You already have another external registration in progress."
-            );
+            throw conflictError("external_other_registration_in_progress");
           }
 
-          const company = request.company;
+          const { company } = request;
+
           const metadata: ExternalRequestMetadata = {
             ...input.metadata,
-            companyMode: request.company.source === "student_submitted" ? input.metadata.companyMode : "verified",
+            companyMode:
+              request.company.source === "student_submitted"
+                ? input.metadata.companyMode
+                : "verified",
             evidenceType: input.metadata.evidenceType,
             evidenceVersion: input.metadata.evidenceVersion,
           };
+
           let companyReviewStatus: "approved" | "not_required" | "pending";
           let nextCompanyStatus: "pending_verification" | null = null;
           let nextReviewedByManagerId: bigint | null = null;
@@ -2104,9 +2173,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             });
 
             if (fresh === null) {
-              throw conflictError(
-                "The verified company is no longer available. Choose a verified company or propose a new one."
-              );
+              throw conflictError("external_company_unavailable");
             }
 
             companyReviewStatus = "not_required";
@@ -2115,7 +2182,8 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               company.status === "verified" &&
               request.status === "needs_revision" &&
               metadata.submittedCompanyFingerprint.length > 0 &&
-              metadata.submittedCompanyFingerprint === metadata.companyFingerprint &&
+              metadata.submittedCompanyFingerprint ===
+                metadata.companyFingerprint &&
               (request.companyReviewStatus === "approved" ||
                 request.companyReviewStatus === "not_required");
 
@@ -2141,6 +2209,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           }
 
           const submittedAt = new Date();
+
           const nextMetadata: ExternalRequestMetadata = {
             ...metadata,
             companyFingerprint: metadata.companyFingerprint,
@@ -2177,7 +2246,8 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
               evidenceVersion: metadata.evidenceVersion,
               newCompanyReviewStatus: companyReviewStatus,
               previousAdviserReason: request.adviserReviewReason ?? "none",
-              previousCompanyReviewStatus: request.companyReviewStatus ?? "none",
+              previousCompanyReviewStatus:
+                request.companyReviewStatus ?? "none",
               previousManagerReason: request.managerReviewReason ?? "none",
               previousStatus: request.status,
               proofFileSlug: proofFile.slug,
@@ -2199,21 +2269,26 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   withdrawRequest: (input: WithdrawRepositoryInput) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not withdraw the request."),
+      catch: (cause) => asAppError(cause, "withdraw_request"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await loadOwnedRequestBasicRow(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await loadOwnedRequestBasicRow(
+            tx,
+            actorId,
+            input.requestSlug
+          );
 
           if (request === null) {
-            throw notFoundError("Registration request not found.");
+            throw notFoundError("registration_request");
           }
 
           if (!isOneOf(withdrawableRequestStatuses, request.status)) {
-            throw conflictError(
-              "This request can no longer be withdrawn before confirmation."
-            );
+            throw conflictError("external_withdraw_locked");
           }
 
           const withdrawnAt = new Date();
@@ -2247,16 +2322,23 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   confirmPlacement: (input: { actor: Actor; requestSlug: string }) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not confirm the external placement."),
+      catch: (cause) => asAppError(cause, "confirm_external_placement"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
+        return await runOnClient(db, async (tx) => {
           await tx.$queryRaw`SELECT id FROM users WHERE id = ${actorId} FOR UPDATE`;
 
           const user = await tx.user.findUnique({
-            select: { archivedAt: true, banned: true, role: true, status: true },
+            select: {
+              archivedAt: true,
+              banned: true,
+              role: true,
+              status: true,
+            },
             where: { id: actorId },
           });
 
@@ -2267,22 +2349,24 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             user.banned ||
             user.archivedAt !== null
           ) {
-            throw conflictError(
-              "Your student account is not active for placement confirmation."
-            );
+            throw conflictError("external_account_inactive_confirmation");
           }
 
-          const request = await loadOwnedRequestBasicRow(tx, actorId, input.requestSlug);
+          const request = await loadOwnedRequestBasicRow(
+            tx,
+            actorId,
+            input.requestSlug
+          );
 
           if (request === null) {
-            throw notFoundError("Registration request not found.");
+            throw notFoundError("registration_request");
           }
 
           if (request.status !== "approved") {
             throw conflictError(
               request.status === "confirmed"
-                ? "This request is already confirmed."
-                : "This request is not waiting for confirmation."
+                ? "external_request_already_confirmed"
+                : "external_request_not_awaiting_confirmation"
             );
           }
 
@@ -2297,18 +2381,14 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             request.company.archivedAt !== null ||
             request.company.mergedIntoId !== null
           ) {
-            throw conflictError(
-              "The company verification is no longer valid. Ask your adviser or Company Manager to review it again."
-            );
+            throw conflictError("external_company_verification_invalid");
           }
 
           if (
             request.proofOfAcceptanceFile === null ||
             request.proofOfAcceptanceFile.scanStatus === "infected"
           ) {
-            throw conflictError(
-              "The proof of acceptance is no longer valid. Upload a valid file before confirming."
-            );
+            throw conflictError("external_proof_no_longer_valid");
           }
 
           const ongoingPlacement = await tx.placement.findFirst({
@@ -2320,7 +2400,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           });
 
           if (ongoingPlacement !== null) {
-            throw conflictError("You already have an ongoing placement.");
+            throw conflictError("external_ongoing_placement_exists");
           }
 
           const enrollment = await tx.enrollment.findFirst({
@@ -2343,15 +2423,11 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           });
 
           if (enrollment === null) {
-            throw conflictError(
-              "You are not enrolled in the active academic term."
-            );
+            throw conflictError("external_not_enrolled_active_term");
           }
 
           if (enrollment.program.status !== "active") {
-            throw conflictError(
-              "Your academic program is not active for placement confirmation."
-            );
+            throw conflictError("external_program_inactive_confirmation");
           }
 
           const adviserId = await adviserIdForScope(tx, {
@@ -2360,6 +2436,7 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             termId: enrollment.termId,
             yearLevel: enrollment.yearLevel,
           });
+
           const adviser =
             adviserId === null
               ? null
@@ -2367,7 +2444,9 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
                   select: { name: true },
                   where: { id: adviserId },
                 });
+
           const confirmedAt = new Date();
+
           const placement = await tx.placement.create({
             data: {
               adviserId,
@@ -2507,7 +2586,9 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
             metadata: {
               adviserName: adviser?.name ?? "Not assigned",
               closedApplicationCount: competingApplications.length,
-              closedApplicationSlugs: competingApplications.map((row) => row.slug),
+              closedApplicationSlugs: competingApplications.map(
+                (row) => row.slug
+              ),
               closedRequestCount: otherRequests.length,
               closedRequestSlugs: otherRequests.map((row) => row.slug),
               companyName: request.company.registeredName,
@@ -2525,7 +2606,9 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
           return {
             adviserName: adviser?.name ?? null,
             closedApplicationCount: competingApplications.length,
-            closedApplicationSlugs: competingApplications.map((row) => row.slug),
+            closedApplicationSlugs: competingApplications.map(
+              (row) => row.slug
+            ),
             closedRequestCount: otherRequests.length,
             closedRequestSlugs: otherRequests.map((row) => row.slug),
             companyName: request.company.registeredName,
@@ -2542,19 +2625,26 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   discardDraft: (input: { actor: Actor; requestSlug: string }) =>
     Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not discard the draft."),
+      catch: (cause) => asAppError(cause, "discard_draft"),
       try: async () => {
-        const actorId = requireBigInt(input.actor.userId, "Student record is missing.");
+        const actorId = requireBigInt(
+          input.actor.userId,
+          "student_record_missing"
+        );
 
-        return await db.$transaction(async (tx) => {
-          const request = await loadOwnedRequestBasicRow(tx, actorId, input.requestSlug);
+        return await runOnClient(db, async (tx) => {
+          const request = await loadOwnedRequestBasicRow(
+            tx,
+            actorId,
+            input.requestSlug
+          );
 
           if (request === null) {
-            throw notFoundError("Registration request not found.");
+            throw notFoundError("registration_request");
           }
 
           if (request.status !== "draft") {
-            throw conflictError("Only a draft request can be discarded.");
+            throw conflictError("external_draft_only_discardable");
           }
 
           await tx.externalPlacementRequest.delete({
@@ -2592,10 +2682,10 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
 
   getEditRecord: (studentId: string, requestSlug: string) =>
     Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read the registration request."),
+      catch: (cause) => asAppError(cause, "read_registration_request"),
       try: async () => {
-        const id = requireBigInt(studentId, "Student record is missing.");
+        const id = requireBigInt(studentId, "student_record_missing");
+
         const row = await db.externalPlacementRequest.findFirst({
           select: requestSelect,
           where: { slug: requestSlug, studentId: id },
@@ -2609,3 +2699,6 @@ export const createPrismaExternalRegistrationRepository = (db: Database) => ({
       },
     }),
 });
+
+export const createPrismaExternalRegistrationRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaExternalRegistrationRepository);

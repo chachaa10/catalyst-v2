@@ -1,14 +1,20 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   deriveOjtRecordsDetailView,
   deriveOjtRecordsListView,
-  type OjtRecordsDetailView,
-  type OjtRecordsListView,
+} from "@core/modules/ojt-records/domain/ojt-records-view";
+import type {
+  OjtRecordsDetailView,
+  OjtRecordsListView,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError, notFoundError, validationError } from "@core/shared/errors";
 import { Effect, Option, Schema } from "effect";
 
+import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
+import {
+  ojtRecordsForbiddenError,
+  ojtRecordsNotFoundError,
+  ojtRecordsValidationError,
+} from "./ojt-records-errors";
 import { OjtRecordsRepository } from "./ports/ojt-records-repository";
 
 const placementSlugSchema = Schema.String.pipe(
@@ -28,10 +34,11 @@ export const readStudentOjtRecords = Effect.fn(
   });
 
   if (!isStudent(input.actor)) {
-    return yield* forbiddenError("OJT records belong to the student account.");
+    return yield* ojtRecordsForbiddenError("ojt_records_student_only");
   }
 
   const repository = yield* OjtRecordsRepository;
+
   const facts = yield* repository.readStudentRecordsOverview({
     userId: input.actor.userId,
   });
@@ -53,7 +60,7 @@ export const readStudentOjtRecordDetail = Effect.fn(
   });
 
   if (!isStudent(input.actor)) {
-    return yield* forbiddenError("OJT records belong to the student account.");
+    return yield* ojtRecordsForbiddenError("ojt_records_student_only");
   }
 
   const parsed = Schema.decodeUnknownOption(placementSlugSchema)(
@@ -61,17 +68,21 @@ export const readStudentOjtRecordDetail = Effect.fn(
   );
 
   if (Option.isNone(parsed)) {
-    return yield* validationError("Enter a placement record address.");
+    return yield* ojtRecordsValidationError(
+      "placement_record_address_invalid",
+      { field: "placementSlug" }
+    );
   }
 
   const repository = yield* OjtRecordsRepository;
+
   const facts = yield* repository.readStudentRecordsDetail({
     placementSlug: parsed.value,
     userId: input.actor.userId,
   });
 
   if (facts === null) {
-    return yield* notFoundError("Placement record not found.");
+    return yield* ojtRecordsNotFoundError("placement_record");
   }
 
   return deriveOjtRecordsDetailView(facts) satisfies OjtRecordsDetailView;

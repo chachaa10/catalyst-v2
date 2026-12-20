@@ -1,8 +1,8 @@
-import { authorize } from "@catalyst-v2/core/identity";
 import type { Actor } from "@core/shared/actor";
-import { notFoundError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import { placementNotFoundError } from "./placement-errors";
 import { PlacementsRepository } from "./ports/placements-repository";
 
 export const getPlacement = Effect.fn("placements.getPlacement")(
@@ -24,7 +24,7 @@ export const getPlacement = Effect.fn("placements.getPlacement")(
     });
 
     if (row === null) {
-      return yield* notFoundError("Placement not found.");
+      return yield* placementNotFoundError("placement");
     }
 
     return row;

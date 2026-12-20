@@ -8,40 +8,33 @@ import {
   studentNoticeEvent,
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
+import {
+  placementConflictError,
+  placementDatabaseError,
+  placementNotFoundError,
+} from "@core/modules/placements/application/placement-errors";
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type { AnnouncementRepository } from "@core/modules/placements/application/ports/announcement-repository";
 import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-} from "@core/shared/errors";
 import { slugify, toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+import { asPlacementError } from "./persistence-errors";
+
+type TransactionClient = DatabaseClient;
 
 type Client = Pick<
   Database,
   "adviserAssignment" | "announcement" | "enrollment" | "section" | "user"
 >;
 
-const failWith = (failure: AppError) =>
-  new Error(failure.message, { cause: failure });
+const failWith = (failure: PlacementError) => failure;
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
+const conflictError = placementConflictError;
+const notFoundError = placementNotFoundError;
+const databaseError = placementDatabaseError;
 
 const rowSelect = {
   author: { select: { name: true } },
@@ -182,7 +175,7 @@ const resolveAdviserSection = async (
 
   if (assignment !== null && assignment.sectionId !== null) {
     if (assignment.adviserId !== actorId || assignment.section === null) {
-      throw failWith(notFoundError("Section course not found."));
+      throw failWith(notFoundError("section_course"));
     }
 
     return assignment.section;
@@ -194,7 +187,7 @@ const resolveAdviserSection = async (
   });
 
   if (section === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   const owned = await client.adviserAssignment.findFirst({
@@ -203,7 +196,7 @@ const resolveAdviserSection = async (
   });
 
   if (owned === null) {
-    throw failWith(notFoundError("Section course not found."));
+    throw failWith(notFoundError("section_course"));
   }
 
   return section;
@@ -258,7 +251,7 @@ const ownedAnnouncementFor = async (
   actorId: bigint | null
 ) => {
   if (actorId === null) {
-    throw failWith(notFoundError("Notice not found."));
+    throw failWith(notFoundError("notice"));
   }
 
   const current = await tx.announcement.findFirst({
@@ -267,7 +260,7 @@ const ownedAnnouncementFor = async (
   });
 
   if (current === null || current.authorId !== actorId) {
-    throw failWith(notFoundError("Notice not found."));
+    throw failWith(notFoundError("notice"));
   }
 
   return current;
@@ -275,7 +268,7 @@ const ownedAnnouncementFor = async (
 
 const requirePublished = (current: OwnedAnnouncement) => {
   if (current.status !== "published") {
-    throw failWith(conflictError("The notice is already closed."));
+    throw failWith(conflictError("notice_closed"));
   }
 };
 
@@ -283,18 +276,17 @@ const rowOf = async (client: Client, record: AnnouncementRecord) => {
   const [row] = await toRows(client, [record]);
 
   if (row === undefined) {
-    throw failWith(databaseError("Could not read the notice."));
+    throw failWith(databaseError("read_notice"));
   }
 
   return row;
 };
 
-export const createPrismaAnnouncementRepository = (db: Database) =>
+const buildPrismaAnnouncementRepository = (db: Database) =>
   ({
     adviserSectionCourseIds: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the section courses."),
+        catch: (cause) => asPlacementError(cause, "read_section_courses"),
         try: async () => {
           const adviserId = toBigIntId(input.adviserId);
 
@@ -318,7 +310,7 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
 
     listAdviserAnnouncements: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the notices."),
+        catch: (cause) => asPlacementError(cause, "read_notices"),
         try: async () => {
           const adviserId = toBigIntId(input.adviserId);
 
@@ -338,7 +330,7 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
 
     listSectionAnnouncements: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the notices."),
+        catch: (cause) => asPlacementError(cause, "read_notices"),
         try: async () => {
           const studentId = toBigIntId(input.userId);
 
@@ -383,86 +375,85 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
 
     postAnnouncement: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not post the notice."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const actorId = toBigIntId(input.actorId);
+        catch: (cause) => asPlacementError(cause, "post_notice"),
+        try: async () => {
+          const actorId = toBigIntId(input.actorId);
 
-            if (actorId === null) {
-              throw failWith(notFoundError("Section course not found."));
-            }
+          if (actorId === null) {
+            throw failWith(notFoundError("section_course"));
+          }
 
-            const section = await resolveAdviserSection(
-              tx,
-              input.sectionCourseId,
-              actorId
-            );
+          const section = await resolveAdviserSection(
+            db,
+            input.sectionCourseId,
+            actorId
+          );
 
-            const created = await tx.announcement.create({
-              data: {
-                authorId: actorId,
-                body: input.body,
-                expiresAt: input.endsAt,
-                programId: section.programId,
-                requiresAcknowledgment: input.requiresAcknowledgment,
-                scopeType: "section",
-                sectionId: section.id,
-                slug: `${slugify(input.title, 32)}-${randomUUID().slice(0, 8)}`,
-                status: "published",
-                termId: section.termId,
-                title: input.title,
-                yearLevel: section.yearLevel,
-              },
-              select: rowSelect,
-            });
+          const created = await db.announcement.create({
+            data: {
+              authorId: actorId,
+              body: input.body,
+              expiresAt: input.endsAt,
+              programId: section.programId,
+              requiresAcknowledgment: input.requiresAcknowledgment,
+              scopeType: "section",
+              sectionId: section.id,
+              slug: `${slugify(input.title, 32)}-${randomUUID().slice(0, 8)}`,
+              status: "published",
+              termId: section.termId,
+              title: input.title,
+              yearLevel: section.yearLevel,
+            },
+            select: rowSelect,
+          });
 
-            await appendAuditRow(tx, {
-              action: "announcement.post",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                endsAt: created.expiresAt?.toISOString() ?? null,
-                sectionCourseId: input.sectionCourseId,
-              },
-              outcome: "done",
-              targetId: created.slug,
-              targetType: "announcement",
-            });
+          await appendAuditRow(db, {
+            action: "announcement.post",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              endsAt: created.expiresAt?.toISOString() ?? null,
+              sectionCourseId: input.sectionCourseId,
+            },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "announcement",
+          });
 
-            const students = await tx.enrollment.findMany({
-              select: {
-                student: { select: { email: true, id: true } },
-              },
-              where: { sectionId: section.id, status: "enrolled" },
-            });
+          const students = await db.enrollment.findMany({
+            select: {
+              student: { select: { email: true, id: true } },
+            },
+            where: { sectionId: section.id, status: "enrolled" },
+          });
 
-            await Promise.all(
-              students.map(async (enrollment) => {
-                const event = studentNoticeEvent({
-                  recipient: {
-                    email: enrollment.student.email,
-                    userId: String(enrollment.student.id),
-                  },
-                  relatedId: created.slug,
-                  relatedType: "announcement",
-                  template: studentNoticeTemplates.studentAnnouncement,
-                  variables: {
-                    sectionCode: section.generatedName,
-                    title: created.title,
-                  },
-                });
+          await Promise.all(
+            students.map(async (enrollment) => {
+              const event = studentNoticeEvent({
+                recipient: {
+                  email: enrollment.student.email,
+                  userId: String(enrollment.student.id),
+                },
+                relatedId: created.slug,
+                relatedType: "announcement",
+                template: studentNoticeTemplates.studentAnnouncement,
+                variables: {
+                  sectionCode: section.generatedName,
+                  title: created.title,
+                },
+              });
 
-                await appendNoticeOutbox(tx, { payload: event.payload });
-              })
-            );
+              await appendNoticeOutbox(db, { payload: event.payload });
+            })
+          );
 
-            return await rowOf(tx, created);
-          }),
+          return await rowOf(db, created);
+        },
       }),
 
     readAdviserAnnouncement: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the notice."),
+        catch: (cause) => asPlacementError(cause, "read_notice"),
         try: async () => {
           const adviserId = toBigIntId(input.adviserId);
 
@@ -487,89 +478,90 @@ export const createPrismaAnnouncementRepository = (db: Database) =>
 
     updateAnnouncement: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the notice."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const actorId = toBigIntId(input.actorId);
+        catch: (cause) => asPlacementError(cause, "save_notice"),
+        try: async () => {
+          const actorId = toBigIntId(input.actorId);
 
-            const current = await ownedAnnouncementFor(
-              tx,
-              input.announcementId,
-              actorId
-            );
+          const current = await ownedAnnouncementFor(
+            db,
+            input.announcementId,
+            actorId
+          );
 
-            requirePublished(current);
+          requirePublished(current);
 
-            const updated = await tx.announcement.update({
-              data: {
-                body: input.body,
-                expiresAt: input.endsAt,
-                ...(input.requiresAcknowledgment === undefined
-                  ? {}
-                  : { requiresAcknowledgment: input.requiresAcknowledgment }),
-                title: input.title,
-              },
-              select: rowSelect,
-              where: { slug: current.slug },
-            });
+          const updated = await db.announcement.update({
+            data: {
+              body: input.body,
+              expiresAt: input.endsAt,
+              ...(input.requiresAcknowledgment === undefined
+                ? {}
+                : { requiresAcknowledgment: input.requiresAcknowledgment }),
+              title: input.title,
+            },
+            select: rowSelect,
+            where: { slug: current.slug },
+          });
 
-            await appendAuditRow(tx, {
-              action: "announcement.update",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                changed: [...input.changed],
-                previousTitle: input.previousTitle,
-              },
-              outcome: "done",
-              targetId: updated.slug,
-              targetType: "announcement",
-            });
+          await appendAuditRow(db, {
+            action: "announcement.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              changed: [...input.changed],
+              previousTitle: input.previousTitle,
+            },
+            outcome: "done",
+            targetId: updated.slug,
+            targetType: "announcement",
+          });
 
-            return await rowOf(tx, updated);
-          }),
+          return await rowOf(db, updated);
+        },
       }),
 
     removeAnnouncement: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not remove the notice."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const actorId = toBigIntId(input.actorId);
+        catch: (cause) => asPlacementError(cause, "remove_notice"),
+        try: async () => {
+          const actorId = toBigIntId(input.actorId);
 
-            const current = await ownedAnnouncementFor(
-              tx,
-              input.announcementId,
-              actorId
-            );
+          const current = await ownedAnnouncementFor(
+            db,
+            input.announcementId,
+            actorId
+          );
 
-            requirePublished(current);
+          requirePublished(current);
 
-            const removed = await tx.announcement.update({
-              data: {
-                archiveReason: input.reason,
-                archivedAt: new Date(),
-                archivedById: actorId,
-                status: "archived",
-              },
-              select: rowSelect,
-              where: { slug: current.slug },
-            });
+          const removed = await db.announcement.update({
+            data: {
+              archiveReason: input.reason,
+              archivedAt: new Date(),
+              archivedById: actorId,
+              status: "archived",
+            },
+            select: rowSelect,
+            where: { slug: current.slug },
+          });
 
-            const row = await rowOf(tx, removed);
+          const row = await rowOf(db, removed);
 
-            await appendAuditRow(tx, {
-              action: "announcement.remove",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { sectionCourseId: row.sectionCourseId },
-              outcome: "done",
-              reason: input.reason,
-              targetId: removed.slug,
-              targetType: "announcement",
-            });
+          await appendAuditRow(db, {
+            action: "announcement.remove",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { sectionCourseId: row.sectionCourseId },
+            outcome: "done",
+            reason: input.reason,
+            targetId: removed.slug,
+            targetType: "announcement",
+          });
 
-            return row;
-          }),
+          return row;
+        },
       }),
   }) satisfies Parameters<typeof AnnouncementRepository.of>[0];
+
+export const createPrismaAnnouncementRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaAnnouncementRepository);

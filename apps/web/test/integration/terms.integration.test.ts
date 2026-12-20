@@ -4,23 +4,14 @@ import {
   listTerms,
   updateTerm,
 } from "@catalyst-v2/core/academics";
-import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
-
-const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
-  A,
-  E extends { code: string; message: string },
-  R,
->(effect: Effect.Effect<A, E, R>) {
-  return yield* effect.pipe(
-    Effect.match({
-      onFailure: (error) => ({ code: error.code, message: error.message }),
-      onSuccess: () => ({ code: "ok", message: "" }),
-    })
-  );
-});
+import {
+  closeTestDatabase,
+  outcomeOf,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
 
 describe("terms through the academics facade", () => {
   afterAll(async () => {

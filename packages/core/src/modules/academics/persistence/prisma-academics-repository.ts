@@ -1,33 +1,43 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type { Prisma, Semester } from "@catalyst-v2/db/generated";
-import type { AcademicsRepository } from "@core/modules/academics/application/ports/academics-repository";
+import type {
+  AcademicsConflictReason,
+  AcademicsDatabaseReason,
+} from "@core/modules/academics/application/academics-errors";
+import {
+  academicsConflictError,
+  academicsDatabaseError,
+  academicsForbiddenError,
+  academicsNotFoundError,
+  academicsValidationError,
+  isAcademicsError,
+} from "@core/modules/academics/application/academics-errors";
+import type {
+  AcademicsRepository,
+  AcademicsRepositoryContract,
+} from "@core/modules/academics/application/ports/academics-repository";
 import { PROGRAMS } from "@core/modules/academics/catalog";
 import {
   normalizeSectionCode,
   sectionCodeFor,
   sectionYearLevel,
-  termOverlapMessage,
   termsOverlap,
 } from "@core/modules/academics/domain/academics";
 import { appendAuditRow, toAuditRow } from "@core/modules/audit/audit.public";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
 import { Effect } from "effect";
 
 type Contract = typeof AcademicsRepository.Service;
 
-type Client = Database | Prisma.TransactionClient;
+type Client = DatabaseClient;
 
-type Tx = Prisma.TransactionClient;
+type Tx = DatabaseClient;
 
 type ArchiveInput = Parameters<Contract["archiveTerm"]>[0];
 
@@ -41,70 +51,36 @@ const INSTITUTION_NAME = "La Concepcion College";
 const COURSE_CODE = "OJT";
 const COURSE_NAME = "On-the-Job Training";
 
-const validationHints = [
-  "outside the term",
-  "must match",
-  "whole hours",
-  "Select 3rd year",
-  "end date must",
-  "holds no year level",
-  "invalid",
-];
-
-const conflictHints = [
-  "already",
-  "Cannot",
-  "Only one",
-  "archived",
-  "deactivated",
-  "active placement",
-  "student program",
-  "student year level",
-  "active term",
-];
-
-const asAppError = (
+const asAcademicsError = (
   cause: unknown,
-  fallback: string,
-  uniqueMessage = "A record with this code already exists."
+  reason: AcademicsDatabaseReason,
+  uniqueReason: AcademicsConflictReason = "duplicate_record"
 ) => {
-  if (cause instanceof AppError) {
+  if (isAcademicsError(cause)) {
     return cause;
   }
 
-  if (cause instanceof Error) {
-    const { message } = cause;
-
-    if (message.includes("Unique constraint")) {
-      return conflictError(uniqueMessage);
-    }
-
-    if (message.includes("Unknown") || message.includes("not found")) {
-      return notFoundError(message);
-    }
-
-    if (validationHints.some((hint) => message.includes(hint))) {
-      return validationError(message);
-    }
-
-    if (conflictHints.some((hint) => message.includes(hint))) {
-      return conflictError(message);
-    }
+  if (cause instanceof Error && isAcademicsError(cause.cause)) {
+    return cause.cause;
   }
 
-  return databaseError(fallback);
+  if (cause instanceof Error && cause.message.includes("Unique constraint")) {
+    return academicsConflictError(uniqueReason);
+  }
+
+  return academicsDatabaseError(reason, cause);
 };
 
 const dbCall = <A>(
-  fallback: string,
+  reason: AcademicsDatabaseReason,
   run: () => Promise<A>,
-  uniqueMessage?: string
+  uniqueReason?: AcademicsConflictReason
 ) =>
   Effect.tryPromise({
     catch: (cause: unknown) =>
-      uniqueMessage === undefined
-        ? asAppError(cause, fallback)
-        : asAppError(cause, fallback, uniqueMessage),
+      uniqueReason === undefined
+        ? asAcademicsError(cause, reason)
+        : asAcademicsError(cause, reason, uniqueReason),
     try: run,
   });
 
@@ -112,7 +88,7 @@ const actorBigInt = (actorId: string) => {
   const value = toBigIntId(actorId);
 
   if (value === null) {
-    throw validationError("The actor account is invalid.");
+    throw academicsValidationError("actor_invalid");
   }
 
   return value;
@@ -340,17 +316,15 @@ const requireAdviser = async (client: Client, adviserId: string) => {
   const user = await findUserByIdOrSlug(client, adviserId);
 
   if (!user) {
-    throw notFoundError("Unknown adviser.");
+    throw academicsNotFoundError("adviser");
   }
 
   if (user.archivedAt !== null || user.status !== "active") {
-    throw conflictError(
-      "Choose an active adviser. The account is deactivated or archived."
-    );
+    throw academicsConflictError("adviser_inactive");
   }
 
   if (user.role !== "adviser") {
-    throw conflictError("Choose an active adviser account.");
+    throw academicsConflictError("adviser_role");
   }
 
   return user;
@@ -576,7 +550,7 @@ const rosterForSection = async (client: Client, sectionId: bigint) => {
   }));
 };
 
-const readTermDetail = async (db: Database, slug: string) => {
+const readTermDetail = async (db: DatabaseClient, slug: string) => {
   const row = await db.academicTerm.findFirst({
     select: termSelect,
     where: { slug },
@@ -585,18 +559,18 @@ const readTermDetail = async (db: Database, slug: string) => {
   return row === null ? null : toTermDetail(row);
 };
 
-const loadTermDetail = (db: Database, slug: string) =>
-  dbCall("Could not read the term.", async () => {
+const loadTermDetail = (db: DatabaseClient, slug: string) =>
+  dbCall("read_term", async () => {
     const row = await readTermDetail(db, slug);
 
     if (row === null) {
-      throw notFoundError("Term not found.");
+      throw academicsNotFoundError("term");
     }
 
     return row;
   });
 
-const readSectionDetail = async (db: Database, slug: string) => {
+const readSectionDetail = async (db: DatabaseClient, slug: string) => {
   const row = await db.section.findFirst({
     select: sectionSelect,
     where: { slug },
@@ -623,18 +597,18 @@ const readSectionDetail = async (db: Database, slug: string) => {
   };
 };
 
-const loadSectionDetail = (db: Database, slug: string) =>
-  dbCall("Could not read the section.", async () => {
+const loadSectionDetail = (db: DatabaseClient, slug: string) =>
+  dbCall("read_section", async () => {
     const row = await readSectionDetail(db, slug);
 
     if (row === null) {
-      throw notFoundError("Section not found.");
+      throw academicsNotFoundError("section");
     }
 
     return row;
   });
 
-const readSectionCourseDetail = async (db: Database, slug: string) => {
+const readSectionCourseDetail = async (db: DatabaseClient, slug: string) => {
   const row = await db.adviserAssignment.findFirst({
     select: assignmentSelect,
     where: { slug },
@@ -653,12 +627,12 @@ const readSectionCourseDetail = async (db: Database, slug: string) => {
   };
 };
 
-const loadSectionCourseDetail = (db: Database, slug: string) =>
-  dbCall("Could not read the section course.", async () => {
+const loadSectionCourseDetail = (db: DatabaseClient, slug: string) =>
+  dbCall("read_section_course", async () => {
     const row = await readSectionCourseDetail(db, slug);
 
     if (row === null) {
-      throw notFoundError("Section course not found.");
+      throw academicsNotFoundError("section_course");
     }
 
     return row;
@@ -691,7 +665,7 @@ const createTermInTransaction = async (
   });
 
   if (duplicate) {
-    throw conflictError("A term with this code already exists.");
+    throw academicsConflictError("term_code_exists");
   }
 
   if (
@@ -702,7 +676,7 @@ const createTermInTransaction = async (
       input.endsAt
     )
   ) {
-    throw conflictError(termOverlapMessage);
+    throw academicsConflictError("term_overlap");
   }
 
   const status = termStatusToDb(input.state);
@@ -717,7 +691,7 @@ const createTermInTransaction = async (
     });
 
     if (active) {
-      throw conflictError("Only one active term is allowed.");
+      throw academicsConflictError("active_term_exists");
     }
   }
 
@@ -753,7 +727,7 @@ const findTermBySlugTx = async (tx: Tx, slug: string) => {
   const term = await tx.academicTerm.findFirst({ where: { slug } });
 
   if (term === null) {
-    throw notFoundError("Unknown term.");
+    throw academicsNotFoundError("term_unknown");
   }
 
   return term;
@@ -766,16 +740,17 @@ const setTermStateInTransaction = async (
   const term = await findTermBySlugTx(tx, input.id);
 
   if (term.archivedAt !== null) {
-    throw conflictError("This term is archived. Restore it first.");
+    throw academicsConflictError("term_archived");
   }
 
   const current = termStateToDomain(term.status);
   const allowed = allowedTransitionsFor(current);
 
   if (!allowed.includes(input.state)) {
-    throw conflictError(
-      `Cannot move a term from ${current} to ${input.state}.`
-    );
+    throw academicsConflictError("term_transition_invalid", {
+      from: current,
+      to: input.state,
+    });
   }
 
   if (input.state === "active") {
@@ -789,9 +764,7 @@ const setTermStateInTransaction = async (
     });
 
     if (active) {
-      throw conflictError(
-        "Only one active term is allowed. Close the active term first."
-      );
+      throw academicsConflictError("active_term_exists_close");
     }
   }
 
@@ -823,11 +796,11 @@ const updateTermInTransaction = async (
   const term = await findTermBySlugTx(tx, input.id);
 
   if (term.archivedAt !== null) {
-    throw conflictError("This term is archived. Restore it first.");
+    throw academicsConflictError("term_archived");
   }
 
   if (input.endsAt <= input.startsAt) {
-    throw validationError("The end date must be after the start date.");
+    throw academicsValidationError("term_date_order");
   }
 
   const slug = termSlugFor(input.code, input.name);
@@ -848,7 +821,7 @@ const updateTermInTransaction = async (
   });
 
   if (duplicate) {
-    throw conflictError("A term with this code already exists.");
+    throw academicsConflictError("term_code_exists");
   }
 
   if (
@@ -860,7 +833,7 @@ const updateTermInTransaction = async (
       term.id
     )
   ) {
-    throw conflictError(termOverlapMessage);
+    throw academicsConflictError("term_overlap");
   }
 
   const updated = await tx.academicTerm.update({
@@ -893,11 +866,11 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
   const term = await findTermBySlugTx(tx, input.id);
 
   if (term.archivedAt !== null) {
-    throw conflictError("This term is already archived.");
+    throw academicsConflictError("term_already_archived");
   }
 
   if (term.status === "active") {
-    throw conflictError("Cannot archive the active term. Close it first.");
+    throw academicsConflictError("term_active_archive");
   }
 
   const sections = await tx.section.count({
@@ -905,7 +878,7 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
   });
 
   if (sections > 0) {
-    throw conflictError("Cannot archive a term that still has sections.");
+    throw academicsConflictError("term_has_sections");
   }
 
   const updated = await tx.academicTerm.update({
@@ -935,7 +908,7 @@ const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
   const term = await findTermBySlugTx(tx, input.id);
 
   if (term.archivedAt === null) {
-    throw conflictError("This term is not archived.");
+    throw academicsConflictError("term_not_archived");
   }
 
   const updated = await tx.academicTerm.update({
@@ -970,13 +943,13 @@ const createSectionInTransaction = async (
   const program = await findProgramByCode(tx, input.programCode);
 
   if (program === null) {
-    throw notFoundError("Unknown program.");
+    throw academicsNotFoundError("program_unknown");
   }
 
   const term = await findTermByCode(tx, input.termCode);
 
   if (term === null) {
-    throw notFoundError("Unknown term.");
+    throw academicsNotFoundError("term_unknown");
   }
 
   const yearLevel = program.ojtStartYear;
@@ -999,9 +972,7 @@ const createSectionInTransaction = async (
   });
 
   if (duplicate) {
-    throw validationError(
-      `Section ${code} already exists for this program and term. Choose another letter.`
-    );
+    throw academicsValidationError("section_duplicate", { code });
   }
 
   const section = await tx.section.create({
@@ -1036,7 +1007,7 @@ const findSectionBySlugTx = async (tx: Tx, slug: string) => {
   });
 
   if (section === null) {
-    throw notFoundError("Unknown section.");
+    throw academicsNotFoundError("section_unknown");
   }
 
   return section;
@@ -1049,17 +1020,17 @@ const updateSectionInTransaction = async (
   const section = await findSectionBySlugTx(tx, input.id);
 
   if (section.archivedAt !== null) {
-    throw conflictError("This section is archived. Restore it first.");
+    throw academicsConflictError("section_archived");
   }
 
   const parsed = parseSectionCode(input.code);
 
   if (parsed.yearLevel === null || parsed.identifier.length === 0) {
-    throw validationError("The section code holds no year level.");
+    throw academicsValidationError("section_code_no_year");
   }
 
   if (parsed.yearLevel !== section.program.ojtStartYear) {
-    throw validationError("The section year must match the program OJT year.");
+    throw academicsValidationError("section_year_mismatch");
   }
 
   const duplicate = await tx.section.findFirst({
@@ -1073,7 +1044,7 @@ const updateSectionInTransaction = async (
   });
 
   if (duplicate) {
-    throw conflictError("A section with this code already exists.");
+    throw academicsConflictError("section_code_exists");
   }
 
   await tx.section.update({
@@ -1101,7 +1072,7 @@ const archiveSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
   const section = await findSectionBySlugTx(tx, input.id);
 
   if (section.archivedAt !== null) {
-    throw conflictError("This section is already archived.");
+    throw academicsConflictError("section_already_archived");
   }
 
   const assignments = await tx.adviserAssignment.count({
@@ -1109,9 +1080,7 @@ const archiveSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
   });
 
   if (assignments > 0) {
-    throw conflictError(
-      "Cannot archive a section that still has section courses."
-    );
+    throw academicsConflictError("section_has_courses");
   }
 
   await tx.section.update({
@@ -1141,11 +1110,11 @@ const restoreSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
   const section = await findSectionBySlugTx(tx, input.id);
 
   if (section.archivedAt === null) {
-    throw conflictError("This section is not archived.");
+    throw academicsConflictError("section_not_archived");
   }
 
   if (section.term.archivedAt !== null) {
-    throw conflictError("Restore the term before the section.");
+    throw academicsConflictError("term_restore_first");
   }
 
   await tx.section.update({
@@ -1186,7 +1155,7 @@ const findAssignmentBySlugTx = async (tx: Tx, slug: string) => {
   });
 
   if (row === null) {
-    throw notFoundError("Unknown section course.");
+    throw academicsNotFoundError("section_course_unknown");
   }
 
   return row;
@@ -1201,15 +1170,15 @@ const createSectionCourseInTransaction = async (
   });
 
   if (section === null) {
-    throw notFoundError("Unknown section.");
+    throw academicsNotFoundError("section_unknown");
   }
 
   if (section.archivedAt !== null) {
-    throw conflictError("This section is archived. Restore it first.");
+    throw academicsConflictError("section_archived");
   }
 
   if (input.courseCode.trim().toUpperCase() !== COURSE_CODE) {
-    throw notFoundError("Unknown practicum course.");
+    throw academicsNotFoundError("course");
   }
 
   const adviser = await requireAdviser(tx, input.adviserId);
@@ -1259,11 +1228,11 @@ const reassignAdviserInTransaction = async (
   const existing = await findAssignmentBySlugTx(tx, input.id);
 
   if (existing.status === "revoked") {
-    throw conflictError("This section course is archived. Restore it first.");
+    throw academicsConflictError("section_course_archived");
   }
 
   if (existing.sectionId === null) {
-    throw notFoundError("Unknown section course.");
+    throw academicsNotFoundError("section_course_unknown");
   }
 
   const adviser = await requireAdviser(tx, input.adviserId);
@@ -1311,7 +1280,7 @@ const archiveSectionCourseInTransaction = async (
   const existing = await findAssignmentBySlugTx(tx, input.id);
 
   if (existing.status === "revoked") {
-    throw conflictError("This section course is already archived.");
+    throw academicsConflictError("section_course_already_archived");
   }
 
   if (existing.sectionId !== null) {
@@ -1325,9 +1294,7 @@ const archiveSectionCourseInTransaction = async (
     ]);
 
     if (enrollments > 0 || placements > 0) {
-      throw conflictError(
-        "Cannot archive a section course with active enrollments or placements."
-      );
+      throw academicsConflictError("section_course_in_use");
     }
   }
 
@@ -1359,11 +1326,11 @@ const restoreSectionCourseInTransaction = async (
   const existing = await findAssignmentBySlugTx(tx, input.id);
 
   if (existing.status !== "revoked") {
-    throw conflictError("This section course is not archived.");
+    throw academicsConflictError("section_course_not_archived");
   }
 
   if (existing.section?.archivedAt !== null && existing.section !== null) {
-    throw conflictError("Restore the section before the course.");
+    throw academicsConflictError("section_restore_first");
   }
 
   await tx.adviserAssignment.update({
@@ -1389,23 +1356,23 @@ type TxSection = NonNullable<TxAssignment["section"]>;
 
 const assignableSectionFor = (assignment: TxAssignment) => {
   if (assignment.status !== "active") {
-    throw conflictError("This section course is archived.");
+    throw academicsConflictError("section_course_archived_plain");
   }
 
   if (assignment.section === null || assignment.sectionId === null) {
-    throw notFoundError("Unknown section course.");
+    throw academicsNotFoundError("section_course_unknown");
   }
 
   if (assignment.section.archivedAt !== null) {
-    throw conflictError("This section is archived.");
+    throw academicsConflictError("section_archived_plain");
   }
 
   if (assignment.section.term.archivedAt !== null) {
-    throw conflictError("This term is archived.");
+    throw academicsConflictError("term_archived_plain");
   }
 
   if (assignment.section.term.status !== "active") {
-    throw conflictError("Choose a section course in the active term.");
+    throw academicsConflictError("section_course_inactive_term");
   }
 
   return assignment.section;
@@ -1415,7 +1382,7 @@ const requireStudent = async (tx: Tx, profileId: string) => {
   const student = await findUserByIdOrSlug(tx, profileId);
 
   if (student === null) {
-    throw notFoundError("Unknown student.");
+    throw academicsNotFoundError("student");
   }
 
   return student;
@@ -1434,11 +1401,11 @@ const checkExistingEnrollment = (
   }
 
   if (existing.programId !== section.programId) {
-    throw conflictError("Choose a section course in the student program.");
+    throw academicsConflictError("enrollment_program_mismatch");
   }
 
   if (existing.yearLevel !== section.yearLevel) {
-    throw conflictError("Choose a section course for the student year level.");
+    throw academicsConflictError("enrollment_year_mismatch");
   }
 };
 
@@ -1460,9 +1427,7 @@ const assertNoActivePlacement = async (tx: Tx, studentId: bigint) => {
   });
 
   if (placements > 0) {
-    throw conflictError(
-      "End the active placement before you change the section."
-    );
+    throw academicsConflictError("active_placement_exists");
   }
 };
 
@@ -1542,20 +1507,25 @@ const assignSectionCourseInTransaction = async (
   );
 };
 
-const readProgramRow = async (db: Database, slug: string) => {
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
+
+const readProgramRow = async (db: DatabaseClient, slug: string) => {
   const program = await db.program.findFirst({
     select: programSelect,
     where: { slug },
   });
 
   if (program === null) {
-    throw notFoundError("Program not found.");
+    throw academicsNotFoundError("program");
   }
 
   return toProgramRow(program);
 };
 
-const livePlacementCountFor = async (db: Database, programId: bigint) =>
+const livePlacementCountFor = async (db: DatabaseClient, programId: bigint) =>
   await db.placement.count({
     where: { programId, status: "active" },
   });
@@ -1617,7 +1587,10 @@ const sectionCourseListWhere = (
   return where;
 };
 
-const enrollmentCountsFor = async (db: Database, sectionIds: bigint[]) => {
+const enrollmentCountsFor = async (
+  db: DatabaseClient,
+  sectionIds: bigint[]
+) => {
   if (sectionIds.length === 0) {
     return new Map<bigint | null, number>();
   }
@@ -1631,7 +1604,7 @@ const enrollmentCountsFor = async (db: Database, sectionIds: bigint[]) => {
   return new Map(grouped.map((row) => [row.sectionId, row._count._all]));
 };
 
-const readSectionCourseList = async (db: Database, rawSearch: string) => {
+const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
   const search = rawSearch.trim();
 
   const matching =
@@ -1664,46 +1637,46 @@ const readSectionCourseList = async (db: Database, rawSearch: string) => {
   );
 };
 
-export const createPrismaAcademicsRepository = (db: Database) =>
+const createAcademicsRepositoryFor = (db: DatabaseClient) =>
   ({
     archiveSection: (input) =>
       dbCall(
-        "Could not archive the section.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await archiveSectionInTransaction(tx, input)
+        "archive_section",
+        () =>
+          runWithClient(db, async (tx) =>
+            await archiveSectionInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     archiveSectionCourse: (input) =>
       dbCall(
-        "Could not archive the section course.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await archiveSectionCourseInTransaction(tx, input)
+        "archive_section_course",
+        () =>
+          runWithClient(db, async (tx) =>
+            await archiveSectionCourseInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     archiveTerm: (input) =>
       dbCall(
-        "Could not archive the term.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await archiveTermInTransaction(tx, input)
+        "archive_term",
+        () =>
+          runWithClient(db, async (tx) =>
+            await archiveTermInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     assignSectionCourse: (input) =>
       dbCall(
-        "Could not assign the section course.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await assignSectionCourseInTransaction(tx, input)
+        "assign_section_course",
+        () =>
+          runWithClient(db, async (tx) =>
+            await assignSectionCourseInTransaction(tx, input)
           )
       ),
 
     auditFor: (targetType, targetId) =>
-      dbCall("Could not read the audit trail.", async () => {
+      dbCall("read_audit", async () => {
         const numeric = isNumericId(targetId) ? toBigIntId(targetId) : null;
 
         const rows = await db.auditLog.findMany({
@@ -1736,34 +1709,34 @@ export const createPrismaAcademicsRepository = (db: Database) =>
 
     createSection: (input) =>
       dbCall(
-        "Could not create the section.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await createSectionInTransaction(tx, input)
+        "create_section",
+        () =>
+          runWithClient(db, async (tx) =>
+            await createSectionInTransaction(tx, input)
           ),
-        "A section with this code already exists."
+        "section_code_exists"
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     createSectionCourse: (input) =>
       dbCall(
-        "Could not add the section course.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await createSectionCourseInTransaction(tx, input)
+        "create_section_course",
+        () =>
+          runWithClient(db, async (tx) =>
+            await createSectionCourseInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     createTerm: (input) =>
       dbCall(
-        "Could not create the term.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await createTermInTransaction(tx, input)
+        "create_term",
+        () =>
+          runWithClient(db, async (tx) =>
+            await createTermInTransaction(tx, input)
           ),
-        "A term with this code already exists."
+        "term_code_exists"
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
-    findActiveTerm: dbCall("Could not read the active term.", async () => {
+    findActiveTerm: dbCall("get_active_term", async () => {
       const row = await db.academicTerm.findFirst({
         orderBy: { startDate: "desc" },
         select: termSelect,
@@ -1774,24 +1747,18 @@ export const createPrismaAcademicsRepository = (db: Database) =>
     }),
 
     getSection: (id) =>
-      dbCall(
-        "Could not read the section.",
-        async () => await readSectionDetail(db, id)
-      ),
+      dbCall("read_section", async () => await readSectionDetail(db, id)),
 
     getSectionCourse: (id) =>
       dbCall(
-        "Could not read the section course.",
+        "read_section_course",
         async () => await readSectionCourseDetail(db, id)
       ),
 
     getTerm: (id) =>
-      dbCall(
-        "Could not read the term.",
-        async () => await readTermDetail(db, id)
-      ),
+      dbCall("read_term", async () => await readTermDetail(db, id)),
 
-    listAdvisers: dbCall("Could not read advisers.", async () => {
+    listAdvisers: dbCall("list_advisers", async () => {
       const rows = await db.user.findMany({
         orderBy: { name: "asc" },
         select: { email: true, id: true, name: true },
@@ -1805,7 +1772,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
       }));
     }),
 
-    listCourses: dbCall("Could not list the courses.", async () => {
+    listCourses: dbCall("list_courses", async () => {
       const programs = await db.program.findMany({
         orderBy: { slug: "asc" },
         select: programSelect,
@@ -1823,7 +1790,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
       );
     }),
 
-    listPrograms: dbCall("Could not list the programs.", async () => {
+    listPrograms: dbCall("list_programs", async () => {
       const rows = await db.program.findMany({
         orderBy: { slug: "asc" },
         select: programSelect,
@@ -1835,12 +1802,12 @@ export const createPrismaAcademicsRepository = (db: Database) =>
 
     listSectionCourses: (filter) =>
       dbCall(
-        "Could not list the section courses.",
+        "list_section_courses",
         async () => await readSectionCourseList(db, filter.search)
       ),
 
     listSections: (filter) =>
-      dbCall("Could not list the sections.", async () => {
+      dbCall("list_sections", async () => {
         const search = filter.search.trim();
 
         const where: Prisma.SectionWhereInput = {
@@ -1908,7 +1875,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
         return rows.map(toSectionRow);
       }),
 
-    listTermRanges: dbCall("Could not list term dates.", async () => {
+    listTermRanges: dbCall("list_term_ranges", async () => {
       const institution = await ensureInstitution(db);
 
       const rows = await db.academicTerm.findMany({
@@ -1925,7 +1892,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
     }),
 
     listTerms: (filter) =>
-      dbCall("Could not list the terms.", async () => {
+      dbCall("list_terms", async () => {
         const search = filter.search.trim();
 
         const where: Prisma.AcademicTermWhereInput = {
@@ -1957,71 +1924,68 @@ export const createPrismaAcademicsRepository = (db: Database) =>
         return rows.map(toTermRow);
       }),
 
-    readSchoolCalendar: dbCall(
-      "Could not read the school calendar.",
-      async () => {
-        const terms = await db.academicTerm.findMany({
-          select: { endDate: true, startDate: true },
-          where: { archivedAt: null },
-        });
+    readSchoolCalendar: dbCall("read_school_calendar", async () => {
+      const terms = await db.academicTerm.findMany({
+        select: { endDate: true, startDate: true },
+        where: { archivedAt: null },
+      });
 
-        return {
-          terms: terms.map((term) => ({
-            endsAt: term.endDate,
-            startsAt: term.startDate,
-          })),
-        };
-      }
-    ),
+      return {
+        terms: terms.map((term) => ({
+          endsAt: term.endDate,
+          startsAt: term.startDate,
+        })),
+      };
+    }),
 
     reassignAdviser: (input) =>
       dbCall(
-        "Could not reassign the adviser.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await reassignAdviserInTransaction(tx, input)
+        "reassign_adviser",
+        () =>
+          runWithClient(db, async (tx) =>
+            await reassignAdviserInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreSection: (input) =>
       dbCall(
-        "Could not restore the section.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await restoreSectionInTransaction(tx, input)
+        "restore_section",
+        () =>
+          runWithClient(db, async (tx) =>
+            await restoreSectionInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     restoreSectionCourse: (input) =>
       dbCall(
-        "Could not restore the section course.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await restoreSectionCourseInTransaction(tx, input)
+        "restore_section_course",
+        () =>
+          runWithClient(db, async (tx) =>
+            await restoreSectionCourseInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreTerm: (input) =>
       dbCall(
-        "Could not restore the term.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await restoreTermInTransaction(tx, input)
+        "restore_term",
+        () =>
+          runWithClient(db, async (tx) =>
+            await restoreTermInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     setProgramHoursTarget: (input) =>
       dbCall(
-        "Could not change the program hours target.",
-        async () =>
-          await db.$transaction(async (tx) => {
+        "set_program_hours_target",
+        () =>
+          runWithClient(db, async (tx) => {
             const program = await tx.program.findFirst({
               select: programSelect,
               where: { slug: input.id },
             });
 
             if (program === null) {
-              throw notFoundError("Program not found.");
+              throw academicsNotFoundError("program");
             }
 
             const actorId = toBigIntId(input.actorId) ?? -1n;
@@ -2038,9 +2002,7 @@ export const createPrismaAcademicsRepository = (db: Database) =>
             });
 
             if (assigned === null) {
-              throw forbiddenError(
-                "Only an adviser assigned to the program sets its target."
-              );
+              throw academicsForbiddenError("program_target_adviser_only");
             }
 
             const updated = await tx.program.update({
@@ -2070,18 +2032,18 @@ export const createPrismaAcademicsRepository = (db: Database) =>
       ),
 
     setProgramOjtStart: (input) =>
-      dbCall("Could not change the OJT start year.", async () => {
-        const slug = await db.$transaction(async (tx) => {
+      dbCall("set_program_ojt_start", async () => {
+        const slug = await runWithClient(db, async (tx) => {
           const program = await tx.program.findFirst({
             where: { slug: input.id },
           });
 
           if (program === null) {
-            throw notFoundError("Unknown program.");
+            throw academicsNotFoundError("program_unknown");
           }
 
           if (input.ojtStartYear !== 3 && input.ojtStartYear !== 4) {
-            throw validationError("Select 3rd year or 4th year.");
+            throw academicsValidationError("ojt_start_year_invalid");
           }
 
           const updated = await tx.program.update({
@@ -2104,35 +2066,33 @@ export const createPrismaAcademicsRepository = (db: Database) =>
           return updated.slug;
         });
 
-        const programRow = await readProgramRow(db, slug);
-
-        return programRow;
+        return await readProgramRow(db, slug);
       }),
 
     setTermState: (input) =>
       dbCall(
-        "Could not change the term state.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await setTermStateInTransaction(tx, input)
+        "set_term_state",
+        () =>
+          runWithClient(db, async (tx) =>
+            await setTermStateInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     updateCourseHours: (input) =>
-      dbCall("Could not save the OJT hours.", async () => {
+      dbCall("update_course_hours", async () => {
         if (
           !Number.isInteger(input.hours) ||
           input.hours < 1 ||
           input.hours > 1000
         ) {
-          throw validationError("Enter 1 to 1000 whole hours.");
+          throw academicsValidationError("course_hours_invalid");
         }
 
-        const program = await db.$transaction(async (tx) => {
+        const program = await runWithClient(db, async (tx) => {
           const found = await findProgramByCode(tx, input.id);
 
           if (found === null) {
-            throw notFoundError("Unknown course.");
+            throw academicsNotFoundError("course");
           }
 
           const updated = await tx.program.update({
@@ -2167,19 +2127,79 @@ export const createPrismaAcademicsRepository = (db: Database) =>
 
     updateSection: (input) =>
       dbCall(
-        "Could not update the section.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await updateSectionInTransaction(tx, input)
+        "update_section",
+        () =>
+          runWithClient(db, async (tx) =>
+            await updateSectionInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     updateTerm: (input) =>
       dbCall(
-        "Could not update the term.",
-        async () =>
-          await db.$transaction(
-            async (tx) => await updateTermInTransaction(tx, input)
+        "update_term",
+        () =>
+          runWithClient(db, async (tx) =>
+            await updateTermInTransaction(tx, input)
           )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
   }) satisfies Contract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: AcademicsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createAcademicsRepositoryFor(db)));
+
+export const createPrismaAcademicsRepository = () => {
+  const repository: AcademicsRepositoryContract = {
+    archiveSection: (input) =>
+      runOnRepository((repo) => repo.archiveSection(input)),
+    archiveSectionCourse: (input) =>
+      runOnRepository((repo) => repo.archiveSectionCourse(input)),
+    archiveTerm: (input) => runOnRepository((repo) => repo.archiveTerm(input)),
+    assignSectionCourse: (input) =>
+      runOnRepository((repo) => repo.assignSectionCourse(input)),
+    auditFor: (targetType, targetId) =>
+      runOnRepository((repo) => repo.auditFor(targetType, targetId)),
+    createSection: (input) =>
+      runOnRepository((repo) => repo.createSection(input)),
+    createSectionCourse: (input) =>
+      runOnRepository((repo) => repo.createSectionCourse(input)),
+    createTerm: (input) => runOnRepository((repo) => repo.createTerm(input)),
+    findActiveTerm: runOnRepository((repo) => repo.findActiveTerm),
+    getSection: (id) => runOnRepository((repo) => repo.getSection(id)),
+    getSectionCourse: (id) =>
+      runOnRepository((repo) => repo.getSectionCourse(id)),
+    getTerm: (id) => runOnRepository((repo) => repo.getTerm(id)),
+    listAdvisers: runOnRepository((repo) => repo.listAdvisers),
+    listCourses: runOnRepository((repo) => repo.listCourses),
+    listPrograms: runOnRepository((repo) => repo.listPrograms),
+    listSectionCourses: (filter) =>
+      runOnRepository((repo) => repo.listSectionCourses(filter)),
+    listSections: (filter) =>
+      runOnRepository((repo) => repo.listSections(filter)),
+    listTermRanges: runOnRepository((repo) => repo.listTermRanges),
+    listTerms: (filter) => runOnRepository((repo) => repo.listTerms(filter)),
+    readSchoolCalendar: runOnRepository((repo) => repo.readSchoolCalendar),
+    reassignAdviser: (input) =>
+      runOnRepository((repo) => repo.reassignAdviser(input)),
+    restoreSection: (input) =>
+      runOnRepository((repo) => repo.restoreSection(input)),
+    restoreSectionCourse: (input) =>
+      runOnRepository((repo) => repo.restoreSectionCourse(input)),
+    restoreTerm: (input) => runOnRepository((repo) => repo.restoreTerm(input)),
+    setProgramHoursTarget: (input) =>
+      runOnRepository((repo) => repo.setProgramHoursTarget(input)),
+    setProgramOjtStart: (input) =>
+      runOnRepository((repo) => repo.setProgramOjtStart(input)),
+    setTermState: (input) =>
+      runOnRepository((repo) => repo.setTermState(input)),
+    updateCourseHours: (input) =>
+      runOnRepository((repo) => repo.updateCourseHours(input)),
+    updateSection: (input) =>
+      runOnRepository((repo) => repo.updateSection(input)),
+    updateTerm: (input) => runOnRepository((repo) => repo.updateTerm(input)),
+  };
+
+  return repository;
+};

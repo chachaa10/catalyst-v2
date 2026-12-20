@@ -1,24 +1,16 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import type { AnnouncementFeedRepository } from "@core/modules/placements/application/ports/announcement-feed-repository";
-import {
-  availabilityOf,
-  type AnnouncementAttachmentAccess,
-  type AnnouncementFeedRecord,
+import { availabilityOf } from "@core/modules/placements/domain/announcement-feed-view";
+import type {
+  AnnouncementAttachmentAccess,
+  AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
-import { AppError, databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
+import { asPlacementError } from "./persistence-errors";
 
 const announcementSelect = {
   announcementFiles: {
@@ -59,12 +51,12 @@ type AnnouncementRecord = Prisma.AnnouncementGetPayload<{
   select: typeof announcementSelect;
 }>;
 
-type EnrollmentFacts = {
+interface EnrollmentFacts {
   programId: bigint;
   sectionId: bigint | null;
   termId: bigint;
   yearLevel: number;
-};
+}
 
 const enrollmentsFor = async (db: Database, studentId: bigint) =>
   await db.enrollment.findMany({
@@ -188,6 +180,7 @@ const assignedAdviserIdFor = async (
     select: { adviserId: true },
     where: { status: { in: [...ongoingStatuses] }, studentId },
   });
+
   const currentPlacement =
     ongoingPlacement ??
     (await db.placement.findFirst({
@@ -195,6 +188,7 @@ const assignedAdviserIdFor = async (
       select: { adviserId: true },
       where: { status: { in: [...terminalStatuses] }, studentId },
     }));
+
   const placementAdviserId = currentPlacement?.adviserId ?? null;
 
   if (placementAdviserId !== null) {
@@ -208,6 +202,7 @@ const assignedAdviserIdFor = async (
   const termIds = [
     ...new Set(enrollments.map((enrollment) => enrollment.termId)),
   ];
+
   const assignments = await db.adviserAssignment.findMany({
     orderBy: { createdAt: "desc" },
     select: {
@@ -331,12 +326,11 @@ const detailOf = async (
   ),
 });
 
-export const createPrismaAnnouncementFeedRepository = (db: Database) =>
+const buildPrismaAnnouncementFeedRepository = (db: Database) =>
   ({
     listStudentAnnouncementFeed: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the announcements."),
+        catch: (cause) => asPlacementError(cause, "read_announcements"),
         try: async () => {
           const studentId = toBigIntId(input.userId);
 
@@ -355,9 +349,11 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
             select: announcementSelect,
             where: visibleAnnouncementWhere(input.now),
           });
+
           const visible = records.filter((record) =>
             visibleTo(record, enrollments)
           );
+
           const receipts =
             visible.length === 0
               ? []
@@ -374,12 +370,11 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
                     userId: studentId,
                   },
                 });
+
           const receiptsById = new Map(
-            receipts.map((receipt) => [
-              String(receipt.announcementId),
-              receipt,
-            ])
+            receipts.map((receipt) => [String(receipt.announcementId), receipt])
           );
+
           const assignedAdviserId = await assignedAdviserIdFor(
             db,
             studentId,
@@ -389,18 +384,14 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
           return {
             assignedAdviserId,
             records: visible.map((record) =>
-              feedRecordOf(
-                record,
-                receiptsById.get(String(record.id)) ?? null
-              )
+              feedRecordOf(record, receiptsById.get(String(record.id)) ?? null)
             ),
           };
         },
       }),
     acknowledgeStudentAnnouncement: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not acknowledge the announcement."),
+        catch: (cause) => asPlacementError(cause, "acknowledge_announcement"),
         try: async () => {
           const found = await visibleStudentRecord(db, input);
 
@@ -438,7 +429,7 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
       }),
     markStudentAnnouncementRead: (input) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the announcement."),
+        catch: (cause) => asPlacementError(cause, "read_announcement"),
         try: async () => {
           const found = await visibleStudentRecord(db, input);
 
@@ -463,8 +454,7 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
       }),
     openStudentAnnouncementAttachment: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the announcement file."),
+        catch: (cause) => asPlacementError(cause, "read_announcement_file"),
         try: async (): Promise<AnnouncementAttachmentAccess> => {
           const studentId = toBigIntId(input.userId);
 
@@ -526,8 +516,7 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
       }),
     readStudentAnnouncementDetail: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not read the announcement."),
+        catch: (cause) => asPlacementError(cause, "read_announcement"),
         try: async () => {
           const found = await visibleStudentRecord(db, input);
 
@@ -539,3 +528,6 @@ export const createPrismaAnnouncementFeedRepository = (db: Database) =>
         },
       }),
   }) satisfies Parameters<typeof AnnouncementFeedRepository.of>[0];
+
+export const createPrismaAnnouncementFeedRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaAnnouncementFeedRepository);

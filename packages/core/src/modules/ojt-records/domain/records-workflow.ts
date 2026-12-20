@@ -136,3 +136,60 @@ export const minutesLabel = (minutes: number) => {
 
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 };
+
+export type WarDayProblemReason =
+  | "war_day_accomplishment_required"
+  | "war_day_date_required"
+  | "war_day_minutes_invalid"
+  | "war_day_outside_week"
+  | "war_day_range_order"
+  | "war_day_range_outside";
+
+export interface WarDayProblem {
+  readonly reason: WarDayProblemReason;
+}
+
+export const warDayProblemReasons = (
+  day: WarDayInput,
+  weekStart: Date
+): WarDayProblem[] => {
+  const problems: WarDayProblem[] = [];
+  const workDate = new Date(day.workDate);
+
+  if (Number.isNaN(workDate.getTime())) {
+    problems.push({ reason: "war_day_date_required" });
+
+    return problems;
+  }
+
+  const offset = workDate.getTime() - weekStart.getTime();
+  const dayIndex = Math.round(offset / 86_400_000);
+
+  if (dayIndex < 0 || dayIndex > 6) {
+    problems.push({ reason: "war_day_outside_week" });
+  }
+
+  if (day.accomplishments.trim().length === 0) {
+    problems.push({ reason: "war_day_accomplishment_required" });
+  }
+
+  if (
+    !Number.isInteger(day.netMinutes) ||
+    day.netMinutes < 0 ||
+    day.netMinutes > warDayMaxMinutes
+  ) {
+    problems.push({ reason: "war_day_minutes_invalid" });
+  }
+
+  for (const range of day.ranges) {
+    if (range.startMinute < 0 || range.endMinute > warDayMaxMinutes) {
+      problems.push({ reason: "war_day_range_outside" });
+    }
+
+    if (range.endMinute <= range.startMinute) {
+      problems.push({ reason: "war_day_range_order" });
+    }
+  }
+
+  return problems;
+};

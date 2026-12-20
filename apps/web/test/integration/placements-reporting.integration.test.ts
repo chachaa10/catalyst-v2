@@ -25,19 +25,41 @@ import {
   submitDataRequest,
 } from "@catalyst-v2/core/reporting";
 import type { Database } from "@catalyst-v2/db";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Predicate } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+
+import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
-const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
-  A,
-  E extends { code: string; message: string },
-  R,
->(effect: Effect.Effect<A, E, R>) {
+const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<A, E, R>(
+  effect: Effect.Effect<A, E, R>
+) {
   return yield* effect.pipe(
     Effect.match({
-      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onFailure: (error) => {
+        const moduleFailure = mapModuleFailure(error);
+
+        if (moduleFailure !== null) {
+          return { code: moduleFailure.code, message: moduleFailure.message };
+        }
+
+        const code =
+          Predicate.isObject(error) &&
+          "code" in error &&
+          Predicate.isString(error.code)
+            ? error.code
+            : "UNKNOWN";
+
+        const message =
+          Predicate.isObject(error) &&
+          "message" in error &&
+          Predicate.isString(error.message)
+            ? error.message
+            : "";
+
+        return { code, message };
+      },
       onSuccess: () => ({ code: "ok", message: "" }),
     })
   );
