@@ -4,6 +4,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import { studentNewView } from "#lib/admin/student-form-presentation.ts";
 
 	import StudentForm from "@/routes/(admin)/admin/students/student-form.svelte";
 
@@ -16,38 +17,7 @@
 
 	let { data, form }: Props = $props();
 
-	const programs = $derived(
-		data.options.ok
-			? data.options.value.programs.map((program) => ({
-					value: program.id,
-					label: `${program.code} — ${program.name}`,
-					ojtStartYear: program.ojtStartYear,
-				}))
-			: [],
-	);
-
-	const sectionCourses = $derived(
-		data.options.ok
-			? data.options.value.sectionCourses.map((section) => ({
-					value: section.id,
-					label: `${section.sectionCode} ${section.courseCode} · Year ${section.yearLevel}`,
-					programId: section.programId,
-					yearLevel: section.yearLevel,
-				}))
-			: [],
-	);
-
-	const emptyValues = {
-		email: "",
-		extensionName: "",
-		firstName: "",
-		middleName: "",
-		programId: "",
-		sectionCourseId: "",
-		studentId: "",
-		surname: "",
-		yearLevel: "",
-	};
+	const view = $derived(studentNewView(data));
 </script>
 
 <svelte:head>
@@ -63,13 +33,19 @@
 	</PageHeader>
 
 	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-label="Student details">
-		{#if data.options.ok}
+		{#if view.form}
 			<h2 id="new-student-title" class="text-base font-semibold">Student details</h2>
 			<div class="mt-5">
-				<StudentForm {programs} {sectionCourses} values={emptyValues} submitLabel="Save student" error={form?.error} />
+				<StudentForm
+					programs={view.form.programs}
+					sectionCourses={view.form.sectionCourses}
+					values={view.form.values}
+					submitLabel="Save student"
+					error={form?.error}
+				/>
 			</div>
 		{:else}
-			<FeedbackState kind="error" title="The form options did not load" description={data.options.message} href="/admin/students/new" actionLabel="Retry" />
+			<FeedbackState kind="error" title="The form options did not load" description={view.errorMessage} href="/admin/students/new" actionLabel="Retry" />
 		{/if}
 	</section>
 </div>
