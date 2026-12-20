@@ -1,14 +1,14 @@
 import { schoolDayCount } from "@core/modules/academics/domain/school-days";
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { academicsValidationError } from "./academics-errors";
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const countSchoolDays = Effect.fn("academics.countSchoolDays")(
   function* countSchoolDays(input: { actor: Actor; from: Date; to: Date }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "term",
@@ -19,7 +19,7 @@ export const countSchoolDays = Effect.fn("academics.countSchoolDays")(
       Number.isNaN(input.from.getTime()) ||
       Number.isNaN(input.to.getTime())
     ) {
-      return yield* validationError("Enter valid start and end dates.");
+      return yield* academicsValidationError("term_dates_invalid");
     }
 
     const repository = yield* AcademicsRepository;

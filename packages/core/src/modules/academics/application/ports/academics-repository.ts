@@ -18,118 +18,116 @@ import type {
   UpdateTermInput,
 } from "@core/modules/academics/domain/academics";
 import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
-import type { AppError } from "@core/shared/errors";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
+
+import type { AcademicsError } from "@core/modules/academics/application/academics-errors";
+
+type RepositoryEffect<A> = Effect.Effect<A, AcademicsError, TransactionService>;
 
 export interface AcademicsRepositoryContract {
   readonly listTerms: (filter: {
     archive?: string;
     search: string;
     state: string;
-  }) => Effect.Effect<TermRow[], AppError>;
-  readonly listTermRanges: Effect.Effect<TermDateRange[], AppError>;
-  readonly getTerm: (id: string) => Effect.Effect<TermDetail | null, AppError>;
-  readonly findActiveTerm: Effect.Effect<TermDetail | null, AppError>;
+  }) => RepositoryEffect<TermRow[]>;
+  readonly listTermRanges: RepositoryEffect<TermDateRange[]>;
+  readonly getTerm: (id: string) => RepositoryEffect<TermDetail | null>;
+  readonly findActiveTerm: RepositoryEffect<TermDetail | null>;
   readonly createTerm: (
     input: CreateTermInput & { actorId: string; actorRole: string }
-  ) => Effect.Effect<TermDetail, AppError>;
+  ) => RepositoryEffect<TermDetail>;
   readonly setTermState: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     note: string;
     state: string;
-  }) => Effect.Effect<TermDetail, AppError>;
+  }) => RepositoryEffect<TermDetail>;
   readonly updateTerm: (
     input: UpdateTermInput & {
       actorId: string;
       actorRole: string;
       id: string;
     }
-  ) => Effect.Effect<TermDetail, AppError>;
-  readonly archiveTerm: (
-    input: ArchiveInput
-  ) => Effect.Effect<TermDetail, AppError>;
-  readonly restoreTerm: (
-    input: ArchiveInput
-  ) => Effect.Effect<TermDetail, AppError>;
+  ) => RepositoryEffect<TermDetail>;
+  readonly archiveTerm: (input: ArchiveInput) => RepositoryEffect<TermDetail>;
+  readonly restoreTerm: (input: ArchiveInput) => RepositoryEffect<TermDetail>;
   readonly listSections: (filter: {
     archive?: string;
     programCode: string;
     search: string;
     termCode: string;
-  }) => Effect.Effect<SectionRow[], AppError>;
-  readonly getSection: (
-    id: string
-  ) => Effect.Effect<SectionDetail | null, AppError>;
+  }) => RepositoryEffect<SectionRow[]>;
+  readonly getSection: (id: string) => RepositoryEffect<SectionDetail | null>;
   readonly createSection: (
     input: CreateSectionInput & { actorId: string }
-  ) => Effect.Effect<SectionDetail, AppError>;
+  ) => RepositoryEffect<SectionDetail>;
   readonly updateSection: (input: {
     actorId: string;
     actorRole: string;
     code: string;
     id: string;
-  }) => Effect.Effect<SectionDetail, AppError>;
+  }) => RepositoryEffect<SectionDetail>;
   readonly archiveSection: (
     input: ArchiveInput
-  ) => Effect.Effect<SectionDetail, AppError>;
+  ) => RepositoryEffect<SectionDetail>;
   readonly restoreSection: (
     input: ArchiveInput
-  ) => Effect.Effect<SectionDetail, AppError>;
+  ) => RepositoryEffect<SectionDetail>;
   readonly getSectionCourse: (
     id: string
-  ) => Effect.Effect<SectionCourseDetail | null, AppError>;
+  ) => RepositoryEffect<SectionCourseDetail | null>;
   readonly listSectionCourses: (filter: {
     search: string;
-  }) => Effect.Effect<SectionCourseListRow[], AppError>;
+  }) => RepositoryEffect<SectionCourseListRow[]>;
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
-  ) => Effect.Effect<SectionCourseDetail, AppError>;
+  ) => RepositoryEffect<SectionCourseDetail>;
   readonly assignSectionCourse: (input: {
     actorId: string;
     profileId: string;
     sectionCourseId: string;
-  }) => Effect.Effect<StudentEnrollment, AppError>;
+  }) => RepositoryEffect<StudentEnrollment>;
   readonly reassignAdviser: (input: {
     actorId: string;
     adviserId: string;
     id: string;
     reason: string;
-  }) => Effect.Effect<SectionCourseDetail, AppError>;
+  }) => RepositoryEffect<SectionCourseDetail>;
   readonly archiveSectionCourse: (
     input: ArchiveInput
-  ) => Effect.Effect<SectionCourseDetail, AppError>;
+  ) => RepositoryEffect<SectionCourseDetail>;
   readonly restoreSectionCourse: (
     input: ArchiveInput
-  ) => Effect.Effect<SectionCourseDetail, AppError>;
+  ) => RepositoryEffect<SectionCourseDetail>;
   readonly auditFor: (
     targetType: string,
     targetId: string
-  ) => Effect.Effect<AuditRow[], AppError>;
-  readonly listPrograms: Effect.Effect<ProgramRow[], AppError>;
+  ) => RepositoryEffect<AuditRow[]>;
+  readonly listPrograms: RepositoryEffect<ProgramRow[]>;
   readonly setProgramHoursTarget: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     minutes: number;
-  }) => Effect.Effect<ProgramRow, AppError>;
+  }) => RepositoryEffect<ProgramRow>;
   readonly setProgramOjtStart: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     ojtStartYear: number;
-  }) => Effect.Effect<ProgramRow, AppError>;
-  readonly listCourses: Effect.Effect<CourseRow[], AppError>;
+  }) => RepositoryEffect<ProgramRow>;
+  readonly listCourses: RepositoryEffect<CourseRow[]>;
   readonly updateCourseHours: (input: {
     actorId: string;
     actorRole: string;
     hours: number;
     id: string;
-  }) => Effect.Effect<CourseRow, AppError>;
-  readonly readSchoolCalendar: Effect.Effect<SchoolCalendar, AppError>;
-  readonly listAdvisers: Effect.Effect<AdviserOption[], AppError>;
+  }) => RepositoryEffect<CourseRow>;
+  readonly readSchoolCalendar: RepositoryEffect<SchoolCalendar>;
+  readonly listAdvisers: RepositoryEffect<AdviserOption[]>;
 }
 
 export class AcademicsRepository extends Context.Service<

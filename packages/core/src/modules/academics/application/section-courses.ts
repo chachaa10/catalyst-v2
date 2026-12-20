@@ -1,15 +1,16 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 
+import type { AcademicsError } from "./academics-errors";
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
+import { inAcademicsTransaction } from "./transaction";
 
-const hasMessage = Schema.is(Schema.Struct({ message: Schema.String }));
+const reasonOf = (error: AcademicsError) => String(error.reason);
 
 export const listAdvisers = Effect.fn("academics.listAdvisers")(
   function* listAdvisers(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "section_course",
@@ -23,7 +24,7 @@ export const listAdvisers = Effect.fn("academics.listAdvisers")(
 
 export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
   function* listSectionCourses(input: { actor: Actor; search: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "section_course",
@@ -37,7 +38,7 @@ export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
 
 export const getSectionCourse = Effect.fn("academics.getSectionCourse")(
   function* getSectionCourse(input: { actor: Actor; id: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "section_course",
@@ -57,7 +58,7 @@ export const createSectionCourse = Effect.fn("academics.createSectionCourse")(
     courseCode: string;
     sectionId: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "create",
       actor: input.actor,
       resource: "section_course",
@@ -65,12 +66,15 @@ export const createSectionCourse = Effect.fn("academics.createSectionCourse")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.createSectionCourse({
-      actorId: input.actor.userId,
-      adviserId: input.adviserId,
-      courseCode: input.courseCode,
-      sectionId: input.sectionId,
-    });
+    return yield* inAcademicsTransaction(
+      "create_section_course",
+      repository.createSectionCourse({
+        actorId: input.actor.userId,
+        adviserId: input.adviserId,
+        courseCode: input.courseCode,
+        sectionId: input.sectionId,
+      })
+    );
   }
 );
 
@@ -81,7 +85,7 @@ export const reassignAdviser = Effect.fn("academics.reassignAdviser")(
     id: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section_course",
@@ -90,12 +94,15 @@ export const reassignAdviser = Effect.fn("academics.reassignAdviser")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.reassignAdviser({
-      actorId: input.actor.userId,
-      adviserId: input.adviserId,
-      id: input.id,
-      reason: input.reason,
-    });
+    return yield* inAcademicsTransaction(
+      "reassign_adviser",
+      repository.reassignAdviser({
+        actorId: input.actor.userId,
+        adviserId: input.adviserId,
+        id: input.id,
+        reason: input.reason,
+      })
+    );
   }
 );
 
@@ -106,7 +113,7 @@ export const reassignAdvisers = Effect.fn("academics.reassignAdvisers")(
     ids: readonly string[];
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section_course",
@@ -117,35 +124,31 @@ export const reassignAdvisers = Effect.fn("academics.reassignAdvisers")(
     const results = yield* Effect.forEach(
       [...new Set(input.ids)],
       (id) =>
-        repository
-          .reassignAdviser({
+        inAcademicsTransaction(
+          "reassign_adviser",
+          repository.reassignAdviser({
             actorId: input.actor.userId,
             adviserId: input.adviserId,
             id,
             reason: input.reason,
           })
-          .pipe(
-            Effect.match({
-              onFailure: (error: AppError) => ({
-                id,
-                message: hasMessage(error) ? error.message : "Unknown error",
-              }),
-              onSuccess: () => ({ id, message: null }),
-            })
-          ),
+        ).pipe(
+          Effect.match({
+            onFailure: (error) => ({ id, reason: reasonOf(error) }),
+            onSuccess: () => ({ id, reason: null }),
+          })
+        ),
       { concurrency: 1 }
     );
 
     return {
       failed: results.flatMap((result) =>
-        result.message === null
-          ? []
-          : [{ id: result.id, message: result.message }]
+        result.reason === null ? [] : [{ id: result.id, reason: result.reason }]
       ),
       succeeded: results.flatMap((result) =>
-        result.message === null ? [result.id] : []
+        result.reason === null ? [result.id] : []
       ),
-      updated: results.filter((result) => result.message === null).length,
+      updated: results.filter((result) => result.reason === null).length,
     };
   }
 );
@@ -156,7 +159,7 @@ export const archiveSectionCourse = Effect.fn("academics.archiveSectionCourse")(
     id: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section_course",
@@ -165,12 +168,15 @@ export const archiveSectionCourse = Effect.fn("academics.archiveSectionCourse")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.archiveSectionCourse({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "archive_section_course",
+      repository.archiveSectionCourse({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );
 
@@ -180,7 +186,7 @@ export const restoreSectionCourse = Effect.fn("academics.restoreSectionCourse")(
     id: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section_course",
@@ -189,11 +195,14 @@ export const restoreSectionCourse = Effect.fn("academics.restoreSectionCourse")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.restoreSectionCourse({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "restore_section_course",
+      repository.restoreSectionCourse({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );
