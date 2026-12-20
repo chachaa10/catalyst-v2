@@ -7,6 +7,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentNotFoundError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 const storedFileKey = /^files\/\d{4}\/\d{2}\/[0-9a-f-]{36}$/u;
@@ -91,13 +92,26 @@ export const saveProfilePhoto = Effect.fn("students.saveProfilePhoto")(
 
     return yield* inStudentTransaction(
       "could_not_save_the_profile_photo",
-      repository.saveProfilePhoto({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        fileName: checked.value.fileName,
-        mimeType: checked.value.mimeType,
-        sizeBytes: checked.value.sizeBytes,
-        storageKey: input.storageKey,
+      Effect.gen(function* saveProfilePhotoTransaction() {
+        const outcome = yield* repository.saveProfilePhoto({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          fileName: checked.value.fileName,
+          mimeType: checked.value.mimeType,
+          sizeBytes: checked.value.sizeBytes,
+          storageKey: input.storageKey,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_the_profile_photo"
+        );
+
+        return {
+          fileName: outcome.fileName,
+          fileSlug: outcome.fileSlug,
+          previousFileName: outcome.previousFileName,
+        };
       })
     );
   }
@@ -115,7 +129,21 @@ export const removeProfilePhoto = Effect.fn("students.removeProfilePhoto")(
 
     return yield* inStudentTransaction(
       "could_not_remove_the_profile_photo",
-      repository.removeProfilePhoto(input.actor.userId)
+      Effect.gen(function* removeProfilePhotoTransaction() {
+        const outcome = yield* repository.removeProfilePhoto(
+          input.actor.userId
+        );
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_remove_the_profile_photo"
+        );
+
+        return {
+          hadPhoto: outcome.hadPhoto,
+          previousFileName: outcome.previousFileName,
+        };
+      })
     );
   }
 );

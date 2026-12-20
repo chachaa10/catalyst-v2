@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { StudentError } from "@core/modules/students/application/student-errors";
 import type {
   AccountCorrectionRow,
@@ -44,6 +45,19 @@ interface NewStudentAccounts {
   actorRole: string;
 }
 
+export interface AuditEvents {
+  readonly auditEvents: readonly AuditInput[];
+}
+
+export interface StudentAccountRef {
+  profileId: string;
+  userId: string;
+}
+
+export interface CreateAccountsOutcome extends AuditEvents {
+  readonly accounts: readonly StudentAccountRef[];
+}
+
 export interface CreateDataRequestInput {
   actorId: string;
   actorRole: string;
@@ -61,7 +75,7 @@ export interface SaveStudentPersonalInput {
   postalCode: string | null;
 }
 
-export interface SaveStudentPersonalResult {
+export interface SaveStudentPersonalResult extends AuditEvents {
   changes: ProfileChange[];
 }
 
@@ -72,7 +86,7 @@ export interface SaveStudentSkillsInput {
   skillSlugs: string[];
 }
 
-export interface SaveStudentSkillsResult {
+export interface SaveStudentSkillsResult extends AuditEvents {
   added: string[];
   changes: ProfileChange[];
   preferredLocations: string | null | undefined;
@@ -98,13 +112,13 @@ export interface SaveProfilePhotoInput {
   storageKey: string;
 }
 
-export interface SaveProfilePhotoResult {
+export interface SaveProfilePhotoResult extends AuditEvents {
   fileName: string;
   fileSlug: string;
   previousFileName: string | null;
 }
 
-export interface RemoveProfilePhotoResult {
+export interface RemoveProfilePhotoResult extends AuditEvents {
   hadPhoto: boolean;
   previousFileName: string | null;
 }
@@ -144,16 +158,16 @@ export interface StudentsRepositoryPort {
   ) => Effect.Effect<number, StudentError>;
   readonly saveStudent: (
     record: SaveStudentRecord
-  ) => Effect.Effect<{ id: string }, StudentError>;
+  ) => Effect.Effect<{ id: string } & AuditEvents, StudentError>;
   readonly saveImportRows: (
     input: SaveImportInput
-  ) => Effect.Effect<void, StudentError>;
+  ) => Effect.Effect<readonly AuditInput[], StudentError>;
   readonly selectAccountCandidates: (
     profileIds: string[]
   ) => Effect.Effect<StudentAccountCandidate[], StudentError>;
   readonly createAccounts: (
     input: NewStudentAccounts
-  ) => Effect.Effect<{ profileId: string; userId: string }[], StudentError>;
+  ) => Effect.Effect<CreateAccountsOutcome, StudentError>;
   readonly findProfileByUser: (
     userId: string
   ) => Effect.Effect<{ id: string } | null, StudentError>;
@@ -162,7 +176,7 @@ export interface StudentsRepositoryPort {
   ) => Effect.Effect<DataRequestRow[], StudentError>;
   readonly createDataRequest: (
     input: CreateDataRequestInput
-  ) => Effect.Effect<DataRequestRow, StudentError>;
+  ) => Effect.Effect<{ request: DataRequestRow } & AuditEvents, StudentError>;
   readonly readProfileSnapshot: (
     actorId: string
   ) => Effect.Effect<StudentProfileSnapshot | null, StudentError>;
@@ -175,7 +189,10 @@ export interface StudentsRepositoryPort {
   ) => Effect.Effect<SaveStudentSkillsResult, StudentError>;
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
-  ) => Effect.Effect<AccountCorrectionRow, StudentError>;
+  ) => Effect.Effect<
+    { correction: AccountCorrectionRow } & AuditEvents,
+    StudentError
+  >;
   readonly saveProfilePhoto: (
     input: SaveProfilePhotoInput
   ) => Effect.Effect<SaveProfilePhotoResult, StudentError>;
