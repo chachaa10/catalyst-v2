@@ -9,6 +9,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentNotFoundError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const createAccountCorrection = Effect.fn(
@@ -44,13 +45,22 @@ export const createAccountCorrection = Effect.fn(
 
   return yield* inStudentTransaction(
     "could_not_save_the_correction_request",
-    repository.createAccountCorrection({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      previousValues: built.previousValues,
-      proposedChanges: built.proposedChanges,
-      reason: (input.draft.reason ?? "").trim(),
-      recordVersion: 1,
+    Effect.gen(function* createAccountCorrectionTransaction() {
+      const outcome = yield* repository.createAccountCorrection({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        previousValues: built.previousValues,
+        proposedChanges: built.proposedChanges,
+        reason: (input.draft.reason ?? "").trim(),
+        recordVersion: 1,
+      });
+
+      yield* recordStudentAudits(
+        outcome.auditEvents,
+        "could_not_save_the_correction_request"
+      );
+
+      return outcome.correction;
     })
   );
 });

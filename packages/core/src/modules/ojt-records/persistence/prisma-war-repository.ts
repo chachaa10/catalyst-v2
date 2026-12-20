@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
   ojtRecordsValidationError,
 } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/application/ojt-records-errors";
+import type { RecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
+import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import type {
   WarRepositoryContract,
   WarSubmitInput,
@@ -480,7 +481,8 @@ const saveSubmittedReport = async (
 
 const saveDraftImpl = async (
   db: Database,
-  input: Parameters<WarRepositoryContract["saveDraft"]>[0]
+  input: Parameters<WarRepositoryContract["saveDraft"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const actorId = requireBigInt(input.actorId, "student_record_missing");
@@ -555,7 +557,7 @@ const saveDraftImpl = async (
 
   const saved = savedResult.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "weekly_report.draft_save",
     actorId: input.actorId,
     actorRole: "student",
@@ -569,6 +571,7 @@ const saveDraftImpl = async (
   });
 
   return Result.map(reportOf(saved), (report) => ({
+    auditEvents: events.audits,
     created: existing === null,
     report,
   }));
@@ -576,7 +579,8 @@ const saveDraftImpl = async (
 
 const submitReportImpl = async (
   db: Database,
-  input: Parameters<WarRepositoryContract["submitReport"]>[0]
+  input: Parameters<WarRepositoryContract["submitReport"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const actorId = requireBigInt(input.actorId, "student_record_missing");
@@ -678,39 +682,42 @@ const submitReportImpl = async (
 
   const saved = savedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "document.upload",
-    actorId: input.actorId,
-    actorRole: "student",
-    metadata: {
-      sizeBytes: input.sizeBytes,
-      type: "weekly_report",
+  events.audits.push(
+    {
+      action: "document.upload",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        sizeBytes: input.sizeBytes,
+        type: "weekly_report",
+      },
+      outcome: "done",
+      targetId: createdFile.slug,
+      targetType: "file",
     },
-    outcome: "done",
-    targetId: createdFile.slug,
-    targetType: "file",
-  });
-  await appendAuditRow(tx, {
-    action: "weekly_report.submit",
-    actorId: input.actorId,
-    actorRole: "student",
-    metadata: {
-      checksumSha256: input.checksumSha256,
-      contentHash: input.contentHash,
-      fileName: input.fileName,
-      fileDocumentId: createdFile.slug,
-      revision,
-      sizeBytes: input.sizeBytes,
-    },
-    outcome: "done",
-    targetId: saved.slug,
-    targetType: "weekly_report",
-  });
+    {
+      action: "weekly_report.submit",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        checksumSha256: input.checksumSha256,
+        contentHash: input.contentHash,
+        fileName: input.fileName,
+        fileDocumentId: createdFile.slug,
+        revision,
+        sizeBytes: input.sizeBytes,
+      },
+      outcome: "done",
+      targetId: saved.slug,
+      targetType: "weekly_report",
+    }
+  );
 
   return Result.map(
     reportOf(saved),
     (report) =>
       ({
+        auditEvents: events.audits,
         created: existing === null,
         file: {
           checksumSha256: createdFile.checksumSha256,
@@ -906,15 +913,23 @@ const buildPrismaWarRepository = (db: Database) => {
       }),
 
     saveDraft: (input) =>
-      dbResultCall(
-        "save_report_draft",
-        async () => await saveDraftImpl(db, input)
-      ),
+      dbResultCall("save_report_draft", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await saveDraftImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
     submitReport: (input) =>
-      dbResultCall(
-        "submit_signed_report",
-        async () => await submitReportImpl(db, input)
-      ),
+      dbResultCall("submit_signed_report", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await submitReportImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
   };
 
   return repository;

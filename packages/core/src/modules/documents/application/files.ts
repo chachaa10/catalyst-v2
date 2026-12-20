@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   recordAuditEvent,
   recordSensitiveRead,
@@ -35,6 +36,19 @@ const inDocumentTransaction = <A, R>(
 ) =>
   mapTransactionFailure(effect, (cause) =>
     documentDatabaseError(reason, cause)
+  );
+
+const recordDocumentAudits = (
+  events: readonly AuditInput[],
+  reason: DocumentDatabaseReason
+) =>
+  Effect.forEach(
+    events,
+    (event) =>
+      recordAuditEvent(event).pipe(
+        Effect.mapError((cause) => documentDatabaseError(reason, cause))
+      ),
+    { discard: true }
   );
 
 export interface RecordUploadInput {
@@ -107,11 +121,17 @@ const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
 
   return yield* inDocumentTransaction(
     "record_file",
-    repository.createDocument({
-      ...input,
-      declaredType: input.declaredType.toLowerCase(),
-      detectedType,
-      fileName,
+    Effect.gen(function* saveUploadEffect() {
+      const outcome = yield* repository.createDocument({
+        ...input,
+        declaredType: input.declaredType.toLowerCase(),
+        detectedType,
+        fileName,
+      });
+
+      yield* recordDocumentAudits(outcome.auditEvents, "record_file");
+
+      return { id: outcome.id, scanStatus: outcome.scanStatus };
     })
   );
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   documentDatabaseError,
   documentForbiddenError,
@@ -906,8 +906,10 @@ const createLibraryFileInRepository = async (
     });
   }
 
+  const auditEvents: AuditInput[] = [];
+
   if (replacedResume !== null) {
-    await appendAuditRow(db, {
+    auditEvents.push({
       action: "document.library_replace",
       actorId: input.actorId,
       actorRole: input.actorRole,
@@ -921,7 +923,7 @@ const createLibraryFileInRepository = async (
     });
   }
 
-  await appendAuditRow(db, {
+  auditEvents.push({
     action: "document.library_upload",
     actorId: input.actorId,
     actorRole: input.actorRole,
@@ -942,6 +944,7 @@ const createLibraryFileInRepository = async (
     Result.map(
       (value) =>
         ({
+          auditEvents,
           file: value,
           replacedResume,
         }) satisfies CreateLibraryFileResult
@@ -991,17 +994,18 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
         const created = createdResult.success;
 
-        await appendAuditRow(db, {
-          action: "document.upload",
-          actorId: input.actor.userId,
-          actorRole: input.actor.role,
-          metadata: { sizeBytes: input.sizeBytes, type: input.type },
-          outcome: "done",
-          targetId: created.slug,
-          targetType: "file",
-        });
-
         return Result.succeed({
+          auditEvents: [
+            {
+              action: "document.upload",
+              actorId: input.actor.userId,
+              actorRole: input.actor.role,
+              metadata: { sizeBytes: input.sizeBytes, type: input.type },
+              outcome: "done",
+              targetId: created.slug,
+              targetType: "file",
+            },
+          ],
           id: created.slug,
           scanStatus: "pending" as const,
         });

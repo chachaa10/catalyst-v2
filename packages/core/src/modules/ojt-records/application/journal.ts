@@ -2,6 +2,7 @@ import { journalProblemReasons } from "@core/modules/ojt-records/domain/journal-
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option } from "effect";
 
+import { recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
@@ -86,9 +87,15 @@ export const deleteJournalEntry = Effect.fn("ojt-records.deleteJournalEntry")(
 
     return yield* inOjtRecordsTransaction(
       "delete_note",
-      repository.deleteJournalEntry({
-        actorId: input.actor.userId,
-        entryId: input.entryId,
+      Effect.gen(function* deleteJournalEntryTransaction() {
+        const outcome = yield* repository.deleteJournalEntry({
+          actorId: input.actor.userId,
+          entryId: input.entryId,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "delete_note");
+
+        return { id: outcome.id };
       })
     );
   }

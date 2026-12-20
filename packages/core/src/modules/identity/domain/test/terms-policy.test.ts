@@ -1,4 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
+import { AuditRepository } from "@core/modules/audit/audit.public";
+import { DenialAuditWriter } from "@core/modules/identity/application/ports/denial-audit-writer";
 import { TermsRepository } from "@core/modules/identity/application/ports/terms-repository";
 import {
   acknowledgeTerms,
@@ -35,8 +37,35 @@ const fakeDatabase = Schema.decodeUnknownSync(isDatabase)({
     await run(fakeDatabase),
 });
 
+const auditRepository = AuditRepository.of({
+  append: () =>
+    Effect.succeed({
+      action: "identity.terms.accept",
+      actorId: null,
+      actorName: null,
+      actorRole: "student",
+      archivedAt: null,
+      createdAt: new Date(0),
+      id: "audit-1",
+      metadata: null,
+      outcome: "done",
+      reason: null,
+      requestId: null,
+      targetId: null,
+      targetType: "user",
+    }),
+  archiveBefore: () => Effect.succeed(0),
+  forTarget: () => Effect.succeed([]),
+  list: () => Effect.succeed({ rows: [], total: 0 }),
+});
+
 const termsLayer = (repository: TermsRepository["Service"]) =>
   Layer.mergeAll(
+    Layer.succeed(AuditRepository, auditRepository),
+    Layer.succeed(
+      DenialAuditWriter,
+      DenialAuditWriter.of({ append: () => Effect.void })
+    ),
     Layer.succeed(TermsRepository, repository),
     Layer.succeed(DatabaseService, DatabaseService.of({ db: fakeDatabase })),
     Layer.succeed(

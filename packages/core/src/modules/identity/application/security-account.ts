@@ -7,6 +7,7 @@ import {
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
@@ -69,12 +70,21 @@ export const revokeAccountSession = Effect.fn("identity.revokeAccountSession")(
 
     return yield* inIdentityTransaction(
       "could_not_sign_out_the_session",
-      repository.revokeAccountSession({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        currentSessionToken: input.currentSessionToken,
-        now: input.now,
-        sessionId,
+      Effect.gen(function* revokeAccountSessionTransaction() {
+        const outcome = yield* repository.revokeAccountSession({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          currentSessionToken: input.currentSessionToken,
+          now: input.now,
+          sessionId,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_sign_out_the_session"
+        );
+
+        return outcome.revocation;
       })
     );
   }
@@ -104,10 +114,19 @@ export const revokeOtherAccountSessions = Effect.fn(
 
   return yield* inIdentityTransaction(
     "could_not_sign_out_the_other_sessions",
-    repository.revokeOtherAccountSessions({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      currentSessionToken: input.currentSessionToken,
+    Effect.gen(function* revokeOtherAccountSessionsTransaction() {
+      const outcome = yield* repository.revokeOtherAccountSessions({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        currentSessionToken: input.currentSessionToken,
+      });
+
+      yield* recordIdentityAudits(
+        outcome.auditEvents,
+        "could_not_sign_out_the_other_sessions"
+      );
+
+      return outcome.revocation;
     })
   );
 });

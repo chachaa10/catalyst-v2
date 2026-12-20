@@ -9,6 +9,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const createStudentAccounts = Effect.fn(
@@ -69,17 +70,24 @@ export const createStudentAccounts = Effect.fn(
 
   yield* inStudentTransaction(
     "could_not_create_the_accounts",
-    repository.createAccounts({
-      accounts: ready.map((candidate) => ({
-        email: (candidate.email ?? "").toLowerCase(),
-        name: candidate.name,
-        password: passwords.get(candidate.profileId) ?? "",
-        profileId: candidate.profileId,
-        programId: candidate.programId,
-        studentId: candidate.studentId,
-      })),
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
+    Effect.gen(function* createAccountsTransaction() {
+      const outcome = yield* repository.createAccounts({
+        accounts: ready.map((candidate) => ({
+          email: (candidate.email ?? "").toLowerCase(),
+          name: candidate.name,
+          password: passwords.get(candidate.profileId) ?? "",
+          profileId: candidate.profileId,
+          programId: candidate.programId,
+          studentId: candidate.studentId,
+        })),
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+      });
+
+      yield* recordStudentAudits(
+        outcome.auditEvents,
+        "could_not_create_the_accounts"
+      );
     })
   );
 

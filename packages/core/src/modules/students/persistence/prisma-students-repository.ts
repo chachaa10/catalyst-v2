@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CreateAccountCorrectionInput,
   CreateDataRequestInput,
@@ -545,20 +545,24 @@ const saveStudentRecord = async (
   }
 
   await upsertEnrollment(tx, userId, refs, fields.yearLevel);
-  await appendAuditRow(tx, {
-    action:
-      input.id !== null && input.id.length > 0
-        ? input.actionUpdate
-        : input.actionCreate,
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: input.metadata,
-    outcome: "done",
-    targetId: slug,
-    targetType: "user",
-  });
 
-  return Result.succeed(slug);
+  return Result.succeed({
+    auditEvents: [
+      {
+        action:
+          input.id !== null && input.id.length > 0
+            ? input.actionUpdate
+            : input.actionCreate,
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: input.metadata,
+        outcome: "done",
+        targetId: slug,
+        targetType: "user",
+      },
+    ] satisfies AuditInput[],
+    id: slug,
+  });
 };
 
 const requestTypeToDatabase = (type: DataRequestType) => {
@@ -690,17 +694,21 @@ const createAccount = async (
       },
     },
   });
-  await appendAuditRow(tx, {
-    action: "account.created",
-    actorId,
-    actorRole,
-    metadata: { studentId: account.studentId },
-    outcome: "done",
-    targetId: decodedUser.slug,
-    targetType: "user",
-  });
 
-  return Result.succeed(String(decodedUser.id));
+  return Result.succeed({
+    auditEvents: [
+      {
+        action: "account.created",
+        actorId,
+        actorRole,
+        metadata: { studentId: account.studentId },
+        outcome: "done",
+        targetId: decodedUser.slug,
+        targetType: "user",
+      },
+    ] satisfies AuditInput[],
+    userId: String(decodedUser.id),
+  });
 };
 
 const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
@@ -1032,21 +1040,27 @@ const saveStudentPersonalRecord = async (
         where: { id: decodedUser.studentProfile.id },
       });
     }
-
-    await appendAuditRow(db, {
-      action: "profile.personal.update",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: {
-        fields: changes.map((change) => change.label),
-      },
-      outcome: "done",
-      targetId: decodedUser.slug,
-      targetType: "user",
-    });
   }
 
+  const auditEvents: AuditInput[] =
+    changes.length > 0
+      ? [
+          {
+            action: "profile.personal.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              fields: changes.map((change) => change.label),
+            },
+            outcome: "done",
+            targetId: decodedUser.slug,
+            targetType: "user",
+          },
+        ]
+      : [];
+
   return Result.succeed({
+    auditEvents,
     changes,
   } satisfies SaveStudentPersonalResult);
 };
@@ -1243,19 +1257,21 @@ const applySkillsPlan = async (
     });
   }
 
-  await appendAuditRow(db, {
-    action: "profile.skills.update",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      added: plan.added.map((skill) => skill.name),
-      preferredLocationsChanged: plan.preferredChanged,
-      removed: plan.removed,
+  return [
+    {
+      action: "profile.skills.update",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        added: plan.added.map((skill) => skill.name),
+        preferredLocationsChanged: plan.preferredChanged,
+        removed: plan.removed,
+      },
+      outcome: "done",
+      targetId: target.slug,
+      targetType: "user",
     },
-    outcome: "done",
-    targetId: target.slug,
-    targetType: "user",
-  });
+  ] satisfies AuditInput[];
 };
 
 const saveStudentSkillsRecord = async (
@@ -1280,17 +1296,19 @@ const saveStudentSkillsRecord = async (
 
   const plan = skillsPlanFor(decodedUser, profile, desired, input);
 
-  if (plan.changes.length > 0) {
-    await applySkillsPlan(
-      db,
-      { profileId: profile.id, slug: decodedUser.slug, userId },
-      plan,
-      input
-    );
-  }
+  const auditEvents: AuditInput[] =
+    plan.changes.length > 0
+      ? await applySkillsPlan(
+          db,
+          { profileId: profile.id, slug: decodedUser.slug, userId },
+          plan,
+          input
+        )
+      : [];
 
   return Result.succeed({
     added: plan.added.map((skill) => skill.name),
+    auditEvents,
     changes: plan.changes,
     preferredLocations:
       input.preferredLocations === undefined
@@ -1365,17 +1383,19 @@ const createAccountCorrectionRecord = async (
 
   const createdRow = createdRowResult.success;
 
-  await appendAuditRow(db, {
-    action: "account_correction_request.create",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      fields: Object.keys(input.proposedChanges),
+  const auditEvents: AuditInput[] = [
+    {
+      action: "account_correction_request.create",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        fields: Object.keys(input.proposedChanges),
+      },
+      outcome: "done",
+      targetId: createdRow.slug,
+      targetType: "account_correction_request",
     },
-    outcome: "done",
-    targetId: createdRow.slug,
-    targetType: "account_correction_request",
-  });
+  ];
 
   const adminRow = await db.user.findFirst({
     orderBy: { id: "asc" },
@@ -1431,7 +1451,7 @@ const createAccountCorrectionRecord = async (
 
     const thread = threadResult.success;
 
-    await appendAuditRow(db, {
+    auditEvents.push({
       action: "inbox.thread.start",
       actorId: input.actorId,
       actorRole: input.actorRole,
@@ -1445,7 +1465,10 @@ const createAccountCorrectionRecord = async (
     });
   }
 
-  return toCorrectionRow(createdRow);
+  return Result.map(toCorrectionRow(createdRow), (correction) => ({
+    auditEvents,
+    correction,
+  }));
 };
 
 const saveProfilePhotoRecord = async (
@@ -1527,20 +1550,21 @@ const saveProfilePhotoRecord = async (
     where: { id: decodedUser.id },
   });
 
-  await appendAuditRow(db, {
-    action: "profile.photo.update",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      fileName: input.fileName,
-      previousFileName: previousFile?.originalFilename ?? null,
-    },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "file",
-  });
-
   return Result.succeed({
+    auditEvents: [
+      {
+        action: "profile.photo.update",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          fileName: input.fileName,
+          previousFileName: previousFile?.originalFilename ?? null,
+        },
+        outcome: "done",
+        targetId: created.slug,
+        targetType: "file",
+      },
+    ] satisfies AuditInput[],
     fileName: input.fileName,
     fileSlug: created.slug,
     previousFileName: previousFile?.originalFilename ?? null,
@@ -1580,6 +1604,7 @@ const removeProfilePhotoRecord = async (
 
   if (decodedUser.image === null || decodedUser.image.length === 0) {
     const noPhoto: RemoveProfilePhotoResult = {
+      auditEvents: [],
       hadPhoto: false,
       previousFileName: null,
     };
@@ -1613,19 +1638,20 @@ const removeProfilePhotoRecord = async (
     where: { id: decodedUser.id },
   });
 
-  await appendAuditRow(db, {
-    action: "profile.photo.remove",
-    actorId,
-    actorRole: "student",
-    metadata: {
-      fileName: previousFile?.originalFilename ?? null,
-    },
-    outcome: "done",
-    targetId: previousSlug ?? decodedUser.slug,
-    targetType: previousSlug === null ? "user" : "file",
-  });
-
   const photo: RemoveProfilePhotoResult = {
+    auditEvents: [
+      {
+        action: "profile.photo.remove",
+        actorId,
+        actorRole: "student",
+        metadata: {
+          fileName: previousFile?.originalFilename ?? null,
+        },
+        outcome: "done",
+        targetId: previousSlug ?? decodedUser.slug,
+        targetType: previousSlug === null ? "user" : "file",
+      },
+    ],
     hadPhoto: true,
     previousFileName: previousFile?.originalFilename ?? null,
   };
@@ -1988,9 +2014,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             }),
         });
 
-        const id = yield* decode("could_not_save_the_student", result);
-
-        return { id };
+        return yield* decode("could_not_save_the_student", result);
       }),
 
     saveImportRows: (input) =>
@@ -2006,7 +2030,12 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             ),
         });
 
-        yield* decode("could_not_save_the_import_rows", Result.all(results));
+        const outcomes = yield* decode(
+          "could_not_save_the_import_rows",
+          Result.all(results)
+        );
+
+        return outcomes.flatMap((outcome) => outcome.auditEvents);
       }),
 
     selectAccountCandidates: (profileIds) =>
@@ -2079,17 +2108,26 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                 }
 
                 return Result.succeed({
+                  auditEvents: userIdResult.success.auditEvents,
                   profileId: account.profileId,
-                  userId: userIdResult.success,
+                  userId: userIdResult.success.userId,
                 });
               })
             ),
         });
 
-        return yield* decode(
+        const outcomes = yield* decode(
           "could_not_create_the_accounts",
           Result.all(results)
         );
+
+        return {
+          accounts: outcomes.map((outcome) => ({
+            profileId: outcome.profileId,
+            userId: outcome.userId,
+          })),
+          auditEvents: outcomes.flatMap((outcome) => outcome.auditEvents),
+        };
       }),
 
     findProfileByUser: (userId) =>
@@ -2186,17 +2224,22 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               select: privacySelect,
             });
 
-            await appendAuditRow(db, {
-              action: "data_request.create",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { type: input.type },
-              outcome: "done",
-              targetId: row.slug,
-              targetType: "privacy_request",
-            });
+            const auditEvents: AuditInput[] = [
+              {
+                action: "data_request.create",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: { type: input.type },
+                outcome: "done",
+                targetId: row.slug,
+                targetType: "privacy_request",
+              },
+            ];
 
-            return toDataRequest(row);
+            return Result.map(toDataRequest(row), (request) => ({
+              auditEvents,
+              request,
+            }));
           },
         });
 
