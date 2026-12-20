@@ -16,10 +16,11 @@ import {
   ojtTemplateKinds,
 } from "@core/modules/placements/domain/ojt-template";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -53,6 +54,26 @@ const failWith = (failure: PlacementError) => failure;
 
 const notFoundError = placementNotFoundError;
 const validationError = placementValidationError;
+
+type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asPlacementError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asPlacementError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 interface KindRequirement {
   name: string;
@@ -137,12 +158,10 @@ const resolveSection = async (
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
-    const decoded = decodeRow(
-      assignmentResolvedSectionLookupSchema,
-      assignment
+    return Result.map(
+      decodeRowResult(assignmentResolvedSectionLookupSchema, assignment),
+      (decoded) => decoded.section
     );
-
-    return decoded.section;
   }
 
   const section = await client.section.findFirst({
@@ -150,7 +169,9 @@ const resolveSection = async (
     where: { slug: sectionCourseId },
   });
 
-  return section === null ? null : decodeRow(resolvedSectionSchema, section);
+  return section === null
+    ? Result.succeed<ResolvedSection | null>(null)
+    : decodeRowResult(resolvedSectionSchema, section);
 };
 
 const resolveSectionIds = async (
@@ -161,11 +182,11 @@ const resolveSectionIds = async (
     sectionCourseIds.map(async (id) => await resolveSection(client, id))
   );
 
-  return [
+  return Result.map(Result.all(sections), (resolved) => [
     ...new Set(
-      sections.flatMap((section) => (section === null ? [] : [section.id]))
+      resolved.flatMap((section) => (section === null ? [] : [section.id]))
     ),
-  ];
+  ]);
 };
 
 const templateSelect = {
@@ -192,10 +213,8 @@ type TemplateRecord = Prisma.RequirementTemplateGetPayload<{
   select: typeof templateSelect;
 }>;
 
-const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) => {
-  const record = decodeRow(templateRecordSchema, recordInput);
-
-  return {
+const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
+  Result.map(decodeRowResult(templateRecordSchema, recordInput), (record) => ({
     document: {
       documentId: record.file.slug,
       fileName: record.file.originalFilename,
@@ -205,42 +224,42 @@ const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) => {
     kind,
     publishedAt: record.createdAt.toISOString(),
     version: record.versionNo,
-  };
-};
+  }));
 
-const toFile = (recordInput: TemplateRecord, kind: OjtTemplateKind) => {
-  const record = decodeRow(templateRecordSchema, recordInput);
-
-  return {
-    ...toRow(record, kind),
-    declaredType: record.file.mimeType,
-    documentId: record.file.slug,
-    scanStatus: scanStatusToDomain(record.file.scanStatus),
-    storageKey: record.file.storageKey,
-  };
-};
-
-const latestTemplates = (recordsInput: TemplateRecord[]) => {
-  const records = recordsInput.map((row) =>
-    decodeRow(templateRecordSchema, row)
+const toFile = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
+  Result.flatMap(decodeRowResult(templateRecordSchema, recordInput), (record) =>
+    Result.map(toRow(record, kind), (row) => ({
+      ...row,
+      declaredType: record.file.mimeType,
+      documentId: record.file.slug,
+      scanStatus: scanStatusToDomain(record.file.scanStatus),
+      storageKey: record.file.storageKey,
+    }))
   );
 
-  const latest = new Map<bigint, TemplateRecord>();
+const latestTemplates = (recordsInput: TemplateRecord[]) =>
+  Result.map(
+    Result.all(
+      recordsInput.map((row) => decodeRowResult(templateRecordSchema, row))
+    ),
+    (records) => {
+      const latest = new Map<bigint, TemplateRecord>();
 
-  for (const record of records) {
-    const current = latest.get(record.requirementId);
+      for (const record of records) {
+        const current = latest.get(record.requirementId);
 
-    if (current === undefined || record.versionNo > current.versionNo) {
-      latest.set(record.requirementId, record);
+        if (current === undefined || record.versionNo > current.versionNo) {
+          latest.set(record.requirementId, record);
+        }
+      }
+
+      return [...latest.values()].flatMap((record) => {
+        const kind = kindForRequirementSlug(record.requirement.slug);
+
+        return kind === null ? [] : [{ kind, record }];
+      });
     }
-  }
-
-  return [...latest.values()].flatMap((record) => {
-    const kind = kindForRequirementSlug(record.requirement.slug);
-
-    return kind === null ? [] : [{ kind, record }];
-  });
-};
+  );
 
 const templatesWhere: (
   sectionIds: bigint[]
@@ -278,16 +297,22 @@ const requirePublishable = async (
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
-    const decoded = decodeRow(
+    const decodedResult = decodeRowResult(
       assignmentResolvedSectionLookupSchema,
       assignment
     );
+
+    if (Result.isFailure(decodedResult)) {
+      return Result.fail(decodedResult.failure);
+    }
+
+    const decoded = decodedResult.success;
 
     if (decoded.adviserId !== actorId || decoded.section === null) {
       throw failWith(notFoundError("section_course"));
     }
 
-    return decoded.section;
+    return Result.succeed(decoded.section);
   }
 
   const sectionRow = await client.section.findFirst({
@@ -299,7 +324,13 @@ const requirePublishable = async (
     throw failWith(notFoundError("section_course"));
   }
 
-  const section = decodeRow(resolvedSectionSchema, sectionRow);
+  const sectionResult = decodeRowResult(resolvedSectionSchema, sectionRow);
+
+  if (Result.isFailure(sectionResult)) {
+    return Result.fail(sectionResult.failure);
+  }
+
+  const section = sectionResult.success;
 
   const owned = await client.adviserAssignment.findFirst({
     select: { id: true },
@@ -310,7 +341,7 @@ const requirePublishable = async (
     throw failWith(notFoundError("section_course"));
   }
 
-  return section;
+  return Result.succeed(section);
 };
 
 const requirementFor = async (
@@ -333,14 +364,23 @@ const requirementFor = async (
   });
 
   if (existing !== null) {
-    const decoded = decodeRow(templateRequirementRowSchema, existing);
+    const decodedResult = decodeRowResult(
+      templateRequirementRowSchema,
+      existing
+    );
+
+    if (Result.isFailure(decodedResult)) {
+      return Result.fail(decodedResult.failure);
+    }
+
+    const decoded = decodedResult.success;
 
     await tx.requirement.update({
       data: { instructions: input.instructions },
       where: { id: decoded.id },
     });
 
-    return decoded;
+    return Result.succeed(decoded);
   }
 
   const created = await tx.requirement.create({
@@ -359,7 +399,7 @@ const requirementFor = async (
     select: { id: true, slug: true, versionNo: true },
   });
 
-  return decodeRow(templateRequirementRowSchema, created);
+  return decodeRowResult(templateRequirementRowSchema, created);
 };
 
 const findCurrentTemplateFor = async (
@@ -367,13 +407,23 @@ const findCurrentTemplateFor = async (
   input: { kind: OjtTemplateKind; sectionCourseIds: readonly string[] }
 ) => {
   if (input.sectionCourseIds.length === 0) {
-    return null;
+    return Result.succeed<Result.Result.Success<
+      ReturnType<typeof toFile>
+    > | null>(null);
   }
 
-  const sectionIds = await resolveSectionIds(db, input.sectionCourseIds);
+  const sectionIdsResult = await resolveSectionIds(db, input.sectionCourseIds);
+
+  if (Result.isFailure(sectionIdsResult)) {
+    return Result.fail(sectionIdsResult.failure);
+  }
+
+  const sectionIds = sectionIdsResult.success;
 
   if (sectionIds.length === 0) {
-    return null;
+    return Result.succeed<Result.Result.Success<
+      ReturnType<typeof toFile>
+    > | null>(null);
   }
 
   const definition = kindRequirements[input.kind];
@@ -390,9 +440,15 @@ const findCurrentTemplateFor = async (
     },
   });
 
-  const [latest] = latestTemplates(records);
+  return Result.flatMap(latestTemplates(records), (latest) => {
+    const [first] = latest;
 
-  return latest === undefined ? null : toFile(latest.record, latest.kind);
+    return first === undefined
+      ? Result.succeed<Result.Result.Success<ReturnType<typeof toFile>> | null>(
+          null
+        )
+      : toFile(first.record, first.kind);
+  });
 };
 
 const listCurrentTemplatesFor = async (
@@ -400,13 +456,23 @@ const listCurrentTemplatesFor = async (
   input: { sectionCourseIds: readonly string[] }
 ) => {
   if (input.sectionCourseIds.length === 0) {
-    return [];
+    return Result.succeed<Result.Result.Success<ReturnType<typeof toRow>>[]>(
+      []
+    );
   }
 
-  const sectionIds = await resolveSectionIds(db, input.sectionCourseIds);
+  const sectionIdsResult = await resolveSectionIds(db, input.sectionCourseIds);
+
+  if (Result.isFailure(sectionIdsResult)) {
+    return Result.fail(sectionIdsResult.failure);
+  }
+
+  const sectionIds = sectionIdsResult.success;
 
   if (sectionIds.length === 0) {
-    return [];
+    return Result.succeed<Result.Result.Success<ReturnType<typeof toRow>>[]>(
+      []
+    );
   }
 
   const records = await db.requirementTemplate.findMany({
@@ -415,16 +481,26 @@ const listCurrentTemplatesFor = async (
     where: templatesWhere(sectionIds),
   });
 
-  return latestTemplates(records)
-    .map(({ kind, record }) => toRow(record, kind))
-    .toSorted((left, right) => left.kind.localeCompare(right.kind));
+  return Result.flatMap(latestTemplates(records), (latest) =>
+    Result.map(
+      Result.all(latest.map(({ kind, record }) => toRow(record, kind))),
+      (rows) =>
+        rows.toSorted((left, right) => left.kind.localeCompare(right.kind))
+    )
+  );
 };
 
 const publishTemplateTx = async (
   tx: TransactionClient,
   input: PublishInput
 ) => {
-  const section = await requirePublishable(tx, input);
+  const sectionResult = await requirePublishable(tx, input);
+
+  if (Result.isFailure(sectionResult)) {
+    return Result.fail(sectionResult.failure);
+  }
+
+  const section = sectionResult.success;
   const actorId = toBigIntId(input.actorId);
 
   if (actorId === null) {
@@ -440,7 +516,13 @@ const publishTemplateTx = async (
     throw failWith(validationError("template_file_choose_again"));
   }
 
-  const file = decodeRow(templateFileRowSchema, fileRow);
+  const fileResult = decodeRowResult(templateFileRowSchema, fileRow);
+
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  const file = fileResult.success;
 
   if (file.scanStatus !== "clean") {
     throw failWith(validationError("template_file_not_ready"));
@@ -450,7 +532,13 @@ const publishTemplateTx = async (
     throw failWith(validationError("template_kind_unknown"));
   }
 
-  const requirement = await requirementFor(tx, input, section, actorId);
+  const requirementResult = await requirementFor(tx, input, section, actorId);
+
+  if (Result.isFailure(requirementResult)) {
+    return Result.fail(requirementResult.failure);
+  }
+
+  const requirement = requirementResult.success;
 
   const currentRow = await tx.requirementTemplate.findFirst({
     orderBy: { versionNo: "desc" },
@@ -458,8 +546,16 @@ const publishTemplateTx = async (
     where: { requirementId: requirement.id },
   });
 
-  const current =
-    currentRow === null ? null : decodeRow(versionNoRowSchema, currentRow);
+  const currentResult =
+    currentRow === null
+      ? Result.succeed<{ versionNo: number } | null>(null)
+      : decodeRowResult(versionNoRowSchema, currentRow);
+
+  if (Result.isFailure(currentResult)) {
+    return Result.fail(currentResult.failure);
+  }
+
+  const current = currentResult.success;
 
   const createdRow = await tx.requirementTemplate.create({
     data: {
@@ -472,7 +568,13 @@ const publishTemplateTx = async (
     select: templateSelect,
   });
 
-  const created = decodeRow(templateRecordSchema, createdRow);
+  const createdResult = decodeRowResult(templateRecordSchema, createdRow);
+
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  const created = createdResult.success;
 
   await appendAuditRow(tx, {
     action: "ojt_template.publish",
@@ -499,7 +601,10 @@ const adviserSectionCourseIdsFor = async (db: Database, userId: bigint) => {
     where: { adviserId: userId, sectionId: { not: null }, status: "active" },
   });
 
-  return rows.map((row) => decodeRow(slugRowSchema, row).slug);
+  return Result.map(
+    Result.all(rows.map((row) => decodeRowResult(slugRowSchema, row))),
+    (decoded) => decoded.map((row) => row.slug)
+  );
 };
 
 interface SectionAssignmentSlug {
@@ -525,15 +630,12 @@ const enrollmentCourseId = (
     sectionId: bigint | null;
   },
   bySection: Map<bigint, string>
-) => {
-  const row = decodeRow(enrollmentSectionRowSchema, rowInput);
-
-  if (row.sectionId === null) {
-    return "";
-  }
-
-  return bySection.get(row.sectionId) ?? row.section?.slug ?? "";
-};
+) =>
+  Result.map(decodeRowResult(enrollmentSectionRowSchema, rowInput), (row) =>
+    row.sectionId === null
+      ? ""
+      : (bySection.get(row.sectionId) ?? row.section?.slug ?? "")
+  );
 
 const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
   const enrollments = await db.enrollment.findMany({
@@ -558,13 +660,21 @@ const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
           where: { sectionId: { in: sectionIds }, status: "active" },
         });
 
-  const assignments = assignmentRows.map((row) =>
-    decodeRow(assignmentSectionSlugRowSchema, row)
+  const assignmentsResult = Result.all(
+    assignmentRows.map((row) =>
+      decodeRowResult(assignmentSectionSlugRowSchema, row)
+    )
   );
 
-  const bySection = firstSlugBySection(assignments);
+  if (Result.isFailure(assignmentsResult)) {
+    return Result.fail(assignmentsResult.failure);
+  }
 
-  return enrollments.map((row) => enrollmentCourseId(row, bySection));
+  const bySection = firstSlugBySection(assignmentsResult.success);
+
+  return Result.all(
+    enrollments.map((row) => enrollmentCourseId(row, bySection))
+  );
 };
 
 const scopedSectionCourseIdsFor = async (
@@ -574,7 +684,7 @@ const scopedSectionCourseIdsFor = async (
   const userId = toBigIntId(input.userId);
 
   if (userId === null) {
-    return [];
+    return Result.succeed<string[]>([]);
   }
 
   if (input.role === "adviser") {
@@ -587,28 +697,28 @@ const scopedSectionCourseIdsFor = async (
 const buildPrismaOjtTemplateRepository = (db: Database) => {
   const repository: OjtTemplateRepositoryContract = {
     findCurrentTemplate: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_template"),
-        try: async () => await findCurrentTemplateFor(db, input),
-      }),
+      dbResultCall(
+        "read_template",
+        async () => await findCurrentTemplateFor(db, input)
+      ),
 
     listCurrentTemplates: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_templates"),
-        try: async () => await listCurrentTemplatesFor(db, input),
-      }),
+      dbResultCall(
+        "read_templates",
+        async () => await listCurrentTemplatesFor(db, input)
+      ),
 
     publishTemplate: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "publish_template"),
-        try: async () => await publishTemplateTx(db, input),
-      }),
+      dbResultCall(
+        "publish_template",
+        async () => await publishTemplateTx(db, input)
+      ),
 
     scopedSectionCourseIds: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_section_courses"),
-        try: async () => await scopedSectionCourseIdsFor(db, input),
-      }),
+      dbResultCall(
+        "read_section_courses",
+        async () => await scopedSectionCourseIdsFor(db, input)
+      ),
   };
 
   return repository;

@@ -8,9 +8,10 @@ import type {
   WeeklyReportFact,
 } from "@core/modules/placements/domain/records-placement-view";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -38,6 +39,26 @@ const nullableDateKeyOf = (value: Date | null | undefined) =>
 
 const isoOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : value.toISOString();
+
+type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asPlacementError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asPlacementError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const placementSelect = {
   adviser: { select: { name: true } },
@@ -116,50 +137,55 @@ const hoursOf = (record: PlacementRecord) => {
   return { approvedMinutes, pendingMinutes };
 };
 
-const factsOf = (recordInput: PlacementRecord) => {
-  const record = decodeRow(recordsPlacementRecordSchema, recordInput);
-  const [submission] = record.documentSubmissions;
-  const hours = hoursOf(record);
-  const latestVersion = submission?.documentSubmissionVersions[0];
+const factsOf = (recordInput: PlacementRecord) =>
+  Result.map(
+    decodeRowResult(recordsPlacementRecordSchema, recordInput),
+    (record) => {
+      const [submission] = record.documentSubmissions;
+      const hours = hoursOf(record);
+      const latestVersion = submission?.documentSubmissionVersions[0];
 
-  return {
-    adviserName: record.adviser?.name ?? "",
-    approvedMinutes: hours.approvedMinutes,
-    carryOverMinutes: record.carryOverMinutes,
-    clearanceSubmission:
-      submission === undefined
-        ? null
-        : {
-            reviewFeedback: submission.reviewFeedback,
-            reviewedAt: isoOf(submission.reviewedAt),
-            revision: latestVersion?.versionNo ?? null,
-            status: submission.status,
-            submittedAt: isoOf(submission.submittedAt),
-          },
-    companyName: record.company.registeredName,
-    completedAt: isoOf(record.completedAt),
-    confirmedAt: record.confirmedAt.toISOString(),
-    deployedAt: isoOf(record.deployedAt),
-    endedAt: isoOf(record.endedAt),
-    endReason: record.endReason,
-    officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
-    officialStartDate: nullableDateKeyOf(record.officialStartDate),
-    pendingMinutes: hours.pendingMinutes,
-    positionTitle: record.positionTitle,
-    programCode: record.program.abbreviation,
-    programName: record.program.name,
-    requiredHoursSnapshot: record.requiredHoursSnapshot,
-    schedule: record.schedule,
-    sectionName: record.section?.generatedName ?? null,
-    slug: record.slug,
-    source: record.source === "external" ? "external" : "portal",
-    status: record.status,
-    supervisorContact: record.supervisorContact,
-    supervisorName: record.supervisorName,
-    workArrangement: record.workArrangement ?? null,
-    workLocation: record.workLocation,
-  } satisfies StudentRecordsPlacementFacts;
-};
+      return {
+        adviserName: record.adviser?.name ?? "",
+        approvedMinutes: hours.approvedMinutes,
+        carryOverMinutes: record.carryOverMinutes,
+        clearanceSubmission:
+          submission === undefined
+            ? null
+            : {
+                reviewFeedback: submission.reviewFeedback,
+                reviewedAt: isoOf(submission.reviewedAt),
+                revision: latestVersion?.versionNo ?? null,
+                status: submission.status,
+                submittedAt: isoOf(submission.submittedAt),
+              },
+        companyName: record.company.registeredName,
+        completedAt: isoOf(record.completedAt),
+        confirmedAt: record.confirmedAt.toISOString(),
+        deployedAt: isoOf(record.deployedAt),
+        endedAt: isoOf(record.endedAt),
+        endReason: record.endReason,
+        officialCompletionDate: nullableDateKeyOf(
+          record.officialCompletionDate
+        ),
+        officialStartDate: nullableDateKeyOf(record.officialStartDate),
+        pendingMinutes: hours.pendingMinutes,
+        positionTitle: record.positionTitle,
+        programCode: record.program.abbreviation,
+        programName: record.program.name,
+        requiredHoursSnapshot: record.requiredHoursSnapshot,
+        schedule: record.schedule,
+        sectionName: record.section?.generatedName ?? null,
+        slug: record.slug,
+        source: record.source === "external" ? "external" : "portal",
+        status: record.status,
+        supervisorContact: record.supervisorContact,
+        supervisorName: record.supervisorName,
+        workArrangement: record.workArrangement ?? null,
+        workLocation: record.workLocation,
+      } satisfies StudentRecordsPlacementFacts;
+    }
+  );
 
 const schedulePlacementSelect = {
   company: { select: { registeredName: true } },
@@ -185,16 +211,16 @@ const findSchedulePlacement = async (db: Database, studentId: bigint) =>
     where: { status: { in: [...terminalStatuses] }, studentId },
   }));
 
-const placementSummaryOf = (recordInput: SchedulePlacementRecord) => {
-  const record = decodeRow(recordsSchedulePlacementSchema, recordInput);
-
-  return {
-    companyName: record.company.registeredName,
-    officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
-    officialStartDate: nullableDateKeyOf(record.officialStartDate),
-    slug: record.slug,
-  };
-};
+const placementSummaryOf = (recordInput: SchedulePlacementRecord) =>
+  Result.map(
+    decodeRowResult(recordsSchedulePlacementSchema, recordInput),
+    (record) => ({
+      companyName: record.company.registeredName,
+      officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
+      officialStartDate: nullableDateKeyOf(record.officialStartDate),
+      slug: record.slug,
+    })
+  );
 
 const requirementSelect = {
   deadline: true,
@@ -230,7 +256,13 @@ const matchesRequirementScope = (
 
 const internalRequirementPrefixes = ["clearance-folder-", "narrative-report-"];
 
-const requirementDeadlinesFor = async (db: Database, studentId: bigint) => {
+const requirementDeadlinesFor: (
+  db: Database,
+  studentId: bigint
+) => Promise<Result.Result<RequirementDeadlineFact[], RowDecodeError>> = async (
+  db: Database,
+  studentId: bigint
+) => {
   const enrollmentRows = await db.enrollment.findMany({
     select: {
       programId: true,
@@ -241,12 +273,18 @@ const requirementDeadlinesFor = async (db: Database, studentId: bigint) => {
     where: { status: "enrolled", studentId },
   });
 
-  const enrollments = enrollmentRows.map((row) =>
-    decodeRow(enrollmentMatchRowSchema, row)
+  const enrollmentsResult = Result.all(
+    enrollmentRows.map((row) => decodeRowResult(enrollmentMatchRowSchema, row))
   );
 
+  if (Result.isFailure(enrollmentsResult)) {
+    return Result.fail(enrollmentsResult.failure);
+  }
+
+  const enrollments = enrollmentsResult.success;
+
   if (enrollments.length === 0) {
-    return [];
+    return Result.succeed<RequirementDeadlineFact[]>([]);
   }
 
   const requirementRows = await db.requirement.findMany({
@@ -255,35 +293,45 @@ const requirementDeadlinesFor = async (db: Database, studentId: bigint) => {
     where: { deadline: { not: null }, isCurrent: true, status: "active" },
   });
 
-  const records = requirementRows.map((row) =>
-    decodeRow(requirementRecordSchema, row)
-  );
-
-  return records.flatMap((record) => {
-    if (
-      record.deadline === null ||
-      internalRequirementPrefixes.some((prefix) =>
-        record.slug.startsWith(prefix)
-      ) ||
-      !enrollments.some((enrollment) =>
-        matchesRequirementScope(record, enrollment)
+  return Result.map(
+    Result.all(
+      requirementRows.map((row) =>
+        decodeRowResult(requirementRecordSchema, row)
       )
-    ) {
-      return [];
-    }
+    ),
+    (records) =>
+      records.flatMap((record) => {
+        if (
+          record.deadline === null ||
+          internalRequirementPrefixes.some((prefix) =>
+            record.slug.startsWith(prefix)
+          ) ||
+          !enrollments.some((enrollment) =>
+            matchesRequirementScope(record, enrollment)
+          )
+        ) {
+          return [];
+        }
 
-    return [
-      {
-        deadline: dateKeyOf(record.deadline),
-        name: record.name,
-        slug: record.slug,
-        stage: record.stage,
-      },
-    ];
-  }) satisfies RequirementDeadlineFact[];
+        return [
+          {
+            deadline: dateKeyOf(record.deadline),
+            name: record.name,
+            slug: record.slug,
+            stage: record.stage,
+          },
+        ];
+      }) satisfies RequirementDeadlineFact[]
+  );
 };
 
-const weeklyReportsFor = async (db: Database, placementId: bigint) => {
+const weeklyReportsFor: (
+  db: Database,
+  placementId: bigint
+) => Promise<Result.Result<WeeklyReportFact[], RowDecodeError>> = async (
+  db: Database,
+  placementId: bigint
+) => {
   const reportRows = await db.weeklyReport.findMany({
     orderBy: { weekEndDate: "asc" },
     select: {
@@ -295,68 +343,82 @@ const weeklyReportsFor = async (db: Database, placementId: bigint) => {
     where: { placementId },
   });
 
-  const records = reportRows.map((row) =>
-    decodeRow(weeklyReportSummaryRowSchema, row)
+  return Result.map(
+    Result.all(
+      reportRows.map((row) =>
+        decodeRowResult(weeklyReportSummaryRowSchema, row)
+      )
+    ),
+    (records) =>
+      records.map((record) => ({
+        slug: record.slug,
+        status: record.status,
+        weekEndDate: dateKeyOf(record.weekEndDate),
+        weekStartDate: dateKeyOf(record.weekStartDate),
+      })) satisfies WeeklyReportFact[]
   );
-
-  return records.map((record) => ({
-    slug: record.slug,
-    status: record.status,
-    weekEndDate: dateKeyOf(record.weekEndDate),
-    weekStartDate: dateKeyOf(record.weekStartDate),
-  })) satisfies WeeklyReportFact[];
 };
 
 const buildPrismaRecordsPlacementRepository = (db: Database) =>
   ({
     readStudentPlacement: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_placement"),
-        try: async () => {
-          const studentId = toBigIntId(input.userId);
+      dbResultCall("read_placement", async () => {
+        const studentId = toBigIntId(input.userId);
 
-          if (studentId === null) {
-            return null;
-          }
+        if (studentId === null) {
+          return Result.succeed(null);
+        }
 
-          const record = await findCurrentPlacement(db, studentId);
+        const record = await findCurrentPlacement(db, studentId);
 
-          return record === null ? null : factsOf(record);
-        },
+        return record === null ? Result.succeed(null) : factsOf(record);
       }),
     readStudentSchedule: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_schedule"),
-        try: async () => {
-          const studentId = toBigIntId(input.userId);
+      dbResultCall("read_schedule", async () => {
+        const studentId = toBigIntId(input.userId);
 
-          if (studentId === null) {
-            return {
-              placement: null,
-              requirementDeadlines: [],
-              weeklyReports: [],
-            };
-          }
+        if (studentId === null) {
+          return Result.succeed<StudentScheduleFacts>({
+            placement: null,
+            requirementDeadlines: [],
+            weeklyReports: [],
+          });
+        }
 
-          const [placementRecord, requirementDeadlines] = await Promise.all([
-            findSchedulePlacement(db, studentId),
-            requirementDeadlinesFor(db, studentId),
-          ]);
+        const [placementRecord, requirementDeadlines] = await Promise.all([
+          findSchedulePlacement(db, studentId),
+          requirementDeadlinesFor(db, studentId),
+        ]);
 
-          const weeklyReports =
-            placementRecord === null
-              ? []
-              : await weeklyReportsFor(db, placementRecord.id);
+        const weeklyReportsResult =
+          placementRecord === null
+            ? Result.succeed<WeeklyReportFact[]>([])
+            : await weeklyReportsFor(db, placementRecord.id);
 
-          return {
-            placement:
-              placementRecord === null
-                ? null
-                : placementSummaryOf(placementRecord),
-            requirementDeadlines,
-            weeklyReports,
-          } satisfies StudentScheduleFacts;
-        },
+        return requirementDeadlines.pipe(
+          Result.flatMap((deadlines) =>
+            weeklyReportsResult.pipe(
+              Result.flatMap((weeklyReports) =>
+                placementRecord === null
+                  ? Result.succeed<StudentScheduleFacts>({
+                      placement: null,
+                      requirementDeadlines: deadlines,
+                      weeklyReports,
+                    })
+                  : placementSummaryOf(placementRecord).pipe(
+                      Result.map(
+                        (placement) =>
+                          ({
+                            placement,
+                            requirementDeadlines: deadlines,
+                            weeklyReports,
+                          }) satisfies StudentScheduleFacts
+                      )
+                    )
+              )
+            )
+          )
+        );
       }),
   }) satisfies Parameters<typeof RecordsPlacementRepository.of>[0];
 
