@@ -13,9 +13,11 @@
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import { rosterChecks } from "#lib/admin/roster-checks.ts";
 	import type { RosterCheckRow } from "#lib/admin/roster-checks.ts";
-	import { formatStatus } from "#lib/admin/format.ts";
+	import {
+		importRowKey,
+		studentImportView,
+	} from "#lib/admin/student-import-presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
@@ -29,20 +31,7 @@
 
 	let busy = $state(false);
 
-	const checks = $derived(form?.rows ? rosterChecks(form.rows) : null);
-
-	type ImportRow = RosterCheckRow;
-
-	const columns = [
-		{ id: "line", label: "Line", value: (row: ImportRow) => row.line },
-		{ id: "studentId", label: "Student ID", value: (row: ImportRow) => row.studentId || "Not set" },
-		{ id: "status", label: "Status", value: (row: ImportRow) => formatStatus(row.status) },
-		{
-			id: "errors",
-			label: "Errors",
-			value: (row: ImportRow) => (row.errors.length > 0 ? row.errors.join("; ") : "No errors"),
-		},
-	] as const;
+	const view = $derived(studentImportView(form));
 </script>
 
 <svelte:head>
@@ -101,7 +90,7 @@
 		</form>
 	</section>
 
-	{#if checks}
+	{#if view}
 		<section aria-labelledby="import-summary-title" class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-live="polite">
 			<div class="flex items-center gap-3">
 				<span
@@ -111,43 +100,44 @@
 					<HugeiconsIcon icon={ListChecksIcon} class="size-4.5" />
 				</span>
 				<div class="min-w-0">
-					<h2 id="import-summary-title" class="text-base font-semibold">{form?.saved ? "Import saved" : "Import preview"}</h2>
-					<p class="text-sm text-muted-foreground">{checks.summary}</p>
+					<h2 id="import-summary-title" class="text-base font-semibold">{view.heading}</h2>
+					<p class="text-sm text-muted-foreground">{view.summary}</p>
 				</div>
 			</div>
 
 			<p class="mt-4 text-sm text-muted-foreground tabular-nums">
-				Created {checks.created} · Updated {checks.updated} · Failed {checks.failed} · Valid {checks.valid}
+				{view.countsLabel}
 			</p>
 
-			{#if checks.failedRows.length > 0}
+			{#if view.failedLines.length > 0}
 				<ul class="mt-4 flex flex-col gap-1.5 rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2.5 text-sm text-state-danger-ink">
-					{#each checks.failedRows as failed (failed.line)}
+					{#each view.failedLines as failed (failed.line)}
 						<li class="flex items-start gap-2">
 							<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-							<span>Line {failed.line} · {failed.studentId || "No student ID"}: {failed.reason}</span>
+							<span>{failed.text}</span>
 						</li>
 					{/each}
 				</ul>
 			{/if}
 		</section>
 
-		{#snippet cell(row: ImportRow, columnId: string)}
-			{#if columnId === "line"}
-				<span class="tabular-nums">{row.line}</span>
-			{:else if columnId === "studentId"}
-				<span class="font-medium tabular-nums">{row.studentId || "Not set"}</span>
-			{:else if columnId === "status"}
-				<StatusBadge label={formatStatus(row.status)} />
-			{:else if columnId === "errors"}
-				{row.errors.length > 0 ? row.errors.join("; ") : "No errors"}
+		{#snippet cell(row: RosterCheckRow, columnId: string)}
+			{@const entry = view.cell(row, columnId)}
+			{#if entry.kind === "numeric"}
+				<span class="tabular-nums">{entry.text}</span>
+			{:else if entry.kind === "primary"}
+				<span class="font-medium tabular-nums">{entry.text}</span>
+			{:else if entry.kind === "status"}
+				<StatusBadge label={entry.label} />
+			{:else if entry.kind === "text"}
+				{entry.text}
 			{/if}
 		{/snippet}
 
 		<FlexibleTable
-			rows={form?.rows ?? []}
-			{columns}
-			rowKey={(row: ImportRow) => String(row.line)}
+			rows={view.rows}
+			columns={view.columns}
+			rowKey={importRowKey}
 			{cell}
 			label="Import preview"
 			statusColumn="status"

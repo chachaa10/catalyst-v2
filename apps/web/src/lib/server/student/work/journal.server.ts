@@ -5,8 +5,8 @@ import {
 	journalNoteSchema,
 	readJournalWorkspace,
 	saveJournalNote,
-} from "@catalyst-v2/core/placements";
-import type { JournalWorkspaceView } from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
+import type { JournalWorkspaceView } from "@catalyst-v2/core/ojt-records";
 import { Schema } from "effect";
 
 import { formatStudentDate } from "#lib/features/student/format.ts";

@@ -7,7 +7,13 @@
 	import FilterSelect from "#lib/admin/components/filter-select.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
+	import {
+		auditFilterValues,
+		auditListView,
+		auditRowKey,
+		syncAuditFilterValues,
+	} from "#lib/admin/audit-presentation.ts";
+	import type { AuditRecord } from "#lib/admin/audit-presentation.ts";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
 	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
@@ -17,6 +23,7 @@
 	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 	import UserIcon from "@hugeicons/core-free-icons/UserIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 	import type { PageData } from "./$types";
 
 	interface Props {
@@ -25,82 +32,16 @@
 
 	let { data }: Props = $props();
 
-	let selectedOutcome = $derived(data.outcome);
-	let selectedTargetType = $derived(data.targetType);
+	const view = $derived(auditListView(data));
 
-	type AuditRow = Extract<typeof data.audit, { ok: true }>["value"][number];
+	let selectedFilters = $state(untrack(() => auditFilterValues(data)));
 
-	const columns = [
-		{ id: "when", label: "When", value: (row: AuditRow) => formatDateTime(row.createdAt) },
-		{ id: "action", label: "Action", value: (row: AuditRow) => row.action },
-		{ id: "outcome", label: "Outcome", value: (row: AuditRow) => formatStatus(row.outcome) },
-		{
-			id: "actor",
-			label: "Actor",
-			value: (row: AuditRow) => row.actorName ?? row.actorId ?? "System",
-		},
-		{
-			id: "target",
-			label: "Target",
-			value: (row: AuditRow) =>
-				row.targetId ? `${formatStatus(row.targetType)} ${row.targetId}` : formatStatus(row.targetType),
-		},
-		{
-			id: "reason",
-			label: "Reason",
-			value: (row: AuditRow) => row.reason ?? "No reason recorded",
-		},
-	] as const;
-
-	const outcomeOptions = [
-		{ label: "All outcomes", value: "" },
-		{ label: "Done", value: "done" },
-		{ label: "Denied", value: "denied" },
-		{ label: "Failed", value: "failed" },
-	];
-
-	const targetTypeOptions = $derived([
-		{ label: "All types", value: "" },
-		...data.targetTypes.map((value) => ({ label: formatStatus(value), value })),
-	]);
-
-	const hrefFor = (target: number) => {
-		const params = new URLSearchParams();
-
-		if (data.action) {
-			params.set("action", data.action);
-		}
-
-		if (data.actorId) {
-			params.set("actorId", data.actorId);
-		}
-
-		if (data.from) {
-			params.set("from", data.from);
-		}
-
-		if (data.outcome) {
-			params.set("outcome", data.outcome);
-		}
-
-		if (data.targetId) {
-			params.set("targetId", data.targetId);
-		}
-
-		if (data.targetType) {
-			params.set("targetType", data.targetType);
-		}
-
-		if (data.to) {
-			params.set("to", data.to);
-		}
-
-		params.set("page", String(target));
-
-		params.set("size", String(data.limit));
-
-		return `/admin/audit?${params.toString()}`;
-	};
+	$effect(() => {
+		const next = auditFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncAuditFilterValues(selectedFilters, next);
+		});
+	});
 </script>
 
 <svelte:head>
@@ -119,13 +60,7 @@
 	</PageHeader>
 
 	<FilterBar
-		hasActiveFilters={Boolean(data.action) ||
-			Boolean(data.outcome) ||
-			Boolean(data.targetType) ||
-			Boolean(data.targetId) ||
-			Boolean(data.actorId) ||
-			Boolean(data.from) ||
-			Boolean(data.to)}
+		hasActiveFilters={view.hasActiveFilters}
 	>
 		<FilterInput
 			name="action"
@@ -138,16 +73,16 @@
 			name="outcome"
 			label="Outcome"
 			icon={Flag01Icon}
-			options={outcomeOptions}
-			bind:value={selectedOutcome}
+			options={view.outcomeOptions}
+			bind:value={selectedFilters.outcome}
 			triggerId="outcome"
 		/>
 		<FilterSelect
 			name="targetType"
 			label="Target type"
 			icon={Layers01Icon}
-			options={targetTypeOptions}
-			bind:value={selectedTargetType}
+			options={view.targetTypeOptions}
+			bind:value={selectedFilters.targetType}
 			triggerId="targetType"
 		/>
 		<FilterInput name="targetId" label="Target ID" icon={HashIcon} value={data.targetId} />
@@ -157,59 +92,60 @@
 	</FilterBar>
 
 	{#if data.audit.ok}
-		{#if data.audit.value.length === 0}
+		{#if view.rows.length === 0}
 			<FeedbackState
 				kind="empty"
 				title="No audit records match"
 				description="Try a different filter."
 			/>
 		{:else}
-			{#snippet cell(row: AuditRow, columnId: string)}
-				{#if columnId === "when"}
-					{formatDateTime(row.createdAt)}
-				{:else if columnId === "action"}
-					<span class="font-mono text-xs font-medium">{row.action}</span>
-				{:else if columnId === "outcome"}
-					<StatusBadge label={formatStatus(row.outcome)} />
-				{:else if columnId === "actor"}
-					{row.actorName ?? row.actorId ?? "System"}
-					{#if row.actorRole}
-						<span class="block text-xs text-muted-foreground">{formatStatus(row.actorRole)}</span>
+			{#snippet cell(row: AuditRecord, columnId: string)}
+				{@const entry = view.cell(row, columnId)}
+				{#if entry.kind === "text"}
+					{entry.text}
+				{:else if entry.kind === "code"}
+					<span class="font-mono text-xs font-medium">{entry.text}</span>
+				{:else if entry.kind === "status"}
+					<StatusBadge label={entry.label} />
+				{:else if entry.kind === "actor"}
+					{entry.name}
+					{#if entry.role}
+						<span class="block text-xs text-muted-foreground">{entry.role}</span>
 					{/if}
-				{:else if columnId === "target"}
-					{formatStatus(row.targetType)}
-					{#if row.targetId}
-						<span class="block font-mono text-xs break-all text-muted-foreground">{row.targetId}</span>
+				{:else if entry.kind === "target"}
+					{entry.typeLabel}
+					{#if entry.targetId}
+						<span class="block font-mono text-xs break-all text-muted-foreground">{entry.targetId}</span>
 					{/if}
-				{:else if columnId === "reason"}
-					{#if row.reason}
-						{row.reason}
+				{:else if entry.kind === "reason"}
+					{#if entry.empty}
+						<span class="text-muted-foreground">{entry.text}</span>
 					{:else}
-						<span class="text-muted-foreground">No reason recorded</span>
+						{entry.text}
 					{/if}
 				{/if}
 			{/snippet}
 
 			<FlexibleTable
-				rows={data.audit.value}
-				{columns}
-				rowKey={(row: AuditRow) => row.id}
+				rows={view.rows}
+				columns={view.columns}
+				rowKey={auditRowKey}
 				{cell}
 				label="Audit trail"
-				resultLabel={matchCount(data.total, "audit record")}
+				resultLabel={view.resultLabel}
 				manual
 				statusColumn="outcome"
 			/>
 		{/if}
 
-		{#if data.pageCount > 1}
+		{#if view.pageCount > 1}
 			<div class="flex flex-wrap items-center gap-3">
-				{#if data.page > 1}
-					<Button variant="outline" href={hrefFor(data.page - 1)}>Previous</Button>
+				{#if view.previousHref}
+					<Button variant="outline" href={view.previousHref}>Previous</Button>
 				{/if}
-				<span class="text-sm text-muted-foreground tabular-nums">Page {data.page} of {data.pageCount}</span>
-				{#if data.page < data.pageCount}
-					<Button variant="outline" href={hrefFor(data.page + 1)}>Next</Button>
+				<span class="text-sm text-muted-foreground tabular-nums">Page {view.page} of {view.pageCount}</span>
+				{#if view.nextHref}
+					<Button variant="outline" href={view.nextHref}>Next</Button>
 				{/if}
 			</div>
 		{/if}

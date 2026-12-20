@@ -1,16 +1,18 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   decideClearance,
-  deleteFolderDraft,
   endPlacement,
   getPlacement,
   listClearances,
   listPlacements,
-  readFolderDraft,
   reassignPlacementAdviser,
   requestClearance,
-  saveFolderDraft,
 } from "@catalyst-v2/core/placements";
+import {
+  deleteFolderDraft,
+  readFolderDraft,
+  saveFolderDraft,
+} from "@catalyst-v2/core/requirements";
 import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";

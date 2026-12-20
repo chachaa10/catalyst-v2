@@ -7,14 +7,11 @@ import type { Actor } from "@catalyst-v2/core/identity";
 import {
   clearanceEvidenceKinds,
   decideClearance as decideClearanceCore,
-  decideNarrativeReport as decideNarrativeReportCore,
-  decideWar,
   isOjtTemplateKind,
   listAdviserPlacements as listAdviserPlacementsCore,
   listAdviserAnnouncements as listAdviserAnnouncementsCore,
   listClearances,
   listOjtTemplates,
-  listWarQueue,
   listWarSubmissions,
   postAnnouncement as postAnnouncementCore,
   publishOjtTemplate as publishOjtTemplateCore,
@@ -25,6 +22,11 @@ import {
   readSectionContexts,
   readWarWeek,
 } from "@catalyst-v2/core/placements";
+import {
+  decideNarrativeReport as decideNarrativeReportCore,
+  decideWar,
+  listWarQueue,
+} from "@catalyst-v2/core/ojt-records";
 import type {
   AdviserPlacementRow as CoreAdviserPlacementRow,
   ClearanceRow as CoreClearanceRow,
