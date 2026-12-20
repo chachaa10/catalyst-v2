@@ -117,8 +117,24 @@ const writeHelperModuleOf = (filename, source) => {
     return null;
   }
 
-  return /(?:^|\/)modules\/(?<moduleName>[^/]+)\//u.exec(resolved)?.groups
-    ?.moduleName ?? null;
+  return (
+    /(?:^|\/)modules\/(?<moduleName>[^/]+)\//u.exec(resolved)?.groups
+      ?.moduleName ?? null
+  );
+};
+
+const isRawWriteSpecifier = (specifier) => {
+  if (
+    specifier.type !== "ImportSpecifier" &&
+    specifier.type !== "ExportSpecifier"
+  ) {
+    return false;
+  }
+
+  const name = specifier.imported ?? specifier.local;
+  const imported = name.type === "Identifier" ? name.name : String(name.value);
+
+  return rawWriteHelpers.has(imported);
 };
 
 const persistenceNoRawWrites = defineRule({
@@ -136,27 +152,17 @@ const persistenceNoRawWrites = defineRule({
         return;
       }
 
-      const targetModule = writeHelperModuleOf(context.physicalFilename, source);
+      const targetModule = writeHelperModuleOf(
+        context.physicalFilename,
+        source
+      );
 
       if (targetModule === null || targetModule === info.moduleName) {
         return;
       }
 
-      for (const specifier of node.specifiers ?? []) {
-        if (
-          specifier.type !== "ImportSpecifier" &&
-          specifier.type !== "ExportSpecifier"
-        ) {
-          continue;
-        }
-
-        const name = specifier.imported ?? specifier.local;
-        const imported =
-          name.type === "Identifier" ? name.name : String(name.value);
-
-        if (rawWriteHelpers.has(imported)) {
-          context.report({ messageId: "rawWrite", node });
-        }
+      if ((node.specifiers ?? []).some(isRawWriteSpecifier)) {
+        context.report({ messageId: "rawWrite", node });
       }
     };
 
