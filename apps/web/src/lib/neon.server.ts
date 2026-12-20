@@ -1,8 +1,6 @@
 import { createNeon } from "@neon/ai-sdk-provider";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import type { RawSqlQuery, RealtimeDirectServer } from "@neon/realtime/server";
-import { Files } from "files-sdk";
-import { neon as neonStorageAdapter } from "files-sdk/neon";
 
 import { ENV } from "@/env.server";
 
@@ -43,22 +41,6 @@ export const getRealtime = () => {
   });
 
   return realtimeServer;
-};
-
-let storageClient: Files | undefined;
-
-export const getStorage = () => {
-  storageClient ??= new Files({
-    adapter: neonStorageAdapter({
-      accessKeyId: ENV.AWS_ACCESS_KEY_ID,
-      bucket: "assets",
-      endpoint: ENV.AWS_ENDPOINT_URL_S3,
-      region: ENV.AWS_REGION,
-      secretAccessKey: ENV.AWS_SECRET_ACCESS_KEY,
-    }),
-  });
-
-  return storageClient;
 };
 
 export const neonFunctionUrl = (name: string, path = "") =>
