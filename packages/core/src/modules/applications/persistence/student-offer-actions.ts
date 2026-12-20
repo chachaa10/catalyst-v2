@@ -5,6 +5,11 @@ import {
   applicationConflictError,
   applicationNotFoundError,
 } from "@core/modules/applications/application/application-errors";
+import {
+  offerAcceptanceBlockedReasonsFor,
+  offerAcceptanceProblemFor,
+  offerResponseConflictFor,
+} from "@core/modules/applications/domain/application-rules";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   appendNoticeOutbox,
@@ -21,8 +26,6 @@ import type {
 } from "../domain/application";
 import {
   activeEnrollmentFor,
-  eligibilityProblemsForEnrollment,
-  firstEligibilityConflictFor,
   freeSlotsForPosting,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -151,64 +154,16 @@ export const buildOfferPreview = async (
   const placement = await ongoingPlacementFor(client, studentId);
   const freeSlots = await freeSlotsForPosting(client, posting, now, offer.id);
 
-  const blockedReasons: string[] = [];
-
-  if (offer.status !== "pending") {
-    blockedReasons.push("The offer is not open.");
-  }
-
-  if (offer.expiresAt !== null && offer.expiresAt.getTime() <= now.getTime()) {
-    blockedReasons.push("The offer expired.");
-  }
-
-  if (offer.application.status !== "offered") {
-    blockedReasons.push("The application is no longer open.");
-  }
-
-  if (posting.archivedAt !== null) {
-    blockedReasons.push("The posting is no longer open.");
-  }
-
-  if (posting.status !== "published" && posting.status !== "closed") {
-    blockedReasons.push("The posting is not open.");
-  }
-
-  if (
-    posting.company.suspendedAt !== null ||
-    posting.company.status === "suspended"
-  ) {
-    blockedReasons.push("The school suspended recruitment for this company.");
-  } else if (posting.company.status !== "verified") {
-    blockedReasons.push("The company is not verified for recruitment.");
-  }
-
-  if (posting.company.archivedAt !== null) {
-    blockedReasons.push("The company is no longer available.");
-  }
-
-  if (freeSlots < 1) {
-    blockedReasons.push("The posting holds no free slot.");
-  }
-
-  if (placement !== null) {
-    blockedReasons.push("You already hold an ongoing placement.");
-  }
-
-  blockedReasons.push(
-    ...eligibilityProblemsForEnrollment({
-      enrollment,
-      hasPlacement: placement !== null,
-      posting,
-    })
-  );
-
-  if (
-    enrollment === null ||
-    !Number.isInteger(enrollment.program.requiredHoursDefault) ||
-    enrollment.program.requiredHoursDefault <= 0
-  ) {
-    blockedReasons.push("The program has no required hours target.");
-  }
+  const blockedReasons = offerAcceptanceBlockedReasonsFor({
+    applicationStatus: offer.application.status,
+    enrollment,
+    freeSlots,
+    now,
+    offerExpiresAt: offer.expiresAt,
+    offerStatus: offer.status,
+    ongoingPlacement: placement !== null,
+    posting,
+  });
 
   const competingApplications = await client.application.findMany({
     orderBy: { appliedAt: "desc" },
@@ -273,7 +228,7 @@ export const buildOfferPreview = async (
   });
 
   return {
-    blockedReasons: [...new Set(blockedReasons)],
+    blockedReasons,
     canAccept: blockedReasons.length === 0,
     competingApplications: competingApplications.map((row) => ({
       companyName: row.posting.company.registeredName,
@@ -326,55 +281,19 @@ export const acceptStudentOffer = async (
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);
 
-    const expiredByTime =
-      offer.expiresAt !== null &&
-      offer.expiresAt.getTime() <= input.now.getTime();
+    const responseConflict = offerResponseConflictFor({
+      applicationStatus: offer.application.status,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+    });
 
-    if (
-      offer.status === "expired" ||
-      (offer.status === "pending" && expiredByTime)
-    ) {
-      throw applicationConflictError("offer_expired");
-    }
-
-    if (offer.status !== "pending") {
-      throw applicationConflictError("offer_no_longer_open");
-    }
-
-    if (offer.application.status !== "offered") {
-      throw applicationConflictError("application_no_longer_open");
+    if (responseConflict !== null) {
+      throw applicationConflictError(responseConflict);
     }
 
     const { posting } = offer.application;
-
-    if (posting.archivedAt !== null) {
-      throw applicationConflictError("posting_archived");
-    }
-
-    if (posting.status !== "published" && posting.status !== "closed") {
-      throw applicationConflictError("posting_not_open");
-    }
-
-    if (
-      posting.company.suspendedAt !== null ||
-      posting.company.status === "suspended"
-    ) {
-      throw applicationConflictError("company_suspended");
-    }
-
-    if (posting.company.archivedAt !== null) {
-      throw applicationConflictError("company_unavailable");
-    }
-
-    if (posting.company.status !== "verified") {
-      throw applicationConflictError("company_unverified");
-    }
-
     const existingPlacement = await ongoingPlacementFor(tx, studentId);
-
-    if (existingPlacement !== null) {
-      throw applicationConflictError("ongoing_placement_exists");
-    }
 
     const freeSlots = await freeSlotsForPosting(
       tx,
@@ -383,29 +302,30 @@ export const acceptStudentOffer = async (
       offer.id
     );
 
-    if (freeSlots < 1) {
-      throw applicationConflictError("posting_no_free_slot");
-    }
-
     const enrollment = await activeEnrollmentFor(tx, studentId);
+
+    const problem = offerAcceptanceProblemFor({
+      applicationStatus: offer.application.status,
+      enrollment,
+      freeSlots,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+      ongoingPlacement: existingPlacement !== null,
+      posting,
+    });
+
+    if (problem !== null) {
+      throw applicationConflictError(problem.reason, problem.requiredYearLevel);
+    }
 
     if (enrollment === null) {
       throw applicationConflictError("enrollment_required");
     }
 
-    const eligibilityConflict = firstEligibilityConflictFor({
-      enrollment,
-      hasPlacement: false,
-      posting,
-    });
-
-    if (eligibilityConflict !== null) {
-      throw eligibilityConflict;
-    }
-
     const requiredHours = enrollment.program.requiredHoursDefault;
 
-    if (!Number.isInteger(requiredHours) || requiredHours <= 0) {
+    if (requiredHours === undefined) {
       throw applicationConflictError("program_required_hours_missing");
     }
 
@@ -692,23 +612,15 @@ export const declineStudentOffer = async (
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);
 
-    const expiredByTime =
-      offer.expiresAt !== null &&
-      offer.expiresAt.getTime() <= input.now.getTime();
+    const responseConflict = offerResponseConflictFor({
+      applicationStatus: offer.application.status,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+    });
 
-    if (
-      offer.status === "expired" ||
-      (offer.status === "pending" && expiredByTime)
-    ) {
-      throw applicationConflictError("offer_expired");
-    }
-
-    if (offer.status !== "pending") {
-      throw applicationConflictError("offer_no_longer_open");
-    }
-
-    if (offer.application.status !== "offered") {
-      throw applicationConflictError("application_no_longer_open");
+    if (responseConflict !== null) {
+      throw applicationConflictError(responseConflict);
     }
 
     const declined = await tx.offer.updateMany({

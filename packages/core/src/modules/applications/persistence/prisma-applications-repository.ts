@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import type {
   ApplicationStatus as DbApplicationStatus,
-  OfferStatus as DbOfferStatus,
   PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
@@ -11,19 +10,14 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
-import type {
-  ApplicationsRepositoryContract,
-  ApplicationsQuery,
-} from "@core/modules/applications/application/ports/applications-repository";
-import type {
-  ApplicationDetail,
-  ApplicationRow,
-  OfferRow,
-} from "@core/modules/applications/domain/application";
-import type {
-  OfferStatus,
-  ApplicationStatus,
-} from "@core/modules/applications/domain/application-policy";
+import type { ApplicationReviewPortContract } from "@core/modules/applications/application/ports/application-review-port";
+import type { ApplicationSubmissionPortContract } from "@core/modules/applications/application/ports/application-submission-port";
+import type { ApplicationsQuery } from "@core/modules/applications/application/ports/applications-ports";
+import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
+import type { StudentApplicationPortContract } from "@core/modules/applications/application/ports/student-application-port";
+import type { StudentDocumentPortContract } from "@core/modules/applications/application/ports/student-document-port";
+import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
+import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   applicationAcknowledgmentVersion,
   canTransition,
@@ -33,6 +27,11 @@ import {
   resumeMaxBytes,
   sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
+import {
+  libraryDocumentProblemFor,
+  postingOpenProblemFor,
+  sendOfferProblemFor,
+} from "@core/modules/applications/domain/application-rules";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
@@ -40,6 +39,16 @@ import type { TransactionService } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  applicationSelect,
+  applicationStatusesToDatabase,
+  applicationStatusToDomain,
+  toDetail,
+  toOffer,
+  toRow,
+} from "./application-row-mappers";
+import type { ApplicationRecord } from "./application-row-mappers";
+import { metadataOf, stringField } from "./application-values";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
   loadOfferComparison,
@@ -64,13 +73,17 @@ import {
   activeEnrollmentFor as loadActiveEnrollmentFor,
   asApplicationError,
   firstEligibilityConflictFor,
-  firstPostingOpenReasonFor,
-  metadataOf,
   ongoingPlacementFor,
-  stringField,
   studentPostingSelect,
 } from "./student-shared";
 import type { StudentPostingRecord, TransactionClient } from "./student-shared";
+
+type ApplicationsCapabilityAdapterContract = ApplicationSubmissionPortContract &
+  ApplicationReviewPortContract &
+  OfferManagementPortContract &
+  StudentApplicationPortContract &
+  StudentDocumentPortContract &
+  StudentOfferPortContract;
 
 const runWithClient = async <A>(
   client: TransactionClient,
@@ -102,216 +115,6 @@ const withdrawableApplicationStatuses: DbApplicationStatus[] = [
   "offer_declined",
   "expired",
 ];
-
-const applicationStatusToDomain: (
-  status: DbApplicationStatus
-) => ApplicationStatus = (status) => {
-  if (status === "under_review") {
-    return "under_review";
-  }
-
-  if (status === "shortlisted") {
-    return "shortlisted";
-  }
-
-  if (status === "offered") {
-    return "offered";
-  }
-
-  if (status === "offer_accepted") {
-    return "accepted";
-  }
-
-  if (status === "offer_declined") {
-    return "shortlisted";
-  }
-
-  if (status === "rejected") {
-    return "rejected";
-  }
-
-  if (status === "withdrawn" || status === "closed") {
-    return "withdrawn";
-  }
-
-  if (status === "expired") {
-    return "shortlisted";
-  }
-
-  return "submitted";
-};
-
-const applicationStatusesToDatabase: (
-  status: ApplicationStatus
-) => DbApplicationStatus[] = (status) => {
-  if (status === "under_review") {
-    return ["under_review"];
-  }
-
-  if (status === "shortlisted") {
-    return ["shortlisted", "offer_declined", "expired"];
-  }
-
-  if (status === "offered") {
-    return ["offered"];
-  }
-
-  if (status === "accepted") {
-    return ["offer_accepted"];
-  }
-
-  if (status === "rejected") {
-    return ["rejected"];
-  }
-
-  if (status === "withdrawn") {
-    return ["withdrawn", "closed"];
-  }
-
-  if (status === "interview") {
-    return [];
-  }
-
-  return ["submitted"];
-};
-
-const offerStatusToDomain: (status: DbOfferStatus) => OfferStatus = (
-  status
-) => {
-  if (status === "accepted") {
-    return "accepted";
-  }
-
-  if (status === "declined") {
-    return "declined";
-  }
-
-  if (status === "expired") {
-    return "expired";
-  }
-
-  if (status === "withdrawn") {
-    return "withdrawn";
-  }
-
-  return "open";
-};
-
-const applicationSelect = {
-  appliedAt: true,
-  enrollment: {
-    select: {
-      program: { select: { abbreviation: true } },
-      programId: true,
-      yearLevel: true,
-    },
-  },
-  enrollmentId: true,
-  id: true,
-  offers: {
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true, expiresAt: true, slug: true, status: true },
-    take: 1,
-  },
-  posting: {
-    select: {
-      company: { select: { registeredName: true } },
-      companyId: true,
-      id: true,
-      positionTitle: true,
-      postingPrograms: {
-        orderBy: { programId: "asc" },
-        select: { program: { select: { abbreviation: true } } },
-        take: 1,
-      },
-      slug: true,
-    },
-  },
-  rejectionReason: true,
-  resumeFile: { select: { slug: true } },
-  resumeFileId: true,
-  slug: true,
-  status: true,
-  student: { select: { name: true } },
-  studentId: true,
-} as const satisfies Prisma.ApplicationSelect;
-
-type ApplicationRecord = Prisma.ApplicationGetPayload<{
-  select: typeof applicationSelect;
-}>;
-
-const programCodeFor = (record: ApplicationRecord) => {
-  const first = record.posting.postingPrograms[0]?.program.abbreviation;
-
-  if (first !== undefined && first.length > 0) {
-    return first;
-  }
-
-  return record.enrollment?.program.abbreviation ?? "";
-};
-
-const nextStepFor = (record: ApplicationRecord) => {
-  const [offer] = record.offers;
-
-  if (offer === undefined || offer.status !== "pending") {
-    return { at: null, note: null };
-  }
-
-  return {
-    at: offer.expiresAt?.toISOString() ?? null,
-    note: "Answer the offer",
-  };
-};
-
-const toRow: (record: ApplicationRecord) => ApplicationRow = (record) => {
-  const [offer] = record.offers;
-  const nextStep = nextStepFor(record);
-
-  return {
-    applicationId: record.slug,
-    companyName: record.posting.company.registeredName,
-    nextStepAt: nextStep.at,
-    nextStepNote: nextStep.note,
-    offerDeadline: offer?.expiresAt?.toISOString() ?? null,
-    offerStatus: offer === undefined ? null : offerStatusToDomain(offer.status),
-    postingId: record.posting.slug,
-    postingTitle: record.posting.positionTitle,
-    programCode: programCodeFor(record),
-    status: applicationStatusToDomain(record.status),
-    studentName: record.student.name,
-    submittedAt: record.appliedAt.toISOString(),
-    yearLevel: record.enrollment?.yearLevel ?? 0,
-  };
-};
-
-const toDetail: (record: ApplicationRecord) => ApplicationDetail = (record) => {
-  const [offer] = record.offers;
-
-  return {
-    ...toRow(record),
-    consentAt: record.appliedAt.toISOString(),
-    endorsementDocumentId: null,
-    interview: null,
-    offerId: offer?.slug ?? null,
-    rejectionReason: record.rejectionReason,
-    resumeDocumentId: record.resumeFile?.slug ?? "",
-  };
-};
-
-interface OfferRowSource {
-  applicationSlug: string;
-  createdAt: Date;
-  expiresAt: Date | null;
-  slug: string;
-  status: DbOfferStatus;
-}
-
-const toOffer: (offer: OfferRowSource) => OfferRow = (offer) => ({
-  applicationId: offer.applicationSlug,
-  id: offer.slug,
-  responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
-  status: offerStatusToDomain(offer.status),
-});
 
 const trimmedOrNull = (value: string | null | undefined) => {
   const trimmed = value?.trim() ?? "";
@@ -467,7 +270,7 @@ const requirePostingOpen = async (
   posting: PostingRecord
 ) => {
   const now = new Date();
-  const firstProblem = firstPostingOpenReasonFor({ now, posting });
+  const firstProblem = postingOpenProblemFor({ now, posting });
 
   if (firstProblem !== null) {
     throw applicationConflictError(firstProblem);
@@ -517,41 +320,46 @@ const requireLibraryDocument = async (
     where: slugOrIdWhere(input.ref),
   });
 
-  const missingReason =
-    input.type === "resume"
-      ? "resume_document_missing"
-      : "endorsement_document_missing";
-
   if (file === null) {
-    throw applicationValidationError(missingReason);
+    const problem = libraryDocumentProblemFor({ file: null, type: input.type });
+
+    throw applicationValidationError(
+      problem?.kind === "validation"
+        ? problem.reason
+        : input.type === "resume"
+          ? "resume_document_missing"
+          : "endorsement_document_missing"
+    );
   }
 
-  if (file.uploadedById !== input.studentId) {
-    throw applicationValidationError("document_not_owned");
-  }
+  const profileResume =
+    input.type === "resume"
+      ? (
+          await client.studentProfile.findUnique({
+            select: { resumeFileId: true },
+            where: { userId: input.studentId },
+          })
+        )?.resumeFileId === file.id
+      : false;
 
-  if (file.scanStatus === "infected") {
-    throw applicationConflictError("file_not_ready_for_sharing");
-  }
+  const uploadType = await fileUploadTypeFor(client, file);
 
-  if (input.type === "resume") {
-    const profile = await client.studentProfile.findUnique({
-      select: { resumeFileId: true },
-      where: { userId: input.studentId },
-    });
+  const problem = libraryDocumentProblemFor({
+    file: {
+      infected: file.scanStatus === "infected",
+      owned: file.uploadedById === input.studentId,
+      profileResume,
+      uploadType,
+    },
+    type: input.type,
+  });
 
-    const isProfileResume = profile?.resumeFileId === file.id;
-    const uploadType = await fileUploadTypeFor(client, file);
-
-    if (!isProfileResume && uploadType !== "resume") {
-      throw applicationValidationError(missingReason);
+  if (problem !== null) {
+    if (problem.kind === "conflict") {
+      throw applicationConflictError(problem.reason);
     }
-  } else {
-    const uploadType = await fileUploadTypeFor(client, file);
 
-    if (uploadType !== "endorsement_letter") {
-      throw applicationValidationError(missingReason);
-    }
+    throw applicationValidationError(problem.reason);
   }
 
   return file;
@@ -786,17 +594,18 @@ const requireSendable = async (
     throw applicationNotFoundError("application");
   }
 
-  if (!canTransition(applicationStatusToDomain(current.status), "offered")) {
-    throw applicationConflictError("application_offer_transition_invalid");
-  }
-
   const open = await client.offer.findFirst({
     select: { id: true },
     where: { applicationId: current.id, status: "pending" },
   });
 
-  if (open !== null) {
-    throw applicationConflictError("application_offer_already_open");
+  const problem = sendOfferProblemFor({
+    applicationStatus: applicationStatusToDomain(current.status),
+    hasOpenOffer: open !== null,
+  });
+
+  if (problem !== null) {
+    throw applicationConflictError(problem);
   }
 };
 
@@ -1482,16 +1291,16 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
             };
           }),
       }),
-  }) satisfies ApplicationsRepositoryContract;
+  }) satisfies ApplicationsCapabilityAdapterContract;
 
 const runOnRepository = <A, E>(
   use: (
-    repository: ApplicationsRepositoryContract
+    repository: ApplicationsCapabilityAdapterContract
   ) => Effect.Effect<A, E, TransactionService>
 ) => withActiveDatabase((db) => use(createApplicationsRepositoryFor(db)));
 
-export const createPrismaApplicationsRepository = () => {
-  const repository: ApplicationsRepositoryContract = {
+export const createPrismaApplicationsAdapter = () => {
+  const repository: ApplicationsCapabilityAdapterContract = {
     expireOffers: (input) =>
       runOnRepository((repo) => repo.expireOffers(input)),
     addInterview: (input) =>
