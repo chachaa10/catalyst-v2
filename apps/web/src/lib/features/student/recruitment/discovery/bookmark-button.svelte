@@ -5,8 +5,12 @@
 	import { refreshAll } from "$app/navigation";
 	import { page } from "$app/state";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 
+	import {
+		actionErrorOf,
+		bookmarkSavedOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { settle } from "#lib/settle.ts";
@@ -18,18 +22,6 @@
 		returnTo?: string | null;
 		saved?: boolean;
 	}
-
-	const failureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String)
-	});
-
-	const bookmarkSuccessSchema = Schema.Struct({
-		bookmark: Schema.optional(
-			Schema.Struct({
-				saved: Schema.optional(Schema.Boolean)
-			})
-		)
-	});
 
 	let {
 		action,
@@ -74,11 +66,14 @@
 		const desired = targetSaved;
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const data = Option.getOrNull(
-					Schema.decodeUnknownOption(failureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
+
 				actionToast({
-					text: data?.error ?? "Could not update the bookmark. Try again.",
+					text:
+						actionErrorOf(payload) ??
+						"Could not update the bookmark. Try again.",
 					tone: "error"
 				});
 				pending = false;
@@ -103,12 +98,12 @@
 					return;
 				}
 			} else if (result.type === "success" && mode === "toggle") {
-				const data = Option.getOrNull(
-					Schema.decodeUnknownOption(bookmarkSuccessSchema)(result.data)
-				);
+				const saved = isActionRecord(result.data)
+					? bookmarkSavedOf(result.data)
+					: null;
 
-				if (typeof data?.bookmark?.saved === "boolean") {
-					savedState = data.bookmark.saved;
+				if (saved !== null) {
+					savedState = saved;
 				}
 			}
 

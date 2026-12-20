@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { Option, Schema } from "effect";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import SendIcon from "@hugeicons/core-free-icons/SendIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import { inboxSendSuccessOf, isActionRecord } from "#lib/action-payload.ts";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -17,19 +17,6 @@
 	import type {
 		InboxThreadActionData,
 	} from "./types.ts";
-
-	const sendSuccessSchema = Schema.Struct({
-		sent: Schema.optional(
-			Schema.Struct({
-				attachmentCount: Schema.Number,
-				createdAt: Schema.String,
-				duplicate: Schema.Boolean,
-				messageId: Schema.String,
-				text: Schema.String,
-				title: Schema.String,
-			})
-		),
-	});
 
 	interface Props {
 		actionData: InboxThreadActionData | undefined;
@@ -101,13 +88,11 @@
 		return ({ result, update }) => {
 			busy = false;
 			const sent =
-				result.type === "success"
-					? Option.getOrNull(
-							Schema.decodeUnknownOption(sendSuccessSchema)(result.data)
-						)?.sent
-					: undefined;
+				result.type === "success" && isActionRecord(result.data)
+					? inboxSendSuccessOf(result.data)
+					: null;
 
-			if (sent !== undefined) {
+			if (sent !== null) {
 				body = "";
 				nonce = newSendNonce();
 				fileNames = [];

@@ -8,9 +8,13 @@
 	import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 	import type { SubmitFunction } from "$app/forms";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -41,15 +45,6 @@
 	interface Props {
 		data: ApplicationDetailPageData;
 	}
-
-	const confirmFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-	});
-
-	const rescheduleFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	});
 
 	let { data }: Props = $props();
 
@@ -87,12 +82,14 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(confirmFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				confirmBusy = false;
-				confirmError = payload?.error ?? "Could not confirm attendance. Try again.";
+				confirmError =
+					actionErrorOf(payload) ??
+					"Could not confirm attendance. Try again.";
 
 				return;
 			}
@@ -116,14 +113,16 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(rescheduleFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				rescheduleBusy = false;
 				rescheduleError =
-					payload?.error ?? "Could not send the reschedule request. Try again.";
-				rescheduleFieldError = payload?.fieldErrors?.["reason"] ?? null;
+					actionErrorOf(payload) ??
+					"Could not send the reschedule request. Try again.";
+				rescheduleFieldError =
+					actionFieldErrorOf(payload, "reason") ?? null;
 
 				return;
 			}

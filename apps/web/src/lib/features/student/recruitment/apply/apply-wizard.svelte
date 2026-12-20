@@ -8,10 +8,14 @@
 	import { enhance } from "$app/forms";
 	import { goto } from "$app/navigation";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 	import { onMount, untrack } from "svelte";
 	import type { SubmitFunction } from "$app/forms";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorsOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -36,11 +40,6 @@
 	import { stepLabels } from "./view.ts";
 
 	type Ready = Extract<ApplyPageData, { kind: "ready" }>;
-
-	const submitFailureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	});
 
 	interface Props {
 		data: Ready;
@@ -220,14 +219,15 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = Option.getOrNull(
-					Schema.decodeUnknownOption(submitFailureSchema)(result.data)
-				);
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
 
 				busy = false;
 				formError =
-					payload?.error ?? "We could not submit the application. Check the details and try again.";
-				fieldErrors = payload?.fieldErrors ?? {};
+					actionErrorOf(payload) ??
+					"We could not submit the application. Check the details and try again.";
+				fieldErrors = actionFieldErrorsOf(payload);
 
 				return;
 			}

@@ -1,16 +1,12 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import { Option, Schema } from "effect";
 
+	import { actionErrorOf, isActionRecord } from "#lib/action-payload.ts";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 
 	import type { RequirementDetailView } from "./types.ts";
-
-	const failureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-	});
 
 	interface Props {
 		detail: RequirementDetailView;
@@ -162,12 +158,12 @@
 								return async ({ result, update }) => {
 									try {
 										if (result.type === "failure") {
-											const data = Option.getOrNull(
-												Schema.decodeUnknownOption(failureSchema)(result.data)
-											);
+											const payload = isActionRecord(result.data)
+												? result.data
+												: undefined;
 
 											removeError =
-												data?.error ??
+												actionErrorOf(payload) ??
 												"We could not remove the draft. Try again.";
 											await update({ reset: false });
 										} else {

@@ -9,9 +9,14 @@
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Option, Schema } from "effect";
 	import { onMount, untrack } from "svelte";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorsOf,
+		duplicateMatchesOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -65,28 +70,6 @@
 	interface Props {
 		data: ExternalNewPageData;
 	}
-
-	const duplicateMatchSchema = Schema.Struct({
-		address: Schema.String,
-		companyId: Schema.String,
-		industry: Schema.String,
-		reasons: Schema.Array(
-			Schema.Literals([
-				"address",
-				"contact_email",
-				"contact_phone",
-				"email_domain",
-				"name",
-			])
-		),
-		registeredName: Schema.String,
-	});
-
-	const stepFailureSchema = Schema.Struct({
-		duplicateMatches: Schema.optional(Schema.Array(duplicateMatchSchema)),
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	});
 
 	let { data }: Props = $props();
 
@@ -613,13 +596,12 @@
 		clearOnSuccess: boolean
 	) => {
 		if (result.type === "failure") {
-			const payload = Option.getOrNull(
-				Schema.decodeUnknownOption(stepFailureSchema)(result.data)
-			);
+			const payload = isActionRecord(result.data) ? result.data : undefined;
 
-			error = payload?.error ?? "Could not save this step. Try again.";
-			fieldErrors = payload?.fieldErrors ?? {};
-			duplicateMatches = [...(payload?.duplicateMatches ?? [])];
+			error =
+				actionErrorOf(payload) ?? "Could not save this step. Try again.";
+			fieldErrors = actionFieldErrorsOf(payload);
+			duplicateMatches = [...duplicateMatchesOf(payload)];
 
 			if (kind === "discard") {
 				discardError = error;

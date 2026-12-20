@@ -10,6 +10,11 @@ import type {
 import { error } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
+import {
+  nextActorLabelFor,
+  reapplyLabelFor,
+  reapplyReasonLabelFor,
+} from "#lib/features/student/recruitment/shared/application-copy.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
@@ -72,6 +77,24 @@ const parseTab = (value: string | null) => {
   return Option.getOrElse(decoded, () => fallbackTab);
 };
 
+const reapplyWithCopy = (reapply: StudentApplicationListItem["reapply"]) => ({
+  ...reapply,
+  label: reapplyLabelFor(reapply.label),
+  reason: reapplyReasonLabelFor(reapply.reason),
+});
+
+const itemWithCopy = (item: StudentApplicationListItem) => ({
+  ...item,
+  nextActor: nextActorLabelFor(item.nextActor),
+  reapply: reapplyWithCopy(item.reapply),
+});
+
+const detailWithCopy = (application: StudentApplicationDetail) => ({
+  ...application,
+  nextActor: nextActorLabelFor(application.nextActor),
+  reapply: reapplyWithCopy(application.reapply),
+});
+
 export const countsFor = (items: StudentApplicationListItem[]) => ({
   active: items.filter((item) =>
     [
@@ -120,9 +143,11 @@ export const loadApplicationsPageData = async (
     } satisfies ApplicationsPageData;
   }
 
+  const items = result.value.map(itemWithCopy);
+
   return {
-    counts: countsFor(result.value),
-    items: result.value,
+    counts: countsFor(items),
+    items,
     kind: "ready",
     ownerKey,
     tab,
@@ -154,7 +179,7 @@ export const loadApplicationDetailPageData = async (
   }
 
   return {
-    application: result.value,
+    application: detailWithCopy(result.value),
     applicationId,
     kind: "ready",
   } satisfies ApplicationDetailPageData;

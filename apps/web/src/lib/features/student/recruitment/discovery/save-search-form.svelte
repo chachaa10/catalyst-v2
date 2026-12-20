@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { untrack } from "svelte";
-	import { Option, Schema } from "effect";
 
+	import {
+		actionErrorOf,
+		actionFieldErrorsOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -17,11 +21,6 @@
 		criteria: DiscoveryCriteria;
 		savedSearchParam: string | null;
 	}
-
-	const failureSchema = Schema.Struct({
-		error: Schema.optional(Schema.String),
-		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String))
-	});
 
 	let { activeSavedSearch, criteria, savedSearchParam }: Props = $props();
 
@@ -55,11 +54,14 @@
 		fieldErrors = {};
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const data = Option.getOrNull(
-					Schema.decodeUnknownOption(failureSchema)(result.data)
-				);
-				error = data?.error ?? "Could not save the search. Try again.";
-				fieldErrors = data?.fieldErrors ?? {};
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
+
+				error =
+					actionErrorOf(payload) ??
+					"Could not save the search. Try again.";
+				fieldErrors = actionFieldErrorsOf(payload);
 				pending = false;
 				return;
 			}

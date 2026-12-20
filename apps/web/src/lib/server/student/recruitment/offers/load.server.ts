@@ -11,6 +11,7 @@ import type {
 import { error } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
+import { offerBlockedReasonLabelFor } from "#lib/features/student/recruitment/shared/application-copy.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
@@ -66,7 +67,15 @@ export const loadOfferDetailPageData = async (
 
   return {
     kind: "ready",
-    offer: result.value,
+    offer: {
+      ...result.value,
+      preview: {
+        ...result.value.preview,
+        blockedReasons: result.value.preview.blockedReasons.map(
+          offerBlockedReasonLabelFor
+        ),
+      },
+    },
     offerId,
   } satisfies OfferDetailPageData;
 };

@@ -1,4 +1,9 @@
-import { Option, Schema } from "effect";
+import {
+  isActionRecord,
+  isString,
+  parseActionJson,
+} from "#lib/action-payload.ts";
+import type { ActionValue } from "#lib/action-payload.ts";
 
 export type ApplyDraftStep = 1 | 2 | 3;
 
@@ -18,50 +23,51 @@ const storagePrefix = (ownerKey: string) => `catalyst:apply-draft:${ownerKey}:`;
 const draftKey = (ownerKey: string, postingSlug: string) =>
   `${storagePrefix(ownerKey)}${postingSlug}`;
 
-const draftRecordSchema = Schema.Struct({
-  companyName: Schema.String,
-  coverNote: Schema.String,
-  endorsementDocumentId: Schema.optional(Schema.Json),
-  postingSlug: Schema.String,
-  resumeDocumentId: Schema.optional(Schema.Json),
-  role: Schema.String,
-  step: Schema.Literals([1, 2, 3]),
-  updatedAt: Schema.String,
-});
+const isStepValue = (value: unknown): value is ApplyDraftStep =>
+  value === 1 || value === 2 || value === 3;
 
-const storedDraftSchema = Schema.fromJsonString(draftRecordSchema);
-
-const nonEmptyStringSchema = Schema.String.pipe(
-  Schema.check(Schema.isMinLength(1))
-);
+const documentId = (value: ActionValue | undefined) =>
+  isString(value) && value.length > 0 ? value : null;
 
 const parseDraft = (raw: string) => {
-  const decoded = Schema.decodeOption(storedDraftSchema)(raw);
+  const parsed = parseActionJson(raw);
 
-  if (Option.isNone(decoded)) {
+  if (!isActionRecord(parsed)) {
     return null;
   }
 
-  const record = decoded.value;
+  const { step } = parsed;
 
-  const draft: ApplyDraft = {
-    companyName: record.companyName,
-    coverNote: record.coverNote,
-    endorsementDocumentId: Option.getOrNull(
-      Schema.decodeUnknownOption(nonEmptyStringSchema)(
-        record.endorsementDocumentId
-      )
-    ),
-    postingSlug: record.postingSlug,
-    resumeDocumentId: Option.getOrNull(
-      Schema.decodeUnknownOption(nonEmptyStringSchema)(record.resumeDocumentId)
-    ),
-    role: record.role,
-    step: record.step,
-    updatedAt: record.updatedAt,
-  };
+  if (!isStepValue(step)) {
+    return null;
+  }
 
-  return draft;
+  const { companyName } = parsed;
+  const { coverNote } = parsed;
+  const { postingSlug } = parsed;
+  const { role } = parsed;
+  const { updatedAt } = parsed;
+
+  if (
+    !isString(companyName) ||
+    !isString(coverNote) ||
+    !isString(postingSlug) ||
+    !isString(role) ||
+    !isString(updatedAt)
+  ) {
+    return null;
+  }
+
+  return {
+    companyName,
+    coverNote,
+    endorsementDocumentId: documentId(parsed["endorsementDocumentId"]),
+    postingSlug,
+    resumeDocumentId: documentId(parsed["resumeDocumentId"]),
+    role,
+    step,
+    updatedAt,
+  } satisfies ApplyDraft;
 };
 
 export const readApplyDraft = (ownerKey: string, postingSlug: string) => {
@@ -99,6 +105,16 @@ export const clearApplyDraft = (ownerKey: string, postingSlug: string) => {
   localStorage.removeItem(draftKey(ownerKey, postingSlug));
 };
 
+const parseStoredDraft = (raw: string | null) => {
+  if (raw === null) {
+    return null;
+  }
+
+  const draft = parseDraft(raw);
+
+  return draft;
+};
+
 export const listApplyDrafts = (ownerKey: string) => {
   if (typeof localStorage === "undefined") {
     return [];
@@ -114,13 +130,7 @@ export const listApplyDrafts = (ownerKey: string) => {
       continue;
     }
 
-    const raw = localStorage.getItem(key);
-
-    if (raw === null) {
-      continue;
-    }
-
-    const draft = parseDraft(raw);
+    const draft = parseStoredDraft(localStorage.getItem(key));
 
     if (draft !== null) {
       drafts.push(draft);
