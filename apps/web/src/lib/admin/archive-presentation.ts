@@ -53,7 +53,7 @@ export interface ArchivePageSlice {
 
 export type ArchiveRecordsRead =
   | { message?: string; ok: false }
-  | { ok: true; value: { rows: readonly ArchiveRow[] } };
+  | { ok: true; value?: unknown };
 
 export type ArchiveRecordRead =
   | { message?: string; ok: false }
