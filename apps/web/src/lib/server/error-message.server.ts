@@ -7,6 +7,7 @@ import type { Effect, SchemaIssue } from "effect";
 
 import { runServerEffect } from "./effect-result.server.js";
 import { mapModuleFailure } from "./module-error-mapping.server.js";
+import { validationSentenceFor } from "./validation-copy.server.js";
 
 export type FailureCode =
   | "VALIDATION"
@@ -262,7 +263,7 @@ const sentenceFor = (fact: IssueFacts, label: string | undefined) => {
   const expected = fact.expected ?? "";
 
   if (fact.custom !== undefined && isPlainMessage(fact.custom)) {
-    return ensureSentence(polishMessage(fact.custom));
+    return ensureSentence(polishMessage(validationSentenceFor(fact.custom)));
   }
 
   if (label !== undefined && isFullSentenceLabel(label)) {

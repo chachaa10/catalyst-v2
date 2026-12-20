@@ -6,7 +6,7 @@ export const journalNoteSchema = Schema.Struct({
   body: Schema.String.pipe(
     Schema.check(
       Schema.isMaxLength(journalBodyMaxLength, {
-        message: `Keep the journal entry to ${journalBodyMaxLength} characters or fewer.`,
+        message: "validation:journal_entry_too_long",
       })
     )
   ),
@@ -15,7 +15,7 @@ export const journalNoteSchema = Schema.Struct({
       Schema.isTrimmed(),
       Schema.isMinLength(1),
       Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, {
-        message: "Enter a valid entry date.",
+        message: "validation:journal_entry_date_invalid",
       })
     )
   ),

@@ -4,6 +4,10 @@ import {
   readStudentRequirement,
 } from "@catalyst-v2/core/requirements";
 
+import {
+  requirementDetailWithCopy,
+  requirementsListWithCopy,
+} from "#lib/features/student/requirements/copy.ts";
 import type {
   RequirementDetailView,
   RequirementsListView,
@@ -24,7 +28,7 @@ export const loadRequirementsList = async (actor: Actor) => {
   const result = await runServerEffect(listStudentRequirements({ actor }));
 
   if (result.ok) {
-    return { kind: "ready", value: result.value };
+    return { kind: "ready", value: requirementsListWithCopy(result.value) };
   }
 
   return { kind: "error", message: diagnose(result.error).message };
@@ -39,7 +43,7 @@ export const loadRequirementDetail = async (
   );
 
   if (result.ok) {
-    return { kind: "ready", value: result.value };
+    return { kind: "ready", value: requirementDetailWithCopy(result.value) };
   }
 
   const failure = diagnose(result.error);

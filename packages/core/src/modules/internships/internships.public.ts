@@ -131,6 +131,7 @@ export type {
   EligibilityFilter,
   EligibilityProblem,
   EligibilityProblemCode,
+  EligibilityProblemFacts,
   PostingEligibility,
   PostingMatching,
   SavedBookmarksResult,

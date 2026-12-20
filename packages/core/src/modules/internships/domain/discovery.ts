@@ -156,13 +156,33 @@ export type EligibilityProblemCode =
   | "reapply_blocked"
   | "missing_resume";
 
+export interface EligibilityProblemFacts {
+  readonly ownProgram: string | null;
+  readonly postingPrograms: string | null;
+  readonly startYear: number | null;
+  readonly yearLevel: number | null;
+}
+
 export interface EligibilityProblem {
   readonly actionHref: string | null;
-  readonly actionLabel: string | null;
   readonly code: EligibilityProblemCode;
-  readonly message: string;
-  readonly nextStep: string;
+  readonly facts: EligibilityProblemFacts;
 }
+
+const eligibilityFacts = (
+  facts: {
+    readonly ownProgram?: string | null;
+    readonly postingPrograms?: string | null;
+    readonly startYear?: number | null;
+    readonly yearLevel?: number | null;
+  } = {}
+) =>
+  ({
+    ownProgram: facts.ownProgram ?? null,
+    postingPrograms: facts.postingPrograms ?? null,
+    startYear: facts.startYear ?? null,
+    yearLevel: facts.yearLevel ?? null,
+  }) satisfies EligibilityProblemFacts;
 
 export interface PostingMatching {
   readonly matchedSkills: readonly string[];
@@ -658,11 +678,8 @@ export const eligibilityFor = (
   if (!profile.activeEnrolled) {
     problems.push({
       actionHref: "/student/requests",
-      actionLabel: "Get help",
       code: "not_enrolled",
-      message: "You are not enrolled in the active academic term.",
-      nextStep:
-        "Contact your registrar or adviser so your enrollment is updated before you apply.",
+      facts: eligibilityFacts(),
     });
   }
 
@@ -678,14 +695,13 @@ export const eligibilityFor = (
       .map((program) => program.abbreviation)
       .join(", ");
 
-    const ownProgram = profile.program?.abbreviation ?? "not set";
-
     problems.push({
       actionHref: "/student/postings?tab=all",
-      actionLabel: "Browse all internships",
       code: "program_mismatch",
-      message: `This posting is for ${postingPrograms.length > 0 ? postingPrograms : "another program"}. Your program is ${ownProgram}.`,
-      nextStep: "Look for openings that accept your program.",
+      facts: eligibilityFacts({
+        ownProgram: profile.program?.abbreviation ?? null,
+        postingPrograms,
+      }),
     });
   }
 
@@ -699,21 +715,19 @@ export const eligibilityFor = (
   ) {
     problems.push({
       actionHref: "/student/requests",
-      actionLabel: "Talk to your adviser",
       code: "below_start_year",
-      message: `This posting needs year ${startYear} or higher. You are in year ${profile.yearLevel}.`,
-      nextStep: "Ask your adviser when your OJT placement can start.",
+      facts: eligibilityFacts({
+        startYear,
+        yearLevel: profile.yearLevel,
+      }),
     });
   }
 
   if (profile.ongoingPlacement) {
     problems.push({
       actionHref: "/student/placement",
-      actionLabel: "View my placement",
       code: "ongoing_placement",
-      message: "You already have an ongoing placement.",
-      nextStep:
-        "New applications are blocked while a placement is ongoing. Contact your adviser if it needs to change.",
+      facts: eligibilityFacts(),
     });
   }
 
@@ -726,10 +740,8 @@ export const eligibilityFor = (
   if (ongoingApplication !== undefined) {
     problems.push({
       actionHref: `/student/applications/${ongoingApplication.slug}`,
-      actionLabel: "Open application",
       code: "ongoing_application",
-      message: "You already have an ongoing application for this posting.",
-      nextStep: "Track the next step in My applications.",
+      facts: eligibilityFacts(),
     });
   }
 
@@ -742,22 +754,16 @@ export const eligibilityFor = (
   if (!posting.allowReapply && priorAttempt) {
     problems.push({
       actionHref: "/student/applications",
-      actionLabel: "View application history",
       code: "reapply_blocked",
-      message:
-        "This employer does not accept new applications after a rejected or withdrawn attempt.",
-      nextStep:
-        "Check your application history or look for another internship.",
+      facts: eligibilityFacts(),
     });
   }
 
   if (!profile.hasResume) {
     problems.push({
       actionHref: "/student/documents",
-      actionLabel: "Upload résumé",
       code: "missing_resume",
-      message: "You have no résumé on file yet.",
-      nextStep: "Upload your résumé in your documents before you apply.",
+      facts: eligibilityFacts(),
     });
   }
 

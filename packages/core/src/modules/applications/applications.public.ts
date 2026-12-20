@@ -91,6 +91,7 @@ export type {
   StudentApplicationListItem,
   StudentApplicationStatus,
   StudentApplyApplicant,
+  StudentApplyBlockerCode,
   StudentApplyContext,
   StudentApplyPosting,
   StudentDocumentBlocker,
@@ -119,7 +120,6 @@ export {
   statusAfterExpiry,
   applicationStatuses,
   canTransition,
-  consentText,
   coverNoteMaxLength,
   eligibilityProblems,
   employerReviewStatuses,
@@ -131,7 +131,6 @@ export {
   reasonMaxLength,
   reasonMinLength,
   resumeMaxBytes,
-  sharingAcknowledgmentText,
 } from "./domain/application-policy";
 
 export {

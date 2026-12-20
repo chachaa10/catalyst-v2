@@ -12,6 +12,7 @@ import {
 import { conflictError } from "@catalyst-v2/core/shared/errors";
 import { Effect, Schema } from "effect";
 
+import { requirementDetailWithCopy } from "#lib/features/student/requirements/copy.ts";
 import type {
   RequirementFolderSubmitResult,
   RequirementRemoveResult,
@@ -126,7 +127,7 @@ export const runRequirementUploadAction = async (
     return failureOutcome(detailResult.error, "upload");
   }
 
-  const detail = detailResult.value;
+  const detail = requirementDetailWithCopy(detailResult.value);
 
   if (detail.placement === null) {
     return failureOutcome(

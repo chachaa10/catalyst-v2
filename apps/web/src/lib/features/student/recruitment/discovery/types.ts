@@ -1,13 +1,14 @@
 import type {
   CompanyDirectoryResult,
   CompanyProfileView,
-  DiscoveredPosting,
   DiscoveryFacets,
   DiscoveryQuery,
   DiscoveryResult,
   SavedBookmarksResult,
   SavedSearchView,
 } from "@catalyst-v2/core/internships";
+
+import type { DiscoveredPostingView } from "#lib/features/student/recruitment/shared/application-copy.ts";
 
 export interface SavedSearchListItem extends SavedSearchView {
   liveCount: number | null;
@@ -18,7 +19,7 @@ export interface ExplorePostingsData {
   kind: "postings";
   query: DiscoveryQuery;
   result: DiscoveryResult;
-  selected: DiscoveredPosting | null;
+  selected: DiscoveredPostingView | null;
 }
 
 export interface ExploreCompaniesData {
@@ -41,7 +42,7 @@ export type ExplorePageData =
 export interface PostingDetailReadyData {
   kind: "ready";
   detailHref: string;
-  posting: DiscoveredPosting;
+  posting: DiscoveredPostingView;
   returnHref: string;
 }
 

@@ -1,9 +1,7 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   discardRequirementUpload,
-  listStudentRequirements,
   openRequirementTemplate,
-  readStudentRequirement,
   removeRequirementDraft,
   saveRequirementDraft,
   submitRequirement,
@@ -18,6 +16,10 @@ import {
   seedAdmin,
   withTestDatabase,
 } from "./harness";
+import {
+  listStudentRequirementsView,
+  readStudentRequirementView,
+} from "./requirements-view-support";
 
 const forbiddenStudent = {
   code: "FORBIDDEN",
@@ -626,7 +628,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const list = await run(
-        listStudentRequirements({ actor: student.actor, now: readNow })
+        listStudentRequirementsView({ actor: student.actor, now: readNow })
       );
 
       const items = list.groups.flatMap((group) => group.items);
@@ -647,7 +649,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const needsRevisionDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: readNow,
           requirementSlug: "needs-revision-req",
@@ -655,7 +657,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const approvedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: readNow,
           requirementSlug: "approved-req",
@@ -663,7 +665,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const performanceDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: readNow,
           requirementSlug: "performance-evaluation-form",
@@ -672,7 +674,7 @@ describe("requirements through the requirements facade", () => {
 
       const outOfScopeDetail = await run(
         outcomeOf(
-          readStudentRequirement({
+          readStudentRequirementView({
             actor: student.actor,
             now: readNow,
             requirementSlug: "other-year-req",
@@ -682,7 +684,7 @@ describe("requirements through the requirements facade", () => {
 
       const internalDetail = await run(
         outcomeOf(
-          readStudentRequirement({
+          readStudentRequirementView({
             actor: student.actor,
             now: readNow,
             requirementSlug: "clearance-folder-internal",
@@ -940,7 +942,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const openList = await run(
-        listStudentRequirements({ actor: student.actor, now: readNow })
+        listStudentRequirementsView({ actor: student.actor, now: readNow })
       );
 
       const openItems = openList.groups.flatMap((group) => group.items);
@@ -950,7 +952,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const openDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: readNow,
           requirementSlug: "performance-evaluation-form",
@@ -1050,14 +1052,14 @@ describe("requirements through the requirements facade", () => {
       });
 
       const unplacedList = await run(
-        listStudentRequirements({ actor: unplaced.actor, now: readNow })
+        listStudentRequirementsView({ actor: unplaced.actor, now: readNow })
       );
 
       const unplacedItems = unplacedList.groups.flatMap((group) => group.items);
       const [unplacedItem] = unplacedItems;
 
       const unplacedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: unplaced.actor,
           now: readNow,
           requirementSlug: "training-plan",
@@ -1104,14 +1106,14 @@ describe("requirements through the requirements facade", () => {
       };
 
       const closedList = await run(
-        listStudentRequirements({ actor: closed.actor, now: readNow })
+        listStudentRequirementsView({ actor: closed.actor, now: readNow })
       );
 
       const closedItems = closedList.groups.flatMap((group) => group.items);
       const [closedItem] = closedItems;
 
       const closedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: closed.actor,
           now: readNow,
           requirementSlug: "training-plan",
@@ -1344,7 +1346,7 @@ describe("requirements through the requirements facade", () => {
       const t3 = new Date("2026-09-10T10:00:00.000Z");
 
       const initialDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t1,
           requirementSlug: requirement.slug,
@@ -1362,7 +1364,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const draftDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t2,
           requirementSlug: requirement.slug,
@@ -1380,7 +1382,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const replacedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t2,
           requirementSlug: requirement.slug,
@@ -1396,7 +1398,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const submittedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t3,
           requirementSlug: requirement.slug,
@@ -1700,7 +1702,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const afterRemove = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t2,
           requirementSlug: requirement.slug,
@@ -1827,7 +1829,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const underReviewDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tReview,
           requirementSlug: requirement.slug,
@@ -1876,7 +1878,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const revisionDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tReview,
           requirementSlug: requirement.slug,
@@ -1915,7 +1917,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const correctedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tCorrect,
           requirementSlug: requirement.slug,
@@ -1931,7 +1933,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const afterCorrectionRemove = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tRemove,
           requirementSlug: requirement.slug,
@@ -1957,7 +1959,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const afterResubmit = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tResubmit,
           requirementSlug: requirement.slug,
@@ -1981,7 +1983,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const approvedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tApprove,
           requirementSlug: requirement.slug,
@@ -2031,7 +2033,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const rejectedDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: tReject,
           requirementSlug: requirement.slug,
@@ -2466,7 +2468,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const readyList = await run(
-        listStudentRequirements({ actor: student.actor, now: t2 })
+        listStudentRequirementsView({ actor: student.actor, now: t2 })
       );
 
       const folderSubmitted = await run(
@@ -2474,7 +2476,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const afterFolderList = await run(
-        listStudentRequirements({ actor: student.actor, now: t2 })
+        listStudentRequirementsView({ actor: student.actor, now: t2 })
       );
 
       const duplicateFolderSubmit = await run(
@@ -2529,7 +2531,7 @@ describe("requirements through the requirements facade", () => {
       });
 
       const partialList = await run(
-        listStudentRequirements({ actor: student.actor, now: t3 })
+        listStudentRequirementsView({ actor: student.actor, now: t3 })
       );
 
       const savedCorrection = await run(
@@ -2542,7 +2544,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const correctedList = await run(
-        listStudentRequirements({ actor: student.actor, now: t4 })
+        listStudentRequirementsView({ actor: student.actor, now: t4 })
       );
 
       const revisionFolderSubmit = await run(
@@ -2550,7 +2552,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const memorandumDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: t5,
           requirementSlug: memorandum.slug,
@@ -2558,7 +2560,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const finalList = await run(
-        listStudentRequirements({ actor: student.actor, now: t5 })
+        listStudentRequirementsView({ actor: student.actor, now: t5 })
       );
 
       expect({
@@ -3214,7 +3216,7 @@ describe("requirements through the requirements facade", () => {
       );
 
       const otherDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: otherStudent.actor,
           now: readNow,
           requirementSlug: requirement.slug,
@@ -3233,7 +3235,7 @@ describe("requirements through the requirements facade", () => {
         ),
         list: await run(
           outcomeOf(
-            listStudentRequirements({ actor: base.adviser, now: readNow })
+            listStudentRequirementsView({ actor: base.adviser, now: readNow })
           )
         ),
         openTemplate: await run(
@@ -3248,7 +3250,7 @@ describe("requirements through the requirements facade", () => {
         ),
         read: await run(
           outcomeOf(
-            readStudentRequirement({
+            readStudentRequirementView({
               actor: base.adviser,
               now: readNow,
               requirementSlug: requirement.slug,
@@ -3348,7 +3350,7 @@ describe("requirements through the requirements facade", () => {
         ),
         outOfScopeRead: await run(
           outcomeOf(
-            readStudentRequirement({
+            readStudentRequirementView({
               actor: outOfScopeStudent.actor,
               now: readNow,
               requirementSlug: requirement.slug,
@@ -3386,7 +3388,7 @@ describe("requirements through the requirements facade", () => {
       };
 
       const studentDetail = await run(
-        readStudentRequirement({
+        readStudentRequirementView({
           actor: student.actor,
           now: readNow,
           requirementSlug: requirement.slug,
@@ -3394,11 +3396,11 @@ describe("requirements through the requirements facade", () => {
       );
 
       const otherList = await run(
-        listStudentRequirements({ actor: otherStudent.actor, now: readNow })
+        listStudentRequirementsView({ actor: otherStudent.actor, now: readNow })
       );
 
       const studentList = await run(
-        listStudentRequirements({ actor: student.actor, now: readNow })
+        listStudentRequirementsView({ actor: student.actor, now: readNow })
       );
 
       expect({

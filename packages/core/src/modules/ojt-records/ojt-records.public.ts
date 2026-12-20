@@ -51,13 +51,7 @@ export type {
   JournalWorkspaceRead,
 } from "./application/ports/journal-repository";
 
-export {
-  journalEntryProblems,
-  journalMatchesSearch,
-  journalPreview,
-} from "./domain/journal-entry";
-
-export type { JournalFieldProblem } from "./domain/journal-entry";
+export { journalMatchesSearch, journalPreview } from "./domain/journal-entry";
 
 export {
   journalDeleteSchema,
@@ -209,7 +203,7 @@ export type {
   WarSubmissionStatus,
 } from "./domain/records-workflow";
 
-export { journalBodyMaxLength, journalProblems } from "./domain/journal-entry";
+export { journalBodyMaxLength } from "./domain/journal-entry";
 
 export {
   decideNarrativeSchema,

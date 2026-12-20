@@ -10,6 +10,7 @@ import type {
   StudentApplicationDetail,
   StudentApplicationEvent,
   StudentApplicationListItem,
+  StudentApplyBlockerCode,
   StudentApplyContext,
   StudentDocumentBlocker,
   StudentDocumentLibrary,
@@ -873,18 +874,12 @@ export const documentFromMetadata = (
 };
 
 export const blockedProblemOf = (input: {
-  actionLabel?: string;
-  code: string;
+  code: StudentApplyBlockerCode;
   href?: string | null;
-  message: string;
-  nextStep: string;
 }) =>
   ({
-    actionLabel: input.actionLabel ?? "View details",
     code: input.code,
     href: input.href ?? null,
-    message: input.message,
-    nextStep: input.nextStep,
   }) satisfies StudentDocumentBlocker;
 
 export const toOfferRow = (offerInput: StudentOfferRecord) =>
@@ -1148,13 +1143,6 @@ const decodeEnrollmentRecord = (record: EnrollmentRecord) =>
 
 type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema>;
 
-const eligibilityProblemCopy = {
-  enrollment_required: "You must be enrolled in the active term.",
-  ongoing_placement_exists: "You already hold an ongoing placement.",
-  posting_program_mismatch: "This posting is for another program.",
-  posting_year_level_too_low: "This posting needs a higher year level.",
-} satisfies Record<string, string>;
-
 const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   const blocked: StudentDocumentBlocker[] = [];
 
@@ -1164,14 +1152,11 @@ const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   ) {
     blocked.push(
       blockedProblemOf({
-        code: "company_unavailable",
-        message:
+        code:
           posting.company.suspendedAt === null
-            ? "The company is not verified for recruitment."
-            : "The school suspended recruitment for this company.",
-        nextStep: "Look for another verified company or check back later.",
+            ? "company_unverified"
+            : "company_suspended",
         href: "/student/postings",
-        actionLabel: "Explore internships",
       })
     );
   }
@@ -1180,10 +1165,7 @@ const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
     blocked.push(
       blockedProblemOf({
         code: "deadline_passed",
-        message: "The application deadline passed.",
-        nextStep: "The posting no longer accepts applications.",
         href: `/student/postings/${posting.slug}`,
-        actionLabel: "View internship",
       })
     );
   }
@@ -1203,11 +1185,7 @@ const applicationBlockersFor = (input: {
     blocked.push(
       blockedProblemOf({
         code: "already_applied",
-        message: "You already have an ongoing application for this posting.",
-        nextStep:
-          "Track the existing application instead of submitting another.",
         href: `/student/applications/${input.existingApplication.slug}`,
-        actionLabel: "View application",
       })
     );
   }
@@ -1216,11 +1194,7 @@ const applicationBlockersFor = (input: {
     blocked.push(
       blockedProblemOf({
         code: "reapply_blocked",
-        message:
-          "This employer does not accept a new application after a rejected or withdrawn attempt.",
-        nextStep: "Look for another open posting.",
         href: "/student/postings",
-        actionLabel: "Explore internships",
       })
     );
   }
@@ -1229,10 +1203,7 @@ const applicationBlockersFor = (input: {
     blocked.push(
       blockedProblemOf({
         code: "ongoing_placement",
-        message: "You already hold an ongoing placement.",
-        nextStep: "Review your current placement before applying again.",
         href: "/student/placement",
-        actionLabel: "View placement",
       })
     );
   }
@@ -1251,11 +1222,8 @@ const eligibilityBlockersFor = (input: {
     posting: input.posting,
   }).map((reason) =>
     blockedProblemOf({
-      code: "not_eligible",
-      message: eligibilityProblemCopy[reason],
-      nextStep: "Check your enrollment details or look for another posting.",
+      code: reason,
       href: "/student/profile",
-      actionLabel: "Open profile",
     })
   );
 
@@ -1263,10 +1231,7 @@ const eligibilityBlockersFor = (input: {
     blocked.push(
       blockedProblemOf({
         code: "no_slots",
-        message: "The posting holds no free slot.",
-        nextStep: "Look for another open posting.",
         href: "/student/postings",
-        actionLabel: "Explore internships",
       })
     );
   }
@@ -1281,10 +1246,7 @@ const documentWarningsFor = (documents: StudentDocumentLibrary) => {
     warnings.push(
       blockedProblemOf({
         code: "missing_resume",
-        message: "You have no résumé on file yet.",
-        nextStep: "Upload a PDF résumé in step 2 or from your documents.",
         href: "/student/documents",
-        actionLabel: "Open documents",
       })
     );
   }
@@ -1293,11 +1255,7 @@ const documentWarningsFor = (documents: StudentDocumentLibrary) => {
     warnings.push(
       blockedProblemOf({
         code: "missing_endorsement",
-        message: "You have no adviser-signed endorsement letter on file yet.",
-        nextStep:
-          "Upload a PDF, JPG or PNG endorsement letter in step 2 or from your documents.",
         href: "/student/documents",
-        actionLabel: "Open documents",
       })
     );
   }

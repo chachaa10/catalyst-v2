@@ -10,7 +10,7 @@ import {
 
 const nonEmptyMessage = Schema.makeFilter(
   (value: string) => value.trim().length > 0,
-  { message: "Enter a message." }
+  { message: "validation:message_required" }
 );
 
 const allowedMimeType = Schema.makeFilter(
@@ -18,14 +18,14 @@ const allowedMimeType = Schema.makeFilter(
     inboxAttachmentMimeTypes.some(
       (type) => type === value.trim().toLowerCase()
     ),
-  { message: "Upload a PDF, JPG, or PNG file." }
+  { message: "validation:attachment_mime_invalid" }
 );
 
 export const inboxSendSchema = Schema.Struct({
   body: Schema.String.pipe(
     Schema.check(
       Schema.isMaxLength(inboxBodyMaxLength, {
-        message: `Keep the message to ${inboxBodyMaxLength} characters or fewer.`,
+        message: "validation:message_too_long",
       }),
       nonEmptyMessage
     )
@@ -79,7 +79,7 @@ export const announcementInquirySchema = Schema.Struct({
   body: Schema.String.pipe(
     Schema.check(
       Schema.isMaxLength(inboxBodyMaxLength, {
-        message: `Keep the message to ${inboxBodyMaxLength} characters or fewer.`,
+        message: "validation:message_too_long",
       }),
       nonEmptyMessage
     )
@@ -99,7 +99,7 @@ export const noticeRetrySchema = Schema.Struct({
   id: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
-      Schema.isMinLength(1, { message: "No notice was selected." })
+      Schema.isMinLength(1, { message: "validation:notice_required" })
     )
   ),
 });
