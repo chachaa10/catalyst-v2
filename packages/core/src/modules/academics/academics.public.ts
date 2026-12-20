@@ -1,4 +1,28 @@
 export {
+  AcademicsConflictError,
+  AcademicsDatabaseError,
+  AcademicsForbiddenError,
+  AcademicsNotFoundError,
+  AcademicsValidationError,
+  academicsConflictError,
+  academicsDatabaseError,
+  academicsErrorFromIdentity,
+  academicsForbiddenError,
+  academicsNotFoundError,
+  academicsValidationError,
+  isAcademicsError,
+} from "./application/academics-errors";
+
+export type {
+  AcademicsConflictReason,
+  AcademicsDatabaseReason,
+  AcademicsError,
+  AcademicsForbiddenReason,
+  AcademicsNotFoundReason,
+  AcademicsValidationReason,
+} from "./application/academics-errors";
+
+export {
   createTermSchema,
   createSectionSchema,
   createSectionCourseSchema,

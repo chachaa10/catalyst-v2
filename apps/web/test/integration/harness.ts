@@ -3,7 +3,9 @@ import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Data, Effect, ManagedRuntime, Predicate } from "effect";
+import { Data, Effect, ManagedRuntime, Option, Predicate, Schema } from "effect";
+
+import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import { testDatabaseUrl } from "./env";
 
@@ -196,14 +198,33 @@ export const seedAdmin = async (db: Database) => {
   return { actor, institutionId: String(institution.id) };
 };
 
+const legacyFailure = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+});
+
 export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
-  E extends { code: string; message: string },
+  E,
   R,
 >(effect: Effect.Effect<A, E, R>) {
   return yield* effect.pipe(
     Effect.match({
-      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onFailure: (error) => {
+        const mapped = mapModuleFailure(error);
+
+        if (mapped !== null) {
+          return { code: mapped.code, message: mapped.message };
+        }
+
+        const legacy = Schema.decodeUnknownOption(legacyFailure)(error);
+
+        if (Option.isSome(legacy)) {
+          return { code: legacy.value.code, message: legacy.value.message };
+        }
+
+        return { code: "UNKNOWN", message: String(error) };
+      },
       onSuccess: () => ({ code: "ok", message: "" }),
     })
   );

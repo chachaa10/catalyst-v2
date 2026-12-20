@@ -1,21 +1,19 @@
-import { authorize } from "@core/modules/identity/identity.public";
-import {
-  buildRequirementDetail,
-  buildRequirementsList,
-  requirementDateKey,
-  type RequirementDetailView,
-  type RequirementsListView,
-} from "@core/modules/requirements/domain/requirements-view";
+import { buildRequirementDetail, buildRequirementsList, requirementDateKey } from '@core/modules/requirements/domain/requirements-view';
+import type { RequirementDetailView, RequirementsListView } from '@core/modules/requirements/domain/requirements-view';
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError, notFoundError } from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
+import { authorizeRequirements } from "./authorize";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
+import {
+  requirementsForbiddenError,
+  requirementsNotFoundError,
+} from "./requirements-errors";
 
 export const listStudentRequirements = Effect.fn(
   "requirements.listStudentRequirements"
 )(function* listStudentRequirements(input: { actor: Actor; now?: Date }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "read",
     actor: input.actor,
     resource: "placement",
@@ -23,15 +21,15 @@ export const listStudentRequirements = Effect.fn(
   });
 
   if (input.actor.role !== "student") {
-    return yield* forbiddenError(
-      "The requirements belong to the student account."
-    );
+    return yield* requirementsForbiddenError("student_account_only");
   }
 
   const repository = yield* StudentRequirementsRepository;
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
   return buildRequirementsList({
@@ -47,7 +45,7 @@ export const readStudentRequirement = Effect.fn(
   now?: Date;
   requirementSlug: string;
 }) {
-  yield* authorize({
+  yield* authorizeRequirements({
     action: "read",
     actor: input.actor,
     resource: "placement",
@@ -55,16 +53,17 @@ export const readStudentRequirement = Effect.fn(
   });
 
   if (input.actor.role !== "student") {
-    return yield* forbiddenError(
-      "The requirements belong to the student account."
-    );
+    return yield* requirementsForbiddenError("student_account_only");
   }
 
   const repository = yield* StudentRequirementsRepository;
+
   const facts = yield* repository.readStudentRequirements({
     userId: input.actor.userId,
   });
+
   const now = input.now ?? (yield* DateTime.nowAsDate);
+
   const detail = buildRequirementDetail({
     facts,
     requirementSlug: input.requirementSlug,
@@ -72,7 +71,7 @@ export const readStudentRequirement = Effect.fn(
   });
 
   if (detail === null) {
-    return yield* notFoundError("Requirement not found.");
+    return yield* requirementsNotFoundError("requirement");
   }
 
   return detail satisfies RequirementDetailView;

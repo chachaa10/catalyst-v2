@@ -1,7 +1,7 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 
 export const listAudit = Effect.fn("academics.listAudit")(
@@ -10,7 +10,7 @@ export const listAudit = Effect.fn("academics.listAudit")(
     targetId: string;
     targetType: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "audit",

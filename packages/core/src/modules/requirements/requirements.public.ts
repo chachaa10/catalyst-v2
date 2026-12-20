@@ -1,4 +1,28 @@
 export {
+  RequirementsConflictError,
+  RequirementsDatabaseError,
+  RequirementsForbiddenError,
+  RequirementsNotFoundError,
+  RequirementsValidationError,
+  isRequirementsError,
+  requirementsConflictError,
+  requirementsDatabaseError,
+  requirementsErrorFromIdentity,
+  requirementsForbiddenError,
+  requirementsNotFoundError,
+  requirementsValidationError,
+} from "./application/requirements-errors";
+
+export type {
+  RequirementsConflictReason,
+  RequirementsDatabaseReason,
+  RequirementsError,
+  RequirementsForbiddenReason,
+  RequirementsNotFoundReason,
+  RequirementsValidationReason,
+} from "./application/requirements-errors";
+
+export {
   deleteFolderDraft,
   readFolderDraft,
   saveFolderDraft,
@@ -70,6 +94,7 @@ export {
   isPefRequirement,
   requirementDateKey,
   requirementFileProblem,
+  requirementFileProblemFacts,
   requirementFormatProfile,
   requirementMinutesLabel,
   requirementStageLabels,

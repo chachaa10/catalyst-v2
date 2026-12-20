@@ -1,25 +1,41 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { forbiddenError, validationError } from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
+import {
+  organizationsDatabaseError,
+  organizationsForbiddenError,
+  organizationsValidationError,
+} from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
-
-const fail = (error: AppError) => Effect.fail(error);
+import { inOrganizationsTransaction } from "./transaction";
 
 const requireEmployer = Effect.fn("organizations.requireEmployer")(
   function* requireEmployer(actor: Actor) {
     if (actor.role !== "employer") {
-      return yield* fail(
-        forbiddenError("The membership belongs to the employer account.")
-      );
+      return yield* organizationsForbiddenError("employer_account_only");
     }
 
     return actor;
   }
 );
+
+const auditDenial = (input: { actor: Actor; reason: string }) =>
+  recordAuditEvent({
+    action: "placement.read",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: { scope: "company" },
+    outcome: "denied",
+    reason: input.reason,
+    targetId: null,
+    targetType: "placement",
+  }).pipe(
+    Effect.mapError((cause) =>
+      organizationsDatabaseError("read_placements", cause)
+    )
+  );
 
 export const requestMembership = Effect.fn("organizations.requestMembership")(
   function* requestMembership(input: {
@@ -28,7 +44,7 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
     companyId: string;
     proofFileId?: string | null;
   }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "create",
       actor: input.actor,
       resource: "membership",
@@ -38,43 +54,44 @@ export const requestMembership = Effect.fn("organizations.requestMembership")(
     yield* requireEmployer(input.actor);
 
     if (input.companyId.trim().length === 0) {
-      return yield* fail(validationError("Choose the company to join."));
+      return yield* organizationsValidationError("company_required");
     }
 
     const proofFileId = input.proofFileId?.trim() ?? "";
 
     if (proofFileId.length === 0) {
-      return yield* fail(
-        validationError("Attach proof of authority for this company.")
-      );
+      return yield* organizationsValidationError("proof_required");
     }
 
     const repository = yield* OrganizationsRepository;
 
-    const verified = yield* repository.actorIsActiveEmployer({
-      userId: input.actor.userId,
-    });
+    return yield* inOrganizationsTransaction(
+      "request_membership",
+      Effect.gen(function* requestMembershipTransaction() {
+        const verified = yield* repository.actorIsActiveEmployer({
+          userId: input.actor.userId,
+        });
 
-    if (!verified) {
-      return yield* fail(
-        forbiddenError("An active employer account asks to join a company.")
-      );
-    }
+        if (!verified) {
+          return yield* organizationsForbiddenError("active_employer_only");
+        }
 
-    return yield* repository.requestMembership({
-      actorId: input.actor.userId,
-      actorName: input.actorName?.trim() ?? "",
-      actorRole: input.actor.role,
-      companyId: input.companyId.trim(),
-      now: yield* DateTime.nowAsDate,
-      proofFileId,
-    });
+        return yield* repository.requestMembership({
+          actorId: input.actor.userId,
+          actorName: input.actorName?.trim() ?? "",
+          actorRole: input.actor.role,
+          companyId: input.companyId.trim(),
+          now: yield* DateTime.nowAsDate,
+          proofFileId,
+        });
+      })
+    );
   }
 );
 
 export const listOwnMemberships = Effect.fn("organizations.listOwnMemberships")(
   function* listOwnMemberships(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "read",
       actor: input.actor,
       resource: "membership",
@@ -95,7 +112,7 @@ export const listCompanyPlacements = Effect.fn(
   actor: Actor;
   search?: string | null;
 }) {
-  yield* authorize({
+  yield* authorizeOrganizations({
     action: "read",
     actor: input.actor,
     resource: "placement",
@@ -107,20 +124,9 @@ export const listCompanyPlacements = Effect.fn(
     input.actor.scopeId === null ||
     input.actor.scopeId === ""
   ) {
-    yield* recordAuditEvent({
-      action: "placement.read",
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      metadata: { scope: "company" },
-      outcome: "denied",
-      reason: "out of scope",
-      targetId: null,
-      targetType: "placement",
-    });
+    yield* auditDenial({ actor: input.actor, reason: "out of scope" });
 
-    return yield* fail(
-      forbiddenError("The company placements belong to a company account.")
-    );
+    return yield* organizationsForbiddenError("company_account_only");
   }
 
   const repository = yield* OrganizationsRepository;
@@ -131,22 +137,9 @@ export const listCompanyPlacements = Effect.fn(
   });
 
   if (!active) {
-    yield* recordAuditEvent({
-      action: "placement.read",
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      metadata: { scope: "company" },
-      outcome: "denied",
-      reason: "out of scope",
-      targetId: null,
-      targetType: "placement",
-    });
+    yield* auditDenial({ actor: input.actor, reason: "out of scope" });
 
-    return yield* fail(
-      forbiddenError(
-        "An active membership is needed to read the company placements."
-      )
-    );
+    return yield* organizationsForbiddenError("active_membership_required");
   }
 
   return yield* repository.listCompanyPlacements({
