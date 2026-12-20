@@ -19,7 +19,8 @@ import {
   notificationErrorFromIdentity,
   notificationForbiddenError,
 } from "./notification-errors";
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { NoticeReadsRepository } from "./ports/notice-reads-repository";
+import { StudentNoticesRepository } from "./ports/student-notices-repository";
 
 const accountGuard = (actor: Actor, action: "read" | "update") =>
   authorize({
@@ -49,14 +50,15 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
     view: string | null;
   }) {
     yield* studentGuard(input.actor, "read");
-    const repository = yield* NotificationsRepository;
+    const repository = yield* StudentNoticesRepository;
+    const reads = yield* NoticeReadsRepository;
 
     const [records, unreadCount] = yield* Effect.all(
       [
         repository.listStudentNotifications({
           userId: input.actor.userId,
         }),
-        repository.unreadCount({ userId: input.actor.userId }),
+        reads.unreadCount({ userId: input.actor.userId }),
       ],
       { concurrency: "unbounded" }
     );
@@ -136,7 +138,7 @@ export const markStudentNoticeRead = Effect.fn(
   now: Date;
 }) {
   yield* studentGuard(input.actor, "update");
-  const repository = yield* NotificationsRepository;
+  const repository = yield* StudentNoticesRepository;
 
   const result = yield* repository.markStudentNotificationRead({
     noticeId: input.noticeId,
@@ -154,7 +156,7 @@ export const markStudentNoticesRead = Effect.fn(
   "notifications.markStudentNoticesRead"
 )(function* markStudentNoticesRead(input: { actor: Actor; now: Date }) {
   yield* studentGuard(input.actor, "update");
-  const repository = yield* NotificationsRepository;
+  const repository = yield* StudentNoticesRepository;
 
   const count = yield* repository.markStudentNotificationsRead({
     now: input.now,
@@ -171,7 +173,7 @@ export const openStudentNotice = Effect.fn("notifications.openStudentNotice")(
     now: Date;
   }) {
     yield* studentGuard(input.actor, "update");
-    const repository = yield* NotificationsRepository;
+    const repository = yield* StudentNoticesRepository;
 
     const result = yield* repository.markStudentNotificationRead({
       noticeId: input.noticeId,

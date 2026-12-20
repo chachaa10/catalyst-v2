@@ -1,5 +1,9 @@
 import { notificationNotFoundError } from "@core/modules/notifications/application/notification-errors";
-import type { NotificationsRepository } from "@core/modules/notifications/application/ports/notifications-repository";
+import type { StudentNoticesRepositoryContract } from "@core/modules/notifications/application/ports/student-notices-repository";
+import {
+  normalizeNoticeSubjectType,
+  studentNoticeRecordPath,
+} from "@core/modules/notifications/domain/student-notices-types";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
 import { toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
@@ -7,18 +11,10 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asNotificationError } from "./persistence-errors";
-
-type NotificationsRepositoryShape = Parameters<
-  typeof NotificationsRepository.of
->[0];
-
-type StudentNoticesRepositoryContract = Pick<
-  NotificationsRepositoryShape,
-  | "listStudentNotifications"
-  | "markStudentNotificationRead"
-  | "markStudentNotificationsRead"
-  | "resolveNoticeRecordHref"
->;
+import {
+  studentNotificationRecordOf,
+  studentNotificationRecordsOf,
+} from "./student-notice-row-mappers";
 
 const notificationSelect = {
   body: true,
@@ -32,31 +28,6 @@ const notificationSelect = {
   subjectType: true,
   title: true,
 } as const;
-
-interface NotificationRecordLike {
-  body: string | null;
-  createdAt: Date;
-  id: bigint;
-  isRead: boolean;
-  notificationType: string;
-  readAt: Date | null;
-  slug: string;
-  subjectSlug: string | null;
-  subjectType: string | null;
-  title: string;
-}
-
-const toRecord = (row: NotificationRecordLike): StudentNotificationRecord => ({
-  body: row.body ?? "",
-  createdAt: row.createdAt.toISOString(),
-  id: row.slug,
-  isRead: row.isRead,
-  notificationType: row.notificationType,
-  readAt: row.readAt?.toISOString() ?? null,
-  subjectSlug: row.subjectSlug,
-  subjectType: row.subjectType,
-  title: row.title,
-});
 
 const listStudentNotificationsImpl = (
   db: DatabaseClient,
@@ -78,7 +49,7 @@ const listStudentNotificationsImpl = (
         where: { recipientId: userId },
       });
 
-      return rows.map(toRecord);
+      return studentNotificationRecordsOf(rows);
     },
   });
 
@@ -127,7 +98,7 @@ const markStudentNotificationReadImpl = (
       if (current.isRead) {
         return {
           changed: false,
-          notification: toRecord(current),
+          notification: studentNotificationRecordOf(current),
         };
       }
 
@@ -139,7 +110,7 @@ const markStudentNotificationReadImpl = (
 
       return {
         changed: true,
-        notification: toRecord(updated),
+        notification: studentNotificationRecordOf(updated),
       };
     },
   });
@@ -195,11 +166,14 @@ const resolveNoticeRecordHrefImpl = (
     try: async () => {
       const actorId = toBigIntId(input.actorId);
       const subjectSlug = input.subjectSlug?.trim() ?? "";
-      const subjectType = input.subjectType?.trim().toLowerCase() ?? "";
+      const subjectType = normalizeNoticeSubjectType(input.subjectType);
 
       if (actorId === null || subjectSlug.length === 0) {
         return null;
       }
+
+      const recordPath = () =>
+        studentNoticeRecordPath(input.subjectType, subjectSlug);
 
       switch (subjectType) {
         case "placement": {
@@ -208,7 +182,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { slug: subjectSlug, studentId: actorId },
           });
 
-          return placement === null ? null : "/student/placement";
+          return placement === null ? null : recordPath();
         }
 
         case "weekly_report": {
@@ -217,7 +191,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { slug: subjectSlug, studentId: actorId },
           });
 
-          return report === null ? null : "/student/war";
+          return report === null ? null : recordPath();
         }
 
         case "external_placement":
@@ -227,7 +201,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { slug: subjectSlug, studentId: actorId },
           });
 
-          return request === null ? null : `/student/external/${subjectSlug}`;
+          return request === null ? null : recordPath();
         }
 
         case "company_complaint": {
@@ -236,7 +210,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { complainantId: actorId, slug: subjectSlug },
           });
 
-          return complaint === null ? null : `/student/concerns/${subjectSlug}`;
+          return complaint === null ? null : recordPath();
         }
 
         case "account_correction":
@@ -249,7 +223,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return request === null ? null : "/student/requests";
+          return request === null ? null : recordPath();
         }
 
         case "announcement": {
@@ -261,9 +235,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return announcement === null
-            ? null
-            : `/student/announcements/${subjectSlug}`;
+          return announcement === null ? null : recordPath();
         }
 
         case "application":
@@ -273,9 +245,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { slug: subjectSlug, studentId: actorId },
           });
 
-          return application === null
-            ? null
-            : `/student/applications/${subjectSlug}`;
+          return application === null ? null : recordPath();
         }
 
         case "offer": {
@@ -287,7 +257,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return offer === null ? null : `/student/offers/${subjectSlug}`;
+          return offer === null ? null : recordPath();
         }
 
         case "requirement": {
@@ -297,7 +267,7 @@ const resolveNoticeRecordHrefImpl = (
           });
 
           if (requirement !== null) {
-            return "/student/requirements";
+            return recordPath();
           }
 
           const submission = await db.documentSubmission.findFirst({
@@ -311,7 +281,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return submission === null ? null : "/student/requirements";
+          return submission === null ? null : recordPath();
         }
 
         case "document_submission": {
@@ -326,7 +296,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return submission === null ? null : "/student/requirements";
+          return submission === null ? null : recordPath();
         }
 
         case "privacy_request": {
@@ -335,7 +305,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { requesterId: actorId, slug: subjectSlug },
           });
 
-          return request === null ? null : "/student/data-requests";
+          return request === null ? null : recordPath();
         }
 
         case "placement_request": {
@@ -350,7 +320,7 @@ const resolveNoticeRecordHrefImpl = (
             },
           });
 
-          return request === null ? null : "/student/requests";
+          return request === null ? null : recordPath();
         }
 
         case "time_record": {
@@ -359,7 +329,7 @@ const resolveNoticeRecordHrefImpl = (
             where: { slug: subjectSlug, studentId: actorId },
           });
 
-          return record === null ? null : "/student/time-records";
+          return record === null ? null : recordPath();
         }
 
         default: {
@@ -369,8 +339,8 @@ const resolveNoticeRecordHrefImpl = (
     },
   });
 
-export const createPrismaStudentNoticesRepository = () => {
-  const repository: StudentNoticesRepositoryContract = {
+export const createPrismaStudentNoticesRepository = () =>
+  ({
     listStudentNotifications: (input) =>
       withActiveDatabase((db) => listStudentNotificationsImpl(db, input)),
     markStudentNotificationRead: (input) =>
@@ -379,7 +349,4 @@ export const createPrismaStudentNoticesRepository = () => {
       withActiveDatabase((db) => markStudentNotificationsReadImpl(db, input)),
     resolveNoticeRecordHref: (input) =>
       withActiveDatabase((db) => resolveNoticeRecordHrefImpl(db, input)),
-  };
-
-  return repository;
-};
+  }) satisfies StudentNoticesRepositoryContract;

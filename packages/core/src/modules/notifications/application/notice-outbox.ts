@@ -2,14 +2,14 @@ import type { StudentNoticeInput } from "@core/modules/notifications/domain/noti
 import { studentNoticeEvent } from "@core/modules/notifications/domain/notification";
 import { DateTime, Effect } from "effect";
 
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
 import { inNotificationTransaction } from "./transaction";
 
 export const queueStudentNotice = Effect.fn("notifications.queueStudentNotice")(
   function* queueStudentNotice(
     input: StudentNoticeInput & { availableAt?: Date }
   ) {
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeOutboxRepository;
     const event = studentNoticeEvent(input);
 
     return yield* inNotificationTransaction(

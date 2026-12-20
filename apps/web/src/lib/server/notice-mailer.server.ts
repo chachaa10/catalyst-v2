@@ -4,7 +4,7 @@ import {
 } from "@catalyst-v2/core/notifications";
 import { Effect, Layer } from "effect";
 
-import { sendMail } from "#lib/mail.server.js";
+import { MailError, sendMail } from "#lib/mail.server.js";
 
 export const GmailNoticeMailer = Layer.succeed(
   NoticeMailer,
@@ -20,7 +20,7 @@ export const GmailNoticeMailer = Layer.succeed(
           return notificationUnavailableError({
             detail,
             reason: "mail_delivery_failed",
-            transient: true,
+            transient: cause instanceof MailError ? cause.retryable : true,
           });
         },
         try: async () => await sendMail(message),

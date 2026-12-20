@@ -39,7 +39,10 @@ export { queueStudentNotice } from "./application/notice-outbox";
 
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
-export type { NoticeMessage } from "./application/ports/notice-mailer";
+export type {
+  NoticeMailerContract,
+  NoticeMessage,
+} from "./application/ports/notice-mailer";
 
 export {
   listFailedNotices,
@@ -87,6 +90,8 @@ export type {
 } from "./domain/inbox-types";
 
 export {
+  announcementConversationAvailability,
+  announcementMatchesEnrollment,
   formatInboxDate,
   inboxAttachmentLimit,
   inboxAttachmentMimeTypes,
@@ -94,11 +99,13 @@ export {
   inboxCategories,
   inboxCategoryForSubject,
   inboxCategoryLabels,
+  inboxParticipantRoleFor,
   inboxStatusLabel,
   inboxViewLabels,
   inboxViews,
   isInboxCategory,
   isInboxView,
+  placementRequestTypeLabel,
   previewMessageBody,
   threadClosedReason,
 } from "./domain/inbox-types";
@@ -137,11 +144,13 @@ export {
   isStudentNoticeCategoryKey,
   isStudentNoticeView,
   normalizeNoticeDate,
+  normalizeNoticeSubjectType,
   noticeDateBounds,
   studentNoticeCategoryDefinitions,
   studentNoticeCategoryForType,
   studentNoticeCategoryKeys,
   studentNoticeCategoryLabel,
+  studentNoticeRecordPath,
   studentNoticeViews,
   studentNoticeMatchesSearch,
 } from "./domain/student-notices-types";
@@ -154,13 +163,29 @@ export type {
   StudentNoticeView,
 } from "./domain/student-notices-types";
 
-export { NotificationsRepository } from "./application/ports/notifications-repository";
+export { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
+
+export type { InboxReadsRepositoryContract } from "./application/ports/inbox-reads-repository";
+
+export { InboxWritesRepository } from "./application/ports/inbox-writes-repository";
+
+export type { InboxWritesRepositoryContract } from "./application/ports/inbox-writes-repository";
+
+export { NoticeOutboxRepository } from "./application/ports/notice-outbox-repository";
 
 export type {
   NoticeOutboxEvent,
-  NotificationsRepositoryContract,
+  NoticeOutboxRepositoryContract,
   PendingNotification,
-} from "./application/ports/notifications-repository";
+} from "./application/ports/notice-outbox-repository";
+
+export { NoticeReadsRepository } from "./application/ports/notice-reads-repository";
+
+export type { NoticeReadsRepositoryContract } from "./application/ports/notice-reads-repository";
+
+export { StudentNoticesRepository } from "./application/ports/student-notices-repository";
+
+export type { StudentNoticesRepositoryContract } from "./application/ports/student-notices-repository";
 
 export type {
   AdminNoticeInput,
@@ -181,12 +206,17 @@ export {
   adminNoticeEvent,
   adminNoticeTemplates,
   badAddressReason,
+  canRetryNotice,
   isNotificationStatus,
+  noticeContentOf,
   notificationOutboxType,
+  notificationStatusForJob,
   notificationStatuses,
+  notificationTypeForTemplate,
   studentNoticeEvent,
   studentNoticeTemplates,
   noticeRetryDelaysMinutes,
   renderNoticeBody,
   renderNoticeSubject,
+  selectNoticePage,
 } from "./domain/notification";

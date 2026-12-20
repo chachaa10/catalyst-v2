@@ -120,6 +120,119 @@ export const threadClosedReason = (status: string): string | null => {
   return null;
 };
 
+export const inboxParticipantRoleFor = (role: string) => {
+  if (role === "adviser") {
+    return "adviser";
+  }
+
+  if (role === "admin") {
+    return "admin";
+  }
+
+  if (role === "company_manager") {
+    return "company_manager";
+  }
+
+  if (role === "employer") {
+    return "employer";
+  }
+
+  return "reviewer";
+};
+
+export const placementRequestTypeLabel = (value: string) => {
+  switch (value) {
+    case "cancellation": {
+      return "Cancellation";
+    }
+
+    case "termination": {
+      return "Termination";
+    }
+
+    case "transfer": {
+      return "Transfer";
+    }
+
+    case "detail_correction": {
+      return "Detail correction";
+    }
+
+    default: {
+      return "Placement";
+    }
+  }
+};
+
+export interface AnnouncementEnrollmentFacts {
+  readonly programId: bigint;
+  readonly sectionId: bigint | null;
+  readonly termId: bigint;
+  readonly yearLevel: number;
+}
+
+export interface AnnouncementScopeFacts {
+  readonly programId: bigint | null;
+  readonly scopeType: string;
+  readonly sectionId: bigint | null;
+  readonly termId: bigint | null;
+  readonly yearLevel: number | null;
+}
+
+export const announcementMatchesEnrollment = (
+  record: AnnouncementScopeFacts,
+  enrollment: AnnouncementEnrollmentFacts
+) => {
+  if (record.scopeType === "system_wide") {
+    return true;
+  }
+
+  if (record.scopeType === "term") {
+    return record.termId === enrollment.termId;
+  }
+
+  if (record.scopeType === "section") {
+    return (
+      record.sectionId !== null && record.sectionId === enrollment.sectionId
+    );
+  }
+
+  if (record.scopeType === "year_level") {
+    return (
+      record.programId === enrollment.programId &&
+      record.yearLevel === enrollment.yearLevel &&
+      (record.termId === null || record.termId === enrollment.termId)
+    );
+  }
+
+  return (
+    record.programId === enrollment.programId &&
+    (record.termId === null || record.termId === enrollment.termId)
+  );
+};
+
+export interface AnnouncementConversationFacts {
+  readonly archivedAt: Date | null;
+  readonly publishAt: Date;
+  readonly status: string;
+}
+
+export const announcementConversationAvailability = (
+  record: AnnouncementConversationFacts,
+  input: { now: Date; purpose?: "inbox" | "inquiry" | undefined }
+) => {
+  const archived = record.status === "archived" || record.archivedAt !== null;
+
+  const available =
+    record.status === "published" || record.status === "archived";
+
+  return (
+    available &&
+    record.publishAt.getTime() <= input.now.getTime() &&
+    !(input.purpose === "inquiry" && archived)
+  );
+};
+
 export const previewMessageBody = (
   body: string | null | undefined,
   limit = 120
@@ -334,3 +447,182 @@ export type AnnouncementInquiryStartResult =
       readonly value: AnnouncementInquiryThreadResult;
     }
   | { readonly kind: "unavailable"; readonly reason: string };
+
+const authorizedSubject = (input: {
+  audience: InboxAudience | null;
+  category: InboxCategory;
+  contextLabel: string;
+  recordHref: string;
+  subjectId: string;
+  subjectSlug: string;
+  threadTitle: string;
+}) =>
+  ({
+    audience: input.audience,
+    authorized: true,
+    category: input.category,
+    contextLabel: input.contextLabel,
+    recordHref: input.recordHref,
+    subjectId: input.subjectId,
+    subjectSlug: input.subjectSlug,
+    threadTitle: input.threadTitle,
+  }) satisfies InboxSubjectResolution;
+
+export const inboxApplicationSubject = (input: {
+  applicationId: string;
+  applicationSlug: string;
+  audience: InboxAudience | null;
+  companyName: string;
+  positionTitle: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "applications",
+    contextLabel: `${input.companyName} · ${input.positionTitle}`,
+    recordHref: `/student/applications/${input.applicationSlug}`,
+    subjectId: input.applicationId,
+    subjectSlug: input.applicationSlug,
+    threadTitle: `Application · ${input.positionTitle}`,
+  });
+
+export const inboxExternalPlacementSubject = (input: {
+  audience: InboxAudience | null;
+  companyName: string;
+  positionTitle: string;
+  requestId: string;
+  requestSlug: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "applications",
+    contextLabel: `${input.companyName} · ${input.positionTitle}`,
+    recordHref: `/student/external/${input.requestSlug}`,
+    subjectId: input.requestId,
+    subjectSlug: input.requestSlug,
+    threadTitle: `External internship · ${input.companyName}`,
+  });
+
+export const inboxWeeklyReportSubject = (input: {
+  audience: InboxAudience | null;
+  companyName: string;
+  reportId: string;
+  reportSlug: string;
+  weekStartDate: Date;
+}) => {
+  const weekLabel = formatInboxDate(input.weekStartDate);
+
+  return authorizedSubject({
+    audience: input.audience,
+    category: "ojt",
+    contextLabel: `${input.companyName} · Weekly report week of ${weekLabel}`,
+    recordHref: "/student/war",
+    subjectId: input.reportId,
+    subjectSlug: input.reportSlug,
+    threadTitle: `Weekly report review · Week of ${weekLabel}`,
+  });
+};
+
+export const inboxTimeRecordSubject = (input: {
+  audience: InboxAudience | null;
+  companyName: string;
+  recordId: string;
+  recordSlug: string;
+  workDate: Date;
+}) => {
+  const dateLabel = formatInboxDate(input.workDate);
+
+  return authorizedSubject({
+    audience: input.audience,
+    category: "ojt",
+    contextLabel: `${input.companyName} · Time record ${dateLabel}`,
+    recordHref: "/student/time-records",
+    subjectId: input.recordId,
+    subjectSlug: input.recordSlug,
+    threadTitle: `Time record question · ${dateLabel}`,
+  });
+};
+
+export const inboxDocumentSubmissionSubject = (input: {
+  audience: InboxAudience | null;
+  companyName: string;
+  requirementName: string;
+  submissionId: string;
+  submissionSlug: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "ojt",
+    contextLabel: `${input.companyName} · ${input.requirementName}`,
+    recordHref: "/student/requirements",
+    subjectId: input.submissionId,
+    subjectSlug: input.submissionSlug,
+    threadTitle: `Document review · ${input.requirementName}`,
+  });
+
+export const inboxPlacementRequestSubject = (input: {
+  audience: InboxAudience | null;
+  companyName: string;
+  requestId: string;
+  requestSlug: string;
+  requestType: string;
+}) => {
+  const label = placementRequestTypeLabel(input.requestType);
+
+  return authorizedSubject({
+    audience: input.audience,
+    category: "ojt",
+    contextLabel: `${input.companyName} · ${label} request`,
+    recordHref: "/student/requests",
+    subjectId: input.requestId,
+    subjectSlug: input.requestSlug,
+    threadTitle: `${label} request`,
+  });
+};
+
+export const inboxAccountCorrectionSubject = (input: {
+  audience: InboxAudience | null;
+  requestId: string;
+  requestSlug: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "support",
+    contextLabel: `Account correction · ${input.requestSlug}`,
+    recordHref: "/student/requests",
+    subjectId: input.requestId,
+    subjectSlug: input.requestSlug,
+    threadTitle: "Account correction",
+  });
+
+export const inboxCompanyComplaintSubject = (input: {
+  audience: InboxAudience | null;
+  complaintId: string;
+  complaintSlug: string;
+  subject: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "support",
+    contextLabel: `Concern · ${input.subject}`,
+    recordHref: `/student/concerns/${input.complaintSlug}`,
+    subjectId: input.complaintId,
+    subjectSlug: input.complaintSlug,
+    threadTitle: "Concern follow-up",
+  });
+
+export const inboxAnnouncementSubject = (input: {
+  announcementId: string;
+  announcementSlug: string;
+  audience: InboxAudience | null;
+  authorName: string;
+  title: string;
+}) =>
+  authorizedSubject({
+    audience: input.audience,
+    category: "support",
+    contextLabel: `Announcement · ${input.authorName}`,
+    recordHref: `/student/announcements/${encodeURIComponent(input.announcementSlug)}`,
+    subjectId: input.announcementId,
+    subjectSlug: input.announcementSlug,
+    threadTitle: input.title,
+  });
