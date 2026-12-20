@@ -3,7 +3,8 @@ import type {
   InboxMessageRecord,
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
 
 import {
   inboxAudienceUserRowSchema,
@@ -24,16 +25,18 @@ export interface InboxAudienceUserRow {
 
 export const inboxAudienceOf = (userInput: InboxAudienceUserRow | null) => {
   if (userInput === null) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const user = decodeRow(inboxAudienceUserRowSchema, userInput);
-
-  return {
-    name: user.name ?? "Staff member",
-    role: user.role,
-    userId: String(user.id),
-  } satisfies InboxAudience;
+  return Result.map(
+    decodeRowResult(inboxAudienceUserRowSchema, userInput),
+    (user) =>
+      ({
+        name: user.name ?? "Staff member",
+        role: user.role,
+        userId: String(user.id),
+      }) satisfies InboxAudience
+  );
 };
 
 export interface InboxThreadRowRecord {
@@ -63,40 +66,43 @@ export const inboxThreadCandidateOf = (
   threadInput: InboxThreadRowRecord,
   lastReadAt: Date | null,
   unreadCount: number
-) => {
-  const thread = decodeRow(inboxThreadRowRecordSchema, threadInput);
-  const [lastMessage] = thread.threadMessages;
+) =>
+  Result.map(
+    decodeRowResult(inboxThreadRowRecordSchema, threadInput),
+    (thread) => {
+      const [lastMessage] = thread.threadMessages;
 
-  return {
-    createdAt: iso(thread.createdAt),
-    id: String(thread.id),
-    lastMessage:
-      lastMessage === undefined
-        ? null
-        : {
-            body: lastMessage.body,
-            createdAt: iso(lastMessage.createdAt),
-            senderId: String(lastMessage.senderId),
-            senderName: lastMessage.sender.name,
-          },
-    lastReadAt: isoOrNull(lastReadAt),
-    participants: thread.threadParticipants.map((participant) => ({
-      email: participant.user.email,
-      name: participant.user.name,
-      participantRole: participant.participantRole,
-      role: participant.user.role,
-      userId: String(participant.userId),
-    })),
-    slug: thread.slug,
-    status: thread.status,
-    subjectId: String(thread.subjectId),
-    subjectSlug: thread.subjectSlug,
-    subjectType: thread.subjectType,
-    title: thread.title,
-    unreadCount,
-    updatedAt: iso(thread.updatedAt),
-  } satisfies InboxThreadCandidateRecord;
-};
+      return {
+        createdAt: iso(thread.createdAt),
+        id: String(thread.id),
+        lastMessage:
+          lastMessage === undefined
+            ? null
+            : {
+                body: lastMessage.body,
+                createdAt: iso(lastMessage.createdAt),
+                senderId: String(lastMessage.senderId),
+                senderName: lastMessage.sender.name,
+              },
+        lastReadAt: isoOrNull(lastReadAt),
+        participants: thread.threadParticipants.map((participant) => ({
+          email: participant.user.email,
+          name: participant.user.name,
+          participantRole: participant.participantRole,
+          role: participant.user.role,
+          userId: String(participant.userId),
+        })),
+        slug: thread.slug,
+        status: thread.status,
+        subjectId: String(thread.subjectId),
+        subjectSlug: thread.subjectSlug,
+        subjectType: thread.subjectType,
+        title: thread.title,
+        unreadCount,
+        updatedAt: iso(thread.updatedAt),
+      } satisfies InboxThreadCandidateRecord;
+    }
+  );
 
 export interface InboxMessageRowRecord {
   body: string;
@@ -115,22 +121,23 @@ export interface InboxMessageRowRecord {
   }[];
 }
 
-export const inboxMessageRecordOf = (rowInput: InboxMessageRowRecord) => {
-  const row = decodeRow(inboxMessageRowRecordSchema, rowInput);
-
-  return {
-    attachments: row.threadMessageFiles.map((link) => ({
-      fileName: link.file.originalFilename,
-      id: link.file.slug,
-      mimeType: link.file.mimeType,
-      sizeBytes: Number(link.file.sizeBytes),
-    })),
-    body: row.body,
-    createdAt: iso(row.createdAt),
-    id: String(row.id),
-    senderId: String(row.senderId),
-    senderName: row.sender.name,
-    senderRole: row.sender.role,
-    slug: row.slug,
-  } satisfies InboxMessageRecord;
-};
+export const inboxMessageRecordOf = (rowInput: InboxMessageRowRecord) =>
+  Result.map(
+    decodeRowResult(inboxMessageRowRecordSchema, rowInput),
+    (row) =>
+      ({
+        attachments: row.threadMessageFiles.map((link) => ({
+          fileName: link.file.originalFilename,
+          id: link.file.slug,
+          mimeType: link.file.mimeType,
+          sizeBytes: Number(link.file.sizeBytes),
+        })),
+        body: row.body,
+        createdAt: iso(row.createdAt),
+        id: String(row.id),
+        senderId: String(row.senderId),
+        senderName: row.sender.name,
+        senderRole: row.sender.role,
+        slug: row.slug,
+      }) satisfies InboxMessageRecord
+  );

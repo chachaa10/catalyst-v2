@@ -18,9 +18,11 @@ import {
   notificationStatusForJob,
 } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   findNotification,
@@ -46,11 +48,10 @@ const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
     try: run,
   });
 
-const decode = <A>(reason: NotificationDatabaseReason, run: () => A) =>
-  Effect.try({
-    catch: (cause) => asNotificationError(cause, reason),
-    try: run,
-  });
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
 const requireRow = (client: DatabaseClient, id: string) =>
   Effect.gen(function* requireRowEffect() {
@@ -70,7 +71,7 @@ const requireRow = (client: DatabaseClient, id: string) =>
 
     const job = jobs.get(String(record.id)) ?? null;
 
-    return yield* decode("read_notices", () => notificationRowOf(record, job));
+    return yield* decode("read_notices", notificationRowOf(record, job));
   });
 
 const createJobFor = (
@@ -186,7 +187,8 @@ const claimOutboxEventsImpl = (
     const events: NoticeOutboxEvent[] = [];
 
     for (const job of jobs) {
-      const event = yield* decode("read_notice_queue", () =>
+      const event = yield* decode(
+        "read_notice_queue",
         outboxEventOf(job, byId.get(String(job.subjectId)))
       );
 
@@ -255,14 +257,16 @@ const createNotificationImpl = (
         async () => await jobsByNotification(db, [existing.id])
       );
 
-      return yield* decode("create_notice", () =>
+      return yield* decode(
+        "create_notice",
         notificationRowOf(existing, jobs.get(String(existing.id)) ?? null)
       );
     }
 
     const notification = yield* createNotificationRow(db, input);
 
-    return yield* decode("create_notice", () =>
+    return yield* decode(
+      "create_notice",
       notificationRowOf(notification, null)
     );
   });
@@ -396,7 +400,13 @@ const retryNotificationImpl = (
       return yield* notificationConflictError("notice_not_failed");
     }
 
-    const template = templateOfJob(job, current.notificationType);
+    const noticeInput = yield* decode(
+      "resend_notice",
+      Result.all({
+        template: templateOfJob(job, current.notificationType),
+        variables: variablesOfJobPayload(job?.payload),
+      })
+    );
 
     const copied = yield* dbCall(
       "resend_notice",
@@ -415,10 +425,7 @@ const retryNotificationImpl = (
         })
     );
 
-    yield* createJobFor(db, copied, {
-      template,
-      variables: variablesOfJobPayload(job?.payload),
-    });
+    yield* createJobFor(db, copied, noticeInput);
     yield* dbCall("resend_notice", async () => {
       await appendAuditRow(db, {
         action: "notice.resend",
@@ -436,7 +443,8 @@ const retryNotificationImpl = (
       async () => await jobsByNotification(db, [copied.id])
     );
 
-    return yield* decode("resend_notice", () =>
+    return yield* decode(
+      "resend_notice",
       notificationRowOf(copied, refreshed.get(String(copied.id)) ?? null)
     );
   });

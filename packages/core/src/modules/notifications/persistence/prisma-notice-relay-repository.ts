@@ -4,30 +4,45 @@ import type {
   NoticeRelayRepositoryContract,
 } from "@core/modules/notifications/application/ports/notice-relay-repository";
 import { toBigIntId } from "@core/shared/keys";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { notificationSelect } from "./notification-queries";
 import { deliveryJobOf } from "./notification-row-mappers";
 import { asNotificationError } from "./persistence-errors";
 
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
+
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
+
 const claimDueJobsImpl = (
   db: DatabaseClient,
   input: { leaseExpiresAt: Date; limit: number; now: Date }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_notice_queue"),
-    try: async () => {
-      await db.job.updateMany({
-        data: { leaseExpiresAt: null },
-        where: {
-          leaseExpiresAt: { lte: input.now },
-          status: "completed",
-        },
-      });
+  Effect.gen(function* claimDueJobsEffect() {
+    const { jobs: claimedJobs, notifications: jobNotifications } =
+      yield* dbCall("read_notice_queue", async () => {
+        await db.job.updateMany({
+          data: { leaseExpiresAt: null },
+          where: {
+            leaseExpiresAt: { lte: input.now },
+            status: "completed",
+          },
+        });
 
-      const claimed = await db.$queryRaw<{ id: bigint }[]>`
+        const claimed = await db.$queryRaw<{ id: bigint }[]>`
         UPDATE "jobs"
         SET "status" = 'processing'::"JobStatus",
             "lease_expires_at" = ${input.leaseExpiresAt},
@@ -52,46 +67,59 @@ const claimDueJobsImpl = (
         RETURNING "id"
       `;
 
-      if (claimed.length === 0) {
-        return [] satisfies NoticeDeliveryJob[];
-      }
+        if (claimed.length === 0) {
+          return { jobs: [], notifications: [] };
+        }
 
-      const jobs = await db.job.findMany({
-        orderBy: { id: "asc" },
-        select: {
-          attempts: true,
-          completedAt: true,
-          id: true,
-          idempotencyKey: true,
-          lastError: true,
-          leaseExpiresAt: true,
-          payload: true,
-          status: true,
-          subjectId: true,
-        },
-        where: { id: { in: claimed.map((row) => row.id) } },
+        const jobs = await db.job.findMany({
+          orderBy: { id: "asc" },
+          select: {
+            attempts: true,
+            completedAt: true,
+            id: true,
+            idempotencyKey: true,
+            lastError: true,
+            leaseExpiresAt: true,
+            payload: true,
+            status: true,
+            subjectId: true,
+          },
+          where: { id: { in: claimed.map((row) => row.id) } },
+        });
+
+        if (jobs.length === 0) {
+          return { jobs: [], notifications: [] };
+        }
+
+        const notifications = await db.notification.findMany({
+          select: notificationSelect,
+          where: { id: { in: jobs.map((job) => job.subjectId) } },
+        });
+
+        return { jobs, notifications };
       });
 
-      if (jobs.length === 0) {
-        return [] satisfies NoticeDeliveryJob[];
-      }
+    if (claimedJobs.length === 0) {
+      return [] satisfies NoticeDeliveryJob[];
+    }
 
-      const notifications = await db.notification.findMany({
-        select: notificationSelect,
-        where: { id: { in: jobs.map((job) => job.subjectId) } },
-      });
+    const byId = new Map(
+      jobNotifications.map((notification) => [
+        String(notification.id),
+        notification,
+      ])
+    );
 
-      const byId = new Map(
-        notifications.map((notification) => [
-          String(notification.id),
-          notification,
-        ])
-      );
+    const decoded = yield* decode(
+      "read_notice_queue",
+      Result.all(
+        claimedJobs.map((job) =>
+          deliveryJobOf(job, byId.get(String(job.subjectId)))
+        )
+      )
+    );
 
-      return jobs
-        .map((job) => deliveryJobOf(job, byId.get(String(job.subjectId))))
-        .filter((job): job is NoticeDeliveryJob => job !== null);
-    },
+    return decoded.filter((job): job is NoticeDeliveryJob => job !== null);
   });
 
 const recordJobOutcomeImpl = (

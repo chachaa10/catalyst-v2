@@ -6,8 +6,11 @@ import {
 } from "@core/modules/notifications/domain/student-notices-types";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
 import { toBigIntId } from "@core/shared/keys";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
+import type { Result } from "effect";
 import { Effect } from "effect";
 
 import { asNotificationError } from "./persistence-errors";
@@ -15,6 +18,19 @@ import {
   studentNotificationRecordOf,
   studentNotificationRecordsOf,
 } from "./student-notice-row-mappers";
+
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
+
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
 const notificationSelect = {
   body: true,
@@ -33,24 +49,28 @@ const listStudentNotificationsImpl = (
   db: DatabaseClient,
   input: { userId: string }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_notifications"),
-    try: async () => {
-      const userId = toBigIntId(input.userId);
+  Effect.gen(function* listStudentNotificationsEffect() {
+    const userId = toBigIntId(input.userId);
 
-      if (userId === null) {
-        return [] satisfies StudentNotificationRecord[];
-      }
+    if (userId === null) {
+      return [] satisfies StudentNotificationRecord[];
+    }
 
-      const rows = await db.notification.findMany({
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: notificationSelect,
-        take: 500,
-        where: { recipientId: userId },
-      });
+    const rows = yield* dbCall(
+      "read_notifications",
+      async () =>
+        await db.notification.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: notificationSelect,
+          take: 500,
+          where: { recipientId: userId },
+        })
+    );
 
-      return studentNotificationRecordsOf(rows);
-    },
+    return yield* decode(
+      "read_notifications",
+      studentNotificationRecordsOf(rows)
+    );
   });
 
 const findOwnedNotification = async (
@@ -98,13 +118,12 @@ const markStudentNotificationReadImpl = (
     }
 
     if (current.isRead) {
-      return yield* Effect.try({
-        catch: (cause) => asNotificationError(cause, "mark_notification_read"),
-        try: () => ({
-          changed: false,
-          notification: studentNotificationRecordOf(current),
-        }),
-      });
+      const notification = yield* decode(
+        "mark_notification_read",
+        studentNotificationRecordOf(current)
+      );
+
+      return { changed: false, notification };
     }
 
     const updated = yield* Effect.tryPromise({
@@ -117,13 +136,12 @@ const markStudentNotificationReadImpl = (
         }),
     });
 
-    return yield* Effect.try({
-      catch: (cause) => asNotificationError(cause, "mark_notification_read"),
-      try: () => ({
-        changed: true,
-        notification: studentNotificationRecordOf(updated),
-      }),
-    });
+    const notification = yield* decode(
+      "mark_notification_read",
+      studentNotificationRecordOf(updated)
+    );
+
+    return { changed: true, notification };
   });
 
 const markStudentNotificationsReadImpl = (

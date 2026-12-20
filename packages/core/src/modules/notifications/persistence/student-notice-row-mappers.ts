@@ -1,5 +1,6 @@
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
 
 import { studentNotificationRowRecordSchema } from "./notification-row-schemas";
 
@@ -18,22 +19,23 @@ export interface StudentNotificationRowRecord {
 
 export const studentNotificationRecordOf = (
   rowInput: StudentNotificationRowRecord
-) => {
-  const row = decodeRow(studentNotificationRowRecordSchema, rowInput);
-
-  return {
-    body: row.body ?? "",
-    createdAt: row.createdAt.toISOString(),
-    id: row.slug,
-    isRead: row.isRead,
-    notificationType: row.notificationType,
-    readAt: row.readAt?.toISOString() ?? null,
-    subjectSlug: row.subjectSlug,
-    subjectType: row.subjectType,
-    title: row.title,
-  } satisfies StudentNotificationRecord;
-};
+) =>
+  Result.map(
+    decodeRowResult(studentNotificationRowRecordSchema, rowInput),
+    (row) =>
+      ({
+        body: row.body ?? "",
+        createdAt: row.createdAt.toISOString(),
+        id: row.slug,
+        isRead: row.isRead,
+        notificationType: row.notificationType,
+        readAt: row.readAt?.toISOString() ?? null,
+        subjectSlug: row.subjectSlug,
+        subjectType: row.subjectType,
+        title: row.title,
+      }) satisfies StudentNotificationRecord
+  );
 
 export const studentNotificationRecordsOf = (
   rows: readonly StudentNotificationRowRecord[]
-) => rows.map(studentNotificationRecordOf);
+) => Result.all(rows.map(studentNotificationRecordOf));

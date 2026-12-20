@@ -36,9 +36,11 @@ import type {
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
 import { toBigIntId } from "@core/shared/keys";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, pipe, Result, Schema } from "effect";
 
 import {
   inboxAudienceOf,
@@ -50,6 +52,19 @@ import { asNotificationError } from "./persistence-errors";
 
 type InboxRepositoryContract = InboxReadsRepositoryContract &
   InboxWritesRepositoryContract;
+
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
+
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
 const runWithClient = async <A>(
   client: DatabaseClient,
@@ -86,7 +101,7 @@ type InboxSubjectResolver = (
   actorId: bigint,
   identity: IdentityWhere,
   input: ResolveInboxSubjectInput
-) => Promise<InboxSubjectResolution>;
+) => Promise<Result.Result<InboxSubjectResolution, RowDecodeError>>;
 
 const identityWhere = (
   subjectId: string | null,
@@ -242,69 +257,82 @@ const listInboxCandidatesImpl = (
   db: DatabaseClient,
   input: { userId: string }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_conversations"),
-    try: async () => {
-      const userId = toBigIntId(input.userId);
+  Effect.gen(function* listInboxCandidatesEffect() {
+    const userId = toBigIntId(input.userId);
 
-      if (userId === null) {
-        return [] satisfies InboxThreadCandidateRecord[];
-      }
+    if (userId === null) {
+      return [] satisfies InboxThreadCandidateRecord[];
+    }
 
-      const rows = await db.threadParticipant.findMany({
-        orderBy: { joinedAt: "desc" },
-        select: { lastReadAt: true, thread: { select: threadCoreSelect } },
-        where: { userId },
-      });
+    const rows = yield* dbCall(
+      "read_conversations",
+      async () =>
+        await db.threadParticipant.findMany({
+          orderBy: { joinedAt: "desc" },
+          select: { lastReadAt: true, thread: { select: threadCoreSelect } },
+          where: { userId },
+        })
+    );
 
-      return await Promise.all(
-        rows.map(async (row) =>
-          inboxThreadCandidateOf(
-            row.thread,
-            row.lastReadAt,
-            await unreadCountFor(db, {
-              lastReadAt: row.lastReadAt,
-              threadId: row.thread.id,
-              userId,
-            })
+    const results = yield* dbCall(
+      "read_conversations",
+      async () =>
+        await Promise.all(
+          rows.map(async (row) =>
+            inboxThreadCandidateOf(
+              row.thread,
+              row.lastReadAt,
+              await unreadCountFor(db, {
+                lastReadAt: row.lastReadAt,
+                threadId: row.thread.id,
+                userId,
+              })
+            )
           )
         )
-      );
-    },
+    );
+
+    return yield* decode("read_conversations", Result.all(results));
   });
 
 const findInboxThreadImpl = (
   db: DatabaseClient,
   input: { threadSlug: string; userId: string }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_conversation"),
-    try: async () => {
-      const userId = toBigIntId(input.userId);
+  Effect.gen(function* findInboxThreadEffect() {
+    const userId = toBigIntId(input.userId);
 
-      if (userId === null) {
-        return null;
-      }
+    if (userId === null) {
+      return null;
+    }
 
-      const row = await db.threadParticipant.findFirst({
-        select: { lastReadAt: true, thread: { select: threadCoreSelect } },
-        where: { thread: { slug: input.threadSlug }, userId },
-      });
+    const row = yield* dbCall(
+      "read_conversation",
+      async () =>
+        await db.threadParticipant.findFirst({
+          select: { lastReadAt: true, thread: { select: threadCoreSelect } },
+          where: { thread: { slug: input.threadSlug }, userId },
+        })
+    );
 
-      if (row === null) {
-        return null;
-      }
+    if (row === null) {
+      return null;
+    }
 
-      return inboxThreadCandidateOf(
-        row.thread,
-        row.lastReadAt,
+    const unreadCount = yield* dbCall(
+      "read_conversation",
+      async () =>
         await unreadCountFor(db, {
           lastReadAt: row.lastReadAt,
           threadId: row.thread.id,
           userId,
         })
-      );
-    },
+    );
+
+    return yield* decode(
+      "read_conversation",
+      inboxThreadCandidateOf(row.thread, row.lastReadAt, unreadCount)
+    );
   });
 
 const markInboxThreadReadImpl = (
@@ -332,23 +360,27 @@ const listInboxMessagesImpl = (
   db: DatabaseClient,
   input: { threadId: string }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_messages"),
-    try: async () => {
-      const threadId = toBigIntId(input.threadId);
+  Effect.gen(function* listInboxMessagesEffect() {
+    const threadId = toBigIntId(input.threadId);
 
-      if (threadId === null) {
-        return [] satisfies InboxMessageRecord[];
-      }
+    if (threadId === null) {
+      return [] satisfies InboxMessageRecord[];
+    }
 
-      const rows = await db.threadMessage.findMany({
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: messageSelect,
-        where: { threadId },
-      });
+    const rows = yield* dbCall(
+      "read_messages",
+      async () =>
+        await db.threadMessage.findMany({
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: messageSelect,
+          where: { threadId },
+        })
+    );
 
-      return rows.map(inboxMessageRecordOf);
-    },
+    return yield* decode(
+      "read_messages",
+      Result.all(rows.map(inboxMessageRecordOf))
+    );
   });
 
 const resolveInboxSubjectByType = {
@@ -375,16 +407,20 @@ const resolveInboxSubjectByType = {
     });
 
     if (application === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxApplicationSubject({
-      applicationId: String(application.id),
-      applicationSlug: application.slug,
-      audience: inboxAudienceOf(application.posting.company.employerUser),
-      companyName: application.posting.company.registeredName,
-      positionTitle: application.posting.positionTitle,
-    });
+    return Result.map(
+      inboxAudienceOf(application.posting.company.employerUser),
+      (audience) =>
+        inboxApplicationSubject({
+          applicationId: String(application.id),
+          applicationSlug: application.slug,
+          audience,
+          companyName: application.posting.company.registeredName,
+          positionTitle: application.posting.positionTitle,
+        })
+    );
   },
   external_placement_request: async (db, actorId, identity) => {
     const request = await db.externalPlacementRequest.findFirst({
@@ -408,18 +444,20 @@ const resolveInboxSubjectByType = {
     });
 
     if (request === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxExternalPlacementSubject({
-      audience: inboxAudienceOf(
-        request.placement?.adviser ?? request.reviewedByAdviser
-      ),
-      companyName: request.company.registeredName,
-      positionTitle: request.positionTitle,
-      requestId: String(request.id),
-      requestSlug: request.slug,
-    });
+    return Result.map(
+      inboxAudienceOf(request.placement?.adviser ?? request.reviewedByAdviser),
+      (audience) =>
+        inboxExternalPlacementSubject({
+          audience,
+          companyName: request.company.registeredName,
+          positionTitle: request.positionTitle,
+          requestId: String(request.id),
+          requestSlug: request.slug,
+        })
+    );
   },
   weekly_report: async (db, actorId, identity) => {
     const report = await db.weeklyReport.findFirst({
@@ -440,16 +478,18 @@ const resolveInboxSubjectByType = {
     });
 
     if (report === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxWeeklyReportSubject({
-      audience: inboxAudienceOf(report.placement.adviser),
-      companyName: report.placement.company.registeredName,
-      reportId: String(report.id),
-      reportSlug: report.slug,
-      weekStartDate: report.weekStartDate,
-    });
+    return Result.map(inboxAudienceOf(report.placement.adviser), (audience) =>
+      inboxWeeklyReportSubject({
+        audience,
+        companyName: report.placement.company.registeredName,
+        reportId: String(report.id),
+        reportSlug: report.slug,
+        weekStartDate: report.weekStartDate,
+      })
+    );
   },
   time_record: async (db, actorId, identity) => {
     const record = await db.timeRecord.findFirst({
@@ -470,16 +510,18 @@ const resolveInboxSubjectByType = {
     });
 
     if (record === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxTimeRecordSubject({
-      audience: inboxAudienceOf(record.placement.adviser),
-      companyName: record.placement.company.registeredName,
-      recordId: String(record.id),
-      recordSlug: record.slug,
-      workDate: record.workDate,
-    });
+    return Result.map(inboxAudienceOf(record.placement.adviser), (audience) =>
+      inboxTimeRecordSubject({
+        audience,
+        companyName: record.placement.company.registeredName,
+        recordId: String(record.id),
+        recordSlug: record.slug,
+        workDate: record.workDate,
+      })
+    );
   },
   document_submission: async (db, actorId, identity) => {
     const submission = await db.documentSubmission.findFirst({
@@ -503,16 +545,20 @@ const resolveInboxSubjectByType = {
     });
 
     if (submission === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxDocumentSubmissionSubject({
-      audience: inboxAudienceOf(submission.placement.adviser),
-      companyName: submission.placement.company.registeredName,
-      requirementName: submission.requirement.name,
-      submissionId: String(submission.id),
-      submissionSlug: submission.slug,
-    });
+    return Result.map(
+      inboxAudienceOf(submission.placement.adviser),
+      (audience) =>
+        inboxDocumentSubmissionSubject({
+          audience,
+          companyName: submission.placement.company.registeredName,
+          requirementName: submission.requirement.name,
+          submissionId: String(submission.id),
+          submissionSlug: submission.slug,
+        })
+    );
   },
   placement_request: async (db, actorId, identity) => {
     const request = await db.placementChangeRequest.findFirst({
@@ -542,16 +588,18 @@ const resolveInboxSubjectByType = {
       (request.placement.studentId !== actorId &&
         request.requestedById !== actorId)
     ) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxPlacementRequestSubject({
-      audience: inboxAudienceOf(request.placement.adviser),
-      companyName: request.placement.company.registeredName,
-      requestId: String(request.id),
-      requestSlug: request.slug,
-      requestType: request.requestType,
-    });
+    return Result.map(inboxAudienceOf(request.placement.adviser), (audience) =>
+      inboxPlacementRequestSubject({
+        audience,
+        companyName: request.placement.company.registeredName,
+        requestId: String(request.id),
+        requestSlug: request.slug,
+        requestType: request.requestType,
+      })
+    );
   },
   account_correction: async (db, actorId, identity) => {
     const request = await db.accountCorrectionRequest.findFirst({
@@ -571,14 +619,16 @@ const resolveInboxSubjectByType = {
     });
 
     if (request === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxAccountCorrectionSubject({
-      audience: inboxAudienceOf(request.reviewer),
-      requestId: String(request.id),
-      requestSlug: request.slug,
-    });
+    return Result.map(inboxAudienceOf(request.reviewer), (audience) =>
+      inboxAccountCorrectionSubject({
+        audience,
+        requestId: String(request.id),
+        requestSlug: request.slug,
+      })
+    );
   },
   company_complaint: async (db, actorId, identity) => {
     const complaint = await db.companyComplaint.findFirst({
@@ -594,15 +644,17 @@ const resolveInboxSubjectByType = {
     });
 
     if (complaint === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxCompanyComplaintSubject({
-      audience: inboxAudienceOf(complaint.assignedManager),
-      complaintId: String(complaint.id),
-      complaintSlug: complaint.slug,
-      subject: complaint.subject,
-    });
+    return Result.map(inboxAudienceOf(complaint.assignedManager), (audience) =>
+      inboxCompanyComplaintSubject({
+        audience,
+        complaintId: String(complaint.id),
+        complaintSlug: complaint.slug,
+        subject: complaint.subject,
+      })
+    );
   },
   announcement: async (db, actorId, identity, input) => {
     const now = nowOrCurrent(input.now);
@@ -626,7 +678,7 @@ const resolveInboxSubjectByType = {
     });
 
     if (announcement === null) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
     if (
@@ -635,7 +687,7 @@ const resolveInboxSubjectByType = {
         purpose: input.purpose,
       })
     ) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
     const visible = await announcementVisibleToStudent(db, {
@@ -644,16 +696,18 @@ const resolveInboxSubjectByType = {
     });
 
     if (!visible) {
-      return unauthorized();
+      return Result.succeed(unauthorized());
     }
 
-    return inboxAnnouncementSubject({
-      announcementId: String(announcement.id),
-      announcementSlug: announcement.slug,
-      audience: inboxAudienceOf(announcement.author),
-      authorName: announcement.author.name,
-      title: announcement.title,
-    });
+    return Result.map(inboxAudienceOf(announcement.author), (audience) =>
+      inboxAnnouncementSubject({
+        announcementId: String(announcement.id),
+        announcementSlug: announcement.slug,
+        audience,
+        authorName: announcement.author.name,
+        title: announcement.title,
+      })
+    );
   },
 } satisfies Record<string, InboxSubjectResolver>;
 
@@ -665,29 +719,30 @@ const resolveInboxSubjectImpl = (
   db: DatabaseClient,
   input: ResolveInboxSubjectInput
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "check_conversation_record"),
-    try: async () => {
+  Effect.gen(function* resolveInboxSubjectEffect() {
+    const result = yield* dbCall("check_conversation_record", async () => {
       const actorId = toBigIntId(input.actorId);
 
       if (actorId === null) {
-        return unauthorized();
+        return Result.succeed(unauthorized());
       }
 
       const identity = identityWhere(input.subjectId, input.subjectSlug);
 
       if (identity === null) {
-        return unauthorized();
+        return Result.succeed(unauthorized());
       }
 
       const resolve = inboxSubjectResolvers.get(input.subjectType);
 
       if (resolve === undefined) {
-        return unauthorized();
+        return Result.succeed(unauthorized());
       }
 
       return await resolve(db, actorId, identity, input);
-    },
+    });
+
+    return yield* decode("check_conversation_record", result);
   });
 
 const listInboxContextCandidatesImpl = (
@@ -980,6 +1035,89 @@ const threadMessageDataFor = (input: {
   return data;
 };
 
+const createInboxMessageInTransaction = async (
+  tx: DatabaseClient,
+  input: {
+    actorId: string;
+    attachments: InboxAttachmentMetaInput[];
+    body: string;
+    now: Date;
+    slug: string;
+    threadId: string;
+  }
+) => {
+  const actorId = requireBigInt(input.actorId, "student_record_missing");
+
+  const threadId = requireBigInt(input.threadId, "conversation_missing");
+
+  const thread = await tx.communicationThread.findFirst({
+    select: { id: true, status: true },
+    where: {
+      id: threadId,
+      threadParticipants: { some: { userId: actorId } },
+    },
+  });
+
+  if (thread === null) {
+    throw notificationNotFoundError("conversation");
+  }
+
+  if (thread.status !== "open") {
+    throw notificationConflictError("conversation_closed");
+  }
+
+  const existing = await tx.threadMessage.findUnique({
+    select: messageCheckSelect,
+    where: { slug: input.slug },
+  });
+
+  if (existing !== null) {
+    if (existing.threadId === thread.id && existing.senderId === actorId) {
+      return {
+        duplicate: true,
+        message: inboxMessageRecordOf(existing),
+      };
+    }
+
+    throw notificationConflictError("message_save_conflict");
+  }
+
+  const fileIds = await createInboxMessageFiles(tx, actorId, input.attachments);
+
+  const created = await tx.threadMessage.create({
+    data: threadMessageDataFor({
+      actorId,
+      body: input.body,
+      fileIds,
+      now: input.now,
+      slug: input.slug,
+      threadId: thread.id,
+    }),
+    select: messageSelect,
+  });
+
+  await tx.communicationThread.update({
+    data: { updatedAt: input.now },
+    select: { id: true },
+    where: { id: thread.id },
+  });
+
+  await appendAuditRow(tx, {
+    action: "inbox.message.send",
+    actorId: input.actorId,
+    actorRole: "student",
+    metadata: { attachmentCount: input.attachments.length },
+    outcome: "done",
+    targetId: created.slug,
+    targetType: "thread_message",
+  });
+
+  return {
+    duplicate: false,
+    message: inboxMessageRecordOf(created),
+  };
+};
+
 const createInboxMessageImpl = (
   db: DatabaseClient,
   input: {
@@ -991,87 +1129,25 @@ const createInboxMessageImpl = (
     threadId: string;
   }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "send_message"),
-    try: async () =>
-      await runWithClient(db, async (tx) => {
-        const actorId = requireBigInt(input.actorId, "student_record_missing");
-        const threadId = requireBigInt(input.threadId, "conversation_missing");
+  Effect.gen(function* createInboxMessageEffect() {
+    const result = yield* dbCall(
+      "send_message",
+      async () =>
+        await runWithClient(
+          db,
+          async (tx) => await createInboxMessageInTransaction(tx, input)
+        )
+    );
 
-        const thread = await tx.communicationThread.findFirst({
-          select: { id: true, status: true },
-          where: {
-            id: threadId,
-            threadParticipants: { some: { userId: actorId } },
-          },
-        });
+    const { duplicate, message } = result;
 
-        if (thread === null) {
-          throw notificationNotFoundError("conversation");
-        }
-
-        if (thread.status !== "open") {
-          throw notificationConflictError("conversation_closed");
-        }
-
-        const existing = await tx.threadMessage.findUnique({
-          select: messageCheckSelect,
-          where: { slug: input.slug },
-        });
-
-        if (existing !== null) {
-          if (
-            existing.threadId === thread.id &&
-            existing.senderId === actorId
-          ) {
-            return {
-              duplicate: true,
-              message: inboxMessageRecordOf(existing),
-            };
-          }
-
-          throw notificationConflictError("message_save_conflict");
-        }
-
-        const fileIds = await createInboxMessageFiles(
-          tx,
-          actorId,
-          input.attachments
-        );
-
-        const created = await tx.threadMessage.create({
-          data: threadMessageDataFor({
-            actorId,
-            body: input.body,
-            fileIds,
-            now: input.now,
-            slug: input.slug,
-            threadId: thread.id,
-          }),
-          select: messageSelect,
-        });
-
-        await tx.communicationThread.update({
-          data: { updatedAt: input.now },
-          select: { id: true },
-          where: { id: thread.id },
-        });
-
-        await appendAuditRow(tx, {
-          action: "inbox.message.send",
-          actorId: input.actorId,
-          actorRole: "student",
-          metadata: { attachmentCount: input.attachments.length },
-          outcome: "done",
-          targetId: created.slug,
-          targetType: "thread_message",
-        });
-
-        return {
-          duplicate: false,
-          message: inboxMessageRecordOf(created),
-        };
-      }),
+    return yield* decode(
+      "send_message",
+      pipe(
+        message,
+        Result.map((value) => ({ duplicate, message: value }))
+      )
+    );
   });
 
 interface SaveAnnouncementInquiryInput {
@@ -1265,70 +1341,82 @@ const saveAnnouncementInquiryImpl = (
   db: DatabaseClient,
   inquiry: SaveAnnouncementInquiryInput
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "send_question"),
-    try: async () =>
-      await runWithClient(db, async (tx) => {
-        const actorId = requireBigInt(
-          inquiry.actorId,
-          "student_record_missing"
-        );
+  Effect.gen(function* saveAnnouncementInquiryEffect() {
+    const result = yield* dbCall(
+      "send_question",
+      async () =>
+        await runWithClient(db, async (tx) => {
+          const actorId = requireBigInt(
+            inquiry.actorId,
+            "student_record_missing"
+          );
 
-        const audienceId = requireBigInt(
-          inquiry.audience.userId,
-          "staff_record_missing"
-        );
+          const audienceId = requireBigInt(
+            inquiry.audience.userId,
+            "staff_record_missing"
+          );
 
-        const subjectId = requireBigInt(
-          inquiry.subjectId,
-          "announcement_missing"
-        );
+          const subjectId = requireBigInt(
+            inquiry.subjectId,
+            "announcement_missing"
+          );
 
-        const lockKey = `announcement-inquiry:${inquiry.subjectId}:${inquiry.actorId}`;
+          const lockKey = `announcement-inquiry:${inquiry.subjectId}:${inquiry.actorId}`;
 
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`;
 
-        const existingThread = await tx.communicationThread.findFirst({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, slug: true, status: true },
-          where: {
-            subjectId,
-            subjectType: "announcement",
-            threadParticipants: { some: { userId: actorId } },
-          },
-        });
-
-        const existingMessage = await tx.threadMessage.findUnique({
-          select: messageCheckSelect,
-          where: { slug: inquiry.messageSlug },
-        });
-
-        if (existingMessage !== null) {
-          return resolveExistingInquiryMessage({
-            actorId,
-            existingThread,
-            message: existingMessage,
+          const existingThread = await tx.communicationThread.findFirst({
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { id: true, slug: true, status: true },
+            where: {
+              subjectId,
+              subjectType: "announcement",
+              threadParticipants: { some: { userId: actorId } },
+            },
           });
-        }
 
-        if (existingThread !== null) {
-          return await appendInquiryMessage({
+          const existingMessage = await tx.threadMessage.findUnique({
+            select: messageCheckSelect,
+            where: { slug: inquiry.messageSlug },
+          });
+
+          if (existingMessage !== null) {
+            return resolveExistingInquiryMessage({
+              actorId,
+              existingThread,
+              message: existingMessage,
+            });
+          }
+
+          if (existingThread !== null) {
+            return await appendInquiryMessage({
+              actorId,
+              audienceId,
+              existingThread,
+              inquiry,
+              tx,
+            });
+          }
+
+          return await createInquiryThreadWithMessage({
             actorId,
             audienceId,
-            existingThread,
             inquiry,
+            subjectId,
             tx,
           });
-        }
+        })
+    );
 
-        return await createInquiryThreadWithMessage({
-          actorId,
-          audienceId,
-          inquiry,
-          subjectId,
-          tx,
-        });
-      }),
+    const { created, message, slug } = result;
+
+    return yield* decode(
+      "send_question",
+      pipe(
+        message,
+        Result.map((value) => ({ created, message: value, slug }))
+      )
+    );
   });
 
 const findInboxAttachmentImpl = (
