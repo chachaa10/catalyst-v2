@@ -10,7 +10,7 @@ import type {
   WarDayInput,
   WarDecision,
   WarSubmissionStatus,
-} from "../../domain/records-workflow";
+} from "@core/modules/ojt-records/domain/records-workflow";
 
 export interface JournalRow {
   body: string;

@@ -221,6 +221,7 @@ describe("OJT records through the ojt-records facade", () => {
       const student = await makeStudent(db, base);
       const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
       const officialStart = addDaysToDateOnly(weekStart, -14);
+
       const placement = await makePlacement(db, base, student, {
         officialStartDate: officialStart,
         slug: "placement-records",
@@ -373,6 +374,7 @@ describe("OJT records through the ojt-records facade", () => {
       const student = await makeStudent(db, base);
       const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
       const officialStart = addDaysToDateOnly(weekStart, -21);
+
       const placement = await makePlacement(db, base, student, {
         officialStartDate: officialStart,
         slug: "placement-war",
@@ -481,7 +483,7 @@ describe("OJT records through the ojt-records facade", () => {
         progress: {
           narrativeGate: false,
           placementId: "placement-war",
-          targetMinutes: 18000,
+          targetMinutes: 18_000,
         },
         reportsAfterDelete: 0,
         reports: [
