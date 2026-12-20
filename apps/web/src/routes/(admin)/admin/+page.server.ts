@@ -3,8 +3,8 @@ import type { TermDetail } from "@catalyst-v2/core/academics";
 import { expireOffers } from "@catalyst-v2/core/applications";
 import {
   noticeRetrySchema,
+  relayDueNotices,
   retryNotice,
-  sendQueuedNotices,
 } from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
 import { fail, redirect } from "@sveltejs/kit";
@@ -107,7 +107,7 @@ export const actions = {
     }
 
     const delivered = await runServerEffect(
-      sendQueuedNotices({ now: new Date() })
+      relayDueNotices({ now: new Date() })
     );
 
     if (!delivered.ok) {

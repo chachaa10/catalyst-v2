@@ -243,6 +243,27 @@ export const studentNoticeEvent = (input: StudentNoticeInput) => ({
 
 export const noticeRetryDelaysMinutes = [1, 5, 15] as const;
 
+export const noticeLeaseDurationMs = 5 * 60_000;
+
+export const noticeLeaseExpiresAt = (now: Date) =>
+  new Date(now.getTime() + noticeLeaseDurationMs);
+
+export const noticeMaxAttempts = 5;
+
+export const noticeRetryDelayMinutesFor = (attempt: number) => {
+  const index = Math.min(
+    Math.max(attempt - 1, 0),
+    noticeRetryDelaysMinutes.length - 1
+  );
+
+  return noticeRetryDelaysMinutes[index] ?? 15;
+};
+
+export const noticeRetryAt = (input: { attempt: number; now: Date }) =>
+  new Date(
+    input.now.getTime() + noticeRetryDelayMinutesFor(input.attempt) * 60_000
+  );
+
 export const badAddressReason = "bad address";
 
 export const notificationAddressPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;

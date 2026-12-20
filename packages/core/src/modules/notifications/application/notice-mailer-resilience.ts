@@ -20,8 +20,11 @@ export const resilientNoticeMailer = (
   policy: ResiliencePolicy = defaultResiliencePolicy
 ) =>
   ({
-    send: (message) =>
-      withPortResilience(base.send(message), { onTimeout: timedOut, policy }),
+    send: (message, options) =>
+      withPortResilience(base.send(message, options), {
+        onTimeout: timedOut,
+        policy,
+      }),
   }) satisfies NoticeMailerContract;
 
 export const resilientNoticeMailerLayer = (

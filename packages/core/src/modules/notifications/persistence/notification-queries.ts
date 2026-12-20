@@ -26,7 +26,9 @@ export const jobSelect = {
   attempts: true,
   completedAt: true,
   id: true,
+  idempotencyKey: true,
   lastError: true,
+  leaseExpiresAt: true,
   payload: true,
   status: true,
 } as const;
