@@ -5,6 +5,11 @@ import {
   applicationConflictError,
   applicationNotFoundError,
 } from "@core/modules/applications/application/application-errors";
+import {
+  offerAcceptanceBlockedReasonsFor,
+  offerAcceptanceProblemFor,
+  offerResponseConflictFor,
+} from "@core/modules/applications/domain/application-rules";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   appendNoticeOutbox,
@@ -13,6 +18,7 @@ import {
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 
 import type {
@@ -20,9 +26,18 @@ import type {
   OfferAcceptancePreview,
 } from "../domain/application";
 import {
+  adviserNameRowSchema,
+  competingApplicationRowSchema,
+  competingOfferRowSchema,
+  expiredOfferRowSchema,
+  externalRequestSummaryRowSchema,
+  offerStudentInitialRowSchema,
+  outstandingExternalRequestRowSchema,
+  pendingCompetingOfferRowSchema,
+  studentOfferRecordSchema,
+} from "./application-row-schemas";
+import {
   activeEnrollmentFor,
-  eligibilityProblemsForEnrollment,
-  firstEligibilityConflictFor,
   freeSlotsForPosting,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -51,7 +66,7 @@ export interface OfferMutationOutcome {
 
 export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
   await runWithClient(db, async (tx) => {
-    const due = await tx.offer.findMany({
+    const dueInputs = await tx.offer.findMany({
       orderBy: { expiresAt: "asc" },
       select: {
         application: {
@@ -72,9 +87,11 @@ export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
       },
     });
 
-    if (due.length === 0) {
+    if (dueInputs.length === 0) {
       return 0;
     }
+
+    const due = dueInputs.map((row) => decodeRow(expiredOfferRowSchema, row));
 
     let expiredCount = 0;
 
@@ -128,12 +145,18 @@ const readOfferForStudent = async (
   ref: string,
   studentId: bigint
 ) => {
-  const offer = await client.offer.findFirst({
+  const offerInput = await client.offer.findFirst({
     select: studentOfferWithPostingSelect,
     where: slugOrIdWhere(ref),
   });
 
-  if (offer === null || offer.application.studentId !== studentId) {
+  if (offerInput === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  const offer = decodeRow(studentOfferRecordSchema, offerInput);
+
+  if (offer.application.studentId !== studentId) {
     throw applicationNotFoundError("offer");
   }
 
@@ -151,66 +174,18 @@ export const buildOfferPreview = async (
   const placement = await ongoingPlacementFor(client, studentId);
   const freeSlots = await freeSlotsForPosting(client, posting, now, offer.id);
 
-  const blockedReasons: string[] = [];
+  const blockedReasons = offerAcceptanceBlockedReasonsFor({
+    applicationStatus: offer.application.status,
+    enrollment,
+    freeSlots,
+    now,
+    offerExpiresAt: offer.expiresAt,
+    offerStatus: offer.status,
+    ongoingPlacement: placement !== null,
+    posting,
+  });
 
-  if (offer.status !== "pending") {
-    blockedReasons.push("The offer is not open.");
-  }
-
-  if (offer.expiresAt !== null && offer.expiresAt.getTime() <= now.getTime()) {
-    blockedReasons.push("The offer expired.");
-  }
-
-  if (offer.application.status !== "offered") {
-    blockedReasons.push("The application is no longer open.");
-  }
-
-  if (posting.archivedAt !== null) {
-    blockedReasons.push("The posting is no longer open.");
-  }
-
-  if (posting.status !== "published" && posting.status !== "closed") {
-    blockedReasons.push("The posting is not open.");
-  }
-
-  if (
-    posting.company.suspendedAt !== null ||
-    posting.company.status === "suspended"
-  ) {
-    blockedReasons.push("The school suspended recruitment for this company.");
-  } else if (posting.company.status !== "verified") {
-    blockedReasons.push("The company is not verified for recruitment.");
-  }
-
-  if (posting.company.archivedAt !== null) {
-    blockedReasons.push("The company is no longer available.");
-  }
-
-  if (freeSlots < 1) {
-    blockedReasons.push("The posting holds no free slot.");
-  }
-
-  if (placement !== null) {
-    blockedReasons.push("You already hold an ongoing placement.");
-  }
-
-  blockedReasons.push(
-    ...eligibilityProblemsForEnrollment({
-      enrollment,
-      hasPlacement: placement !== null,
-      posting,
-    })
-  );
-
-  if (
-    enrollment === null ||
-    !Number.isInteger(enrollment.program.requiredHoursDefault) ||
-    enrollment.program.requiredHoursDefault <= 0
-  ) {
-    blockedReasons.push("The program has no required hours target.");
-  }
-
-  const competingApplications = await client.application.findMany({
+  const competingApplicationInputs = await client.application.findMany({
     orderBy: { appliedAt: "desc" },
     select: {
       id: true,
@@ -230,9 +205,13 @@ export const buildOfferPreview = async (
     },
   });
 
+  const competingApplications = competingApplicationInputs.map((row) =>
+    decodeRow(competingApplicationRowSchema, row)
+  );
+
   const competingIds = competingApplications.map((row) => row.id);
 
-  const competingOffers =
+  const competingOfferInputs =
     competingIds.length === 0
       ? []
       : await client.offer.findMany({
@@ -258,7 +237,11 @@ export const buildOfferPreview = async (
           },
         });
 
-  const externalRequests = await client.externalPlacementRequest.findMany({
+  const competingOffers = competingOfferInputs.map((row) =>
+    decodeRow(competingOfferRowSchema, row)
+  );
+
+  const externalRequestInputs = await client.externalPlacementRequest.findMany({
     orderBy: { createdAt: "desc" },
     select: {
       company: { select: { registeredName: true } },
@@ -272,8 +255,12 @@ export const buildOfferPreview = async (
     },
   });
 
+  const externalRequests = externalRequestInputs.map((row) =>
+    decodeRow(externalRequestSummaryRowSchema, row)
+  );
+
   return {
-    blockedReasons: [...new Set(blockedReasons)],
+    blockedReasons,
     canAccept: blockedReasons.length === 0,
     competingApplications: competingApplications.map((row) => ({
       companyName: row.posting.company.registeredName,
@@ -310,7 +297,7 @@ export const acceptStudentOffer = async (
   return await runWithClient(db, async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
-    const initial = await tx.offer.findFirst({
+    const initialInput = await tx.offer.findFirst({
       select: {
         application: { select: { postingId: true, studentId: true } },
         id: true,
@@ -318,7 +305,13 @@ export const acceptStudentOffer = async (
       where: slugOrIdWhere(input.offerId),
     });
 
-    if (initial === null || initial.application.studentId !== studentId) {
+    if (initialInput === null) {
+      throw applicationNotFoundError("offer");
+    }
+
+    const initial = decodeRow(offerStudentInitialRowSchema, initialInput);
+
+    if (initial.application.studentId !== studentId) {
       throw applicationNotFoundError("offer");
     }
 
@@ -326,55 +319,19 @@ export const acceptStudentOffer = async (
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);
 
-    const expiredByTime =
-      offer.expiresAt !== null &&
-      offer.expiresAt.getTime() <= input.now.getTime();
+    const responseConflict = offerResponseConflictFor({
+      applicationStatus: offer.application.status,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+    });
 
-    if (
-      offer.status === "expired" ||
-      (offer.status === "pending" && expiredByTime)
-    ) {
-      throw applicationConflictError("offer_expired");
-    }
-
-    if (offer.status !== "pending") {
-      throw applicationConflictError("offer_no_longer_open");
-    }
-
-    if (offer.application.status !== "offered") {
-      throw applicationConflictError("application_no_longer_open");
+    if (responseConflict !== null) {
+      throw applicationConflictError(responseConflict);
     }
 
     const { posting } = offer.application;
-
-    if (posting.archivedAt !== null) {
-      throw applicationConflictError("posting_archived");
-    }
-
-    if (posting.status !== "published" && posting.status !== "closed") {
-      throw applicationConflictError("posting_not_open");
-    }
-
-    if (
-      posting.company.suspendedAt !== null ||
-      posting.company.status === "suspended"
-    ) {
-      throw applicationConflictError("company_suspended");
-    }
-
-    if (posting.company.archivedAt !== null) {
-      throw applicationConflictError("company_unavailable");
-    }
-
-    if (posting.company.status !== "verified") {
-      throw applicationConflictError("company_unverified");
-    }
-
     const existingPlacement = await ongoingPlacementFor(tx, studentId);
-
-    if (existingPlacement !== null) {
-      throw applicationConflictError("ongoing_placement_exists");
-    }
 
     const freeSlots = await freeSlotsForPosting(
       tx,
@@ -383,41 +340,47 @@ export const acceptStudentOffer = async (
       offer.id
     );
 
-    if (freeSlots < 1) {
-      throw applicationConflictError("posting_no_free_slot");
-    }
-
     const enrollment = await activeEnrollmentFor(tx, studentId);
+
+    const problem = offerAcceptanceProblemFor({
+      applicationStatus: offer.application.status,
+      enrollment,
+      freeSlots,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+      ongoingPlacement: existingPlacement !== null,
+      posting,
+    });
+
+    if (problem !== null) {
+      throw applicationConflictError(problem.reason, problem.requiredYearLevel);
+    }
 
     if (enrollment === null) {
       throw applicationConflictError("enrollment_required");
     }
 
-    const eligibilityConflict = firstEligibilityConflictFor({
-      enrollment,
-      hasPlacement: false,
-      posting,
-    });
-
-    if (eligibilityConflict !== null) {
-      throw eligibilityConflict;
-    }
-
     const requiredHours = enrollment.program.requiredHoursDefault;
 
-    if (!Number.isInteger(requiredHours) || requiredHours <= 0) {
+    if (requiredHours === undefined) {
       throw applicationConflictError("program_required_hours_missing");
     }
 
     const adviserId = await resolveAdviserIdFor(tx, enrollment);
 
-    const adviser =
+    const adviserInput =
       adviserId === null
         ? null
         : await tx.user.findUnique({
             select: { name: true },
             where: { id: adviserId },
           });
+
+    const adviser =
+      adviserInput === null
+        ? null
+        : decodeRow(adviserNameRowSchema, adviserInput);
 
     const adviserName = adviser?.name ?? null;
 
@@ -443,7 +406,7 @@ export const acceptStudentOffer = async (
     const companyName = posting.company.registeredName;
     const role = posting.positionTitle;
 
-    const competingApplications = await tx.application.findMany({
+    const competingApplicationInputs = await tx.application.findMany({
       orderBy: { appliedAt: "desc" },
       select: {
         id: true,
@@ -463,9 +426,13 @@ export const acceptStudentOffer = async (
       },
     });
 
+    const competingApplications = competingApplicationInputs.map((row) =>
+      decodeRow(competingApplicationRowSchema, row)
+    );
+
     const competingIds = competingApplications.map((row) => row.id);
 
-    const pendingCompetingOffers =
+    const pendingCompetingOfferInputs =
       competingIds.length === 0
         ? []
         : await tx.offer.findMany({
@@ -489,6 +456,10 @@ export const acceptStudentOffer = async (
               status: "pending",
             },
           });
+
+    const pendingCompetingOffers = pendingCompetingOfferInputs.map((row) =>
+      decodeRow(pendingCompetingOfferRowSchema, row)
+    );
 
     if (pendingCompetingOffers.length > 0) {
       await tx.offer.updateMany({
@@ -543,20 +514,26 @@ export const acceptStudentOffer = async (
       }
     }
 
-    const outstandingRequests = await tx.externalPlacementRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        company: { select: { registeredName: true } },
-        id: true,
-        positionTitle: true,
-        slug: true,
-        status: true,
-      },
-      where: {
-        status: { in: [...outstandingExternalRequestStatuses] },
-        studentId,
-      },
-    });
+    const outstandingRequestInputs = await tx.externalPlacementRequest.findMany(
+      {
+        orderBy: { createdAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          id: true,
+          positionTitle: true,
+          slug: true,
+          status: true,
+        },
+        where: {
+          status: { in: [...outstandingExternalRequestStatuses] },
+          studentId,
+        },
+      }
+    );
+
+    const outstandingRequests = outstandingRequestInputs.map((row) =>
+      decodeRow(outstandingExternalRequestRowSchema, row)
+    );
 
     if (outstandingRequests.length > 0) {
       await tx.externalPlacementRequest.updateMany({
@@ -692,23 +669,15 @@ export const declineStudentOffer = async (
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);
 
-    const expiredByTime =
-      offer.expiresAt !== null &&
-      offer.expiresAt.getTime() <= input.now.getTime();
+    const responseConflict = offerResponseConflictFor({
+      applicationStatus: offer.application.status,
+      now: input.now,
+      offerExpiresAt: offer.expiresAt,
+      offerStatus: offer.status,
+    });
 
-    if (
-      offer.status === "expired" ||
-      (offer.status === "pending" && expiredByTime)
-    ) {
-      throw applicationConflictError("offer_expired");
-    }
-
-    if (offer.status !== "pending") {
-      throw applicationConflictError("offer_no_longer_open");
-    }
-
-    if (offer.application.status !== "offered") {
-      throw applicationConflictError("application_no_longer_open");
+    if (responseConflict !== null) {
+      throw applicationConflictError(responseConflict);
     }
 
     const declined = await tx.offer.updateMany({

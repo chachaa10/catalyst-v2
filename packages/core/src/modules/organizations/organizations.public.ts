@@ -1,3 +1,27 @@
+export {
+  OrganizationsConflictError,
+  OrganizationsDatabaseError,
+  OrganizationsForbiddenError,
+  OrganizationsNotFoundError,
+  OrganizationsValidationError,
+  isOrganizationsError,
+  organizationsConflictError,
+  organizationsDatabaseError,
+  organizationsErrorFromIdentity,
+  organizationsForbiddenError,
+  organizationsNotFoundError,
+  organizationsValidationError,
+} from "./application/organizations-errors";
+
+export type {
+  OrganizationsConflictReason,
+  OrganizationsDatabaseReason,
+  OrganizationsError,
+  OrganizationsForbiddenReason,
+  OrganizationsNotFoundReason,
+  OrganizationsValidationReason,
+} from "./application/organizations-errors";
+
 export { decideCompany } from "./application/decide-company";
 
 export { decideMembership } from "./application/decide-membership";

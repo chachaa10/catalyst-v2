@@ -2,9 +2,11 @@ import type {
   AnnouncementAttachmentAccess,
   AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
-import type { AppError } from "@core/shared/errors";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
+
+import type { PlacementError } from "../placement-errors";
 
 export interface StudentAnnouncementFeed {
   assignedAdviserId: string | null;
@@ -27,27 +29,47 @@ export interface AnnouncementFeedRepositoryContract {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<StudentAnnouncementAcknowledgeResult, AppError>;
+  }) => Effect.Effect<
+    StudentAnnouncementAcknowledgeResult,
+    PlacementError,
+    TransactionService
+  >;
   readonly listStudentAnnouncementFeed: (input: {
     now: Date;
     userId: string;
-  }) => Effect.Effect<StudentAnnouncementFeed, AppError>;
+  }) => Effect.Effect<
+    StudentAnnouncementFeed,
+    PlacementError,
+    TransactionService
+  >;
   readonly markStudentAnnouncementRead: (input: {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<StudentAnnouncementDetail | null, AppError>;
+  }) => Effect.Effect<
+    StudentAnnouncementDetail | null,
+    PlacementError,
+    TransactionService
+  >;
   readonly openStudentAnnouncementAttachment: (input: {
     announcementSlug: string;
     fileSlug: string;
     now: Date;
     userId: string;
-  }) => Effect.Effect<AnnouncementAttachmentAccess, AppError>;
+  }) => Effect.Effect<
+    AnnouncementAttachmentAccess,
+    PlacementError,
+    TransactionService
+  >;
   readonly readStudentAnnouncementDetail: (input: {
     now: Date;
     slug: string;
     userId: string;
-  }) => Effect.Effect<StudentAnnouncementDetail | null, AppError>;
+  }) => Effect.Effect<
+    StudentAnnouncementDetail | null,
+    PlacementError,
+    TransactionService
+  >;
 }
 
 export class AnnouncementFeedRepository extends Context.Service<

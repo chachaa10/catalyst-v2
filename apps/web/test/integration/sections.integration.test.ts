@@ -19,27 +19,16 @@ import {
 } from "@catalyst-v2/core/academics";
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { Database } from "@catalyst-v2/db";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
   closeTestDatabase,
+  outcomeOf,
   seedAdmin,
   withTestDatabase,
-  failureSummary,
 } from "./harness";
 import type { TestSuite } from "./harness";
-
-const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<A, E, R>(
-  effect: Effect.Effect<A, E, R>
-) {
-  return yield* effect.pipe(
-    Effect.match({
-      onFailure: failureSummary,
-      onSuccess: () => ({ code: "ok", message: "" }),
-    })
-  );
-});
 
 type Run = TestSuite["run"];
 

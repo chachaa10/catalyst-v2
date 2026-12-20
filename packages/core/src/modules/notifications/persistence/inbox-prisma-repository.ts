@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type {
-  ParticipantRole,
-  Prisma,
-  ThreadSubjectType,
-} from "@catalyst-v2/db/generated";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
@@ -13,10 +9,22 @@ import {
   notificationValidationError,
 } from "@core/modules/notifications/application/notification-errors";
 import type { NotificationValidationReason } from "@core/modules/notifications/application/notification-errors";
-import type { NotificationsRepository } from "@core/modules/notifications/application/ports/notifications-repository";
+import type { InboxReadsRepositoryContract } from "@core/modules/notifications/application/ports/inbox-reads-repository";
+import type { InboxWritesRepositoryContract } from "@core/modules/notifications/application/ports/inbox-writes-repository";
 import {
-  formatInboxDate,
+  announcementConversationAvailability,
+  announcementMatchesEnrollment,
+  inboxAccountCorrectionSubject,
+  inboxAnnouncementSubject,
+  inboxApplicationSubject,
   inboxCategoryForSubject,
+  inboxCompanyComplaintSubject,
+  inboxDocumentSubmissionSubject,
+  inboxExternalPlacementSubject,
+  inboxParticipantRoleFor,
+  inboxPlacementRequestSubject,
+  inboxTimeRecordSubject,
+  inboxWeeklyReportSubject,
   threadClosedState,
 } from "@core/modules/notifications/domain/inbox-types";
 import type {
@@ -30,28 +38,18 @@ import type {
 import { toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 
+import {
+  inboxAudienceOf,
+  inboxMessageRecordOf,
+  inboxThreadCandidateOf,
+} from "./inbox-row-mappers";
+import { threadSubjectTypeSchema } from "./notification-row-schemas";
 import { asNotificationError } from "./persistence-errors";
 
-type NotificationsRepositoryShape = Parameters<
-  typeof NotificationsRepository.of
->[0];
-
-type InboxRepositoryContract = Pick<
-  NotificationsRepositoryShape,
-  | "createInboxMessage"
-  | "createInboxThread"
-  | "findInboxAttachment"
-  | "findInboxThread"
-  | "findInboxThreadBySubject"
-  | "listInboxCandidates"
-  | "listInboxContextCandidates"
-  | "listInboxMessages"
-  | "markInboxThreadRead"
-  | "resolveInboxSubject"
-  | "saveAnnouncementInquiry"
->;
+type InboxRepositoryContract = InboxReadsRepositoryContract &
+  InboxWritesRepositoryContract;
 
 const runWithClient = async <A>(
   client: DatabaseClient,
@@ -67,11 +65,6 @@ const requireBigInt = (value: string, reason: NotificationValidationReason) => {
 
   return parsed;
 };
-
-const iso = (value: Date) => value.toISOString();
-
-const isoOrNull = (value: Date | null) =>
-  value === null ? null : value.toISOString();
 
 interface IdentityWhere {
   AND?: IdentityWhere[];
@@ -101,24 +94,6 @@ const identityWhere = (
   return null;
 };
 
-const audienceOf = (
-  user: { id: bigint; name: string | null; role: string } | null
-): InboxAudience | null =>
-  user === null
-    ? null
-    : {
-        name: user.name ?? "Staff member",
-        role: user.role,
-        userId: String(user.id),
-      };
-
-interface EnrollmentFacts {
-  programId: bigint;
-  sectionId: bigint | null;
-  termId: bigint;
-  yearLevel: number;
-}
-
 const enrollmentFactsFor = async (db: DatabaseClient, studentId: bigint) =>
   await db.enrollment.findMany({
     select: {
@@ -129,44 +104,6 @@ const enrollmentFactsFor = async (db: DatabaseClient, studentId: bigint) =>
     },
     where: { status: "enrolled", studentId },
   });
-
-const announcementMatchesEnrollment = (
-  record: {
-    programId: bigint | null;
-    scopeType: string;
-    sectionId: bigint | null;
-    termId: bigint | null;
-    yearLevel: number | null;
-  },
-  enrollment: EnrollmentFacts
-) => {
-  if (record.scopeType === "system_wide") {
-    return true;
-  }
-
-  if (record.scopeType === "term") {
-    return record.termId === enrollment.termId;
-  }
-
-  if (record.scopeType === "section") {
-    return (
-      record.sectionId !== null && record.sectionId === enrollment.sectionId
-    );
-  }
-
-  if (record.scopeType === "year_level") {
-    return (
-      record.programId === enrollment.programId &&
-      record.yearLevel === enrollment.yearLevel &&
-      (record.termId === null || record.termId === enrollment.termId)
-    );
-  }
-
-  return (
-    record.programId === enrollment.programId &&
-    (record.termId === null || record.termId === enrollment.termId)
-  );
-};
 
 const announcementVisibleToStudent = async (
   db: DatabaseClient,
@@ -186,50 +123,6 @@ const announcementVisibleToStudent = async (
   return enrollments.some((enrollment) =>
     announcementMatchesEnrollment(input.announcement, enrollment)
   );
-};
-
-const participantRoleFor = (role: string): ParticipantRole => {
-  if (role === "adviser") {
-    return "adviser";
-  }
-
-  if (role === "admin") {
-    return "admin";
-  }
-
-  if (role === "company_manager") {
-    return "company_manager";
-  }
-
-  if (role === "employer") {
-    return "employer";
-  }
-
-  return "reviewer";
-};
-
-const requestTypeLabel = (value: string) => {
-  switch (value) {
-    case "cancellation": {
-      return "Cancellation";
-    }
-
-    case "termination": {
-      return "Termination";
-    }
-
-    case "transfer": {
-      return "Transfer";
-    }
-
-    case "detail_correction": {
-      return "Detail correction";
-    }
-
-    default: {
-      return "Placement";
-    }
-  }
 };
 
 const unauthorized = (): InboxSubjectResolution => ({ authorized: false });
@@ -264,67 +157,6 @@ const threadCoreSelect = {
   title: true,
   updatedAt: true,
 } as const;
-
-interface ThreadRowLike {
-  createdAt: Date;
-  id: bigint;
-  slug: string;
-  status: string;
-  subjectId: bigint;
-  subjectSlug: string | null;
-  subjectType: string;
-  threadMessages: {
-    body: string;
-    createdAt: Date;
-    sender: { name: string };
-    senderId: bigint;
-  }[];
-  threadParticipants: {
-    participantRole: string | null;
-    userId: bigint;
-    user: { email: string; name: string; role: string };
-  }[];
-  title: string | null;
-  updatedAt: Date;
-}
-
-const candidateOf = (
-  thread: ThreadRowLike,
-  lastReadAt: Date | null,
-  unreadCount: number
-): InboxThreadCandidateRecord => {
-  const lastMessage = thread.threadMessages[0];
-
-  return {
-    createdAt: iso(thread.createdAt),
-    id: String(thread.id),
-    lastMessage:
-      lastMessage === undefined
-        ? null
-        : {
-            body: lastMessage.body,
-            createdAt: iso(lastMessage.createdAt),
-            senderId: String(lastMessage.senderId),
-            senderName: lastMessage.sender.name,
-          },
-    lastReadAt: isoOrNull(lastReadAt),
-    participants: thread.threadParticipants.map((participant) => ({
-      email: participant.user.email,
-      name: participant.user.name,
-      participantRole: participant.participantRole,
-      role: participant.user.role,
-      userId: String(participant.userId),
-    })),
-    slug: thread.slug,
-    status: thread.status,
-    subjectId: String(thread.subjectId),
-    subjectSlug: thread.subjectSlug,
-    subjectType: thread.subjectType,
-    title: thread.title,
-    unreadCount,
-    updatedAt: iso(thread.updatedAt),
-  };
-};
 
 const messageSelect = {
   body: true,
@@ -371,39 +203,6 @@ const messageCheckSelect = {
   },
 } as const;
 
-interface MessageRowLike {
-  body: string;
-  createdAt: Date;
-  id: bigint;
-  sender: { name: string; role: string };
-  senderId: bigint;
-  slug: string;
-  threadMessageFiles: {
-    file: {
-      mimeType: string;
-      originalFilename: string;
-      sizeBytes: bigint;
-      slug: string;
-    };
-  }[];
-}
-
-const messageViewOf = (row: MessageRowLike): InboxMessageRecord => ({
-  attachments: row.threadMessageFiles.map((link) => ({
-    fileName: link.file.originalFilename,
-    id: link.file.slug,
-    mimeType: link.file.mimeType,
-    sizeBytes: Number(link.file.sizeBytes),
-  })),
-  body: row.body,
-  createdAt: iso(row.createdAt),
-  id: String(row.id),
-  senderId: String(row.senderId),
-  senderName: row.sender.name,
-  senderRole: row.sender.role,
-  slug: row.slug,
-});
-
 const unreadCountFor = async (
   db: Pick<Database, "threadMessage">,
   input: { lastReadAt: Date | null; threadId: bigint; userId: bigint }
@@ -441,7 +240,7 @@ const listInboxCandidatesImpl = (
 
       return await Promise.all(
         rows.map(async (row) =>
-          candidateOf(
+          inboxThreadCandidateOf(
             row.thread,
             row.lastReadAt,
             await unreadCountFor(db, {
@@ -477,7 +276,7 @@ const findInboxThreadImpl = (
         return null;
       }
 
-      return candidateOf(
+      return inboxThreadCandidateOf(
         row.thread,
         row.lastReadAt,
         await unreadCountFor(db, {
@@ -529,7 +328,7 @@ const listInboxMessagesImpl = (
         where: { threadId },
       });
 
-      return rows.map(messageViewOf);
+      return rows.map(inboxMessageRecordOf);
     },
   });
 
@@ -586,19 +385,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const companyName = application.posting.company.registeredName;
-          const title = application.posting.positionTitle;
-
-          return {
-            audience: audienceOf(application.posting.company.employerUser),
-            authorized: true,
-            category: "applications",
-            contextLabel: `${companyName} · ${title}`,
-            recordHref: `/student/applications/${application.slug}`,
-            subjectId: String(application.id),
-            subjectSlug: application.slug,
-            threadTitle: `Application · ${title}`,
-          } satisfies InboxSubjectResolution;
+          return inboxApplicationSubject({
+            applicationId: String(application.id),
+            applicationSlug: application.slug,
+            audience: inboxAudienceOf(application.posting.company.employerUser),
+            companyName: application.posting.company.registeredName,
+            positionTitle: application.posting.positionTitle,
+          });
         }
 
         case "external_placement_request": {
@@ -626,20 +419,15 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const companyName = request.company.registeredName;
-
-          return {
-            audience: audienceOf(
+          return inboxExternalPlacementSubject({
+            audience: inboxAudienceOf(
               request.placement?.adviser ?? request.reviewedByAdviser
             ),
-            authorized: true,
-            category: "applications",
-            contextLabel: `${companyName} · ${request.positionTitle}`,
-            recordHref: `/student/external/${request.slug}`,
-            subjectId: String(request.id),
-            subjectSlug: request.slug,
-            threadTitle: `External internship · ${companyName}`,
-          } satisfies InboxSubjectResolution;
+            companyName: request.company.registeredName,
+            positionTitle: request.positionTitle,
+            requestId: String(request.id),
+            requestSlug: request.slug,
+          });
         }
 
         case "weekly_report": {
@@ -664,18 +452,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const weekLabel = formatInboxDate(report.weekStartDate);
-
-          return {
-            audience: audienceOf(report.placement.adviser),
-            authorized: true,
-            category: "ojt",
-            contextLabel: `${report.placement.company.registeredName} · Weekly report week of ${weekLabel}`,
-            recordHref: "/student/war",
-            subjectId: String(report.id),
-            subjectSlug: report.slug,
-            threadTitle: `Weekly report review · Week of ${weekLabel}`,
-          } satisfies InboxSubjectResolution;
+          return inboxWeeklyReportSubject({
+            audience: inboxAudienceOf(report.placement.adviser),
+            companyName: report.placement.company.registeredName,
+            reportId: String(report.id),
+            reportSlug: report.slug,
+            weekStartDate: report.weekStartDate,
+          });
         }
 
         case "time_record": {
@@ -700,18 +483,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const dateLabel = formatInboxDate(record.workDate);
-
-          return {
-            audience: audienceOf(record.placement.adviser),
-            authorized: true,
-            category: "ojt",
-            contextLabel: `${record.placement.company.registeredName} · Time record ${dateLabel}`,
-            recordHref: "/student/time-records",
-            subjectId: String(record.id),
-            subjectSlug: record.slug,
-            threadTitle: `Time record question · ${dateLabel}`,
-          } satisfies InboxSubjectResolution;
+          return inboxTimeRecordSubject({
+            audience: inboxAudienceOf(record.placement.adviser),
+            companyName: record.placement.company.registeredName,
+            recordId: String(record.id),
+            recordSlug: record.slug,
+            workDate: record.workDate,
+          });
         }
 
         case "document_submission": {
@@ -742,19 +520,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const companyName = submission.placement.company.registeredName;
-          const requirementName = submission.requirement.name;
-
-          return {
-            audience: audienceOf(submission.placement.adviser),
-            authorized: true,
-            category: "ojt",
-            contextLabel: `${companyName} · ${requirementName}`,
-            recordHref: "/student/requirements",
-            subjectId: String(submission.id),
-            subjectSlug: submission.slug,
-            threadTitle: `Document review · ${requirementName}`,
-          } satisfies InboxSubjectResolution;
+          return inboxDocumentSubmissionSubject({
+            audience: inboxAudienceOf(submission.placement.adviser),
+            companyName: submission.placement.company.registeredName,
+            requirementName: submission.requirement.name,
+            submissionId: String(submission.id),
+            submissionSlug: submission.slug,
+          });
         }
 
         case "placement_request": {
@@ -791,19 +563,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const label = requestTypeLabel(request.requestType);
-          const companyName = request.placement.company.registeredName;
-
-          return {
-            audience: audienceOf(request.placement.adviser),
-            authorized: true,
-            category: "ojt",
-            contextLabel: `${companyName} · ${label} request`,
-            recordHref: "/student/requests",
-            subjectId: String(request.id),
-            subjectSlug: request.slug,
-            threadTitle: `${label} request`,
-          } satisfies InboxSubjectResolution;
+          return inboxPlacementRequestSubject({
+            audience: inboxAudienceOf(request.placement.adviser),
+            companyName: request.placement.company.registeredName,
+            requestId: String(request.id),
+            requestSlug: request.slug,
+            requestType: request.requestType,
+          });
         }
 
         case "account_correction": {
@@ -827,16 +593,11 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          return {
-            audience: audienceOf(request.reviewer),
-            authorized: true,
-            category: "support",
-            contextLabel: `Account correction · ${request.slug}`,
-            recordHref: "/student/requests",
-            subjectId: String(request.id),
-            subjectSlug: request.slug,
-            threadTitle: "Account correction",
-          } satisfies InboxSubjectResolution;
+          return inboxAccountCorrectionSubject({
+            audience: inboxAudienceOf(request.reviewer),
+            requestId: String(request.id),
+            requestSlug: request.slug,
+          });
         }
 
         case "company_complaint": {
@@ -856,16 +617,12 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          return {
-            audience: audienceOf(complaint.assignedManager),
-            authorized: true,
-            category: "support",
-            contextLabel: `Concern · ${complaint.subject}`,
-            recordHref: `/student/concerns/${complaint.slug}`,
-            subjectId: String(complaint.id),
-            subjectSlug: complaint.slug,
-            threadTitle: "Concern follow-up",
-          } satisfies InboxSubjectResolution;
+          return inboxCompanyComplaintSubject({
+            audience: inboxAudienceOf(complaint.assignedManager),
+            complaintId: String(complaint.id),
+            complaintSlug: complaint.slug,
+            subject: complaint.subject,
+          });
         }
 
         case "announcement": {
@@ -893,18 +650,11 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          const archived =
-            announcement.status === "archived" ||
-            announcement.archivedAt !== null;
-
-          const available =
-            announcement.status === "published" ||
-            announcement.status === "archived";
-
           if (
-            !available ||
-            announcement.publishAt.getTime() > now.getTime() ||
-            (input.purpose === "inquiry" && archived)
+            !announcementConversationAvailability(announcement, {
+              now,
+              purpose: input.purpose,
+            })
           ) {
             return unauthorized();
           }
@@ -918,16 +668,13 @@ const resolveInboxSubjectImpl = (
             return unauthorized();
           }
 
-          return {
-            audience: audienceOf(announcement.author),
-            authorized: true,
-            category: "support",
-            contextLabel: `Announcement · ${announcement.author.name}`,
-            recordHref: `/student/announcements/${encodeURIComponent(announcement.slug)}`,
-            subjectId: String(announcement.id),
-            subjectSlug: announcement.slug,
-            threadTitle: announcement.title,
-          } satisfies InboxSubjectResolution;
+          return inboxAnnouncementSubject({
+            announcementId: String(announcement.id),
+            announcementSlug: announcement.slug,
+            audience: inboxAudienceOf(announcement.author),
+            authorName: announcement.author.name,
+            title: announcement.title,
+          });
         }
 
         default: {
@@ -1065,6 +812,14 @@ const findInboxThreadBySubjectImpl = (
         return null;
       }
 
+      const subjectType = Schema.decodeUnknownOption(threadSubjectTypeSchema)(
+        input.subjectType
+      );
+
+      if (Option.isNone(subjectType)) {
+        return null;
+      }
+
       const thread = await db.communicationThread.findFirst({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { slug: true, status: true },
@@ -1072,7 +827,7 @@ const findInboxThreadBySubjectImpl = (
           AND: [
             {
               subjectId,
-              subjectType: input.subjectType as ThreadSubjectType,
+              subjectType: subjectType.value,
             },
             { threadParticipants: { some: { userId } } },
             ...(input.subjectType === "announcement"
@@ -1113,6 +868,14 @@ const createInboxThreadImpl = (
 
         const subjectId = requireBigInt(input.subjectId, "record_missing");
 
+        const subjectType = Schema.decodeUnknownOption(threadSubjectTypeSchema)(
+          input.subjectType
+        );
+
+        if (Option.isNone(subjectType)) {
+          throw notificationValidationError("record_missing");
+        }
+
         const thread = await tx.communicationThread.create({
           data: {
             createdById: actorId,
@@ -1120,7 +883,7 @@ const createInboxThreadImpl = (
             status: "open",
             subjectId,
             subjectSlug: input.subjectSlug,
-            subjectType: input.subjectType as ThreadSubjectType,
+            subjectType: subjectType.value,
             threadParticipants: {
               create: [
                 {
@@ -1130,7 +893,7 @@ const createInboxThreadImpl = (
                 },
                 {
                   lastReadAt: null,
-                  participantRole: participantRoleFor(input.audience.role),
+                  participantRole: inboxParticipantRoleFor(input.audience.role),
                   userId: audienceId,
                 },
               ],
@@ -1204,7 +967,7 @@ const createInboxMessageImpl = (
           ) {
             return {
               duplicate: true,
-              message: messageViewOf(existing),
+              message: inboxMessageRecordOf(existing),
             };
           }
 
@@ -1268,7 +1031,7 @@ const createInboxMessageImpl = (
 
         return {
           duplicate: false,
-          message: messageViewOf(created),
+          message: inboxMessageRecordOf(created),
         };
       }),
   });
@@ -1329,7 +1092,7 @@ const saveAnnouncementInquiryImpl = (
           ) {
             return {
               created: false,
-              message: messageViewOf(existingMessage),
+              message: inboxMessageRecordOf(existingMessage),
               slug: existingThread.slug,
             };
           }
@@ -1349,7 +1112,7 @@ const saveAnnouncementInquiryImpl = (
           await tx.threadParticipant.upsert({
             create: {
               lastReadAt: null,
-              participantRole: participantRoleFor(input.audience.role),
+              participantRole: inboxParticipantRoleFor(input.audience.role),
               threadId: existingThread.id,
               userId: audienceId,
             },
@@ -1392,7 +1155,7 @@ const saveAnnouncementInquiryImpl = (
 
           return {
             created: false,
-            message: messageViewOf(created),
+            message: inboxMessageRecordOf(created),
             slug: existingThread.slug,
           };
         }
@@ -1414,7 +1177,7 @@ const saveAnnouncementInquiryImpl = (
                 },
                 {
                   lastReadAt: null,
-                  participantRole: participantRoleFor(input.audience.role),
+                  participantRole: inboxParticipantRoleFor(input.audience.role),
                   userId: audienceId,
                 },
               ],
@@ -1461,7 +1224,7 @@ const saveAnnouncementInquiryImpl = (
 
         return {
           created: true,
-          message: messageViewOf(created),
+          message: inboxMessageRecordOf(created),
           slug: thread.slug,
         };
       }),

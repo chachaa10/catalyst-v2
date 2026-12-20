@@ -1,8 +1,9 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
+import { inAcademicsTransaction } from "./transaction";
 
 export const assignSectionCourse = Effect.fn("academics.assignSectionCourse")(
   function* assignSectionCourse(input: {
@@ -10,7 +11,7 @@ export const assignSectionCourse = Effect.fn("academics.assignSectionCourse")(
     profileId: string;
     sectionCourseId: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "enrollment",
@@ -19,10 +20,13 @@ export const assignSectionCourse = Effect.fn("academics.assignSectionCourse")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.assignSectionCourse({
-      actorId: input.actor.userId,
-      profileId: input.profileId,
-      sectionCourseId: input.sectionCourseId,
-    });
+    return yield* inAcademicsTransaction(
+      "assign_section_course",
+      repository.assignSectionCourse({
+        actorId: input.actor.userId,
+        profileId: input.profileId,
+        sectionCourseId: input.sectionCourseId,
+      })
+    );
   }
 );

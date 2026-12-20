@@ -1,386 +1,407 @@
-import { authorize } from "@core/modules/identity/identity.public";
+import { weekNumberFor } from "@core/modules/ojt-records/domain/records-workflow";
 import {
-	parseScheduleTimeRange,
-	parseScheduleWeekdays,
-	TimeRecordValidationError,
-	validateTimeEntry,
+  addDaysToDateOnly,
+  dateOnlyToUtc,
+  endOfWeekDateOnly,
+  isValidDateOnly,
+  manilaDateOnly,
+  manilaDateTimeParts,
+  startOfWeekDateOnly,
+  weekdayOfDateOnly,
+} from "@core/modules/ojt-records/domain/time-calendar";
+import {
+  parseScheduleTimeRange,
+  parseScheduleWeekdays,
+  validateTimeEntry,
 } from "@core/modules/ojt-records/domain/time-record";
 import type { TimeIntervalInput } from "@core/modules/ojt-records/domain/time-record";
-import {
-	addDaysToDateOnly,
-	dateOnlyToUtc,
-	endOfWeekDateOnly,
-	isValidDateOnly,
-	manilaDateOnly,
-	manilaDateTimeParts,
-	startOfWeekDateOnly,
-	weekdayOfDateOnly,
-} from "@core/modules/ojt-records/domain/time-calendar";
 import type { Actor } from "@core/shared/actor";
-import { conflictError } from "@core/shared/errors";
-import { weekNumberFor } from "@core/modules/ojt-records/domain/records-workflow";
 import { DateTime, Effect } from "effect";
 
+import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
+import {
+  ojtRecordsConflictError,
+  ojtRecordsValidationError,
+} from "./ojt-records-errors";
 import { TimeRecordRepository } from "./ports/time-record-repository";
 import type {
-	TimePlacementView,
-	TimePrefillView,
-	TimeRecordRowView,
+  TimePlacementView,
+  TimePrefillView,
+  TimeRecordRowView,
 } from "./ports/time-record-repository";
+import { inOjtRecordsTransaction } from "./transaction";
 
 export interface TimeDayView {
-	readonly date: string;
-	readonly excessMinutes: number;
-	readonly isFuture: boolean;
-	readonly isToday: boolean;
-	readonly offSchedule: boolean;
-	readonly records: TimeRecordRowView[];
-	readonly totalRenderedMinutes: number;
+  readonly date: string;
+  readonly excessMinutes: number;
+  readonly isFuture: boolean;
+  readonly isToday: boolean;
+  readonly offSchedule: boolean;
+  readonly records: TimeRecordRowView[];
+  readonly totalRenderedMinutes: number;
 }
 
 export interface TimeWorkspaceBlocked {
-	readonly blockedReason: string;
-	readonly dailyLimitMinutes: number;
-	readonly kind: "blocked";
-	readonly today: string;
+  readonly blockedReason: string;
+  readonly dailyLimitMinutes: number;
+  readonly kind: "blocked";
+  readonly today: string;
 }
 
 export interface TimeWorkspaceReady {
-	readonly blockedReason: string | null;
-	readonly canEdit: boolean;
-	readonly dailyLimitMinutes: number;
-	readonly days: TimeDayView[];
-	readonly kind: "ready";
-	readonly latestRecord: TimePrefillView | null;
-	readonly nextWeek: string;
-	readonly placement: TimePlacementView;
-	readonly prevWeek: string;
-	readonly scheduledWeekdays: readonly number[];
-	readonly selectedDate: string;
-	readonly selectedRecord: TimeRecordRowView | null;
-	readonly today: string;
-	readonly usualSchedule: { endTime: string; startTime: string } | null;
-	readonly weekApprovedMinutes: number;
-	readonly weekEnd: string;
-	readonly weekNumber: number | null;
-	readonly weekStart: string;
-	readonly weekTotalMinutes: number;
+  readonly blockedReason: string | null;
+  readonly canEdit: boolean;
+  readonly dailyLimitMinutes: number;
+  readonly days: TimeDayView[];
+  readonly kind: "ready";
+  readonly latestRecord: TimePrefillView | null;
+  readonly nextWeek: string;
+  readonly placement: TimePlacementView;
+  readonly prevWeek: string;
+  readonly scheduledWeekdays: readonly number[];
+  readonly selectedDate: string;
+  readonly selectedRecord: TimeRecordRowView | null;
+  readonly today: string;
+  readonly usualSchedule: { endTime: string; startTime: string } | null;
+  readonly weekApprovedMinutes: number;
+  readonly weekEnd: string;
+  readonly weekNumber: number | null;
+  readonly weekStart: string;
+  readonly weekTotalMinutes: number;
 }
 
 export type TimeWorkspaceView = TimeWorkspaceBlocked | TimeWorkspaceReady;
 
 const placementBlockedReason = (status: string): string | null => {
-	if (status === "active") {
-		return null;
-	}
+  if (status === "active") {
+    return null;
+  }
 
-	if (status === "inactive") {
-		return "Your placement is paused. Time records are read-only until your adviser resumes it.";
-	}
+  if (status === "inactive") {
+    return "Your placement is paused. Time records are read-only until your adviser resumes it.";
+  }
 
-	if (status === "pending_requirements" || status === "pending_deployment") {
-		return "Your placement is not active yet. Time records open after deployment is confirmed.";
-	}
+  if (status === "pending_requirements" || status === "pending_deployment") {
+    return "Your placement is not active yet. Time records open after deployment is confirmed.";
+  }
 
-	if (status === "completed") {
-		return "This placement is completed. Time records are read-only.";
-	}
+  if (status === "completed") {
+    return "This placement is completed. Time records are read-only.";
+  }
 
-	return "This placement has ended. Time records are read-only.";
+  return "This placement has ended. Time records are read-only.";
+};
+
+const placementConflictReasonFor = (status: string) => {
+  if (status === "inactive") {
+    return "time_placement_paused" as const;
+  }
+
+  if (status === "pending_requirements" || status === "pending_deployment") {
+    return "time_placement_not_deployed" as const;
+  }
+
+  if (status === "completed") {
+    return "time_placement_completed" as const;
+  }
+
+  return "time_placement_ended" as const;
 };
 
 const withExcess = (
-	row: TimeRecordRowView,
-	dailyLimitMinutes: number
+  row: TimeRecordRowView,
+  dailyLimitMinutes: number
 ): TimeRecordRowView => ({
-	...row,
-	excessMinutes: Math.max(0, row.renderedMinutes - dailyLimitMinutes),
+  ...row,
+  excessMinutes: Math.max(0, row.renderedMinutes - dailyLimitMinutes),
 });
 
 export const readTimeWorkspace = Effect.fn("ojt-records.readTimeWorkspace")(
-	function* readTimeWorkspace(input: {
-		actor: Actor;
-		date: string | null;
-		week: string | null;
-	}) {
-		yield* authorize({
-			action: "read",
-			actor: input.actor,
-			resource: "time_entry",
-			targetType: "time_record",
-		});
-		const repository = yield* TimeRecordRepository;
-		const context = yield* repository.readContext({
-			actorId: input.actor.userId,
-		});
-		const today = manilaDateOnly(yield* DateTime.nowAsDate);
+  function* readTimeWorkspace(input: {
+    actor: Actor;
+    date: string | null;
+    week: string | null;
+  }) {
+    yield* authorize({
+      action: "read",
+      actor: input.actor,
+      resource: "time_entry",
+      targetType: "time_record",
+    });
+    const repository = yield* TimeRecordRepository;
 
-		if (context.placement === null) {
-			const blocked: TimeWorkspaceBlocked = {
-				blockedReason:
-					"You do not have a placement yet. Time records open when your placement is active.",
-				dailyLimitMinutes: context.dailyLimitMinutes,
-				kind: "blocked",
-				today,
-			};
+    const context = yield* repository.readContext({
+      actorId: input.actor.userId,
+    });
 
-			return blocked;
-		}
+    const today = manilaDateOnly(yield* DateTime.nowAsDate);
 
-		const placement = context.placement;
-		const requestedWeek = input.week?.trim() ?? "";
-		const currentWeekStart = startOfWeekDateOnly(today);
-		let weekStart = currentWeekStart;
+    if (context.placement === null) {
+      const blocked: TimeWorkspaceBlocked = {
+        blockedReason:
+          "You do not have a placement yet. Time records open when your placement is active.",
+        dailyLimitMinutes: context.dailyLimitMinutes,
+        kind: "blocked",
+        today,
+      };
 
-		if (requestedWeek.length > 0 && isValidDateOnly(requestedWeek)) {
-			weekStart = startOfWeekDateOnly(requestedWeek);
-		} else if (context.latestRecord !== null) {
-			const recentFloor = addDaysToDateOnly(today, -28);
+      return blocked;
+    }
 
-			if (context.latestRecord.workDate >= recentFloor) {
-				weekStart = startOfWeekDateOnly(context.latestRecord.workDate);
-			}
-		}
+    const { placement } = context;
+    const requestedWeek = input.week?.trim() ?? "";
+    const currentWeekStart = startOfWeekDateOnly(today);
+    let weekStart = currentWeekStart;
 
-		const weekEnd = endOfWeekDateOnly(weekStart);
-		const records = (
-			yield* repository.listWeek({
-				actorId: input.actor.userId,
-				placementId: placement.id,
-				weekEnd,
-				weekStart,
-			})
-		).map((row) => withExcess(row, context.dailyLimitMinutes));
-		const scheduledWeekdays = parseScheduleWeekdays(placement.schedule);
-		const recordsByDate = new Map<string, TimeRecordRowView[]>();
+    if (requestedWeek.length > 0 && isValidDateOnly(requestedWeek)) {
+      weekStart = startOfWeekDateOnly(requestedWeek);
+    } else if (context.latestRecord !== null) {
+      const recentFloor = addDaysToDateOnly(today, -28);
 
-		for (const record of records) {
-			const bucket = recordsByDate.get(record.workDate) ?? [];
+      if (context.latestRecord.workDate >= recentFloor) {
+        weekStart = startOfWeekDateOnly(context.latestRecord.workDate);
+      }
+    }
 
-			bucket.push(record);
-			recordsByDate.set(record.workDate, bucket);
-		}
+    const weekEnd = endOfWeekDateOnly(weekStart);
 
-		const days: TimeDayView[] = [];
+    const records = (yield* repository.listWeek({
+      actorId: input.actor.userId,
+      placementId: placement.id,
+      weekEnd,
+      weekStart,
+    })).map((row) => withExcess(row, context.dailyLimitMinutes));
 
-		for (let offset = 0; offset < 7; offset += 1) {
-			const date = addDaysToDateOnly(weekStart, offset);
-			const dayRecords = recordsByDate.get(date) ?? [];
-			const totalRenderedMinutes = dayRecords.reduce(
-				(total, record) => total + record.renderedMinutes,
-				0
-			);
+    const scheduledWeekdays = parseScheduleWeekdays(placement.schedule);
+    const recordsByDate = new Map<string, TimeRecordRowView[]>();
 
-			days.push({
-				date,
-				excessMinutes: Math.max(
-					0,
-					totalRenderedMinutes - context.dailyLimitMinutes
-				),
-				isFuture: date > today,
-				isToday: date === today,
-				offSchedule: !scheduledWeekdays.includes(weekdayOfDateOnly(date)),
-				records: dayRecords,
-				totalRenderedMinutes,
-			});
-		}
+    for (const record of records) {
+      const bucket = recordsByDate.get(record.workDate) ?? [];
 
-		const requestedDate = input.date?.trim() ?? "";
-		let selectedDate = weekStart;
+      bucket.push(record);
+      recordsByDate.set(record.workDate, bucket);
+    }
 
-		if (
-			requestedDate.length > 0 &&
-			isValidDateOnly(requestedDate) &&
-			requestedDate >= weekStart &&
-			requestedDate <= weekEnd
-		) {
-			selectedDate = requestedDate;
-		} else if (today >= weekStart && today <= weekEnd) {
-			selectedDate = today;
-		} else {
-			const firstRecordDay = days.find((day) => day.records.length > 0);
+    const days: TimeDayView[] = [];
 
-			if (firstRecordDay !== undefined) {
-				selectedDate = firstRecordDay.date;
-			}
-		}
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = addDaysToDateOnly(weekStart, offset);
+      const dayRecords = recordsByDate.get(date) ?? [];
 
-		const selectedRecords = recordsByDate.get(selectedDate) ?? [];
-		const selectedRecord = selectedRecords[0] ?? null;
-		const blockedReason = placementBlockedReason(placement.status);
-		const officialStart = placement.officialStartDate;
+      const totalRenderedMinutes = dayRecords.reduce(
+        (total, record) => total + record.renderedMinutes,
+        0
+      );
 
-		const weekNumber =
-			officialStart === null
-				? null
-				: weekNumberFor(
-						dateOnlyToUtc(officialStart),
-						dateOnlyToUtc(weekStart)
-					);
-		const weekTotalMinutes = records.reduce(
-			(total, record) => total + record.renderedMinutes,
-			0
-		);
-		const weekApprovedMinutes = records
-			.filter((record) => record.status === "approved")
-			.reduce((total, record) => total + record.renderedMinutes, 0);
-		const ready: TimeWorkspaceReady = {
-			blockedReason,
-			canEdit: blockedReason === null,
-			dailyLimitMinutes: context.dailyLimitMinutes,
-			days,
-			kind: "ready",
-			latestRecord: context.latestRecord,
-			nextWeek: addDaysToDateOnly(weekStart, 7),
-			placement,
-			prevWeek: addDaysToDateOnly(weekStart, -7),
-			scheduledWeekdays,
-			selectedDate,
-			selectedRecord,
-			today,
-			usualSchedule: parseScheduleTimeRange(placement.schedule),
-			weekApprovedMinutes,
-			weekEnd,
-			weekNumber,
-			weekStart,
-			weekTotalMinutes,
-		};
+      days.push({
+        date,
+        excessMinutes: Math.max(
+          0,
+          totalRenderedMinutes - context.dailyLimitMinutes
+        ),
+        isFuture: date > today,
+        isToday: date === today,
+        offSchedule: !scheduledWeekdays.includes(weekdayOfDateOnly(date)),
+        records: dayRecords,
+        totalRenderedMinutes,
+      });
+    }
 
-		return ready;
-	}
+    const requestedDate = input.date?.trim() ?? "";
+    let selectedDate = weekStart;
+
+    if (
+      requestedDate.length > 0 &&
+      isValidDateOnly(requestedDate) &&
+      requestedDate >= weekStart &&
+      requestedDate <= weekEnd
+    ) {
+      selectedDate = requestedDate;
+    } else if (today >= weekStart && today <= weekEnd) {
+      selectedDate = today;
+    } else {
+      const firstRecordDay = days.find((day) => day.records.length > 0);
+
+      if (firstRecordDay !== undefined) {
+        selectedDate = firstRecordDay.date;
+      }
+    }
+
+    const selectedRecords = recordsByDate.get(selectedDate) ?? [];
+    const selectedRecord = selectedRecords[0] ?? null;
+    const blockedReason = placementBlockedReason(placement.status);
+    const officialStart = placement.officialStartDate;
+
+    const weekNumber =
+      officialStart === null
+        ? null
+        : weekNumberFor(dateOnlyToUtc(officialStart), dateOnlyToUtc(weekStart));
+
+    const weekTotalMinutes = records.reduce(
+      (total, record) => total + record.renderedMinutes,
+      0
+    );
+
+    const weekApprovedMinutes = records
+      .filter((record) => record.status === "approved")
+      .reduce((total, record) => total + record.renderedMinutes, 0);
+
+    const ready: TimeWorkspaceReady = {
+      blockedReason,
+      canEdit: blockedReason === null,
+      dailyLimitMinutes: context.dailyLimitMinutes,
+      days,
+      kind: "ready",
+      latestRecord: context.latestRecord,
+      nextWeek: addDaysToDateOnly(weekStart, 7),
+      placement,
+      prevWeek: addDaysToDateOnly(weekStart, -7),
+      scheduledWeekdays,
+      selectedDate,
+      selectedRecord,
+      today,
+      usualSchedule: parseScheduleTimeRange(placement.schedule),
+      weekApprovedMinutes,
+      weekEnd,
+      weekNumber,
+      weekStart,
+      weekTotalMinutes,
+    };
+
+    return ready;
+  }
 );
 
 export interface TimeSaveUseCaseInput {
-	actor: Actor;
-	breakMinutes?: number | null;
-	endTime?: string | null;
-	entryId?: string | null;
-	excessExplanation?: string | null;
-	intervals: readonly TimeIntervalInput[];
-	mode: "intervals" | "simple";
-	offScheduleExplanation?: string | null;
-	startTime?: string | null;
-	workDate: string;
+  actor: Actor;
+  breakMinutes?: number | null;
+  endTime?: string | null;
+  entryId?: string | null;
+  excessExplanation?: string | null;
+  intervals: readonly TimeIntervalInput[];
+  mode: "intervals" | "simple";
+  offScheduleExplanation?: string | null;
+  startTime?: string | null;
+  workDate: string;
 }
 
 export const saveTimeRecord = Effect.fn("ojt-records.saveTimeRecord")(
-	function* saveTimeRecord(input: TimeSaveUseCaseInput) {
-		const entryId =
-			input.entryId === undefined ||
-			input.entryId === null ||
-			input.entryId.trim().length === 0
-				? null
-				: input.entryId.trim();
+  function* saveTimeRecord(input: TimeSaveUseCaseInput) {
+    const entryId =
+      input.entryId === undefined ||
+      input.entryId === null ||
+      input.entryId.trim().length === 0
+        ? null
+        : input.entryId.trim();
 
-		yield* authorize({
-			action: entryId === null ? "create" : "update",
-			actor: input.actor,
-			resource: "time_entry",
-			targetId: entryId,
-			targetType: "time_record",
-		});
-		const repository = yield* TimeRecordRepository;
-		const context = yield* repository.readContext({
-			actorId: input.actor.userId,
-		});
+    yield* authorize({
+      action: entryId === null ? "create" : "update",
+      actor: input.actor,
+      resource: "time_entry",
+      targetId: entryId,
+      targetType: "time_record",
+    });
+    const repository = yield* TimeRecordRepository;
 
-		if (context.placement === null) {
-			return yield* conflictError(
-				"Time entries need an active placement. Your placement is not active yet."
-			);
-		}
+    const context = yield* repository.readContext({
+      actorId: input.actor.userId,
+    });
 
-		const placement = context.placement;
-		const blockedReason = placementBlockedReason(placement.status);
+    if (context.placement === null) {
+      return yield* ojtRecordsConflictError("time_placement_inactive");
+    }
 
-		if (blockedReason !== null) {
-			return yield* conflictError(blockedReason);
-		}
+    const { placement } = context;
+    const blockedReason = placementBlockedReason(placement.status);
 
-		const now = yield* DateTime.nowAsDate;
-		const today = manilaDateOnly(now);
-		const parts = manilaDateTimeParts(now);
-		const validation = validateTimeEntry({
-			breakMinutes: input.breakMinutes ?? null,
-			dailyLimitMinutes: context.dailyLimitMinutes,
-			endTime: input.endTime ?? null,
-			entryId,
-			excessExplanation: input.excessExplanation ?? "",
-			intervals: input.intervals,
-			mode: input.mode,
-			nowMinute: parts.minuteOfDay,
-			officialCompletionDate: placement.officialCompletionDate,
-			officialStartDate: placement.officialStartDate,
-			offScheduleExplanation: input.offScheduleExplanation ?? "",
-			schedule: placement.schedule,
-			startTime: input.startTime ?? null,
-			today,
-			workDate: input.workDate,
-		});
+    if (blockedReason !== null) {
+      return yield* ojtRecordsConflictError(
+        placementConflictReasonFor(placement.status)
+      );
+    }
 
-		if (validation.problems.length > 0) {
-			const fieldErrors: Record<string, string> = {};
+    const now = yield* DateTime.nowAsDate;
+    const today = manilaDateOnly(now);
+    const parts = manilaDateTimeParts(now);
 
-			for (const problem of validation.problems) {
-				if (fieldErrors[problem.field] === undefined) {
-					fieldErrors[problem.field] = problem.message;
-				}
-			}
+    const validation = validateTimeEntry({
+      breakMinutes: input.breakMinutes ?? null,
+      dailyLimitMinutes: context.dailyLimitMinutes,
+      endTime: input.endTime ?? null,
+      entryId,
+      excessExplanation: input.excessExplanation ?? "",
+      intervals: input.intervals,
+      mode: input.mode,
+      nowMinute: parts.minuteOfDay,
+      officialCompletionDate: placement.officialCompletionDate,
+      officialStartDate: placement.officialStartDate,
+      offScheduleExplanation: input.offScheduleExplanation ?? "",
+      schedule: placement.schedule,
+      startTime: input.startTime ?? null,
+      today,
+      workDate: input.workDate,
+    });
 
-			return yield* new TimeRecordValidationError({
-				code: "VALIDATION",
-				fieldErrors,
-				message:
-					validation.problems[0]?.message ??
-					"Check the time record and try again.",
-			});
-		}
+    if (validation.problems.length > 0) {
+      return yield* ojtRecordsValidationError("time_record_invalid", {
+        issues: validation.problems,
+      });
+    }
 
-		return yield* repository.saveRecord({
-			actorId: input.actor.userId,
-			dailyLimitMinutes: context.dailyLimitMinutes,
-			days: validation.days,
-			entryId,
-			excessExplanation: (input.excessExplanation ?? "").trim(),
-			offScheduleExplanation: (input.offScheduleExplanation ?? "").trim(),
-			placementId: placement.id,
-			workDate: input.workDate,
-		});
-	}
+    return yield* inOjtRecordsTransaction(
+      "save_time_record",
+      repository.saveRecord({
+        actorId: input.actor.userId,
+        dailyLimitMinutes: context.dailyLimitMinutes,
+        days: validation.days,
+        entryId,
+        excessExplanation: (input.excessExplanation ?? "").trim(),
+        offScheduleExplanation: (input.offScheduleExplanation ?? "").trim(),
+        placementId: placement.id,
+        workDate: input.workDate,
+      })
+    );
+  }
 );
 
 export const submitTimeRecord = Effect.fn("ojt-records.submitTimeRecord")(
-	function* submitTimeRecord(input: { actor: Actor; slug: string }) {
-		yield* authorize({
-			action: "update",
-			actor: input.actor,
-			resource: "time_entry",
-			targetId: input.slug,
-			targetType: "time_record",
-		});
-		const repository = yield* TimeRecordRepository;
+  function* submitTimeRecord(input: { actor: Actor; slug: string }) {
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "time_entry",
+      targetId: input.slug,
+      targetType: "time_record",
+    });
+    const repository = yield* TimeRecordRepository;
 
-		return yield* repository.submitRecord({
-			actorId: input.actor.userId,
-			slug: input.slug,
-		});
-	}
+    return yield* inOjtRecordsTransaction(
+      "submit_time_record",
+      repository.submitRecord({
+        actorId: input.actor.userId,
+        slug: input.slug,
+      })
+    );
+  }
 );
 
 export const voidTimeRecord = Effect.fn("ojt-records.voidTimeRecord")(
-	function* voidTimeRecord(input: { actor: Actor; slug: string }) {
-		yield* authorize({
-			action: "update",
-			actor: input.actor,
-			resource: "time_entry",
-			targetId: input.slug,
-			targetType: "time_record",
-		});
-		const repository = yield* TimeRecordRepository;
+  function* voidTimeRecord(input: { actor: Actor; slug: string }) {
+    yield* authorize({
+      action: "update",
+      actor: input.actor,
+      resource: "time_entry",
+      targetId: input.slug,
+      targetType: "time_record",
+    });
+    const repository = yield* TimeRecordRepository;
 
-		return yield* repository.voidRecord({
-			actorId: input.actor.userId,
-			slug: input.slug,
-		});
-	}
+    return yield* inOjtRecordsTransaction(
+      "discard_time_record",
+      repository.voidRecord({
+        actorId: input.actor.userId,
+        slug: input.slug,
+      })
+    );
+  }
 );

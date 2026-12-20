@@ -1,9 +1,16 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import { createAppLayer } from "@catalyst-v2/core/layers";
-import type { AppServices } from "@catalyst-v2/core/layers";
+import type { AppLayerOptions, AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Data, Effect, ManagedRuntime, Predicate, Schema } from "effect";
+import {
+  Data,
+  Effect,
+  ManagedRuntime,
+  Option,
+  Predicate,
+  Schema,
+} from "effect";
 
 import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
@@ -108,9 +115,10 @@ export const closeTestDatabase = async () => {
 const runWithRuntime = async (
   db: Database,
   transactionStarts: () => number,
-  body: (suite: TestSuite) => Promise<void>
+  body: (suite: TestSuite) => Promise<void>,
+  options?: AppLayerOptions
 ) => {
-  const runtime = ManagedRuntime.make(createAppLayer(db));
+  const runtime = ManagedRuntime.make(createAppLayer(db, options));
 
   await Effect.runPromise(
     Effect.ensuring(
@@ -129,7 +137,8 @@ const runWithRuntime = async (
 };
 
 export const withTestDatabase = async (
-  body: (suite: TestSuite) => Promise<void>
+  body: (suite: TestSuite) => Promise<void>,
+  options?: AppLayerOptions
 ) => {
   const program = Effect.tryPromise({
     catch: asHarnessFailure,
@@ -146,7 +155,7 @@ export const withTestDatabase = async (
 
         const proxy = asDatabase(tx);
 
-        await runWithRuntime(proxy.db, proxy.transactionStarts, body);
+        await runWithRuntime(proxy.db, proxy.transactionStarts, body, options);
 
         throw new HarnessFailure({
           cause: new Error("rollback"),
@@ -198,26 +207,25 @@ export const seedAdmin = async (db: Database) => {
   return { actor, institutionId: String(institution.id) };
 };
 
-export const failureSummary = (
-  error: Parameters<typeof mapModuleFailure>[0]
-) => {
+const legacyFailure = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+});
+
+export const failureSummary = (error: unknown) => {
   const mapped = mapModuleFailure(error);
 
   if (mapped !== null) {
     return { code: mapped.code, message: mapped.message };
   }
 
-  if (
-    Predicate.isObject(error) &&
-    "code" in error &&
-    "message" in error &&
-    Schema.is(Schema.String)(error["code"]) &&
-    Schema.is(Schema.String)(error["message"])
-  ) {
-    return { code: error["code"], message: error["message"] };
+  const legacy = Schema.decodeUnknownOption(legacyFailure)(error);
+
+  if (Option.isSome(legacy)) {
+    return { code: legacy.value.code, message: legacy.value.message };
   }
 
-  return { code: "INTERNAL", message: "" };
+  return { code: "UNKNOWN", message: String(error) };
 };
 
 export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<

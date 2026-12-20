@@ -176,3 +176,69 @@ export const studentNoticeMatchesSearch = (
     .toLowerCase()
     .includes(needle);
 };
+
+export const normalizeNoticeSubjectType = (value: string | null) =>
+  value?.trim().toLowerCase() ?? "";
+
+export const studentNoticeRecordPath = (
+  subjectType: string | null,
+  subjectSlug: string
+) => {
+  switch (normalizeNoticeSubjectType(subjectType)) {
+    case "placement": {
+      return "/student/placement";
+    }
+
+    case "weekly_report": {
+      return "/student/war";
+    }
+
+    case "external_placement":
+    case "external_placement_request": {
+      return `/student/external/${subjectSlug}`;
+    }
+
+    case "company_complaint": {
+      return `/student/concerns/${subjectSlug}`;
+    }
+
+    case "account_correction":
+    case "account_correction_request": {
+      return "/student/requests";
+    }
+
+    case "announcement": {
+      return `/student/announcements/${subjectSlug}`;
+    }
+
+    case "application":
+    case "internship_application": {
+      return `/student/applications/${subjectSlug}`;
+    }
+
+    case "offer": {
+      return `/student/offers/${subjectSlug}`;
+    }
+
+    case "requirement":
+    case "document_submission": {
+      return "/student/requirements";
+    }
+
+    case "privacy_request": {
+      return "/student/data-requests";
+    }
+
+    case "placement_request": {
+      return "/student/requests";
+    }
+
+    case "time_record": {
+      return "/student/time-records";
+    }
+
+    default: {
+      return null;
+    }
+  }
+};

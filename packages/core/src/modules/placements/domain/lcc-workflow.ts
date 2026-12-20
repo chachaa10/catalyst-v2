@@ -58,3 +58,33 @@ export const clearanceDecisionIsComplete = (input: {
     ? null
     : "Enter the supervisor name from the acceptance form.";
 };
+
+export type ClearanceDecisionProblemReason =
+  | "reason_too_short"
+  | "clearance_dates_required"
+  | "clearance_end_after_start"
+  | "clearance_supervisor_required";
+
+export const clearanceDecisionProblemReason = (input: {
+  decision: ClearanceDecision;
+  endsAt: Date | null;
+  reason: string;
+  startsAt: Date | null;
+  supervisorName: string;
+}): ClearanceDecisionProblemReason | null => {
+  if (input.decision === "return") {
+    return input.reason.trim().length >= 5 ? null : "reason_too_short";
+  }
+
+  if (!input.startsAt || !input.endsAt) {
+    return "clearance_dates_required";
+  }
+
+  if (input.endsAt.getTime() <= input.startsAt.getTime()) {
+    return "clearance_end_after_start";
+  }
+
+  return input.supervisorName.trim().length > 0
+    ? null
+    : "clearance_supervisor_required";
+};

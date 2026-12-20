@@ -307,18 +307,20 @@ const normalizeStage = (value: string): RequirementStage =>
 export const requirementStageOf = normalizeStage;
 
 export const requirementFormatProfile = (allowedFileFormats: string | null) => {
-  const tokens = (allowedFileFormats ?? "")
+  const tokens = new Set((allowedFileFormats ?? "")
     .toLowerCase()
     .split(/[^a-z0-9]+/u)
-    .filter((token) => token.length > 0);
-  const wantsJpg = tokens.includes("jpg") || tokens.includes("jpeg");
-  const wantsPng = tokens.includes("png");
-  const wantsPdf =
-    tokens.includes("pdf") || (!wantsJpg && !wantsPng);
+    .filter((token) => token.length > 0));
+  const wantsJpg = tokens.has("jpg") || tokens.has("jpeg");
+  const wantsPng = tokens.has("png");
+  const wantsPdf = tokens.has("pdf") || (!wantsJpg && !wantsPng);
+
   const keys = formatKeys.filter((key) =>
     key === "pdf" ? wantsPdf : key === "jpg" ? wantsJpg : wantsPng
   );
+
   const labels = keys.map((key) => formatLabels[key]);
+
   const label =
     labels.length === 0
       ? "PDF"
@@ -340,6 +342,61 @@ export function uploadErrorForAllowedFormats(label: string) {
   return label === "PDF" ? "Upload a PDF file." : `Upload a ${label} file.`;
 }
 
+export type RequirementFileProblemKind =
+  | "file_empty"
+  | "file_failed_safety_check"
+  | "file_infected_scan"
+  | "file_too_large"
+  | "file_type_invalid";
+
+export interface RequirementFileProblemFacts {
+  readonly allowedFormatsLabel: string;
+  readonly kind: RequirementFileProblemKind;
+}
+
+export const requirementFileProblemFacts = (input: {
+  acceptedMimeTypes: readonly string[];
+  allowedFormatsLabel: string;
+  maxBytes: number;
+  mimeType: string;
+  mode: "draft" | "submit";
+  scanStatus: string;
+  sizeBytes: number;
+}) => {
+  if (input.scanStatus === "infected") {
+    return {
+      allowedFormatsLabel: input.allowedFormatsLabel,
+      kind:
+        input.mode === "submit"
+          ? "file_failed_safety_check"
+          : "file_infected_scan",
+    } satisfies RequirementFileProblemFacts;
+  }
+
+  if (!Number.isFinite(input.sizeBytes) || input.sizeBytes <= 0) {
+    return {
+      allowedFormatsLabel: input.allowedFormatsLabel,
+      kind: "file_empty",
+    } satisfies RequirementFileProblemFacts;
+  }
+
+  if (input.sizeBytes > input.maxBytes) {
+    return {
+      allowedFormatsLabel: input.allowedFormatsLabel,
+      kind: "file_too_large",
+    } satisfies RequirementFileProblemFacts;
+  }
+
+  if (!input.acceptedMimeTypes.includes(input.mimeType.toLowerCase())) {
+    return {
+      allowedFormatsLabel: input.allowedFormatsLabel,
+      kind: "file_type_invalid",
+    } satisfies RequirementFileProblemFacts;
+  }
+
+  return null;
+};
+
 export const requirementFileProblem = (input: {
   acceptedMimeTypes: readonly string[];
   allowedFormatsLabel: string;
@@ -349,25 +406,29 @@ export const requirementFileProblem = (input: {
   scanStatus: string;
   sizeBytes: number;
 }): string | null => {
-  if (input.scanStatus === "infected") {
-    return input.mode === "submit"
-      ? "This file failed the safety check. Upload a clean PDF before submitting."
-      : "The file failed the safety scan. Upload another file.";
+  const problem = requirementFileProblemFacts(input);
+
+  if (problem === null) {
+    return null;
   }
 
-  if (!Number.isFinite(input.sizeBytes) || input.sizeBytes <= 0) {
+  if (problem.kind === "file_failed_safety_check") {
+    return "This file failed the safety check. Upload a clean PDF before submitting.";
+  }
+
+  if (problem.kind === "file_infected_scan") {
+    return "The file failed the safety scan. Upload another file.";
+  }
+
+  if (problem.kind === "file_empty") {
     return "The file is empty.";
   }
 
-  if (input.sizeBytes > input.maxBytes) {
+  if (problem.kind === "file_too_large") {
     return "The file is larger than 10 MB.";
   }
 
-  if (!input.acceptedMimeTypes.includes(input.mimeType.toLowerCase())) {
-    return uploadErrorForAllowedFormats(input.allowedFormatsLabel);
-  }
-
-  return null;
+  return uploadErrorForAllowedFormats(problem.allowedFormatsLabel);
 };
 
 const requirementScopeLabel = (scope: RequirementScopeFacts | null) => {
@@ -376,14 +437,13 @@ const requirementScopeLabel = (scope: RequirementScopeFacts | null) => {
   }
 
   const program = scope.programAbbreviation ?? scope.programName;
+
   const parts = [
     scope.sectionName,
     program,
     scope.yearLevel === null ? null : `Year ${scope.yearLevel}`,
     scope.termName,
-  ].filter((part): part is string =>
-    part !== null && part.trim().length > 0
-  );
+  ].filter((part): part is string => part !== null && part.trim().length > 0);
 
   return parts.length > 0 ? parts.join(" · ") : "School-wide";
 };
@@ -414,7 +474,11 @@ export const requirementDateKey = (date: Date) => {
   return `${values.get("year") ?? "1970"}-${values.get("month") ?? "01"}-${values.get("day") ?? "01"}`;
 };
 
-const closedPlacementStatuses = ["cancelled", "completed", "terminated"] as const;
+const closedPlacementStatuses = [
+  "cancelled",
+  "completed",
+  "terminated",
+] as const;
 
 const isClosedPlacement = (status: string) =>
   closedPlacementStatuses.some((value) => value === status);
@@ -425,10 +489,12 @@ export const deriveRequirementHours = (
   const approvedMinutes = placement?.approvedMinutes ?? 0;
   const carryOverMinutes = placement?.carryOverMinutes ?? 0;
   const officialMinutes = approvedMinutes + carryOverMinutes;
+
   const targetMinutes =
     placement !== null && placement.requiredHoursSnapshot > 0
       ? placement.requiredHoursSnapshot * 60
       : null;
+
   const gateOpen =
     placement !== null &&
     targetMinutes !== null &&
@@ -523,10 +589,7 @@ const nextActionFor = (input: {
   statusKey: RequirementStatusKey;
 }): RequirementNextAction | null => {
   if (input.locked) {
-    if (
-      input.placement !== null &&
-      input.statusKey === "not_yet_available"
-    ) {
+    if (input.placement !== null && input.statusKey === "not_yet_available") {
       return { href: "/student/records", label: "Wait for approved hours" };
     }
 
@@ -576,13 +639,18 @@ const deriveRequirementCore = (
   today: string
 ): DerivedRequirementCore => {
   const latestSubmission = requirement.submissions[0] ?? null;
+
   const versions = [...(latestSubmission?.versions ?? [])].toSorted(
     (left, right) => left.versionNo - right.versionNo
   );
+
   const latestVersion = versions.at(-1) ?? null;
+
   const currentVersion =
     versions.find((version) => version.isCurrent) ?? latestVersion;
+
   const rawStatus = latestSubmission?.status ?? null;
+
   const placementClosed =
     placement !== null && isClosedPlacement(placement.status);
 
@@ -595,7 +663,7 @@ const deriveRequirementCore = (
         ? "not_yet_available"
         : "missing";
   } else if (latestSubmission.status === "pending_submission") {
-    statusKey = currentVersion !== null ? "draft" : "missing";
+    statusKey = currentVersion === null ? "missing" : "draft";
   } else if (isKnownSubmissionStatus(latestSubmission.status)) {
     statusKey = latestSubmission.status;
   } else {
@@ -647,12 +715,15 @@ const deriveRequirementCore = (
     statusKey !== "waived";
 
   const actionable = placement !== null && !placementClosed && !locked;
+
   const canUpload =
     actionable &&
     (statusKey === "missing" ||
       statusKey === "draft" ||
       statusKey === "needs_revision");
+
   const canReplace = canUpload && versions.length > 0;
+
   const canRemove =
     actionable &&
     ((statusKey === "draft" &&
@@ -660,6 +731,7 @@ const deriveRequirementCore = (
       latestSubmission.status === "pending_submission" &&
       latestSubmission.submittedAt === null) ||
       (statusKey === "needs_revision" && replacementReady));
+
   const canSubmit =
     actionable &&
     ((statusKey === "draft" && currentVersion !== null) ||
@@ -687,6 +759,7 @@ const deriveRequirementCore = (
   const templates = [...requirement.templates].toSorted(
     (left, right) => right.versionNo - left.versionNo
   );
+
   const templateVersions: RequirementTemplateView[] = templates.map(
     (template) => ({
       fileName: template.fileName,
@@ -697,15 +770,16 @@ const deriveRequirementCore = (
       version: template.versionNo,
     })
   );
-  const template =
-    templateVersions.find((version) => version.ready) ?? null;
-  const templateLocked =
-    isPefRequirement(requirement) && !hours.gateOpen;
+
+  const template = templateVersions.find((version) => version.ready) ?? null;
+  const templateLocked = isPefRequirement(requirement) && !hours.gateOpen;
+
   const templateLockedReason = templateLocked
     ? pefLockedReason(placement, hours)
     : null;
 
   const approvedVersionId = latestSubmission?.approvedVersionId ?? null;
+
   const approvedVersion =
     approvedVersionId === null
       ? null
@@ -802,11 +876,14 @@ const buildInitialFolder = (
   const preDeployment = derived.filter(
     (entry) => entry.requirement.stage === "pre_deployment"
   );
+
   const used = new Set<string>();
+
   const slots: FolderSlotState[] = folderSlots.map((slot) => {
     const bySlug = preDeployment.find(
       (entry) => entry.requirement.slug === slot.slug
     );
+
     const match =
       bySlug ??
       preDeployment.find(
@@ -832,12 +909,14 @@ const buildInitialFolder = (
     used.add(match.requirement.slug);
 
     const { core } = match;
+
     const ready =
       core.statusKey === "approved" ||
       core.statusKey === "submitted" ||
       core.statusKey === "under_review" ||
       core.statusKey === "draft" ||
       (core.statusKey === "needs_revision" && core.replacementReady);
+
     const needsSubmit =
       core.statusKey === "draft" ||
       (core.statusKey === "needs_revision" && core.replacementReady);
@@ -859,8 +938,10 @@ const buildInitialFolder = (
   const readyCount = slots.filter((slot) => slot.ready).length;
   const allReady = slots.every((slot) => slot.ready);
   const anyNeedsSubmit = slots.some((slot) => slot.needsSubmit);
+
   const canSubmitFolder =
     placement !== null && !closed && allReady && anyNeedsSubmit;
+
   const blockedReasons: string[] = [];
 
   if (placement === null) {
@@ -890,7 +971,9 @@ const buildInitialFolder = (
           `${slot.label} was rejected. Request a correction through Help and requests.`
         );
       } else {
-        blockedReasons.push(`${slot.label} is not ready for folder submission.`);
+        blockedReasons.push(
+          `${slot.label} is not ready for folder submission.`
+        );
       }
     }
 
@@ -902,6 +985,7 @@ const buildInitialFolder = (
   }
 
   const baseSummary = `${readyCount} of ${slots.length} initial documents are ready.`;
+
   const folderSummary = canSubmitFolder
     ? `${baseSummary} Submit the folder to send drafts and corrections for review.`
     : baseSummary;
@@ -925,10 +1009,12 @@ export const buildRequirementsList = (input: {
 }): RequirementsListView => {
   const { facts, today } = input;
   const hours = deriveRequirementHours(facts.placement);
+
   const derived = facts.requirements.map((requirement) => ({
     core: deriveRequirementCore(requirement, facts.placement, hours, today),
     requirement,
   }));
+
   const groupItems = new Map<RequirementStage, RequirementListItemView[]>();
 
   for (const stage of requirementStages) {
@@ -980,6 +1066,7 @@ export const buildRequirementDetail = (input: {
   today: string;
 }): RequirementDetailView | null => {
   const { facts, requirementSlug, today } = input;
+
   const requirement = facts.requirements.find(
     (entry) => entry.slug === requirementSlug
   );
@@ -989,8 +1076,16 @@ export const buildRequirementDetail = (input: {
   }
 
   const hours = deriveRequirementHours(facts.placement);
-  const core = deriveRequirementCore(requirement, facts.placement, hours, today);
+
+  const core = deriveRequirementCore(
+    requirement,
+    facts.placement,
+    hours,
+    today
+  );
+
   const profile = requirementFormatProfile(requirement.allowedFileFormats);
+
   const currentVersionView =
     core.currentVersion === null
       ? null

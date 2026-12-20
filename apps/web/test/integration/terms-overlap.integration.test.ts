@@ -4,28 +4,14 @@ import {
   listTerms,
   updateTerm,
 } from "@catalyst-v2/core/academics";
-import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
   closeTestDatabase,
-  failureSummary,
+  outcomeOf,
   seedAdmin,
   withTestDatabase,
 } from "./harness";
-
-const outcomeOf = Effect.fn("test.termOverlapOutcomeOf")(function* outcomeOf<
-  A,
-  E,
-  R,
->(effect: Effect.Effect<A, E, R>) {
-  return yield* effect.pipe(
-    Effect.match({
-      onFailure: failureSummary,
-      onSuccess: () => ({ code: "ok", message: "" }),
-    })
-  );
-});
 
 describe("term date overlap", () => {
   afterAll(async () => {

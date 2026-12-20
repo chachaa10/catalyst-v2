@@ -1,11 +1,12 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { CompanyDecision } from "@core/modules/organizations/domain/company-policy";
 import { needsReason } from "@core/modules/organizations/domain/company-policy";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
+import { organizationsValidationError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
+import { inOrganizationsTransaction } from "./transaction";
 
 const actionFor = (decision: CompanyDecision) => {
   if (decision === "suspend") {
@@ -26,7 +27,7 @@ export const decideCompany = Effect.fn("organizations.decideCompany")(
     decision: CompanyDecision;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: actionFor(input.decision),
       actor: input.actor,
       resource: "company",
@@ -37,17 +38,20 @@ export const decideCompany = Effect.fn("organizations.decideCompany")(
     const reason = input.reason.trim();
 
     if (needsReason(input.decision) && reason.length === 0) {
-      return yield* validationError("The reason is needed.");
+      return yield* organizationsValidationError("reason_required");
     }
 
     const repository = yield* OrganizationsRepository;
 
-    return yield* repository.decideCompany({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: input.companyId,
-      decision: input.decision,
-      reason,
-    });
+    return yield* inOrganizationsTransaction(
+      "decide_company",
+      repository.decideCompany({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        companyId: input.companyId,
+        decision: input.decision,
+        reason,
+      })
+    );
   }
 );

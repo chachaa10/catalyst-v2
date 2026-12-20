@@ -1,7 +1,7 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
 import type { CompanyIdentity } from "./ports/organizations-repository";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
@@ -22,7 +22,7 @@ export const findMatchingCompany = Effect.fn(
   address: string;
   name: string;
 }) {
-  yield* authorize({
+  yield* authorizeOrganizations({
     action: "read",
     actor: input.actor,
     resource: "company",

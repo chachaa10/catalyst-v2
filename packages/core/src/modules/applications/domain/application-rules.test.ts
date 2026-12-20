@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  eligibilityProblemRecordsFor,
+  nextActorFor,
+  offerAcceptanceBlockedReasonsFor,
+  offerAcceptanceProblemFor,
+  offerResponseConflictFor,
+  postingOpenProblemFor,
+} from "./application-rules";
+
+const now = new Date("2026-06-01T00:00:00.000Z");
+
+const posting = {
+  archivedAt: null,
+  company: {
+    archivedAt: null,
+    status: "verified",
+    suspendedAt: null,
+  },
+  deadline: new Date("2026-12-31T00:00:00.000Z"),
+  eligibleAllPrograms: false,
+  postingPrograms: [{ program: { ojtStartYear: 3 }, programId: 10n }],
+  status: "published",
+};
+
+const enrollment = {
+  program: { ojtStartYear: 3, requiredHoursDefault: 300 },
+  programId: 10n,
+  status: "enrolled",
+  term: { status: "active" },
+  yearLevel: 3,
+};
+
+const offer = {
+  applicationStatus: "offered",
+  offerExpiresAt: new Date("2026-06-02T00:00:00.000Z"),
+  offerStatus: "pending",
+};
+
+describe("posting open rule", () => {
+  it("returns null for an open verified posting before the deadline", () => {
+    expect(postingOpenProblemFor({ now, posting })).toBeNull();
+  });
+
+  it("returns the first company problem before a posting problem", () => {
+    expect(
+      postingOpenProblemFor({
+        now,
+        posting: {
+          ...posting,
+          archivedAt: new Date("2026-05-01T00:00:00.000Z"),
+          company: { ...posting.company, status: "suspended" },
+        },
+      })
+    ).toBe("company_suspended");
+  });
+
+  it("rejects a posting after the Philippine deadline end", () => {
+    expect(
+      postingOpenProblemFor({
+        now: new Date("2026-01-01T00:00:00.000Z"),
+        posting: { ...posting, deadline: new Date("2025-12-31T00:00:00.000Z") },
+      })
+    ).toBe("application_deadline_passed");
+  });
+});
+
+describe("eligibility rule", () => {
+  it("accepts a matching enrolled student", () => {
+    expect(
+      eligibilityProblemRecordsFor({
+        enrollment,
+        hasPlacement: false,
+        posting,
+      })
+    ).toStrictEqual([]);
+  });
+
+  it("reports placement, enrollment, program and year level problems", () => {
+    const problems = eligibilityProblemRecordsFor({
+      enrollment: { ...enrollment, programId: 20n, yearLevel: 2 },
+      hasPlacement: true,
+      posting,
+    });
+
+    expect(problems.map((problem) => problem.reason)).toStrictEqual([
+      "ongoing_placement_exists",
+      "posting_program_mismatch",
+      "posting_year_level_too_low",
+    ]);
+    expect(problems.at(-1)?.requiredYearLevel).toBe(3);
+  });
+});
+
+describe("offer response rule", () => {
+  it("accepts an open pending offer for an offered application", () => {
+    expect(offerResponseConflictFor({ ...offer, now })).toBeNull();
+  });
+
+  it("prefers the expired result over the answered result", () => {
+    expect(
+      offerResponseConflictFor({
+        ...offer,
+        now,
+        offerExpiresAt: new Date("2026-05-01T00:00:00.000Z"),
+      })
+    ).toBe("offer_expired");
+  });
+
+  it("rejects an answered offer and a closed application", () => {
+    expect(
+      offerResponseConflictFor({ ...offer, now, offerStatus: "declined" })
+    ).toBe("offer_no_longer_open");
+    expect(
+      offerResponseConflictFor({
+        ...offer,
+        applicationStatus: "closed",
+        now,
+      })
+    ).toBe("application_no_longer_open");
+  });
+});
+
+describe("offer acceptance rule", () => {
+  it("accepts a valid offer when all facts pass", () => {
+    expect(
+      offerAcceptanceProblemFor({
+        applicationStatus: "offered",
+        enrollment,
+        freeSlots: 1,
+        now,
+        offerExpiresAt: offer.offerExpiresAt,
+        offerStatus: "pending",
+        ongoingPlacement: false,
+        posting,
+      })
+    ).toBeNull();
+  });
+
+  it("returns the first blocking fact in rule order", () => {
+    expect(
+      offerAcceptanceProblemFor({
+        applicationStatus: "offered",
+        enrollment,
+        freeSlots: 0,
+        now,
+        offerExpiresAt: offer.offerExpiresAt,
+        offerStatus: "pending",
+        ongoingPlacement: false,
+        posting: {
+          ...posting,
+          archivedAt: new Date("2026-05-01T00:00:00.000Z"),
+        },
+      })
+    ).toStrictEqual({ reason: "posting_archived" });
+  });
+
+  it("reports a missing required hours target after eligibility passes", () => {
+    expect(
+      offerAcceptanceProblemFor({
+        applicationStatus: "offered",
+        enrollment: {
+          ...enrollment,
+          program: { ojtStartYear: 3, requiredHoursDefault: 0 },
+        },
+        freeSlots: 1,
+        now,
+        offerExpiresAt: offer.offerExpiresAt,
+        offerStatus: "pending",
+        ongoingPlacement: false,
+        posting,
+      })
+    ).toStrictEqual({ reason: "program_required_hours_missing" });
+  });
+});
+
+describe("offer acceptance preview rule", () => {
+  it("collects each blocking reason once in display order", () => {
+    expect(
+      offerAcceptanceBlockedReasonsFor({
+        applicationStatus: "offered",
+        enrollment: null,
+        freeSlots: 0,
+        now,
+        offerExpiresAt: new Date("2026-05-01T00:00:00.000Z"),
+        offerStatus: "pending",
+        ongoingPlacement: true,
+        posting,
+      })
+    ).toStrictEqual([
+      "The offer expired.",
+      "The posting holds no free slot.",
+      "You already hold an ongoing placement.",
+      "You must be enrolled in the active term.",
+      "The program has no required hours target.",
+    ]);
+  });
+});
+
+describe("next actor rule", () => {
+  it("asks the student to answer an open offer", () => {
+    expect(nextActorFor({ dbStatus: "offered", interview: null })).toBe(
+      "You — respond to the offer"
+    );
+  });
+
+  it("asks the student to confirm a scheduled interview", () => {
+    expect(
+      nextActorFor({
+        dbStatus: "shortlisted",
+        interview: {
+          confirmed: false,
+          confirmedAt: null,
+          mode: "onsite",
+          notes: null,
+          pendingReschedule: false,
+          rescheduleRequests: [],
+          scheduledAt: "2026-06-03T00:00:00.000Z",
+        },
+      })
+    ).toBe("You — confirm interview attendance");
+  });
+});
