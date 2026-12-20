@@ -8,7 +8,7 @@ import {
 	saveRequirementDraftFormSchema,
 	submitRequirement,
 	submitRequirementFolder,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/requirements";
 import type {
 	RequirementFolderSubmitResult,
 	RequirementRemoveResult,

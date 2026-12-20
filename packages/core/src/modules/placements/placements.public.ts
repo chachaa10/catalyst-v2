@@ -21,17 +21,6 @@ export {
   requestClearance,
 } from "./application/clearance";
 
-export {
-  deleteFolderDraft,
-  readFolderDraft,
-  saveFolderDraft,
-} from "./application/folder-draft";
-
-export type {
-  FolderDraftHeldReason,
-  FolderDraftRead,
-} from "./application/folder-draft";
-
 export { reassignPlacementAdviser } from "./application/reassign-placement";
 
 export {
@@ -172,13 +161,8 @@ export type {
   ClearanceDetail,
   ClearanceEvidenceInput,
   ClearanceRow,
-  FolderDraftFileRow,
-  FolderDraftFiles,
-  FolderDraftRoute,
-  FolderDraftRow,
+  OutsideHostInput,
 } from "./application/ports/placement-workflow-repository";
-
-export { folderDraftRoutes } from "./application/ports/placement-workflow-repository";
 
 export type {
   ClearanceDecision,
@@ -201,6 +185,7 @@ export {
   clearanceEvidenceSchema,
   clearanceStatusSchema,
   decideClearanceSchema,
+  requestClearanceSchema,
 } from "./placement-workflow.contract";
 
 export type {
@@ -283,90 +268,6 @@ export type {
 export { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository";
 
 export { RecordsPlacementRepository } from "./application/ports/records-placement-repository";
-
-export {
-  listStudentRequirements,
-  readStudentRequirement,
-} from "./application/requirements-read";
-
-export {
-  openRequirementTemplate,
-  removeRequirementDraft,
-  saveRequirementDraft,
-  submitRequirement,
-  submitRequirementFolder,
-} from "./application/requirements-submit";
-
-export { StudentRequirementsRepository } from "./application/ports/requirements-repository";
-
-export type {
-  InitialFolderItemView,
-  InitialFolderKind,
-  InitialFolderView,
-  RequirementApprovedVersionView,
-  RequirementDetailView,
-  RequirementEnrollmentFacts,
-  RequirementFeedbackView,
-  RequirementGroupView,
-  RequirementHoursView,
-  RequirementListItemView,
-  RequirementNextAction,
-  RequirementPlacementFacts,
-  RequirementStage,
-  RequirementStatusKey,
-  RequirementSubmissionFacts,
-  RequirementTemplateFacts,
-  RequirementTemplateFileFact,
-  RequirementTemplateView,
-  RequirementUploadFileFact,
-  RequirementVersionView,
-  RequirementsListView,
-  StudentRequirementsFacts,
-} from "./domain/requirements-view";
-
-export {
-  buildRequirementDetail,
-  buildRequirementsList,
-  deriveRequirementHours,
-  isPefRequirement,
-  requirementDateKey,
-  requirementFormatProfile,
-  requirementMinutesLabel,
-  requirementStageLabels,
-  requirementStages,
-  requirementStatusLabels,
-  requirementStatuses,
-  uploadErrorForAllowedFormats,
-} from "./domain/requirements-view";
-
-export {
-  requirementSlugFormSchema,
-  requirementSlugSchema,
-  requirementTemplateParamsSchema,
-  requirementVersionSchema,
-  saveRequirementDraftFormSchema,
-} from "./requirements.contract";
-
-export type {
-  RequirementSlugForm,
-  RequirementTemplateParams,
-  SaveRequirementDraftForm,
-} from "./requirements.contract";
-
-export { discardRequirementUpload } from "./application/requirements-submit";
-
-export type { DiscardRequirementUploadResult } from "./application/requirements-submit";
-
-export {
-  discardRequirementUploadSchema,
-  requirementDocumentIdSchema,
-} from "./requirements.contract";
-
-export type { DiscardRequirementUploadForm } from "./requirements.contract";
-
-export { requirementFileProblem } from "./domain/requirements-view";
-
-export type { RequirementScopeFacts } from "./domain/requirements-view";
 
 export { createExternalRegistrationService } from "./application/external-registration";
 

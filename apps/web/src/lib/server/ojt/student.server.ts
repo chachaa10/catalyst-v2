@@ -2,7 +2,6 @@ import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   clearanceEvidenceKinds,
-  deleteFolderDraft as deleteFolderDraftCore,
   isOjtTemplateKind,
   listClearances,
   listNarrativeHistory,
@@ -11,12 +10,15 @@ import {
   listWarSubmissions,
   listWarWeeks,
   openOjtTemplate,
-  readFolderDraft as readFolderDraftCore,
   readStudentPlacement,
   readWarWeek,
   requestClearance,
-  saveFolderDraft as saveFolderDraftCore,
 } from "@catalyst-v2/core/placements";
+import {
+  deleteFolderDraft as deleteFolderDraftCore,
+  readFolderDraft as readFolderDraftCore,
+  saveFolderDraft as saveFolderDraftCore,
+} from "@catalyst-v2/core/requirements";
 import {
   deleteJournalEntry as deleteJournalEntryCore,
   deleteWarDraft as deleteWarDraftCore,

@@ -5,7 +5,7 @@ import {
   requirementDateKey,
   type RequirementDetailView,
   type RequirementsListView,
-} from "@core/modules/placements/domain/requirements-view";
+} from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
 import { forbiddenError, notFoundError } from "@core/shared/errors";
 import { DateTime, Effect } from "effect";

@@ -20,31 +20,6 @@ export interface OutsideHostInput {
   name: string;
 }
 
-export const folderDraftRoutes = ["portal", "outside"] as const;
-
-export type FolderDraftRoute = (typeof folderDraftRoutes)[number];
-
-export interface FolderDraftFileRow {
-  documentId: string;
-  fileName: string;
-  kind: ClearanceEvidenceKind;
-  sizeBytes: number;
-}
-
-export interface FolderDraftRow {
-  files: FolderDraftFileRow[];
-  outsideCompanyAddress: string | null;
-  outsideCompanyName: string | null;
-  route: FolderDraftRoute | null;
-  savedAt: string;
-}
-
-export interface FolderDraftFiles {
-  companyAcceptance: string | null;
-  memorandum: string | null;
-  statementOfCoResponsibility: string | null;
-}
-
 interface ClearanceEvidenceRow {
   documentId: string;
   fileName: string;
@@ -98,16 +73,10 @@ export interface PlacementWorkflowRepositoryContract {
     startsAt: string | null;
     supervisorName: string;
   }) => Effect.Effect<ClearanceDetail, AppError>;
-  readonly deleteFolderDraft: (input: {
-    actorId: string;
-  }) => Effect.Effect<{ removed: boolean }, AppError>;
   readonly listClearances: (input: {
     actor: Actor;
     status?: ClearanceStatus;
   }) => Effect.Effect<ClearanceRow[], AppError>;
-  readonly readFolderDraft: (input: {
-    actorId: string;
-  }) => Effect.Effect<FolderDraftRow | null, AppError>;
   readonly reassignAdviser: (input: {
     actorId: string;
     actorRole: string;
@@ -121,13 +90,6 @@ export interface PlacementWorkflowRepositoryContract {
     evidence: readonly ClearanceEvidenceInput[];
     outsideHost: OutsideHostInput | null;
   }) => Effect.Effect<ClearanceDetail, AppError>;
-  readonly saveFolderDraft: (input: {
-    actorId: string;
-    files: FolderDraftFiles;
-    outsideCompanyAddress: string | null;
-    outsideCompanyName: string | null;
-    route: FolderDraftRoute | null;
-  }) => Effect.Effect<FolderDraftRow, AppError>;
 }
 
 export class PlacementWorkflowRepository extends Context.Service<

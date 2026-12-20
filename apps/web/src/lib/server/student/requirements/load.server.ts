@@ -1,7 +1,7 @@
 import {
 	listStudentRequirements,
 	readStudentRequirement,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/requirements";
 import type { Actor } from "@catalyst-v2/core/identity";
 
 import type {
