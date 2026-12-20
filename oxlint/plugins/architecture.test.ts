@@ -74,6 +74,47 @@ tester.run(
 );
 
 tester.run(
+  "persistence-no-raw-writes",
+  architecture.rules["persistence-no-raw-writes"],
+  {
+    valid: [
+      {
+        code: 'import { appendAuditRow } from "@core/modules/audit/audit.public";',
+        filename:
+          "/repo/packages/core/src/modules/audit/persistence/repo.ts",
+      },
+      {
+        code: 'import { appendNoticeOutbox } from "@catalyst-v2/core/notifications";',
+        filename:
+          "/repo/packages/core/src/modules/notifications/persistence/repo.ts",
+      },
+      {
+        code: 'import { recordAuditEvent } from "@core/modules/audit/audit.public";',
+        filename: persistenceFile,
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { appendAuditRow } from "@core/modules/audit/audit.public";',
+        filename: persistenceFile,
+        errors: [{ messageId: "rawWrite" }],
+      },
+      {
+        code: 'import { appendNoticeOutbox } from "@catalyst-v2/core/notifications";',
+        filename:
+          "/repo/packages/core/src/modules/placements/persistence/repo.ts",
+        errors: [{ messageId: "rawWrite" }],
+      },
+      {
+        code: 'export { appendAuditRow } from "../../audit/audit.public";',
+        filename: persistenceFile,
+        errors: [{ messageId: "rawWrite" }],
+      },
+    ],
+  }
+);
+
+tester.run(
   "application-no-persistence",
   architecture.rules["application-no-persistence"],
   {

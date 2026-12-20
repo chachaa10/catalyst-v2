@@ -102,6 +102,83 @@ const persistencePublicImports = defineRule({
   },
 });
 
+const rawWriteHelpers = new Set(["appendAuditRow", "appendNoticeOutbox"]);
+
+const writeHelperModuleOf = (filename, source) => {
+  const publicPrefix = "@catalyst-v2/core/";
+
+  if (source.startsWith(publicPrefix)) {
+    return source.slice(publicPrefix.length).split("/")[0];
+  }
+
+  const resolved = resolveCoreSource(filename, source);
+
+  if (resolved === null) {
+    return null;
+  }
+
+  return /(?:^|\/)modules\/(?<moduleName>[^/]+)\//u.exec(resolved)?.groups
+    ?.moduleName ?? null;
+};
+
+const persistenceNoRawWrites = defineRule({
+  create(context) {
+    const info = moduleLayerOf(context.physicalFilename);
+
+    if (info === null || info.layer !== "persistence") {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = node.source?.value;
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const targetModule = writeHelperModuleOf(context.physicalFilename, source);
+
+      if (targetModule === null || targetModule === info.moduleName) {
+        return;
+      }
+
+      for (const specifier of node.specifiers ?? []) {
+        if (
+          specifier.type !== "ImportSpecifier" &&
+          specifier.type !== "ExportSpecifier"
+        ) {
+          continue;
+        }
+
+        const name = specifier.imported ?? specifier.local;
+        const imported =
+          name.type === "Identifier" ? name.name : String(name.value);
+
+        if (rawWriteHelpers.has(imported)) {
+          context.report({ messageId: "rawWrite", node });
+        }
+      }
+    };
+
+    return {
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Reject persistence writing another module's audit or outbox rows.",
+    },
+    messages: {
+      rawWrite:
+        "Return a typed event from persistence and replay it in the application use case.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
 const applicationNoPersistence = defineRule({
   create(context) {
     const info = moduleLayerOf(context.physicalFilename);
@@ -763,6 +840,7 @@ export default definePlugin({
   rules: {
     "application-no-persistence": applicationNoPersistence,
     "exhaustive-error-mapping": exhaustiveErrorMapping,
+    "persistence-no-raw-writes": persistenceNoRawWrites,
     "persistence-public-imports": persistencePublicImports,
     "transaction-service-only": transactionServiceOnly,
   },
