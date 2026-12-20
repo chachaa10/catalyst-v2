@@ -15,6 +15,7 @@ import {
 } from "@core/modules/placements/application/placement-errors";
 import type { PlacementValidationReason } from "@core/modules/placements/application/placement-errors";
 import type {
+  ClearanceDetail,
   ClearanceEvidenceInput,
   ClearanceRow,
   PlacementWorkflowRepositoryContract,
@@ -27,13 +28,17 @@ import {
   clearanceDecisionProblemReason,
   clearanceEvidenceKinds,
 } from "@core/modules/placements/domain/lcc-workflow";
-import type { PlacementStatusView } from "@core/modules/placements/domain/placement-views";
+import type {
+  PlacementOverview,
+  PlacementStatusView,
+} from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -56,6 +61,26 @@ type TransactionClient = DatabaseClient;
 const conflictError = placementConflictError;
 const notFoundError = placementNotFoundError;
 const validationError = placementValidationError;
+
+type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asPlacementError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asPlacementError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   const parsed = toBigIntId(value);
@@ -137,14 +162,23 @@ const resolveFile = async (client: TransactionClient, slug: string) => {
     throw validationError("evidence_file_invalid");
   }
 
-  return decodeRow(workflowFileRowSchema, file);
+  return decodeRowResult(workflowFileRowSchema, file);
 };
 
-const requireOwnedCleanFile = async (
+const requireOwnedCleanFile: (
+  client: TransactionClient,
+  input: { slug: string; uploaderId: bigint }
+) => Promise<Result.Result<FileRecord, RowDecodeError>> = async (
   client: TransactionClient,
   input: { slug: string; uploaderId: bigint }
 ) => {
-  const file = await resolveFile(client, input.slug);
+  const fileResult = await resolveFile(client, input.slug);
+
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  const file = fileResult.success;
 
   if (file.uploadedById !== input.uploaderId) {
     throw validationError("evidence_not_owned");
@@ -154,7 +188,7 @@ const requireOwnedCleanFile = async (
     throw conflictError("file_not_ready_review");
   }
 
-  return file;
+  return Result.succeed(file);
 };
 
 const placementCoreSelect = {
@@ -213,10 +247,13 @@ const readPlacementBySlug = async (client: TransactionClient, slug: string) => {
     throw notFoundError("placement");
   }
 
-  return decodeRow(placementCoreRecordSchema, placement);
+  return decodeRowResult(placementCoreRecordSchema, placement);
 };
 
-const approvedMinutesFor = async (
+const approvedMinutesFor: (
+  client: TransactionClient,
+  placement: PlacementRecord
+) => Promise<Result.Result<number, RowDecodeError>> = async (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
@@ -225,11 +262,20 @@ const approvedMinutesFor = async (
     where: { placementId: placement.id, status: "approved" },
   });
 
-  const rows = timeRows.map((row) => decodeRow(placementMinutesRowSchema, row));
+  const rowsResult = Result.all(
+    timeRows.map((row) => decodeRowResult(placementMinutesRowSchema, row))
+  );
 
-  return (
+  if (Result.isFailure(rowsResult)) {
+    return Result.fail(rowsResult.failure);
+  }
+
+  return Result.succeed(
     placement.carryOverMinutes +
-    rows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0)
+      rowsResult.success.reduce(
+        (total, row) => total + (row.renderedMinutes ?? 0),
+        0
+      )
   );
 };
 
@@ -259,8 +305,12 @@ const latestEnrollmentFor = async (
     throw conflictError("student_no_active_enrollment");
   }
 
-  return decodeRow(workflowEnrollmentRowSchema, enrollment);
+  return decodeRowResult(workflowEnrollmentRowSchema, enrollment);
 };
+
+type DecodedEnrollment = Result.Result.Success<
+  Awaited<ReturnType<typeof latestEnrollmentFor>>
+>;
 
 const adviserIdForScope = async (
   client: TransactionClient,
@@ -285,7 +335,7 @@ const adviserIdForScope = async (
   }
 
   if (ors.length === 0) {
-    return null;
+    return Result.succeed<bigint | null>(null);
   }
 
   const assignment = await client.adviserAssignment.findFirst({
@@ -295,8 +345,11 @@ const adviserIdForScope = async (
   });
 
   return assignment === null
-    ? null
-    : decodeRow(adviserAssignmentAdviserIdRowSchema, assignment).adviserId;
+    ? Result.succeed<bigint | null>(null)
+    : Result.map(
+        decodeRowResult(adviserAssignmentAdviserIdRowSchema, assignment),
+        (decoded) => decoded.adviserId
+      );
 };
 
 const adviserHasScopeAssignment = async (
@@ -416,7 +469,7 @@ const ensureRequirement = async (
   });
 
   if (existing !== null) {
-    return decodeRow(idRowSchema, existing);
+    return decodeRowResult(idRowSchema, existing);
   }
 
   const scope: Prisma.RequirementCreateInput = {
@@ -441,7 +494,7 @@ const ensureRequirement = async (
     select: { id: true },
   });
 
-  return decodeRow(idRowSchema, created);
+  return decodeRowResult(idRowSchema, created);
 };
 
 const clearanceRequirementSlug = (placementSlug: string) =>
@@ -467,8 +520,19 @@ const appendVersions = async (
     where: { submissionId: input.submissionId },
   });
 
-  const baseVersion =
-    latest === null ? 0 : decodeRow(versionNoRowSchema, latest).versionNo;
+  const baseVersionResult =
+    latest === null
+      ? Result.succeed<number>(0)
+      : Result.map(
+          decodeRowResult(versionNoRowSchema, latest),
+          (decoded) => decoded.versionNo
+        );
+
+  if (Result.isFailure(baseVersionResult)) {
+    return Result.fail(baseVersionResult.failure);
+  }
+
+  const baseVersion = baseVersionResult.success;
 
   await Promise.all(
     input.files.map(
@@ -485,6 +549,8 @@ const appendVersions = async (
         })
     )
   );
+
+  return Result.succeed(undefined);
 };
 
 const submissionSelect = {
@@ -619,64 +685,65 @@ const clearanceSubmittedAtOf = (
   latest?.group[0]?.createdAt.toISOString() ??
   null;
 
-const toClearanceRow = (recordInput: SubmissionRecord) => {
-  const record = decodeRow(submissionRecordSchema, recordInput);
-  const groups = revisionGroupsOf(record.documentSubmissionVersions);
-  const latest = groups.at(-1);
+const toClearanceRow = (recordInput: SubmissionRecord) =>
+  Result.map(decodeRowResult(submissionRecordSchema, recordInput), (record) => {
+    const groups = revisionGroupsOf(record.documentSubmissionVersions);
+    const latest = groups.at(-1);
 
-  const latestDecision: "in_review" | "returned" | "cleared" | null =
-    clearanceDecisionForStatus(record.status);
+    const latestDecision: "in_review" | "returned" | "cleared" | null =
+      clearanceDecisionForStatus(record.status);
 
-  const status: "pending" | "cleared" | "cancelled" =
-    record.status === "approved" ? "cleared" : "pending";
+    const status: "pending" | "cleared" | "cancelled" =
+      record.status === "approved" ? "cleared" : "pending";
 
-  const revisions = clearanceRevisionRows(
-    record,
-    latest?.revision,
-    latestDecision
+    const revisions = clearanceRevisionRows(
+      record,
+      latest?.revision,
+      latestDecision
+    );
+
+    return {
+      adviserName: record.placement.adviser?.name ?? null,
+      applicationId: record.placement.application?.slug ?? null,
+      companyId: record.placement.company.slug,
+      companyName: record.placement.company.registeredName,
+      evidence: latest === undefined ? [] : evidenceOf(latest.group),
+      id: record.slug,
+      latestDecision,
+      latestRevision: latest?.revision ?? null,
+      placementId: record.placement.slug,
+      programCode: record.placement.program.abbreviation,
+      returnReason:
+        latestDecision === "returned" ? record.reviewFeedback : null,
+      revisions,
+      status,
+      studentName: record.placement.student.name,
+      submittedAt: clearanceSubmittedAtOf(record, latest),
+    } satisfies ClearanceRow;
+  });
+
+const outsideOf = (recordInput: SubmissionRecord) =>
+  Result.map(decodeRowResult(submissionRecordSchema, recordInput), (record) => {
+    const groups = revisionGroupsOf(record.documentSubmissionVersions);
+    const latest = groups.at(-1);
+    const [first] = latest?.group ?? [];
+
+    if (first === undefined) {
+      return { outsideCompanyAddress: null, outsideCompanyName: null };
+    }
+
+    const params = paramsOf(first.submissionNotes);
+
+    return {
+      outsideCompanyAddress: params.get("outsideAddress"),
+      outsideCompanyName: params.get("outsideName"),
+    };
+  });
+
+const toClearanceDetail = (record: SubmissionRecord) =>
+  Result.flatMap(toClearanceRow(record), (row) =>
+    Result.map(outsideOf(record), (outside) => ({ ...row, ...outside }))
   );
-
-  return {
-    adviserName: record.placement.adviser?.name ?? null,
-    applicationId: record.placement.application?.slug ?? null,
-    companyId: record.placement.company.slug,
-    companyName: record.placement.company.registeredName,
-    evidence: latest === undefined ? [] : evidenceOf(latest.group),
-    id: record.slug,
-    latestDecision,
-    latestRevision: latest?.revision ?? null,
-    placementId: record.placement.slug,
-    programCode: record.placement.program.abbreviation,
-    returnReason: latestDecision === "returned" ? record.reviewFeedback : null,
-    revisions,
-    status,
-    studentName: record.placement.student.name,
-    submittedAt: clearanceSubmittedAtOf(record, latest),
-  };
-};
-
-const outsideOf = (recordInput: SubmissionRecord) => {
-  const record = decodeRow(submissionRecordSchema, recordInput);
-  const groups = revisionGroupsOf(record.documentSubmissionVersions);
-  const latest = groups.at(-1);
-  const [first] = latest?.group ?? [];
-
-  if (first === undefined) {
-    return { outsideCompanyAddress: null, outsideCompanyName: null };
-  }
-
-  const params = paramsOf(first.submissionNotes);
-
-  return {
-    outsideCompanyAddress: params.get("outsideAddress"),
-    outsideCompanyName: params.get("outsideName"),
-  };
-};
-
-const toClearanceDetail = (record: SubmissionRecord) => ({
-  ...toClearanceRow(record),
-  ...outsideOf(record),
-});
 
 const readSubmission = async (client: TransactionClient, slug: string) => {
   const record = await client.documentSubmission.findUnique({
@@ -688,8 +755,12 @@ const readSubmission = async (client: TransactionClient, slug: string) => {
     throw notFoundError("submission");
   }
 
-  return decodeRow(submissionRecordSchema, record);
+  return decodeRowResult(submissionRecordSchema, record);
 };
+
+type DecodedSubmission = Result.Result.Success<
+  Awaited<ReturnType<typeof readSubmission>>
+>;
 
 const findSubmissionFor = async (
   client: TransactionClient,
@@ -704,10 +775,18 @@ const findSubmissionFor = async (
     },
   });
 
-  return record === null ? null : decodeRow(submissionRecordSchema, record);
+  return record === null
+    ? Result.succeed<DecodedSubmission | null>(null)
+    : decodeRowResult(submissionRecordSchema, record);
 };
 
-const validateEvidence = async (
+const validateEvidence: (
+  client: TransactionClient,
+  input: {
+    evidence: readonly ClearanceEvidenceInput[];
+    studentId: bigint;
+  }
+) => Promise<Result.Result<EvidenceFile[], RowDecodeError>> = async (
   client: TransactionClient,
   input: {
     evidence: readonly ClearanceEvidenceInput[];
@@ -723,16 +802,17 @@ const validateEvidence = async (
   }
 
   const files = await Promise.all(
-    input.evidence.map(async (row) => ({
-      file: await requireOwnedCleanFile(client, {
+    input.evidence.map(async (row) => {
+      const fileResult = await requireOwnedCleanFile(client, {
         slug: row.documentId,
         uploaderId: input.studentId,
-      }),
-      kind: row.kind,
-    }))
+      });
+
+      return fileResult.pipe(Result.map((file) => ({ file, kind: row.kind })));
+    })
   );
 
-  return files;
+  return Result.all(files);
 };
 
 const createPortalPlacement = async (
@@ -755,31 +835,40 @@ const createPortalPlacement = async (
     studentId: bigint;
   }
 ) => {
-  const enrollment =
-    input.application.enrollmentId === null
-      ? await latestEnrollmentFor(client, input.studentId)
-      : await client.enrollment.findUnique({
-          select: {
-            id: true,
-            program: {
-              select: { institutionId: true, requiredHoursDefault: true },
-            },
-            programId: true,
-            sectionId: true,
-            student: { select: { email: true } },
-            termId: true,
-          },
-          where: { id: input.application.enrollmentId },
-        });
+  let enrollmentResult: Result.Result<DecodedEnrollment, RowDecodeError>;
 
-  if (enrollment === null) {
-    throw validationError("student_record_missing");
+  if (input.application.enrollmentId === null) {
+    enrollmentResult = await latestEnrollmentFor(client, input.studentId);
+  } else {
+    const enrollment = await client.enrollment.findUnique({
+      select: {
+        id: true,
+        program: {
+          select: { institutionId: true, requiredHoursDefault: true },
+        },
+        programId: true,
+        sectionId: true,
+        student: { select: { email: true } },
+        termId: true,
+      },
+      where: { id: input.application.enrollmentId },
+    });
+
+    if (enrollment === null) {
+      throw validationError("student_record_missing");
+    }
+
+    enrollmentResult = decodeRowResult(workflowEnrollmentRowSchema, enrollment);
   }
 
-  const decodedEnrollment = decodeRow(workflowEnrollmentRowSchema, enrollment);
+  if (Result.isFailure(enrollmentResult)) {
+    return Result.fail(enrollmentResult.failure);
+  }
+
+  const decodedEnrollment = enrollmentResult.success;
 
   const programId =
-    enrollment.programId ??
+    decodedEnrollment.programId ??
     input.application.posting.postingPrograms[0]?.programId;
 
   if (programId === undefined || programId === null) {
@@ -795,20 +884,32 @@ const createPortalPlacement = async (
     throw validationError("student_record_missing");
   }
 
-  const program = decodeRow(programHoursRowSchema, programRow);
+  const programResult = decodeRowResult(programHoursRowSchema, programRow);
 
-  const adviserId = await adviserIdForScope(client, {
+  if (Result.isFailure(programResult)) {
+    return Result.fail(programResult.failure);
+  }
+
+  const program = programResult.success;
+
+  const adviserIdResult = await adviserIdForScope(client, {
     programId,
     sectionId: decodedEnrollment.sectionId,
     termId: decodedEnrollment.termId,
   });
+
+  if (Result.isFailure(adviserIdResult)) {
+    return Result.fail(adviserIdResult.failure);
+  }
+
+  const adviserId = adviserIdResult.success;
 
   const createdRow = await client.placement.create({
     data: {
       adviserId,
       applicationId: input.application.id,
       companyId: input.application.posting.companyId,
-      enrollmentId: enrollment.id,
+      enrollmentId: decodedEnrollment.id,
       positionTitle: input.application.posting.positionTitle,
       postingId: input.application.posting.id,
       programId,
@@ -824,9 +925,13 @@ const createPortalPlacement = async (
     select: { slug: true },
   });
 
-  const created = decodeRow(slugRowSchema, createdRow);
+  const createdResult = decodeRowResult(slugRowSchema, createdRow);
 
-  return await readPlacementBySlug(client, created.slug);
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  return await readPlacementBySlug(client, createdResult.success.slug);
 };
 
 const placementForApplication = async (
@@ -858,10 +963,16 @@ const placementForApplication = async (
     throw notFoundError("application");
   }
 
-  const decodedApplication = decodeRow(
+  const decodedResult = decodeRowResult(
     applicationForPlacementSchema,
     application
   );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const decodedApplication = decodedResult.success;
 
   if (decodedApplication.studentId !== input.studentId) {
     throw notFoundError("application");
@@ -877,7 +988,7 @@ const placementForApplication = async (
   });
 
   if (existingRow !== null) {
-    return decodeRow(placementCoreRecordSchema, existingRow);
+    return decodeRowResult(placementCoreRecordSchema, existingRow);
   }
 
   return await createPortalPlacement(client, {
@@ -905,10 +1016,16 @@ const placementForOutside = async (
   });
 
   if (existingRow !== null) {
-    return decodeRow(placementCoreRecordSchema, existingRow);
+    return decodeRowResult(placementCoreRecordSchema, existingRow);
   }
 
-  const enrollment = await latestEnrollmentFor(client, input.studentId);
+  const enrollmentResult = await latestEnrollmentFor(client, input.studentId);
+
+  if (Result.isFailure(enrollmentResult)) {
+    return Result.fail(enrollmentResult.failure);
+  }
+
+  const enrollment = enrollmentResult.success;
 
   const companyRow = await client.company.create({
     data: {
@@ -926,7 +1043,13 @@ const placementForOutside = async (
     select: { id: true },
   });
 
-  const company = decodeRow(idRowSchema, companyRow);
+  const companyResult = decodeRowResult(idRowSchema, companyRow);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
 
   const externalRow = await client.externalPlacementRequest.create({
     data: {
@@ -944,13 +1067,25 @@ const placementForOutside = async (
     select: { id: true },
   });
 
-  const external = decodeRow(idRowSchema, externalRow);
+  const externalResult = decodeRowResult(idRowSchema, externalRow);
 
-  const adviserId = await adviserIdForScope(client, {
+  if (Result.isFailure(externalResult)) {
+    return Result.fail(externalResult.failure);
+  }
+
+  const external = externalResult.success;
+
+  const adviserIdResult = await adviserIdForScope(client, {
     programId: enrollment.programId,
     sectionId: enrollment.sectionId,
     termId: enrollment.termId,
   });
+
+  if (Result.isFailure(adviserIdResult)) {
+    return Result.fail(adviserIdResult.failure);
+  }
+
+  const adviserId = adviserIdResult.success;
 
   const createdRow = await client.placement.create({
     data: {
@@ -971,9 +1106,13 @@ const placementForOutside = async (
     select: { slug: true },
   });
 
-  const created = decodeRow(slugRowSchema, createdRow);
+  const createdResult = decodeRowResult(slugRowSchema, createdRow);
 
-  return await readPlacementBySlug(client, created.slug);
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  return await readPlacementBySlug(client, createdResult.success.slug);
 };
 
 interface RequestClearanceInput {
@@ -1011,9 +1150,13 @@ const placementForClearance = async (
   });
 };
 
-const receiptForExistingClearance = (existing: SubmissionRecord | null) => {
+const receiptForExistingClearance: (
+  existing: SubmissionRecord | null
+) => Result.Result<ClearanceDetail | null, RowDecodeError> = (
+  existing: SubmissionRecord | null
+) => {
   if (existing === null) {
-    return null;
+    return Result.succeed(null);
   }
 
   if (existing.status === "submitted" || existing.status === "under_review") {
@@ -1024,7 +1167,7 @@ const receiptForExistingClearance = (existing: SubmissionRecord | null) => {
     throw conflictError("clearance_already_exists");
   }
 
-  return null;
+  return Result.succeed(null);
 };
 
 const revisionForClearance = (
@@ -1096,14 +1239,25 @@ const submitNewClearance = async (
     select: submissionSelect,
   });
 
-  const created = decodeRow(submissionRecordSchema, createdRow);
+  const createdResult = decodeRowResult(submissionRecordSchema, createdRow);
 
-  await appendVersions(tx, {
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  const created = createdResult.success;
+
+  const versionsResult = await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
     notes: clearanceNotes(input.request, input.revision, input.route),
     submissionId: created.id,
     uploadedById: input.studentId,
   });
+
+  if (Result.isFailure(versionsResult)) {
+    return Result.fail(versionsResult.failure);
+  }
+
   await auditClearanceSubmit(tx, {
     actorId: input.actorId,
     evidenceCount: input.files.length,
@@ -1111,7 +1265,13 @@ const submitNewClearance = async (
     slug: created.slug,
   });
 
-  return toClearanceDetail(await readSubmission(tx, created.slug));
+  const submissionResult = await readSubmission(tx, created.slug);
+
+  if (Result.isFailure(submissionResult)) {
+    return Result.fail(submissionResult.failure);
+  }
+
+  return toClearanceDetail(submissionResult.success);
 };
 
 const promoteDraftClearance = async (
@@ -1219,19 +1379,34 @@ const submitExistingClearance = async (
     slug: input.existing.slug,
   });
 
-  return toClearanceDetail(await readSubmission(tx, input.existing.slug));
+  const submissionResult = await readSubmission(tx, input.existing.slug);
+
+  if (Result.isFailure(submissionResult)) {
+    return Result.fail(submissionResult.failure);
+  }
+
+  return toClearanceDetail(submissionResult.success);
 };
 
-const requestClearanceTx = async (
+const requestClearanceTx: (
+  tx: TransactionClient,
+  input: RequestClearanceInput
+) => Promise<Result.Result<ClearanceDetail, RowDecodeError>> = async (
   tx: TransactionClient,
   input: RequestClearanceInput
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const files = await validateEvidence(tx, {
+  const filesResult = await validateEvidence(tx, {
     evidence: input.evidence,
     studentId,
   });
+
+  if (Result.isFailure(filesResult)) {
+    return Result.fail(filesResult.failure);
+  }
+
+  const files = filesResult.success;
 
   const acceptance = files.find((row) => row.kind === "company_acceptance");
 
@@ -1241,16 +1416,22 @@ const requestClearanceTx = async (
 
   const applicationSlug = optionalText(input.applicationId);
 
-  const placement = await placementForClearance(tx, {
+  const placementResult = await placementForClearance(tx, {
     acceptanceFileId: acceptance.file.id,
     applicationSlug,
     outsideHost: input.outsideHost,
     studentId,
   });
 
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
+
   const termId = placement.enrollment?.termId ?? null;
 
-  const requirement = await ensureRequirement(tx, {
+  const requirementResult = await ensureRequirement(tx, {
     createdById: studentId,
     name: "Clearance folder",
     placement,
@@ -1259,15 +1440,31 @@ const requestClearanceTx = async (
     termId,
   });
 
-  const existing = await findSubmissionFor(tx, {
+  if (Result.isFailure(requirementResult)) {
+    return Result.fail(requirementResult.failure);
+  }
+
+  const requirement = requirementResult.success;
+
+  const existingResult = await findSubmissionFor(tx, {
     placementId: placement.id,
     requirementSlug: clearanceRequirementSlug(placement.slug),
   });
 
-  const receipt = receiptForExistingClearance(existing);
+  if (Result.isFailure(existingResult)) {
+    return Result.fail(existingResult.failure);
+  }
 
-  if (receipt !== null) {
-    return receipt;
+  const existing = existingResult.success;
+
+  const receiptResult = receiptForExistingClearance(existing);
+
+  if (Result.isFailure(receiptResult)) {
+    return Result.fail(receiptResult.failure);
+  }
+
+  if (receiptResult.success !== null) {
+    return Result.succeed(receiptResult.success);
   }
 
   const route = applicationSlug === null ? "outside" : "portal";
@@ -1349,7 +1546,13 @@ const returnClearanceDecisionTx = async (
     variables: { reason: input.decided.reason, status: "returned" },
   });
 
-  return toClearanceDetail(await readSubmission(tx, input.record.slug));
+  const submissionResult = await readSubmission(tx, input.record.slug);
+
+  if (Result.isFailure(submissionResult)) {
+    return Result.fail(submissionResult.failure);
+  }
+
+  return toClearanceDetail(submissionResult.success);
 };
 
 const clearClearanceDecisionTx = async (
@@ -1424,14 +1627,26 @@ const clearClearanceDecisionTx = async (
     variables: { status: "cleared" },
   });
 
-  return toClearanceDetail(await readSubmission(tx, input.record.slug));
+  const submissionResult = await readSubmission(tx, input.record.slug);
+
+  if (Result.isFailure(submissionResult)) {
+    return Result.fail(submissionResult.failure);
+  }
+
+  return toClearanceDetail(submissionResult.success);
 };
 
 const decideClearanceTx = async (
   tx: TransactionClient,
   input: DecideClearanceInput
 ) => {
-  const record = await readSubmission(tx, input.clearanceId);
+  const recordResult = await readSubmission(tx, input.clearanceId);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
 
   if (!record.requirement.slug.startsWith("clearance-folder")) {
     throw notFoundError("clearance_folder");
@@ -1509,7 +1724,13 @@ const reassignAdviserTx = async (
     reason: string;
   }
 ) => {
-  const placement = await readPlacementBySlug(tx, input.placementId);
+  const placementResult = await readPlacementBySlug(tx, input.placementId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
   const adviserId = requireBigInt(input.adviserId, "reassign_adviser_required");
 
   if (
@@ -1529,10 +1750,16 @@ const reassignAdviserTx = async (
     where: { id: adviserId },
   });
 
-  const adviser =
+  const adviserResult =
     adviserRow === null
       ? null
-      : decodeRow(workflowAdviserRowSchema, adviserRow);
+      : decodeRowResult(workflowAdviserRowSchema, adviserRow);
+
+  if (adviserResult !== null && Result.isFailure(adviserResult)) {
+    return Result.fail(adviserResult.failure);
+  }
+
+  const adviser = adviserResult === null ? null : adviserResult.success;
 
   const hasScopeAssignment = await adviserHasScopeAssignment(tx, {
     adviserId,
@@ -1572,23 +1799,30 @@ const reassignAdviserTx = async (
     placement.status
   );
 
-  return {
-    adviserId: String(adviserId),
-    adviserName: adviser.name,
-    companyName: placement.company.registeredName,
-    hours: {
-      recordedMinutes: await approvedMinutesFor(tx, placement),
-      targetMinutes: targetMinutesOf(placement),
-    },
-    id: placement.slug,
-    programCode: placement.program.abbreviation,
-    sectionCourseCode: placement.section?.generatedName ?? "",
-    startedAt: (
-      placement.officialStartDate ?? placement.confirmedAt
-    ).toISOString(),
-    status,
-    studentName: placement.student.name,
-  };
+  const minutesResult = await approvedMinutesFor(tx, placement);
+
+  return minutesResult.pipe(
+    Result.map(
+      (recordedMinutes) =>
+        ({
+          adviserId: String(adviserId),
+          adviserName: adviser.name,
+          companyName: placement.company.registeredName,
+          hours: {
+            recordedMinutes,
+            targetMinutes: targetMinutesOf(placement),
+          },
+          id: placement.slug,
+          programCode: placement.program.abbreviation,
+          sectionCourseCode: placement.section?.generatedName ?? "",
+          startedAt: (
+            placement.officialStartDate ?? placement.confirmedAt
+          ).toISOString(),
+          status,
+          studentName: placement.student.name,
+        }) satisfies PlacementOverview
+    )
+  );
 };
 
 type WorkflowInput<K extends keyof PlacementWorkflowRepositoryContract> =
@@ -1634,34 +1868,34 @@ const listClearancesFor = async (
     where,
   });
 
-  return records.map(toClearanceRow);
+  return Result.all(records.map(toClearanceRow));
 };
 
 const buildPrismaPlacementWorkflowRepository = (db: Database) =>
   ({
     decideClearance: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "save_folder_check"),
-        try: async () => await decideClearanceTx(db, input),
-      }),
+      dbResultCall(
+        "save_folder_check",
+        async () => await decideClearanceTx(db, input)
+      ),
 
     reassignAdviser: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "reassign_adviser"),
-        try: async () => await reassignAdviserTx(db, input),
-      }),
+      dbResultCall(
+        "reassign_adviser",
+        async () => await reassignAdviserTx(db, input)
+      ),
 
     requestClearance: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "submit_folder"),
-        try: async () => await requestClearanceTx(db, input),
-      }),
+      dbResultCall(
+        "submit_folder",
+        async () => await requestClearanceTx(db, input)
+      ),
 
     listClearances: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_folders"),
-        try: async () => await listClearancesFor(db, input),
-      }),
+      dbResultCall(
+        "read_folders",
+        async () => await listClearancesFor(db, input)
+      ),
   }) satisfies PlacementWorkflowRepositoryContract;
 
 export const createPrismaPlacementWorkflowRepository = () =>

@@ -15,10 +15,11 @@ import type {
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
 import { canEndPlacement } from "@core/modules/placements/domain/placement-policy";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -74,6 +75,26 @@ const databaseStatusesFor: (status: PlacementStatus) => DbPlacementStatus[] = (
   ];
 };
 
+type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asPlacementError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asPlacementError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
 const placementSelect = {
   adviserId: true,
   company: { select: { registeredName: true, slug: true } },
@@ -123,23 +144,21 @@ const endsAtOf = (row: {
     row.confirmedAt
   ).toISOString();
 
-const toRow: (row: PlacementRecord, adviserName: string) => PlacementRow = (
-  rowInput,
-  adviserName
-) => {
-  const row = decodeRow(placementListingRecordSchema, rowInput);
-
-  return {
-    adviserId: row.adviserId === null ? "" : String(row.adviserId),
-    adviserName,
-    companyName: row.company.registeredName,
-    endsAt: endsAtOf(row),
-    id: row.slug,
-    startsAt: startsAtOf(row),
-    status: placementStatusToDomain(row.status),
-    studentCode: row.student.studentProfile?.studentId ?? "",
-  };
-};
+const toRow = (rowInput: PlacementRecord, adviserName: string) =>
+  Result.map(
+    decodeRowResult(placementListingRecordSchema, rowInput),
+    (row) =>
+      ({
+        adviserId: row.adviserId === null ? "" : String(row.adviserId),
+        adviserName,
+        companyName: row.company.registeredName,
+        endsAt: endsAtOf(row),
+        id: row.slug,
+        startsAt: startsAtOf(row),
+        status: placementStatusToDomain(row.status),
+        studentCode: row.student.studentProfile?.studentId ?? "",
+      }) satisfies PlacementRow
+  );
 
 const approvedMinutesFor = async (client: Client, placementId: bigint) => {
   const rows = await client.timeRecord.findMany({
@@ -147,9 +166,13 @@ const approvedMinutesFor = async (client: Client, placementId: bigint) => {
     where: { placementId, status: "approved" },
   });
 
-  return rows
-    .map((row) => decodeRow(placementMinutesRowSchema, row))
-    .reduce((total, row) => total + (row.renderedMinutes ?? 0), 0);
+  return Result.map(
+    Result.all(
+      rows.map((row) => decodeRowResult(placementMinutesRowSchema, row))
+    ),
+    (decodedRows) =>
+      decodedRows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0)
+  );
 };
 
 const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
@@ -165,11 +188,14 @@ const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
     });
 
     if (assignment !== null) {
-      return decodeRow(slugRowSchema, assignment).slug;
+      return Result.map(
+        decodeRowResult(slugRowSchema, assignment),
+        (decoded) => decoded.slug
+      );
     }
   }
 
-  return row.section?.slug ?? "";
+  return Result.succeed(row.section?.slug ?? "");
 };
 
 const toDetail = async (
@@ -177,33 +203,53 @@ const toDetail = async (
   rowInput: PlacementRecord,
   adviserName: string
 ) => {
-  const row = decodeRow(placementListingRecordSchema, rowInput);
+  const rowResult = decodeRowResult(placementListingRecordSchema, rowInput);
+
+  if (Result.isFailure(rowResult)) {
+    return Result.fail(rowResult.failure);
+  }
+
+  const row = rowResult.success;
   const domainStatus = placementStatusToDomain(row.status);
 
-  return {
-    ...toRow(row, adviserName),
-    companyId: row.company.slug,
-    completionId: null,
-    completionStatus: domainStatus === "completed" ? "completed" : "pending",
-    employerConfirmed: false,
-    evaluations: [],
-    profileId: String(row.studentId),
-    programId: row.program.slug,
-    sectionCourseId: await sectionCourseIdFor(client, row),
-    supervisorName: row.supervisorName,
-    termId: row.enrollment?.term.slug ?? row.section?.term.slug ?? "",
-    totals: {
-      approvedHours: (await approvedMinutesFor(client, row.id)) / 60,
-      courseHours: row.requiredHoursSnapshot,
-    },
-  };
+  const sectionCourseIdResult = await sectionCourseIdFor(client, row);
+  const approvedMinutesResult = await approvedMinutesFor(client, row.id);
+
+  return sectionCourseIdResult.pipe(
+    Result.flatMap((sectionCourseId) =>
+      approvedMinutesResult.pipe(
+        Result.flatMap((approvedMinutes) =>
+          toRow(row, adviserName).pipe(
+            Result.map((baseRow) => ({
+              ...baseRow,
+              companyId: row.company.slug,
+              completionId: null,
+              completionStatus:
+                domainStatus === "completed" ? "completed" : "pending",
+              employerConfirmed: false,
+              evaluations: [],
+              profileId: String(row.studentId),
+              programId: row.program.slug,
+              sectionCourseId,
+              supervisorName: row.supervisorName,
+              termId: row.enrollment?.term.slug ?? row.section?.term.slug ?? "",
+              totals: {
+                approvedHours: approvedMinutes / 60,
+                courseHours: row.requiredHoursSnapshot,
+              },
+            }))
+          )
+        )
+      )
+    )
+  );
 };
 
 const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
   const ids = [...new Set(adviserIds)];
 
   if (ids.length === 0) {
-    return new Map<bigint, string>();
+    return Result.succeed(new Map<bigint, string>());
   }
 
   const advisers = await client.user.findMany({
@@ -211,16 +257,17 @@ const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
     where: { id: { in: ids } },
   });
 
-  return new Map(
-    advisers
-      .map((adviser) => decodeRow(adviserNameRowSchema, adviser))
-      .map((adviser) => [adviser.id, adviser.name])
+  return Result.map(
+    Result.all(
+      advisers.map((adviser) => decodeRowResult(adviserNameRowSchema, adviser))
+    ),
+    (decoded) => new Map(decoded.map((adviser) => [adviser.id, adviser.name]))
   );
 };
 
 const companyScopeFor = async (db: Database, companyId: string | null) => {
   if (companyId === null || companyId === "") {
-    return { id: -1n };
+    return Result.succeed<{ id: bigint }>({ id: -1n });
   }
 
   const companyRow = await db.company.findFirst({
@@ -229,26 +276,32 @@ const companyScopeFor = async (db: Database, companyId: string | null) => {
   });
 
   return companyRow === null
-    ? { id: -1n }
-    : { companyId: decodeRow(idRowSchema, companyRow).id };
+    ? Result.succeed<{ id: bigint }>({ id: -1n })
+    : Result.map(decodeRowResult(idRowSchema, companyRow), (row) => ({
+        companyId: row.id,
+      }));
 };
 
 const scopeFor = async (db: Database, viewer: PlacementViewer) => {
   const userId = toBigIntId(viewer.userId);
 
   if (viewer.role === "student") {
-    return userId === null ? { id: -1n } : { studentId: userId };
+    return Result.succeed(
+      userId === null ? { id: -1n } : { studentId: userId }
+    );
   }
 
   if (viewer.role === "adviser") {
-    return userId === null ? { id: -1n } : { adviserId: userId };
+    return Result.succeed(
+      userId === null ? { id: -1n } : { adviserId: userId }
+    );
   }
 
   if (viewer.role === "employer") {
     return await companyScopeFor(db, viewer.companyId);
   }
 
-  return {};
+  return Result.succeed({});
 };
 
 interface EndPlacementInput {
@@ -261,20 +314,35 @@ interface EndPlacementInput {
 const endPlacementTx: (
   tx: PlacementTransaction,
   input: EndPlacementInput
-) => Promise<PlacementWrite<PlacementEnd>> = async (tx, input) => {
+) => Promise<
+  Result.Result<PlacementWrite<PlacementEnd>, RowDecodeError>
+> = async (tx, input) => {
   const currentRow = await tx.placement.findFirst({
     select: { endedAt: true, endReason: true, slug: true, status: true },
     where: { slug: input.placementId },
   });
 
   if (currentRow === null) {
-    return { failure: "not_found" };
+    return Result.succeed<PlacementWrite<PlacementEnd>>({
+      failure: "not_found",
+    });
   }
 
-  const current = decodeRow(endPlacementCurrentRowSchema, currentRow);
+  const currentResult = decodeRowResult(
+    endPlacementCurrentRowSchema,
+    currentRow
+  );
+
+  if (Result.isFailure(currentResult)) {
+    return Result.fail(currentResult.failure);
+  }
+
+  const current = currentResult.success;
 
   if (!canEndPlacement(placementStatusToDomain(current.status))) {
-    return { failure: "state_blocked" };
+    return Result.succeed<PlacementWrite<PlacementEnd>>({
+      failure: "state_blocked",
+    });
   }
 
   const updatedRow = await tx.placement.update({
@@ -287,7 +355,13 @@ const endPlacementTx: (
     where: { slug: current.slug },
   });
 
-  const updated = decodeRow(endedPlacementRowSchema, updatedRow);
+  const updatedResult = decodeRowResult(endedPlacementRowSchema, updatedRow);
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  const updated = updatedResult.success;
 
   await appendAuditRow(tx, {
     action: "placement.end",
@@ -300,7 +374,7 @@ const endPlacementTx: (
     targetType: "placement",
   });
 
-  return {
+  return Result.succeed<PlacementWrite<PlacementEnd>>({
     value: {
       endedAt:
         updated.endedAt?.toISOString() ?? input.effectiveDate.toISOString(),
@@ -308,7 +382,7 @@ const endPlacementTx: (
       id: updated.slug,
       status: "ended",
     },
-  };
+  });
 };
 
 const getPlacementFor = async (
@@ -316,7 +390,13 @@ const getPlacementFor = async (
   id: string,
   viewer: PlacementViewer
 ) => {
-  const scope = await scopeFor(db, viewer);
+  const scopeResult = await scopeFor(db, viewer);
+
+  if (Result.isFailure(scopeResult)) {
+    return Result.fail(scopeResult.failure);
+  }
+
+  const scope = scopeResult.success;
 
   const row = await db.placement.findFirst({
     select: placementSelect,
@@ -324,13 +404,19 @@ const getPlacementFor = async (
   });
 
   if (row === null) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const names = await adviserNamesFor(
+  const namesResult = await adviserNamesFor(
     db,
     row.adviserId === null ? [] : [row.adviserId]
   );
+
+  if (Result.isFailure(namesResult)) {
+    return Result.fail(namesResult.failure);
+  }
+
+  const names = namesResult.success;
 
   return await toDetail(
     db,
@@ -348,14 +434,20 @@ const listAdvisersFor = async (db: Database) => {
     where: { archivedAt: null, role: "adviser", status: "active" },
   });
 
-  const byId = new Map<string, AdviserOption>(
-    rows
-      .map((row) => decodeRow(adviserNameRowSchema, row))
-      .map((row) => [String(row.id), { id: String(row.id), name: row.name }])
-  );
+  return Result.map(
+    Result.all(rows.map((row) => decodeRowResult(adviserNameRowSchema, row))),
+    (decoded) => {
+      const byId = new Map<string, AdviserOption>(
+        decoded.map((row) => [
+          String(row.id),
+          { id: String(row.id), name: row.name },
+        ])
+      );
 
-  return [...byId.values()].toSorted((left, right) =>
-    left.name.localeCompare(right.name)
+      return [...byId.values()].toSorted((left, right) =>
+        left.name.localeCompare(right.name)
+      );
+    }
   );
 };
 
@@ -366,7 +458,13 @@ interface ListPlacementsQuery {
 }
 
 const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
-  const scope = await scopeFor(db, query.viewer);
+  const scopeResult = await scopeFor(db, query.viewer);
+
+  if (Result.isFailure(scopeResult)) {
+    return Result.fail(scopeResult.failure);
+  }
+
+  const scope = scopeResult.success;
   const where: Prisma.PlacementWhereInput = { ...scope };
 
   if (query.status !== undefined) {
@@ -404,17 +502,23 @@ const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
     where,
   });
 
-  const adviserNames = await adviserNamesFor(
+  const adviserNamesResult = await adviserNamesFor(
     db,
     rows.flatMap((row) => (row.adviserId === null ? [] : [row.adviserId]))
   );
 
-  return rows.map((row) =>
-    toRow(
-      row,
-      row.adviserId === null
-        ? "Unknown adviser"
-        : (adviserNames.get(row.adviserId) ?? "Unknown adviser")
+  return adviserNamesResult.pipe(
+    Result.flatMap((adviserNames) =>
+      Result.all(
+        rows.map((row) =>
+          toRow(
+            row,
+            row.adviserId === null
+              ? "Unknown adviser"
+              : (adviserNames.get(row.adviserId) ?? "Unknown adviser")
+          )
+        )
+      )
     )
   );
 };
@@ -422,28 +526,25 @@ const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
 const buildPrismaPlacementsRepository = (db: Database) =>
   ({
     endPlacement: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "write_placement"),
-        try: async () => await endPlacementTx(db, input),
-      }),
+      dbResultCall(
+        "write_placement",
+        async () => await endPlacementTx(db, input)
+      ),
 
     getPlacement: (id, viewer) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_placement"),
-        try: async () => await getPlacementFor(db, id, viewer),
-      }),
+      dbResultCall(
+        "read_placement",
+        async () => await getPlacementFor(db, id, viewer)
+      ),
 
     listAdvisers: () =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_advisers"),
-        try: async () => await listAdvisersFor(db),
-      }),
+      dbResultCall("read_advisers", async () => await listAdvisersFor(db)),
 
     listPlacements: (query) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_placements"),
-        try: async () => await listPlacementsFor(db, query),
-      }),
+      dbResultCall(
+        "read_placements",
+        async () => await listPlacementsFor(db, query)
+      ),
   }) satisfies PlacementsRepositoryPort;
 
 export const createPrismaPlacementsRepository = () =>
