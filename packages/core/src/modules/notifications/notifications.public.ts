@@ -209,8 +209,6 @@ export type {
   StudentNoticeTemplate,
 } from "./domain/notification";
 
-export { appendNoticeOutbox } from "./persistence/prisma-notice-outbox";
-
 export {
   adminNoticeEvent,
   adminNoticeTemplates,

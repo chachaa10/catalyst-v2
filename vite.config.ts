@@ -66,6 +66,7 @@ export default defineConfig({
       "catalyst/no-comments": "error",
       "catalyst-architecture/application-no-persistence": "error",
       "catalyst-architecture/exhaustive-error-mapping": "error",
+      "catalyst-architecture/persistence-no-raw-writes": "error",
       "catalyst-architecture/persistence-public-imports": "error",
       "catalyst-test-naming/test-file-naming": "error",
       "landmines-style/no-comments": "off",

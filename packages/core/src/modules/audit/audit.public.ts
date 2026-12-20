@@ -48,6 +48,4 @@ export {
   trimReason,
 } from "./domain/audit";
 
-export { appendAuditRow } from "./persistence/prisma-audit-repository";
-
 export { toAuditRow } from "./persistence/audit-row-mappers";

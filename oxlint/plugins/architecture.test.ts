@@ -80,8 +80,7 @@ tester.run(
     valid: [
       {
         code: 'import { appendAuditRow } from "@core/modules/audit/audit.public";',
-        filename:
-          "/repo/packages/core/src/modules/audit/persistence/repo.ts",
+        filename: "/repo/packages/core/src/modules/audit/persistence/repo.ts",
       },
       {
         code: 'import { appendNoticeOutbox } from "@catalyst-v2/core/notifications";',
