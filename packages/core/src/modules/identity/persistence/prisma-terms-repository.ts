@@ -4,11 +4,22 @@ import { identityDatabaseError } from "@core/modules/identity/application/identi
 import type {
   TermsAcceptanceInput,
   TermsRepository,
+  TermsSnapshot,
 } from "@core/modules/identity/application/ports/terms-repository";
 import { toBigIntId } from "@core/shared/keys";
-import type { DatabaseClient } from "@core/shared/transaction";
+import { decodeRow } from "@core/shared/persistence-row";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import {
+  acceptedPolicyRowSchema,
+  idRowSchema,
+  policyRowSchema,
+} from "./identity-row-schemas";
 
 type TermsClient = Pick<DatabaseClient, "policyAcceptance" | "policyDocument">;
 
@@ -46,15 +57,19 @@ const orderBy = [
   { version: "desc" },
 ] as const;
 
-const toPublished = (row: PolicyRow) => ({
-  body: row.inlineBody ?? row.contentUrl ?? "",
-  effectiveAt: row.effectiveAt,
-  id: row.id,
-  publishedAt: row.createdAt,
-  version: row.version,
-});
+const toPublished = (rowInput: PolicyRow) => {
+  const row = decodeRow(policyRowSchema, rowInput);
 
-const toEffective = (row: PublishedPolicy | null) =>
+  return {
+    body: row.inlineBody ?? row.contentUrl ?? "",
+    effectiveAt: row.effectiveAt,
+    id: row.id,
+    publishedAt: row.createdAt,
+    version: row.version,
+  };
+};
+
+const toEffective = (row: PublishedPolicy | null): TermsSnapshot["effective"] =>
   row === null
     ? null
     : {
@@ -64,7 +79,7 @@ const toEffective = (row: PublishedPolicy | null) =>
         version: row.version,
       };
 
-const toAccepted = (row: PublishedPolicy | null) =>
+const toAccepted = (row: PublishedPolicy | null): TermsSnapshot["accepted"] =>
   row === null
     ? null
     : {
@@ -73,8 +88,8 @@ const toAccepted = (row: PublishedPolicy | null) =>
         version: row.version,
       };
 
-const currentPolicy = async (client: TermsClient, policyType: PolicyType) =>
-  await client.policyDocument.findFirst({
+const currentPolicy = async (client: TermsClient, policyType: PolicyType) => {
+  const row = await client.policyDocument.findFirst({
     orderBy: [...orderBy],
     select: policySelect,
     where: {
@@ -85,6 +100,9 @@ const currentPolicy = async (client: TermsClient, policyType: PolicyType) =>
     },
   });
 
+  return row === null ? null : decodeRow(policyRowSchema, row);
+};
+
 const latestAccepted = async (client: TermsClient, userId: bigint) => {
   const acceptance = await client.policyAcceptance.findFirst({
     orderBy: { acceptedAt: "desc" },
@@ -92,10 +110,15 @@ const latestAccepted = async (client: TermsClient, userId: bigint) => {
     where: { userId },
   });
 
-  return acceptance === null ? null : toPublished(acceptance.termsPolicy);
+  return acceptance === null
+    ? null
+    : toPublished(decodeRow(acceptedPolicyRowSchema, acceptance).termsPolicy);
 };
 
-const loadSnapshot = async (client: TermsClient, userId: string | null) => {
+const loadSnapshot = async (
+  client: TermsClient,
+  userId: string | null
+): Promise<TermsSnapshot> => {
   const currentRow = await currentPolicy(client, "terms_and_conditions");
   const current = currentRow === null ? null : toPublished(currentRow);
 
@@ -119,7 +142,7 @@ const acceptedVersion = async (
   userId: bigint,
   version: string
 ) => {
-  const document = await client.policyDocument.findFirst({
+  const documentRow = await client.policyDocument.findFirst({
     select: { id: true },
     where: {
       archivedAt: null,
@@ -128,9 +151,11 @@ const acceptedVersion = async (
     },
   });
 
-  if (document === null) {
+  if (documentRow === null) {
     return false;
   }
+
+  const document = decodeRow(idRowSchema, documentRow);
 
   const acceptance = await client.policyAcceptance.findFirst({
     select: { id: true },
@@ -210,11 +235,12 @@ const createTermsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies TermsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (repository: TermsRepositoryContract) => Effect.Effect<A, E>
+  use: (
+    repository: TermsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
 ) => withActiveDatabase((db) => use(createTermsRepositoryFor(db)));
 
-export const createPrismaTermsRepository = () => ({
-  accept: (input: TermsAcceptanceInput) =>
-    runOnRepository((repo) => repo.accept(input)),
-  load: (userId: string | null) => runOnRepository((repo) => repo.load(userId)),
+export const createPrismaTermsRepository = (): TermsRepositoryContract => ({
+  accept: (input) => runOnRepository((repo) => repo.accept(input)),
+  load: (userId) => runOnRepository((repo) => repo.load(userId)),
 });

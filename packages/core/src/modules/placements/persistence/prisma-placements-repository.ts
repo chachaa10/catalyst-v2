@@ -15,11 +15,21 @@ import type {
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
 import { canEndPlacement } from "@core/modules/placements/domain/placement-policy";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  adviserNameRowSchema,
+  endPlacementCurrentRowSchema,
+  endedPlacementRowSchema,
+  idRowSchema,
+  placementListingRecordSchema,
+  placementMinutesRowSchema,
+  slugRowSchema,
+} from "./placements-row-schemas";
 
 type PlacementsRepositoryPort = typeof PlacementsRepositoryKey.Service;
 
@@ -95,10 +105,17 @@ type PlacementRecord = Prisma.PlacementGetPayload<{
   select: typeof placementSelect;
 }>;
 
-const startsAtOf = (row: PlacementRecord) =>
-  (row.officialStartDate ?? row.confirmedAt).toISOString();
+const startsAtOf = (row: {
+  confirmedAt: Date;
+  officialStartDate: Date | null;
+}) => (row.officialStartDate ?? row.confirmedAt).toISOString();
 
-const endsAtOf = (row: PlacementRecord) =>
+const endsAtOf = (row: {
+  completedAt: Date | null;
+  confirmedAt: Date;
+  endedAt: Date | null;
+  officialCompletionDate: Date | null;
+}) =>
   (
     row.officialCompletionDate ??
     row.completedAt ??
@@ -107,18 +124,22 @@ const endsAtOf = (row: PlacementRecord) =>
   ).toISOString();
 
 const toRow: (row: PlacementRecord, adviserName: string) => PlacementRow = (
-  row,
+  rowInput,
   adviserName
-) => ({
-  adviserId: row.adviserId === null ? "" : String(row.adviserId),
-  adviserName,
-  companyName: row.company.registeredName,
-  endsAt: endsAtOf(row),
-  id: row.slug,
-  startsAt: startsAtOf(row),
-  status: placementStatusToDomain(row.status),
-  studentCode: row.student.studentProfile?.studentId ?? "",
-});
+) => {
+  const row = decodeRow(placementListingRecordSchema, rowInput);
+
+  return {
+    adviserId: row.adviserId === null ? "" : String(row.adviserId),
+    adviserName,
+    companyName: row.company.registeredName,
+    endsAt: endsAtOf(row),
+    id: row.slug,
+    startsAt: startsAtOf(row),
+    status: placementStatusToDomain(row.status),
+    studentCode: row.student.studentProfile?.studentId ?? "",
+  };
+};
 
 const approvedMinutesFor = async (client: Client, placementId: bigint) => {
   const rows = await client.timeRecord.findMany({
@@ -126,7 +147,9 @@ const approvedMinutesFor = async (client: Client, placementId: bigint) => {
     where: { placementId, status: "approved" },
   });
 
-  return rows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0);
+  return rows
+    .map((row) => decodeRow(placementMinutesRowSchema, row))
+    .reduce((total, row) => total + (row.renderedMinutes ?? 0), 0);
 };
 
 const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
@@ -142,7 +165,7 @@ const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
     });
 
     if (assignment !== null) {
-      return assignment.slug;
+      return decodeRow(slugRowSchema, assignment).slug;
     }
   }
 
@@ -151,9 +174,10 @@ const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
 
 const toDetail = async (
   client: Client,
-  row: PlacementRecord,
+  rowInput: PlacementRecord,
   adviserName: string
 ) => {
+  const row = decodeRow(placementListingRecordSchema, rowInput);
   const domainStatus = placementStatusToDomain(row.status);
 
   return {
@@ -187,7 +211,11 @@ const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
     where: { id: { in: ids } },
   });
 
-  return new Map(advisers.map((adviser) => [adviser.id, adviser.name]));
+  return new Map(
+    advisers
+      .map((adviser) => decodeRow(adviserNameRowSchema, adviser))
+      .map((adviser) => [adviser.id, adviser.name])
+  );
 };
 
 const companyScopeFor = async (db: Database, companyId: string | null) => {
@@ -195,12 +223,14 @@ const companyScopeFor = async (db: Database, companyId: string | null) => {
     return { id: -1n };
   }
 
-  const company = await db.company.findFirst({
+  const companyRow = await db.company.findFirst({
     select: { id: true },
     where: { slug: companyId },
   });
 
-  return company === null ? { id: -1n } : { companyId: company.id };
+  return companyRow === null
+    ? { id: -1n }
+    : { companyId: decodeRow(idRowSchema, companyRow).id };
 };
 
 const scopeFor = async (db: Database, viewer: PlacementViewer) => {
@@ -232,20 +262,22 @@ const endPlacementTx: (
   tx: PlacementTransaction,
   input: EndPlacementInput
 ) => Promise<PlacementWrite<PlacementEnd>> = async (tx, input) => {
-  const current = await tx.placement.findFirst({
+  const currentRow = await tx.placement.findFirst({
     select: { endedAt: true, endReason: true, slug: true, status: true },
     where: { slug: input.placementId },
   });
 
-  if (current === null) {
+  if (currentRow === null) {
     return { failure: "not_found" };
   }
+
+  const current = decodeRow(endPlacementCurrentRowSchema, currentRow);
 
   if (!canEndPlacement(placementStatusToDomain(current.status))) {
     return { failure: "state_blocked" };
   }
 
-  const updated = await tx.placement.update({
+  const updatedRow = await tx.placement.update({
     data: {
       endedAt: input.effectiveDate,
       endReason: input.reason,
@@ -254,6 +286,8 @@ const endPlacementTx: (
     select: { endedAt: true, endReason: true, slug: true },
     where: { slug: current.slug },
   });
+
+  const updated = decodeRow(endedPlacementRowSchema, updatedRow);
 
   await appendAuditRow(tx, {
     action: "placement.end",
@@ -315,7 +349,9 @@ const listAdvisersFor = async (db: Database) => {
   });
 
   const byId = new Map<string, AdviserOption>(
-    rows.map((row) => [String(row.id), { id: String(row.id), name: row.name }])
+    rows
+      .map((row) => decodeRow(adviserNameRowSchema, row))
+      .map((row) => [String(row.id), { id: String(row.id), name: row.name }])
   );
 
   return [...byId.values()].toSorted((left, right) =>

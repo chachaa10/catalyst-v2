@@ -24,7 +24,11 @@ import {
   caseAgeDays,
 } from "@core/modules/verification/domain/case-policy";
 import { toBigIntId } from "@core/shared/keys";
-import type { DatabaseClient } from "@core/shared/transaction";
+import { decodeRow } from "@core/shared/persistence-row";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
@@ -37,6 +41,12 @@ import type {
   CompanyFacts,
   ReviewClient,
 } from "./prisma-recruitment-review-guards.js";
+import {
+  companyFactsSchema,
+  latestReopenRowSchema,
+  nameRowSchema,
+  userIdNameRowSchema,
+} from "./verification-row-schemas";
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
@@ -148,7 +158,11 @@ const namesForReviewers = async (
     where: { id: { in: [...ids] } },
   });
 
-  return new Map(rows.map((row) => [String(row.id), row.name]));
+  return new Map(
+    rows
+      .map((row) => decodeRow(userIdNameRowSchema, row))
+      .map((row) => [String(row.id), row.name])
+  );
 };
 
 const toRow = (derived: DerivedCase, now: Date) => {
@@ -241,11 +255,11 @@ const managerNameFor = async (
     where: { id: numericId },
   });
 
-  return manager?.name ?? null;
+  return manager === null ? null : decodeRow(nameRowSchema, manager).name;
 };
 
 const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
-  const row = await db.auditLog.findFirst({
+  const rowInput = await db.auditLog.findFirst({
     orderBy: { createdAt: "desc" },
     select: { actorId: true, createdAt: true },
     where: {
@@ -255,12 +269,16 @@ const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
     },
   });
 
-  return row === null
-    ? undefined
-    : {
-        reopenedAt: row.createdAt.toISOString(),
-        reopenedById: row.actorId === null ? null : String(row.actorId),
-      };
+  if (rowInput === null) {
+    return;
+  }
+
+  const row = decodeRow(latestReopenRowSchema, rowInput);
+
+  return {
+    reopenedAt: row.createdAt.toISOString(),
+    reopenedById: row.actorId === null ? null : String(row.actorId),
+  };
 };
 
 const transientDetail = async (
@@ -347,11 +365,14 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               input.company_managerId
             );
 
-            const updated = await db.company.update({
-              data: { assignedManagerId },
-              select: companyFactsSelect,
-              where: { id: company.id },
-            });
+            const updated = decodeRow(
+              companyFactsSchema,
+              await db.company.update({
+                data: { assignedManagerId },
+                select: companyFactsSelect,
+                where: { id: company.id },
+              })
+            );
 
             await appendAuditRow(db, {
               action: "case.assign",
@@ -377,16 +398,18 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         catch: () => verificationDatabaseError("could_not_close_the_cases"),
         try: async () =>
           await (async () => {
-            const companies = await db.company.findMany({
-              orderBy: { createdAt: "asc" },
-              select: companyFactsSelect,
-              where: {
-                archivedAt: null,
-                status: {
-                  in: ["draft", "pending_verification", "needs_revision"],
+            const companies = (
+              await db.company.findMany({
+                orderBy: { createdAt: "asc" },
+                select: companyFactsSelect,
+                where: {
+                  archivedAt: null,
+                  status: {
+                    in: ["draft", "pending_verification", "needs_revision"],
+                  },
                 },
-              },
-            });
+              })
+            ).map((row) => decodeRow(companyFactsSchema, row));
 
             await Promise.all(
               companies.map(async (company) => {
@@ -451,10 +474,12 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
           },
         });
 
-        return rows.map((row) => ({
-          id: String(row.id),
-          name: row.name,
-        })) satisfies CompanyManagerOption[];
+        return rows
+          .map((row) => decodeRow(userIdNameRowSchema, row))
+          .map((row) => ({
+            id: String(row.id),
+            name: row.name,
+          })) satisfies CompanyManagerOption[];
       },
     }),
 
@@ -469,12 +494,14 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         return yield* Effect.tryPromise({
           catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
-            const companies = await db.company.findMany({
-              orderBy: { createdAt: "desc" },
-              select: companyFactsSelect,
-              take: 100,
-              where: caseWhereFor(query),
-            });
+            const companies = (
+              await db.company.findMany({
+                orderBy: { createdAt: "desc" },
+                select: companyFactsSelect,
+                take: 100,
+                where: caseWhereFor(query),
+              })
+            ).map((row) => decodeRow(companyFactsSchema, row));
 
             const names = await namesForReviewers(db, companies);
 
@@ -521,11 +548,14 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               input.company_managerId
             );
 
-            const updated = await db.company.update({
-              data: { assignedManagerId },
-              select: companyFactsSelect,
-              where: { id: company.id },
-            });
+            const updated = decodeRow(
+              companyFactsSchema,
+              await db.company.update({
+                data: { assignedManagerId },
+                select: companyFactsSelect,
+                where: { id: company.id },
+              })
+            );
 
             await appendAuditRow(db, {
               action: "case.reassign",
@@ -568,11 +598,14 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               throw verificationConflictError("the_case_is_not_rejected");
             }
 
-            const updated = await db.company.update({
-              data: { status: "pending_verification", statusReason: null },
-              select: companyFactsSelect,
-              where: { id: company.id },
-            });
+            const updated = decodeRow(
+              companyFactsSchema,
+              await db.company.update({
+                data: { status: "pending_verification", statusReason: null },
+                select: companyFactsSelect,
+                where: { id: company.id },
+              })
+            );
 
             const now = new Date();
             await appendAuditRow(db, {
@@ -594,7 +627,9 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
   }) satisfies VerificationRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (repository: VerificationRepositoryPort) => Effect.Effect<A, E>
+  use: (
+    repository: VerificationRepositoryPort
+  ) => Effect.Effect<A, E, TransactionService>
 ) => withActiveDatabase((db) => use(createVerificationRepositoryFor(db)));
 
 export const createPrismaVerificationRepository = () => {

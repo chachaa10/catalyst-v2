@@ -294,7 +294,7 @@ export { AnnouncementFeedRepository } from "./application/ports/announcement-fee
 
 export { RecordsPlacementRepository } from "./application/ports/records-placement-repository";
 
-export { createExternalRegistrationService } from "./application/external-registration";
+export { createExternalRegistrationService } from "./external-registration.service";
 
 export type {
   CompanyStepResult,

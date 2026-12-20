@@ -2,6 +2,9 @@ import type { Database } from "@catalyst-v2/db";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import { profileUserIdRowSchema, slugRowSchema } from "./documents-row-schemas";
 
 type OwnerClient = Pick<
   Database,
@@ -46,7 +49,9 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
     where,
   });
 
-  return profile === null ? null : String(profile.userId);
+  return profile === null
+    ? null
+    : String(decodeRow(profileUserIdRowSchema, profile).userId);
 };
 
 const studentPlacementFile: OwnerLookup = async (db, input) => {
@@ -67,7 +72,7 @@ const studentPlacementFile: OwnerLookup = async (db, input) => {
     },
   });
 
-  return placement?.slug ?? null;
+  return placement === null ? null : decodeRow(slugRowSchema, placement).slug;
 };
 
 const adviserTemplateFile: OwnerLookup = async (db, input) => {
@@ -84,7 +89,7 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
     where: { slug: ownerSlug, uploadedById: userId },
   });
 
-  return template?.slug ?? null;
+  return template === null ? null : decodeRow(slugRowSchema, template).slug;
 };
 
 const employerCompanyFile: OwnerLookup = async (db, input) => {
@@ -110,7 +115,7 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
     where,
   });
 
-  return company?.slug ?? null;
+  return company === null ? null : decodeRow(slugRowSchema, company).slug;
 };
 
 const profileFiles = new Set<DocumentType>([

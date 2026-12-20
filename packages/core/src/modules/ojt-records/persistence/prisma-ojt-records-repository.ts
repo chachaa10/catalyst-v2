@@ -1,6 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import type { OjtRecordsRepositoryContract } from "@core/modules/ojt-records/application/ports/ojt-records-repository";
+import type { OjtRecordsRepository } from "@core/modules/ojt-records/application/ports/ojt-records-repository";
 import type {
   OjtLinkedPlacementFacts,
   OjtPlacementChangeFacts,
@@ -11,9 +11,19 @@ import type {
   OjtWeeklyReportFacts,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  changeRequestRecordSchema,
+  detailPlacementRecordSchema,
+  groupedMinutesRowSchema,
+  hoursRowSchema,
+  linkedPlacementRecordSchema,
+  nameRowSchema,
+  overviewPlacementRecordSchema,
+} from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
 const isoOf = (value: Date | null | undefined) =>
@@ -56,8 +66,13 @@ interface HoursTotals {
   pendingMinutes: number;
 }
 
-const overviewFactOf = (record: OverviewPlacementRecord, hours: HoursTotals) =>
-  ({
+const overviewFactOf = (
+  recordInput: OverviewPlacementRecord,
+  hours: HoursTotals
+): OjtPlacementOverviewFacts => {
+  const record = decodeRow(overviewPlacementRecordSchema, recordInput);
+
+  return {
     adviserName: record.adviser?.name ?? "",
     approvedMinutes: hours.approvedMinutes,
     carryOverMinutes: record.carryOverMinutes,
@@ -79,11 +94,13 @@ const overviewFactOf = (record: OverviewPlacementRecord, hours: HoursTotals) =>
     slug: record.slug,
     source: record.source === "external" ? "external" : "portal",
     status: record.status,
-  }) satisfies OjtPlacementOverviewFacts;
+  };
+};
 
 const hoursFromRows = (
-  rows: readonly { renderedMinutes: number | null; status: string }[]
-) => {
+  rowsInput: readonly { renderedMinutes: number | null; status: string }[]
+): HoursTotals => {
+  const rows = rowsInput.map((row) => decodeRow(hoursRowSchema, row));
   let approvedMinutes = 0;
   let pendingMinutes = 0;
 
@@ -101,12 +118,13 @@ const hoursFromRows = (
 };
 
 const hoursFromGrouped = (
-  rows: readonly {
+  rowsInput: readonly {
     _sum: { renderedMinutes: number | null };
     placementId: bigint;
     status: string;
   }[]
 ) => {
+  const rows = rowsInput.map((row) => decodeRow(groupedMinutesRowSchema, row));
   const totals = new Map<bigint, HoursTotals>();
 
   for (const row of rows) {
@@ -142,15 +160,20 @@ type LinkedPlacementRecord = Prisma.PlacementGetPayload<{
   select: typeof linkedPlacementSelect;
 }>;
 
-const linkedPlacementFactOf = (record: LinkedPlacementRecord) =>
-  ({
+const linkedPlacementFactOf = (
+  recordInput: LinkedPlacementRecord
+): OjtLinkedPlacementFacts => {
+  const record = decodeRow(linkedPlacementRecordSchema, recordInput);
+
+  return {
     companyName: record.company.registeredName,
     officialCompletionDate: dateKeyOf(record.officialCompletionDate),
     officialStartDate: dateKeyOf(record.officialStartDate),
     positionTitle: record.positionTitle,
     slug: record.slug,
     status: record.status,
-  }) satisfies OjtLinkedPlacementFacts;
+  };
+};
 
 const changeRequestSelect = {
   carryOverMinutesApproved: true,
@@ -171,8 +194,12 @@ type ChangeRequestRecord = Prisma.PlacementChangeRequestGetPayload<{
   select: typeof changeRequestSelect;
 }>;
 
-const changeRequestFactOf = (record: ChangeRequestRecord) =>
-  ({
+const changeRequestFactOf = (
+  recordInput: ChangeRequestRecord
+): OjtPlacementChangeFacts => {
+  const record = decodeRow(changeRequestRecordSchema, recordInput);
+
+  return {
     carryOverMinutesApproved: record.carryOverMinutesApproved,
     createdAt: record.createdAt.toISOString(),
     decidedAt: isoOf(record.decidedAt),
@@ -188,7 +215,8 @@ const changeRequestFactOf = (record: ChangeRequestRecord) =>
     reviewerName: record.reviewer?.name ?? null,
     slug: record.slug,
     status: record.status,
-  }) satisfies OjtPlacementChangeFacts;
+  };
+};
 
 const detailTimeRecordOrderBy: Prisma.TimeRecordOrderByWithRelationInput[] = [
   { workDate: "asc" },
@@ -323,44 +351,44 @@ const documentFileFactOf = (
         sizeBytes: Number(file.sizeBytes),
       };
 
-const timeRecordFactOf = (record: DetailTimeRecord) =>
-  ({
-    breakMinutes: record.breakMinutes,
-    createdAt: record.createdAt.toISOString(),
-    id: record.id.toString(),
-    renderedMinutes: record.renderedMinutes,
-    reviewReason: record.reviewReason,
-    reviewedAt: isoOf(record.reviewedAt),
-    revisionOf:
-      record.revisionOf === null
-        ? null
-        : {
-            renderedMinutes: record.revisionOf.renderedMinutes,
-            reviewReason: record.revisionOf.reviewReason,
-            slug: record.revisionOf.slug,
-            status: record.revisionOf.status,
-            workDate: requiredDateKeyOf(record.revisionOf.workDate),
-          },
-    slug: record.slug,
-    status: record.status,
-    submittedAt: isoOf(record.submittedAt),
-    timeIn: record.timeIn.toISOString(),
-    timeOut: record.timeOut.toISOString(),
-    workDate: requiredDateKeyOf(record.workDate),
-  }) satisfies OjtTimeRecordFacts;
+const timeRecordFactOf = (record: DetailTimeRecord): OjtTimeRecordFacts => ({
+  breakMinutes: record.breakMinutes,
+  createdAt: record.createdAt.toISOString(),
+  id: record.id.toString(),
+  renderedMinutes: record.renderedMinutes,
+  reviewReason: record.reviewReason,
+  reviewedAt: isoOf(record.reviewedAt),
+  revisionOf:
+    record.revisionOf === null
+      ? null
+      : {
+          renderedMinutes: record.revisionOf.renderedMinutes,
+          reviewReason: record.revisionOf.reviewReason,
+          slug: record.revisionOf.slug,
+          status: record.revisionOf.status,
+          workDate: requiredDateKeyOf(record.revisionOf.workDate),
+        },
+  slug: record.slug,
+  status: record.status,
+  submittedAt: isoOf(record.submittedAt),
+  timeIn: record.timeIn.toISOString(),
+  timeOut: record.timeOut.toISOString(),
+  workDate: requiredDateKeyOf(record.workDate),
+});
 
-const weeklyReportFactOf = (record: DetailWeeklyReport) =>
-  ({
-    hasFile: record.supportingFileId !== null,
-    reviewFeedback: record.reviewFeedback,
-    reviewedAt: isoOf(record.reviewedAt),
-    slug: record.slug,
-    status: record.status,
-    submittedAt: isoOf(record.submittedAt),
-    supportingFile: documentFileFactOf(record.supportingFile),
-    weekEndDate: requiredDateKeyOf(record.weekEndDate),
-    weekStartDate: requiredDateKeyOf(record.weekStartDate),
-  }) satisfies OjtWeeklyReportFacts;
+const weeklyReportFactOf = (
+  record: DetailWeeklyReport
+): OjtWeeklyReportFacts => ({
+  hasFile: record.supportingFileId !== null,
+  reviewFeedback: record.reviewFeedback,
+  reviewedAt: isoOf(record.reviewedAt),
+  slug: record.slug,
+  status: record.status,
+  submittedAt: isoOf(record.submittedAt),
+  supportingFile: documentFileFactOf(record.supportingFile),
+  weekEndDate: requiredDateKeyOf(record.weekEndDate),
+  weekStartDate: requiredDateKeyOf(record.weekStartDate),
+});
 
 const submissionFactOf = (record: DetailSubmission) => ({
   approvedFile: documentFileFactOf(record.approvedVersion?.file ?? null),
@@ -385,8 +413,8 @@ const detailFactOf = (input: {
   record: DetailPlacementRecord;
   priorHours: Map<bigint, HoursTotals>;
   priorRecords: OverviewPlacementRecord[];
-}) => {
-  const { record } = input;
+}): OjtRecordsDetailFacts => {
+  const record = decodeRow(detailPlacementRecordSchema, input.record);
   const hours = hoursFromRows(record.timeRecords);
 
   const priorPlacements = input.priorRecords.map((prior) =>
@@ -426,7 +454,7 @@ const detailFactOf = (input: {
     weeklyReports: record.weeklyReports.map(weeklyReportFactOf),
     workArrangement: record.workArrangement ?? null,
     workLocation: record.workLocation,
-  } satisfies OjtRecordsDetailFacts;
+  };
 };
 
 const buildPrismaOjtRecordsRepository = (db: Database) =>
@@ -434,7 +462,7 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
     readStudentRecordsDetail: (input) =>
       Effect.tryPromise({
         catch: (cause) => asOjtRecordsError(cause, "read_placement_records"),
-        try: async () => {
+        try: async (): Promise<OjtRecordsDetailFacts | null> => {
           const studentId = toBigIntId(input.userId);
 
           if (studentId === null) {
@@ -450,7 +478,7 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
             return null;
           }
 
-          const [changeRequests, priorRecords] = await Promise.all([
+          const [changeRequestRows, priorRecordRows] = await Promise.all([
             db.placementChangeRequest.findMany({
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               select: changeRequestSelect,
@@ -467,6 +495,14 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
               where: { id: { not: record.id }, studentId },
             }),
           ]);
+
+          const changeRequests = changeRequestRows.map((row) =>
+            decodeRow(changeRequestRecordSchema, row)
+          );
+
+          const priorRecords = priorRecordRows.map((row) =>
+            decodeRow(overviewPlacementRecordSchema, row)
+          );
 
           const priorIds = priorRecords.map((prior) => prior.id);
 
@@ -492,14 +528,11 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
     readStudentRecordsOverview: (input) =>
       Effect.tryPromise({
         catch: (cause) => asOjtRecordsError(cause, "read_ojt_records"),
-        try: async () => {
+        try: async (): Promise<OjtRecordsOverviewFacts> => {
           const studentId = toBigIntId(input.userId);
 
           if (studentId === null) {
-            return {
-              placements: [],
-              studentName: "",
-            } satisfies OjtRecordsOverviewFacts;
+            return { placements: [], studentName: "" };
           }
 
           const [student, records, grouped] = await Promise.all([
@@ -521,15 +554,18 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
 
           const hours = hoursFromGrouped(grouped);
 
+          const studentRow =
+            student === null ? null : decodeRow(nameRowSchema, student);
+
           return {
             placements: records.map((record) =>
               overviewFactOf(record, hours.get(record.id) ?? emptyHours)
             ),
-            studentName: student?.name ?? "",
-          } satisfies OjtRecordsOverviewFacts;
+            studentName: studentRow?.name ?? "",
+          };
         },
       }),
-  }) satisfies OjtRecordsRepositoryContract;
+  }) satisfies Parameters<typeof OjtRecordsRepository.of>[0];
 
 export const createPrismaOjtRecordsRepository = () =>
   repositoryOnActiveDatabase(buildPrismaOjtRecordsRepository);

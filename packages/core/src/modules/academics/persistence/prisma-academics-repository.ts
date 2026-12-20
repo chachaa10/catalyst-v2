@@ -26,9 +26,40 @@ import {
 } from "@core/modules/academics/domain/academics";
 import { appendAuditRow, toAuditRow } from "@core/modules/audit/audit.public";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import {
+  adviserOptionRowSchema,
+  assignmentRecordSchema,
+  auditRowSchema,
+  calendarTermRowSchema,
+  enrollmentCountRowSchema,
+  enrollmentLookupSchema,
+  enrollmentSavedSchema,
+  idRowSchema,
+  institutionRowSchema,
+  programCourseSchema,
+  programLookupSchema,
+  programRecordSchema,
+  rosterRowSchema,
+  sectionLookupSchema,
+  sectionRecordSchema,
+  sectionTxSchema,
+  slugRowSchema,
+  termLookupSchema,
+  termOverlapSchema,
+  termRangeRowSchema,
+  termRecordSchema,
+  termStateSchema,
+  txAssignmentSchema,
+  userLookupSchema,
+} from "./academics-row-schemas";
 
 type Contract = typeof AcademicsRepository.Service;
 
@@ -190,14 +221,16 @@ const overlappingTermExists = async (
     where,
   });
 
-  return terms.some((term) =>
-    termsOverlap(
-      dateKey(startsAt),
-      dateKey(endsAt),
-      dateKey(term.startDate),
-      dateKey(term.endDate)
-    )
-  );
+  return terms
+    .map((term) => decodeRow(termOverlapSchema, term))
+    .some((term) =>
+      termsOverlap(
+        dateKey(startsAt),
+        dateKey(endsAt),
+        dateKey(term.startDate),
+        dateKey(term.endDate)
+      )
+    );
 };
 
 const ensureInstitution = async (client: Client) => {
@@ -206,7 +239,7 @@ const ensureInstitution = async (client: Client) => {
   });
 
   if (bySlug) {
-    return bySlug;
+    return decodeRow(institutionRowSchema, bySlug);
   }
 
   const existing = await client.institution.findFirst({
@@ -214,14 +247,14 @@ const ensureInstitution = async (client: Client) => {
   });
 
   if (existing) {
-    return existing;
+    return decodeRow(institutionRowSchema, existing);
   }
 
   const created = await client.institution.create({
     data: { name: INSTITUTION_NAME, slug: "main" },
   });
 
-  return created;
+  return decodeRow(institutionRowSchema, created);
 };
 
 const ensurePrograms = async (client: Client, institutionId: bigint) => {
@@ -260,7 +293,7 @@ const findProgramByCode = async (client: Client, programCode: string) => {
     },
   });
 
-  return program;
+  return program === null ? null : decodeRow(programLookupSchema, program);
 };
 
 const findTermByCode = async (client: Client, termCode: string) => {
@@ -271,14 +304,14 @@ const findTermByCode = async (client: Client, termCode: string) => {
   });
 
   if (bySlug) {
-    return bySlug;
+    return decodeRow(termLookupSchema, bySlug);
   }
 
   const byYear = await client.academicTerm.findFirst({
     where: { academicYear: code, archivedAt: null },
   });
 
-  return byYear;
+  return byYear === null ? null : decodeRow(termLookupSchema, byYear);
 };
 
 const sectionSlugFor = (generatedName: string) =>
@@ -306,7 +339,7 @@ const findUserByIdOrSlug = async (client: Client, value: string) => {
 
   const user = await pending;
 
-  return user;
+  return user === null ? null : decodeRow(userLookupSchema, user);
 };
 
 const requireAdviser = async (client: Client, adviserId: string) => {
@@ -348,25 +381,33 @@ type TermRecord = Prisma.AcademicTermGetPayload<{
   select: typeof termSelect;
 }>;
 
-const toTermRow = (record: TermRecord) => ({
-  archivedAt: record.archivedAt,
-  code: record.code,
-  courseCount: 0,
-  endsAt: record.endDate,
-  id: record.slug,
-  name: record.name,
-  sectionCount: record._count.sections,
-  semester: record.semester,
-  startsAt: record.startDate,
-  state: termStateToDomain(record.status),
-  studentCount: record._count.enrollments,
-});
+const toTermRow = (recordInput: TermRecord) => {
+  const record = decodeRow(termRecordSchema, recordInput);
 
-const toTermDetail = (record: TermRecord) => ({
-  ...toTermRow(record),
-  createdAt: record.createdAt,
-  updatedAt: record.updatedAt,
-});
+  return {
+    archivedAt: record.archivedAt,
+    code: record.code,
+    courseCount: 0,
+    endsAt: record.endDate,
+    id: record.slug,
+    name: record.name,
+    sectionCount: record._count.sections,
+    semester: record.semester,
+    startsAt: record.startDate,
+    state: termStateToDomain(record.status),
+    studentCount: record._count.enrollments,
+  };
+};
+
+const toTermDetail = (recordInput: TermRecord) => {
+  const record = decodeRow(termRecordSchema, recordInput);
+
+  return {
+    ...toTermRow(record),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+};
 
 const programSelect = {
   _count: { select: { enrollments: true, sections: true } },
@@ -384,29 +425,37 @@ type ProgramRecord = Prisma.ProgramGetPayload<{
   select: typeof programSelect;
 }>;
 
-const toProgramRow = (record: ProgramRecord) => ({
-  abbreviation: record.abbreviation,
-  code: record.slug,
-  id: record.slug,
-  name: record.name,
-  ojtStartYear: record.ojtStartYear,
-  ojtTargetMinutes: record.requiredHoursDefault * 60,
-  sectionCount: record._count.sections,
-  studentCount: record._count.enrollments,
-});
+const toProgramRow = (recordInput: ProgramRecord) => {
+  const record = decodeRow(programRecordSchema, recordInput);
+
+  return {
+    abbreviation: record.abbreviation,
+    code: record.slug,
+    id: record.slug,
+    name: record.name,
+    ojtStartYear: record.ojtStartYear,
+    ojtTargetMinutes: record.requiredHoursDefault * 60,
+    sectionCount: record._count.sections,
+    studentCount: record._count.enrollments,
+  };
+};
 
 const toCourseRow = (
-  program: { name: string; requiredHoursDefault: number; slug: string },
+  programInput: { name: string; requiredHoursDefault: number; slug: string },
   livePlacementCount: number
-) => ({
-  code: COURSE_CODE,
-  defaultHours: program.requiredHoursDefault,
-  id: program.slug,
-  livePlacementCount,
-  name: COURSE_NAME,
-  programCode: program.slug,
-  programName: program.name,
-});
+) => {
+  const program = decodeRow(programCourseSchema, programInput);
+
+  return {
+    code: COURSE_CODE,
+    defaultHours: program.requiredHoursDefault,
+    id: program.slug,
+    livePlacementCount,
+    name: COURSE_NAME,
+    programCode: program.slug,
+    programName: program.name,
+  };
+};
 
 const sectionSelect = {
   _count: {
@@ -446,17 +495,21 @@ type SectionRecord = Prisma.SectionGetPayload<{
   select: typeof sectionSelect;
 }>;
 
-const toSectionRow = (record: SectionRecord) => ({
-  archivedAt: record.archivedAt,
-  code: record.generatedName,
-  courseCount: record._count.adviserAssignments,
-  id: record.slug,
-  programCode: record.program.slug,
-  programName: record.program.name,
-  studentCount: record._count.enrollments,
-  termCode: record.term.slug,
-  termId: record.term.slug,
-});
+const toSectionRow = (recordInput: SectionRecord) => {
+  const record = decodeRow(sectionRecordSchema, recordInput);
+
+  return {
+    archivedAt: record.archivedAt,
+    code: record.generatedName,
+    courseCount: record._count.adviserAssignments,
+    id: record.slug,
+    programCode: record.program.slug,
+    programName: record.program.name,
+    studentCount: record._count.enrollments,
+    termCode: record.term.slug,
+    termId: record.term.slug,
+  };
+};
 
 const assignmentSelect = {
   adviser: { select: { id: true, name: true } },
@@ -497,17 +550,24 @@ interface CourseRowParts {
   termCode: string;
 }
 
-const coursePartsFor = (record: AssignmentRecord, studentCount: number) => ({
-  adviserId: record.adviserId,
-  adviserName: record.adviser.name,
-  archivedAt: record.status === "revoked" ? record.revokedAt : null,
-  programCode: record.section?.program.slug ?? "",
-  sectionCode: record.section?.generatedName ?? "",
-  sectionId: record.section?.slug ?? "",
-  slug: record.slug,
-  studentCount,
-  termCode: record.section?.term.slug ?? record.term.slug,
-});
+const coursePartsFor = (
+  recordInput: AssignmentRecord,
+  studentCount: number
+) => {
+  const record = decodeRow(assignmentRecordSchema, recordInput);
+
+  return {
+    adviserId: record.adviserId,
+    adviserName: record.adviser.name,
+    archivedAt: record.status === "revoked" ? record.revokedAt : null,
+    programCode: record.section?.program.slug ?? "",
+    sectionCode: record.section?.generatedName ?? "",
+    sectionId: record.section?.slug ?? "",
+    slug: record.slug,
+    studentCount,
+    termCode: record.section?.term.slug ?? record.term.slug,
+  };
+};
 
 const toSectionCourseRow = (parts: CourseRowParts) => ({
   adviserId: String(parts.adviserId),
@@ -541,10 +601,14 @@ const rosterForSection = async (client: Client, sectionId: bigint) => {
     where: { sectionId, status: "enrolled" },
   });
 
-  return rows.map((row) => ({
-    name: row.student.name,
-    studentId: row.student.studentProfile?.studentId ?? "",
-  }));
+  return rows.map((rowInput) => {
+    const row = decodeRow(rosterRowSchema, rowInput);
+
+    return {
+      name: row.student.name,
+      studentId: row.student.studentProfile?.studentId ?? "",
+    };
+  });
 };
 
 const readTermDetail = async (db: DatabaseClient, slug: string) => {
@@ -708,16 +772,18 @@ const createTermInTransaction = async (
     },
   });
 
+  const created = decodeRow(slugRowSchema, term);
+
   await appendAuditRow(tx, {
     action: "term.create",
     actorId: input.actorId,
     actorRole: input.actorRole,
     outcome: "done",
-    targetId: term.slug,
+    targetId: created.slug,
     targetType: "academic_term",
   });
 
-  return term.slug;
+  return created.slug;
 };
 
 const findTermBySlugTx = async (tx: Tx, slug: string) => {
@@ -727,7 +793,7 @@ const findTermBySlugTx = async (tx: Tx, slug: string) => {
     throw academicsNotFoundError("term_unknown");
   }
 
-  return term;
+  return decodeRow(termStateSchema, term);
 };
 
 const setTermStateInTransaction = async (
@@ -765,13 +831,15 @@ const setTermStateInTransaction = async (
     }
   }
 
-  const updated = await tx.academicTerm.update({
+  const updatedRow = await tx.academicTerm.update({
     data: {
       status: termStatusToDb(input.state),
       updatedById: toBigIntId(input.actorId),
     },
     where: { id: term.id },
   });
+
+  const updated = decodeRow(slugRowSchema, updatedRow);
 
   await appendAuditRow(tx, {
     action: "term.state",
@@ -833,7 +901,7 @@ const updateTermInTransaction = async (
     throw academicsConflictError("term_overlap");
   }
 
-  const updated = await tx.academicTerm.update({
+  const updatedRow = await tx.academicTerm.update({
     data: {
       academicYear: parts.academicYear,
       code: input.code,
@@ -846,6 +914,8 @@ const updateTermInTransaction = async (
     },
     where: { id: term.id },
   });
+
+  const updated = decodeRow(slugRowSchema, updatedRow);
 
   await appendAuditRow(tx, {
     action: "term.update",
@@ -878,7 +948,7 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
     throw academicsConflictError("term_has_sections");
   }
 
-  const updated = await tx.academicTerm.update({
+  const updatedRow = await tx.academicTerm.update({
     data: {
       archivedAt: new Date(),
       archivedById: toBigIntId(input.actorId),
@@ -887,6 +957,8 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
     },
     where: { id: term.id },
   });
+
+  const updated = decodeRow(slugRowSchema, updatedRow);
 
   await appendAuditRow(tx, {
     action: "term.archived",
@@ -908,7 +980,7 @@ const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
     throw academicsConflictError("term_not_archived");
   }
 
-  const updated = await tx.academicTerm.update({
+  const updatedRow = await tx.academicTerm.update({
     data: {
       archivedAt: null,
       archivedById: null,
@@ -917,6 +989,8 @@ const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
     },
     where: { id: term.id },
   });
+
+  const updated = decodeRow(slugRowSchema, updatedRow);
 
   await appendAuditRow(tx, {
     action: "term.restored",
@@ -972,7 +1046,7 @@ const createSectionInTransaction = async (
     throw academicsValidationError("section_duplicate", { code });
   }
 
-  const section = await tx.section.create({
+  const sectionRow = await tx.section.create({
     data: {
       createdById: toBigIntId(input.actorId),
       generatedName: code,
@@ -984,6 +1058,8 @@ const createSectionInTransaction = async (
       yearLevel,
     },
   });
+
+  const section = decodeRow(slugRowSchema, sectionRow);
 
   await appendAuditRow(tx, {
     action: "section.create",
@@ -1007,7 +1083,7 @@ const findSectionBySlugTx = async (tx: Tx, slug: string) => {
     throw academicsNotFoundError("section_unknown");
   }
 
-  return section;
+  return decodeRow(sectionTxSchema, section);
 };
 
 const updateSectionInTransaction = async (
@@ -1155,20 +1231,22 @@ const findAssignmentBySlugTx = async (tx: Tx, slug: string) => {
     throw academicsNotFoundError("section_course_unknown");
   }
 
-  return row;
+  return decodeRow(txAssignmentSchema, row);
 };
 
 const createSectionCourseInTransaction = async (
   tx: Tx,
   input: CreateSectionCourseInput
 ) => {
-  const section = await tx.section.findFirst({
+  const sectionRow = await tx.section.findFirst({
     where: { slug: input.sectionId },
   });
 
-  if (section === null) {
+  if (sectionRow === null) {
     throw academicsNotFoundError("section_unknown");
   }
+
+  const section = decodeRow(sectionLookupSchema, sectionRow);
 
   if (section.archivedAt !== null) {
     throw academicsConflictError("section_archived");
@@ -1189,10 +1267,10 @@ const createSectionCourseInTransaction = async (
   });
 
   if (existing) {
-    return existing.slug;
+    return decodeRow(slugRowSchema, existing).slug;
   }
 
-  const created = await tx.adviserAssignment.create({
+  const createdRow = await tx.adviserAssignment.create({
     data: {
       adviserId: adviser.id,
       assignedById: actorBigInt(input.actorId),
@@ -1204,6 +1282,8 @@ const createSectionCourseInTransaction = async (
       yearLevel: section.yearLevel,
     },
   });
+
+  const created = decodeRow(slugRowSchema, createdRow);
 
   await appendAuditRow(tx, {
     action: "section_course.created",
@@ -1243,7 +1323,7 @@ const reassignAdviserInTransaction = async (
     where: { id: existing.id },
   });
 
-  const created = await tx.adviserAssignment.create({
+  const createdRow = await tx.adviserAssignment.create({
     data: {
       adviserId: adviser.id,
       assignedById: actorBigInt(input.actorId),
@@ -1255,6 +1335,8 @@ const reassignAdviserInTransaction = async (
       yearLevel: existing.yearLevel,
     },
   });
+
+  const created = decodeRow(slugRowSchema, createdRow);
 
   await appendAuditRow(tx, {
     action: "section_course.adviser_changed",
@@ -1390,12 +1472,14 @@ type StudentRecord = Awaited<ReturnType<typeof requireStudent>>;
 type EnrollmentRecord = Awaited<ReturnType<Tx["enrollment"]["findUnique"]>>;
 
 const checkExistingEnrollment = (
-  existing: EnrollmentRecord,
+  existingInput: EnrollmentRecord,
   section: TxSection
 ) => {
-  if (existing === null) {
+  if (existingInput === null) {
     return;
   }
+
+  const existing = decodeRow(enrollmentLookupSchema, existingInput);
 
   if (existing.programId !== section.programId) {
     throw academicsConflictError("enrollment_program_mismatch");
@@ -1436,7 +1520,7 @@ const assignSectionCourseInTransaction = async (
   const section = assignableSectionFor(assignment);
   const student = await requireStudent(tx, input.profileId);
 
-  const existing = await tx.enrollment.findUnique({
+  const existingRow = await tx.enrollment.findUnique({
     where: {
       studentId_termId: {
         studentId: student.id,
@@ -1445,7 +1529,12 @@ const assignSectionCourseInTransaction = async (
     },
   });
 
-  checkExistingEnrollment(existing, section);
+  checkExistingEnrollment(existingRow, section);
+
+  const existing =
+    existingRow === null
+      ? null
+      : decodeRow(enrollmentLookupSchema, existingRow);
 
   if (
     existing?.sectionId === assignment.sectionId &&
@@ -1461,7 +1550,7 @@ const assignSectionCourseInTransaction = async (
 
   await assertNoActivePlacement(tx, student.id);
 
-  const enrollment = await tx.enrollment.upsert({
+  const enrollmentRow = await tx.enrollment.upsert({
     create: {
       programId: section.programId,
       sectionId: assignment.sectionId,
@@ -1485,6 +1574,8 @@ const assignSectionCourseInTransaction = async (
       },
     },
   });
+
+  const enrollment = decodeRow(enrollmentSavedSchema, enrollmentRow);
 
   await appendAuditRow(tx, {
     action: "course_enrollment.assigned",
@@ -1598,7 +1689,11 @@ const enrollmentCountsFor = async (
     where: { sectionId: { in: sectionIds }, status: "enrolled" },
   });
 
-  return new Map(grouped.map((row) => [row.sectionId, row._count._all]));
+  return new Map(
+    grouped
+      .map((row) => decodeRow(enrollmentCountRowSchema, row))
+      .map((row) => [row.sectionId, row._count._all])
+  );
 };
 
 const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
@@ -1614,7 +1709,7 @@ const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
 
   const where = sectionCourseListWhere(
     search,
-    matching.map((row) => row.id)
+    matching.map((row) => decodeRow(idRowSchema, row).id)
   );
 
   const rows = await db.adviserAssignment.findMany({
@@ -1637,43 +1732,35 @@ const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
 const createAcademicsRepositoryFor = (db: DatabaseClient) =>
   ({
     archiveSection: (input) =>
-      dbCall(
-        "archive_section",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await archiveSectionInTransaction(tx, input)
-          )
+      dbCall("archive_section", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await archiveSectionInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     archiveSectionCourse: (input) =>
-      dbCall(
-        "archive_section_course",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await archiveSectionCourseInTransaction(tx, input)
-          )
+      dbCall("archive_section_course", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await archiveSectionCourseInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     archiveTerm: (input) =>
-      dbCall(
-        "archive_term",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await archiveTermInTransaction(tx, input)
-          )
+      dbCall("archive_term", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await archiveTermInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     assignSectionCourse: (input) =>
-      dbCall(
-        "assign_section_course",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await assignSectionCourseInTransaction(tx, input)
-          )
+      dbCall("assign_section_course", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await assignSectionCourseInTransaction(tx, input)
+        )
       ),
 
     auditFor: (targetType, targetId) =>
@@ -1691,7 +1778,8 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
           },
         });
 
-        return rows.map((row) => {
+        return rows.map((rowInput) => {
+          const row = decodeRow(auditRowSchema, rowInput);
           const mapped = toAuditRow(row);
 
           return {
@@ -1720,13 +1808,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     createSectionCourse: (input) =>
-      dbCall(
-        "create_section_course",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await createSectionCourseInTransaction(tx, input)
-          )
+      dbCall("create_section_course", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await createSectionCourseInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     createTerm: (input) =>
@@ -1769,11 +1855,15 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
         where: { archivedAt: null, role: "adviser", status: "active" },
       });
 
-      return rows.map((row) => ({
-        email: row.email,
-        id: String(row.id),
-        name: row.name,
-      }));
+      return rows.map((rowInput) => {
+        const row = decodeRow(adviserOptionRowSchema, rowInput);
+
+        return {
+          email: row.email,
+          id: String(row.id),
+          name: row.name,
+        };
+      });
     }),
 
     listCourses: dbCall("list_courses", async () => {
@@ -1888,11 +1978,15 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
         where: { institutionId: institution.id },
       });
 
-      return rows.map((row) => ({
-        endsAt: dateKey(row.endDate),
-        id: row.slug,
-        startsAt: dateKey(row.startDate),
-      }));
+      return rows.map((rowInput) => {
+        const row = decodeRow(termRangeRowSchema, rowInput);
+
+        return {
+          endsAt: dateKey(row.endDate),
+          id: row.slug,
+          startsAt: dateKey(row.startDate),
+        };
+      });
     }),
 
     listTerms: (filter) =>
@@ -1935,132 +2029,134 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       });
 
       return {
-        terms: terms.map((term) => ({
-          endsAt: term.endDate,
-          startsAt: term.startDate,
-        })),
+        terms: terms.map((termInput) => {
+          const term = decodeRow(calendarTermRowSchema, termInput);
+
+          return {
+            endsAt: term.endDate,
+            startsAt: term.startDate,
+          };
+        }),
       };
     }),
 
     reassignAdviser: (input) =>
-      dbCall(
-        "reassign_adviser",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await reassignAdviserInTransaction(tx, input)
-          )
+      dbCall("reassign_adviser", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await reassignAdviserInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreSection: (input) =>
-      dbCall(
-        "restore_section",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await restoreSectionInTransaction(tx, input)
-          )
+      dbCall("restore_section", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await restoreSectionInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     restoreSectionCourse: (input) =>
-      dbCall(
-        "restore_section_course",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await restoreSectionCourseInTransaction(tx, input)
-          )
+      dbCall("restore_section_course", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await restoreSectionCourseInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreTerm: (input) =>
-      dbCall(
-        "restore_term",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await restoreTermInTransaction(tx, input)
-          )
+      dbCall("restore_term", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await restoreTermInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     setProgramHoursTarget: (input) =>
-      dbCall(
-        "set_program_hours_target",
-        async () =>
-          await runWithClient(db, async (tx) => {
-            const program = await tx.program.findFirst({
-              select: programSelect,
-              where: { slug: input.id },
-            });
+      dbCall("set_program_hours_target", async () =>
+        await runWithClient(db, async (tx) => {
+          const programRow = await tx.program.findFirst({
+            select: programSelect,
+            where: { slug: input.id },
+          });
 
-            if (program === null) {
-              throw academicsNotFoundError("program");
-            }
+          if (programRow === null) {
+            throw academicsNotFoundError("program");
+          }
 
-            const actorId = toBigIntId(input.actorId) ?? -1n;
+          const program = decodeRow(programRecordSchema, programRow);
 
-            const assigned = await tx.adviserAssignment.findFirst({
-              where: {
-                adviserId: actorId,
-                OR: [
-                  { programId: program.id },
-                  { section: { programId: program.id } },
-                ],
-                status: "active",
-              },
-            });
+          const actorId = toBigIntId(input.actorId) ?? -1n;
 
-            if (assigned === null) {
-              throw academicsForbiddenError("program_target_adviser_only");
-            }
+          const assigned = await tx.adviserAssignment.findFirst({
+            where: {
+              adviserId: actorId,
+              OR: [
+                { programId: program.id },
+                { section: { programId: program.id } },
+              ],
+              status: "active",
+            },
+          });
 
-            const updated = await tx.program.update({
-              data: {
-                requiredHoursDefault: Math.round(input.minutes / 60),
-                updatedById: toBigIntId(input.actorId),
-              },
-              select: programSelect,
-              where: { id: program.id },
-            });
+          if (assigned === null) {
+            throw academicsForbiddenError("program_target_adviser_only");
+          }
 
-            await appendAuditRow(tx, {
-              action: "program.hours_target",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                fromMinutes: program.requiredHoursDefault * 60,
-                toMinutes: input.minutes,
-              },
-              outcome: "done",
-              targetId: updated.slug,
-              targetType: "program",
-            });
+          const updatedRow = await tx.program.update({
+            data: {
+              requiredHoursDefault: Math.round(input.minutes / 60),
+              updatedById: toBigIntId(input.actorId),
+            },
+            select: programSelect,
+            where: { id: program.id },
+          });
 
-            return toProgramRow(updated);
-          })
+          const updated = decodeRow(programRecordSchema, updatedRow);
+
+          await appendAuditRow(tx, {
+            action: "program.hours_target",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              fromMinutes: program.requiredHoursDefault * 60,
+              toMinutes: input.minutes,
+            },
+            outcome: "done",
+            targetId: updated.slug,
+            targetType: "program",
+          });
+
+          return toProgramRow(updated);
+        })
       ),
 
     setProgramOjtStart: (input) =>
       dbCall("set_program_ojt_start", async () => {
         const slug = await runWithClient(db, async (tx) => {
-          const program = await tx.program.findFirst({
+          const programRow = await tx.program.findFirst({
             where: { slug: input.id },
           });
 
-          if (program === null) {
+          if (programRow === null) {
             throw academicsNotFoundError("program_unknown");
           }
+
+          const program = decodeRow(programLookupSchema, programRow);
 
           if (input.ojtStartYear !== 3 && input.ojtStartYear !== 4) {
             throw academicsValidationError("ojt_start_year_invalid");
           }
 
-          const updated = await tx.program.update({
+          const updatedRow = await tx.program.update({
             data: {
               ojtStartYear: input.ojtStartYear,
               updatedById: toBigIntId(input.actorId),
             },
             where: { id: program.id },
           });
+
+          const updated = decodeRow(slugRowSchema, updatedRow);
 
           await appendAuditRow(tx, {
             action: "program.ojt_start_changed",
@@ -2078,13 +2174,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     setTermState: (input) =>
-      dbCall(
-        "set_term_state",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await setTermStateInTransaction(tx, input)
-          )
+      dbCall("set_term_state", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await setTermStateInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     updateCourseHours: (input) =>
@@ -2104,7 +2198,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             throw academicsNotFoundError("course");
           }
 
-          const updated = await tx.program.update({
+          const updatedRow = await tx.program.update({
             data: {
               requiredHoursDefault: input.hours,
               updatedById: toBigIntId(input.actorId),
@@ -2112,6 +2206,8 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             select: programSelect,
             where: { id: found.id },
           });
+
+          const updated = decodeRow(programRecordSchema, updatedRow);
 
           await appendAuditRow(tx, {
             action: "course.hours",
@@ -2135,28 +2231,26 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     updateSection: (input) =>
-      dbCall(
-        "update_section",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await updateSectionInTransaction(tx, input)
-          )
+      dbCall("update_section", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await updateSectionInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     updateTerm: (input) =>
-      dbCall(
-        "update_term",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await updateTermInTransaction(tx, input)
-          )
+      dbCall("update_term", async () =>
+        await runWithClient(
+          db,
+          async (tx) => await updateTermInTransaction(tx, input)
+        )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
   }) satisfies Contract;
 
 const runOnRepository = <A, E>(
-  use: (repository: AcademicsRepositoryContract) => Effect.Effect<A, E>
+  use: (
+    repository: AcademicsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
 ) => withActiveDatabase((db) => use(createAcademicsRepositoryFor(db)));
 
 export const createPrismaAcademicsRepository = () => {

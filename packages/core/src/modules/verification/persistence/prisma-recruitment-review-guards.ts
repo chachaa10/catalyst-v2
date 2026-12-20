@@ -1,6 +1,16 @@
 import type { Database } from "@catalyst-v2/db";
 import type { CompanyDocumentType } from "@catalyst-v2/db/generated";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import {
+  companyDocumentRowSchema,
+  companyFactsSchema,
+  latestReviewerIdRowSchema,
+  nameRowSchema,
+  representativeFactsSchema,
+  slugRowSchema,
+} from "./verification-row-schemas";
 
 export type ReviewClient = Pick<
   Database,
@@ -172,20 +182,26 @@ export type RecruitmentSubject =
       representative: RepresentativeFacts;
     };
 
-export const findCompanyBySlug = async (client: ReviewClient, slug: string) =>
-  await client.company.findFirst({
+export const findCompanyBySlug = async (client: ReviewClient, slug: string) => {
+  const row = await client.company.findFirst({
     select: companyFactsSelect,
     where: { slug },
   });
 
+  return row === null ? null : decodeRow(companyFactsSchema, row);
+};
+
 export const findRepresentativeBySlug = async (
   client: ReviewClient,
   slug: string
-) =>
-  await client.companyRepresentative.findFirst({
+) => {
+  const row = await client.companyRepresentative.findFirst({
     select: representativeFactsSelect,
     where: { slug },
   });
+
+  return row === null ? null : decodeRow(representativeFactsSchema, row);
+};
 
 export const resolveRecruitmentSubject = async (
   client: ReviewClient,
@@ -194,12 +210,14 @@ export const resolveRecruitmentSubject = async (
   const representative = await findRepresentativeBySlug(client, requestId);
 
   if (representative !== null) {
-    const company = await client.company.findUnique({
+    const companyRow = await client.company.findUnique({
       select: companyFactsSelect,
       where: { id: representative.companyId },
     });
 
-    if (company !== null) {
+    if (companyRow !== null) {
+      const company = decodeRow(companyFactsSchema, companyRow);
+
       return {
         company,
         kind: "representative_authority",
@@ -225,8 +243,8 @@ export const latestCompanyDocument = async (
   client: ReviewClient,
   companyId: bigint,
   documentType: CompanyDocumentType
-) =>
-  await client.companyDocument.findFirst({
+) => {
+  const row = await client.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: {
       fileId: true,
@@ -239,6 +257,9 @@ export const latestCompanyDocument = async (
     },
     where: { companyId, documentType },
   });
+
+  return row === null ? null : decodeRow(companyDocumentRowSchema, row);
+};
 
 export const latestProofStatus = async (
   client: ReviewClient,
@@ -281,23 +302,34 @@ export const membershipFor = async (
   }
 
   if (company.employerUserId === uid) {
-    const representative = await client.companyRepresentative.findFirst({
+    const representativeRow = await client.companyRepresentative.findFirst({
       orderBy: { createdAt: "asc" },
       select: representativeFactsSelect,
       where: { companyId: company.id, status: "active", userId: uid },
     });
 
-    return { active: true, claimSlug: null, representative };
+    return {
+      active: true,
+      claimSlug: null,
+      representative:
+        representativeRow === null
+          ? null
+          : decodeRow(representativeFactsSchema, representativeRow),
+    };
   }
 
-  const representative = await client.companyRepresentative.findFirst({
+  const representativeRow = await client.companyRepresentative.findFirst({
     orderBy: { createdAt: "asc" },
     select: representativeFactsSelect,
     where: { companyId: company.id, status: "active", userId: uid },
   });
 
-  if (representative !== null) {
-    return { active: true, claimSlug: null, representative };
+  if (representativeRow !== null) {
+    return {
+      active: true,
+      claimSlug: null,
+      representative: decodeRow(representativeFactsSchema, representativeRow),
+    };
   }
 
   const claim = await client.employerClaim.findFirst({
@@ -308,7 +340,7 @@ export const membershipFor = async (
 
   return {
     active: claim !== null,
-    claimSlug: claim?.slug ?? null,
+    claimSlug: claim === null ? null : decodeRow(slugRowSchema, claim).slug,
     representative: null,
   };
 };
@@ -326,7 +358,7 @@ export const reviewerNameFor = async (
     where: { id: reviewerId },
   });
 
-  return reviewer?.name ?? null;
+  return reviewer === null ? null : decodeRow(nameRowSchema, reviewer).name;
 };
 
 export const latestReviewerId = async (
@@ -339,5 +371,7 @@ export const latestReviewerId = async (
     where: { companyId },
   });
 
-  return review?.reviewerId ?? null;
+  return review === null
+    ? null
+    : decodeRow(latestReviewerIdRowSchema, review).reviewerId;
 };
