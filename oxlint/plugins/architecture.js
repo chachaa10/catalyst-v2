@@ -540,6 +540,11 @@ const enclosingFunctionName = (node, sourceCode) => {
   return null;
 };
 
+const parameterTypeFrom = (param) =>
+  param?.type === "Identifier"
+    ? unwrapType(param.typeAnnotation?.typeAnnotation ?? null)
+    : null;
+
 const parameterType = (node, sourceCode, name) => {
   const fn = enclosingFunction(node, sourceCode);
 
@@ -547,9 +552,31 @@ const parameterType = (node, sourceCode, name) => {
     return null;
   }
 
-  for (const param of fn.params) {
-    if (param.type === "Identifier" && param.name === name) {
-      return unwrapType(param.typeAnnotation?.typeAnnotation ?? null);
+  const index = fn.params.findIndex(
+    (param) => param.type === "Identifier" && param.name === name
+  );
+
+  if (index === -1) {
+    return null;
+  }
+
+  const ownType = parameterTypeFrom(fn.params[index]);
+
+  if (ownType !== null) {
+    return ownType;
+  }
+
+  const ancestors = sourceCode.getAncestors(node);
+
+  for (let cursor = ancestors.length - 1; cursor >= 0; cursor -= 1) {
+    const candidate = ancestors[cursor];
+    const annotation = candidate.id?.typeAnnotation?.typeAnnotation;
+
+    if (
+      candidate.type === "VariableDeclarator" &&
+      annotation?.type === "TSFunctionType"
+    ) {
+      return parameterTypeFrom(annotation.params[index]);
     }
   }
 
@@ -653,7 +680,7 @@ const caseTags = (node) => {
 
 const hasNeverDefault = (node, sourceCode) => {
   const defaultClause = node.cases.find(
-    (candidate) => candidate.type === "SwitchDefault"
+    (candidate) => candidate.type === "SwitchCase" && candidate.test === null
   );
 
   if (defaultClause === undefined) {

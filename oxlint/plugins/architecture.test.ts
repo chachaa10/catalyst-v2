@@ -168,6 +168,18 @@ const walk = (issue: Issue) => {
 };`,
         filename: "/repo/apps/web/src/lib/server/error-message.server.ts",
       },
+      {
+        code: `type Failure = AlphaError | BetaError;
+declare const unreachable: (value: never) => never;
+const map: (error: Failure) => string = (error) => {
+  switch (error._tag) {
+    case "AlphaError": return "a";
+    case "BetaError": return "b";
+    default: return unreachable(error);
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
+      },
     ],
     invalid: [
       {
@@ -178,6 +190,27 @@ const walk = (issue: Issue) => {
 };`,
         filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
         errors: [{ messageId: "missingCase" }],
+      },
+      {
+        code: `type Failure = AlphaError | BetaError;
+declare const unreachable: (value: never) => never;
+const map: (error: Failure) => string = (error) => {
+  switch (error._tag) {
+    case "AlphaError": return "a";
+    default: return unreachable(error);
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
+        errors: [{ messageId: "missingCase" }],
+      },
+      {
+        code: `const map = (error: { _tag: string }) => {
+  switch (error._tag) {
+    case "AlphaError": return "a";
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
+        errors: [{ messageId: "missingDefault" }],
       },
       {
         code: `import type { ApplicationError } from "@catalyst-v2/core/applications";

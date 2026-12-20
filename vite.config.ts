@@ -103,16 +103,7 @@ export default defineConfig({
         files: [
           "apps/web/src/**/*.ts",
           "packages/auth/src/**/*.ts",
-          "packages/core/src/layers.ts",
-          "packages/core/src/modules/academics/**/*.ts",
-          "packages/core/src/modules/applications/**/*.ts",
-          "packages/core/src/modules/audit/**/*.ts",
-          "packages/core/src/modules/notifications/**/*.ts",
-          "packages/core/src/modules/ojt-records/**/*.ts",
-          "packages/core/src/modules/organizations/**/*.ts",
-          "packages/core/src/modules/placements/**/*.ts",
-          "packages/core/src/modules/requirements/**/*.ts",
-          "packages/core/src/shared/**/*.ts",
+          "packages/core/src/**/*.ts",
         ],
         rules: {
           "catalyst-architecture/transaction-service-only": "error",
