@@ -1,5 +1,7 @@
-import { NoticeMailer } from "@catalyst-v2/core/notifications";
-import { unavailableError } from "@catalyst-v2/core/shared/errors";
+import {
+  NoticeMailer,
+  notificationUnavailableError,
+} from "@catalyst-v2/core/notifications";
 import { Effect, Layer } from "effect";
 
 import { sendMail } from "#lib/mail.server.js";
@@ -9,12 +11,18 @@ export const GmailNoticeMailer = Layer.succeed(
   NoticeMailer.of({
     send: (message) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          unavailableError(
-            cause instanceof Error
-              ? `The email was not sent. ${cause.message}`
-              : "The email was not sent."
-          ),
+        catch: (cause) => {
+          const detail =
+            cause instanceof Error && cause.message.length > 0
+              ? cause.message
+              : undefined;
+
+          return notificationUnavailableError({
+            detail,
+            reason: "mail_delivery_failed",
+            transient: true,
+          });
+        },
         try: async () => await sendMail(message),
       }).pipe(Effect.as(undefined)),
   })

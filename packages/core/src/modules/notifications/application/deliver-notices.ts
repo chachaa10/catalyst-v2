@@ -55,10 +55,7 @@ export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
           Effect.match({
             onFailure: (error) =>
               ({
-                error:
-                  error instanceof Error
-                    ? error.message.slice(0, reasonMaxLength)
-                    : "",
+                error: (error.detail ?? error.reason).slice(0, reasonMaxLength),
                 ok: false,
               }) as const,
             onSuccess: () => ({ ok: true }) as const,

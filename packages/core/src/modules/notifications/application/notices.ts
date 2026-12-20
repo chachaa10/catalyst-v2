@@ -3,6 +3,7 @@ import type { NotificationStatus } from "@core/modules/notifications/domain/noti
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { notificationErrorFromIdentity } from "./notification-errors";
 import { NotificationsRepository } from "./ports/notifications-repository";
 
 const guard = (input: {
@@ -16,7 +17,7 @@ const guard = (input: {
     resource: "account",
     targetId: input.targetId,
     targetType: "user",
-  });
+  }).pipe(Effect.mapError(notificationErrorFromIdentity));
 
 export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
   function* listOwnNotices(input: {

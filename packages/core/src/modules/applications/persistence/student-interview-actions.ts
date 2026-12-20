@@ -1,11 +1,11 @@
 import type { Database } from "@catalyst-v2/db";
+import {
+  applicationConflictError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "@core/modules/applications/application/application-errors";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 
 import { reasonMaxLength, reasonMinLength } from "../domain/application-policy";
@@ -14,18 +14,18 @@ import {
   slugOrIdWhere,
   stringField,
   withdrawableApplicationStatuses,
-  type TransactionClient,
 } from "./student-shared";
+import type { TransactionClient } from "./student-shared";
 
 const studentIdOf = (actor: Actor) => {
   if (actor.role !== "student") {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   const studentId = toBigIntId(actor.userId);
 
   if (studentId === null) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   return studentId;
@@ -36,17 +36,18 @@ const requireActiveInterviewApplication = async (
   input: { actor: Actor; applicationId: string }
 ) => {
   const studentId = studentIdOf(input.actor);
+
   const application = await client.application.findFirst({
     select: { id: true, slug: true, status: true, studentId: true },
     where: { ...slugOrIdWhere(input.applicationId), studentId },
   });
 
   if (application === null) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   if (!withdrawableApplicationStatuses.includes(application.status)) {
-    throw conflictError("The application is no longer active.");
+    throw applicationConflictError("application_not_active");
   }
 
   const interview = await client.auditLog.findFirst({
@@ -60,7 +61,7 @@ const requireActiveInterviewApplication = async (
   });
 
   if (interview === null) {
-    throw conflictError("No interview is scheduled for this application.");
+    throw applicationConflictError("interview_not_scheduled");
   }
 
   return { application, interview, studentId };
@@ -69,12 +70,13 @@ const requireActiveInterviewApplication = async (
 export const confirmStudentInterview = async (
   db: Database,
   input: { actor: Actor; applicationId: string }
-) =>
+) => {
   await db.$transaction(async (tx) => {
     const { application, interview } = await requireActiveInterviewApplication(
       tx,
       input
     );
+
     const existing = await tx.auditLog.findFirst({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true },
@@ -86,7 +88,7 @@ export const confirmStudentInterview = async (
     });
 
     if (existing !== null && existing.id > interview.id) {
-      throw conflictError("You already confirmed attendance for this interview.");
+      throw applicationConflictError("interview_attendance_already_confirmed");
     }
 
     const metadata = metadataOf(interview.newValues);
@@ -105,23 +107,26 @@ export const confirmStudentInterview = async (
       targetType: "application",
     });
   });
+};
 
 export const requestStudentInterviewReschedule = async (
   db: Database,
   input: { actor: Actor; applicationId: string; reason: string }
-) =>
+) => {
   await db.$transaction(async (tx) => {
     const reason = input.reason.trim();
 
     if (reason.length < reasonMinLength) {
-      throw validationError(
-        `Write a reason with ${reasonMinLength} characters or more.`
-      );
+      throw applicationValidationError("reason_too_short");
     }
 
     const trimmedReason = reason.slice(0, reasonMaxLength);
-    const { application, interview } =
-      await requireActiveInterviewApplication(tx, input);
+
+    const { application, interview } = await requireActiveInterviewApplication(
+      tx,
+      input
+    );
+
     const existing = await tx.auditLog.findFirst({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true },
@@ -133,9 +138,7 @@ export const requestStudentInterviewReschedule = async (
     });
 
     if (existing !== null && existing.id > interview.id) {
-      throw conflictError(
-        "A reschedule request is already waiting for the employer."
-      );
+      throw applicationConflictError("interview_reschedule_already_requested");
     }
 
     const metadata = metadataOf(interview.newValues);
@@ -156,3 +159,4 @@ export const requestStudentInterviewReschedule = async (
       targetType: "application",
     });
   });
+};

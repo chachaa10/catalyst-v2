@@ -1,7 +1,7 @@
 import { DatabaseService } from "@core/shared/database";
-import { unavailableError } from "@core/shared/errors";
 import { Effect, Layer } from "effect";
 
+import { notificationUnavailableError } from "./application/notification-errors";
 import { NoticeMailer } from "./application/ports/notice-mailer";
 import { NotificationsRepository } from "./application/ports/notifications-repository";
 import { createPrismaNotificationsRepository } from "./persistence/prisma-notifications-repository";
@@ -20,9 +20,10 @@ const NoticeMailerDisabled = Layer.succeed(
   NoticeMailer.of({
     send: () =>
       Effect.fail(
-        unavailableError(
-          "The email service is not configured. Set SMTP_USER and SMTP_PASSWORD."
-        )
+        notificationUnavailableError({
+          reason: "mailer_not_configured",
+          transient: false,
+        })
       ),
   })
 );

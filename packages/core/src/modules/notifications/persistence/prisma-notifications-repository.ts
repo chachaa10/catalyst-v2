@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "@catalyst-v2/db";
 import type { NotificationType, Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import {
+  notificationConflictError,
+  notificationNotFoundError,
+  notificationValidationError,
+} from "@core/modules/notifications/application/notification-errors";
 import type {
   NoticeOutboxEvent,
   NotificationsRepository as NotificationsRepositoryService,
@@ -17,17 +22,11 @@ import {
   renderNoticeBody,
   renderNoticeSubject,
 } from "@core/modules/notifications/domain/notification";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect, Predicate } from "effect";
 
 import { createPrismaInboxRepository } from "./inbox-prisma-repository.js";
+import { asNotificationError } from "./persistence-errors";
 import { appendNoticeOutbox } from "./prisma-notice-outbox.js";
 import { createPrismaStudentNoticesRepository } from "./student-notices-prisma-repository.js";
 
@@ -236,7 +235,7 @@ const requireRow = async (
   const row = await readRow(client, id);
 
   if (row === null) {
-    throw notFoundError("Notice not found.");
+    throw notificationNotFoundError("notice");
   }
 
   return row;
@@ -274,7 +273,7 @@ const createNotificationRow = async (
   const recipientId = toBigIntId(input.userId);
 
   if (recipientId === null) {
-    throw validationError("The notice recipient is invalid.");
+    throw notificationValidationError("notice_recipient_invalid");
   }
 
   const notification = await client.notification.create({
@@ -322,9 +321,6 @@ const payloadForJob = (
   };
 };
 
-const asDatabaseError = (cause: unknown, fallback: string) =>
-  cause instanceof AppError ? cause : databaseError(fallback);
-
 const notificationWhereFor = (input: {
   unreadOnly?: boolean;
   userId?: string | null;
@@ -363,8 +359,7 @@ const claimOutboxEventsImpl = (
   input: { limit: number; now: Date }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not read the notice queue."),
+    catch: (cause) => asNotificationError(cause, "read_notice_queue"),
     try: async () =>
       await db.$transaction(async (tx) => {
         const jobs = await tx.job.findMany({
@@ -407,8 +402,7 @@ const claimOutboxEventsImpl = (
 
 const completeOutboxEventImpl = (db: Database, id: string) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not close the notice event."),
+    catch: (cause) => asNotificationError(cause, "close_notice_event"),
     try: async () => {
       const jobId = toBigIntId(id);
 
@@ -425,13 +419,13 @@ const completeOutboxEventImpl = (db: Database, id: string) =>
 
 const createNotificationImpl = (db: Database, input: PendingNotification) =>
   Effect.tryPromise({
-    catch: (cause) => asDatabaseError(cause, "Could not create the notice."),
+    catch: (cause) => asNotificationError(cause, "create_notice"),
     try: async () =>
       await db.$transaction(async (tx) => {
         const recipientId = toBigIntId(input.userId);
 
         if (recipientId === null) {
-          throw validationError("The notice recipient is invalid.");
+          throw notificationValidationError("notice_recipient_invalid");
         }
 
         const existing = await tx.notification.findFirst({
@@ -466,7 +460,7 @@ const enqueueNoticeImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) => asDatabaseError(cause, "Could not queue the notice."),
+    catch: (cause) => asNotificationError(cause, "queue_notice"),
     try: async () =>
       await appendNoticeOutbox(db, {
         availableAt: input.availableAt,
@@ -476,7 +470,7 @@ const enqueueNoticeImpl = (
 
 const failedCountImpl = (db: Database) =>
   Effect.tryPromise({
-    catch: () => databaseError("Could not count the failed notices."),
+    catch: (cause) => asNotificationError(cause, "count_failed_notices"),
     try: async () => {
       const records = await db.notification.findMany({
         select: notificationSelect,
@@ -503,7 +497,7 @@ const listNotificationsImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: () => databaseError("Could not read the notices."),
+    catch: (cause) => asNotificationError(cause, "read_notices"),
     try: async () => {
       const records = await db.notification.findMany({
         orderBy: { createdAt: "desc" },
@@ -523,7 +517,7 @@ const listNotificationsImpl = (
 
 const markAllReadImpl = (db: Database, input: { userId: string; now: Date }) =>
   Effect.tryPromise({
-    catch: () => databaseError("Could not mark the notices as read."),
+    catch: (cause) => asNotificationError(cause, "mark_notices_read"),
     try: async () => {
       const recipientId = toBigIntId(input.userId);
 
@@ -588,14 +582,13 @@ const recordDeliveryImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not record the notice delivery."),
+    catch: (cause) => asNotificationError(cause, "record_notice_delivery"),
     try: async () =>
       await db.$transaction(async (tx) => {
         const current = await findNotification(tx, input.id);
 
         if (current === null) {
-          throw notFoundError("Notice not found.");
+          throw notificationNotFoundError("notice");
         }
 
         const job = await latestJobFor(tx, current.id);
@@ -619,16 +612,13 @@ const retryNotificationImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      cause instanceof AppError
-        ? cause
-        : databaseError("Could not resend the notice."),
+    catch: (cause) => asNotificationError(cause, "resend_notice"),
     try: async () =>
       await db.$transaction(async (tx) => {
         const current = await findNotification(tx, input.id);
 
         if (current === null) {
-          throw notFoundError("Notice not found.");
+          throw notificationNotFoundError("notice");
         }
 
         const jobs = await jobsByNotification(tx, [current.id]);
@@ -636,7 +626,7 @@ const retryNotificationImpl = (
         const status = job === null ? "queued" : statusOfJob(job.status);
 
         if (status !== "failed") {
-          throw conflictError("Only a failed notice sends again.");
+          throw notificationConflictError("notice_not_failed");
         }
 
         const template = templateOf(job, current.notificationType);
@@ -675,7 +665,7 @@ const retryNotificationImpl = (
 
 const unreadCountImpl = (db: Database, input: { userId: string }) =>
   Effect.tryPromise({
-    catch: () => databaseError("Could not count the unread notices."),
+    catch: (cause) => asNotificationError(cause, "count_unread_notices"),
     try: async () => {
       const recipientId = toBigIntId(input.userId);
 

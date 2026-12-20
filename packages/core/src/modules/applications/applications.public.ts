@@ -1,4 +1,28 @@
 export {
+  ApplicationConflictError,
+  ApplicationDatabaseError,
+  ApplicationForbiddenError,
+  ApplicationNotFoundError,
+  ApplicationValidationError,
+  applicationConflictError,
+  applicationDatabaseError,
+  applicationErrorFromIdentity,
+  applicationForbiddenError,
+  applicationNotFoundError,
+  applicationValidationError,
+  isApplicationError,
+} from "./application/application-errors";
+
+export type {
+  ApplicationConflictReason,
+  ApplicationDatabaseReason,
+  ApplicationError,
+  ApplicationForbiddenReason,
+  ApplicationNotFoundReason,
+  ApplicationValidationReason,
+} from "./application/application-errors";
+
+export {
   applyToPosting,
   compareStudentOffers,
   confirmInterviewAttendance,

@@ -1,4 +1,31 @@
 export {
+  NotificationConflictError,
+  NotificationDatabaseError,
+  NotificationForbiddenError,
+  NotificationNotFoundError,
+  NotificationUnavailableError,
+  NotificationValidationError,
+  isNotificationError,
+  notificationConflictError,
+  notificationDatabaseError,
+  notificationErrorFromIdentity,
+  notificationForbiddenError,
+  notificationNotFoundError,
+  notificationUnavailableError,
+  notificationValidationError,
+} from "./application/notification-errors";
+
+export type {
+  NotificationConflictReason,
+  NotificationDatabaseReason,
+  NotificationError,
+  NotificationForbiddenReason,
+  NotificationNotFoundReason,
+  NotificationUnavailableReason,
+  NotificationValidationReason,
+} from "./application/notification-errors";
+
+export {
   deliverNoticeOutbox,
   queueAdminNotice,
   recordNoticeDelivery,

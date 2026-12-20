@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/generated";
+import {
+  applicationConflictError,
+  applicationNotFoundError,
+} from "@core/modules/applications/application/application-errors";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   appendNoticeOutbox,
@@ -9,7 +13,6 @@ import {
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
-import { conflictError, notFoundError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 
 import type {
@@ -19,6 +22,7 @@ import type {
 import {
   activeEnrollmentFor,
   eligibilityProblemsForEnrollment,
+  firstEligibilityConflictFor,
   freeSlotsForPosting,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -26,9 +30,8 @@ import {
   resolveAdviserIdFor,
   slugOrIdWhere,
   studentOfferWithPostingSelect,
-  type StudentOfferRecord,
-  type TransactionClient,
 } from "./student-shared";
+import type { StudentOfferRecord, TransactionClient } from "./student-shared";
 
 export interface OfferMutationOutcome {
   applicationSlug: string;
@@ -97,6 +100,7 @@ export const expireDueOffers = async (db: Database, now: Date) =>
         targetId: row.slug,
         targetType: "offer",
       });
+
       const event = studentNoticeEvent({
         recipient: {
           email: row.application.student.email,
@@ -125,7 +129,7 @@ const readOfferForStudent = async (
   });
 
   if (offer === null || offer.application.studentId !== studentId) {
-    throw notFoundError("Offer not found.");
+    throw applicationNotFoundError("offer");
   }
 
   return offer;
@@ -137,7 +141,7 @@ export const buildOfferPreview = async (
   studentId: bigint,
   now: Date
 ): Promise<OfferAcceptancePreview> => {
-  const posting = offer.application.posting;
+  const { posting } = offer.application;
   const enrollment = await activeEnrollmentFor(client, studentId);
   const placement = await ongoingPlacementFor(client, studentId);
   const freeSlots = await freeSlotsForPosting(client, posting, now, offer.id);
@@ -164,7 +168,10 @@ export const buildOfferPreview = async (
     blockedReasons.push("The posting is not open.");
   }
 
-  if (posting.company.suspendedAt !== null || posting.company.status === "suspended") {
+  if (
+    posting.company.suspendedAt !== null ||
+    posting.company.status === "suspended"
+  ) {
     blockedReasons.push("The school suspended recruitment for this company.");
   } else if (posting.company.status !== "verified") {
     blockedReasons.push("The company is not verified for recruitment.");
@@ -292,7 +299,7 @@ export const acceptStudentOffer = async (
   const studentId = toBigIntId(input.actor.userId);
 
   if (studentId === null) {
-    throw notFoundError("Offer not found.");
+    throw applicationNotFoundError("offer");
   }
 
   return await db.$transaction(async (tx) => {
@@ -307,7 +314,7 @@ export const acceptStudentOffer = async (
     });
 
     if (initial === null || initial.application.studentId !== studentId) {
-      throw notFoundError("Offer not found.");
+      throw applicationNotFoundError("offer");
     }
 
     await tx.$queryRaw`SELECT id FROM postings WHERE id = ${initial.application.postingId} FOR UPDATE`;
@@ -318,77 +325,87 @@ export const acceptStudentOffer = async (
       offer.expiresAt !== null &&
       offer.expiresAt.getTime() <= input.now.getTime();
 
-    if (offer.status === "expired" || (offer.status === "pending" && expiredByTime)) {
-      throw conflictError("The offer expired.");
+    if (
+      offer.status === "expired" ||
+      (offer.status === "pending" && expiredByTime)
+    ) {
+      throw applicationConflictError("offer_expired");
     }
 
     if (offer.status !== "pending") {
-      throw conflictError("The offer is no longer open.");
+      throw applicationConflictError("offer_no_longer_open");
     }
 
     if (offer.application.status !== "offered") {
-      throw conflictError("The application is no longer open.");
+      throw applicationConflictError("application_no_longer_open");
     }
 
-    const posting = offer.application.posting;
+    const { posting } = offer.application;
 
     if (posting.archivedAt !== null) {
-      throw conflictError("The posting is no longer open.");
+      throw applicationConflictError("posting_archived");
     }
 
     if (posting.status !== "published" && posting.status !== "closed") {
-      throw conflictError("The posting is not open.");
+      throw applicationConflictError("posting_not_open");
     }
 
-    if (posting.company.suspendedAt !== null || posting.company.status === "suspended") {
-      throw conflictError("The school suspended recruitment for this company.");
+    if (
+      posting.company.suspendedAt !== null ||
+      posting.company.status === "suspended"
+    ) {
+      throw applicationConflictError("company_suspended");
     }
 
     if (posting.company.archivedAt !== null) {
-      throw conflictError("The company is no longer available.");
+      throw applicationConflictError("company_unavailable");
     }
 
     if (posting.company.status !== "verified") {
-      throw conflictError("The company is not verified for recruitment.");
+      throw applicationConflictError("company_unverified");
     }
 
     const existingPlacement = await ongoingPlacementFor(tx, studentId);
 
     if (existingPlacement !== null) {
-      throw conflictError("You already hold an ongoing placement.");
+      throw applicationConflictError("ongoing_placement_exists");
     }
 
-    const freeSlots = await freeSlotsForPosting(tx, posting, input.now, offer.id);
+    const freeSlots = await freeSlotsForPosting(
+      tx,
+      posting,
+      input.now,
+      offer.id
+    );
 
     if (freeSlots < 1) {
-      throw conflictError("The posting holds no free slot.");
+      throw applicationConflictError("posting_no_free_slot");
     }
 
     const enrollment = await activeEnrollmentFor(tx, studentId);
 
     if (enrollment === null) {
-      throw conflictError("You must be enrolled in the active term.");
+      throw applicationConflictError("enrollment_required");
     }
 
-    const eligibilityProblems = eligibilityProblemsForEnrollment({
+    const eligibilityConflict = firstEligibilityConflictFor({
       enrollment,
       hasPlacement: false,
       posting,
     });
 
-    const [firstEligibilityProblem] = eligibilityProblems;
-
-    if (firstEligibilityProblem !== undefined) {
-      throw conflictError(firstEligibilityProblem);
+    if (eligibilityConflict !== null) {
+      throw eligibilityConflict;
     }
 
     const requiredHours = enrollment.program.requiredHoursDefault;
 
     if (!Number.isInteger(requiredHours) || requiredHours <= 0) {
-      throw conflictError("The program has no required hours target.");
+      throw applicationConflictError("program_required_hours_missing");
     }
 
     const adviserId = await resolveAdviserIdFor(tx, enrollment);
+
     const adviser =
       adviserId === null
         ? null
@@ -396,6 +413,7 @@ export const acceptStudentOffer = async (
             select: { name: true },
             where: { id: adviserId },
           });
+
     const adviserName = adviser?.name ?? null;
 
     const acceptedOffer = await tx.offer.updateMany({
@@ -404,7 +422,7 @@ export const acceptStudentOffer = async (
     });
 
     if (acceptedOffer.count !== 1) {
-      throw conflictError("The offer was already answered.");
+      throw applicationConflictError("offer_already_answered");
     }
 
     const acceptedApplication = await tx.application.updateMany({
@@ -413,7 +431,7 @@ export const acceptStudentOffer = async (
     });
 
     if (acceptedApplication.count !== 1) {
-      throw conflictError("The application is no longer open.");
+      throw applicationConflictError("application_no_longer_open");
     }
 
     const applicationSlug = offer.application.slug;
@@ -441,6 +459,7 @@ export const acceptStudentOffer = async (
     });
 
     const competingIds = competingApplications.map((row) => row.id);
+
     const pendingCompetingOffers =
       competingIds.length === 0
         ? []
@@ -660,7 +679,7 @@ export const declineStudentOffer = async (
   const studentId = toBigIntId(input.actor.userId);
 
   if (studentId === null) {
-    throw notFoundError("Offer not found.");
+    throw applicationNotFoundError("offer");
   }
 
   return await db.$transaction(async (tx) => {
@@ -672,16 +691,19 @@ export const declineStudentOffer = async (
       offer.expiresAt !== null &&
       offer.expiresAt.getTime() <= input.now.getTime();
 
-    if (offer.status === "expired" || (offer.status === "pending" && expiredByTime)) {
-      throw conflictError("The offer expired.");
+    if (
+      offer.status === "expired" ||
+      (offer.status === "pending" && expiredByTime)
+    ) {
+      throw applicationConflictError("offer_expired");
     }
 
     if (offer.status !== "pending") {
-      throw conflictError("The offer is no longer open.");
+      throw applicationConflictError("offer_no_longer_open");
     }
 
     if (offer.application.status !== "offered") {
-      throw conflictError("The application is no longer open.");
+      throw applicationConflictError("application_no_longer_open");
     }
 
     const declined = await tx.offer.updateMany({
@@ -690,7 +712,7 @@ export const declineStudentOffer = async (
     });
 
     if (declined.count !== 1) {
-      throw conflictError("The offer was already answered.");
+      throw applicationConflictError("offer_already_answered");
     }
 
     const applicationUpdate = await tx.application.updateMany({
@@ -699,7 +721,7 @@ export const declineStudentOffer = async (
     });
 
     if (applicationUpdate.count !== 1) {
-      throw conflictError("The application is no longer open.");
+      throw applicationConflictError("application_no_longer_open");
     }
 
     await appendAuditRow(tx, {

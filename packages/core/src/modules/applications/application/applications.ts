@@ -3,7 +3,6 @@ import type {
   InterviewMode,
 } from "@core/modules/applications/domain/application-policy";
 import {
-  consentText,
   coverNoteMaxLength,
   employerReviewStatuses,
   endorsementMaxBytes,
@@ -11,22 +10,22 @@ import {
   reasonMaxLength,
   reasonMinLength,
   resumeMaxBytes,
-  sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import {
+  applicationErrorFromIdentity,
+  applicationForbiddenError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "./application-errors";
 import { ApplicationsRepository } from "./ports/applications-repository";
 
-const failWith = <E>(make: (message: string) => E, message: string) =>
-  Effect.fail({ message }).pipe(Effect.mapError(() => make(message)));
+const authorizeApplication = (input: AuthorizeInput) =>
+  authorize(input).pipe(Effect.mapError(applicationErrorFromIdentity));
 
 const companyScope = (actor: Actor) =>
   actor.scopeType === "company" &&
@@ -55,7 +54,7 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
     resumeDocumentId: string;
     sharingAcknowledged?: boolean;
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "create",
       actor: input.actor,
       resource: "application",
@@ -64,30 +63,26 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
     });
 
     if (!input.consent) {
-      return yield* failWith(validationError, consentText);
+      return yield* applicationValidationError("consent_required");
     }
 
     if (input.sharingAcknowledged !== true) {
-      return yield* failWith(validationError, sharingAcknowledgmentText);
+      return yield* applicationValidationError(
+        "sharing_acknowledgment_required"
+      );
     }
 
     if (
       input.resumeDocumentId.trim().length === 0 ||
       input.endorsementDocumentId.trim().length === 0
     ) {
-      return yield* failWith(
-        validationError,
-        "Attach the resume and the adviser-signed endorsement letter."
-      );
+      return yield* applicationValidationError("documents_required");
     }
 
     const coverNote = input.coverNote?.trim() ?? "";
 
     if (coverNote.length > coverNoteMaxLength) {
-      return yield* failWith(
-        validationError,
-        `Keep the message to ${coverNoteMaxLength} characters or fewer.`
-      );
+      return yield* applicationValidationError("cover_note_too_long");
     }
 
     const repository = yield* ApplicationsRepository;
@@ -111,7 +106,7 @@ export const withdrawApplication = Effect.fn(
   applicationId: string;
   reason?: string | null;
 }) {
-  yield* authorize({
+  yield* authorizeApplication({
     action: "withdraw",
     actor: input.actor,
     resource: "application",
@@ -144,12 +139,12 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
       targetType: "application",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
     if (!employerReviewStatuses.includes(input.status)) {
-      return yield* failWith(validationError, "Choose a review state.");
+      return yield* applicationValidationError("review_status_invalid");
     }
 
     const repository = yield* ApplicationsRepository;
@@ -181,14 +176,14 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
       targetType: "application",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
     const parsedScheduledAt = DateTime.make(input.scheduledAt);
 
     if (Option.isNone(parsedScheduledAt)) {
-      return yield* failWith(validationError, "Enter the interview time.");
+      return yield* applicationValidationError("interview_time_invalid");
     }
 
     const scheduledAt = DateTime.toDate(parsedScheduledAt.value);
@@ -223,7 +218,7 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
       targetType: "offer",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
@@ -233,9 +228,8 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
       Option.isNone(parsedDeadline) ||
       !offerDeadlineIsValid(DateTime.toDate(parsedDeadline.value))
     ) {
-      return yield* failWith(
-        validationError,
-        "Enter a response deadline in the future."
+      return yield* applicationValidationError(
+        "offer_deadline_future_required"
       );
     }
 
@@ -267,16 +261,13 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
       targetType: "offer",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
     const reason = input.reason.trim();
 
     if (reason.length < reasonMinLength) {
-      return yield* failWith(
-        validationError,
-        `Write a reason with ${reasonMinLength} characters or more.`
-      );
+      return yield* applicationValidationError("reason_too_short");
     }
 
     const repository = yield* ApplicationsRepository;
@@ -297,7 +288,7 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
     reason?: string | null;
     response: "accept" | "decline";
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "respond",
       actor: input.actor,
       resource: "offer",
@@ -306,19 +297,15 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
     });
 
     if (input.response === "accept" && input.acknowledged !== true) {
-      return yield* failWith(
-        validationError,
-        "Acknowledge the effects on your other applications, offers and external requests before accepting."
+      return yield* applicationValidationError(
+        "offer_acceptance_acknowledgment_required"
       );
     }
 
     const reason = input.reason?.trim() ?? "";
 
     if (reason.length > reasonMaxLength) {
-      return yield* failWith(
-        validationError,
-        `Keep the reason to ${reasonMaxLength} characters or fewer.`
-      );
+      return yield* applicationValidationError("reason_too_long");
     }
 
     const repository = yield* ApplicationsRepository;
@@ -335,7 +322,7 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
 
 export const expireOffers = Effect.fn("applications.expireOffers")(
   function* expireOffers(input: { actor: Actor; now?: string | null }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "offer",
@@ -343,10 +330,7 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
     });
 
     if (input.actor.role !== "admin") {
-      return yield* failWith(
-        forbiddenError,
-        "The offer sweep belongs to the Admin job."
-      );
+      return yield* applicationForbiddenError("admin_sweep_only");
     }
 
     const now =
@@ -355,7 +339,7 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
         : DateTime.make(input.now);
 
     if (Option.isNone(now)) {
-      return yield* failWith(validationError, "Enter a valid cutoff time.");
+      return yield* applicationValidationError("cutoff_time_invalid");
     }
 
     const cutoff = DateTime.toDate(now.value);
@@ -378,7 +362,7 @@ export const listApplications = Effect.fn("applications.listApplications")(
     search: string;
     status?: ApplicationStatus;
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "application",
@@ -401,7 +385,7 @@ export const listApplications = Effect.fn("applications.listApplications")(
 
 export const getApplication = Effect.fn("applications.getApplication")(
   function* getApplication(input: { actor: Actor; applicationId: string }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "application",
@@ -416,26 +400,23 @@ export const getApplication = Effect.fn("applications.getApplication")(
     });
 
     if (!application) {
-      return yield* failWith(notFoundError, "Application not found.");
+      return yield* applicationNotFoundError("application");
     }
 
     return application;
   }
 );
 
-
 const requireStudentAccount = (actor: Actor) =>
   actor.role === "student"
     ? Effect.void
-    : Effect.fail(
-        forbiddenError("This page belongs to the student account.")
-      );
+    : Effect.fail(applicationForbiddenError("student_account_only"));
 
 export const listStudentApplications = Effect.fn(
   "applications.listStudentApplications"
 )(function* listStudentApplications(input: { actor: Actor }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "application",
@@ -450,7 +431,7 @@ export const getStudentPublicKey = Effect.fn(
   "applications.getStudentPublicKey"
 )(function* getStudentPublicKey(input: { actor: Actor }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "application",
@@ -468,7 +449,7 @@ export const getStudentApplicationDetail = Effect.fn(
   applicationId: string;
 }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "application",
@@ -485,12 +466,9 @@ export const getStudentApplicationDetail = Effect.fn(
 
 export const getStudentApplyContext = Effect.fn(
   "applications.getStudentApplyContext"
-)(function* getStudentApplyContext(input: {
-  actor: Actor;
-  postingId: string;
-}) {
+)(function* getStudentApplyContext(input: { actor: Actor; postingId: string }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "create",
     actor: input.actor,
     resource: "application",
@@ -509,7 +487,7 @@ export const listStudentDocuments = Effect.fn(
   "applications.listStudentDocuments"
 )(function* listStudentDocuments(input: { actor: Actor }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "document",
@@ -527,7 +505,7 @@ export const confirmInterviewAttendance = Effect.fn(
   applicationId: string;
 }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "interview",
@@ -550,7 +528,7 @@ export const requestInterviewReschedule = Effect.fn(
   reason: string;
 }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "interview",
@@ -560,17 +538,11 @@ export const requestInterviewReschedule = Effect.fn(
   const reason = input.reason.trim();
 
   if (reason.length < reasonMinLength) {
-    return yield* failWith(
-      validationError,
-      `Write a reason with ${reasonMinLength} characters or more.`
-    );
+    return yield* applicationValidationError("reason_too_short");
   }
 
   if (reason.length > reasonMaxLength) {
-    return yield* failWith(
-      validationError,
-      `Keep the reason to ${reasonMaxLength} characters or fewer.`
-    );
+    return yield* applicationValidationError("reason_too_long");
   }
 
   const repository = yield* ApplicationsRepository;
@@ -585,7 +557,7 @@ export const requestInterviewReschedule = Effect.fn(
 export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
   function* listStudentOffers(input: { actor: Actor }) {
     yield* requireStudentAccount(input.actor);
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "offer",
@@ -601,7 +573,7 @@ export const getStudentOfferDetail = Effect.fn(
   "applications.getStudentOfferDetail"
 )(function* getStudentOfferDetail(input: { actor: Actor; offerId: string }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "offer",
@@ -618,12 +590,9 @@ export const getStudentOfferDetail = Effect.fn(
 
 export const compareStudentOffers = Effect.fn(
   "applications.compareStudentOffers"
-)(function* compareStudentOffers(input: {
-  actor: Actor;
-  offerIds: string[];
-}) {
+)(function* compareStudentOffers(input: { actor: Actor; offerIds: string[] }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "read",
     actor: input.actor,
     resource: "offer",
@@ -631,7 +600,7 @@ export const compareStudentOffers = Effect.fn(
   });
 
   if (input.offerIds.length > 3) {
-    return yield* failWith(validationError, "Choose up to 3 offers to compare.");
+    return yield* applicationValidationError("offer_compare_limit");
   }
 
   const repository = yield* ApplicationsRepository;
@@ -650,7 +619,7 @@ export const getStudentApplicationDocument = Effect.fn(
   documentId: string;
 }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "download",
     actor: input.actor,
     resource: "document",
@@ -666,7 +635,6 @@ export const getStudentApplicationDocument = Effect.fn(
   });
 });
 
-
 export const recordStudentDocumentUpload = Effect.fn(
   "applications.recordStudentDocumentUpload"
 )(function* recordStudentDocumentUpload(input: {
@@ -678,7 +646,7 @@ export const recordStudentDocumentUpload = Effect.fn(
   type: "endorsement_letter" | "resume";
 }) {
   yield* requireStudentAccount(input.actor);
-  yield* authorize({
+  yield* authorizeApplication({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -691,22 +659,19 @@ export const recordStudentDocumentUpload = Effect.fn(
     input.fileName.includes("/") ||
     input.fileName.includes("\\")
   ) {
-    return yield* failWith(validationError, "The upload does not hold a file name.");
+    return yield* applicationValidationError("upload_file_name_missing");
   }
 
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
-    return yield* failWith(validationError, "The file is empty.");
+    return yield* applicationValidationError("upload_file_empty");
   }
 
   const maxBytes =
     input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
 
   if (input.sizeBytes > maxBytes) {
-    return yield* failWith(
-      validationError,
-      input.type === "resume"
-        ? "The résumé is larger than 5 MB."
-        : "The file is larger than 10 MB."
+    return yield* applicationValidationError(
+      input.type === "resume" ? "resume_too_large" : "endorsement_too_large"
     );
   }
 

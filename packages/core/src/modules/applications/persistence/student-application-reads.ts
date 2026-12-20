@@ -1,10 +1,10 @@
 import type { Prisma } from "@catalyst-v2/db/generated";
-import type { Actor } from "@core/shared/actor";
 import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
+  applicationConflictError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "@core/modules/applications/application/application-errors";
+import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 
 import type {
@@ -47,13 +47,15 @@ import {
   studentOfferWithPostingSelect,
   studentPostingSelect,
   withdrawableApplicationStatuses,
-  type StudentApplicationRecord,
-  type StudentOfferRecord,
-  type StudentPostingRecord,
-  type TransactionClient,
+} from "./student-shared";
+import type {
+  StudentApplicationRecord,
+  StudentOfferRecord,
+  StudentPostingRecord,
+  TransactionClient,
 } from "./student-shared";
 
-type AuditWithActor = {
+interface AuditWithActor {
   action: string;
   actor: { name: string } | null;
   actorId: bigint | null;
@@ -63,17 +65,17 @@ type AuditWithActor = {
   id: bigint;
   newValues: Prisma.JsonValue;
   reason: string | null;
-};
+}
 
 const studentIdOf = (actor: Actor) => {
   if (actor.role !== "student") {
-    throw notFoundError("This record belongs to the student account.");
+    throw applicationNotFoundError("student_record_scope");
   }
 
   const studentId = toBigIntId(actor.userId);
 
   if (studentId === null) {
-    throw notFoundError("This record belongs to the student account.");
+    throw applicationNotFoundError("student_record_scope");
   }
 
   return studentId;
@@ -111,13 +113,17 @@ const listUploadAuditTypes = async (
       ],
     },
   });
+
   const byId = new Map(files.map((file) => [String(file.id), file.slug]));
   const types = new Map<string, string>();
 
   for (const audit of audits) {
     const slug =
       audit.entitySlug ??
-      (audit.entityId === null ? null : byId.get(String(audit.entityId)) ?? null);
+      (audit.entityId === null
+        ? null
+        : (byId.get(String(audit.entityId)) ?? null));
+
     const type = stringField(metadataOf(audit.newValues), "type");
 
     if (slug !== null && type !== null) {
@@ -133,10 +139,12 @@ export const loadStudentDocuments = async (
   actor: Actor
 ): Promise<StudentDocumentLibrary> => {
   const studentId = studentIdOf(actor);
+
   const profile = await client.studentProfile.findUnique({
     select: { resumeFileId: true },
     where: { userId: studentId },
   });
+
   const files = await client.file.findMany({
     orderBy: { createdAt: "desc" },
     select: {
@@ -150,6 +158,7 @@ export const loadStudentDocuments = async (
     },
     where: { uploadedById: studentId },
   });
+
   const types = await listUploadAuditTypes(client, files);
   const usable = files.filter((file) => file.scanStatus !== "infected");
   const profileResumeId = profile?.resumeFileId ?? null;
@@ -224,9 +233,7 @@ const postingVisibleFor = async (
     return true;
   }
 
-  return (
-    (await freeSlotsForPosting(client, posting, now, excludeOfferId)) >= 1
-  );
+  return (await freeSlotsForPosting(client, posting, now, excludeOfferId)) >= 1;
 };
 
 const interviewRowsFor = (rows: AuditWithActor[]) =>
@@ -273,12 +280,15 @@ const buildInterviewSummary = (
   }
 
   const later = ordered.slice(latestInterviewIndex + 1);
+
   const confirmRow = later.find(
     (row) => row.action === "application.interview_confirm"
   );
+
   const rescheduleRows = later.filter(
     (row) => row.action === "application.interview_reschedule_request"
   );
+
   const latestReschedule = rescheduleRows.at(-1);
 
   return {
@@ -315,15 +325,18 @@ const nextActorFor = (input: {
     case "offer_accepted": {
       return "School — prepare clearance";
     }
+
     case "offer_declined":
     case "expired": {
       return "Employer — another offer may follow";
     }
+
     case "rejected":
     case "withdrawn":
     case "closed": {
       return "No further action";
     }
+
     default: {
       break;
     }
@@ -356,9 +369,11 @@ const nextActorFor = (input: {
     case "under_review": {
       return "Employer — review";
     }
+
     case "shortlisted": {
       return "Employer — next step";
     }
+
     default: {
       return "No further action";
     }
@@ -382,11 +397,14 @@ const reapplyStateFor = async (
     reason,
   });
 
-  if (input.record.status !== "rejected" && input.record.status !== "withdrawn") {
+  if (
+    input.record.status !== "rejected" &&
+    input.record.status !== "withdrawn"
+  ) {
     return denied("");
   }
 
-  const posting = input.record.posting;
+  const { posting } = input.record;
 
   if (posting.archivedAt !== null || posting.status !== "published") {
     return denied("The posting is closed.");
@@ -419,6 +437,7 @@ const reapplyStateFor = async (
     hasPlacement: false,
     posting,
   });
+
   const [firstProblem] = problems;
 
   if (firstProblem !== undefined) {
@@ -463,12 +482,23 @@ const toListBase = async (
     studentId: bigint;
   }
 ) => {
-  const pendingOffer = record.offers.find((offer) => offer.status === "pending");
+  const pendingOffer = record.offers.find(
+    (offer) => offer.status === "pending"
+  );
+
   const [latestOffer] = record.offers;
   const interview = interviews.get(record.slug) ?? null;
-  const postingVisible = await postingVisibleFor(client, record.posting, input.now, false);
-  const dbStatus = record.status as StudentApplicationStatus;
+
+  const postingVisible = await postingVisibleFor(
+    client,
+    record.posting,
+    input.now,
+    false
+  );
+
+  const dbStatus = record.status;
   const pendingOfferDeadline = pendingOffer?.expiresAt?.toISOString() ?? null;
+
   const reapply = await reapplyStateFor(client, {
     enrollment: input.enrollment,
     now: input.now,
@@ -476,20 +506,23 @@ const toListBase = async (
     record,
     studentId: input.studentId,
   });
+
   const interviewActive =
     interview !== null &&
     ["submitted", "under_review", "shortlisted", "offered"].includes(
       record.status
     );
+
   const nextStepAt =
     pendingOfferDeadline ??
     (interviewActive ? (interview?.scheduledAt ?? null) : null);
+
   const nextStepNote =
-    pendingOffer !== undefined
-      ? "Answer the offer"
-      : interviewActive
+    pendingOffer === undefined
+      ? interviewActive
         ? "Interview scheduled"
-        : null;
+        : null
+      : "Answer the offer";
 
   return {
     applicationId: record.slug,
@@ -553,6 +586,7 @@ const interviewsForApplications = async (
       entityType: "application",
     },
   });
+
   const grouped = new Map<string, AuditWithActor[]>();
 
   for (const row of rows) {
@@ -579,53 +613,80 @@ export const loadStudentApplicationList = async (
 ): Promise<StudentApplicationListItem[]> => {
   const studentId = studentIdOf(actor);
   const now = new Date();
+
   const records = await client.application.findMany({
     orderBy: { appliedAt: "desc" },
     select: studentApplicationSelect,
     where: { studentId },
   });
+
   const [enrollment, placement, interviews] = await Promise.all([
     activeEnrollmentFor(client, studentId),
     ongoingPlacementFor(client, studentId),
-    interviewsForApplications(client, records.map((record) => record.slug)),
+    interviewsForApplications(
+      client,
+      records.map((record) => record.slug)
+    ),
   ]);
 
   return await Promise.all(
-    records.map((record) =>
-      toListBase(client, record, interviews, {
-        enrollment,
-        now,
-        placement,
-        studentId,
-      })
+    records.map(
+      async (record) =>
+        await toListBase(client, record, interviews, {
+          enrollment,
+          now,
+          placement,
+          studentId,
+        })
     )
   );
 };
 
 const statusLabelForReview = (status: string) => {
   switch (status) {
-    case "submitted":
+    case "submitted": {
       return "Submitted";
-    case "under_review":
+    }
+
+    case "under_review": {
       return "Under review";
-    case "shortlisted":
+    }
+
+    case "shortlisted": {
       return "Shortlisted";
-    case "offered":
+    }
+
+    case "offered": {
       return "Offer received";
-    case "offer_accepted":
+    }
+
+    case "offer_accepted": {
       return "Offer accepted";
-    case "offer_declined":
+    }
+
+    case "offer_declined": {
       return "Offer declined";
-    case "rejected":
+    }
+
+    case "rejected": {
       return "Rejected";
-    case "withdrawn":
+    }
+
+    case "withdrawn": {
       return "Withdrawn";
-    case "closed":
+    }
+
+    case "closed": {
       return "Closed";
-    case "expired":
+    }
+
+    case "expired": {
       return "Offer expired";
-    default:
+    }
+
+    default: {
       return status;
+    }
   }
 };
 
@@ -667,6 +728,7 @@ const timelineEventFor = (
   offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>
 ): StudentApplicationEvent | null => {
   const metadata = metadataOf(row.newValues);
+
   const base = {
     action: row.action,
     actorName: row.actor?.name ?? null,
@@ -699,6 +761,7 @@ const timelineEventFor = (
         title: "Application submitted",
       };
     }
+
     case "application.reapply": {
       const previousStatus = stringField(metadata, "previousStatus");
 
@@ -712,6 +775,7 @@ const timelineEventFor = (
         title: "Reapplication submitted",
       };
     }
+
     case "application.review": {
       const to = stringField(metadata, "to") ?? "";
 
@@ -722,6 +786,7 @@ const timelineEventFor = (
         title: `Application moved to ${statusLabelForReview(to)}`,
       };
     }
+
     case "application.interview": {
       const scheduledAt = stringField(metadata, "scheduledAt");
       const mode = interviewModeLabel(stringField(metadata, "mode"));
@@ -735,6 +800,7 @@ const timelineEventFor = (
         title: "Interview scheduled",
       };
     }
+
     case "application.interview_confirm": {
       return {
         ...base,
@@ -743,6 +809,7 @@ const timelineEventFor = (
         title: "Interview attendance confirmed",
       };
     }
+
     case "application.interview_reschedule_request": {
       return {
         ...base,
@@ -751,6 +818,7 @@ const timelineEventFor = (
         title: "Reschedule requested",
       };
     }
+
     case "application.withdraw": {
       return {
         ...base,
@@ -759,6 +827,7 @@ const timelineEventFor = (
         title: "Application withdrawn",
       };
     }
+
     case "application.closed": {
       return {
         ...base,
@@ -767,6 +836,7 @@ const timelineEventFor = (
         title: "Application closed",
       };
     }
+
     case "external.confirm.application_closed": {
       return {
         ...base,
@@ -775,20 +845,21 @@ const timelineEventFor = (
         title: "Application closed",
       };
     }
+
     case "offer.send": {
-      const offer = row.entitySlug === null ? undefined : offersBySlug.get(row.entitySlug);
+      const offer =
+        row.entitySlug === null ? undefined : offersBySlug.get(row.entitySlug);
+
       const deadline = philippineDateTimeLabel(offer?.expiresAt ?? null);
 
       return {
         ...base,
-        detail:
-          deadline === null
-            ? null
-            : `Respond by ${deadline}.`,
+        detail: deadline === null ? null : `Respond by ${deadline}.`,
         kind: "offer",
         title: "Offer sent",
       };
     }
+
     case "offer.decline": {
       return {
         ...base,
@@ -797,6 +868,7 @@ const timelineEventFor = (
         title: "Offer declined",
       };
     }
+
     case "offer.expire": {
       return {
         ...base,
@@ -805,6 +877,7 @@ const timelineEventFor = (
         title: "Offer expired",
       };
     }
+
     case "offer.withdraw":
     case "offer.withdrawn":
     case "external.confirm.offer_withdrawn": {
@@ -815,10 +888,12 @@ const timelineEventFor = (
         title: "Offer withdrawn",
       };
     }
+
     case "offer.accept": {
       const closed = metadata?.competingApplicationsClosed;
       const offers = metadata?.competingOffersWithdrawn;
       const requests = metadata?.externalRequestsClosed;
+
       const counts =
         typeof closed === "number" &&
         typeof offers === "number" &&
@@ -833,6 +908,7 @@ const timelineEventFor = (
         title: "Offer accepted",
       };
     }
+
     default: {
       return null;
     }
@@ -863,6 +939,7 @@ const placementConfirmationFor = (
   const acceptRow = [...offerAudits]
     .reverse()
     .find((row) => row.action === "offer.accept");
+
   const metadata = metadataOf(acceptRow?.newValues);
 
   return {
@@ -917,49 +994,60 @@ export const loadStudentApplicationDetail = async (
 ): Promise<StudentApplicationDetail> => {
   const studentId = studentIdOf(actor);
   const now = new Date();
+
   const record = await client.application.findFirst({
     select: studentApplicationSelect,
     where: { ...slugOrIdWhere(applicationId), studentId },
   });
 
   if (record === null) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   const offerSlugs = record.offers.map((offer) => offer.slug);
-  const [enrollment, placement, applicationAudits, offerAudits] = await Promise.all([
-    activeEnrollmentFor(client, studentId),
-    ongoingPlacementFor(client, studentId),
-    client.auditLog.findMany({
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: auditSelect,
-      where: {
-        OR: [
-          { entitySlug: record.slug, entityType: "application" },
-          { entityId: record.id, entityType: "application" },
-        ],
-      },
-    }),
-    offerSlugs.length === 0
-      ? Promise.resolve([])
-      : client.auditLog.findMany({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: auditSelect,
-          where: { entitySlug: { in: offerSlugs }, entityType: "offer" },
-        }),
-  ]);
+
+  const [enrollment, placement, applicationAudits, offerAudits] =
+    await Promise.all([
+      activeEnrollmentFor(client, studentId),
+      ongoingPlacementFor(client, studentId),
+      client.auditLog.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: auditSelect,
+        where: {
+          OR: [
+            { entitySlug: record.slug, entityType: "application" },
+            { entityId: record.id, entityType: "application" },
+          ],
+        },
+      }),
+      offerSlugs.length === 0
+        ? Promise.resolve([])
+        : client.auditLog.findMany({
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: auditSelect,
+            where: { entitySlug: { in: offerSlugs }, entityType: "offer" },
+          }),
+    ]);
+
   const interviews = new Map<string, StudentInterviewSummary | null>([
     [record.slug, buildInterviewSummary(applicationAudits)],
   ]);
+
   const base = await toListBase(client, record, interviews, {
     enrollment,
     now,
     placement,
     studentId,
   });
+
   const [latestOffer] = record.offers;
-  const pendingOffer = record.offers.find((offer) => offer.status === "pending");
+
+  const pendingOffer = record.offers.find(
+    (offer) => offer.status === "pending"
+  );
+
   const interview = interviews.get(record.slug) ?? null;
+
   const postingVisible = await postingVisibleFor(
     client,
     record.posting,
@@ -967,9 +1055,11 @@ export const loadStudentApplicationDetail = async (
     true,
     pendingOffer?.id
   );
+
   const offersBySlug = new Map(
     record.offers.map((offer) => [offer.slug, offer] as const)
   );
+
   const combinedAudits = [...applicationAudits, ...offerAudits].toSorted(
     (left, right) => {
       const time = left.createdAt.getTime() - right.createdAt.getTime();
@@ -981,6 +1071,7 @@ export const loadStudentApplicationDetail = async (
       return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
     }
   );
+
   const timeline = combinedAudits.flatMap((row) => {
     const event = timelineEventFor(row, offersBySlug);
 
@@ -1003,8 +1094,10 @@ export const loadStudentApplicationDetail = async (
   const submitRow = [...applicationAudits]
     .reverse()
     .find((row) => row.action === "application.submit");
+
   const submitMeta = metadataOf(submitRow?.newValues);
   const submitDocs = nestedRecord(submitMeta, "documents");
+
   const resumeDoc =
     record.resumeFile === null
       ? null
@@ -1014,11 +1107,13 @@ export const loadStudentApplicationDetail = async (
           id: record.resumeFile.slug,
           uploadedAt: record.resumeFile.createdAt.toISOString(),
         };
+
   const endorsementDoc = documentFromMetadata(
     nestedRecord(submitDocs, "endorsement"),
     record.slug,
     record.appliedAt.toISOString()
   );
+
   const acknowledged =
     submitMeta?.sharingAcknowledged === true ||
     submitMeta?.sharingAcknowledged === "true";
@@ -1026,12 +1121,13 @@ export const loadStudentApplicationDetail = async (
   return {
     ...base,
     acknowledgedAt: acknowledged
-      ? stringField(submitMeta, "acknowledgedAt") ??
+      ? (stringField(submitMeta, "acknowledgedAt") ??
         submitRow?.createdAt.toISOString() ??
-        record.appliedAt.toISOString()
+        record.appliedAt.toISOString())
       : null,
     acknowledgmentText: acknowledged
-      ? stringField(submitMeta, "acknowledgmentText") ?? sharingAcknowledgmentText
+      ? (stringField(submitMeta, "acknowledgmentText") ??
+        sharingAcknowledgmentText)
       : null,
     consentAt:
       stringField(submitMeta, "consentAt") ??
@@ -1040,7 +1136,7 @@ export const loadStudentApplicationDetail = async (
     consentText: stringField(submitMeta, "consentText") ?? consentText,
     coverNote: record.coverNote ?? stringField(submitMeta, "coverNote"),
     endorsement: endorsementDoc,
-    interview: interview,
+    interview,
     interviewActions: {
       canConfirm:
         interview !== null &&
@@ -1056,7 +1152,9 @@ export const loadStudentApplicationDetail = async (
       latestOffer === undefined
         ? null
         : {
-            deadline: (latestOffer.expiresAt ?? latestOffer.createdAt).toISOString(),
+            deadline: (
+              latestOffer.expiresAt ?? latestOffer.createdAt
+            ).toISOString(),
             href: `/student/offers/${latestOffer.slug}`,
             id: latestOffer.slug,
             respondedAt: latestOffer.respondedAt?.toISOString() ?? null,
@@ -1095,6 +1193,7 @@ export const loadStudentApplyContext = async (
 ): Promise<StudentApplyContext> => {
   const studentId = studentIdOf(actor);
   const now = new Date();
+
   const posting = await client.posting.findFirst({
     select: studentPostingSelect,
     where: slugOrIdWhere(postingId),
@@ -1107,62 +1206,76 @@ export const loadStudentApplyContext = async (
     posting.company.archivedAt !== null ||
     philippineDeadlineEndMs(posting.deadline) < now.getTime()
   ) {
-    throw notFoundError("Posting not found.");
+    throw applicationNotFoundError("posting");
   }
 
-  const [user, profile, activeEnrollment, latestEnrollment, skillRows, placement, existingApplication, priorAttempt, documents] =
-    await Promise.all([
-      client.user.findUnique({
-        select: {
-          email: true,
-          name: true,
-          phoneNumber: true,
-        },
-        where: { id: studentId },
-      }),
-      client.studentProfile.findUnique({
-        select: { studentId: true },
-        where: { userId: studentId },
-      }),
-      activeEnrollmentFor(client, studentId),
-      latestEnrollmentFor(client, studentId),
-      client.studentSkill.findMany({
-        select: { skill: { select: { name: true, slug: true } } },
-        where: { skill: { archivedAt: null }, studentId },
-      }),
-      ongoingPlacementFor(client, studentId),
-      client.application.findFirst({
-        orderBy: { appliedAt: "desc" },
-        select: { slug: true },
-        where: {
-          postingId: posting.id,
-          status: { in: ongoingApplicationStatuses },
-          studentId,
-        },
-      }),
-      client.application.findFirst({
-        orderBy: { appliedAt: "desc" },
-        select: { slug: true, status: true },
-        where: {
-          postingId: posting.id,
-          status: { in: ["rejected", "withdrawn"] },
-          studentId,
-        },
-      }),
-      loadStudentDocuments(client, actor),
-    ]);
+  const [
+    user,
+    profile,
+    activeEnrollment,
+    latestEnrollment,
+    skillRows,
+    placement,
+    existingApplication,
+    priorAttempt,
+    documents,
+  ] = await Promise.all([
+    client.user.findUnique({
+      select: {
+        email: true,
+        name: true,
+        phoneNumber: true,
+      },
+      where: { id: studentId },
+    }),
+    client.studentProfile.findUnique({
+      select: { studentId: true },
+      where: { userId: studentId },
+    }),
+    activeEnrollmentFor(client, studentId),
+    latestEnrollmentFor(client, studentId),
+    client.studentSkill.findMany({
+      select: { skill: { select: { name: true, slug: true } } },
+      where: { skill: { archivedAt: null }, studentId },
+    }),
+    ongoingPlacementFor(client, studentId),
+    client.application.findFirst({
+      orderBy: { appliedAt: "desc" },
+      select: { slug: true },
+      where: {
+        postingId: posting.id,
+        status: { in: ongoingApplicationStatuses },
+        studentId,
+      },
+    }),
+    client.application.findFirst({
+      orderBy: { appliedAt: "desc" },
+      select: { slug: true, status: true },
+      where: {
+        postingId: posting.id,
+        status: { in: ["rejected", "withdrawn"] },
+        studentId,
+      },
+    }),
+    loadStudentDocuments(client, actor),
+  ]);
+
   const enrollment = activeEnrollment ?? latestEnrollment;
+
   const postingSkillSlugs = new Set(
     posting.postingSkills.map((row) => row.skill.slug)
   );
+
   const matchedSkills = skillRows
     .map((row) => row.skill)
     .filter((skill) => postingSkillSlugs.has(skill.slug))
     .map((skill) => skill.name);
+
   const allSkills = skillRows
     .map((row) => row.skill)
     .map((skill) => skill.name)
     .toSorted((left, right) => left.localeCompare(right));
+
   const blocked: StudentDocumentBlocker[] = [];
   const warnings: StudentDocumentBlocker[] = [];
 
@@ -1175,7 +1288,8 @@ export const loadStudentApplyContext = async (
       blockedProblemOf({
         code: "company_unavailable",
         message:
-          posting.company.suspendedAt !== null || posting.company.status === "suspended"
+          posting.company.suspendedAt !== null ||
+          posting.company.status === "suspended"
             ? "The school suspended recruitment for this company."
             : "The company is not verified for recruitment.",
         nextStep: "Look for another verified company or check back later.",
@@ -1202,7 +1316,8 @@ export const loadStudentApplyContext = async (
       blockedProblemOf({
         code: "already_applied",
         message: "You already have an ongoing application for this posting.",
-        nextStep: "Track the existing application instead of submitting another.",
+        nextStep:
+          "Track the existing application instead of submitting another.",
         href: `/student/applications/${existingApplication.slug}`,
         actionLabel: "View application",
       })
@@ -1296,8 +1411,12 @@ export const loadStudentApplyContext = async (
           .map((row) => row.program.abbreviation)
           .join(", ")
       : "Not stated";
+
   const postingFacts: StudentApplyPosting = {
-    allowanceCentavos: posting.allowanceCentavos === null ? null : Number(posting.allowanceCentavos),
+    allowanceCentavos:
+      posting.allowanceCentavos === null
+        ? null
+        : Number(posting.allowanceCentavos),
     allowanceContext: allowanceContextFor(posting),
     companyIndustry: posting.company.industry,
     companyName: posting.company.registeredName,
@@ -1323,7 +1442,8 @@ export const loadStudentApplyContext = async (
       phone: user?.phoneNumber ?? null,
       programAbbreviation: enrollment?.program.abbreviation ?? "Not enrolled",
       programName: enrollment?.program.name ?? "No active program",
-      relevantSkills: matchedSkills.length > 0 ? matchedSkills : allSkills.slice(0, 8),
+      relevantSkills:
+        matchedSkills.length > 0 ? matchedSkills : allSkills.slice(0, 8),
       sectionName: enrollment?.section?.generatedName ?? null,
       studentId: profile?.studentId ?? null,
       yearLevel: enrollment?.yearLevel ?? 0,
@@ -1347,6 +1467,7 @@ export const loadStudentApplicationDocument = async (
   input: { applicationId: string; documentId: string }
 ) => {
   const studentId = studentIdOf(actor);
+
   const record = await client.application.findFirst({
     select: {
       id: true,
@@ -1358,7 +1479,7 @@ export const loadStudentApplicationDocument = async (
   });
 
   if (record === null) {
-    throw notFoundError("Document not found.");
+    throw applicationNotFoundError("document");
   }
 
   const submitRow = await client.auditLog.findFirst({
@@ -1370,6 +1491,7 @@ export const loadStudentApplicationDocument = async (
       entityType: "application",
     },
   });
+
   const docs = nestedRecord(metadataOf(submitRow?.newValues), "documents");
   const allowed = new Set<string>();
 
@@ -1389,20 +1511,25 @@ export const loadStudentApplicationDocument = async (
   }
 
   if (!allowed.has(input.documentId)) {
-    throw notFoundError("Document not found.");
+    throw applicationNotFoundError("document");
   }
 
   const file = await client.file.findUnique({
-    select: { mimeType: true, originalFilename: true, scanStatus: true, storageKey: true },
+    select: {
+      mimeType: true,
+      originalFilename: true,
+      scanStatus: true,
+      storageKey: true,
+    },
     where: { slug: input.documentId },
   });
 
   if (file === null) {
-    throw notFoundError("Document not found.");
+    throw applicationNotFoundError("document");
   }
 
   if (file.scanStatus === "infected") {
-    throw conflictError("The file is not ready for download.");
+    throw applicationConflictError("file_not_ready_for_download");
   }
 
   return {
@@ -1413,13 +1540,16 @@ export const loadStudentApplicationDocument = async (
 };
 
 const toOfferRow = (offer: StudentOfferRecord): StudentOfferRow => {
-  const posting = offer.application.posting;
+  const { posting } = offer.application;
 
   return {
-    allowanceCentavos: posting.allowanceCentavos === null ? null : Number(posting.allowanceCentavos),
+    allowanceCentavos:
+      posting.allowanceCentavos === null
+        ? null
+        : Number(posting.allowanceCentavos),
     allowanceContext: allowanceContextFor(posting),
     applicationId: offer.application.slug,
-    applicationStatus: offer.application.status as StudentApplicationStatus,
+    applicationStatus: offer.application.status,
     companyName: posting.company.registeredName,
     companySlug: posting.company.slug,
     createdAt: offer.createdAt.toISOString(),
@@ -1441,10 +1571,12 @@ export const loadStudentOffers = async (
   actor: Actor
 ): Promise<StudentOfferRow[]> => {
   const studentId = studentIdOf(actor);
+
   const offers = await client.offer.findMany({
     select: studentOfferWithPostingSelect,
     where: { application: { studentId } },
   });
+
   const rows = offers.map(toOfferRow);
 
   return rows.toSorted((left, right) => {
@@ -1469,25 +1601,30 @@ export const loadStudentOfferDetail = async (
   offerId: string
 ): Promise<StudentOfferDetail> => {
   const studentId = studentIdOf(actor);
+
   const offer = await client.offer.findFirst({
     select: studentOfferWithPostingSelect,
     where: slugOrIdWhere(offerId),
   });
 
   if (offer === null || offer.application.studentId !== studentId) {
-    throw notFoundError("Offer not found.");
+    throw applicationNotFoundError("offer");
   }
 
-  const posting = offer.application.posting;
+  const { posting } = offer.application;
   const now = new Date();
   const preview = await buildOfferPreview(client, offer, studentId, now);
+
   const programLabel = posting.eligibleAllPrograms
     ? "All programs"
-    : posting.postingPrograms.map((row) => row.program.abbreviation).join(", ") ||
-      "Not stated";
+    : posting.postingPrograms
+        .map((row) => row.program.abbreviation)
+        .join(", ") || "Not stated";
+
   const requiredSkills = posting.postingSkills
     .filter((row) => row.skillType === "required")
     .map((row) => row.skill.name);
+
   const preferredSkills = posting.postingSkills
     .filter((row) => row.skillType === "preferred")
     .map((row) => row.skill.name);
@@ -1513,7 +1650,7 @@ export const loadOfferComparison = async (
   const studentId = studentIdOf(actor);
 
   if (offerIds.length > 3) {
-    throw validationError("Choose up to 3 offers to compare.");
+    throw applicationValidationError("offer_compare_limit");
   }
 
   const unique = [...new Set(offerIds)];
@@ -1526,6 +1663,7 @@ export const loadOfferComparison = async (
     select: studentOfferWithPostingSelect,
     where: { application: { studentId } },
   });
+
   const byRef = new Map<string, StudentOfferRecord>();
 
   for (const offer of offers) {
@@ -1539,7 +1677,7 @@ export const loadOfferComparison = async (
     const offer = byRef.get(ref);
 
     if (offer === undefined) {
-      throw validationError("One of the selected offers is not available to compare.");
+      throw applicationValidationError("offer_compare_unavailable");
     }
 
     selected.push(toOfferRow(offer));

@@ -13,9 +13,12 @@ import type {
   StudentNoticeListView,
 } from "@core/modules/notifications/domain/student-notices-types";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import {
+  notificationErrorFromIdentity,
+  notificationForbiddenError,
+} from "./notification-errors";
 import { NotificationsRepository } from "./ports/notifications-repository";
 
 const accountGuard = (actor: Actor, action: "read" | "update") =>
@@ -25,16 +28,14 @@ const accountGuard = (actor: Actor, action: "read" | "update") =>
     resource: "account",
     targetId: actor.userId,
     targetType: "user",
-  });
+  }).pipe(Effect.mapError(notificationErrorFromIdentity));
 
 const studentGuard = (actor: Actor, action: "read" | "update") =>
   Effect.gen(function* studentGuardEffect() {
     yield* accountGuard(actor, action);
 
     if (actor.role !== "student") {
-      return yield* forbiddenError(
-        "This area belongs to the student account."
-      );
+      return yield* notificationForbiddenError("student_account_only");
     }
   });
 
@@ -49,6 +50,7 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
   }) {
     yield* studentGuard(input.actor, "read");
     const repository = yield* NotificationsRepository;
+
     const [records, unreadCount] = yield* Effect.all(
       [
         repository.listStudentNotifications({
@@ -58,15 +60,20 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
       ],
       { concurrency: "unbounded" }
     );
+
     const view = isStudentNoticeView(input.view) ? input.view : "all";
+
     const category = isStudentNoticeCategoryKey(input.category)
       ? input.category
       : null;
+
     const search = input.search?.trim() ?? "";
+
     const bounds = noticeDateBounds(
       normalizeNoticeDate(input.from),
       normalizeNoticeDate(input.to)
     );
+
     const items: StudentNoticeItemView[] = [];
 
     for (const record of records) {
@@ -130,6 +137,7 @@ export const markStudentNoticeRead = Effect.fn(
 }) {
   yield* studentGuard(input.actor, "update");
   const repository = yield* NotificationsRepository;
+
   const result = yield* repository.markStudentNotificationRead({
     noticeId: input.noticeId,
     now: input.now,
@@ -144,12 +152,10 @@ export const markStudentNoticeRead = Effect.fn(
 
 export const markStudentNoticesRead = Effect.fn(
   "notifications.markStudentNoticesRead"
-)(function* markStudentNoticesRead(input: {
-  actor: Actor;
-  now: Date;
-}) {
+)(function* markStudentNoticesRead(input: { actor: Actor; now: Date }) {
   yield* studentGuard(input.actor, "update");
   const repository = yield* NotificationsRepository;
+
   const count = yield* repository.markStudentNotificationsRead({
     now: input.now,
     userId: input.actor.userId,
@@ -166,11 +172,13 @@ export const openStudentNotice = Effect.fn("notifications.openStudentNotice")(
   }) {
     yield* studentGuard(input.actor, "update");
     const repository = yield* NotificationsRepository;
+
     const result = yield* repository.markStudentNotificationRead({
       noticeId: input.noticeId,
       now: input.now,
       userId: input.actor.userId,
     });
+
     const href = yield* repository.resolveNoticeRecordHref({
       actorId: input.actor.userId,
       subjectSlug: result.notification.subjectSlug,
