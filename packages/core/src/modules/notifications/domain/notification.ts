@@ -28,6 +28,34 @@ export const studentNoticeTemplates = {
 export type StudentNoticeTemplate =
   (typeof studentNoticeTemplates)[keyof typeof studentNoticeTemplates];
 
+const notificationTypes = {
+  admin_company_submission: "company_verification",
+  admin_data_request: "correction_request",
+  admin_expiry_warning: "deadline",
+  admin_membership_request: "employer_claim",
+  student_announcement: "announcement",
+  student_clearance_cleared: "document_review",
+  student_clearance_returned: "document_review",
+  student_narrative_accepted: "document_review",
+  student_narrative_returned: "document_review",
+  student_offer_expired: "offer",
+  student_war_recorded: "weekly_report_review",
+  student_war_returned: "weekly_report_review",
+} as const;
+
+export type NotificationTypeKey =
+  | (typeof notificationTypes)[keyof typeof notificationTypes]
+  | "new_message";
+
+const notificationTypeEntries: readonly (readonly [
+  string,
+  NotificationTypeKey,
+])[] = Object.entries(notificationTypes);
+
+export const notificationTypeForTemplate = (template: string) =>
+  notificationTypeEntries.find(([key]) => key === template)?.[1] ??
+  "new_message";
+
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.clearanceCleared]: "You are cleared to start OJT",
   [studentNoticeTemplates.studentAnnouncement]:
@@ -132,6 +160,15 @@ export const renderNoticeBody = (
     "Open Catalyst to read the notice."
   );
 
+export const noticeContentOf = (input: {
+  template: string;
+  variables: Record<string, string>;
+}) => ({
+  body: renderNoticeBody(input.template, input.variables),
+  notificationType: notificationTypeForTemplate(input.template),
+  title: renderNoticeSubject(input.template, input.variables),
+});
+
 export interface NotificationRow {
   attempts: number;
 
@@ -214,3 +251,30 @@ export const isNotificationStatus = (
   value: string
 ): value is NotificationStatus =>
   notificationStatuses.some((status) => status === value);
+
+export const notificationStatusForJob = (jobStatus: string) => {
+  if (jobStatus === "completed") {
+    return "sent";
+  }
+
+  if (jobStatus === "failed") {
+    return "failed";
+  }
+
+  return "queued";
+};
+
+export const canRetryNotice = (status: NotificationStatus) =>
+  status === "failed";
+
+export const selectNoticePage = (
+  rows: readonly NotificationRow[],
+  input: { limit?: number; status?: NotificationStatus | null }
+) => {
+  const filtered =
+    input.status === null || input.status === undefined
+      ? rows
+      : rows.filter((row) => row.status === input.status);
+
+  return filtered.slice(0, Math.min(Math.max(input.limit ?? 50, 1), 200));
+};

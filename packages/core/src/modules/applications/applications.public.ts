@@ -47,17 +47,38 @@ export {
   withdrawOffer,
 } from "./application/applications";
 
-export { ApplicationsRepository } from "./application/ports/applications-repository";
+export { ApplicationReviewPort } from "./application/ports/application-review-port";
+
+export type { ApplicationReviewPortContract } from "./application/ports/application-review-port";
+
+export { ApplicationSubmissionPort } from "./application/ports/application-submission-port";
+
+export type { ApplicationSubmissionPortContract } from "./application/ports/application-submission-port";
+
+export { OfferManagementPort } from "./application/ports/offer-management-port";
+
+export type { OfferManagementPortContract } from "./application/ports/offer-management-port";
+
+export { StudentApplicationPort } from "./application/ports/student-application-port";
+
+export type { StudentApplicationPortContract } from "./application/ports/student-application-port";
+
+export { StudentDocumentPort } from "./application/ports/student-document-port";
+
+export type { StudentDocumentPortContract } from "./application/ports/student-document-port";
+
+export { StudentOfferPort } from "./application/ports/student-offer-port";
+
+export type { StudentOfferPortContract } from "./application/ports/student-offer-port";
 
 export type {
   ApplicationsQuery,
-  ApplicationsRepositoryContract,
   ApplyInput,
   ExpiredOfferRecord,
   ExpiredOfferResult,
   InterviewInput,
   OfferResponseValue,
-} from "./application/ports/applications-repository";
+} from "./application/ports/applications-ports";
 
 export type {
   ApplicationDetail,

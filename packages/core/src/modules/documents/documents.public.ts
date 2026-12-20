@@ -42,6 +42,21 @@ export type {
   PrivateFile,
 } from "./application/ports/documents-repository";
 
+export {
+  FileStorageError,
+  fileStorageError,
+} from "./application/errors/file-storage";
+
+export type { FileStorageFailureReason } from "./application/errors/file-storage";
+
+export { FileStorage } from "./application/ports/file-storage";
+
+export type {
+  FileDownloadLinkInput,
+  FileStorageContract,
+  FileUploadInput,
+} from "./application/ports/file-storage";
+
 export type {
   DocumentType,
   ScanStatus,

@@ -38,7 +38,8 @@ import {
   notificationNotFoundError,
   notificationValidationError,
 } from "./notification-errors";
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { InboxReadsRepository } from "./ports/inbox-reads-repository";
+import { InboxWritesRepository } from "./ports/inbox-writes-repository";
 import { inNotificationTransaction } from "./transaction";
 
 const accountGuard = (actor: Actor, action: "read" | "update") =>
@@ -67,7 +68,7 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
     view: string | null;
   }) {
     yield* studentGuard(input.actor, "read");
-    const repository = yield* NotificationsRepository;
+    const repository = yield* InboxReadsRepository;
 
     const candidates = yield* repository.listInboxCandidates({
       userId: input.actor.userId,
@@ -180,7 +181,8 @@ export const readInboxThread = Effect.fn("notifications.readInboxThread")(
     threadSlug: string;
   }) {
     yield* studentGuard(input.actor, "read");
-    const repository = yield* NotificationsRepository;
+    const repository = yield* InboxReadsRepository;
+    const writes = yield* InboxWritesRepository;
 
     const candidate = yield* repository.findInboxThread({
       threadSlug: input.threadSlug,
@@ -205,7 +207,7 @@ export const readInboxThread = Effect.fn("notifications.readInboxThread")(
     const [messages] = yield* Effect.all(
       [
         repository.listInboxMessages({ threadId: candidate.id }),
-        repository.markInboxThreadRead({
+        writes.markInboxThreadRead({
           now: input.now,
           threadId: candidate.id,
           userId: input.actor.userId,
@@ -313,7 +315,8 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
     }
 
     yield* validateAttachments(input.attachments);
-    const repository = yield* NotificationsRepository;
+    const repository = yield* InboxReadsRepository;
+    const writes = yield* InboxWritesRepository;
 
     const candidate = yield* repository.findInboxThread({
       threadSlug: input.threadSlug,
@@ -353,7 +356,7 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
 
     return yield* inNotificationTransaction(
       "send_message",
-      repository.createInboxMessage({
+      writes.createInboxMessage({
         actorId: input.actor.userId,
         attachments: input.attachments,
         body: input.body,
@@ -368,7 +371,7 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
 export const readInboxContexts = Effect.fn("notifications.readInboxContexts")(
   function* readInboxContexts(input: { actor: Actor }) {
     yield* studentGuard(input.actor, "read");
-    const repository = yield* NotificationsRepository;
+    const repository = yield* InboxReadsRepository;
 
     const candidates = yield* repository.listInboxContextCandidates({
       actorId: input.actor.userId,
@@ -437,7 +440,8 @@ export const startOrResumeInboxThread = Effect.fn(
     } satisfies InboxStartResult;
   }
 
-  const repository = yield* NotificationsRepository;
+  const repository = yield* InboxReadsRepository;
+  const writes = yield* InboxWritesRepository;
 
   const subject = yield* repository.resolveInboxSubject({
     actorId: input.actor.userId,
@@ -480,7 +484,7 @@ export const startOrResumeInboxThread = Effect.fn(
 
   const created = yield* inNotificationTransaction(
     "start_conversation",
-    repository.createInboxThread({
+    writes.createInboxThread({
       actorId: input.actor.userId,
       audience: subject.audience,
       now: input.now,
@@ -507,7 +511,7 @@ export const readAnnouncementInquiryContext = Effect.fn(
   now: Date;
 }) {
   yield* studentGuard(input.actor, "read");
-  const repository = yield* NotificationsRepository;
+  const repository = yield* InboxReadsRepository;
 
   const subject = yield* repository.resolveInboxSubject({
     actorId: input.actor.userId,
@@ -569,7 +573,8 @@ export const startAnnouncementInquiry = Effect.fn(
     return yield* notificationValidationError("message_required");
   }
 
-  const repository = yield* NotificationsRepository;
+  const repository = yield* InboxReadsRepository;
+  const writes = yield* InboxWritesRepository;
 
   const subject = yield* repository.resolveInboxSubject({
     actorId: input.actor.userId,
@@ -596,7 +601,7 @@ export const startAnnouncementInquiry = Effect.fn(
 
   const saved = yield* inNotificationTransaction(
     "send_question",
-    repository.saveAnnouncementInquiry({
+    writes.saveAnnouncementInquiry({
       actorId: input.actor.userId,
       audience: subject.audience,
       body: input.body,
@@ -629,7 +634,7 @@ export const openInboxAttachment = Effect.fn(
   threadSlug: string;
 }) {
   yield* studentGuard(input.actor, "read");
-  const repository = yield* NotificationsRepository;
+  const repository = yield* InboxReadsRepository;
 
   const candidate = yield* repository.findInboxThread({
     threadSlug: input.threadSlug,

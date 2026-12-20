@@ -9,12 +9,14 @@ import {
 	type StudentDocumentRef,
 	uploadApplyDocumentSchema,
 } from "@catalyst-v2/core/applications";
-import { checkUpload, detectFileType } from "@catalyst-v2/core/documents";
+import {
+	FileStorage,
+	checkUpload,
+	detectFileType,
+} from "@catalyst-v2/core/documents";
 import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { fail, redirect, type RequestEvent } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
-
-import { getStorage } from "@/lib/neon.server";
 
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
@@ -178,13 +180,19 @@ export const uploadApplyDocumentAction = async ({
 
 	const storageKey = newFileKey();
 	const stored = await runServerEffect(
-		Effect.tryPromise({
-			catch: () => databaseError("Could not store the uploaded file."),
-			try: async () =>
-				await getStorage().upload(storageKey, read.file.bytes, {
-					contentType: declaredType,
-				}),
-		})
+		Effect.gen(function* storeApplyDocument() {
+			const storage = yield* FileStorage;
+
+			return yield* storage.upload({
+				bytes: read.file.bytes,
+				contentType: declaredType,
+				key: storageKey,
+			});
+		}).pipe(
+			Effect.mapError(() =>
+				databaseError("Could not store the uploaded file.")
+			)
+		)
 	);
 
 	if (!stored.ok) {

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
+  FileStorage,
   authorizePrivateUpload,
   checkUpload,
   detectFileType,
@@ -13,8 +14,6 @@ import {
 } from "@catalyst-v2/core/shared/errors";
 import type { AppError } from "@catalyst-v2/core/shared/errors";
 import { Effect } from "effect";
-
-import { getStorage } from "@/lib/neon.server";
 
 import type { UploadedFile } from "./result.server";
 
@@ -52,13 +51,19 @@ export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
 
     const ownerId = yield* authorizePrivateUpload(input);
     const storageKey = newFileKey();
-    yield* Effect.tryPromise({
-      catch: () => databaseError("Could not store the uploaded file."),
-      try: async () =>
-        await getStorage().upload(storageKey, file.bytes, {
-          contentType: declaredType,
-        }),
-    });
+    const storage = yield* FileStorage;
+
+    yield* storage
+      .upload({
+        bytes: file.bytes,
+        contentType: declaredType,
+        key: storageKey,
+      })
+      .pipe(
+        Effect.mapError(() =>
+          databaseError("Could not store the uploaded file.")
+        )
+      );
 
     const stored = yield* recordCheckedUpload({
       actor,
