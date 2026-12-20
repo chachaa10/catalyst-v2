@@ -2,18 +2,21 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
+import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
   placementNotFoundError,
   placementValidationError,
 } from "@core/modules/placements/application/placement-errors";
 import type { PlacementValidationReason } from "@core/modules/placements/application/placement-errors";
+import type {
+  PlacementRecordedEvents,
+  PlacementWriteOutcome,
+} from "@core/modules/placements/application/placement-writes";
+import {
+  createPlacementRecordedEvents,
+  toPlacementWriteOutcome,
+} from "@core/modules/placements/application/placement-writes";
 import type {
   ClearanceDetail,
   ClearanceEvidenceInput,
@@ -387,8 +390,8 @@ const adviserHasScopeAssignment = async (
   return assignment !== null;
 };
 
-const queueStudentNotice = async (
-  client: TransactionClient,
+const recordStudentNotice = (
+  events: PlacementRecordedEvents,
   input: {
     relatedId: string;
     relatedType: string;
@@ -397,15 +400,13 @@ const queueStudentNotice = async (
     variables: Record<string, string>;
   }
 ) => {
-  const event = studentNoticeEvent({
+  events.notices.push({
     recipient: { email: input.student.email, userId: String(input.student.id) },
     relatedId: input.relatedId,
     relatedType: input.relatedType,
     template: input.template,
     variables: input.variables,
   });
-
-  await appendNoticeOutbox(client, { payload: event.payload });
 };
 
 const notesFor = (input: {
@@ -1194,8 +1195,8 @@ const clearanceNotes = (
   route,
 });
 
-const auditClearanceSubmit = async (
-  tx: TransactionClient,
+const auditClearanceSubmit = (
+  events: PlacementRecordedEvents,
   input: {
     actorId: string;
     evidenceCount: number;
@@ -1203,7 +1204,7 @@ const auditClearanceSubmit = async (
     slug: string;
   }
 ) => {
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "clearance.submit",
     actorId: input.actorId,
     actorRole: "student",
@@ -1216,6 +1217,7 @@ const auditClearanceSubmit = async (
 
 const submitNewClearance = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   input: {
     actorId: string;
     files: EvidenceFile[];
@@ -1258,7 +1260,7 @@ const submitNewClearance = async (
     return Result.fail(versionsResult.failure);
   }
 
-  await auditClearanceSubmit(tx, {
+  auditClearanceSubmit(events, {
     actorId: input.actorId,
     evidenceCount: input.files.length,
     revision: input.revision,
@@ -1271,7 +1273,9 @@ const submitNewClearance = async (
     return Result.fail(submissionResult.failure);
   }
 
-  return toClearanceDetail(submissionResult.success);
+  return Result.map(toClearanceDetail(submissionResult.success), (clearance) =>
+    toPlacementWriteOutcome(clearance, events)
+  );
 };
 
 const promoteDraftClearance = async (
@@ -1357,6 +1361,7 @@ const resubmitClearance = async (
 
 const submitExistingClearance = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   input: {
     actorId: string;
     existing: SubmissionRecord;
@@ -1372,7 +1377,7 @@ const submitExistingClearance = async (
     ? promoteDraftClearance(tx, input)
     : resubmitClearance(tx, input));
 
-  await auditClearanceSubmit(tx, {
+  auditClearanceSubmit(events, {
     actorId: input.actorId,
     evidenceCount: input.files.length,
     revision: input.revision,
@@ -1385,16 +1390,18 @@ const submitExistingClearance = async (
     return Result.fail(submissionResult.failure);
   }
 
-  return toClearanceDetail(submissionResult.success);
+  return Result.map(toClearanceDetail(submissionResult.success), (clearance) =>
+    toPlacementWriteOutcome(clearance, events)
+  );
 };
 
 const requestClearanceTx: (
   tx: TransactionClient,
   input: RequestClearanceInput
-) => Promise<Result.Result<ClearanceDetail, RowDecodeError>> = async (
-  tx: TransactionClient,
-  input: RequestClearanceInput
-) => {
+) => Promise<
+  Result.Result<PlacementWriteOutcome<ClearanceDetail>, RowDecodeError>
+> = async (tx: TransactionClient, input: RequestClearanceInput) => {
+  const events = createPlacementRecordedEvents();
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
   const filesResult = await validateEvidence(tx, {
@@ -1464,7 +1471,9 @@ const requestClearanceTx: (
   }
 
   if (receiptResult.success !== null) {
-    return Result.succeed(receiptResult.success);
+    return Result.succeed(
+      toPlacementWriteOutcome(receiptResult.success, events)
+    );
   }
 
   const route = applicationSlug === null ? "outside" : "portal";
@@ -1474,7 +1483,7 @@ const requestClearanceTx: (
   const revision = revisionForClearance(existing, isDraft);
 
   if (existing === null) {
-    return await submitNewClearance(tx, {
+    return await submitNewClearance(tx, events, {
       actorId: input.actorId,
       files,
       placement,
@@ -1486,7 +1495,7 @@ const requestClearanceTx: (
     });
   }
 
-  return await submitExistingClearance(tx, {
+  return await submitExistingClearance(tx, events, {
     actorId: input.actorId,
     existing,
     files,
@@ -1511,6 +1520,7 @@ interface DecideClearanceInput {
 
 const returnClearanceDecisionTx = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   input: {
     actorId: bigint;
     decided: DecideClearanceInput;
@@ -1528,7 +1538,7 @@ const returnClearanceDecisionTx = async (
     },
     where: { id: input.record.id },
   });
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "clearance.return",
     actorId: input.decided.actor.userId,
     actorRole: input.decided.actor.role,
@@ -1538,7 +1548,7 @@ const returnClearanceDecisionTx = async (
     targetId: input.record.slug,
     targetType: "document_submission",
   });
-  await queueStudentNotice(tx, {
+  recordStudentNotice(events, {
     relatedId: input.record.slug,
     relatedType: "document_submission",
     student: input.record.placement.student,
@@ -1552,11 +1562,14 @@ const returnClearanceDecisionTx = async (
     return Result.fail(submissionResult.failure);
   }
 
-  return toClearanceDetail(submissionResult.success);
+  return Result.map(toClearanceDetail(submissionResult.success), (clearance) =>
+    toPlacementWriteOutcome(clearance, events)
+  );
 };
 
 const clearClearanceDecisionTx = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   input: {
     actorId: bigint;
     decided: DecideClearanceInput;
@@ -1607,7 +1620,7 @@ const clearClearanceDecisionTx = async (
     });
   }
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "clearance.clear",
     actorId: input.decided.actor.userId,
     actorRole: input.decided.actor.role,
@@ -1619,7 +1632,7 @@ const clearClearanceDecisionTx = async (
     targetId: input.record.slug,
     targetType: "document_submission",
   });
-  await queueStudentNotice(tx, {
+  recordStudentNotice(events, {
     relatedId: input.record.slug,
     relatedType: "document_submission",
     student: input.record.placement.student,
@@ -1633,13 +1646,16 @@ const clearClearanceDecisionTx = async (
     return Result.fail(submissionResult.failure);
   }
 
-  return toClearanceDetail(submissionResult.success);
+  return Result.map(toClearanceDetail(submissionResult.success), (clearance) =>
+    toPlacementWriteOutcome(clearance, events)
+  );
 };
 
 const decideClearanceTx = async (
   tx: TransactionClient,
   input: DecideClearanceInput
 ) => {
+  const events = createPlacementRecordedEvents();
   const recordResult = await readSubmission(tx, input.clearanceId);
 
   if (Result.isFailure(recordResult)) {
@@ -1690,7 +1706,7 @@ const decideClearanceTx = async (
   const now = new Date();
 
   if (input.decision === "return") {
-    return await returnClearanceDecisionTx(tx, {
+    return await returnClearanceDecisionTx(tx, events, {
       actorId,
       decided: input,
       latestRevision,
@@ -1703,7 +1719,7 @@ const decideClearanceTx = async (
     throw validationError("clearance_dates_required");
   }
 
-  return await clearClearanceDecisionTx(tx, {
+  return await clearClearanceDecisionTx(tx, events, {
     actorId,
     decided: input,
     endsAt,
@@ -1724,6 +1740,7 @@ const reassignAdviserTx = async (
     reason: string;
   }
 ) => {
+  const events = createPlacementRecordedEvents();
   const placementResult = await readPlacementBySlug(tx, input.placementId);
 
   if (Result.isFailure(placementResult)) {
@@ -1784,7 +1801,7 @@ const reassignAdviserTx = async (
     data: { adviserId },
     where: { id: placement.id },
   });
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "placement.reassign",
     actorId: input.actorId,
     actorRole: input.actorRole,
@@ -1802,9 +1819,9 @@ const reassignAdviserTx = async (
   const minutesResult = await approvedMinutesFor(tx, placement);
 
   return minutesResult.pipe(
-    Result.map(
-      (recordedMinutes) =>
-        ({
+    Result.map((recordedMinutes) =>
+      toPlacementWriteOutcome(
+        {
           adviserId: String(adviserId),
           adviserName: adviser.name,
           companyName: placement.company.registeredName,
@@ -1820,7 +1837,9 @@ const reassignAdviserTx = async (
           ).toISOString(),
           status,
           studentName: placement.student.name,
-        }) satisfies PlacementOverview
+        } satisfies PlacementOverview,
+        events
+      )
     )
   );
 };

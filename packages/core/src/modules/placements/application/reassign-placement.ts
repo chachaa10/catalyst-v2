@@ -6,8 +6,8 @@ import {
   placementForbiddenError,
   placementValidationError,
 } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
-import { inPlacementTransaction } from "./transaction";
 
 export const reassignPlacementAdviser = Effect.fn(
   "placements.reassignPlacementAdviser"
@@ -45,7 +45,7 @@ export const reassignPlacementAdviser = Effect.fn(
 
   const repository = yield* PlacementWorkflowRepository;
 
-  return yield* inPlacementTransaction(
+  return yield* commitPlacementWrite(
     "reassign_adviser",
     repository.reassignAdviser({
       actorId: input.actor.userId,

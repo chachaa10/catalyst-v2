@@ -13,9 +13,9 @@ import {
   placementNotFoundError,
   placementValidationError,
 } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import type { AnnouncementRepositoryContract } from "./ports/announcement-repository";
 import { AnnouncementRepository } from "./ports/announcement-repository";
-import { inPlacementTransaction } from "./transaction";
 
 const toAnnouncementDate = (value: string) => {
   const parsed = DateTime.make(value);
@@ -154,7 +154,7 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
       return yield* placementForbiddenError("section_course_other_adviser");
     }
 
-    return yield* inPlacementTransaction(
+    return yield* commitPlacementWrite(
       "post_notice",
       repository.postAnnouncement({
         actorId: input.actor.userId,
@@ -237,7 +237,7 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
       update.requiresAcknowledgment = input.requiresAcknowledgment;
     }
 
-    return yield* inPlacementTransaction(
+    return yield* commitPlacementWrite(
       "save_notice",
       repository.updateAnnouncement(update)
     );
@@ -306,7 +306,7 @@ export const removeAnnouncement = Effect.fn("placements.removeAnnouncement")(
 
     const repository = yield* AnnouncementRepository;
 
-    return yield* inPlacementTransaction(
+    return yield* commitPlacementWrite(
       "remove_notice",
       repository.removeAnnouncement({
         actorId: input.actor.userId,

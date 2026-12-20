@@ -16,9 +16,9 @@ import {
   placementNotFoundError,
   placementValidationError,
 } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import { OjtTemplateRepository } from "./ports/ojt-template-repository";
 import { PlacementReadsRepository } from "./ports/placement-reads-repository";
-import { inPlacementTransaction } from "./transaction";
 
 const sectionCourseIdsFor = Effect.fn("placements.sectionCourseIdsFor")(
   function* sectionCourseIdsFor(actor: Actor) {
@@ -163,7 +163,7 @@ export const publishOjtTemplate = Effect.fn("placements.publishOjtTemplate")(
 
     const repository = yield* OjtTemplateRepository;
 
-    const row = yield* inPlacementTransaction(
+    const row = yield* commitPlacementWrite(
       "publish_template",
       repository.publishTemplate({
         actorId: input.actor.userId,

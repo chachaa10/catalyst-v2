@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import {
   placementConflictError,
@@ -13,6 +12,11 @@ import type {
   PlacementDatabaseReason,
   PlacementValidationReason,
 } from "@core/modules/placements/application/placement-errors";
+import type { PlacementRecordedEvents } from "@core/modules/placements/application/placement-writes";
+import {
+  createPlacementRecordedEvents,
+  toPlacementWriteOutcome,
+} from "@core/modules/placements/application/placement-writes";
 import type {
   ConfirmSummaryRecord,
   CreateDraftRepositoryInput,
@@ -734,8 +738,8 @@ const cleanupDraftCompanyIfOrphan = async (
   return Result.succeed(true);
 };
 
-const auditDraft = async (
-  tx: TransactionClient,
+const auditDraft = (
+  events: PlacementRecordedEvents,
   input: {
     actorId: bigint;
     action: string;
@@ -744,7 +748,7 @@ const auditDraft = async (
     metadata: AuditMetadata;
   }
 ) => {
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: input.action,
     actorId: String(input.actorId),
     actorRole: "student",
@@ -1391,6 +1395,7 @@ interface ConfirmationAdviser {
 
 const createDraftOnClient = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   input: CreateDraftRepositoryInput
 ) => {
@@ -1536,7 +1541,7 @@ const createDraftOnClient = async (
     select: { id: true, slug: true },
   });
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.draft.create",
     actorId,
     metadata: {
@@ -1660,6 +1665,7 @@ const resolveSavedCompany = async (
 
 const saveCompanyOnClient = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   input: SaveCompanyRepositoryInput
 ) => {
@@ -1718,7 +1724,7 @@ const saveCompanyOnClient = async (
 
   const deletedOld = deletedOldResult.success;
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.company.save",
     actorId,
     metadata: {
@@ -1737,6 +1743,7 @@ const saveCompanyOnClient = async (
 
 const saveDocumentsOnClient = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   input: SaveDocumentsRepositoryInput
 ) => {
@@ -1800,7 +1807,7 @@ const saveDocumentsOnClient = async (
         });
 
   if (input.proofFileSlug !== null) {
-    await auditDraft(tx, {
+    auditDraft(events, {
       action: "external.proof.replace",
       actorId,
       metadata: {
@@ -1816,7 +1823,7 @@ const saveDocumentsOnClient = async (
     previousFileSlug = activeFile?.slug ?? input.proofFileSlug;
   }
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.documents.save",
     actorId,
     metadata: {
@@ -1891,6 +1898,7 @@ const submitCompanyReview = async (
 
 const submitRequestOnClient = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   input: SubmitRepositoryInput
 ) => {
@@ -1991,7 +1999,7 @@ const submitRequestOnClient = async (
     where: { id: request.id },
   });
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.submit",
     actorId,
     metadata: {
@@ -2257,6 +2265,7 @@ const createConfirmedPlacement = async (
 
 const closeCompetingApplications = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string,
   confirmedAt: Date
@@ -2290,23 +2299,21 @@ const closeCompetingApplications = async (
       },
     });
 
-    await Promise.all(
-      competingApplications.map(async (application) => {
-        await appendAuditRow(tx, {
-          action: "external.confirm.application_closed",
-          actorId: String(actorId),
-          actorRole: "student",
-          metadata: {
-            previousStatus: application.status,
-            requestSlug,
-          },
-          outcome: "done",
-          reason: "External placement confirmed.",
-          targetId: application.slug,
-          targetType: "application",
-        });
-      })
-    );
+    for (const application of competingApplications) {
+      events.audits.push({
+        action: "external.confirm.application_closed",
+        actorId: String(actorId),
+        actorRole: "student",
+        metadata: {
+          previousStatus: application.status,
+          requestSlug,
+        },
+        outcome: "done",
+        reason: "External placement confirmed.",
+        targetId: application.slug,
+        targetType: "application",
+      });
+    }
   }
 
   return Result.succeed(competingApplications);
@@ -2314,6 +2321,7 @@ const closeCompetingApplications = async (
 
 const withdrawPendingOffers = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string,
   confirmedAt: Date
@@ -2348,24 +2356,22 @@ const withdrawPendingOffers = async (
       where: { id: { in: pendingOffers.map((row) => row.id) } },
     });
 
-    await Promise.all(
-      pendingOffers.map(async (offer) => {
-        await appendAuditRow(tx, {
-          action: "external.confirm.offer_withdrawn",
-          actorId: String(actorId),
-          actorRole: "student",
-          metadata: {
-            applicationSlug: offer.application.slug,
-            previousStatus: offer.status,
-            requestSlug,
-          },
-          outcome: "done",
-          reason: "External placement confirmed.",
-          targetId: offer.slug,
-          targetType: "offer",
-        });
-      })
-    );
+    for (const offer of pendingOffers) {
+      events.audits.push({
+        action: "external.confirm.offer_withdrawn",
+        actorId: String(actorId),
+        actorRole: "student",
+        metadata: {
+          applicationSlug: offer.application.slug,
+          previousStatus: offer.status,
+          requestSlug,
+        },
+        outcome: "done",
+        reason: "External placement confirmed.",
+        targetId: offer.slug,
+        targetType: "offer",
+      });
+    }
   }
 
   return Result.succeed(pendingOffers);
@@ -2373,6 +2379,7 @@ const withdrawPendingOffers = async (
 
 const withdrawOtherRequests = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestId: bigint,
   requestSlug: string,
@@ -2404,23 +2411,21 @@ const withdrawOtherRequests = async (
       where: { id: { in: otherRequests.map((row) => row.id) } },
     });
 
-    await Promise.all(
-      otherRequests.map(async (other) => {
-        await appendAuditRow(tx, {
-          action: "external.confirm.request_withdrawn",
-          actorId: String(actorId),
-          actorRole: "student",
-          metadata: {
-            previousStatus: other.status,
-            requestSlug,
-          },
-          outcome: "done",
-          reason: "Another external placement was confirmed.",
-          targetId: other.slug,
-          targetType: "external_placement_request",
-        });
-      })
-    );
+    for (const other of otherRequests) {
+      events.audits.push({
+        action: "external.confirm.request_withdrawn",
+        actorId: String(actorId),
+        actorRole: "student",
+        metadata: {
+          previousStatus: other.status,
+          requestSlug,
+        },
+        outcome: "done",
+        reason: "Another external placement was confirmed.",
+        targetId: other.slug,
+        targetType: "external_placement_request",
+      });
+    }
   }
 
   return Result.succeed(otherRequests);
@@ -2428,10 +2433,12 @@ const withdrawOtherRequests = async (
 
 const confirmPlacementOnClient: (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string
 ) => Promise<Result.Result<ConfirmSummaryRecord, RowDecodeError>> = async (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string
 ) => {
@@ -2488,6 +2495,7 @@ const confirmPlacementOnClient: (
 
   const competingApplicationsResult = await closeCompetingApplications(
     tx,
+    events,
     actorId,
     request.slug,
     confirmedAt
@@ -2501,6 +2509,7 @@ const confirmPlacementOnClient: (
 
   const pendingOffersResult = await withdrawPendingOffers(
     tx,
+    events,
     actorId,
     request.slug,
     confirmedAt
@@ -2514,6 +2523,7 @@ const confirmPlacementOnClient: (
 
   const otherRequestsResult = await withdrawOtherRequests(
     tx,
+    events,
     actorId,
     request.id,
     request.slug,
@@ -2532,7 +2542,7 @@ const confirmPlacementOnClient: (
     where: { id: request.id },
   });
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.confirm",
     actorId,
     metadata: {
@@ -2571,6 +2581,7 @@ const confirmPlacementOnClient: (
 
 const withdrawRequestOnClient: (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   input: WithdrawRepositoryInput
 ) => Promise<
@@ -2578,7 +2589,7 @@ const withdrawRequestOnClient: (
     { companyName: string; positionTitle: string; previousStatus: string },
     RowDecodeError
   >
-> = async (tx, actorId, input) => {
+> = async (tx, events, actorId, input) => {
   const requestResult = await loadOwnedRequestBasicRow(
     tx,
     actorId,
@@ -2606,7 +2617,7 @@ const withdrawRequestOnClient: (
     where: { id: request.id },
   });
 
-  await auditDraft(tx, {
+  auditDraft(events, {
     action: "external.withdraw",
     actorId,
     metadata: {
@@ -2628,11 +2639,12 @@ const withdrawRequestOnClient: (
 
 const discardDraftOnClient: (
   tx: TransactionClient,
+  events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string
 ) => Promise<
   Result.Result<{ companyName: string; positionTitle: string }, RowDecodeError>
-> = async (tx, actorId, requestSlug) => {
+> = async (tx, events, actorId, requestSlug) => {
   const requestResult = await loadOwnedRequestBasicRow(
     tx,
     actorId,
@@ -2669,7 +2681,7 @@ const discardDraftOnClient: (
 
   const companyDeleted = companyDeletedResult.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "external.draft.discard",
     actorId: String(actorId),
     actorRole: "student",
@@ -2898,44 +2910,49 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     storageKey: string;
   }) =>
     dbResultCall("record_proof", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(db, async (tx) => {
-        const created = await tx.file.create({
-          data: {
-            checksumSha256: input.checksumSha256,
-            mimeType: input.mimeType,
-            originalFilename: input.fileName,
-            scanStatus: "pending",
-            sizeBytes: BigInt(input.sizeBytes),
-            slug: randomUUID(),
-            storageKey: input.storageKey,
-            uploadedById: actorId,
-          },
-          select: { scanStatus: true, slug: true },
-        });
+      return Result.map(
+        await runOnClient(db, async (tx) => {
+          const created = await tx.file.create({
+            data: {
+              checksumSha256: input.checksumSha256,
+              mimeType: input.mimeType,
+              originalFilename: input.fileName,
+              scanStatus: "pending",
+              sizeBytes: BigInt(input.sizeBytes),
+              slug: randomUUID(),
+              storageKey: input.storageKey,
+              uploadedById: actorId,
+            },
+            select: { scanStatus: true, slug: true },
+          });
 
-        await appendAuditRow(tx, {
-          action: "document.upload",
-          actorId: String(actorId),
-          actorRole: "student",
-          metadata: {
-            sizeBytes: input.sizeBytes,
-            type: "company_acceptance",
-          },
-          outcome: "done",
-          targetId: created.slug,
-          targetType: "file",
-        });
+          events.audits.push({
+            action: "document.upload",
+            actorId: String(actorId),
+            actorRole: "student",
+            metadata: {
+              sizeBytes: input.sizeBytes,
+              type: "company_acceptance",
+            },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "file",
+          });
 
-        return Result.succeed({
-          documentId: created.slug,
-          scanStatus: created.scanStatus,
-        });
-      });
+          return Result.succeed({
+            documentId: created.slug,
+            scanStatus: created.scanStatus,
+          });
+        }),
+        (value) => toPlacementWriteOutcome(value, events)
+      );
     }),
 
   getDetail: (studentId: string, requestSlug: string) =>
@@ -2956,204 +2973,256 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
 
   createDraft: (input: CreateDraftRepositoryInput) =>
     dbResultCall("save_draft", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await createDraftOnClient(tx, actorId, input)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) => await createDraftOnClient(tx, events, actorId, input)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   saveCompanyStep: (input: SaveCompanyRepositoryInput) =>
     dbResultCall("save_company_details", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await saveCompanyOnClient(tx, actorId, input)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) => await saveCompanyOnClient(tx, events, actorId, input)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   saveInternshipStep: (input: SaveInternshipRepositoryInput) =>
     dbResultCall("save_internship_details", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(db, async (tx) => {
-        const requestResult = await requireEditableRequest(
-          tx,
-          actorId,
-          input.requestSlug
-        );
+      return Result.map(
+        await runOnClient(db, async (tx) => {
+          const requestResult = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
 
-        if (Result.isFailure(requestResult)) {
-          return Result.fail(requestResult.failure);
-        }
+          if (Result.isFailure(requestResult)) {
+            return Result.fail(requestResult.failure);
+          }
 
-        const request = requestResult.success;
+          const request = requestResult.success;
 
-        const metadata: ExternalRequestMetadata = {
-          ...input.metadata,
-          allowance: input.internship.allowance,
-        };
-
-        await tx.externalPlacementRequest.update({
-          data: {
-            expectedEndDate: dateValue(input.internship.expectedEndDate),
-            expectedStartDate: dateValue(input.internship.expectedStartDate),
-            positionTitle: input.internship.positionTitle,
-            responsibilities: input.internship.responsibilities,
-            schedule: input.internship.schedule,
-            studentNotes: encodeStudentNotes(metadata, input.notes),
-            workArrangement: "onsite",
-            workLocation: input.internship.workLocation,
-          },
-          select: { id: true },
-          where: { id: request.id },
-        });
-
-        await auditDraft(tx, {
-          action: "external.internship.save",
-          actorId,
-          metadata: {
+          const metadata: ExternalRequestMetadata = {
+            ...input.metadata,
             allowance: input.internship.allowance,
-            expectedEndDate: input.internship.expectedEndDate,
-            expectedStartDate: input.internship.expectedStartDate,
-            positionTitle: input.internship.positionTitle,
-            workLocation: input.internship.workLocation,
-          },
-          requestSlug: request.slug,
-        });
+          };
 
-        return Result.succeed({ requestSlug: request.slug });
-      });
+          await tx.externalPlacementRequest.update({
+            data: {
+              expectedEndDate: dateValue(input.internship.expectedEndDate),
+              expectedStartDate: dateValue(input.internship.expectedStartDate),
+              positionTitle: input.internship.positionTitle,
+              responsibilities: input.internship.responsibilities,
+              schedule: input.internship.schedule,
+              studentNotes: encodeStudentNotes(metadata, input.notes),
+              workArrangement: "onsite",
+              workLocation: input.internship.workLocation,
+            },
+            select: { id: true },
+            where: { id: request.id },
+          });
+
+          auditDraft(events, {
+            action: "external.internship.save",
+            actorId,
+            metadata: {
+              allowance: input.internship.allowance,
+              expectedEndDate: input.internship.expectedEndDate,
+              expectedStartDate: input.internship.expectedStartDate,
+              positionTitle: input.internship.positionTitle,
+              workLocation: input.internship.workLocation,
+            },
+            requestSlug: request.slug,
+          });
+
+          return Result.succeed({ requestSlug: request.slug });
+        }),
+        (value) => toPlacementWriteOutcome(value, events)
+      );
     }),
 
   saveSupervisorStep: (input: SaveSupervisorRepositoryInput) =>
     dbResultCall("save_supervisor_details", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(db, async (tx) => {
-        const requestResult = await requireEditableRequest(
-          tx,
-          actorId,
-          input.requestSlug
-        );
+      return Result.map(
+        await runOnClient(db, async (tx) => {
+          const requestResult = await requireEditableRequest(
+            tx,
+            actorId,
+            input.requestSlug
+          );
 
-        if (Result.isFailure(requestResult)) {
-          return Result.fail(requestResult.failure);
-        }
+          if (Result.isFailure(requestResult)) {
+            return Result.fail(requestResult.failure);
+          }
 
-        const request = requestResult.success;
+          const request = requestResult.success;
 
-        const metadata: ExternalRequestMetadata = {
-          ...input.metadata,
-          supervisorAdditionalContact:
-            input.supervisor.supervisorAdditionalContact,
-          supervisorDepartment: input.supervisor.supervisorDepartment,
-          supervisorEmail: input.supervisor.supervisorEmail,
-          supervisorPhone: input.supervisor.supervisorPhone,
-          supervisorPosition: input.supervisor.supervisorPosition,
-        };
-
-        await tx.externalPlacementRequest.update({
-          data: {
-            studentNotes: encodeStudentNotes(metadata, input.notes),
-            supervisorContact: input.supervisorContact,
-            supervisorName: input.supervisor.supervisorName,
-          },
-          select: { id: true },
-          where: { id: request.id },
-        });
-
-        await auditDraft(tx, {
-          action: "external.supervisor.save",
-          actorId,
-          metadata: {
-            supervisorName: input.supervisor.supervisorName,
+          const metadata: ExternalRequestMetadata = {
+            ...input.metadata,
+            supervisorAdditionalContact:
+              input.supervisor.supervisorAdditionalContact,
+            supervisorDepartment: input.supervisor.supervisorDepartment,
+            supervisorEmail: input.supervisor.supervisorEmail,
+            supervisorPhone: input.supervisor.supervisorPhone,
             supervisorPosition: input.supervisor.supervisorPosition,
-          },
-          requestSlug: request.slug,
-        });
+          };
 
-        return Result.succeed({ requestSlug: request.slug });
-      });
+          await tx.externalPlacementRequest.update({
+            data: {
+              studentNotes: encodeStudentNotes(metadata, input.notes),
+              supervisorContact: input.supervisorContact,
+              supervisorName: input.supervisor.supervisorName,
+            },
+            select: { id: true },
+            where: { id: request.id },
+          });
+
+          auditDraft(events, {
+            action: "external.supervisor.save",
+            actorId,
+            metadata: {
+              supervisorName: input.supervisor.supervisorName,
+              supervisorPosition: input.supervisor.supervisorPosition,
+            },
+            requestSlug: request.slug,
+          });
+
+          return Result.succeed({ requestSlug: request.slug });
+        }),
+        (value) => toPlacementWriteOutcome(value, events)
+      );
     }),
 
   saveDocumentsStep: (input: SaveDocumentsRepositoryInput) =>
     dbResultCall("save_acceptance_evidence", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await saveDocumentsOnClient(tx, actorId, input)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) => await saveDocumentsOnClient(tx, events, actorId, input)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   submitRequest: (input: SubmitRepositoryInput) =>
     dbResultCall("submit_registration", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await submitRequestOnClient(tx, actorId, input)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) => await submitRequestOnClient(tx, events, actorId, input)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   withdrawRequest: (input: WithdrawRepositoryInput) =>
     dbResultCall("withdraw_request", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await withdrawRequestOnClient(tx, actorId, input)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) =>
+            await withdrawRequestOnClient(tx, events, actorId, input)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   confirmPlacement: (input: { actor: Actor; requestSlug: string }) =>
     dbResultCall("confirm_external_placement", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) =>
-          await confirmPlacementOnClient(tx, actorId, input.requestSlug)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) =>
+            await confirmPlacementOnClient(
+              tx,
+              events,
+              actorId,
+              input.requestSlug
+            )
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 
   discardDraft: (input: { actor: Actor; requestSlug: string }) =>
     dbResultCall("discard_draft", async () => {
+      const events = createPlacementRecordedEvents();
+
       const actorId = requireBigInt(
         input.actor.userId,
         "student_record_missing"
       );
 
-      return await runOnClient(
-        db,
-        async (tx) => await discardDraftOnClient(tx, actorId, input.requestSlug)
+      return Result.map(
+        await runOnClient(
+          db,
+          async (tx) =>
+            await discardDraftOnClient(tx, events, actorId, input.requestSlug)
+        ),
+        (value) => toPlacementWriteOutcome(value, events)
       );
     }),
 

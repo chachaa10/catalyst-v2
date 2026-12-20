@@ -4,8 +4,8 @@ import { DateTime, Effect, Option } from "effect";
 import { authorizePlacement as authorize } from "./placement-authorize";
 import { placementValidationError } from "./placement-errors";
 import { requirePlacement } from "./placement-write";
+import { commitPlacementWrite } from "./placement-writes";
 import { PlacementsRepository } from "./ports/placements-repository";
-import { inPlacementTransaction } from "./transaction";
 
 export const endPlacement = Effect.fn("placements.endPlacement")(
   function* endPlacement(input: {
@@ -37,7 +37,7 @@ export const endPlacement = Effect.fn("placements.endPlacement")(
 
     const repository = yield* PlacementsRepository;
 
-    const result = yield* inPlacementTransaction(
+    const result = yield* commitPlacementWrite(
       "write_placement",
       repository.endPlacement({
         actorId: input.actor.userId,

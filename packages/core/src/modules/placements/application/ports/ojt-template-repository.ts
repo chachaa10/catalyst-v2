@@ -1,4 +1,5 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import type { FileRef } from "@core/modules/placements/domain/placement-views";
 import { Context } from "effect";
@@ -39,7 +40,7 @@ export interface OjtTemplateRepositoryContract {
 
   readonly publishTemplate: (
     input: PublishTemplateInput
-  ) => Effect.Effect<OjtTemplateRow, PlacementError>;
+  ) => Effect.Effect<PlacementWriteOutcome<OjtTemplateRow>, PlacementError>;
 
   readonly scopedSectionCourseIds: (input: {
     role: "adviser" | "student";

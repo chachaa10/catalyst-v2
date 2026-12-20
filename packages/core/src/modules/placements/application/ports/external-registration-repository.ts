@@ -1,4 +1,5 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type {
   CompanyMode,
   EvidenceType,
@@ -14,6 +15,8 @@ import type { TransactionService } from "@core/shared/transaction";
 import type { Effect } from "effect";
 
 type RepositoryEffect<A> = Effect.Effect<A, PlacementError, TransactionService>;
+
+type WriteEffect<A> = RepositoryEffect<PlacementWriteOutcome<A>>;
 
 export interface ExternalRegistrationRepository {
   readonly listRequests: (
@@ -44,7 +47,7 @@ export interface ExternalRegistrationRepository {
     readonly mimeType: string;
     readonly sizeBytes: number;
     readonly storageKey: string;
-  }) => RepositoryEffect<{
+  }) => WriteEffect<{
     readonly documentId: string;
     readonly scanStatus: string;
   }>;
@@ -59,28 +62,26 @@ export interface ExternalRegistrationRepository {
   ) => RepositoryEffect<ProofFileRecord | null>;
   readonly createDraft: (
     input: CreateDraftRepositoryInput
-  ) => RepositoryEffect<{ readonly requestSlug: string }>;
+  ) => WriteEffect<{ readonly requestSlug: string }>;
   readonly saveCompanyStep: (
     input: SaveCompanyRepositoryInput
-  ) => RepositoryEffect<{ readonly requestSlug: string }>;
+  ) => WriteEffect<{ readonly requestSlug: string }>;
   readonly saveInternshipStep: (
     input: SaveInternshipRepositoryInput
-  ) => RepositoryEffect<{ readonly requestSlug: string }>;
+  ) => WriteEffect<{ readonly requestSlug: string }>;
   readonly saveSupervisorStep: (
     input: SaveSupervisorRepositoryInput
-  ) => RepositoryEffect<{ readonly requestSlug: string }>;
+  ) => WriteEffect<{ readonly requestSlug: string }>;
   readonly saveDocumentsStep: (
     input: SaveDocumentsRepositoryInput
-  ) => RepositoryEffect<{ readonly requestSlug: string }>;
-  readonly submitRequest: (input: SubmitRepositoryInput) => RepositoryEffect<{
+  ) => WriteEffect<{ readonly requestSlug: string }>;
+  readonly submitRequest: (input: SubmitRepositoryInput) => WriteEffect<{
     readonly companyName: string;
     readonly positionTitle: string;
     readonly requestSlug: string;
     readonly submittedAt: string;
   }>;
-  readonly withdrawRequest: (
-    input: WithdrawRepositoryInput
-  ) => RepositoryEffect<{
+  readonly withdrawRequest: (input: WithdrawRepositoryInput) => WriteEffect<{
     readonly companyName: string;
     readonly positionTitle: string;
     readonly previousStatus: string;
@@ -88,11 +89,11 @@ export interface ExternalRegistrationRepository {
   readonly confirmPlacement: (input: {
     readonly actor: Actor;
     readonly requestSlug: string;
-  }) => RepositoryEffect<ConfirmSummaryRecord>;
+  }) => WriteEffect<ConfirmSummaryRecord>;
   readonly discardDraft: (input: {
     readonly actor: Actor;
     readonly requestSlug: string;
-  }) => RepositoryEffect<{
+  }) => WriteEffect<{
     readonly companyName: string;
     readonly positionTitle: string;
   }>;

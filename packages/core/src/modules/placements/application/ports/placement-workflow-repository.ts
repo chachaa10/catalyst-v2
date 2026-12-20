@@ -1,4 +1,5 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type {
   ClearanceDecision,
   ClearanceEvidenceKind,
@@ -72,7 +73,7 @@ export interface PlacementWorkflowRepositoryContract {
     reason: string;
     startsAt: string | null;
     supervisorName: string;
-  }) => Effect.Effect<ClearanceDetail, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<ClearanceDetail>, PlacementError>;
   readonly listClearances: (input: {
     actor: Actor;
     status?: ClearanceStatus;
@@ -83,13 +84,13 @@ export interface PlacementWorkflowRepositoryContract {
     adviserId: string;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<PlacementOverview, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<PlacementOverview>, PlacementError>;
   readonly requestClearance: (input: {
     actorId: string;
     applicationId: string | null;
     evidence: readonly ClearanceEvidenceInput[];
     outsideHost: OutsideHostInput | null;
-  }) => Effect.Effect<ClearanceDetail, PlacementError>;
+  }) => Effect.Effect<PlacementWriteOutcome<ClearanceDetail>, PlacementError>;
 }
 
 export class PlacementWorkflowRepository extends Context.Service<
