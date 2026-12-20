@@ -47,10 +47,11 @@ import type {
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, Predicate, Result, Schema } from "effect";
 
 import { hashPassword } from "./password-hash.js";
 import {
@@ -95,6 +96,9 @@ const saveStudentError = (reason: StudentDatabaseReason) => (cause: unknown) =>
   isUniqueViolation(cause)
     ? studentConflictError("this_email_or_student_id_is_already_in_use")
     : studentDatabaseError(reason, cause);
+
+const trimmedEmailOr = (trimmedEmail: string, fallback: string) =>
+  trimmedEmail.length > 0 ? trimmedEmail : fallback;
 
 const placeholderEmail = (studentId: string) =>
   `${studentId.trim()}${PLACEHOLDER_DOMAIN}`;
@@ -183,40 +187,42 @@ const studentSelect = {
 
 type StudentRecord = Prisma.UserGetPayload<{ select: typeof studentSelect }>;
 
-const toStudent: (rowInput: StudentRecord) => StudentRow = (rowInput) => {
-  const row = decodeRow(studentRecordSchema, rowInput);
-  const [enrollment] = row.enrollments;
-  const [placement] = row.placementsStudent;
+const toStudent = (rowInput: StudentRecord) =>
+  Result.map(decodeRowResult(studentRecordSchema, rowInput), (row) => {
+    const [enrollment] = row.enrollments;
+    const [placement] = row.placementsStudent;
 
-  return {
-    accountState: accountStateOf(row.status),
-    email: publicEmail(row.email),
-    id: row.slug,
-    name: fullName(row),
-    placementState: placementStateOf(placement?.status),
-    programCode: enrollment?.program.abbreviation.toUpperCase() ?? "",
-    sectionCode: enrollment?.section?.generatedName ?? "Not assigned",
-    sectionCourse: "",
-    sectionCourseId: enrollment?.section?.slug ?? "",
-    studentId: row.studentProfile?.studentId ?? "",
-    userId: String(row.id),
-    yearLevel: enrollment?.yearLevel ?? 0,
-  };
-};
+    return {
+      accountState: accountStateOf(row.status),
+      email: publicEmail(row.email),
+      id: row.slug,
+      name: fullName(row),
+      placementState: placementStateOf(placement?.status),
+      programCode: enrollment?.program.abbreviation.toUpperCase() ?? "",
+      sectionCode: enrollment?.section?.generatedName ?? "Not assigned",
+      sectionCourse: "",
+      sectionCourseId: enrollment?.section?.slug ?? "",
+      studentId: row.studentProfile?.studentId ?? "",
+      userId: String(row.id),
+      yearLevel: enrollment?.yearLevel ?? 0,
+    } satisfies StudentRow;
+  });
 
-const toDetail: (rowInput: StudentRecord) => StudentDetail = (rowInput) => {
-  const row = decodeRow(studentRecordSchema, rowInput);
-  const [enrollment] = row.enrollments;
+const toDetail = (rowInput: StudentRecord) =>
+  Result.flatMap(decodeRowResult(studentRecordSchema, rowInput), (row) =>
+    Result.map(toStudent(row), (student) => {
+      const [enrollment] = row.enrollments;
 
-  return {
-    ...toStudent(row),
-    extensionName: row.extensionName ?? "",
-    firstName: row.givenName,
-    middleName: row.middleName ?? "",
-    programId: enrollment?.program.slug ?? "",
-    surname: row.surname,
-  };
-};
+      return {
+        ...student,
+        extensionName: row.extensionName ?? "",
+        firstName: row.givenName,
+        middleName: row.middleName ?? "",
+        programId: enrollment?.program.slug ?? "",
+        surname: row.surname,
+      } satisfies StudentDetail;
+    })
+  );
 
 const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
   viewer
@@ -295,16 +301,13 @@ const toProgramOption = (rowInput: {
   name: string;
   ojtStartYear: number;
   slug: string;
-}) => {
-  const row = decodeRow(programOptionRowSchema, rowInput);
-
-  return {
+}) =>
+  Result.map(decodeRowResult(programOptionRowSchema, rowInput), (row) => ({
     code: row.abbreviation.toUpperCase(),
     id: row.slug,
     name: row.name,
     ojtStartYear: row.ojtStartYear,
-  };
-};
+  }));
 
 const toSectionCourseOption = (rowInput: {
   generatedName: string;
@@ -312,18 +315,18 @@ const toSectionCourseOption = (rowInput: {
   slug: string;
   term: { slug: string };
   yearLevel: number;
-}) => {
-  const row = decodeRow(sectionCourseOptionRowSchema, rowInput);
-
-  return {
-    courseCode: "",
-    id: row.slug,
-    programId: row.program.slug,
-    sectionCode: row.generatedName,
-    termId: row.term.slug,
-    yearLevel: row.yearLevel,
-  };
-};
+}) =>
+  Result.map(
+    decodeRowResult(sectionCourseOptionRowSchema, rowInput),
+    (row) => ({
+      courseCode: "",
+      id: row.slug,
+      programId: row.program.slug,
+      sectionCode: row.generatedName,
+      termId: row.term.slug,
+      yearLevel: row.yearLevel,
+    })
+  );
 
 const sectionCourseFrom = (
   row: {
@@ -334,10 +337,11 @@ const sectionCourseFrom = (
     yearLevel: number;
   },
   courseCode: string
-) => ({
-  ...toSectionCourseOption(row),
-  courseCode: courseCode.trim().toUpperCase(),
-});
+) =>
+  Result.map(toSectionCourseOption(row), (option) => ({
+    ...option,
+    courseCode: courseCode.trim().toUpperCase(),
+  }));
 
 interface EnrollmentRefs {
   institutionId: bigint | null;
@@ -371,16 +375,20 @@ const resolveEnrollmentRefs = async (
     throw new Error("Enrollment reference not found.");
   }
 
-  const decodedProgram = decodeRow(programRefRowSchema, program);
-  const decodedSection = decodeRow(idRowSchema, section);
-  const decodedTerm = decodeRow(idRowSchema, term);
-
-  return {
-    institutionId: decodedProgram.institutionId,
-    programId: decodedProgram.id,
-    sectionId: decodedSection.id,
-    termId: decodedTerm.id,
-  };
+  return Result.map(
+    Result.all({
+      program: decodeRowResult(programRefRowSchema, program),
+      section: decodeRowResult(idRowSchema, section),
+      term: decodeRowResult(idRowSchema, term),
+    }),
+    ({ program: decodedProgram, section: decodedSection, term: decodedTerm }) =>
+      ({
+        institutionId: decodedProgram.institutionId,
+        programId: decodedProgram.id,
+        sectionId: decodedSection.id,
+        termId: decodedTerm.id,
+      }) satisfies EnrollmentRefs
+  );
 };
 
 const upsertEnrollment = async (
@@ -447,12 +455,18 @@ const saveStudentRecord = async (
 ) => {
   const { fields } = input;
 
-  const refs = await resolveEnrollmentRefs(
+  const decodedRefs = await resolveEnrollmentRefs(
     tx,
     fields.programId,
     fields.sectionCourseId,
     fields.termId
   );
+
+  if (Result.isFailure(decodedRefs)) {
+    return Result.fail(decodedRefs.failure);
+  }
+
+  const refs = decodedRefs.success;
 
   const name = fullName({
     extensionName: fields.extensionName.trim() || null,
@@ -476,11 +490,16 @@ const saveStudentRecord = async (
       throw new Error("Student not found.");
     }
 
-    const decodedExisting = decodeRow(existingStudentRowSchema, existing);
-    ({ id: userId, slug } = decodedExisting);
+    const decodedExisting = decodeRowResult(existingStudentRowSchema, existing);
+
+    if (Result.isFailure(decodedExisting)) {
+      return Result.fail(decodedExisting.failure);
+    }
+
+    ({ id: userId, slug } = decodedExisting.success);
     await tx.user.update({
       data: {
-        email: trimmedEmail.length > 0 ? trimmedEmail : existing.email,
+        email: trimmedEmailOr(trimmedEmail, existing.email),
         extensionName: fields.extensionName.trim() || null,
         givenName: fields.firstName.trim(),
         institutionId: refs.institutionId,
@@ -498,10 +517,7 @@ const saveStudentRecord = async (
   } else {
     const created = await tx.user.create({
       data: {
-        email:
-          trimmedEmail.length > 0
-            ? trimmedEmail
-            : placeholderEmail(fields.studentId),
+        email: trimmedEmailOr(trimmedEmail, placeholderEmail(fields.studentId)),
         extensionName: fields.extensionName.trim() || null,
         givenName: fields.firstName.trim(),
         institutionId: refs.institutionId,
@@ -516,8 +532,13 @@ const saveStudentRecord = async (
       select: { id: true, slug: true },
     });
 
-    const decodedCreated = decodeRow(idSlugRowSchema, created);
-    ({ id: userId, slug } = decodedCreated);
+    const decodedCreated = decodeRowResult(idSlugRowSchema, created);
+
+    if (Result.isFailure(decodedCreated)) {
+      return Result.fail(decodedCreated.failure);
+    }
+
+    ({ id: userId, slug } = decodedCreated.success);
     await tx.studentProfile.create({
       data: { studentId: fields.studentId, userId },
     });
@@ -537,7 +558,7 @@ const saveStudentRecord = async (
     targetType: "user",
   });
 
-  return slug;
+  return Result.succeed(slug);
 };
 
 const requestTypeToDatabase = (type: DataRequestType) => {
@@ -585,26 +606,25 @@ type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
   select: typeof privacySelect;
 }>;
 
-const toDataRequest: (rowInput: PrivacyRecord) => DataRequestRow = (
-  rowInput
-) => {
-  const row = decodeRow(privacyRecordSchema, rowInput);
-
-  return {
-    actionTaken: row.decisionReason,
-    createdAt: row.createdAt,
-    decision:
-      row.status === "approved" ||
-      row.status === "fulfilled" ||
-      row.status === "rejected"
-        ? row.status
-        : null,
-    details: row.description,
-    id: row.slug,
-    status: requestStatusToDomain(row.status),
-    type: requestTypeToDomain(row.requestType),
-  };
-};
+const toDataRequest = (rowInput: PrivacyRecord) =>
+  Result.map(
+    decodeRowResult(privacyRecordSchema, rowInput),
+    (row) =>
+      ({
+        actionTaken: row.decisionReason,
+        createdAt: row.createdAt,
+        decision:
+          row.status === "approved" ||
+          row.status === "fulfilled" ||
+          row.status === "rejected"
+            ? row.status
+            : null,
+        details: row.description,
+        id: row.slug,
+        status: requestStatusToDomain(row.status),
+        type: requestTypeToDomain(row.requestType),
+      }) satisfies DataRequestRow
+  );
 
 const resolveStudentUserId = async (
   db: Pick<DatabaseClient, "user">,
@@ -615,7 +635,9 @@ const resolveStudentUserId = async (
     where: { archivedAt: null, role: "student", slug },
   });
 
-  return user === null ? null : decodeRow(idRowSchema, user).id;
+  return user === null
+    ? Result.succeed(null)
+    : Result.map(decodeRowResult(idRowSchema, user), (decoded) => decoded.id);
 };
 
 const createAccount = async (
@@ -633,7 +655,13 @@ const createAccount = async (
     throw new Error("Student not found.");
   }
 
-  const decodedUser = decodeRow(idSlugRowSchema, user);
+  const decodedUserResult = decodeRowResult(idSlugRowSchema, user);
+
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
 
   const password = await hashPassword(account.password);
   await tx.user.update({
@@ -672,11 +700,16 @@ const createAccount = async (
     targetType: "user",
   });
 
-  return String(decodedUser.id);
+  return Result.succeed(String(decodedUser.id));
 };
 
 const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
   isStudentError(cause) ? cause : studentDatabaseError(reason, cause);
+
+const decode = <A>(
+  reason: StudentDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asStudentError(cause, reason));
 
 const dateOnlyOf = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -710,10 +743,8 @@ const toCorrectionRow = (rowInput: {
   reviewedAt: Date | null;
   slug: string;
   status: string;
-}) => {
-  const row = decodeRow(correctionRowSchema, rowInput);
-
-  return {
+}) =>
+  Result.map(decodeRowResult(correctionRowSchema, rowInput), (row) => ({
     createdAt: row.createdAt.toISOString(),
     id: row.slug,
     previousValues: jsonTextRecord(row.previousValues),
@@ -722,24 +753,20 @@ const toCorrectionRow = (rowInput: {
     reviewReason: row.reviewReason,
     reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
     status: statusOfCorrection(row.status),
-  };
-};
+  }));
 
 const toResumeLink = (fileInput: {
   createdAt: Date;
   originalFilename: string;
   sizeBytes: bigint;
   slug: string;
-}) => {
-  const file = decodeRow(resumeFileRowSchema, fileInput);
-
-  return {
+}) =>
+  Result.map(decodeRowResult(resumeFileRowSchema, fileInput), (file) => ({
     fileName: file.originalFilename,
     sizeBytes: Number(file.sizeBytes),
     slug: file.slug,
     uploadedAt: file.createdAt.toISOString(),
-  };
-};
+  }));
 
 const parseImageMaxBytes = (value: Prisma.JsonValue | null | undefined) => {
   if (Schema.is(Schema.Finite)(value) && Number.isInteger(value) && value > 0) {
@@ -838,73 +865,85 @@ type ProfileSnapshotRecord = Prisma.UserGetPayload<{
 const snapshotOf = (
   userInput: ProfileSnapshotRecord,
   catalog: ProfileSkillOption[]
-) => {
-  const user = decodeRow(profileSnapshotRowSchema, userInput);
+) =>
+  Result.flatMap(
+    decodeRowResult(profileSnapshotRowSchema, userInput),
+    (user) => {
+      if (user.studentProfile === null) {
+        return Result.succeed(null);
+      }
 
-  if (user.studentProfile === null) {
-    return null;
-  }
+      const profile = user.studentProfile;
+      const [enrollment] = user.enrollments;
+      const [placement] = user.placementsStudent;
 
-  const [enrollment] = user.enrollments;
-  const [placement] = user.placementsStudent;
+      const skills = user.studentSkills
+        .filter((row) => row.skill.archivedAt === null)
+        .map((row) => ({ name: row.skill.name, slug: row.skill.slug }))
+        .toSorted((left, right) => left.name.localeCompare(right.name));
 
-  const skills = user.studentSkills
-    .filter((row) => row.skill.archivedAt === null)
-    .map((row) => ({ name: row.skill.name, slug: row.skill.slug }))
-    .toSorted((left, right) => left.name.localeCompare(right.name));
-
-  return {
-    account: {
-      address: user.address,
-      birthday: user.birthday === null ? null : dateOnlyOf(user.birthday),
-      email: user.email,
-      extensionName: user.extensionName,
-      gender: user.gender,
-      givenName: user.givenName,
-      image: user.image,
-      middleName: user.middleName,
-      phoneNumber: user.phoneNumber,
-      postalCode: user.postalCode,
-      surname: user.surname,
-      userId: user.slug,
-    },
-    catalog,
-    corrections: user.accountCorrectionRequestsTargetUser.map(toCorrectionRow),
-    enrollment:
-      enrollment === undefined
-        ? null
-        : {
-            institutionName: enrollment.program.institution.name,
-            programAbbreviation: enrollment.program.abbreviation,
-            programName: enrollment.program.name,
-            requiredHoursDefault: enrollment.program.requiredHoursDefault,
-            sectionName: enrollment.section?.generatedName ?? "Not assigned",
-            status: enrollment.status,
-            termName: enrollment.term.name,
-            termStatus: enrollment.term.status,
-            yearLevel: enrollment.yearLevel,
+      return Result.map(
+        Result.all({
+          corrections: Result.all(
+            user.accountCorrectionRequestsTargetUser.map(toCorrectionRow)
+          ),
+          resume:
+            user.studentProfile.resumeFile === null
+              ? Result.succeed(null)
+              : toResumeLink(user.studentProfile.resumeFile),
+        }),
+        ({ corrections, resume }) => ({
+          account: {
+            address: user.address,
+            birthday: user.birthday === null ? null : dateOnlyOf(user.birthday),
+            email: user.email,
+            extensionName: user.extensionName,
+            gender: user.gender,
+            givenName: user.givenName,
+            image: user.image,
+            middleName: user.middleName,
+            phoneNumber: user.phoneNumber,
+            postalCode: user.postalCode,
+            surname: user.surname,
+            userId: user.slug,
           },
-    placement:
-      placement === undefined
-        ? null
-        : {
-            adviserName: placement.adviser?.name ?? null,
-            companyName: placement.company.registeredName,
-            requiredHoursSnapshot: placement.requiredHoursSnapshot,
-            status: placement.status,
+          catalog,
+          corrections,
+          enrollment:
+            enrollment === undefined
+              ? null
+              : {
+                  institutionName: enrollment.program.institution.name,
+                  programAbbreviation: enrollment.program.abbreviation,
+                  programName: enrollment.program.name,
+                  requiredHoursDefault: enrollment.program.requiredHoursDefault,
+                  sectionName:
+                    enrollment.section?.generatedName ?? "Not assigned",
+                  status: enrollment.status,
+                  termName: enrollment.term.name,
+                  termStatus: enrollment.term.status,
+                  yearLevel: enrollment.yearLevel,
+                },
+          placement:
+            placement === undefined
+              ? null
+              : {
+                  adviserName: placement.adviser?.name ?? null,
+                  companyName: placement.company.registeredName,
+                  requiredHoursSnapshot: placement.requiredHoursSnapshot,
+                  status: placement.status,
+                },
+          profile: {
+            bio: profile.bio,
+            preferredLocations: profile.preferredLocations,
+            resume,
+            studentId: profile.studentId,
           },
-    profile: {
-      bio: user.studentProfile.bio,
-      preferredLocations: user.studentProfile.preferredLocations,
-      resume:
-        user.studentProfile.resumeFile === null
-          ? null
-          : toResumeLink(user.studentProfile.resumeFile),
-      studentId: user.studentProfile.studentId,
-    },
-    skills,
-  };
-};
+          skills,
+        })
+      );
+    }
+  );
 
 const cleanProfileValue = (value: string | null) =>
   value === null || value.trim().length === 0 ? null : value;
@@ -956,7 +995,13 @@ const saveStudentPersonalRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const decodedUser = decodeRow(personalUserRowSchema, user);
+  const decodedUserResult = decodeRowResult(personalUserRowSchema, user);
+
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
 
   if (decodedUser.studentProfile === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1001,9 +1046,9 @@ const saveStudentPersonalRecord = async (
     });
   }
 
-  return {
+  return Result.succeed({
     changes,
-  } satisfies SaveStudentPersonalResult;
+  } satisfies SaveStudentPersonalResult);
 };
 
 interface StudentSkillRow {
@@ -1051,14 +1096,20 @@ const studentSkillsUserFor = async (db: DatabaseClient, actorId: string) => {
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const decodedUser = decodeRow(skillsUserRowSchema, user);
+  const decodedUserResult = decodeRowResult(skillsUserRowSchema, user);
+
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
   const profile = decodedUser.studentProfile;
 
   if (profile === null) {
     throw studentNotFoundError("student_record_not_found");
   }
 
-  return { decodedUser, profile, userId };
+  return Result.succeed({ decodedUser, profile, userId });
 };
 
 const desiredSkillsFor = async (
@@ -1073,13 +1124,21 @@ const desiredSkillsFor = async (
     },
   });
 
-  const desired = rows.map((row) => decodeRow(skillRowSchema, row));
+  const decoded = Result.all(
+    rows.map((row) => decodeRowResult(skillRowSchema, row))
+  );
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const desired = decoded.success;
 
   if (desired.length !== skillSlugs.length) {
     throw studentValidationError("choose_skills_from_the_catalog");
   }
 
-  return desired;
+  return Result.succeed(desired);
 };
 
 const skillsPlanFor = (
@@ -1203,12 +1262,21 @@ const saveStudentSkillsRecord = async (
   db: DatabaseClient,
   input: SaveStudentSkillsInput
 ) => {
-  const { decodedUser, profile, userId } = await studentSkillsUserFor(
-    db,
-    input.actorId
-  );
+  const userResult = await studentSkillsUserFor(db, input.actorId);
 
-  const desired = await desiredSkillsFor(db, input.skillSlugs);
+  if (Result.isFailure(userResult)) {
+    return Result.fail(userResult.failure);
+  }
+
+  const { decodedUser, profile, userId } = userResult.success;
+
+  const desiredResult = await desiredSkillsFor(db, input.skillSlugs);
+
+  if (Result.isFailure(desiredResult)) {
+    return Result.fail(desiredResult.failure);
+  }
+
+  const desired = desiredResult.success;
 
   const plan = skillsPlanFor(decodedUser, profile, desired, input);
 
@@ -1221,7 +1289,7 @@ const saveStudentSkillsRecord = async (
     );
   }
 
-  return {
+  return Result.succeed({
     added: plan.added.map((skill) => skill.name),
     changes: plan.changes,
     preferredLocations:
@@ -1230,7 +1298,7 @@ const saveStudentSkillsRecord = async (
         : input.preferredLocations,
     removed: plan.removed,
     selectedCount: desired.length,
-  } satisfies SaveStudentSkillsResult;
+  } satisfies SaveStudentSkillsResult);
 };
 
 const createAccountCorrectionRecord = async (
@@ -1256,9 +1324,15 @@ const createAccountCorrectionRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const decodedUser = decodeRow(idRowSchema, user);
+  const decodedUserResult = decodeRowResult(idRowSchema, user);
 
-  const createdRow = decodeRow(
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
+
+  const createdRowResult = decodeRowResult(
     createdCorrectionRowSchema,
     await db.accountCorrectionRequest.create({
       data: {
@@ -1285,6 +1359,12 @@ const createAccountCorrectionRecord = async (
     })
   );
 
+  if (Result.isFailure(createdRowResult)) {
+    return Result.fail(createdRowResult.failure);
+  }
+
+  const createdRow = createdRowResult.success;
+
   await appendAuditRow(db, {
     action: "account_correction_request.create",
     actorId: input.actorId,
@@ -1303,10 +1383,19 @@ const createAccountCorrectionRecord = async (
     where: { archivedAt: null, role: "admin", status: "active" },
   });
 
-  const admin = adminRow === null ? null : decodeRow(idRowSchema, adminRow);
+  const adminResult =
+    adminRow === null
+      ? Result.succeed(null)
+      : decodeRowResult(idRowSchema, adminRow);
+
+  if (Result.isFailure(adminResult)) {
+    return Result.fail(adminResult.failure);
+  }
+
+  const admin = adminResult.success;
 
   if (admin !== null) {
-    const thread = decodeRow(
+    const threadResult = decodeRowResult(
       slugRowSchema,
       await db.communicationThread.create({
         data: {
@@ -1335,6 +1424,12 @@ const createAccountCorrectionRecord = async (
         select: { slug: true },
       })
     );
+
+    if (Result.isFailure(threadResult)) {
+      return Result.fail(threadResult.failure);
+    }
+
+    const thread = threadResult.success;
 
     await appendAuditRow(db, {
       action: "inbox.thread.start",
@@ -1376,7 +1471,13 @@ const saveProfilePhotoRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const decodedUser = decodeRow(userImageRowSchema, user);
+  const decodedUserResult = decodeRowResult(userImageRowSchema, user);
+
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
   const previousSlug = profilePhotoSlugFromImage(decodedUser.image);
 
   const previousFileRow =
@@ -1387,12 +1488,18 @@ const saveProfilePhotoRecord = async (
           where: { slug: previousSlug },
         });
 
-  const previousFile =
+  const previousFileResult =
     previousFileRow === null
-      ? null
-      : decodeRow(originalFilenameRowSchema, previousFileRow);
+      ? Result.succeed(null)
+      : decodeRowResult(originalFilenameRowSchema, previousFileRow);
 
-  const created = decodeRow(
+  if (Result.isFailure(previousFileResult)) {
+    return Result.fail(previousFileResult.failure);
+  }
+
+  const previousFile = previousFileResult.success;
+
+  const createdResult = decodeRowResult(
     slugRowSchema,
     await db.file.create({
       data: {
@@ -1408,6 +1515,12 @@ const saveProfilePhotoRecord = async (
       select: { slug: true },
     })
   );
+
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  const created = createdResult.success;
 
   await db.user.update({
     data: { image: profilePhotoPath(created.slug) },
@@ -1427,11 +1540,11 @@ const saveProfilePhotoRecord = async (
     targetType: "file",
   });
 
-  return {
+  return Result.succeed({
     fileName: input.fileName,
     fileSlug: created.slug,
     previousFileName: previousFile?.originalFilename ?? null,
-  } satisfies SaveProfilePhotoResult;
+  } satisfies SaveProfilePhotoResult);
 };
 
 const removeProfilePhotoRecord = async (
@@ -1457,13 +1570,21 @@ const removeProfilePhotoRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const decodedUser = decodeRow(userImageSlugRowSchema, user);
+  const decodedUserResult = decodeRowResult(userImageSlugRowSchema, user);
+
+  if (Result.isFailure(decodedUserResult)) {
+    return Result.fail(decodedUserResult.failure);
+  }
+
+  const decodedUser = decodedUserResult.success;
 
   if (decodedUser.image === null || decodedUser.image.length === 0) {
-    return {
+    const noPhoto: RemoveProfilePhotoResult = {
       hadPhoto: false,
       previousFileName: null,
-    } satisfies RemoveProfilePhotoResult;
+    };
+
+    return Result.succeed(noPhoto);
   }
 
   const previousSlug = profilePhotoSlugFromImage(decodedUser.image);
@@ -1476,10 +1597,16 @@ const removeProfilePhotoRecord = async (
           where: { slug: previousSlug },
         });
 
-  const previousFile =
+  const previousFileResult =
     previousFileRow === null
-      ? null
-      : decodeRow(originalFilenameRowSchema, previousFileRow);
+      ? Result.succeed(null)
+      : decodeRowResult(originalFilenameRowSchema, previousFileRow);
+
+  if (Result.isFailure(previousFileResult)) {
+    return Result.fail(previousFileResult.failure);
+  }
+
+  const previousFile = previousFileResult.success;
 
   await db.user.update({
     data: { image: null },
@@ -1498,533 +1625,719 @@ const removeProfilePhotoRecord = async (
     targetType: previousSlug === null ? "user" : "file",
   });
 
-  return {
+  const photo: RemoveProfilePhotoResult = {
     hadPhoto: true,
     previousFileName: previousFile?.originalFilename ?? null,
-  } satisfies RemoveProfilePhotoResult;
+  };
+
+  return Result.succeed(photo);
+};
+
+const profilePhotoGrantFor = async (
+  db: DatabaseClient,
+  input: { actorId: string; fileSlug: string }
+) => {
+  const userId = toBigIntId(input.actorId);
+
+  if (userId === null) {
+    return Result.succeed(null);
+  }
+
+  const file = await db.file.findFirst({
+    select: {
+      mimeType: true,
+      originalFilename: true,
+      scanStatus: true,
+      storageKey: true,
+    },
+    where: {
+      slug: input.fileSlug,
+      uploadedById: userId,
+    },
+  });
+
+  if (file === null) {
+    return Result.succeed(null);
+  }
+
+  const decodedFileResult = decodeRowResult(profilePhotoFileRowSchema, file);
+
+  if (Result.isFailure(decodedFileResult)) {
+    return Result.fail(decodedFileResult.failure);
+  }
+
+  const decodedFile = decodedFileResult.success;
+
+  if (decodedFile.scanStatus === "infected") {
+    return Result.succeed(null);
+  }
+
+  const ownerRow = await db.user.findFirst({
+    select: { id: true },
+    where: {
+      id: userId,
+      image: profilePhotoPath(input.fileSlug),
+    },
+  });
+
+  if (ownerRow === null) {
+    return Result.succeed(null);
+  }
+
+  const ownerResult = decodeRowResult(idRowSchema, ownerRow);
+
+  if (Result.isFailure(ownerResult)) {
+    return Result.fail(ownerResult.failure);
+  }
+
+  return Result.succeed({
+    fileName: decodedFile.originalFilename,
+    mimeType: decodedFile.mimeType,
+    storageKey: decodedFile.storageKey,
+  });
 };
 
 const createStudentsRepositoryFor = (db: DatabaseClient) =>
   ({
     listStudents: (viewer) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_students"),
-        try: async () => {
-          const rows = await db.user.findMany({
-            orderBy: [{ surname: "asc" }, { givenName: "asc" }],
-            select: studentSelect,
-            where: baseWhere(viewer),
-          });
+      Effect.gen(function* listStudentsEffect() {
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_students"),
+          try: async () =>
+            await db.user.findMany({
+              orderBy: [{ surname: "asc" }, { givenName: "asc" }],
+              select: studentSelect,
+              where: baseWhere(viewer),
+            }),
+        });
 
-          return rows.map(toStudent);
-        },
+        return yield* decode(
+          "could_not_read_the_students",
+          Result.all(rows.map(toStudent))
+        );
       }),
 
     getStudent: (id, viewer) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_student"),
-        try: async () => {
-          const row = await db.user.findFirst({
-            select: studentSelect,
-            where: { ...baseWhere(viewer), slug: id },
-          });
+      Effect.gen(function* getStudentEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.user.findFirst({
+              select: studentSelect,
+              where: { ...baseWhere(viewer), slug: id },
+            }),
+        });
 
-          return row === null ? null : toDetail(row);
-        },
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode("could_not_read_the_student", toDetail(row));
       }),
 
-    listOptions: Effect.tryPromise({
-      catch: () => studentDatabaseError("could_not_read_the_form_options"),
-      try: async () => {
-        const [institutionRow, programRows, sectionRows] = await Promise.all([
-          db.institution.findFirst({
-            orderBy: { name: "asc" },
-            select: { slug: true },
-            where: { archivedAt: null },
-          }),
-          db.program.findMany({
-            orderBy: { abbreviation: "asc" },
-            select: {
-              abbreviation: true,
-              name: true,
-              ojtStartYear: true,
-              slug: true,
-            },
-            where: { archivedAt: null },
-          }),
-          db.section.findMany({
-            select: {
-              generatedName: true,
-              program: { select: { slug: true } },
-              slug: true,
-              term: { select: { slug: true } },
-              yearLevel: true,
-            },
-            where: {
-              archivedAt: null,
-              status: "active",
-              term: { archivedAt: null },
-            },
-          }),
-        ]);
+    listOptions: Effect.gen(function* listOptionsEffect() {
+      const [institutionRow, programRows, sectionRows] =
+        yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_form_options"),
+          try: async () =>
+            await Promise.all([
+              db.institution.findFirst({
+                orderBy: { name: "asc" },
+                select: { slug: true },
+                where: { archivedAt: null },
+              }),
+              db.program.findMany({
+                orderBy: { abbreviation: "asc" },
+                select: {
+                  abbreviation: true,
+                  name: true,
+                  ojtStartYear: true,
+                  slug: true,
+                },
+                where: { archivedAt: null },
+              }),
+              db.section.findMany({
+                select: {
+                  generatedName: true,
+                  program: { select: { slug: true } },
+                  slug: true,
+                  term: { select: { slug: true } },
+                  yearLevel: true,
+                },
+                where: {
+                  archivedAt: null,
+                  status: "active",
+                  term: { archivedAt: null },
+                },
+              }),
+            ]),
+        });
 
-        return {
-          institutionId:
-            institutionRow === null
-              ? ""
-              : decodeRow(institutionSlugRowSchema, institutionRow).slug,
-          programs: programRows.map(toProgramOption),
-          sectionCourses: sectionRows.map(toSectionCourseOption),
-        } satisfies StudentOptions;
-      },
+      return yield* decode(
+        "could_not_read_the_form_options",
+        Result.map(
+          Result.all({
+            institutionId:
+              institutionRow === null
+                ? Result.succeed("")
+                : Result.map(
+                    decodeRowResult(institutionSlugRowSchema, institutionRow),
+                    (row) => row.slug
+                  ),
+            programs: Result.all(programRows.map(toProgramOption)),
+            sectionCourses: Result.all(sectionRows.map(toSectionCourseOption)),
+          }),
+          (options) => options satisfies StudentOptions
+        )
+      );
     }),
 
     findProgram: (code) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_program"),
-        try: async () => {
-          const row = await db.program.findFirst({
-            select: {
-              abbreviation: true,
-              name: true,
-              ojtStartYear: true,
-              slug: true,
-            },
-            where: {
-              OR: [
-                {
-                  abbreviation: {
-                    equals: code.trim(),
-                    mode: "insensitive",
+      Effect.gen(function* findProgramEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_program"),
+          try: async () =>
+            await db.program.findFirst({
+              select: {
+                abbreviation: true,
+                name: true,
+                ojtStartYear: true,
+                slug: true,
+              },
+              where: {
+                OR: [
+                  {
+                    abbreviation: {
+                      equals: code.trim(),
+                      mode: "insensitive",
+                    },
                   },
-                },
-                { slug: code.trim() },
-              ],
-              archivedAt: null,
-            },
-          });
+                  { slug: code.trim() },
+                ],
+                archivedAt: null,
+              },
+            }),
+        });
 
-          return row === null ? null : toProgramOption(row);
-        },
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_program",
+          toProgramOption(row)
+        );
       }),
 
     findSectionCourse: (input) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_section_course"),
-        try: async () => {
-          const row = await db.section.findFirst({
-            select: {
-              generatedName: true,
-              program: { select: { slug: true } },
-              slug: true,
-              term: { select: { slug: true } },
-              yearLevel: true,
-            },
-            where: {
-              OR: [
-                {
-                  generatedName: {
-                    equals: input.sectionCode.trim(),
-                    mode: "insensitive",
+      Effect.gen(function* findSectionCourseEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () =>
+            studentDatabaseError("could_not_read_the_section_course"),
+          try: async () =>
+            await db.section.findFirst({
+              select: {
+                generatedName: true,
+                program: { select: { slug: true } },
+                slug: true,
+                term: { select: { slug: true } },
+                yearLevel: true,
+              },
+              where: {
+                OR: [
+                  {
+                    generatedName: {
+                      equals: input.sectionCode.trim(),
+                      mode: "insensitive",
+                    },
                   },
-                },
-                {
-                  sectionIdentifier: {
-                    equals: input.sectionCode.trim(),
-                    mode: "insensitive",
+                  {
+                    sectionIdentifier: {
+                      equals: input.sectionCode.trim(),
+                      mode: "insensitive",
+                    },
                   },
-                },
-              ],
-              archivedAt: null,
-              program: { slug: input.programId },
-              status: "active",
-              term: { archivedAt: null },
-            },
-          });
+                ],
+                archivedAt: null,
+                program: { slug: input.programId },
+                status: "active",
+                term: { archivedAt: null },
+              },
+            }),
+        });
 
-          return row === null ? null : sectionCourseFrom(row, input.courseCode);
-        },
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_section_course",
+          sectionCourseFrom(row, input.courseCode)
+        );
       }),
 
     findActiveStudent: (studentId) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_student"),
-        try: async () => {
-          const row = await db.studentProfile.findFirst({
-            select: {
-              user: { select: { id: true, slug: true } },
-            },
-            where: {
-              studentId,
-              user: { archivedAt: null, role: "student" },
-            },
-          });
+      Effect.gen(function* findActiveStudentEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.studentProfile.findFirst({
+              select: {
+                user: { select: { id: true, slug: true } },
+              },
+              where: {
+                studentId,
+                user: { archivedAt: null, role: "student" },
+              },
+            }),
+        });
 
-          if (row === null) {
-            return null;
-          }
+        if (row === null) {
+          return null;
+        }
 
-          const decoded = decodeRow(activeStudentRowSchema, row);
-
-          return { id: decoded.user.slug, userId: String(decoded.user.id) };
-        },
+        return yield* decode(
+          "could_not_read_the_student",
+          Result.map(
+            decodeRowResult(activeStudentRowSchema, row),
+            (decoded) => ({
+              id: decoded.user.slug,
+              userId: String(decoded.user.id),
+            })
+          )
+        );
       }),
 
     findStudentByEmail: (email) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_student"),
-        try: async () => {
-          const row = await db.user.findFirst({
-            select: { slug: true },
-            where: {
-              email: { equals: email, mode: "insensitive" },
-            },
-          });
+      Effect.gen(function* findStudentByEmailEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.user.findFirst({
+              select: { slug: true },
+              where: {
+                email: { equals: email, mode: "insensitive" },
+              },
+            }),
+        });
 
-          return row === null
-            ? null
-            : { id: decodeRow(slugRowSchema, row).slug };
-        },
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_student",
+          Result.map(decodeRowResult(slugRowSchema, row), (decoded) => ({
+            id: decoded.slug,
+          }))
+        );
       }),
 
     countLivePlacements: (profileId) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_placements"),
-        try: async () => {
-          const userId = await resolveStudentUserId(db, profileId);
+      Effect.gen(function* countLivePlacementsEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_placements"),
+          try: async () => {
+            const userIdResult = await resolveStudentUserId(db, profileId);
 
-          if (userId === null) {
-            return 0;
-          }
+            if (Result.isFailure(userIdResult)) {
+              return Result.fail(userIdResult.failure);
+            }
 
-          return await db.placement.count({
-            where: {
-              status: {
-                in: [
-                  "pending_requirements",
-                  "pending_deployment",
-                  "active",
-                  "inactive",
-                  "pending_completion_review",
-                ],
-              },
-              studentId: userId,
-            },
-          });
-        },
+            const userId = userIdResult.success;
+
+            if (userId === null) {
+              return Result.succeed(0);
+            }
+
+            return Result.succeed(
+              await db.placement.count({
+                where: {
+                  status: {
+                    in: [
+                      "pending_requirements",
+                      "pending_deployment",
+                      "active",
+                      "inactive",
+                      "pending_completion_review",
+                    ],
+                  },
+                  studentId: userId,
+                },
+              })
+            );
+          },
+        });
+
+        return yield* decode("could_not_read_the_placements", result);
       }),
 
     saveStudent: (record: SaveStudentRecord) =>
-      Effect.tryPromise({
-        catch: saveStudentError("could_not_save_the_student"),
-        try: async () => {
-          const id = await saveStudentRecord(db, {
-            actionCreate: "student.create",
-            actionUpdate: "student.update",
-            actorId: record.actorId,
-            actorRole: record.actorRole,
-            fields: record,
-            id: record.id,
-            metadata: { studentId: record.studentId },
-          });
+      Effect.gen(function* saveStudentEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: saveStudentError("could_not_save_the_student"),
+          try: async () =>
+            await saveStudentRecord(db, {
+              actionCreate: "student.create",
+              actionUpdate: "student.update",
+              actorId: record.actorId,
+              actorRole: record.actorRole,
+              fields: record,
+              id: record.id,
+              metadata: { studentId: record.studentId },
+            }),
+        });
 
-          return { id };
-        },
+        const id = yield* decode("could_not_save_the_student", result);
+
+        return { id };
       }),
 
     saveImportRows: (input) =>
-      Effect.tryPromise({
-        catch: saveStudentError("could_not_save_the_import_rows"),
-        try: async () => {
-          await Promise.all(
-            input.rows.map(async (row) => {
-              await saveImportRow(db, input.actorId, input.actorRole, row);
-            })
-          );
-        },
+      Effect.gen(function* saveImportRowsEffect() {
+        const results = yield* Effect.tryPromise({
+          catch: saveStudentError("could_not_save_the_import_rows"),
+          try: async () =>
+            await Promise.all(
+              input.rows.map(
+                async (row) =>
+                  await saveImportRow(db, input.actorId, input.actorRole, row)
+              )
+            ),
+        });
+
+        yield* decode("could_not_save_the_import_rows", Result.all(results));
       }),
 
     selectAccountCandidates: (profileIds) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_students"),
-        try: async () => {
-          const rows = await db.user.findMany({
-            select: {
-              accounts: { select: { id: true }, take: 1 },
-              email: true,
-              enrollments: {
-                orderBy: { enrolledAt: "desc" },
-                select: { program: { select: { slug: true } } },
-                take: 1,
+      Effect.gen(function* selectAccountCandidatesEffect() {
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_students"),
+          try: async () =>
+            await db.user.findMany({
+              select: {
+                accounts: { select: { id: true }, take: 1 },
+                email: true,
+                enrollments: {
+                  orderBy: { enrolledAt: "desc" },
+                  select: { program: { select: { slug: true } } },
+                  take: 1,
+                },
+                extensionName: true,
+                givenName: true,
+                middleName: true,
+                slug: true,
+                studentProfile: { select: { studentId: true } },
+                surname: true,
               },
-              extensionName: true,
-              givenName: true,
-              middleName: true,
-              slug: true,
-              studentProfile: { select: { studentId: true } },
-              surname: true,
-            },
-            where: {
-              archivedAt: null,
-              role: "student",
-              slug: { in: profileIds },
-              studentProfile: { isNot: null },
-            },
-          });
+              where: {
+                archivedAt: null,
+                role: "student",
+                slug: { in: profileIds },
+                studentProfile: { isNot: null },
+              },
+            }),
+        });
 
-          return rows.map((rowInput) => {
-            const row = decodeRow(accountCandidateRowSchema, rowInput);
-
-            return {
-              email: isPlaceholderEmail(row.email) ? null : row.email,
-              hasAccount: row.accounts.length > 0,
-              name: fullName(row),
-              profileId: row.slug,
-              programId: row.enrollments[0]?.program.slug ?? "",
-              studentId: row.studentProfile?.studentId ?? "",
-            } satisfies StudentAccountCandidate;
-          });
-        },
+        return yield* decode(
+          "could_not_read_the_students",
+          Result.all(
+            rows.map((rowInput) =>
+              Result.map(
+                decodeRowResult(accountCandidateRowSchema, rowInput),
+                (row) =>
+                  ({
+                    email: isPlaceholderEmail(row.email) ? null : row.email,
+                    hasAccount: row.accounts.length > 0,
+                    name: fullName(row),
+                    profileId: row.slug,
+                    programId: row.enrollments[0]?.program.slug ?? "",
+                    studentId: row.studentProfile?.studentId ?? "",
+                  }) satisfies StudentAccountCandidate
+              )
+            )
+          )
+        );
       }),
 
     createAccounts: (input) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_create_the_accounts"),
-        try: async () =>
-          await Promise.all(
-            input.accounts.map(async (account) => ({
-              profileId: account.profileId,
-              userId: await createAccount(
-                db,
-                input.actorId,
-                input.actorRole,
-                account
-              ),
-            }))
-          ),
+      Effect.gen(function* createAccountsEffect() {
+        const results = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_create_the_accounts"),
+          try: async () =>
+            await Promise.all(
+              input.accounts.map(async (account) => {
+                const userIdResult = await createAccount(
+                  db,
+                  input.actorId,
+                  input.actorRole,
+                  account
+                );
+
+                if (Result.isFailure(userIdResult)) {
+                  return Result.fail(userIdResult.failure);
+                }
+
+                return Result.succeed({
+                  profileId: account.profileId,
+                  userId: userIdResult.success,
+                });
+              })
+            ),
+        });
+
+        return yield* decode(
+          "could_not_create_the_accounts",
+          Result.all(results)
+        );
       }),
 
     findProfileByUser: (userId) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_student"),
-        try: async () => {
-          const numericId = toBigIntId(userId);
+      Effect.gen(function* findProfileByUserEffect() {
+        const numericId = toBigIntId(userId);
 
-          if (numericId === null) {
-            return null;
-          }
+        if (numericId === null) {
+          return null;
+        }
 
-          const row = await db.user.findFirst({
-            select: { slug: true },
-            where: {
-              archivedAt: null,
-              id: numericId,
-              role: "student",
-              studentProfile: { isNot: null },
-            },
-          });
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.user.findFirst({
+              select: { slug: true },
+              where: {
+                archivedAt: null,
+                id: numericId,
+                role: "student",
+                studentProfile: { isNot: null },
+              },
+            }),
+        });
 
-          return row === null
-            ? null
-            : { id: decodeRow(slugRowSchema, row).slug };
-        },
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_student",
+          Result.map(decodeRowResult(slugRowSchema, row), (decoded) => ({
+            id: decoded.slug,
+          }))
+        );
       }),
 
     listDataRequests: (profileId) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_requests"),
-        try: async () => {
-          const requesterId = await resolveStudentUserId(db, profileId);
+      Effect.gen(function* listDataRequestsEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_requests"),
+          try: async () => {
+            const requesterIdResult = await resolveStudentUserId(db, profileId);
 
-          if (requesterId === null) {
-            return [];
-          }
+            if (Result.isFailure(requesterIdResult)) {
+              return Result.fail(requesterIdResult.failure);
+            }
 
-          const rows = await db.privacyRequest.findMany({
-            orderBy: { createdAt: "desc" },
-            select: privacySelect,
-            where: { requesterId },
-          });
+            const requesterId = requesterIdResult.success;
 
-          return rows.map(toDataRequest);
-        },
+            const rows =
+              requesterId === null
+                ? []
+                : await db.privacyRequest.findMany({
+                    orderBy: { createdAt: "desc" },
+                    select: privacySelect,
+                    where: { requesterId },
+                  });
+
+            return Result.all(rows.map(toDataRequest));
+          },
+        });
+
+        return yield* decode("could_not_read_the_requests", result);
       }),
 
     createDataRequest: (input: CreateDataRequestInput) =>
-      Effect.tryPromise({
-        catch: (cause) => asStudentError(cause, "could_not_save_the_request"),
-        try: async () => {
-          const requesterId = await resolveStudentUserId(db, input.profileId);
+      Effect.gen(function* createDataRequestEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) => asStudentError(cause, "could_not_save_the_request"),
+          try: async () => {
+            const requesterIdResult = await resolveStudentUserId(
+              db,
+              input.profileId
+            );
 
-          if (requesterId === null) {
-            throw studentNotFoundError("student_record_not_found");
-          }
+            if (Result.isFailure(requesterIdResult)) {
+              return Result.fail(requesterIdResult.failure);
+            }
 
-          const row = await db.privacyRequest.create({
-            data: {
-              description: input.details,
-              requestType: requestTypeToDatabase(input.type),
-              slug: randomUUID(),
-              status: "pending",
-              requesterId,
-            },
-            select: privacySelect,
-          });
+            const requesterId = requesterIdResult.success;
 
-          await appendAuditRow(db, {
-            action: "data_request.create",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { type: input.type },
-            outcome: "done",
-            targetId: row.slug,
-            targetType: "privacy_request",
-          });
+            if (requesterId === null) {
+              throw studentNotFoundError("student_record_not_found");
+            }
 
-          return toDataRequest(row);
-        },
+            const row = await db.privacyRequest.create({
+              data: {
+                description: input.details,
+                requestType: requestTypeToDatabase(input.type),
+                slug: randomUUID(),
+                status: "pending",
+                requesterId,
+              },
+              select: privacySelect,
+            });
+
+            await appendAuditRow(db, {
+              action: "data_request.create",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { type: input.type },
+              outcome: "done",
+              targetId: row.slug,
+              targetType: "privacy_request",
+            });
+
+            return toDataRequest(row);
+          },
+        });
+
+        return yield* decode("could_not_save_the_request", result);
       }),
 
     readProfileSnapshot: (actorId) =>
-      Effect.tryPromise({
-        catch: (cause) => asStudentError(cause, "could_not_load_your_profile"),
-        try: async () => {
-          const numericId = toBigIntId(actorId);
+      Effect.gen(function* readProfileSnapshotEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asStudentError(cause, "could_not_load_your_profile"),
+          try: async () => {
+            const numericId = toBigIntId(actorId);
 
-          if (numericId === null) {
-            return null;
-          }
+            if (numericId === null) {
+              return Result.succeed(null);
+            }
 
-          const user = await db.user.findFirst({
-            select: profileSnapshotSelect,
-            where: {
-              archivedAt: null,
-              id: numericId,
-              role: "student",
-            },
-          });
+            const user = await db.user.findFirst({
+              select: profileSnapshotSelect,
+              where: {
+                archivedAt: null,
+                id: numericId,
+                role: "student",
+              },
+            });
 
-          if (user === null) {
-            return null;
-          }
+            if (user === null) {
+              return Result.succeed(null);
+            }
 
-          const skillRows = await db.skill.findMany({
-            orderBy: { name: "asc" },
-            select: { name: true, slug: true },
-            where: { archivedAt: null },
-          });
+            const skillRows = await db.skill.findMany({
+              orderBy: { name: "asc" },
+              select: { name: true, slug: true },
+              where: { archivedAt: null },
+            });
 
-          const catalog = skillRows.map((row) =>
-            decodeRow(skillOptionRowSchema, row)
-          );
-
-          return snapshotOf(decodeRow(profileSnapshotRowSchema, user), catalog);
-        },
-      }),
-
-    readImageMaxBytes: Effect.tryPromise({
-      catch: () => studentDatabaseError("could_not_read_the_image_limit"),
-      try: async () => {
-        const setting = await db.systemSetting.findUnique({
-          select: { settingValue: true },
-          where: { settingKey: "files.max_size_bytes.image" },
+            return Result.flatMap(
+              decodeRowResult(profileSnapshotRowSchema, user),
+              (decodedUser) =>
+                Result.flatMap(
+                  Result.all(
+                    skillRows.map((row) =>
+                      decodeRowResult(skillOptionRowSchema, row)
+                    )
+                  ),
+                  (catalog) => snapshotOf(decodedUser, catalog)
+                )
+            );
+          },
         });
 
-        return parseImageMaxBytes(
-          setting === null
-            ? null
-            : decodeRow(settingValueRowSchema, setting).settingValue
-        );
-      },
+        return yield* decode("could_not_load_your_profile", result);
+      }),
+
+    readImageMaxBytes: Effect.gen(function* readImageMaxBytesEffect() {
+      const result = yield* Effect.tryPromise({
+        catch: () => studentDatabaseError("could_not_read_the_image_limit"),
+        try: async () => {
+          const setting = await db.systemSetting.findUnique({
+            select: { settingValue: true },
+            where: { settingKey: "files.max_size_bytes.image" },
+          });
+
+          return setting === null
+            ? Result.succeed(parseImageMaxBytes(null))
+            : Result.map(
+                decodeRowResult(settingValueRowSchema, setting),
+                (decoded) => parseImageMaxBytes(decoded.settingValue)
+              );
+        },
+      });
+
+      return yield* decode("could_not_read_the_image_limit", result);
     }),
 
     saveStudentPersonal: (input: SaveStudentPersonalInput) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asStudentError(cause, "could_not_save_your_personal_information"),
-        try: async () => await saveStudentPersonalRecord(db, input),
+      Effect.gen(function* saveStudentPersonalEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asStudentError(cause, "could_not_save_your_personal_information"),
+          try: async () => await saveStudentPersonalRecord(db, input),
+        });
+
+        return yield* decode(
+          "could_not_save_your_personal_information",
+          result
+        );
       }),
 
     saveStudentSkills: (input: SaveStudentSkillsInput) =>
-      Effect.tryPromise({
-        catch: (cause) => asStudentError(cause, "could_not_save_your_skills"),
-        try: async () => await saveStudentSkillsRecord(db, input),
+      Effect.gen(function* saveStudentSkillsEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) => asStudentError(cause, "could_not_save_your_skills"),
+          try: async () => await saveStudentSkillsRecord(db, input),
+        });
+
+        return yield* decode("could_not_save_your_skills", result);
       }),
 
     createAccountCorrection: (input: CreateAccountCorrectionInput) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asStudentError(cause, "could_not_save_the_correction_request"),
-        try: async () => await createAccountCorrectionRecord(db, input),
+      Effect.gen(function* createAccountCorrectionEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asStudentError(cause, "could_not_save_the_correction_request"),
+          try: async () => await createAccountCorrectionRecord(db, input),
+        });
+
+        return yield* decode("could_not_save_the_correction_request", result);
       }),
 
     saveProfilePhoto: (input: SaveProfilePhotoInput) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asStudentError(cause, "could_not_save_the_profile_photo"),
-        try: async () => await saveProfilePhotoRecord(db, input),
+      Effect.gen(function* saveProfilePhotoEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asStudentError(cause, "could_not_save_the_profile_photo"),
+          try: async () => await saveProfilePhotoRecord(db, input),
+        });
+
+        return yield* decode("could_not_save_the_profile_photo", result);
       }),
 
     removeProfilePhoto: (actorId) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asStudentError(cause, "could_not_remove_the_profile_photo"),
-        try: async () => await removeProfilePhotoRecord(db, actorId),
+      Effect.gen(function* removeProfilePhotoEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asStudentError(cause, "could_not_remove_the_profile_photo"),
+          try: async () => await removeProfilePhotoRecord(db, actorId),
+        });
+
+        return yield* decode("could_not_remove_the_profile_photo", result);
       }),
 
     openProfilePhoto: (input) =>
-      Effect.tryPromise({
-        catch: () => studentDatabaseError("could_not_read_the_profile_photo"),
-        try: async () => {
-          const userId = toBigIntId(input.actorId);
+      Effect.gen(function* openProfilePhotoEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_profile_photo"),
+          try: async () => await profilePhotoGrantFor(db, input),
+        });
 
-          if (userId === null) {
-            return null;
-          }
-
-          const file = await db.file.findFirst({
-            select: {
-              mimeType: true,
-              originalFilename: true,
-              scanStatus: true,
-              storageKey: true,
-            },
-            where: {
-              slug: input.fileSlug,
-              uploadedById: userId,
-            },
-          });
-
-          if (file === null) {
-            return null;
-          }
-
-          const decodedFile = decodeRow(profilePhotoFileRowSchema, file);
-
-          if (decodedFile.scanStatus === "infected") {
-            return null;
-          }
-
-          const ownerRow = await db.user.findFirst({
-            select: { id: true },
-            where: {
-              id: userId,
-              image: profilePhotoPath(input.fileSlug),
-            },
-          });
-
-          if (ownerRow === null) {
-            return null;
-          }
-
-          decodeRow(idRowSchema, ownerRow);
-
-          return {
-            fileName: decodedFile.originalFilename,
-            mimeType: decodedFile.mimeType,
-            storageKey: decodedFile.storageKey,
-          };
-        },
+        return yield* decode("could_not_read_the_profile_photo", result);
       }),
   }) satisfies StudentsRepositoryContract;
 
@@ -2087,7 +2400,7 @@ const saveImportRow = async (
   actorId: string,
   actorRole: string,
   row: ImportSaveRow
-) => {
+) =>
   await saveStudentRecord(tx, {
     actionCreate: "student.import_create",
     actionUpdate: "student.import_update",
@@ -2097,4 +2410,3 @@ const saveImportRow = async (
     id: row.existingProfileId,
     metadata: { line: String(row.line) },
   });
-};

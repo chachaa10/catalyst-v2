@@ -1,15 +1,17 @@
 import type { PolicyType, Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
+import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
 import type {
   TermsAcceptanceInput,
   TermsRepositoryContract,
 } from "@core/modules/identity/application/ports/terms-repository";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, pipe, Result } from "effect";
 
 import {
   acceptedPolicyRowSchema,
@@ -51,17 +53,36 @@ const orderBy = [
   { version: "desc" },
 ] as const;
 
-const toPublished = (rowInput: PolicyRow) => {
-  const row = decodeRow(policyRowSchema, rowInput);
+const decode = <A>(
+  reason: IdentityDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => identityDatabaseError(reason, cause));
 
-  return {
-    body: row.inlineBody ?? row.contentUrl ?? "",
-    effectiveAt: row.effectiveAt,
-    id: row.id,
-    publishedAt: row.createdAt,
-    version: row.version,
-  };
-};
+const dbResultCall = <A>(
+  reason: IdentityDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => identityDatabaseError(reason, cause),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
+const toPublished = (rowInput: PolicyRow) =>
+  Result.map(
+    decodeRowResult(policyRowSchema, rowInput),
+    (row) =>
+      ({
+        body: row.inlineBody ?? row.contentUrl ?? "",
+        effectiveAt: row.effectiveAt,
+        id: row.id,
+        publishedAt: row.createdAt,
+        version: row.version,
+      }) satisfies PublishedPolicy
+  );
 
 const toEffective = (row: PublishedPolicy | null) =>
   row === null
@@ -94,38 +115,82 @@ const currentPolicy = async (client: TermsClient, policyType: PolicyType) => {
     },
   });
 
-  return row === null ? null : decodeRow(policyRowSchema, row);
+  if (row === null) {
+    return Result.succeed(null);
+  }
+
+  return decodeRowResult(policyRowSchema, row);
 };
 
-const latestAccepted = async (client: TermsClient, userId: bigint) => {
+const latestAccepted: (
+  client: TermsClient,
+  userId: bigint
+) => Promise<Result.Result<PublishedPolicy | null, RowDecodeError>> = async (
+  client,
+  userId
+) => {
   const acceptance = await client.policyAcceptance.findFirst({
     orderBy: { acceptedAt: "desc" },
     select: { termsPolicy: { select: policySelect } },
     where: { userId },
   });
 
-  return acceptance === null
-    ? null
-    : toPublished(decodeRow(acceptedPolicyRowSchema, acceptance).termsPolicy);
+  if (acceptance === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(acceptedPolicyRowSchema, acceptance);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return toPublished(decoded.success.termsPolicy);
 };
 
 const loadSnapshot = async (client: TermsClient, userId: string | null) => {
-  const currentRow = await currentPolicy(client, "terms_and_conditions");
-  const current = currentRow === null ? null : toPublished(currentRow);
+  const currentResult = await currentPolicy(client, "terms_and_conditions");
 
-  if (current === null || userId === null) {
-    return { accepted: null, effective: toEffective(current) };
+  if (Result.isFailure(currentResult)) {
+    return Result.fail(currentResult.failure);
+  }
+
+  const currentRow = currentResult.success;
+
+  const current =
+    currentRow === null ? Result.succeed(null) : toPublished(currentRow);
+
+  if (Result.isFailure(current)) {
+    return Result.fail(current.failure);
+  }
+
+  const effective = current.success;
+
+  if (effective === null || userId === null) {
+    return Result.succeed({
+      accepted: null,
+      effective: toEffective(effective),
+    });
   }
 
   const userIdBigInt = toBigIntId(userId);
 
   if (userIdBigInt === null) {
-    return { accepted: null, effective: toEffective(current) };
+    return Result.succeed({
+      accepted: null,
+      effective: toEffective(effective),
+    });
   }
 
   const accepted = await latestAccepted(client, userIdBigInt);
 
-  return { accepted: toAccepted(accepted), effective: toEffective(current) };
+  return pipe(
+    accepted,
+    Result.map((value) => ({
+      accepted: toAccepted(value),
+      effective: toEffective(effective),
+    }))
+  );
 };
 
 const acceptedVersion = async (
@@ -143,17 +208,21 @@ const acceptedVersion = async (
   });
 
   if (documentRow === null) {
-    return false;
+    return Result.succeed(false);
   }
 
-  const document = decodeRow(idRowSchema, documentRow);
+  const document = decodeRowResult(idRowSchema, documentRow);
+
+  if (Result.isFailure(document)) {
+    return Result.fail(document.failure);
+  }
 
   const acceptance = await client.policyAcceptance.findFirst({
     select: { id: true },
-    where: { termsPolicyId: document.id, userId },
+    where: { termsPolicyId: document.success.id, userId },
   });
 
-  return acceptance !== null;
+  return Result.succeed(acceptance !== null);
 };
 
 const acceptTerms = async (
@@ -163,23 +232,45 @@ const acceptTerms = async (
   const userIdBigInt = toBigIntId(input.userId);
 
   if (userIdBigInt === null) {
-    return false;
+    return Result.succeed(false);
   }
 
-  const termsRow = await currentPolicy(client, "terms_and_conditions");
+  const termsResult = await currentPolicy(client, "terms_and_conditions");
+
+  if (Result.isFailure(termsResult)) {
+    return Result.fail(termsResult.failure);
+  }
+
+  const termsRow = termsResult.success;
 
   if (termsRow === null || termsRow.version !== input.version) {
     return await acceptedVersion(client, userIdBigInt, input.version);
   }
 
-  if (await acceptedVersion(client, userIdBigInt, input.version)) {
-    return true;
+  const acceptedResult = await acceptedVersion(
+    client,
+    userIdBigInt,
+    input.version
+  );
+
+  if (Result.isFailure(acceptedResult)) {
+    return Result.fail(acceptedResult.failure);
   }
 
-  const privacyRow = await currentPolicy(client, "data_privacy_notice");
+  if (acceptedResult.success) {
+    return Result.succeed(true);
+  }
+
+  const privacyResult = await currentPolicy(client, "data_privacy_notice");
+
+  if (Result.isFailure(privacyResult)) {
+    return Result.fail(privacyResult.failure);
+  }
+
+  const privacyRow = privacyResult.success;
 
   if (privacyRow === null) {
-    return false;
+    return Result.succeed(false);
   }
 
   const { count } = await client.policyAcceptance.createMany({
@@ -208,21 +299,21 @@ const acceptTerms = async (
     });
   }
 
-  return true;
+  return Result.succeed(true);
 };
 
 const createTermsRepositoryFor = (db: DatabaseClient) =>
   ({
     accept: (input) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_record_terms_acceptance"),
-        try: async () => await acceptTerms(db, input),
-      }),
+      dbResultCall(
+        "could_not_record_terms_acceptance",
+        async () => await acceptTerms(db, input)
+      ),
     load: (userId) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_terms"),
-        try: async () => await loadSnapshot(db, userId),
-      }),
+      dbResultCall(
+        "could_not_read_the_terms",
+        async () => await loadSnapshot(db, userId)
+      ),
   }) satisfies TermsRepositoryContract;
 
 const runOnRepository = <A, E>(

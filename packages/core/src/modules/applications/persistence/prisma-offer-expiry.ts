@@ -1,12 +1,19 @@
+import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import type { ExpiredOfferRecord } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { expiredOfferDueRowSchema } from "./application-row-schemas";
 import { asApplicationError } from "./student-shared";
+
+const decode = <A>(
+  reason: ApplicationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asApplicationError(cause, reason));
 
 const expireOffersInTransaction = async (
   client: DatabaseClient,
@@ -31,11 +38,19 @@ const expireOffersInTransaction = async (
     },
   });
 
-  if (dueInputs.length === 0) {
-    return [];
+  const decoded = Result.all(
+    dueInputs.map((row) => decodeRowResult(expiredOfferDueRowSchema, row))
+  );
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
   }
 
-  const due = dueInputs.map((row) => decodeRow(expiredOfferDueRowSchema, row));
+  const due = decoded.success;
+
+  if (due.length === 0) {
+    return Result.succeed([] satisfies ExpiredOfferRecord[]);
+  }
 
   await client.offer.updateMany({
     data: { respondedAt: input.now, status: "expired" },
@@ -62,16 +77,20 @@ const expireOffersInTransaction = async (
     responseDeadline: row.expiresAt?.toISOString() ?? "",
   }));
 
-  return records;
+  return Result.succeed(records);
 };
 
 export const prismaOfferExpiryRepository = {
   expireOffers: (input: { actorId: string; actorRole: string; now: Date }) =>
     withActiveDatabase((db) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "expire_offers"),
-        try: async () =>
-          await expireOffersInTransaction(db, { now: input.now }),
+      Effect.gen(function* expireOffersEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) => asApplicationError(cause, "expire_offers"),
+          try: async () =>
+            await expireOffersInTransaction(db, { now: input.now }),
+        });
+
+        return yield* decode("expire_offers", result);
       })
     ),
 } satisfies Pick<OfferManagementPortContract, "expireOffers">;

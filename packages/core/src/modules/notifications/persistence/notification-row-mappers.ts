@@ -3,7 +3,8 @@ import type { NoticeOutboxEvent } from "@core/modules/notifications/application/
 import type { NoticeDeliveryJob } from "@core/modules/notifications/application/ports/notice-relay-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { notificationStatusForJob } from "@core/modules/notifications/domain/notification";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
 
 import {
   jobPayloadSchema,
@@ -44,62 +45,76 @@ export interface JobRowWithSubject extends JobRowRecord {
 
 type JsonInput = Prisma.JsonValue | undefined;
 
-export const variablesOfJobPayload = (payload: JsonInput) => {
-  const decoded = decodeRow(jobPayloadSchema, payload);
-
-  return { ...decoded.variables };
-};
+export const variablesOfJobPayload = (payload: JsonInput) =>
+  Result.map(decodeRowResult(jobPayloadSchema, payload), (decoded) => ({
+    ...decoded.variables,
+  }));
 
 export const templateOfJob = (
   jobInput: JobRowRecord | null,
   fallback: string
 ) => {
   if (jobInput === null) {
-    return fallback;
+    return Result.succeed(fallback);
   }
 
-  const job = decodeRow(jobRowRecordSchema, jobInput);
-  const { template } = job.payload;
+  return Result.map(decodeRowResult(jobRowRecordSchema, jobInput), (job) => {
+    const { template } = job.payload;
 
-  return template.length > 0 ? template : fallback;
+    return template.length > 0 ? template : fallback;
+  });
 };
 
 export const notificationRowOf = (
   rowInput: NotificationRowRecord,
   jobInput: JobRowRecord | null
-) => {
-  const row = decodeRow(notificationRowRecordSchema, rowInput);
+) =>
+  Result.flatMap(
+    Result.all({
+      job:
+        jobInput === null
+          ? Result.succeed(null)
+          : decodeRowResult(jobRowRecordSchema, jobInput),
+      row: decodeRowResult(notificationRowRecordSchema, rowInput),
+    }),
+    ({ job, row }) => {
+      const status =
+        job === null ? "queued" : notificationStatusForJob(job.status);
 
-  const job =
-    jobInput === null ? null : decodeRow(jobRowRecordSchema, jobInput);
-
-  const status = job === null ? "queued" : notificationStatusForJob(job.status);
-
-  return {
-    attempts: job?.attempts ?? 0,
-    body: row.body ?? "",
-    createdAt: row.createdAt.toISOString(),
-    error: status === "failed" ? (job?.lastError ?? null) : null,
-    id: row.slug,
-    readAt: row.readAt?.toISOString() ?? null,
-    recipientEmail: row.recipient.email,
-    relatedId: row.subjectSlug,
-    relatedType: row.subjectType,
-    sentAt:
-      status === "sent" ? (job?.completedAt?.toISOString() ?? null) : null,
-    status,
-    subject: row.title,
-    template: templateOfJob(job, row.notificationType),
-    userId: String(row.recipientId),
-  } satisfies NotificationRow;
-};
+      return Result.map(
+        templateOfJob(job, row.notificationType),
+        (template) =>
+          ({
+            attempts: job?.attempts ?? 0,
+            body: row.body ?? "",
+            createdAt: row.createdAt.toISOString(),
+            error: status === "failed" ? (job?.lastError ?? null) : null,
+            id: row.slug,
+            readAt: row.readAt?.toISOString() ?? null,
+            recipientEmail: row.recipient.email,
+            relatedId: row.subjectSlug,
+            relatedType: row.subjectType,
+            sentAt:
+              status === "sent"
+                ? (job?.completedAt?.toISOString() ?? null)
+                : null,
+            status,
+            subject: row.title,
+            template,
+            userId: String(row.recipientId),
+          }) satisfies NotificationRow
+      );
+    }
+  );
 
 export const notificationRowsOf = (
   records: readonly NotificationRowRecord[],
   jobs: ReadonlyMap<string, JobRowRecord>
 ) =>
-  records.map((record) =>
-    notificationRowOf(record, jobs.get(String(record.id)) ?? null)
+  Result.all(
+    records.map((record) =>
+      notificationRowOf(record, jobs.get(String(record.id)) ?? null)
+    )
   );
 
 export const outboxEventOf = (
@@ -107,32 +122,43 @@ export const outboxEventOf = (
   notificationInput: NotificationRowRecord | undefined
 ) => {
   if (notificationInput === undefined) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const job = decodeRow(jobRowWithSubjectSchema, jobInput);
+  return Result.flatMap(
+    Result.all({
+      job: decodeRowResult(jobRowWithSubjectSchema, jobInput),
+      notification: decodeRowResult(
+        notificationRowRecordSchema,
+        notificationInput
+      ),
+    }),
+    ({ job, notification }) => {
+      const recipientEmail = job.payload.recipientEmail ?? "";
 
-  const notification = decodeRow(
-    notificationRowRecordSchema,
-    notificationInput
+      return Result.map(
+        Result.all({
+          template: templateOfJob(job, notification.notificationType),
+          variables: variablesOfJobPayload(job.payload),
+        }),
+        ({ template, variables }) =>
+          ({
+            id: String(job.id),
+            payload: {
+              recipientEmail:
+                recipientEmail.length > 0
+                  ? recipientEmail
+                  : notification.recipient.email,
+              recipientUserId: String(notification.recipientId),
+              relatedId: notification.subjectSlug,
+              relatedType: notification.subjectType,
+              template,
+              variables,
+            },
+          }) satisfies NoticeOutboxEvent
+      );
+    }
   );
-
-  const recipientEmail = job.payload.recipientEmail ?? "";
-
-  return {
-    id: String(job.id),
-    payload: {
-      recipientEmail:
-        recipientEmail.length > 0
-          ? recipientEmail
-          : notification.recipient.email,
-      recipientUserId: String(notification.recipientId),
-      relatedId: notification.subjectSlug,
-      relatedType: notification.subjectType,
-      template: templateOfJob(job, notification.notificationType),
-      variables: variablesOfJobPayload(job.payload),
-    },
-  } satisfies NoticeOutboxEvent;
 };
 
 export const deliveryJobOf = (
@@ -140,32 +166,38 @@ export const deliveryJobOf = (
   notificationInput: NotificationRowRecord | undefined
 ) => {
   if (notificationInput === undefined) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const job = decodeRow(jobRowWithSubjectSchema, jobInput);
+  return Result.flatMap(
+    Result.all({
+      job: decodeRowResult(jobRowWithSubjectSchema, jobInput),
+      notification: decodeRowResult(
+        notificationRowRecordSchema,
+        notificationInput
+      ),
+    }),
+    ({ job, notification }) => {
+      if (job.leaseExpiresAt === null) {
+        return Result.succeed(null);
+      }
 
-  const notification = decodeRow(
-    notificationRowRecordSchema,
-    notificationInput
+      const recipientEmail = job.payload.recipientEmail ?? "";
+
+      return Result.succeed({
+        attempts: job.attempts,
+        body: notification.body ?? "",
+        id: String(job.id),
+        idempotencyKey:
+          job.idempotencyKey ??
+          `notification:${notification.slug}:delivery:${String(job.id)}`,
+        leaseExpiresAt: job.leaseExpiresAt,
+        recipientEmail:
+          recipientEmail.length > 0
+            ? recipientEmail
+            : notification.recipient.email,
+        subject: notification.title,
+      } satisfies NoticeDeliveryJob);
+    }
   );
-
-  if (job.leaseExpiresAt === null) {
-    return null;
-  }
-
-  const recipientEmail = job.payload.recipientEmail ?? "";
-
-  return {
-    attempts: job.attempts,
-    body: notification.body ?? "",
-    id: String(job.id),
-    idempotencyKey:
-      job.idempotencyKey ??
-      `notification:${notification.slug}:delivery:${String(job.id)}`,
-    leaseExpiresAt: job.leaseExpiresAt,
-    recipientEmail:
-      recipientEmail.length > 0 ? recipientEmail : notification.recipient.email,
-    subject: notification.title,
-  } satisfies NoticeDeliveryJob;
 };

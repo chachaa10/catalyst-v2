@@ -19,10 +19,11 @@ import {
   utcToDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   idRowSchema,
@@ -37,6 +38,26 @@ import { asOjtRecordsError } from "./persistence-errors";
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
+
+type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
+
+const decode = <A>(
+  reason: OjtRecordsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: OjtRecordsDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asOjtRecordsError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const runOnClient = async <A>(
   client: DatabaseClient,
@@ -83,27 +104,27 @@ interface PlacementRecord {
   studentId: bigint;
 }
 
-const placementViewOf = (rowInput: PlacementRecord) => {
-  const row = decodeRow(journalPlacementRecordSchema, rowInput);
-
-  return {
-    adviserName: row.adviser?.name ?? null,
-    companyName: row.company.registeredName,
-    id: String(row.id),
-    officialCompletionDate:
-      row.officialCompletionDate === null
-        ? null
-        : utcToDateOnly(row.officialCompletionDate),
-    officialStartDate:
-      row.officialStartDate === null
-        ? null
-        : utcToDateOnly(row.officialStartDate),
-    positionTitle: row.positionTitle,
-    schedule: row.schedule,
-    slug: row.slug,
-    status: row.status,
-  };
-};
+const placementViewOf = (rowInput: PlacementRecord) =>
+  Result.map(
+    decodeRowResult(journalPlacementRecordSchema, rowInput),
+    (row) => ({
+      adviserName: row.adviser?.name ?? null,
+      companyName: row.company.registeredName,
+      id: String(row.id),
+      officialCompletionDate:
+        row.officialCompletionDate === null
+          ? null
+          : utcToDateOnly(row.officialCompletionDate),
+      officialStartDate:
+        row.officialStartDate === null
+          ? null
+          : utcToDateOnly(row.officialStartDate),
+      positionTitle: row.positionTitle,
+      schedule: row.schedule,
+      slug: row.slug,
+      status: row.status,
+    })
+  );
 
 const placementBlockedReason = (status: string) => {
   if (status === "active") {
@@ -131,17 +152,14 @@ const entryRowOf = (rowInput: {
   journalDate: Date;
   slug: string;
   updatedAt: Date;
-}) => {
-  const row = decodeRow(journalEntryRowSchema, rowInput);
-
-  return {
+}) =>
+  Result.map(decodeRowResult(journalEntryRowSchema, rowInput), (row) => ({
     body: row.accomplishments,
     createdAt: row.createdAt.toISOString(),
     entryDate: utcToDateOnly(row.journalDate),
     id: row.slug,
     updatedAt: row.updatedAt.toISOString(),
-  };
-};
+  }));
 
 type SaveEntryInput = Parameters<JournalRepositoryContract["saveEntry"]>[0];
 
@@ -173,7 +191,13 @@ const saveOwnedEntry = async (
     throw notFoundError("journal_entry");
   }
 
-  const owned = decodeRow(journalOwnedRowSchema, ownedRow);
+  const ownedDecoded = decodeRowResult(journalOwnedRowSchema, ownedRow);
+
+  if (Result.isFailure(ownedDecoded)) {
+    return Result.fail(ownedDecoded.failure);
+  }
+
+  const owned = ownedDecoded.success;
 
   if (owned.journalDate.getTime() !== journalDate.getTime()) {
     const conflictRow = await tx.dailyJournal.findUnique({
@@ -186,11 +210,16 @@ const saveOwnedEntry = async (
       },
     });
 
-    const conflict =
-      conflictRow === null ? null : decodeRow(idRowSchema, conflictRow);
+    if (conflictRow !== null) {
+      const conflictDecoded = decodeRowResult(idRowSchema, conflictRow);
 
-    if (conflict !== null && conflict.id !== owned.id) {
-      throw conflictError("journal_duplicate_date");
+      if (Result.isFailure(conflictDecoded)) {
+        return Result.fail(conflictDecoded.failure);
+      }
+
+      if (conflictDecoded.success.id !== owned.id) {
+        throw conflictError("journal_duplicate_date");
+      }
     }
   }
 
@@ -210,7 +239,13 @@ const saveOwnedEntry = async (
     where: { id: owned.id },
   });
 
-  const updated = decodeRow(journalEntryRowSchema, updatedRow);
+  const updatedDecoded = decodeRowResult(journalEntryRowSchema, updatedRow);
+
+  if (Result.isFailure(updatedDecoded)) {
+    return Result.fail(updatedDecoded.failure);
+  }
+
+  const updated = updatedDecoded.success;
 
   await appendAuditRow(tx, {
     action: "journal.update",
@@ -221,11 +256,15 @@ const saveOwnedEntry = async (
     targetType: "daily_journal",
   });
 
-  return {
-    created: false,
-    entry: entryRowOf(updated),
-    previousBody: owned.accomplishments,
-  } satisfies JournalSaveResult;
+  return Result.map(
+    entryRowOf(updated),
+    (entry) =>
+      ({
+        created: false,
+        entry,
+        previousBody: owned.accomplishments,
+      }) satisfies JournalSaveResult
+  );
 };
 
 const saveExistingEntry = async (
@@ -258,7 +297,16 @@ const saveExistingEntry = async (
     return null;
   }
 
-  const existing = decodeRow(journalExistingRowSchema, existingRow);
+  const existingDecoded = decodeRowResult(
+    journalExistingRowSchema,
+    existingRow
+  );
+
+  if (Result.isFailure(existingDecoded)) {
+    return Result.fail(existingDecoded.failure);
+  }
+
+  const existing = existingDecoded.success;
 
   if (existing.studentId !== studentId) {
     throw conflictError("journal_duplicate_date");
@@ -283,7 +331,13 @@ const saveExistingEntry = async (
     where: { id: existing.id },
   });
 
-  const saved = decodeRow(journalEntryRowSchema, savedRow);
+  const savedDecoded = decodeRowResult(journalEntryRowSchema, savedRow);
+
+  if (Result.isFailure(savedDecoded)) {
+    return Result.fail(savedDecoded.failure);
+  }
+
+  const saved = savedDecoded.success;
 
   await appendAuditRow(tx, {
     action: restored ? "journal.create" : "journal.update",
@@ -294,19 +348,122 @@ const saveExistingEntry = async (
     targetType: "daily_journal",
   });
 
-  return {
-    created: restored,
-    entry: entryRowOf(saved),
-    previousBody: restored ? null : existing.accomplishments,
-  } satisfies JournalSaveResult;
+  return Result.map(
+    entryRowOf(saved),
+    (entry) =>
+      ({
+        created: restored,
+        entry,
+        previousBody: restored ? null : existing.accomplishments,
+      }) satisfies JournalSaveResult
+  );
+};
+
+const saveEntryImpl = async (
+  db: Database,
+  input: Parameters<JournalRepositoryContract["saveEntry"]>[0]
+) => {
+  const tx = db;
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
+
+  const placementRow = await tx.placement.findFirst({
+    orderBy: { confirmedAt: "desc" },
+    select: placementSelect,
+    where: { status: "active", studentId },
+  });
+
+  if (placementRow === null) {
+    throw conflictError("journal_not_active");
+  }
+
+  const placementDecoded = decodeRowResult(
+    journalPlacementRecordSchema,
+    placementRow
+  );
+
+  if (Result.isFailure(placementDecoded)) {
+    return Result.fail(placementDecoded.failure);
+  }
+
+  const placement = placementDecoded.success;
+
+  const journalDate = dateOnlyToUtc(input.entryDate);
+
+  if (input.entryId !== null) {
+    return await saveOwnedEntry(
+      tx,
+      studentId,
+      placement.id,
+      input.entryId,
+      input,
+      journalDate
+    );
+  }
+
+  const existing = await saveExistingEntry(
+    tx,
+    studentId,
+    placement.id,
+    input,
+    journalDate
+  );
+
+  if (existing !== null) {
+    return existing;
+  }
+
+  const createdRow = await tx.dailyJournal.create({
+    data: {
+      accomplishments: input.body,
+      journalDate,
+      placementId: placement.id,
+      slug: randomUUID(),
+      status: "saved",
+      studentId,
+    },
+    select: {
+      accomplishments: true,
+      createdAt: true,
+      journalDate: true,
+      slug: true,
+      updatedAt: true,
+    },
+  });
+
+  const createdDecoded = decodeRowResult(journalEntryRowSchema, createdRow);
+
+  if (Result.isFailure(createdDecoded)) {
+    return Result.fail(createdDecoded.failure);
+  }
+
+  const created = createdDecoded.success;
+
+  await appendAuditRow(tx, {
+    action: "journal.create",
+    actorId: input.actorId,
+    actorRole: "student",
+    outcome: "done",
+    targetId: created.slug,
+    targetType: "daily_journal",
+  });
+
+  return Result.map(
+    entryRowOf(created),
+    (entry) =>
+      ({
+        created: true,
+        entry,
+        previousBody: null,
+      }) satisfies JournalSaveResult
+  );
 };
 
 const buildPrismaJournalRepository = (db: Database) => {
   const repository: JournalRepositoryContract = {
     deleteEntry: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "delete_journal_entry"),
-        try: async () =>
+      dbResultCall(
+        "delete_journal_entry",
+        async () =>
           await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
@@ -322,7 +479,16 @@ const buildPrismaJournalRepository = (db: Database) => {
               throw notFoundError("journal_entry");
             }
 
-            const entry = decodeRow(journalDeleteRowSchema, entryRow);
+            const entryDecoded = decodeRowResult(
+              journalDeleteRowSchema,
+              entryRow
+            );
+
+            if (Result.isFailure(entryDecoded)) {
+              return Result.fail(entryDecoded.failure);
+            }
+
+            const entry = entryDecoded.success;
 
             await tx.dailyJournal.update({
               data: { deletedAt: new Date(), deletedById: studentId },
@@ -337,158 +503,87 @@ const buildPrismaJournalRepository = (db: Database) => {
               targetType: "daily_journal",
             });
 
-            return {
+            return Result.succeed({
               entryDate: utcToDateOnly(entry.journalDate),
               id: entry.slug,
-            } satisfies JournalDeleteResult;
-          }),
-      }),
+            } satisfies JournalDeleteResult);
+          })
+      ),
 
     readWorkspace: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_journal_entries"),
-        try: async () => {
-          const studentId = requireBigInt(
-            input.actorId,
-            "student_record_missing"
+      dbResultCall<JournalWorkspaceRead>("read_journal_entries", async () => {
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
+
+        const placementRow = await db.placement.findFirst({
+          orderBy: { confirmedAt: "desc" },
+          select: placementSelect,
+          where: { studentId },
+        });
+
+        if (placementRow === null) {
+          return Result.succeed({
+            blockedReason:
+              "You do not have a placement yet. Journal entries open when your placement is active.",
+            entries: [],
+            placement: null,
+          } satisfies JournalWorkspaceRead);
+        }
+
+        const placementDecoded = decodeRowResult(
+          journalPlacementRecordSchema,
+          placementRow
+        );
+
+        if (Result.isFailure(placementDecoded)) {
+          return Result.fail(placementDecoded.failure);
+        }
+
+        const placement = placementDecoded.success;
+
+        const blockedReason = placementBlockedReason(placement.status);
+
+        if (blockedReason !== null) {
+          return Result.map(
+            placementViewOf(placementRow),
+            (view) =>
+              ({
+                blockedReason,
+                entries: [],
+                placement: view,
+              }) satisfies JournalWorkspaceRead
           );
+        }
 
-          const placementRow = await db.placement.findFirst({
-            orderBy: { confirmedAt: "desc" },
-            select: placementSelect,
-            where: { studentId },
-          });
+        const entries = await db.dailyJournal.findMany({
+          orderBy: [{ journalDate: "desc" }, { updatedAt: "desc" }],
+          select: {
+            accomplishments: true,
+            createdAt: true,
+            journalDate: true,
+            slug: true,
+            updatedAt: true,
+          },
+          where: { deletedAt: null, placementId: placement.id, studentId },
+        });
 
-          if (placementRow === null) {
-            return {
-              blockedReason:
-                "You do not have a placement yet. Journal entries open when your placement is active.",
-              entries: [],
-              placement: null,
-            } satisfies JournalWorkspaceRead;
-          }
-
-          const placement = decodeRow(
-            journalPlacementRecordSchema,
-            placementRow
-          );
-
-          const blockedReason = placementBlockedReason(placement.status);
-
-          if (blockedReason !== null) {
-            return {
-              blockedReason,
-              entries: [],
-              placement: placementViewOf(placement),
-            } satisfies JournalWorkspaceRead;
-          }
-
-          const entries = await db.dailyJournal.findMany({
-            orderBy: [{ journalDate: "desc" }, { updatedAt: "desc" }],
-            select: {
-              accomplishments: true,
-              createdAt: true,
-              journalDate: true,
-              slug: true,
-              updatedAt: true,
-            },
-            where: { deletedAt: null, placementId: placement.id, studentId },
-          });
-
-          return {
-            blockedReason: null,
-            entries: entries.map(entryRowOf),
-            placement: placementViewOf(placement),
-          } satisfies JournalWorkspaceRead;
-        },
+        return Result.map(
+          Result.all({
+            blockedReason: Result.succeed(null),
+            entries: Result.all(entries.map(entryRowOf)),
+            placement: placementViewOf(placementRow),
+          }),
+          (value) => value satisfies JournalWorkspaceRead
+        );
       }),
 
     saveEntry: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "save_journal_entry"),
-        try: async () =>
-          await runOnClient(db, async (tx) => {
-            const studentId = requireBigInt(
-              input.actorId,
-              "student_record_missing"
-            );
-
-            const placementRow = await tx.placement.findFirst({
-              orderBy: { confirmedAt: "desc" },
-              select: placementSelect,
-              where: { status: "active", studentId },
-            });
-
-            if (placementRow === null) {
-              throw conflictError("journal_not_active");
-            }
-
-            const placement = decodeRow(
-              journalPlacementRecordSchema,
-              placementRow
-            );
-
-            const journalDate = dateOnlyToUtc(input.entryDate);
-
-            if (input.entryId !== null) {
-              return await saveOwnedEntry(
-                tx,
-                studentId,
-                placement.id,
-                input.entryId,
-                input,
-                journalDate
-              );
-            }
-
-            const existing = await saveExistingEntry(
-              tx,
-              studentId,
-              placement.id,
-              input,
-              journalDate
-            );
-
-            if (existing !== null) {
-              return existing;
-            }
-
-            const createdRow = await tx.dailyJournal.create({
-              data: {
-                accomplishments: input.body,
-                journalDate,
-                placementId: placement.id,
-                slug: randomUUID(),
-                status: "saved",
-                studentId,
-              },
-              select: {
-                accomplishments: true,
-                createdAt: true,
-                journalDate: true,
-                slug: true,
-                updatedAt: true,
-              },
-            });
-
-            const created = decodeRow(journalEntryRowSchema, createdRow);
-
-            await appendAuditRow(tx, {
-              action: "journal.create",
-              actorId: input.actorId,
-              actorRole: "student",
-              outcome: "done",
-              targetId: created.slug,
-              targetType: "daily_journal",
-            });
-
-            return {
-              created: true,
-              entry: entryRowOf(created),
-              previousBody: null,
-            } satisfies JournalSaveResult;
-          }),
-      }),
+      dbResultCall(
+        "save_journal_entry",
+        async () => await saveEntryImpl(db, input)
+      ),
   };
 
   return repository;

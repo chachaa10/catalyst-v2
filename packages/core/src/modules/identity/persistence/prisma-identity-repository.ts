@@ -25,23 +25,19 @@ import {
   permissionActions,
   permissionResources,
 } from "@core/modules/identity/domain/permissions";
+import type { RoleAssignment } from "@core/modules/identity/domain/role-assignment";
 import type {
-  GrantKey,
-  NewRoleAssignment,
-  RoleAssignment,
-} from "@core/modules/identity/domain/role-assignment";
-import type {
-  NewInvitation,
   StaffAccount,
   StaffInvitation,
 } from "@core/modules/identity/domain/staff";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, pipe, Result } from "effect";
 
 import {
   accountSecurityRowSchema,
@@ -79,6 +75,24 @@ const staffRoleValues: UserRole[] = [
 
 const asIdentityError = (cause: unknown, reason: IdentityDatabaseReason) =>
   isIdentityError(cause) ? cause : identityDatabaseError(reason, cause);
+
+const decode = <A>(
+  reason: IdentityDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asIdentityError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: IdentityDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asIdentityError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const sessionSelect = {
   createdAt: true,
@@ -136,13 +150,23 @@ const userSelect = {
 const userWhere = (userId: string) =>
   isNumericId(userId) ? { id: toBigIntId(userId) ?? -1n } : { slug: userId };
 
-const findUser = async (db: DatabaseClient, userId: string) => {
+const findUser: (
+  db: DatabaseClient,
+  userId: string
+) => Promise<Result.Result<IdentityUser | null, RowDecodeError>> = async (
+  db,
+  userId
+) => {
   const row = await db.user.findFirst({
     select: userSelect,
     where: userWhere(userId),
   });
 
-  return row === null ? null : decodeRow(identityUserSchema, row);
+  if (row === null) {
+    return Result.succeed(null);
+  }
+
+  return decodeRowResult(identityUserSchema, row);
 };
 
 const isActiveUser = (user: IdentityUser) =>
@@ -162,33 +186,57 @@ const deactivatedAtOf = (user: IdentityUser) =>
 
 type ScopeDb = Pick<DatabaseClient, "company" | "enrollment">;
 
-const companyScope = async (db: ScopeDb, user: IdentityUser) => {
+const companyScope: (
+  db: ScopeDb,
+  user: IdentityUser
+) => Promise<Result.Result<UserScope, RowDecodeError>> = async (db, user) => {
   const company = await db.company.findFirst({
     select: { slug: true },
     where: { archivedAt: null, employerUserId: user.id },
   });
 
-  return {
-    scopeId:
-      company === null ? null : decodeRow(companyScopeRowSchema, company).slug,
-    scopeType: "company" as const,
-  };
+  if (company === null) {
+    return Result.succeed({
+      scopeId: null,
+      scopeType: "company",
+    } satisfies UserScope);
+  }
+
+  return Result.map(
+    decodeRowResult(companyScopeRowSchema, company),
+    (row) =>
+      ({
+        scopeId: row.slug,
+        scopeType: "company",
+      }) satisfies UserScope
+  );
 };
 
-const programScope = async (db: ScopeDb, user: IdentityUser) => {
+const programScope: (
+  db: ScopeDb,
+  user: IdentityUser
+) => Promise<Result.Result<UserScope, RowDecodeError>> = async (db, user) => {
   const enrollment = await db.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: { program: { select: { slug: true } } },
     where: { status: "enrolled", studentId: user.id },
   });
 
-  return {
-    scopeId:
-      enrollment === null
-        ? null
-        : decodeRow(programScopeRowSchema, enrollment).program.slug,
-    scopeType: "program" as const,
-  };
+  if (enrollment === null) {
+    return Result.succeed({
+      scopeId: null,
+      scopeType: "program",
+    } satisfies UserScope);
+  }
+
+  return Result.map(
+    decodeRowResult(programScopeRowSchema, enrollment),
+    (row) =>
+      ({
+        scopeId: row.program.slug,
+        scopeType: "program",
+      }) satisfies UserScope
+  );
 };
 
 interface UserScope {
@@ -199,11 +247,14 @@ interface UserScope {
 const scopeFor: (
   db: ScopeDb,
   user: IdentityUser
-) => Promise<UserScope> = async (db, user) => {
+) => Promise<Result.Result<UserScope, RowDecodeError>> = async (db, user) => {
   const role = roleToDomain[user.role];
 
   if (role === "admin") {
-    return { scopeId: null, scopeType: "global" };
+    return Result.succeed({
+      scopeId: null,
+      scopeType: "global",
+    } satisfies UserScope);
   }
 
   if (role === "employer") {
@@ -214,28 +265,37 @@ const scopeFor: (
     return await programScope(db, user);
   }
 
-  return {
+  return Result.succeed({
     scopeId: user.institution?.slug ?? null,
     scopeType: "institution",
-  };
+  } satisfies UserScope);
 };
 
 const toAssignment: (
   db: ScopeDb,
   user: IdentityUser
-) => Promise<RoleAssignment> = async (db, user) => {
+) => Promise<Result.Result<RoleAssignment, RowDecodeError>> = async (
+  db,
+  user
+) => {
   const scope = await scopeFor(db, user);
 
-  return {
-    grantedAt: user.createdAt,
-    grantedBy: String(user.id),
-    id: user.slug,
-    revokedAt: null,
-    role: roleToDomain[user.role],
-    scopeId: scope.scopeId,
-    scopeType: scope.scopeType,
-    userId: String(user.id),
-  };
+  return pipe(
+    scope,
+    Result.map(
+      (value) =>
+        ({
+          grantedAt: user.createdAt,
+          grantedBy: String(user.id),
+          id: user.slug,
+          revokedAt: null,
+          role: roleToDomain[user.role],
+          scopeId: value.scopeId,
+          scopeType: value.scopeType,
+          userId: String(user.id),
+        }) satisfies RoleAssignment
+    )
+  );
 };
 
 const staffScope: (user: IdentityUser) => UserScope = (user) => {
@@ -255,23 +315,21 @@ const staffScope: (user: IdentityUser) => UserScope = (user) => {
   };
 };
 
-const toStaffAccount: (userInput: IdentityUser) => StaffAccount = (
-  userInput
-) => {
-  const user = decodeRow(identityUserSchema, userInput);
-  const scope = staffScope(user);
+const toStaffAccount = (userInput: IdentityUser) =>
+  Result.map(decodeRowResult(identityUserSchema, userInput), (user) => {
+    const scope = staffScope(user);
 
-  return {
-    deactivatedAt: deactivatedAtOf(user),
-    email: user.email,
-    id: String(user.id),
-    name: user.name,
-    role: roleToDomain[user.role],
-    scopeId: scope.scopeId,
-    scopeType: scope.scopeType,
-    state: stateOf(user),
-  };
-};
+    return {
+      deactivatedAt: deactivatedAtOf(user),
+      email: user.email,
+      id: String(user.id),
+      name: user.name,
+      role: roleToDomain[user.role],
+      scopeId: scope.scopeId,
+      scopeType: scope.scopeType,
+      state: stateOf(user),
+    } satisfies StaffAccount;
+  });
 
 const accountAuditData = (input: {
   actorId: string;
@@ -320,22 +378,27 @@ const loadGrantRows = async (
 ) => {
   const storedRows = await client.permissionGrant.findMany();
 
-  const stored = storedRows.map((row) =>
-    decodeRow(permissionGrantRowSchema, row)
+  const decoded = Result.all(
+    storedRows.map((row) => decodeRowResult(permissionGrantRowSchema, row))
   );
 
-  return mergeGrantRows(
-    stored.flatMap((row) =>
-      isPermissionResource(row.resource) && isPermissionAction(row.action)
-        ? [
-            {
-              action: row.action,
-              allowed: row.allowed,
-              resource: row.resource,
-              role: roleToDomain[row.role],
-            } satisfies PermissionGrantRow,
-          ]
-        : []
+  return pipe(
+    decoded,
+    Result.map((stored) =>
+      mergeGrantRows(
+        stored.flatMap((row) =>
+          isPermissionResource(row.resource) && isPermissionAction(row.action)
+            ? [
+                {
+                  action: row.action,
+                  allowed: row.allowed,
+                  resource: row.resource,
+                  role: roleToDomain[row.role],
+                } satisfies PermissionGrantRow,
+              ]
+            : []
+        )
+      )
     )
   );
 };
@@ -415,192 +478,236 @@ type DirectIdentityRepository = {
       : never;
 };
 
+interface GrantPublicationResult {
+  rows: PermissionGrantRow[];
+  status: "changed" | "unchanged" | "lockout";
+}
+
 const createIdentityRepositoryFor = (db: DatabaseClient) =>
   ({
-    createAssignment: (input: NewRoleAssignment) =>
-      Effect.tryPromise({
-        catch: (cause) => asIdentityError(cause, "could_not_assign_the_role"),
-        try: async () =>
-          await (async () => {
-            const userRow = await db.user.findFirst({
-              select: userSelect,
-              where: userWhere(input.userId),
-            });
+    createAssignment: (input) =>
+      dbResultCall("could_not_assign_the_role", async () => {
+        const userRow = await db.user.findFirst({
+          select: userSelect,
+          where: userWhere(input.userId),
+        });
 
-            if (userRow === null) {
-              throw identityNotFoundError("user_not_found");
-            }
+        if (userRow === null) {
+          throw identityNotFoundError("user_not_found");
+        }
 
-            const user = decodeRow(identityUserSchema, userRow);
+        const userResult = decodeRowResult(identityUserSchema, userRow);
 
-            const updated = decodeRow(
-              identityUserSchema,
-              await db.user.update({
-                data: { role: roleToDatabase[input.role] },
-                select: userSelect,
-                where: { id: user.id },
-              })
-            );
+        if (Result.isFailure(userResult)) {
+          return Result.fail(userResult.failure);
+        }
 
-            if (input.role === "adviser" || input.role === "company_manager") {
-              await db.staffProfile.upsert({
-                create: {
-                  slug: randomUUID(),
-                  userId: user.id,
-                },
-                update: {},
-                where: { userId: user.id },
-              });
-            }
+        const user = userResult.success;
 
-            await appendAuditRow(db, {
-              action: "identity.role.assign",
-              actorId: input.grantedBy,
-              actorRole: "admin",
-              metadata: {
-                role: input.role,
-                scopeId: input.scopeId ?? "",
-                scopeType: input.scopeType,
-              },
-              outcome: "done",
-              targetId: input.userId,
-              targetType: "user",
-            });
+        const updatedResult = decodeRowResult(
+          identityUserSchema,
+          await db.user.update({
+            data: { role: roleToDatabase[input.role] },
+            select: userSelect,
+            where: { id: user.id },
+          })
+        );
 
-            return await toAssignment(db, updated);
-          })(),
+        if (Result.isFailure(updatedResult)) {
+          return Result.fail(updatedResult.failure);
+        }
+
+        const updated = updatedResult.success;
+
+        if (input.role === "adviser" || input.role === "company_manager") {
+          await db.staffProfile.upsert({
+            create: {
+              slug: randomUUID(),
+              userId: user.id,
+            },
+            update: {},
+            where: { userId: user.id },
+          });
+        }
+
+        await appendAuditRow(db, {
+          action: "identity.role.assign",
+          actorId: input.grantedBy,
+          actorRole: "admin",
+          metadata: {
+            role: input.role,
+            scopeId: input.scopeId ?? "",
+            scopeType: input.scopeType,
+          },
+          outcome: "done",
+          targetId: input.userId,
+          targetType: "user",
+        });
+
+        return await toAssignment(db, updated);
       }),
 
     findActiveByUser: (userId) =>
-      Effect.tryPromise({
-        catch: () =>
-          identityDatabaseError("could_not_read_the_role_assignment"),
-        try: async () => {
-          const user = await findUser(db, userId);
+      dbResultCall("could_not_read_the_role_assignment", async () => {
+        const userResult = await findUser(db, userId);
 
-          if (user === null || !isActiveUser(user)) {
-            return null;
-          }
+        if (Result.isFailure(userResult)) {
+          return Result.fail(userResult.failure);
+        }
 
-          return await toAssignment(db, user);
-        },
+        const user = userResult.success;
+
+        if (user === null || !isActiveUser(user)) {
+          return Result.succeed(null);
+        }
+
+        return await toAssignment(db, user);
       }),
 
-    findActiveGrant: (key: GrantKey) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_role_grant"),
-        try: async () => {
-          const user = await findUser(db, key.userId);
+    findActiveGrant: (key) =>
+      dbResultCall("could_not_read_the_role_grant", async () => {
+        const userResult = await findUser(db, key.userId);
 
-          if (user === null || !isActiveUser(user)) {
-            return null;
-          }
+        if (Result.isFailure(userResult)) {
+          return Result.fail(userResult.failure);
+        }
 
-          if (roleToDomain[user.role] !== key.role) {
-            return null;
-          }
+        const user = userResult.success;
 
-          const assignment = await toAssignment(db, user);
+        if (user === null || !isActiveUser(user)) {
+          return Result.succeed(null);
+        }
 
-          return assignment.scopeType === key.scopeType &&
-            assignment.scopeId === key.scopeId
-            ? assignment
-            : null;
-        },
+        if (roleToDomain[user.role] !== key.role) {
+          return Result.succeed(null);
+        }
+
+        const assignment = await toAssignment(db, user);
+
+        return pipe(
+          assignment,
+          Result.map((value) =>
+            value.scopeType === key.scopeType && value.scopeId === key.scopeId
+              ? value
+              : null
+          )
+        );
       }),
 
     grantsForRole: (role) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_permissions"),
-        try: async () => {
-          const rows = await loadGrantRows(db);
+      dbResultCall("could_not_read_the_permissions", async () => {
+        const rows = await loadGrantRows(db);
 
-          return rows.filter((row) => row.role === role && row.allowed);
-        },
+        return pipe(
+          rows,
+          Result.map((value) =>
+            value.filter((row) => row.role === role && row.allowed)
+          )
+        );
       }),
 
-    listGrants: Effect.tryPromise({
-      catch: () => identityDatabaseError("could_not_read_the_permissions"),
-      try: async () => await loadGrantRows(db),
-    }),
+    listGrants: dbResultCall(
+      "could_not_read_the_permissions",
+      async () => await loadGrantRows(db)
+    ),
 
     saveGrants: (input) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_save_the_permissions"),
-        try: async () => {
-          const rows = mergeGrantRows(await loadGrantRows(db), input.rows);
+      dbResultCall("could_not_save_the_permissions", async () => {
+        const rowsResult = await loadGrantRows(db);
 
-          await (async () => {
-            await writeGrantRows(db, {
-              action: "identity.permission.save",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              rows: input.rows,
-            });
-          })();
+        if (Result.isFailure(rowsResult)) {
+          return Result.fail(rowsResult.failure);
+        }
 
-          return rows;
-        },
+        const rows = mergeGrantRows(rowsResult.success, input.rows);
+
+        await writeGrantRows(db, {
+          action: "identity.permission.save",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          rows: input.rows,
+        });
+
+        return Result.succeed(rows);
       }),
 
     publishGrants: (input) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_publish_the_permissions"),
-        try: async () => {
-          const effective = await loadGrantRows(db);
+      dbResultCall<GrantPublicationResult>(
+        "could_not_publish_the_permissions",
+        async () => {
+          const effectiveResult = await loadGrantRows(db);
+
+          if (Result.isFailure(effectiveResult)) {
+            return Result.fail(effectiveResult.failure);
+          }
+
+          const effective = effectiveResult.success;
           const candidate = mergeGrantRows(effective, input.rows);
 
           if (blocksAdminLockout(candidate)) {
-            return { rows: effective, status: "lockout" as const };
+            return Result.succeed({
+              rows: effective,
+              status: "lockout",
+            } satisfies GrantPublicationResult);
           }
 
           if (!grantsChanged(effective, input.rows)) {
-            return { rows: effective, status: "unchanged" as const };
+            return Result.succeed({
+              rows: effective,
+              status: "unchanged",
+            } satisfies GrantPublicationResult);
           }
 
-          await (async () => {
-            await writeGrantRows(db, {
-              action: "identity.permission.publish",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              rows: input.rows,
-            });
-          })();
+          await writeGrantRows(db, {
+            action: "identity.permission.publish",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            rows: input.rows,
+          });
 
-          return { rows: candidate, status: "changed" as const };
-        },
-      }),
+          return Result.succeed({
+            rows: candidate,
+            status: "changed",
+          } satisfies GrantPublicationResult);
+        }
+      ),
 
     userExists: (userId) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_user"),
-        try: async () => (await findUser(db, userId)) !== null,
+      dbResultCall("could_not_read_the_user", async () => {
+        const user = await findUser(db, userId);
+
+        return pipe(
+          user,
+          Result.map((value) => value !== null)
+        );
       }),
 
     listStaff: (role) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_staff_accounts"),
-        try: async () => {
-          const users = await db.user.findMany({
-            orderBy: { name: "asc" },
-            select: userSelect,
-            where: {
-              role:
-                role === null ? { in: staffRoleValues } : roleToDatabase[role],
-            },
-          });
+      dbResultCall("could_not_read_the_staff_accounts", async () => {
+        const users = await db.user.findMany({
+          orderBy: { name: "asc" },
+          select: userSelect,
+          where: {
+            role:
+              role === null ? { in: staffRoleValues } : roleToDatabase[role],
+          },
+        });
 
-          return users.map(toStaffAccount);
-        },
+        return Result.all(users.map(toStaffAccount));
       }),
 
     getStaffAccount: (userId) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_read_the_account"),
-        try: async () => {
-          const user = await findUser(db, userId);
+      dbResultCall("could_not_read_the_account", async () => {
+        const userResult = await findUser(db, userId);
 
-          return user === null
+        if (Result.isFailure(userResult)) {
+          return Result.fail(userResult.failure);
+        }
+
+        const user = userResult.success;
+
+        return Result.succeed(
+          user === null
             ? null
             : {
                 deactivatedAt: deactivatedAtOf(user),
@@ -608,8 +715,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
                 id: String(user.id),
                 name: user.name,
                 roles: [roleToDomain[user.role]],
-              };
-        },
+              }
+        );
       }),
 
     countActiveAdmins: Effect.tryPromise({
@@ -631,128 +738,139 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     hasPendingInvitation: () => Effect.succeed(false),
 
-    createInvitation: (input: NewInvitation) =>
-      Effect.tryPromise({
-        catch: () => identityDatabaseError("could_not_create_the_invitation"),
-        try: async () =>
-          await (async () => {
-            const parsed = parseFullName(input.name);
-            const givenName = parsed?.givenName ?? input.name;
-            const surname = parsed?.surname ?? input.name;
+    createInvitation: (input) =>
+      dbResultCall("could_not_create_the_invitation", async () => {
+        const parsed = parseFullName(input.name);
+        const givenName = parsed?.givenName ?? input.name;
+        const surname = parsed?.surname ?? input.name;
 
-            const user = decodeRow(
-              invitedUserRowSchema,
-              await db.user.create({
-                data: {
-                  email: input.email,
-                  givenName,
-                  invitationTokenExpiresAt: input.expiresAt,
-                  invitationTokenHash: input.tokenHash,
-                  middleName: parsed?.middleName ?? null,
-                  mustChangePassword: true,
-                  name: input.name,
-                  role: roleToDatabase[input.role],
-                  slug: randomUUID(),
-                  status: "pending_activation",
-                  surname,
-                },
-                select: { email: true, id: true, name: true, role: true },
-              })
-            );
+        const decoded = decodeRowResult(
+          invitedUserRowSchema,
+          await db.user.create({
+            data: {
+              email: input.email,
+              givenName,
+              invitationTokenExpiresAt: input.expiresAt,
+              invitationTokenHash: input.tokenHash,
+              middleName: parsed?.middleName ?? null,
+              mustChangePassword: true,
+              name: input.name,
+              role: roleToDatabase[input.role],
+              slug: randomUUID(),
+              status: "pending_activation",
+              surname,
+            },
+            select: { email: true, id: true, name: true, role: true },
+          })
+        );
 
-            if (input.role === "adviser" || input.role === "company_manager") {
-              await db.staffProfile.create({
-                data: { slug: randomUUID(), userId: user.id },
-              });
-            }
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
 
-            await appendAuditRow(db, {
-              action: "identity.staff.invite",
-              actorId: input.invitedBy,
-              actorRole: "admin",
-              metadata: { role: input.role },
-              outcome: "done",
-              targetId: String(user.id),
-              targetType: "user",
-            });
+        const user = decoded.success;
 
-            return {
-              email: user.email,
-              expiresAt: input.expiresAt,
-              id: String(user.id),
-              name: user.name ?? user.email,
-              role: roleToDomain[user.role],
-            } satisfies StaffInvitation;
-          })(),
+        if (input.role === "adviser" || input.role === "company_manager") {
+          await db.staffProfile.create({
+            data: { slug: randomUUID(), userId: user.id },
+          });
+        }
+
+        await appendAuditRow(db, {
+          action: "identity.staff.invite",
+          actorId: input.invitedBy,
+          actorRole: "admin",
+          metadata: { role: input.role },
+          outcome: "done",
+          targetId: String(user.id),
+          targetType: "user",
+        });
+
+        return Result.succeed({
+          email: user.email,
+          expiresAt: input.expiresAt,
+          id: String(user.id),
+          name: user.name ?? user.email,
+          role: roleToDomain[user.role],
+        } satisfies StaffInvitation);
       }),
 
     setAccountActive: (input) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asIdentityError(cause, "could_not_change_the_account"),
-        try: async () => {
-          await (async () => {
-            const userRow = await db.user.findFirst({
-              select: { id: true },
-              where: userWhere(input.userId),
-            });
+      dbResultCall("could_not_change_the_account", async () => {
+        const userRow = await db.user.findFirst({
+          select: { id: true },
+          where: userWhere(input.userId),
+        });
 
-            if (userRow === null) {
-              throw identityNotFoundError("user_not_found");
-            }
+        if (userRow === null) {
+          throw identityNotFoundError("user_not_found");
+        }
 
-            const user = decodeRow(idRowSchema, userRow);
+        const decoded = decodeRowResult(idRowSchema, userRow);
 
-            await db.user.update({
-              data: {
-                banned: !input.active,
-                status: input.active ? "active" : "deactivated",
-              },
-              where: { id: user.id },
-            });
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
 
-            if (!input.active) {
-              await db.session.deleteMany({ where: { userId: user.id } });
-            }
+        const user = decoded.success;
 
-            await appendAuditRow(db, accountAuditData(input));
-          })();
-        },
+        await db.user.update({
+          data: {
+            banned: !input.active,
+            status: input.active ? "active" : "deactivated",
+          },
+          where: { id: user.id },
+        });
+
+        if (!input.active) {
+          await db.session.deleteMany({ where: { userId: user.id } });
+        }
+
+        await appendAuditRow(db, accountAuditData(input));
+
+        return Result.succeed(undefined);
       }),
 
     getAccountSecurity: (input) =>
-      Effect.tryPromise({
-        catch: () =>
-          identityDatabaseError("could_not_read_the_account_security"),
-        try: async () => {
-          const userRow = await db.user.findFirst({
-            select: {
-              email: true,
-              emailVerified: true,
-              id: true,
-              status: true,
-              twoFactorEnabled: true,
-            },
-            where: userWhere(input.userId),
-          });
+      dbResultCall("could_not_read_the_account_security", async () => {
+        const userRow = await db.user.findFirst({
+          select: {
+            email: true,
+            emailVerified: true,
+            id: true,
+            status: true,
+            twoFactorEnabled: true,
+          },
+          where: userWhere(input.userId),
+        });
 
-          if (userRow === null) {
-            return null;
-          }
+        if (userRow === null) {
+          return Result.succeed(null);
+        }
 
-          const user = decodeRow(accountSecurityRowSchema, userRow);
+        const userResult = decodeRowResult(accountSecurityRowSchema, userRow);
 
-          const sessionRows = await db.session.findMany({
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            select: sessionSelect,
-            where: { expiresAt: { gt: input.now }, userId: user.id },
-          });
+        if (Result.isFailure(userResult)) {
+          return Result.fail(userResult.failure);
+        }
 
-          const sessions = sessionRows.map((row) =>
-            decodeRow(sessionSecurityRowSchema, row)
-          );
+        const user = userResult.success;
 
-          return {
+        const sessionRows = await db.session.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: sessionSelect,
+          where: { expiresAt: { gt: input.now }, userId: user.id },
+        });
+
+        const sessionsResult = Result.all(
+          sessionRows.map((row) =>
+            decodeRowResult(sessionSecurityRowSchema, row)
+          )
+        );
+
+        return pipe(
+          sessionsResult,
+          Result.map((sessions) => ({
             email: user.email,
             emailVerified: user.emailVerified,
             sessions: sessions.map((session) => ({
@@ -767,102 +885,102 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             })),
             status: user.status,
             twoFactorEnabled: user.twoFactorEnabled,
-          };
-        },
+          }))
+        );
       }),
 
     revokeAccountSession: (input) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asIdentityError(cause, "could_not_sign_out_the_session"),
-        try: async () =>
-          await (async () => {
-            const actorId = toBigIntId(input.actorId);
-            const sessionId = toBigIntId(input.sessionId);
+      dbResultCall("could_not_sign_out_the_session", async () => {
+        const actorId = toBigIntId(input.actorId);
+        const sessionId = toBigIntId(input.sessionId);
 
-            if (actorId === null || sessionId === null) {
-              throw identityValidationError("choose_a_session_to_sign_out");
-            }
+        if (actorId === null || sessionId === null) {
+          throw identityValidationError("choose_a_session_to_sign_out");
+        }
 
-            const targetRow = await db.session.findFirst({
-              select: {
-                id: true,
-                ipAddress: true,
-                token: true,
-                userAgent: true,
-              },
-              where: {
-                expiresAt: { gt: input.now },
-                id: sessionId,
-                userId: actorId,
-              },
-            });
+        const targetRow = await db.session.findFirst({
+          select: {
+            id: true,
+            ipAddress: true,
+            token: true,
+            userAgent: true,
+          },
+          where: {
+            expiresAt: { gt: input.now },
+            id: sessionId,
+            userId: actorId,
+          },
+        });
 
-            if (targetRow === null) {
-              throw identityNotFoundError("that_session_is_no_longer_active");
-            }
+        if (targetRow === null) {
+          throw identityNotFoundError("that_session_is_no_longer_active");
+        }
 
-            const target = decodeRow(sessionTargetRowSchema, targetRow);
+        const decoded = decodeRowResult(sessionTargetRowSchema, targetRow);
 
-            if (target.token === input.currentSessionToken) {
-              throw identityValidationError(
-                "use_sign_out_to_end_the_current_session_this_session_cannot_be_signed_out_here"
-              );
-            }
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
 
-            await db.session.delete({ where: { id: target.id } });
+        const target = decoded.success;
 
-            await appendAuditRow(db, {
-              action: "account.session_revoke",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { sessionId: String(target.id) },
-              outcome: "done",
-              targetId: input.actorId,
-              targetType: "user",
-            });
+        if (target.token === input.currentSessionToken) {
+          throw identityValidationError(
+            "use_sign_out_to_end_the_current_session_this_session_cannot_be_signed_out_here"
+          );
+        }
 
-            return {
-              id: String(target.id),
-              ipAddress: target.ipAddress,
-              userAgent: target.userAgent,
-            };
-          })(),
+        await db.session.delete({ where: { id: target.id } });
+
+        await appendAuditRow(db, {
+          action: "account.session_revoke",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          metadata: { sessionId: String(target.id) },
+          outcome: "done",
+          targetId: input.actorId,
+          targetType: "user",
+        });
+
+        return Result.succeed({
+          id: String(target.id),
+          ipAddress: target.ipAddress,
+          userAgent: target.userAgent,
+        });
       }),
 
     revokeOtherAccountSessions: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
           asIdentityError(cause, "could_not_sign_out_the_other_sessions"),
-        try: async () =>
-          await (async () => {
-            const actorId = toBigIntId(input.actorId);
+        try: async () => {
+          const actorId = toBigIntId(input.actorId);
 
-            if (actorId === null) {
-              throw identityValidationError(
-                "sign_in_again_to_manage_your_sessions"
-              );
-            }
+          if (actorId === null) {
+            throw identityValidationError(
+              "sign_in_again_to_manage_your_sessions"
+            );
+          }
 
-            const deleted = await db.session.deleteMany({
-              where: {
-                token: { not: input.currentSessionToken },
-                userId: actorId,
-              },
-            });
+          const deleted = await db.session.deleteMany({
+            where: {
+              token: { not: input.currentSessionToken },
+              userId: actorId,
+            },
+          });
 
-            await appendAuditRow(db, {
-              action: "account.sessions_revoke",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { revoked: deleted.count },
-              outcome: "done",
-              targetId: input.actorId,
-              targetType: "user",
-            });
+          await appendAuditRow(db, {
+            action: "account.sessions_revoke",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { revoked: deleted.count },
+            outcome: "done",
+            targetId: input.actorId,
+            targetType: "user",
+          });
 
-            return { revoked: deleted.count };
-          })(),
+          return { revoked: deleted.count };
+        },
       }),
   }) satisfies DirectIdentityRepository;
 

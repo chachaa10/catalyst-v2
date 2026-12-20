@@ -17,8 +17,9 @@ import {
 } from "@core/modules/applications/domain/application-rules";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
+import { Result } from "effect";
 
 import {
   adviserNameRowSchema,
@@ -73,13 +74,19 @@ const readOfferForStudent = async (
     throw applicationNotFoundError("offer");
   }
 
-  const offer = decodeRow(studentOfferRecordSchema, offerInput);
+  const decoded = decodeRowResult(studentOfferRecordSchema, offerInput);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const offer = decoded.success;
 
   if (offer.application.studentId !== studentId) {
     throw applicationNotFoundError("offer");
   }
 
-  return offer;
+  return Result.succeed(offer);
 };
 
 export const buildOfferPreview = async (
@@ -89,8 +96,20 @@ export const buildOfferPreview = async (
   now: Date
 ) => {
   const { posting } = offer.application;
-  const enrollment = await activeEnrollmentFor(client, studentId);
-  const placement = await ongoingPlacementFor(client, studentId);
+  const decodedEnrollment = await activeEnrollmentFor(client, studentId);
+
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  const decodedPlacement = await ongoingPlacementFor(client, studentId);
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
+  const placement = decodedPlacement.success;
   const freeSlots = await freeSlotsForPosting(client, posting, now, offer.id);
 
   const blockedReasons = offerAcceptanceBlockedReasonsFor({
@@ -124,9 +143,17 @@ export const buildOfferPreview = async (
     },
   });
 
-  const competingApplications = competingApplicationInputs.map((row) =>
-    decodeRow(competingApplicationRowSchema, row)
+  const decodedCompetitors = Result.all(
+    competingApplicationInputs.map((row) =>
+      decodeRowResult(competingApplicationRowSchema, row)
+    )
   );
+
+  if (Result.isFailure(decodedCompetitors)) {
+    return Result.fail(decodedCompetitors.failure);
+  }
+
+  const competingApplications = decodedCompetitors.success;
 
   const competingIds = competingApplications.map((row) => row.id);
 
@@ -156,9 +183,17 @@ export const buildOfferPreview = async (
           },
         });
 
-  const competingOffers = competingOfferInputs.map((row) =>
-    decodeRow(competingOfferRowSchema, row)
+  const decodedCompetingOffers = Result.all(
+    competingOfferInputs.map((row) =>
+      decodeRowResult(competingOfferRowSchema, row)
+    )
   );
+
+  if (Result.isFailure(decodedCompetingOffers)) {
+    return Result.fail(decodedCompetingOffers.failure);
+  }
+
+  const competingOffers = decodedCompetingOffers.success;
 
   const externalRequestInputs = await client.externalPlacementRequest.findMany({
     orderBy: { createdAt: "desc" },
@@ -174,11 +209,19 @@ export const buildOfferPreview = async (
     },
   });
 
-  const externalRequests = externalRequestInputs.map((row) =>
-    decodeRow(externalRequestSummaryRowSchema, row)
+  const decodedExternalRequests = Result.all(
+    externalRequestInputs.map((row) =>
+      decodeRowResult(externalRequestSummaryRowSchema, row)
+    )
   );
 
-  return {
+  if (Result.isFailure(decodedExternalRequests)) {
+    return Result.fail(decodedExternalRequests.failure);
+  }
+
+  const externalRequests = decodedExternalRequests.success;
+
+  return Result.succeed({
     blockedReasons,
     canAccept: blockedReasons.length === 0,
     competingApplications: competingApplications.map((row) => ({
@@ -200,7 +243,7 @@ export const buildOfferPreview = async (
       slug: row.slug,
       status: row.status,
     })),
-  } satisfies OfferAcceptancePreview;
+  } satisfies OfferAcceptancePreview);
 };
 
 const acceptanceFactsFor = async (
@@ -208,7 +251,13 @@ const acceptanceFactsFor = async (
   input: { now: Date; offer: StudentOfferRecord; studentId: bigint }
 ) => {
   const { posting } = input.offer.application;
-  const existingPlacement = await ongoingPlacementFor(tx, input.studentId);
+  const decodedPlacement = await ongoingPlacementFor(tx, input.studentId);
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  const existingPlacement = decodedPlacement.success;
 
   const freeSlots = await freeSlotsForPosting(
     tx,
@@ -217,7 +266,13 @@ const acceptanceFactsFor = async (
     input.offer.id
   );
 
-  const enrollment = await activeEnrollmentFor(tx, input.studentId);
+  const decodedEnrollment = await activeEnrollmentFor(tx, input.studentId);
+
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
 
   const problem = offerAcceptanceProblemFor({
     applicationStatus: input.offer.application.status,
@@ -244,7 +299,13 @@ const acceptanceFactsFor = async (
     throw applicationConflictError("program_required_hours_missing");
   }
 
-  const adviserId = await resolveAdviserIdFor(tx, enrollment);
+  const decodedAdviserId = await resolveAdviserIdFor(tx, enrollment);
+
+  if (Result.isFailure(decodedAdviserId)) {
+    return Result.fail(decodedAdviserId.failure);
+  }
+
+  const adviserId = decodedAdviserId.success;
 
   const adviserInput =
     adviserId === null
@@ -254,17 +315,23 @@ const acceptanceFactsFor = async (
           where: { id: adviserId },
         });
 
-  const adviser =
+  const decodedAdviser =
     adviserInput === null
-      ? null
-      : decodeRow(adviserNameRowSchema, adviserInput);
+      ? Result.succeed(null)
+      : decodeRowResult(adviserNameRowSchema, adviserInput);
 
-  return {
+  if (Result.isFailure(decodedAdviser)) {
+    return Result.fail(decodedAdviser.failure);
+  }
+
+  const adviser = decodedAdviser.success;
+
+  return Result.succeed({
     adviserId,
     adviserName: adviser?.name ?? null,
     enrollment,
     requiredHours,
-  };
+  });
 };
 
 const acceptOfferRecords = async (
@@ -322,9 +389,17 @@ const closeCompetingRecordsFor = async (
     },
   });
 
-  const competingApplications = competingApplicationInputs.map((row) =>
-    decodeRow(competingApplicationRowSchema, row)
+  const decodedCompetitors = Result.all(
+    competingApplicationInputs.map((row) =>
+      decodeRowResult(competingApplicationRowSchema, row)
+    )
   );
+
+  if (Result.isFailure(decodedCompetitors)) {
+    return Result.fail(decodedCompetitors.failure);
+  }
+
+  const competingApplications = decodedCompetitors.success;
 
   const competingIds = competingApplications.map((row) => row.id);
 
@@ -353,9 +428,17 @@ const closeCompetingRecordsFor = async (
           },
         });
 
-  const pendingCompetingOffers = pendingCompetingOfferInputs.map((row) =>
-    decodeRow(pendingCompetingOfferRowSchema, row)
+  const decodedPendingOffers = Result.all(
+    pendingCompetingOfferInputs.map((row) =>
+      decodeRowResult(pendingCompetingOfferRowSchema, row)
+    )
   );
+
+  if (Result.isFailure(decodedPendingOffers)) {
+    return Result.fail(decodedPendingOffers.failure);
+  }
+
+  const pendingCompetingOffers = decodedPendingOffers.success;
 
   if (pendingCompetingOffers.length > 0) {
     await tx.offer.updateMany({
@@ -410,7 +493,7 @@ const closeCompetingRecordsFor = async (
     }
   }
 
-  return { competingApplications, pendingCompetingOffers };
+  return Result.succeed({ competingApplications, pendingCompetingOffers });
 };
 
 const closeOutstandingExternalRequestsFor = async (
@@ -438,12 +521,20 @@ const closeOutstandingExternalRequestsFor = async (
     },
   });
 
-  const outstandingRequests = outstandingRequestInputs.map((row) =>
-    decodeRow(outstandingExternalRequestRowSchema, row)
+  const decodedRequests = Result.all(
+    outstandingRequestInputs.map((row) =>
+      decodeRowResult(outstandingExternalRequestRowSchema, row)
+    )
   );
 
+  if (Result.isFailure(decodedRequests)) {
+    return Result.fail(decodedRequests.failure);
+  }
+
+  const outstandingRequests = decodedRequests.success;
+
   if (outstandingRequests.length === 0) {
-    return outstandingRequests;
+    return Result.succeed(outstandingRequests);
   }
 
   await tx.externalPlacementRequest.updateMany({
@@ -470,7 +561,44 @@ const closeOutstandingExternalRequestsFor = async (
     });
   }
 
-  return outstandingRequests;
+  return Result.succeed(outstandingRequests);
+};
+
+const lockedOfferPostingIdFor = async (
+  tx: TransactionClient,
+  ref: string,
+  studentId: bigint
+) => {
+  const initialInput = await tx.offer.findFirst({
+    select: {
+      application: { select: { postingId: true, studentId: true } },
+      id: true,
+    },
+    where: slugOrIdWhere(ref),
+  });
+
+  if (initialInput === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  const decodedInitial = decodeRowResult(
+    offerStudentInitialRowSchema,
+    initialInput
+  );
+
+  if (Result.isFailure(decodedInitial)) {
+    return Result.fail(decodedInitial.failure);
+  }
+
+  const initial = decodedInitial.success;
+
+  if (initial.application.studentId !== studentId) {
+    throw applicationNotFoundError("offer");
+  }
+
+  await tx.$queryRaw`SELECT id FROM postings WHERE id = ${initial.application.postingId} FOR UPDATE`;
+
+  return Result.succeed(initial.application.postingId);
 };
 
 export const acceptStudentOffer = async (
@@ -488,27 +616,27 @@ export const acceptStudentOffer = async (
 
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
-    const initialInput = await tx.offer.findFirst({
-      select: {
-        application: { select: { postingId: true, studentId: true } },
-        id: true,
-      },
-      where: slugOrIdWhere(input.offerId),
-    });
+    const decodedPostingId = await lockedOfferPostingIdFor(
+      tx,
+      input.offerId,
+      studentId
+    );
 
-    if (initialInput === null) {
-      throw applicationNotFoundError("offer");
+    if (Result.isFailure(decodedPostingId)) {
+      return Result.fail(decodedPostingId.failure);
     }
 
-    const initial = decodeRow(offerStudentInitialRowSchema, initialInput);
+    const decodedOffer = await readOfferForStudent(
+      tx,
+      input.offerId,
+      studentId
+    );
 
-    if (initial.application.studentId !== studentId) {
-      throw applicationNotFoundError("offer");
+    if (Result.isFailure(decodedOffer)) {
+      return Result.fail(decodedOffer.failure);
     }
 
-    await tx.$queryRaw`SELECT id FROM postings WHERE id = ${initial.application.postingId} FOR UPDATE`;
-
-    const offer = await readOfferForStudent(tx, input.offerId, studentId);
+    const offer = decodedOffer.success;
 
     const responseConflict = offerResponseConflictFor({
       applicationStatus: offer.application.status,
@@ -523,12 +651,18 @@ export const acceptStudentOffer = async (
 
     const { posting } = offer.application;
 
+    const decodedFacts = await acceptanceFactsFor(tx, {
+      now: input.now,
+      offer,
+      studentId,
+    });
+
+    if (Result.isFailure(decodedFacts)) {
+      return Result.fail(decodedFacts.failure);
+    }
+
     const { adviserId, adviserName, enrollment, requiredHours } =
-      await acceptanceFactsFor(tx, {
-        now: input.now,
-        offer,
-        studentId,
-      });
+      decodedFacts.success;
 
     await acceptOfferRecords(tx, { now: input.now, offer });
 
@@ -536,24 +670,36 @@ export const acceptStudentOffer = async (
     const companyName = posting.company.registeredName;
     const role = posting.positionTitle;
 
-    const { competingApplications, pendingCompetingOffers } =
-      await closeCompetingRecordsFor(tx, {
-        acceptedApplicationId: applicationSlug,
-        actorId: input.actor.userId,
-        companySlug: posting.company.slug,
-        events: auditEvents,
-        excludeApplicationId: offer.applicationId,
-        now: input.now,
-        studentId,
-      });
+    const decodedCompetitors = await closeCompetingRecordsFor(tx, {
+      acceptedApplicationId: applicationSlug,
+      actorId: input.actor.userId,
+      companySlug: posting.company.slug,
+      events: auditEvents,
+      excludeApplicationId: offer.applicationId,
+      now: input.now,
+      studentId,
+    });
 
-    const outstandingRequests = await closeOutstandingExternalRequestsFor(tx, {
+    if (Result.isFailure(decodedCompetitors)) {
+      return Result.fail(decodedCompetitors.failure);
+    }
+
+    const { competingApplications, pendingCompetingOffers } =
+      decodedCompetitors.success;
+
+    const decodedRequests = await closeOutstandingExternalRequestsFor(tx, {
       acceptedApplicationId: applicationSlug,
       actorId: input.actor.userId,
       events: auditEvents,
       now: input.now,
       studentId,
     });
+
+    if (Result.isFailure(decodedRequests)) {
+      return Result.fail(decodedRequests.failure);
+    }
+
+    const outstandingRequests = decodedRequests.success;
 
     const placement = await tx.placement.create({
       data: {
@@ -647,7 +793,7 @@ export const acceptStudentOffer = async (
       },
     };
 
-    return outcome;
+    return Result.succeed(outcome);
   });
 };
 
@@ -666,7 +812,17 @@ export const declineStudentOffer = async (
 
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
-    const offer = await readOfferForStudent(tx, input.offerId, studentId);
+    const decodedOffer = await readOfferForStudent(
+      tx,
+      input.offerId,
+      studentId
+    );
+
+    if (Result.isFailure(decodedOffer)) {
+      return Result.fail(decodedOffer.failure);
+    }
+
+    const offer = decodedOffer.success;
 
     const responseConflict = offerResponseConflictFor({
       applicationStatus: offer.application.status,
@@ -723,6 +879,6 @@ export const declineStudentOffer = async (
       },
     };
 
-    return outcome;
+    return Result.succeed(outcome);
   });
 };

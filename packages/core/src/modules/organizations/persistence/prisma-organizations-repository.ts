@@ -39,10 +39,11 @@ import {
   resubmitTransition,
 } from "@core/modules/organizations/domain/company-policy";
 import { slugify, toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Predicate } from "effect";
+import { Effect, pipe, Predicate, Result } from "effect";
 
 import {
   accountInstitutionRowSchema,
@@ -176,51 +177,51 @@ const accreditationFor: (status: string) => CompanyAccreditation | null = (
   return null;
 };
 
-const toCompanyRow: (recordInput: CompanyRecord) => CompanyRow = (
-  recordInput
-) => {
-  const record = decodeRow(companyRecordSchema, recordInput);
-
-  return {
-    accreditation: accreditationFor(record.status),
-    activePlacements: record._count.placements,
-    id: record.slug,
-    industry: record.industry,
-    members:
-      record.companyRepresentatives.length +
-      (record.employerUserId === null ? 0 : 1),
-    name: record.registeredName,
-    postings: record._count.postings,
-    status: companyStatusToDomain(record.status),
-  };
-};
+const toCompanyRow = (recordInput: CompanyRecord) =>
+  Result.map(
+    decodeRowResult(companyRecordSchema, recordInput),
+    (record) =>
+      ({
+        accreditation: accreditationFor(record.status),
+        activePlacements: record._count.placements,
+        id: record.slug,
+        industry: record.industry,
+        members:
+          record.companyRepresentatives.length +
+          (record.employerUserId === null ? 0 : 1),
+        name: record.registeredName,
+        postings: record._count.postings,
+        status: companyStatusToDomain(record.status),
+      }) satisfies CompanyRow
+  );
 
 const contactNameFor = (record: {
   companyRepresentatives: readonly { fullName: string }[];
 }) => record.companyRepresentatives[0]?.fullName ?? "";
 
-const toCompanyDetail: (recordInput: CompanyRecord) => CompanyDetail = (
-  recordInput
-) => {
-  const record = decodeRow(companyRecordSchema, recordInput);
-
-  return {
-    ...toCompanyRow(record),
-    address: record.address,
-    contactEmail: record.contactEmail,
-    contactName: contactNameFor(record),
-    description: record.description,
-    rejectionReason:
-      companyStatusToDomain(record.status) === "rejected"
-        ? record.statusReason
-        : null,
-    suspensionReason:
-      companyStatusToDomain(record.status) === "suspended"
-        ? record.statusReason
-        : null,
-    website: record.website,
-  };
-};
+const toCompanyDetail = (recordInput: CompanyRecord) =>
+  Result.flatMap(decodeRowResult(companyRecordSchema, recordInput), (record) =>
+    Result.map(
+      toCompanyRow(record),
+      (row) =>
+        ({
+          ...row,
+          address: record.address,
+          contactEmail: record.contactEmail,
+          contactName: contactNameFor(record),
+          description: record.description,
+          rejectionReason:
+            companyStatusToDomain(record.status) === "rejected"
+              ? record.statusReason
+              : null,
+          suspensionReason:
+            companyStatusToDomain(record.status) === "suspended"
+              ? record.statusReason
+              : null,
+          website: record.website,
+        }) satisfies CompanyDetail
+    )
+  );
 
 const companyWhereFor: (viewer: {
   role: string;
@@ -268,22 +269,21 @@ type ClaimRecord = Prisma.EmployerClaimGetPayload<{
   select: typeof claimSelect;
 }>;
 
-const toMembershipRow: (recordInput: ClaimRecord) => MembershipRow = (
-  recordInput
-) => {
-  const record = decodeRow(claimRecordSchema, recordInput);
-
-  return {
-    companyName: record.company.registeredName,
-    decidedAt: record.decidedAt?.toISOString() ?? null,
-    id: record.slug,
-    reason: record.reviewReason,
-    requestedAt: record.createdAt.toISOString(),
-    status: membershipStatusToDomain(record.status),
-    userId: String(record.claimant.id),
-    userName: record.claimant.name,
-  };
-};
+const toMembershipRow = (recordInput: ClaimRecord) =>
+  Result.map(
+    decodeRowResult(claimRecordSchema, recordInput),
+    (record) =>
+      ({
+        companyName: record.company.registeredName,
+        decidedAt: record.decidedAt?.toISOString() ?? null,
+        id: record.slug,
+        reason: record.reviewReason,
+        requestedAt: record.createdAt.toISOString(),
+        status: membershipStatusToDomain(record.status),
+        userId: String(record.claimant.id),
+        userName: record.claimant.name,
+      }) satisfies MembershipRow
+  );
 
 const claimSelect = {
   claimant: { select: { id: true, name: true } },
@@ -314,6 +314,24 @@ const asOrganizationsError = (
   return organizationsDatabaseError(reason, cause);
 };
 
+const decode = <A>(
+  reason: OrganizationsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOrganizationsError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: OrganizationsDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asOrganizationsError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
 const employerActorIdFor = (actorId: string) => {
   const parsed = toBigIntId(actorId);
 
@@ -330,8 +348,8 @@ const employerInstitutionFor = async (
 ) => {
   const account =
     accountRow === null
-      ? null
-      : decodeRow(accountInstitutionRowSchema, accountRow);
+      ? Result.succeed(null)
+      : decodeRowResult(accountInstitutionRowSchema, accountRow);
 
   const fallbackInstitutionRow = await tx.institution.findFirst({
     select: { id: true },
@@ -340,16 +358,23 @@ const employerInstitutionFor = async (
 
   const fallbackInstitution =
     fallbackInstitutionRow === null
-      ? null
-      : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
+      ? Result.succeed(null)
+      : decodeRowResult(institutionIdRowSchema, fallbackInstitutionRow);
 
-  const institution = account?.institutionId ?? fallbackInstitution?.id;
+  const decoded = Result.all({ account, fallback: fallbackInstitution });
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const institution =
+    decoded.success.account?.institutionId ?? decoded.success.fallback?.id;
 
   if (institution === undefined || institution === null) {
     throw organizationsDatabaseError("institution_missing");
   }
 
-  return institution;
+  return Result.succeed(institution);
 };
 
 const runWithClient = async <A>(
@@ -380,7 +405,7 @@ const loadClaimCompany = async (tx: DatabaseClient, companyId: string) => {
     throw organizationsNotFoundError("company");
   }
 
-  return decodeRow(claimCompanyRowSchema, company);
+  return decodeRowResult(claimCompanyRowSchema, company);
 };
 
 const loadCompanyForDecision = async (
@@ -396,7 +421,7 @@ const loadCompanyForDecision = async (
     throw organizationsNotFoundError("company");
   }
 
-  return decodeRow(companyRecordSchema, company);
+  return decodeRowResult(companyRecordSchema, company);
 };
 
 const databaseStatusForDecision: (
@@ -483,7 +508,12 @@ const applyMembershipCompanyEffect = async (
       });
 
       if (holder !== null) {
-        decodeRow(idRowSchema, holder);
+        const decoded = decodeRowResult(idRowSchema, holder);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
         throw organizationsConflictError("employer_holds_another_company");
       }
     }
@@ -503,6 +533,8 @@ const applyMembershipCompanyEffect = async (
       },
     });
   }
+
+  return Result.succeed(undefined);
 };
 
 const notifyMembershipAdmins = async (
@@ -519,10 +551,16 @@ const notifyMembershipAdmins = async (
     where: { role: "admin", status: "active" },
   });
 
-  const admins = adminRows.map((row) => decodeRow(adminEmailRowSchema, row));
+  const admins = Result.all(
+    adminRows.map((row) => decodeRowResult(adminEmailRowSchema, row))
+  );
+
+  if (Result.isFailure(admins)) {
+    return Result.fail(admins.failure);
+  }
 
   await Promise.all(
-    admins.map(async (admin) => {
+    admins.success.map(async (admin) => {
       const event = adminNoticeEvent({
         recipient: { email: admin.email, userId: String(admin.id) },
         relatedId: input.claimSlug,
@@ -540,6 +578,8 @@ const notifyMembershipAdmins = async (
       });
     })
   );
+
+  return Result.succeed(undefined);
 };
 
 const companiesWhere = (query: {
@@ -584,6 +624,253 @@ const claimsWhere = (query: {
   return where;
 };
 
+const requestMembershipInTransaction = async (
+  tx: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["requestMembership"]>[0]
+) => {
+  const companyResult = await loadClaimCompany(tx, input.companyId);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+  const claimantId = toBigIntId(input.actorId);
+
+  const proofRow = await tx.file.findUnique({
+    select: { id: true },
+    where: { slug: input.proofFileId },
+  });
+
+  if (claimantId === null || proofRow === null) {
+    throw organizationsValidationError("proof_file_missing");
+  }
+
+  const proofResult = decodeRowResult(idRowSchema, proofRow);
+
+  if (Result.isFailure(proofResult)) {
+    return Result.fail(proofResult.failure);
+  }
+
+  const proof = proofResult.success;
+
+  const existing = await tx.employerClaim.findFirst({
+    select: { id: true, slug: true, status: true },
+    where: {
+      claimantId,
+      companyId: company.id,
+      status: { in: ["pending", "needs_revision"] },
+    },
+  });
+
+  if (existing !== null) {
+    const pending = decodeRowResult(pendingClaimRowSchema, existing);
+
+    if (Result.isFailure(pending)) {
+      return Result.fail(pending.failure);
+    }
+
+    throw organizationsConflictError("membership_claim_pending");
+  }
+
+  const active = await tx.employerClaim.findFirst({
+    select: claimSelect,
+    where: { claimantId, companyId: company.id, status: "approved" },
+  });
+
+  if (active !== null) {
+    return toMembershipRow(active);
+  }
+
+  const claimResult = decodeRowResult(
+    claimRecordSchema,
+    await tx.employerClaim.create({
+      data: {
+        claimantId,
+        companyId: company.id,
+        proofFileId: proof.id,
+        slug: randomUUID(),
+        status: "pending",
+      },
+      select: claimSelect,
+    })
+  );
+
+  if (Result.isFailure(claimResult)) {
+    return Result.fail(claimResult.failure);
+  }
+
+  const claim = claimResult.success;
+
+  await appendAuditRow(tx, {
+    action: "membership.request",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { companyId: company.slug },
+    outcome: "done",
+    targetId: claim.slug,
+    targetType: "employer_claim",
+  });
+
+  const notified = await notifyMembershipAdmins(tx, {
+    actorName: input.actorName,
+    claimSlug: claim.slug,
+    companyName: company.registeredName,
+    now: input.now,
+  });
+
+  if (Result.isFailure(notified)) {
+    return Result.fail(notified.failure);
+  }
+
+  return toMembershipRow(claim);
+};
+
+const decideCompanyInTransaction = async (
+  tx: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["decideCompany"]>[0]
+) => {
+  const companyResult = await loadCompanyForDecision(tx, input.companyId);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+
+  const from = companyStatusToDomain(company.status);
+  const to = companyTransition(from, input.decision);
+
+  if (to === null) {
+    throw organizationsConflictError("company_decision_invalid");
+  }
+
+  const status = databaseStatusForDecision(to);
+
+  const reviewerId = requireAccountId(
+    input.actorId,
+    "reviewer_account_invalid"
+  );
+
+  const companyData = companyDecisionData(status, input.reason, reviewerId);
+
+  const updatedResult = decodeRowResult(
+    companyRecordSchema,
+    await tx.company.update({
+      data: companyData,
+      select: companySelect,
+      where: { id: company.id },
+    })
+  );
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  const updated = updatedResult.success;
+
+  await tx.companyVerificationReview.create({
+    data: {
+      companyId: company.id,
+      decision: decisionFor(input.decision),
+      newStatus: status,
+      previousStatus: company.status,
+      reason: input.reason.length > 0 ? input.reason : null,
+      reviewerId,
+      slug: randomUUID(),
+    },
+  });
+  await appendAuditRow(tx, {
+    action: `company.${input.decision}`,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { reason: input.reason },
+    outcome: "done",
+    targetId: company.slug,
+    targetType: "company",
+  });
+
+  return toCompanyDetail(updated);
+};
+
+const decideMembershipInTransaction = async (
+  tx: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["decideMembership"]>[0]
+) => {
+  const claim = await tx.employerClaim.findFirst({
+    select: { ...claimSelect, companyId: true },
+    where: { slug: input.membershipId },
+  });
+
+  if (claim === null) {
+    throw organizationsNotFoundError("membership");
+  }
+
+  const decodedClaimResult = decodeRowResult(claimWithCompanyIdSchema, claim);
+
+  if (Result.isFailure(decodedClaimResult)) {
+    return Result.fail(decodedClaimResult.failure);
+  }
+
+  const decodedClaim = decodedClaimResult.success;
+
+  const from = membershipStatusToDomain(decodedClaim.status);
+  const to = membershipTransition(from, input.decision);
+
+  if (to === null) {
+    throw organizationsConflictError("membership_decision_invalid");
+  }
+
+  const status = membershipDecisionStatus(to, input.decision);
+
+  const actorId = toBigIntId(input.actorId);
+  await tx.employerClaim.update({
+    data: {
+      decidedAt: new Date(),
+      reviewReason: input.reason.length > 0 ? input.reason : null,
+      reviewerId: actorId,
+      status,
+    },
+    where: { id: decodedClaim.id },
+  });
+
+  const updatedResult = decodeRowResult(
+    claimRecordSchema,
+    await tx.employerClaim.findFirstOrThrow({
+      select: claimSelect,
+      where: { id: decodedClaim.id },
+    })
+  );
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  const updated = updatedResult.success;
+
+  const applied = await applyMembershipCompanyEffect(tx, {
+    claimantId: decodedClaim.claimant.id,
+    companyId: decodedClaim.companyId,
+    status,
+  });
+
+  if (Result.isFailure(applied)) {
+    return Result.fail(applied.failure);
+  }
+
+  await appendAuditRow(tx, {
+    action: `membership.${input.decision}`,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { reason: input.reason },
+    outcome: "done",
+    targetId: decodedClaim.slug,
+    targetType: "employer_claim",
+  });
+
+  return toMembershipRow(updated);
+};
+
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   ({
     actorIsActiveEmployer: (input) =>
@@ -606,390 +893,223 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     findCompaniesByAddress: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_companies"),
-        try: async () => {
-          const rawRows = await db.company.findMany({
-            select: { address: true, registeredName: true, slug: true },
-            where: {
-              address: { contains: input.address, mode: "insensitive" },
-              archivedAt: null,
-            },
-          });
+      dbResultCall("read_companies", async () => {
+        const rawRows = await db.company.findMany({
+          select: { address: true, registeredName: true, slug: true },
+          where: {
+            address: { contains: input.address, mode: "insensitive" },
+            archivedAt: null,
+          },
+        });
 
-          const rows = rawRows.map((row) =>
-            decodeRow(addressCompanyRowSchema, row)
-          );
+        const rows = Result.all(
+          rawRows.map((row) => decodeRowResult(addressCompanyRowSchema, row))
+        );
 
-          return rows.map((row) => ({
-            address: row.address,
-            id: row.slug,
-            name: row.registeredName,
-          }));
-        },
+        return pipe(
+          rows,
+          Result.map((values) =>
+            values.map((row) => ({
+              address: row.address,
+              id: row.slug,
+              name: row.registeredName,
+            }))
+          )
+        );
       }),
 
     listCompanyPlacements: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_placements"),
-        try: async () => {
-          const rawRows = await db.placement.findMany({
-            include: {
-              company: { select: { registeredName: true } },
-              enrollment: { select: { yearLevel: true } },
-              program: { select: { abbreviation: true } },
-              student: { select: { name: true } },
-            },
-            orderBy: { confirmedAt: "desc" },
-            where: { company: { slug: input.companyId } },
-          });
+      dbResultCall("read_placements", async () => {
+        const rawRows = await db.placement.findMany({
+          include: {
+            company: { select: { registeredName: true } },
+            enrollment: { select: { yearLevel: true } },
+            program: { select: { abbreviation: true } },
+            student: { select: { name: true } },
+          },
+          orderBy: { confirmedAt: "desc" },
+          where: { company: { slug: input.companyId } },
+        });
 
-          const rows = rawRows.map((row) =>
-            decodeRow(companyPlacementRowSchema, row)
-          );
+        const rows = Result.all(
+          rawRows.map((row) => decodeRowResult(companyPlacementRowSchema, row))
+        );
 
-          const search = input.search.trim().toLocaleLowerCase("en-PH");
+        return pipe(
+          rows,
+          Result.map((values) => {
+            const search = input.search.trim().toLocaleLowerCase("en-PH");
 
-          return rows
-            .map((row) => ({
-              companyName: row.company.registeredName,
-              endsAt: (
-                row.officialCompletionDate ??
-                row.completedAt ??
-                row.endedAt ??
-                row.confirmedAt
-              ).toISOString(),
-              id: row.slug,
-              programCode: row.program.abbreviation,
-              startedAt: (
-                row.officialStartDate ?? row.confirmedAt
-              ).toISOString(),
-              status: row.status,
-              studentName: row.student.name,
-              supervisorName: row.supervisorName,
-              yearLevel: row.enrollment?.yearLevel ?? 0,
-            }))
-            .filter(
-              (row) =>
-                search.length === 0 ||
-                row.studentName.toLocaleLowerCase("en-PH").includes(search)
-            );
-        },
+            return values
+              .map((row) => ({
+                companyName: row.company.registeredName,
+                endsAt: (
+                  row.officialCompletionDate ??
+                  row.completedAt ??
+                  row.endedAt ??
+                  row.confirmedAt
+                ).toISOString(),
+                id: row.slug,
+                programCode: row.program.abbreviation,
+                startedAt: (
+                  row.officialStartDate ?? row.confirmedAt
+                ).toISOString(),
+                status: row.status,
+                studentName: row.student.name,
+                supervisorName: row.supervisorName,
+                yearLevel: row.enrollment?.yearLevel ?? 0,
+              }))
+              .filter(
+                (row) =>
+                  search.length === 0 ||
+                  row.studentName.toLocaleLowerCase("en-PH").includes(search)
+              );
+          })
+        );
       }),
 
     listOwnMemberships: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_memberships"),
-        try: async () => {
-          const userId = toBigIntId(input.userId);
+      dbResultCall("read_memberships", async () => {
+        const userId = toBigIntId(input.userId);
 
-          if (userId === null) {
-            return [];
-          }
+        if (userId === null) {
+          return Result.succeed([]);
+        }
 
-          const rows = await db.employerClaim.findMany({
-            orderBy: { createdAt: "desc" },
-            select: claimSelect,
-            where: { claimantId: userId },
-          });
+        const rows = await db.employerClaim.findMany({
+          orderBy: { createdAt: "desc" },
+          select: claimSelect,
+          where: { claimantId: userId },
+        });
 
-          return rows.map((row) => toMembershipRow(row));
-        },
+        return Result.all(rows.map(toMembershipRow));
       }),
 
     membershipIsActive: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_membership"),
-        try: async () => {
-          const userId = toBigIntId(input.userId);
+      dbResultCall("read_membership", async () => {
+        const userId = toBigIntId(input.userId);
 
-          if (userId === null) {
-            return false;
+        if (userId === null) {
+          return Result.succeed(false);
+        }
+
+        const company = await db.company.findFirst({
+          select: { employerUserId: true },
+          where: { slug: input.companyId },
+        });
+
+        if (company !== null) {
+          const decoded = decodeRowResult(employerUserIdRowSchema, company);
+
+          if (Result.isFailure(decoded)) {
+            return Result.fail(decoded.failure);
           }
 
-          const company = await db.company.findFirst({
-            select: { employerUserId: true },
-            where: { slug: input.companyId },
-          });
-
-          if (
-            company !== null &&
-            decodeRow(employerUserIdRowSchema, company).employerUserId ===
-              userId
-          ) {
-            return true;
+          if (decoded.success.employerUserId === userId) {
+            return Result.succeed(true);
           }
+        }
 
-          const claim = await db.employerClaim.findFirst({
-            select: { id: true },
-            where: {
-              claimantId: userId,
-              company: { slug: input.companyId },
-              status: "approved",
-            },
-          });
+        const claim = await db.employerClaim.findFirst({
+          select: { id: true },
+          where: {
+            claimantId: userId,
+            company: { slug: input.companyId },
+            status: "approved",
+          },
+        });
 
-          return claim !== null;
-        },
+        return Result.succeed(claim !== null);
       }),
 
     requestMembership: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "request_membership"),
-        try: async () =>
-          await runWithClient(db, async (tx) => {
-            const company = await loadClaimCompany(tx, input.companyId);
-
-            const claimantId = toBigIntId(input.actorId);
-
-            const proofRow = await tx.file.findUnique({
-              select: { id: true },
-              where: { slug: input.proofFileId },
-            });
-
-            if (claimantId === null || proofRow === null) {
-              throw organizationsValidationError("proof_file_missing");
-            }
-
-            const proof = decodeRow(idRowSchema, proofRow);
-
-            const existing = await tx.employerClaim.findFirst({
-              select: { id: true, slug: true, status: true },
-              where: {
-                claimantId,
-                companyId: company.id,
-                status: { in: ["pending", "needs_revision"] },
-              },
-            });
-
-            if (existing !== null) {
-              decodeRow(pendingClaimRowSchema, existing);
-              throw organizationsConflictError("membership_claim_pending");
-            }
-
-            const active = await tx.employerClaim.findFirst({
-              select: claimSelect,
-              where: { claimantId, companyId: company.id, status: "approved" },
-            });
-
-            if (active !== null) {
-              return toMembershipRow(active);
-            }
-
-            const claim = decodeRow(
-              claimRecordSchema,
-              await tx.employerClaim.create({
-                data: {
-                  claimantId,
-                  companyId: company.id,
-                  proofFileId: proof.id,
-                  slug: randomUUID(),
-                  status: "pending",
-                },
-                select: claimSelect,
-              })
-            );
-
-            await appendAuditRow(tx, {
-              action: "membership.request",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { companyId: company.slug },
-              outcome: "done",
-              targetId: claim.slug,
-              targetType: "employer_claim",
-            });
-
-            await notifyMembershipAdmins(tx, {
-              actorName: input.actorName,
-              claimSlug: claim.slug,
-              companyName: company.registeredName,
-              now: input.now,
-            });
-
-            return toMembershipRow(claim);
-          }),
-      }),
+      dbResultCall(
+        "request_membership",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await requestMembershipInTransaction(tx, input)
+          )
+      ),
 
     decideCompany: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "decide_company"),
-        try: async () =>
-          await runWithClient(db, async (tx) => {
-            const company = await loadCompanyForDecision(tx, input.companyId);
-
-            const from = companyStatusToDomain(company.status);
-            const to = companyTransition(from, input.decision);
-
-            if (to === null) {
-              throw organizationsConflictError("company_decision_invalid");
-            }
-
-            const status = databaseStatusForDecision(to);
-
-            const reviewerId = requireAccountId(
-              input.actorId,
-              "reviewer_account_invalid"
-            );
-
-            const companyData = companyDecisionData(
-              status,
-              input.reason,
-              reviewerId
-            );
-
-            const updated = decodeRow(
-              companyRecordSchema,
-              await tx.company.update({
-                data: companyData,
-                select: companySelect,
-                where: { id: company.id },
-              })
-            );
-
-            await tx.companyVerificationReview.create({
-              data: {
-                companyId: company.id,
-                decision: decisionFor(input.decision),
-                newStatus: status,
-                previousStatus: company.status,
-                reason: input.reason.length > 0 ? input.reason : null,
-                reviewerId,
-                slug: randomUUID(),
-              },
-            });
-            await appendAuditRow(tx, {
-              action: `company.${input.decision}`,
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { reason: input.reason },
-              outcome: "done",
-              targetId: company.slug,
-              targetType: "company",
-            });
-
-            return toCompanyDetail(updated);
-          }),
-      }),
+      dbResultCall(
+        "decide_company",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await decideCompanyInTransaction(tx, input)
+          )
+      ),
 
     decideMembership: (input) =>
-      Effect.tryPromise({
-        catch: membershipDecisionError,
-        try: async () =>
-          await runWithClient(db, async (tx) => {
-            const claim = await tx.employerClaim.findFirst({
-              select: { ...claimSelect, companyId: true },
-              where: { slug: input.membershipId },
-            });
+      Effect.gen(function* decideMembershipEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: membershipDecisionError,
+          try: async () =>
+            await runWithClient(
+              db,
+              async (tx) => await decideMembershipInTransaction(tx, input)
+            ),
+        });
 
-            if (claim === null) {
-              throw organizationsNotFoundError("membership");
-            }
-
-            const decodedClaim = decodeRow(claimWithCompanyIdSchema, claim);
-
-            const from = membershipStatusToDomain(decodedClaim.status);
-            const to = membershipTransition(from, input.decision);
-
-            if (to === null) {
-              throw organizationsConflictError("membership_decision_invalid");
-            }
-
-            const status = membershipDecisionStatus(to, input.decision);
-
-            const actorId = toBigIntId(input.actorId);
-            await tx.employerClaim.update({
-              data: {
-                decidedAt: new Date(),
-                reviewReason: input.reason.length > 0 ? input.reason : null,
-                reviewerId: actorId,
-                status,
-              },
-              where: { id: decodedClaim.id },
-            });
-
-            const updated = decodeRow(
-              claimRecordSchema,
-              await tx.employerClaim.findFirstOrThrow({
-                select: claimSelect,
-                where: { id: decodedClaim.id },
-              })
-            );
-
-            await applyMembershipCompanyEffect(tx, {
-              claimantId: decodedClaim.claimant.id,
-              companyId: decodedClaim.companyId,
-              status,
-            });
-
-            await appendAuditRow(tx, {
-              action: `membership.${input.decision}`,
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { reason: input.reason },
-              outcome: "done",
-              targetId: decodedClaim.slug,
-              targetType: "employer_claim",
-            });
-
-            return toMembershipRow(updated);
-          }),
+        return yield* decode("decide_membership", result);
       }),
 
     getCompany: (id, viewer) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_company"),
-        try: async () => {
-          const record = await db.company.findFirst({
-            select: companySelect,
-            where: { ...companyWhereFor(viewer), archivedAt: null, slug: id },
-          });
+      dbResultCall("read_company", async () => {
+        const record = await db.company.findFirst({
+          select: companySelect,
+          where: { ...companyWhereFor(viewer), archivedAt: null, slug: id },
+        });
 
-          return record === null ? null : toCompanyDetail(record);
-        },
+        if (record === null) {
+          return Result.succeed(null);
+        }
+
+        return toCompanyDetail(record);
       }),
 
     listCompanies: (query) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_companies"),
-        try: async () => {
-          const rows = await db.company.findMany({
-            orderBy: { registeredName: "asc" },
-            select: companySelect,
-            where: companiesWhere(query),
-          });
+      dbResultCall("read_companies", async () => {
+        const rows = await db.company.findMany({
+          orderBy: { registeredName: "asc" },
+          select: companySelect,
+          where: companiesWhere(query),
+        });
 
-          return rows.map((row) => toCompanyRow(row));
-        },
+        return Result.all(rows.map((row) => toCompanyRow(row)));
       }),
 
     listMemberships: (query) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "read_memberships"),
-        try: async () => {
-          const rows = await db.employerClaim.findMany({
-            orderBy: { createdAt: "desc" },
-            select: claimSelect,
-            where: claimsWhere(query),
-          });
+      dbResultCall("read_memberships", async () => {
+        const rows = await db.employerClaim.findMany({
+          orderBy: { createdAt: "desc" },
+          select: claimSelect,
+          where: claimsWhere(query),
+        });
 
-          const search = query.search.trim().toLocaleLowerCase("en-PH");
+        const decoded = Result.all(rows.map((row) => toMembershipRow(row)));
 
-          return rows
-            .map((row) => toMembershipRow(row))
-            .filter(
+        return pipe(
+          decoded,
+          Result.map((values) => {
+            const search = query.search.trim().toLocaleLowerCase("en-PH");
+
+            return values.filter(
               (row) =>
                 search.length === 0 ||
                 row.companyName.toLocaleLowerCase("en-PH").includes(search) ||
                 row.userName.toLocaleLowerCase("en-PH").includes(search)
             );
-        },
+          })
+        );
       }),
 
     resubmitCompany: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "resubmit_company"),
-        try: async () =>
+      dbResultCall(
+        "resubmit_company",
+        async () =>
           await runWithClient(db, async (tx) => {
             const company = await tx.company.findFirst({
               select: companySelect,
@@ -1000,7 +1120,13 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsNotFoundError("company");
             }
 
-            const decodedCompany = decodeRow(companyRecordSchema, company);
+            const decodedResult = decodeRowResult(companyRecordSchema, company);
+
+            if (Result.isFailure(decodedResult)) {
+              return Result.fail(decodedResult.failure);
+            }
+
+            const decodedCompany = decodedResult.success;
 
             if (
               resubmitTransition(
@@ -1035,13 +1161,13 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             });
 
             return toCompanyDetail(updated);
-          }),
-      }),
+          })
+      ),
 
     signupEmployer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "create_company"),
-        try: async () =>
+      dbResultCall(
+        "create_company",
+        async () =>
           await runWithClient(db, async (tx) => {
             const actorId = employerActorIdFor(input.actorId);
 
@@ -1050,9 +1176,16 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               where: { id: actorId },
             });
 
-            const institution = await employerInstitutionFor(tx, accountRow);
+            const institutionResult = await employerInstitutionFor(
+              tx,
+              accountRow
+            );
 
-            const company = decodeRow(
+            if (Result.isFailure(institutionResult)) {
+              return Result.fail(institutionResult.failure);
+            }
+
+            const companyResult = decodeRowResult(
               idSlugRowSchema,
               await tx.company.create({
                 data: {
@@ -1062,7 +1195,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                   description: input.company.description,
                   employerUserId: actorId,
                   industry: input.company.industry,
-                  institutionId: institution,
+                  institutionId: institutionResult.success,
                   registeredName: input.company.name,
                   slug: companySlug(input.company.name),
                   source: "employer_registered",
@@ -1073,6 +1206,12 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                 select: { id: true, slug: true },
               })
             );
+
+            if (Result.isFailure(companyResult)) {
+              return Result.fail(companyResult.failure);
+            }
+
+            const company = companyResult.success;
 
             await tx.companyRepresentative.create({
               data: {
@@ -1092,14 +1231,17 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               targetType: "company",
             });
 
-            return { companyId: company.slug, membershipId: company.slug };
-          }),
-      }),
+            return Result.succeed({
+              companyId: company.slug,
+              membershipId: company.slug,
+            });
+          })
+      ),
 
     registerEmployer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "create_company"),
-        try: async () =>
+      dbResultCall(
+        "create_company",
+        async () =>
           await runWithClient(db, async (tx) => {
             const actorId = employerActorIdFor(input.actorId);
 
@@ -1112,9 +1254,16 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsValidationError("employer_account_invalid");
             }
 
-            const institution = await employerInstitutionFor(tx, accountRow);
+            const institutionResult = await employerInstitutionFor(
+              tx,
+              accountRow
+            );
 
-            const company = decodeRow(
+            if (Result.isFailure(institutionResult)) {
+              return Result.fail(institutionResult.failure);
+            }
+
+            const companyResult = decodeRowResult(
               idSlugRowSchema,
               await tx.company.create({
                 data: {
@@ -1124,7 +1273,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                   description: input.company.description,
                   employerUserId: actorId,
                   industry: input.company.industry,
-                  institutionId: institution,
+                  institutionId: institutionResult.success,
                   registeredName: input.company.name,
                   slug: companySlug(input.company.name),
                   source: "employer_registered",
@@ -1135,6 +1284,12 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                 select: { id: true, slug: true },
               })
             );
+
+            if (Result.isFailure(companyResult)) {
+              return Result.fail(companyResult.failure);
+            }
+
+            const company = companyResult.success;
 
             await tx.companyRepresentative.create({
               data: {
@@ -1160,9 +1315,12 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               targetType: "company",
             });
 
-            return { companyId: company.slug, membershipId: company.slug };
-          }),
-      }),
+            return Result.succeed({
+              companyId: company.slug,
+              membershipId: company.slug,
+            });
+          })
+      ),
   }) satisfies OrganizationsRepositoryPort;
 
 const runOnRepository = <A, E>(

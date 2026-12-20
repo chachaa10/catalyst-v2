@@ -3,13 +3,29 @@ import type { NoticeReadsRepositoryContract } from "@core/modules/notifications/
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { selectNoticePage } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
+import type { Result } from "effect";
 import { Effect } from "effect";
 
 import { jobsByNotification, notificationSelect } from "./notification-queries";
 import { notificationRowsOf } from "./notification-row-mappers";
 import { asNotificationError } from "./persistence-errors";
+
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
+
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
 const notificationWhereFor = (input: {
   unreadOnly?: boolean;
@@ -33,23 +49,31 @@ const notificationWhereFor = (input: {
 };
 
 const failedCountImpl = (db: DatabaseClient) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "count_failed_notices"),
-    try: async () => {
-      const records = await db.notification.findMany({
-        select: notificationSelect,
-        take: 1000,
-      });
+  Effect.gen(function* failedCountEffect() {
+    const records = yield* dbCall(
+      "count_failed_notices",
+      async () =>
+        await db.notification.findMany({
+          select: notificationSelect,
+          take: 1000,
+        })
+    );
 
-      const jobs = await jobsByNotification(
-        db,
-        records.map((record) => record.id)
-      );
+    const jobs = yield* dbCall(
+      "count_failed_notices",
+      async () =>
+        await jobsByNotification(
+          db,
+          records.map((record) => record.id)
+        )
+    );
 
-      return notificationRowsOf(records, jobs).filter(
-        (row) => row.status === "failed"
-      ).length;
-    },
+    const rows = yield* decode(
+      "count_failed_notices",
+      notificationRowsOf(records, jobs)
+    );
+
+    return rows.filter((row) => row.status === "failed").length;
   });
 
 const listNotificationsImpl = (
@@ -61,23 +85,33 @@ const listNotificationsImpl = (
     userId?: string | null;
   }
 ) =>
-  Effect.tryPromise({
-    catch: (cause) => asNotificationError(cause, "read_notices"),
-    try: async () => {
-      const records = await db.notification.findMany({
-        orderBy: { createdAt: "desc" },
-        select: notificationSelect,
-        take: 1000,
-        where: notificationWhereFor(input),
-      });
+  Effect.gen(function* listNotificationsEffect() {
+    const records = yield* dbCall(
+      "read_notices",
+      async () =>
+        await db.notification.findMany({
+          orderBy: { createdAt: "desc" },
+          select: notificationSelect,
+          take: 1000,
+          where: notificationWhereFor(input),
+        })
+    );
 
-      const jobs = await jobsByNotification(
-        db,
-        records.map((record) => record.id)
-      );
+    const jobs = yield* dbCall(
+      "read_notices",
+      async () =>
+        await jobsByNotification(
+          db,
+          records.map((record) => record.id)
+        )
+    );
 
-      return selectNoticePage(notificationRowsOf(records, jobs), input);
-    },
+    const rows = yield* decode(
+      "read_notices",
+      notificationRowsOf(records, jobs)
+    );
+
+    return selectNoticePage(rows, input);
   });
 
 const markAllReadImpl = (

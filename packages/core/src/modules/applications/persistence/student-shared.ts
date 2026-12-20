@@ -12,7 +12,8 @@ import {
 } from "@core/modules/applications/application/application-errors";
 import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
 
 import {
   adviserAssignmentScopeSchema,
@@ -320,7 +321,9 @@ export const activeEnrollmentFor = async (
     where: { status: "enrolled", studentId, term: { status: "active" } },
   });
 
-  return record === null ? null : decodeRow(enrollmentRecordSchema, record);
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(enrollmentRecordSchema, record);
 };
 
 export const latestEnrollmentFor = async (
@@ -333,7 +336,9 @@ export const latestEnrollmentFor = async (
     where: { studentId },
   });
 
-  return record === null ? null : decodeRow(enrollmentRecordSchema, record);
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(enrollmentRecordSchema, record);
 };
 
 export const ongoingPlacementFor = async (
@@ -345,7 +350,9 @@ export const ongoingPlacementFor = async (
     where: { status: { in: [...ongoingPlacementStatuses] }, studentId },
   });
 
-  return record === null ? null : decodeRow(placementSummarySchema, record);
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(placementSummarySchema, record);
 };
 
 export const ongoingPlacementCountFor = async (
@@ -432,15 +439,20 @@ export const resolveAdviserIdFor = async (
     },
   });
 
-  const assignments = assignmentRows.map((row) =>
-    decodeRow(adviserAssignmentScopeSchema, row)
-  );
+  return Result.map(
+    Result.all(
+      assignmentRows.map((row) =>
+        decodeRowResult(adviserAssignmentScopeSchema, row)
+      )
+    ),
+    (assignments) => {
+      const ordered = assignments.toSorted(
+        (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      );
 
-  const ordered = assignments.toSorted(
-    (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      return ordered[0]?.adviserId ?? null;
+    }
   );
-
-  return ordered[0]?.adviserId ?? null;
 };
 
 export const requireStudentUserId = (userId: string) => {
