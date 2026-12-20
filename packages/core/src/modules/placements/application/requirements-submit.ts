@@ -17,7 +17,7 @@ import {
 } from "@core/shared/errors";
 import { DateTime, Effect, Option, Schema } from "effect";
 
-import { discardRequirementUploadSchema } from "./requirements-contract";
+import { discardRequirementUploadSchema } from "@core/modules/placements/requirements.contract";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 
 const studentOnly = (actor: Actor) =>

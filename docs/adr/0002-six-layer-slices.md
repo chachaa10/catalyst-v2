@@ -1,6 +1,7 @@
 # ADR 0002: Six layers inside vertical slices, Effect throughout
 
-- **Status:** Accepted (architecture grilling, 2026-12-11)
+- **Status:** Accepted (architecture grilling, 2026-12-11; transport
+  amended 2026-12-20)
 - **Status note:** `refs/effect.md`, `docs/architecture.md`, the `routes/api`
   endpoints, the in-memory test harness, and the Playwright e2e suite named
   below have since been removed from this branch. The decisions stand. Read
@@ -36,14 +37,19 @@ per-feature Passive View and Presentation Model folders. From outside in:
    state, and never lets a throw cross into the view. Root providers (Effect runtime/Layers, session actor, feature
    flags) are composed once at the app root via Svelte context; a feature may
    add its own provider only when it owns scoped services.
-3. **Transport Boundary** — SvelteKit remote functions are the single
-   in-process UI transport for the rebuild. `+server.ts` endpoints survive
-   only for external/machine consumers (webhooks, Neon functions, health).
-   Form actions retire. Transport does exactly three things: resolve the
-   session actor, decode input against the slice contract (Effect Schema),
-   call the use case, and map the result. It makes no access decisions and
-   holds no policy. Authorization (role + record scope, via domain policy)
-   happens in the use case — a use case never trusts that its caller checked.
+3. **Transport Boundary** — Server loads are the portal read transport. Named
+   SvelteKit form actions are the portal submission transport. These transports
+   cover the existing routes and keep progressive enhancement. `+server.ts`
+   endpoints survive only for external/machine consumers (webhooks, Neon
+   functions, health). Two remote function modules remain as exceptions:
+   `apps/web/src/lib/features/design-system/catalog.remote.ts` and
+   `apps/web/src/routes/terms-and-conditions/terms-acknowledgement.remote.ts`.
+   No new remote function module is added while the feature is experimental.
+   Transport does exactly three things: resolve the session actor, decode input
+   against the slice contract (Effect Schema), call the use case, and map the
+   result. It makes no access decisions and holds no policy. Authorization
+   (role + record scope, via domain policy) happens in the use case — a use
+   case never trusts that its caller checked.
 4. **Application Use Cases** — per-slice `application/` layers orchestrate
    commands and queries through ports, compose services in
    `packages/core/src/layers.ts`, and **own the transaction boundary**: a
@@ -71,7 +77,7 @@ defines `Encoded` (wire) and `Type` (decoded); transport decodes, use cases
 consume the decoded type, and Presentation Models share only contract types —
 never domain entities or persistence rows.
 
-The browser seam: Presentation Models call remote functions with plain
+The browser seam: Presentation Models call the portal transport with plain
 async/await through the existing `settle` bridge and treat every outcome as
 a `Settled<T>` Result — typed errors become display state, never exceptions
 in browser code. Effect programs execute server-side only; browser code may carry
@@ -85,9 +91,9 @@ added only where stock config cannot express a boundary.
 
 Testing is integration-first. Integration tests (use cases against fake
 ports via the existing in-memory harness, persistence adapters against a
-test database) and e2e tests through the real transport (remote functions,
-HTTP endpoints) are a must for slice behaviour. Unit tests are the
-exception, written only when necessary: pure domain logic whose cases are
+test database) and e2e tests through the real transport (server loads and
+named form actions, HTTP endpoints) are a must for slice behaviour. Unit
+tests are the exception, written only when necessary: pure domain logic whose cases are
 impractical to reach through integration, or a regression pin for a subtle
 invariant. Presentation Models are covered through e2e flows, with a fake
 transport only where a flow cannot run e2e. A Passive View needing a logic
@@ -115,9 +121,9 @@ here were removed after acceptance. A minimal boilerplate now exists in
 - **Unit-heavy test pyramid** — rejected: integration and e2e coverage is
   a must because the risk lives at the seams (ports, transactions,
   transport). Unit tests remain available by exception, not by default.
-- **Form actions as canonical transport** — rejected for remote functions:
-  typed, schema-validated calls from Presentation Models with no HTTP
-  surface, matching the services-only branch.
+- **Remote functions as canonical transport** — rejected: the feature is
+  experimental. Server loads and named form actions already work and keep
+  progressive enhancement.
 
 ## Consequences
 
