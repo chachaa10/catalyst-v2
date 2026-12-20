@@ -81,6 +81,10 @@ export type {
   FileUploadInput,
 } from "./application/ports/file-storage";
 
+export { createFilesSdkStorage } from "./persistence/files-sdk-storage";
+
+export type { FilesSdkStorageConfig } from "./persistence/files-sdk-storage";
+
 export type {
   DocumentType,
   ScanStatus,
